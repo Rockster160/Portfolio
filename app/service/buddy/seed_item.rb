@@ -28,6 +28,15 @@ module Buddy
       time_said?(body, item[:time])
     end
 
+    # A reminder's "7pm" or "7:30pm" in the shape TIME_RX reads, so a due
+    # reminder can be matched by its time the way an agenda item is.
+    def clock_time(text)
+      parts = text.to_s.strip.match(/\A(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?\z/i)
+      return if parts.nil?
+
+      "#{parts[1]}:#{parts[2] || "00"} #{parts[3].upcase}M"
+    end
+
     # Any of the seed's items, today's or the week's.
     def any_named_in?(body, facts)
       items = Array(facts[:today]) + Array(facts[:week])

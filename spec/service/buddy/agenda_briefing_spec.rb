@@ -51,6 +51,14 @@ RSpec.describe Buddy::AgendaBriefing do
       expect(joint).not_to include("Team")
     end
 
+    it "calls it the actor's own plan only when it's on the actor's own calendar", :aggregate_failures do
+      expect(seed(item)).to include("own plan, not #{recipient.first_name}'s")
+
+      theirs = seed(event_on(create(:agenda, user: recipient, name: "Ours"), "B day plans"))
+      expect(theirs).to include("already on a calendar #{recipient.first_name} sees")
+      expect(theirs).not_to include("not #{recipient.first_name}'s", "own schedule")
+    end
+
     it "includes travel time when metadata carries it" do
       item.update!(metadata: { "travel" => { "travel_minutes" => 18, "leave_at" => Time.utc(2026, 7, 31, 19, 37).to_i } })
 

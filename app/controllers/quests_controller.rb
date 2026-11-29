@@ -1,7 +1,9 @@
 # Quest boards: a game's daily objectives, tapped off like chores on the
-# Today view, one board per game. The phone keeps each board in localStorage
-# and every tap is local; this controller holds a copy of that blob, names and
-# lists the boards, and runs the hooks an item can fire.
+# Today view, one board per game. A trainer board is the same thing for
+# workouts: exercises done in sets, logged as a Workout when finished. The
+# phone keeps each board in localStorage and every tap is local; this
+# controller holds a copy of that blob, names and lists the boards, and runs
+# the hooks an item or a finished workout can fire.
 class QuestsController < ApplicationController
   include HomeScreenInstall
 
@@ -13,10 +15,14 @@ class QuestsController < ApplicationController
     @boards = current_user.quest_boards.order(:created_at)
   end
 
-  def show; end
+  def show
+    render(@board.trainer? ? :trainer : :show)
+  end
 
+  # `kind` picks a trainer board; anything else is a quests board.
   def create
-    board = current_user.quest_boards.create(name: params[:name].to_s.strip)
+    kind = params[:kind].to_s == "trainer" ? :trainer : :quests
+    board = current_user.quest_boards.create(name: params[:name].to_s.strip, kind: kind)
     return redirect_to(quests_path) unless board.persisted?
 
     redirect_to quest_board_path(board)
@@ -52,7 +58,7 @@ class QuestsController < ApplicationController
       id:          "quest-board-#{@board.id}",
       path:        quest_board_path(@board),
       icon_src:    helpers.home_screen_icon_url(@board),
-      description: "Quests: #{@board.name}",
+      description: "#{@board.trainer? ? "Trainer" : "Quests"}: #{@board.name}",
     )
   end
 
@@ -89,7 +95,9 @@ class QuestsController < ApplicationController
   end
 
   # kind :event creates an ActionEvent (with every listener it would wake from
-  # any other source) and answers its id, which is what undo hands back.
+  # any other source) and answers its id, which is what undo hands back. An
+  # ISO `timestamp` backdates it, as a finished workout does to when it began;
+  # without one it is now.
   # kind :trigger fires a named Jil trigger; its undo is the same trigger with
   # `action: :undo`, since a trigger has nothing to delete.
   def hook
@@ -99,9 +107,10 @@ class QuestsController < ApplicationController
     case payload["kind"].to_s.to_sym
     when :event
       event = current_user.action_events.create(
-        name:  payload["name"].to_s,
-        notes: payload["notes"].presence,
-        data:  data.presence,
+        name:      payload["name"].to_s,
+        notes:     payload["notes"].presence,
+        data:      data.presence,
+        timestamp: hook_time(payload["timestamp"]),
       )
       return head(:unprocessable_entity) unless event.persisted?
 
@@ -137,6 +146,12 @@ class QuestsController < ApplicationController
   def set_installed_board
     @board = find_installed(QuestBoard)
     head(:not_found) if @board.nil?
+  end
+
+  # Never later than now: a phone with its clock ahead can't log the future.
+  def hook_time(value)
+    time = Time.zone.iso8601(value.to_s) rescue nil
+    [time, Time.current].compact.min
   end
 
   def stamp(data)

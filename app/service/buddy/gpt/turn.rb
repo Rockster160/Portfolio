@@ -906,6 +906,7 @@ module Buddy
           *dropped_weather(body),
           *unnamed_agenda(body).map { |i| i[:title].to_s },
           *unnamed_week(body).map { |i| "#{i[:title]} on #{i[:day].presence || "later this week"}" },
+          *unnamed_due(body).map { |r| [due_title(r), Buddy::BriefingFacts.due_time(r).presence].compact.join(" at ") },
           *unowned_items(body).map { |i| "whose #{i[:title]} is - it is #{i[:owner]}'s, not theirs" },
           *dropped_jobs(body),
           ("how long the stashed thought has been sitting" if stash_age_dropped?(body)),
@@ -1079,6 +1080,8 @@ module Buddy
         input    += [{ role: :developer, content: going }] if going
         repeating = self.class.repeat_directive(@inbound.body)
         input    += [{ role: :developer, content: repeating }] if repeating
+        pictured  = self.class.picture_directive(@inbound, before: message_before_inbound)
+        input    += [{ role: :developer, content: pictured }] if pictured
         if previous
           input += draft_item(previous[:text]) + [{ role: :developer, content: retry_nudge_for(previous) }]
         end
@@ -1354,6 +1357,26 @@ module Buddy
 
       def self.repeat_directive(body)
         REPEAT_DIRECTIVE if body.to_s.match?(REPEAT_RX)
+      end
+
+      # A bare "this" said with a picture. The prompt's own rule about it lost
+      # half the time to whatever the thread said last, so a flyer sent with
+      # "put this on our calendar" went on as the message above it.
+      PICTURE_POINTER_RX = /\b(?:this|that|it|these|those)\b/i
+
+      PICTURE_DIRECTIVE = <<~TXT.freeze
+        They sent a picture with this, so "this", "that" and "it" mean the picture: whatever they asked for is about what the picture shows, never about something said before it.
+      TXT
+
+      # `before` is the message straight ahead of this one: a picture sent on
+      # its own and then talked about is the same as one sent with the words.
+      def self.picture_directive(message, before: nil)
+        return unless message.body.to_s.match?(PICTURE_POINTER_RX)
+
+        pictured = message.model_image_refs.any? || (
+          before&.outbound? && before.body.blank? && before.model_image_refs.any?
+        )
+        PICTURE_DIRECTIVE if pictured
       end
 
       NEXT_DAY_RX = /\bnext\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i
@@ -2372,6 +2395,12 @@ module Buddy
         ).to_a
       end
 
+      def message_before_inbound
+        @message_before_inbound ||= (
+          @conversation.byte_messages.where(id: ...@inbound.id).order(id: :desc).first
+        )
+      end
+
       def briefing_facts
         @briefing_facts ||= (
           meta = @inbound.metadata
@@ -2414,6 +2443,25 @@ module Buddy
       # week's own no-second-cap rule.
       def unnamed_week(body)
         Array(briefing_facts[:week]).select { |i| i.is_a?(::Hash) && !week_named_in?(body, i) }
+      end
+
+      # Reminders due today that the draft never named, by their words or their
+      # time. A Today with nothing on the agenda and one reminder due had nothing
+      # else to fail on, so a draft talking about the thread's own earlier
+      # messages instead went out first try with the reminder unsaid.
+      def unnamed_due(body)
+        Array(briefing_facts[:due]).select { |reminder|
+          reminder.is_a?(::Hash) && !named_in?(body, {
+            title: due_title(reminder),
+            time:  Buddy::SeedItem.clock_time(Buddy::BriefingFacts.due_time(reminder)),
+          })
+        }
+      end
+
+      # Without its closing punctuation, since the name test is a substring and
+      # a reminder written as a sentence ends in a period the prose won't.
+      def due_title(reminder)
+        reminder[:body].to_s.strip.sub(/[.!?]+\z/, "")
       end
 
       # A week item is its DAY and its title together, where an item on today is

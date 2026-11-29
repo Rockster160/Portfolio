@@ -1,0 +1,413 @@
+<% content_for :title, @board.name %>
+<% content_for :favicon do %>
+  <%= render "shared/home_screen_favicon",
+    record:        @board,
+    icon_path:     home_screen_icon_url(@board),
+    manifest_path: quest_board_manifest_path(@board, t: @board.install_token, v: @board.updated_at.to_i),
+    touch_icon:    asset_path("favicon/apple-touch-icon.png"),
+    tab_icon:      asset_path("favicon/favicon-32x32.png"),
+    shortcut_icon: asset_path("favicon/favicon.ico") %>
+<% end %>
+<% content_for :head do %>
+  <script src="/chores_sortable.js" defer></script>
+<% end %>
+<% content_for :viewport_tag do %>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<% end %>
+
+<%# A trainer board: workouts made of exercises, each done in sets. Wears the
+   chores and quests pages' classes for the header, toolbar, pills and modals.
+   Everything inside is drawn by pages/trainer/index.js from the board in
+   localStorage. %>
+<div class="chores-page quests-page trainer-page" data-trainer-root data-board-id="<%= @board.id %>">
+  <div class="chores-header">
+    <div class="chores-header-left">
+      <span class="conn-dot" data-conn-dot title="Online"></span>
+      <span class="pending-badge hidden" data-pending-hooks>0 pending</span>
+    </div>
+    <div class="chores-header-center">
+      <div class="balance-pill" data-trainer-day>—</div>
+    </div>
+    <nav class="chores-nav">
+      <a href="<%= quests_path %>" title="All boards" data-trainer-name><%= @board.name %></a>
+    </nav>
+  </div>
+
+  <div class="chores-toolbar">
+    <button class="btn ghost icon-only" data-edit-mode-toggle title="Edit mode — tap an exercise to edit; drag ☰ to reorder">
+      <i class="fa fa-pencil" aria-hidden="true"></i>
+    </button>
+    <button class="btn ghost icon-only" data-history-open title="History">
+      <i class="fa fa-history" aria-hidden="true"></i>
+    </button>
+    <button class="btn ghost icon-only" data-settings-open title="Board settings">
+      <i class="fa fa-cog" aria-hidden="true"></i>
+    </button>
+    <div class="toolbar-actions">
+      <button class="btn icon-only" data-add-exercise title="Add exercises">+</button>
+    </div>
+  </div>
+
+  <div class="pill-group trainer-tabs" data-workout-tabs></div>
+
+  <section class="trainer-card hidden" data-workout-card>
+    <div class="trainer-head">
+      <h2 class="trainer-title" data-workout-title></h2>
+      <span class="trainer-count" data-progress-text></span>
+    </div>
+    <div class="trainer-bar"><div class="trainer-bar-fill" data-progress-bar></div></div>
+    <div class="trainer-meta" data-session-meta></div>
+    <ol class="trainer-exercises" data-exercises></ol>
+    <p class="trainer-empty-workout hidden" data-workout-empty>
+      No exercises yet. Tap <strong>+</strong> to add some — paste a whole plan, one per line.
+    </p>
+    <div class="trainer-finish">
+      <button type="button" class="trainer-finish-btn" data-finish>Finish workout</button>
+      <button type="button" class="trainer-reopen-btn hidden" data-reopen>Reopen</button>
+    </div>
+  </section>
+
+  <p class="quests-empty hidden" data-trainer-empty>
+    Nothing here yet. Tap <strong>+</strong> to add exercises — paste a whole plan, one per line.
+  </p>
+
+  <div class="trainer-rest hidden" data-rest>
+    <div class="trainer-rest-fill" data-rest-fill></div>
+    <span class="trainer-rest-label" data-rest-label>Rest</span>
+    <span class="trainer-rest-time" data-rest-time>0:00</span>
+    <button type="button" class="trainer-rest-btn" data-rest-add>+15s</button>
+    <button type="button" class="trainer-rest-btn" data-rest-skip>Skip</button>
+  </div>
+
+  <template data-template="exercise">
+    <li class="trainer-exercise">
+      <div class="trainer-ex-head" data-ex-head>
+        <span class="trainer-ex-handle" data-ex-handle aria-hidden="true">☰</span>
+        <span class="trainer-ex-icon" data-icon></span>
+        <h3 class="trainer-ex-name" data-ex-name></h3>
+        <span class="trainer-ex-plan" data-ex-plan></span>
+      </div>
+      <p class="trainer-ex-notes" data-ex-notes></p>
+      <div class="trainer-weight" data-weight-row>
+        <span class="trainer-weight-label" data-weight-label></span>
+        <button type="button" class="trainer-suggest hidden" data-suggest></button>
+        <input type="number" inputmode="decimal" step="any" min="0" class="basic trainer-weight-input" data-weight
+               aria-label="Weight" autocomplete="off" data-1p-ignore="true" data-lpignore="true">
+      </div>
+      <div class="trainer-last" data-last></div>
+      <div class="trainer-sets" data-sets></div>
+    </li>
+  </template>
+
+  <%# ---------- Add: a line per exercise ---------- %>
+  <div class="chores-modal-backdrop hidden" data-quick-modal>
+    <div class="chores-modal confirm-modal">
+      <div class="modal-head">
+        <h3 data-quick-title>Add Exercises</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-quick-form autocomplete="off" novalidate data-form-type="other">
+        <textarea data-quick-text rows="4" placeholder="Goblet squats 3x10 @ 25&#10;Plank 3x45s&#10;Bent-over rows"
+                  autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                  data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other"></textarea>
+        <span class="field-hint" data-quick-hint>
+          One per line. <code>3x10</code> is sets and reps, <code>3x45s</code> timed sets, <code>@ 25</code> where the weight starts.
+          Anything left out takes the board's defaults.
+        </span>
+        <div class="form-actions">
+          <button type="button" class="ghost" data-quick-advanced>Advanced…</button>
+          <button type="submit" class="primary">Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <%# ---------- Exercise editor ---------- %>
+  <div class="chores-modal-backdrop hidden" data-exercise-modal>
+    <div class="chores-modal chore-edit-modal">
+      <div class="modal-head">
+        <h3 data-exercise-title>Edit Exercise</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-exercise-form autocomplete="off" novalidate data-form-type="other">
+        <div class="form-section identity-row">
+          <%= render "shared/icon_stack", name: "exercise_icon", value: nil, label: "Exercise icon" %>
+          <div class="identity-names">
+            <label class="field-label">Name</label>
+            <input type="text" data-field="name" placeholder="Goblet squats" required
+                   autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                   data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+            <input type="text" data-field="notes" placeholder="Notes — form cues, tempo, setup"
+                   autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                   data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+          </div>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Each set</label>
+          <div class="pill-group" data-pills="measure">
+            <button type="button" class="pill" data-value="reps">Reps</button>
+            <button type="button" class="pill" data-value="time">Timed</button>
+            <button type="button" class="pill" data-value="sets">Just sets</button>
+          </div>
+          <div class="repeat-detail">
+            <input type="number" min="1" max="20" data-field="sets" class="quests-num" inputmode="numeric" aria-label="Sets">
+            <span class="field-hint">sets</span>
+            <span class="field-hint" data-show-for="measure:reps">of</span>
+            <input type="text" data-field="reps" class="quests-num trainer-reps" placeholder="10" aria-label="Reps"
+                   data-show-for="measure:reps" autocomplete="off" data-1p-ignore="true" data-lpignore="true">
+            <span class="field-hint" data-show-for="measure:reps">reps</span>
+            <span class="field-hint" data-show-for="measure:time">of</span>
+            <input type="number" min="1" data-field="seconds" class="quests-num" inputmode="numeric" aria-label="Seconds"
+                   data-show-for="measure:time">
+            <span class="field-hint" data-show-for="measure:time">seconds</span>
+          </div>
+          <span class="field-hint" data-show-for="measure:reps">A range like <code>8-12</code> or <code>AMRAP</code> works too.</span>
+          <span class="field-hint" data-show-for="measure:time">Tapping a set starts its countdown; it ticks itself off at zero.</span>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Weight</label>
+          <div class="pill-group" data-pills="load">
+            <button type="button" class="pill" data-value="dumbbell">Per dumbbell</button>
+            <button type="button" class="pill" data-value="total">Total</button>
+            <button type="button" class="pill" data-value="bodyweight">Bodyweight +</button>
+            <button type="button" class="pill" data-value="none">None</button>
+          </div>
+        </div>
+
+        <details class="form-advanced" data-advanced>
+          <summary class="form-advanced-summary">Progression, rest &amp; workout</summary>
+
+          <div class="form-section" data-hide-for="load:none">
+            <label class="field-label">Starting weight</label>
+            <div class="repeat-detail">
+              <input type="number" step="any" min="0" data-field="start" class="quests-num" inputmode="decimal">
+              <span class="field-hint" data-unit></span>
+            </div>
+            <span class="field-hint">Filled in until there's a last time to go by.</span>
+          </div>
+
+          <div class="form-section" data-hide-for="load:none">
+            <label class="field-label">Go up by</label>
+            <div class="repeat-detail">
+              <input type="number" step="any" min="0" data-field="step" class="quests-num" inputmode="decimal" placeholder="—">
+              <span class="field-hint" data-unit></span>
+            </div>
+            <span class="field-hint">Once every set is done at its full reps, the next time suggests this much more. Blank keeps it the same.</span>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">Rest after each set</label>
+            <div class="repeat-detail">
+              <input type="number" min="0" data-field="rest" class="quests-num" inputmode="numeric" data-rest-placeholder>
+              <span class="field-hint">seconds</span>
+            </div>
+            <span class="field-hint">Blank takes the board's. 0 for no rest timer.</span>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label">Workout</label>
+            <select data-field="workout"></select>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="button" class="danger" data-exercise-delete>Delete</button>
+          <button type="button" class="ghost" data-action="cancel">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <%# ---------- Workout editor ---------- %>
+  <div class="chores-modal-backdrop hidden" data-workout-modal>
+    <div class="chores-modal confirm-modal">
+      <div class="modal-head">
+        <h3 data-workout-modal-title>Edit Workout</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-workout-form autocomplete="off" novalidate data-form-type="other">
+        <div class="form-section identity-row">
+          <%= render "shared/icon_stack", name: "workout_icon", value: nil, label: "Workout icon" %>
+          <div class="identity-names">
+            <label class="field-label">Name</label>
+            <input type="text" data-field="name" placeholder="Full-body workout" required
+                   autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                   data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+          </div>
+        </div>
+        <div class="form-section">
+          <label class="field-label">Days</label>
+          <div class="pill-group" data-chips="days">
+            <% %w[S M T W T F S].each_with_index do |label, i| %>
+              <button type="button" class="pill chip-day" data-value="<%= i %>"><%= label %></button>
+            <% end %>
+          </div>
+          <span class="field-hint">The board opens on the day's workout. None picked = any day.</span>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="danger" data-workout-delete>Delete</button>
+          <button type="button" class="ghost" data-workout-duplicate>Duplicate</button>
+          <button type="button" class="ghost" data-action="cancel">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <%# ---------- One set, held: what it was actually done at ---------- %>
+  <div class="chores-modal-backdrop hidden" data-set-modal>
+    <div class="chores-modal confirm-modal">
+      <div class="modal-head">
+        <h3 data-set-title>Set</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-set-form autocomplete="off" novalidate>
+        <div class="repeat-detail">
+          <input type="number" min="0" data-set-reps class="quests-num" inputmode="numeric" aria-label="Reps">
+          <span class="field-hint" data-set-reps-label>reps</span>
+          <span data-set-weight-row>
+            <span class="field-hint">at</span>
+            <input type="number" min="0" step="any" data-set-weight class="quests-num" inputmode="decimal" aria-label="Weight">
+            <span class="field-hint" data-unit></span>
+          </span>
+        </div>
+        <span class="field-hint">Blank reps means as planned.</span>
+        <div class="form-actions">
+          <button type="button" class="danger" data-set-undo>Not done</button>
+          <button type="button" class="ghost" data-action="cancel">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <%# ---------- History ---------- %>
+  <div class="chores-modal-backdrop hidden" data-history-modal>
+    <div class="chores-modal chore-edit-modal">
+      <div class="modal-head">
+        <h3>History</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <div class="trainer-history" data-history-list></div>
+    </div>
+  </div>
+
+  <%# ---------- Board settings ---------- %>
+  <div class="chores-modal-backdrop hidden" data-settings-modal>
+    <div class="chores-modal chore-edit-modal">
+      <div class="modal-head">
+        <h3>Board</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-settings-form autocomplete="off" novalidate>
+        <div class="form-section">
+          <label class="field-label">Name</label>
+          <input type="text" data-settings-name required
+                 autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Weights in</label>
+          <div class="pill-group" data-pills="unit">
+            <button type="button" class="pill" data-value="lbs">lbs</button>
+            <button type="button" class="pill" data-value="kg">kg</button>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Rest after each set</label>
+          <div class="repeat-detail">
+            <input type="number" min="0" data-settings-field="rest" class="quests-num" inputmode="numeric">
+            <span class="field-hint">seconds — 0 for no rest timer</span>
+          </div>
+          <div class="pill-group" data-pills="sound">
+            <button type="button" class="pill" data-value="on">Beep</button>
+            <button type="button" class="pill" data-value="off">Silent</button>
+          </div>
+          <span class="field-hint">Whether the end of a rest or a timed set beeps as well as buzzing.</span>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">When every set is done</label>
+          <div class="pill-group" data-pills="autoFinish">
+            <button type="button" class="pill" data-value="off">Wait for Finish</button>
+            <button type="button" class="pill" data-value="on">Finish by itself</button>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Finishing logs</label>
+          <div class="pill-group" data-pills="logEvent">
+            <button type="button" class="pill" data-value="on">An event</button>
+            <button type="button" class="pill" data-value="off">No event</button>
+          </div>
+          <div class="repeat-detail" data-show-for="logEvent:on">
+            <input type="text" data-settings-field="eventName" placeholder="Workout"
+                   autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
+                   data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+          </div>
+          <span class="field-hint" data-show-for="logEvent:on">
+            Named this, with the workout as its notes, backdated to the first set, and <code>Duration</code>,
+            <code>Sets</code> and <code>Exercises</code> in its data. A Watch recording of the same workout joins it.
+          </span>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Finishing fires</label>
+          <input type="text" data-settings-field="trigger" placeholder="(none)"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+          <span class="field-hint">
+            A Jil trigger, with <code>workout</code>, <code>minutes</code>, <code>sets</code>,
+            <code>total</code>, <code>exercises</code> and <code>action</code> (finish / undo). Reopening takes both back.
+          </span>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">New exercises start as</label>
+          <div class="repeat-detail">
+            <input type="number" min="1" max="20" data-settings-field="sets" class="quests-num" inputmode="numeric" aria-label="Sets">
+            <span class="field-hint">sets of</span>
+            <input type="text" data-settings-field="reps" class="quests-num trainer-reps" aria-label="Reps"
+                   autocomplete="off" data-1p-ignore="true" data-lpignore="true">
+            <span class="field-hint">reps</span>
+          </div>
+          <div class="pill-group" data-pills="load">
+            <button type="button" class="pill" data-value="dumbbell">Per dumbbell</button>
+            <button type="button" class="pill" data-value="total">Total</button>
+            <button type="button" class="pill" data-value="bodyweight">Bodyweight +</button>
+            <button type="button" class="pill" data-value="none">None</button>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">New day starts at</label>
+          <select data-settings-field="resetHour">
+            <% 24.times do |h| %>
+              <option value="<%= h %>"><%= Time.zone.parse("#{h}:00").strftime("%-l %p") %></option>
+            <% end %>
+          </select>
+          <span class="field-hint">A workout before this still counts toward the day before.</span>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Home screen icon</label>
+          <%= render "shared/home_screen_icon_field", record: @board %>
+          <span class="field-hint">The tab's icon, and the app's when this board is added to a home screen.</span>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="danger" data-settings-delete>Delete board</button>
+          <button type="button" class="ghost" data-action="cancel">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<div class="chores-flash" data-trainer-flash></div>
+<%= render "shared/icon_cropper" %>

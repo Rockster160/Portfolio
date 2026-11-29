@@ -3118,6 +3118,51 @@ RSpec.describe Buddy::GPT::Turn do
     end
   end
 
+  # A Today whose only news is a reminder due later had nothing else to fail
+  # on, so a draft that talked about the thread instead went out first try.
+  describe "a briefing that dropped the reminder due today" do
+    let(:facts) {
+      {
+        "name" => "Eve",
+        "due"  => [{ "body" => "Check the front flower bed.", "kind" => "reminder", "fire_at" => "Thu 7pm" }],
+      }
+    }
+
+    def briefing(rounds)
+      message = convo.byte_messages.create!(
+        user: user, direction: :outbound, state: :sent, body: Buddy::TodayBriefing::GREET_DIRECTIVE,
+        metadata: {
+          "kind"         => "buddy_trigger",
+          "hidden"       => true,
+          "buddy_action" => "today",
+          "briefing"     => facts,
+        }
+      )
+      client = FakeBuddyClient.new(rounds)
+      described_class.run!(message, client: client)
+      client
+    end
+
+    def nudges(client)
+      client.calls.last.input.select { |i| i[:role] == :developer }.pluck(:content).join("\n")
+    end
+
+    it "goes again, naming the reminder and its time" do
+      full = "Morning, Eve! Check the front flower bed at 7 tonight."
+      client = briefing([{ text: "Morning, Eve! Those are already set and firing on schedule." }, { text: full }])
+
+      expect(client.calls.length).to eq(2)
+      expect(nudges(client)).to include("Check the front flower bed at 7pm")
+      expect(reply.body).to eq(full)
+    end
+
+    it "takes the reminder's time as naming it" do
+      client = briefing([{ text: "Morning, Eve! The flower bed wants a look at 7pm." }])
+
+      expect(client.calls.length).to eq(1)
+    end
+  end
+
   # two checks in that readback held every time over the same run, so the model
   # is reading it - this one line is what keeps getting skipped. So the figures
   # get composed in Ruby and put on, the same way a missing hello does.
@@ -4826,6 +4871,36 @@ RSpec.describe Buddy::GPT::Turn do
       ].each { |text|
         expect(described_class.go_directive(text)).to be_nil, text
       }
+    end
+  end
+
+  describe ".picture_directive" do
+    def said(body, picture: false)
+      message = convo.byte_messages.create!(user: user, direction: :outbound, state: :sent, body: body)
+      return message unless picture
+
+      message.files.attach(
+        io:           Rails.root.join("lib/buddy_eval_fixtures/yuletide_flyer.jpg").open,
+        filename:     "flyer.jpg",
+        content_type: "image/jpeg",
+      )
+      message
+    end
+
+    it "points \"this\" at a picture sent with it, or on its own just before it", :aggregate_failures do
+      directive = described_class::PICTURE_DIRECTIVE
+      expect(described_class.picture_directive(said("Put this on Our agenda", picture: true))).to eq(directive)
+
+      photo = said("", picture: true)
+      expect(described_class.picture_directive(said("add that please"), before: photo)).to eq(directive)
+    end
+
+    it "leaves a message with no picture, or no pointer, alone", :aggregate_failures do
+      expect(described_class.picture_directive(said("Put this on Our agenda"))).to be_nil
+      expect(described_class.picture_directive(said("Lovely colors", picture: true))).to be_nil
+
+      captioned = said("the market flyer", picture: true)
+      expect(described_class.picture_directive(said("add this"), before: captioned)).to be_nil
     end
   end
 

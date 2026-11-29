@@ -294,7 +294,7 @@ Rails.application.routes.draw do
   resource :money_buckets, path: "/bucket"
 
   # Quest boards: a game's daily objectives as chore-style circles, one board
-  # per game. A board lives on the phone; /quests/:id/state keeps a copy, and
+  # per game, or a trainer's workouts done in sets. A board lives on the phone; /quests/:id/state keeps a copy, and
   # hooks are the only per-tap calls (an ActionEvent or a Jil trigger, and
   # their undo).
   get    "/quests"           => "quests#index", as: :quests

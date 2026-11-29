@@ -51,11 +51,26 @@ module Buddy
       who   = actor.first_name
       body  = "#{who} just #{verb} #{event_phrase(agenda, actor, recipient, kind_word)}: \"#{name}\"."
       body += "\n#{details}" if details.present?
-      "#{body}\n\nGive #{recipient.first_name} a warm heads-up in your own voice — this is #{who}'s own " \
-        "plan, not #{recipient.first_name}'s, so frame it as #{who}'s (\"#{who} added…\"), never as something " \
-        "on #{recipient.first_name}'s own schedule. Just an FYI, nothing to confirm or act on. Lead with what " \
+      "#{body}\n\nGive #{recipient.first_name} a warm heads-up in your own voice — " \
+        "#{ownership(agenda, actor, recipient)} Just an FYI, nothing to confirm or act on. Lead with what " \
         "actually matters (the when/where and anything unusual). Bold the event's name at most; the " \
         "time, place and drive read as plain words."
+    end
+
+    # "Not yours" only when it isn't. Said of an event on the recipient's own
+    # or a shared calendar, it contradicted the line above it, and an event
+    # already on the shared calendar was read as one that still needed putting
+    # there.
+    def ownership(agenda, actor, recipient)
+      who  = actor.first_name
+      them = recipient.first_name
+      if agenda.user_id == actor.id
+        "this is #{who}'s own plan, not #{them}'s, so frame it as #{who}'s (\"#{who} added…\"), never as " \
+          "something on #{them}'s own schedule."
+      else
+        "it's already on a calendar #{them} sees, so it's #{who}'s change to it (\"#{who} added…\") and " \
+          "there's nothing left to put anywhere."
+      end
     end
 
     # Scope the event to whose calendar it lives on, WITHOUT naming the

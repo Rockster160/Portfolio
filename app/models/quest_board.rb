@@ -7,6 +7,7 @@
 #  icon       :string
 #  icon_color :string
 #  icon_png   :binary
+#  kind       :string           default("quests"), not null
 #  name       :string           not null
 #  rev        :integer          default(0), not null
 #  created_at :datetime         not null
@@ -17,6 +18,11 @@ class QuestBoard < ApplicationRecord
   include HomeScreenIcon
 
   belongs_to :user
+
+  # A trainer board holds workouts, each a list of exercises done in sets,
+  # where a quests board holds circles to tap off. Both live on the phone the
+  # same way and are stored and installed the same way.
+  enum :kind, { quests: "quests", trainer: "trainer" }, default: :quests, validate: true
 
   # The board is a phone's localStorage blob — item definitions plus a few
   # weeks of per-day counts. Anything past this is a runaway client, not a

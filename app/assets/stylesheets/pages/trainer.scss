@@ -1,0 +1,366 @@
+// Trainer board — rides on the chores and quests pages' classes for the
+// header, toolbar, pills and modals. Only the workout card, its sets and the
+// rest bar live here.
+
+html.html-ctr-quests .trainer-page {
+  // Room under the last exercise for the rest bar.
+  padding-bottom: 96px;
+
+  .trainer-tabs {
+    margin: 4px 0 12px;
+  }
+  .trainer-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .trainer-tab-icon {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    font-size: 16px;
+    line-height: 1;
+    img, svg {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+    }
+  }
+  // The day's scheduled workout carries a dot; one finished today a check.
+  .trainer-tab.scheduled::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--chores-done);
+  }
+  .trainer-tab.finished::after {
+    content: "✓";
+    width: auto;
+    height: auto;
+    background: none;
+    color: var(--chores-done);
+  }
+  .trainer-tab-add {
+    border-style: dashed !important;
+  }
+
+  .trainer-card {
+    background: var(--chores-card-bg);
+    border: 1px solid var(--chores-card-border);
+    border-radius: 18px;
+    padding: 18px 18px 8px;
+  }
+
+  .trainer-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .trainer-title {
+    margin: 0;
+    color: var(--chores-text);
+    font-size: 22px;
+    font-weight: 700;
+  }
+  &.edit-mode .trainer-title {
+    cursor: pointer;
+    text-decoration: underline dotted var(--chores-accent);
+    text-underline-offset: 5px;
+  }
+  .trainer-count {
+    color: var(--chores-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .trainer-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: #1F2A44;
+    margin: 12px 0 6px;
+    overflow: hidden;
+  }
+  .trainer-bar-fill {
+    height: 100%;
+    width: 0;
+    background: var(--chores-done);
+    border-radius: inherit;
+    transition: width 0.25s ease;
+  }
+  .trainer-meta {
+    color: var(--chores-muted);
+    font-size: 13px;
+  }
+
+  .trainer-exercises {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .trainer-exercise {
+    padding: 16px 0;
+    border-bottom: 1px solid var(--chores-card-border);
+  }
+  .trainer-exercise:last-child {
+    border-bottom: none;
+  }
+  &.edit-mode .trainer-exercise {
+    cursor: pointer;
+  }
+  .trainer-exercise.sortable-ghost {
+    opacity: 0.35;
+  }
+
+  .trainer-ex-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .trainer-ex-handle {
+    display: none;
+    color: var(--chores-muted);
+    cursor: grab;
+    padding: 4px 6px 4px 0;
+    touch-action: none;
+  }
+  &.edit-mode .trainer-ex-handle {
+    display: inline;
+  }
+  .trainer-ex-icon {
+    display: inline-flex;
+    width: 26px;
+    height: 26px;
+    font-size: 22px;
+    line-height: 1;
+    flex-shrink: 0;
+    img, svg {
+      width: 26px;
+      height: 26px;
+      object-fit: contain;
+    }
+  }
+  .trainer-ex-name {
+    flex: 1;
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--chores-text);
+  }
+  .trainer-ex-plan {
+    color: var(--chores-muted);
+    font-size: 14px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .trainer-ex-notes {
+    margin: 4px 0 0;
+    color: var(--chores-muted);
+    font-size: 13px;
+  }
+
+  .trainer-weight {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .trainer-weight-label {
+    flex: 1;
+    color: var(--chores-muted);
+  }
+  .trainer-weight-input {
+    width: 96px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    border: 1px solid #334155;
+    background: transparent;
+    color: var(--chores-text);
+    font-size: 16px;
+    text-align: center;
+  }
+  .trainer-weight-input:disabled {
+    opacity: 0.6;
+  }
+  .trainer-suggest {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--chores-done);
+    background: transparent;
+    color: var(--chores-done);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .trainer-last {
+    margin-top: 6px;
+    color: var(--chores-muted);
+    font-size: 12px;
+  }
+
+  .trainer-sets {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .trainer-set {
+    padding: 12px 8px;
+    border-radius: 999px;
+    border: 1px solid #334155;
+    background: transparent;
+    color: var(--chores-text);
+    font-size: 17px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    transition: background 0.15s, border-color 0.15s, transform 0.08s;
+  }
+  .trainer-set:active {
+    transform: scale(0.97);
+  }
+  .trainer-set.done {
+    background: var(--chores-done);
+    border-color: var(--chores-done);
+    color: #FFF;
+    font-weight: 700;
+  }
+  .trainer-set.running {
+    border-color: var(--chores-accent);
+    background: #2563EB33;
+    font-weight: 700;
+  }
+  &.edit-mode .trainer-set {
+    pointer-events: none;
+    opacity: 0.6;
+  }
+
+  .trainer-empty-workout {
+    color: var(--chores-muted);
+    text-align: center;
+    margin: 24px 0;
+  }
+
+  .trainer-finish {
+    display: flex;
+    justify-content: center;
+    padding: 16px 0 12px;
+  }
+  .trainer-finish-btn,
+  .trainer-reopen-btn {
+    padding: 12px 28px;
+    border-radius: 999px;
+    border: 1px solid #334155;
+    background: transparent;
+    color: var(--chores-text);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .trainer-finish-btn:disabled {
+    opacity: 0.4;
+  }
+  .trainer-finish-btn.ready {
+    background: var(--chores-done);
+    border-color: var(--chores-done);
+    color: #FFF;
+  }
+  .trainer-card.finished .trainer-bar-fill {
+    background: var(--chores-accent);
+  }
+
+  // Pinned to the bottom of the screen while a rest runs; the fill drains
+  // toward the end of it.
+  .trainer-rest {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 16px;
+    background: #0B2550;
+    border: 1px solid var(--chores-accent);
+    overflow: hidden;
+    z-index: 50;
+  }
+  .trainer-rest-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: #2563EB44;
+    transition: width 0.25s linear;
+  }
+  .trainer-rest-label,
+  .trainer-rest-time,
+  .trainer-rest-btn {
+    position: relative;
+  }
+  .trainer-rest-label {
+    color: var(--chores-muted);
+  }
+  .trainer-rest-time {
+    flex: 1;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--chores-text);
+    font-variant-numeric: tabular-nums;
+  }
+  .trainer-rest-btn {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid #334155;
+    background: #001A40;
+    color: var(--chores-text);
+    font-weight: 600;
+  }
+
+  .trainer-history {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .trainer-history-row {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--chores-card-border);
+  }
+  .trainer-history-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .trainer-history-meta {
+    color: var(--chores-muted);
+    font-size: 13px;
+  }
+  .trainer-history-lines {
+    margin-top: 4px;
+    white-space: pre-line;
+    color: var(--chores-muted);
+    font-size: 13px;
+  }
+
+  .chore-form textarea {
+    width: 100%;
+    min-height: 110px;
+    resize: vertical;
+  }
+  // The chores form makes every text field full width with !important.
+  .chore-form .repeat-detail input.trainer-reps {
+    flex: 0 0 auto;
+    width: 80px !important;
+    margin: 0;
+  }
+}
+
+.quests-board-kind {
+  margin-right: 6px;
+  color: var(--chores-done);
+}

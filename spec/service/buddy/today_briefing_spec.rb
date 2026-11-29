@@ -102,6 +102,15 @@ RSpec.describe "Buddy Today briefing" do
       expect(seed).to include(Buddy::TodayBriefing::WRITING_RULES[:forecast])
       expect(seed).not_to include(Buddy::TodayBriefing::WEATHER_DIRECTIVE, Buddy::TodayBriefing::WRITING_RULES[:alpine])
     end
+
+    it "asks about today's sky only when the seed names one" do
+      expect(seed).to include("Today: rain", Buddy::TodayBriefing::WRITING_RULES[:sky])
+
+      facts[:weather][:notable] = nil
+      quiet = Buddy::TodayBriefing.seed(nil, nil, facts: facts)
+      expect(quiet).not_to include("Today:", Buddy::TodayBriefing::WRITING_RULES[:sky])
+      expect(quiet).not_to match(/sky/i)
+    end
   end
 
   describe ".stash_age_said?" do

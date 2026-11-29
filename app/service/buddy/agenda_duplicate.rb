@@ -16,8 +16,14 @@ module Buddy
   #
   # So this is the exact case only, and it raises. Everything looser stays with
   # the twin note.
+  #
+  # "Exact" is the name as letters and digits: a row someone decorated with an
+  # emoji or a trailing "!" is still the same row, and comparing the raw names
+  # let a second copy through beside one that differed only by a 🎂.
   module AgendaDuplicate
     module_function
+
+    NAME_KEY_SQL = "REGEXP_REPLACE(LOWER(name), '[^a-z0-9]+', '', 'g')".freeze
 
     def existing(agenda_id, title, at)
       return nil if agenda_id.blank? || title.blank? || at.blank?
@@ -25,14 +31,21 @@ module Buddy
       start = at.respond_to?(:strftime) ? at : (::Time.zone.parse(at.to_s) rescue nil)
       return nil if start.nil?
 
+      key = name_key(title)
+      return nil if key.blank?
+
       AgendaItem.where(
         agenda_id: agenda_id,
         start_at:  start,
       ).where(
-        "LOWER(name) = ?", title.to_s.downcase.strip
+        "#{NAME_KEY_SQL} = ?", key
       ).where.not(
         status: :cancelled,
       ).order(:id).first
+    end
+
+    def name_key(title)
+      title.to_s.downcase.gsub(/[^a-z0-9]+/, "")
     end
 
     # The message is the whole point of raising here rather than dropping the

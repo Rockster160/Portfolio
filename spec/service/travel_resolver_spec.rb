@@ -230,6 +230,45 @@ RSpec.describe TravelResolver do
       expect(user.action_events.where(name: :departed).count).to eq(1)
     end
 
+    # The same drive the other way round: the car and its copy for the phone
+    # land first at the boundary, and the geofence 400 m out lands after them.
+    it "folds a geofence that trips far off into a leg the car is already on" do
+      record(source: :tesla, lat: 40.480402, lng: -111.998186)
+      record(source: :phone, lat: 40.480402, lng: -111.998186)
+
+      geofence = record(source: :phone, lat: 40.478698, lng: -112.001716)
+
+      expect(geofence[:announce]).to be(false)
+      expect(user.action_events.where(name: :departed).count).to eq(1)
+    end
+
+    # Left the neighbor's, got home, and then the car's copy of both a few
+    # seconds behind. Getting home isn't coming back to the neighbor's.
+    it "doesn't take arriving somewhere else as coming back" do
+      next_door = [40.47918, -111.99830]
+      allow(::LocationCache).to receive(:current_location_name) { |loc| loc == next_door ? "B's" : "Home" }
+      allow(::LocationCache).to receive(:nearby_contact) { |loc|
+        Contact.new(name: loc == next_door ? "B's" : "Home")
+      }
+
+      record(source: :phone, action: :arrived, lat: next_door.first, lng: next_door.last)
+      left = record(source: :phone, action: :departed, lat: next_door.first, lng: next_door.last)
+      home_again = record(source: :phone, action: :arrived)
+
+      copies = [
+        record(source: :phone, action: :departed, lat: next_door.first, lng: next_door.last),
+        record(source: :phone, action: :arrived),
+      ]
+
+      expect([left, home_again].pluck(:announce)).to eq([true, true])
+      expect(copies.pluck(:announce)).to eq([false, false])
+      expect(user.action_events.order(:id).pluck(:name, :notes)).to eq([
+        ["arrived", "B's"],
+        ["departed", "B's"],
+        ["arrived", "Home"],
+      ])
+    end
+
     it "defaults an unnamed reporter to the phone" do
       expect(record[:source]).to eq(:phone)
     end

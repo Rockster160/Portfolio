@@ -234,15 +234,18 @@ class TravelResolver
 
     # The reporters that saw the same leg write into one row rather than one
     # each. `notes` stays the phone's — it is the name a person reads on the
-    # event, and the car's reverse-geocode is the coarser of the two.
+    # event, and the car's reverse-geocode is the coarser of the two. The first
+    # phone report names it: a copy landing after they've arrived next door
+    # would otherwise rename "left B's" for where they are now.
     def merge_or_create(user, action, source, coord, name, at: ::Time.current)
       details = { lat: coord&.first, lng: coord&.last, name: name }.compact
       existing = recent_event(user, action, source, coord, at: at)
 
       if existing
+        named = existing.data.to_h.keys.any? { |key| ANNOUNCING_SOURCES.include?(key.to_sym) }
         existing.update!(
           data:  existing.data.merge(source.to_s => details),
-          notes: ANNOUNCING_SOURCES.include?(source) ? name : existing.notes,
+          notes: ANNOUNCING_SOURCES.include?(source) && !named ? name : existing.notes,
         )
         existing
       else
@@ -265,9 +268,23 @@ class TravelResolver
     # A leg the other way since then means this report is a new leg, not a
     # second word on that one - home, out past the fence, home again. Compared
     # by id: a phone that was offline replays its queued edges in one second.
+    #
+    # Only a leg back at the SAME place counts. Leaving B's and arriving home
+    # next door, with the car's copy of both a few seconds behind, read the
+    # arrival home as having come back, and the car's "left B's" was
+    # announced as a second trip.
     def reversed_since?(user, action, event)
       opposite = action.to_sym == :arrived ? :departed : :arrived
-      user.action_events.where(name: opposite).exists?(["id > ?", event.id])
+      since = user.action_events.where(name: opposite).where("id > ?", event.id)
+      since.any? { |other| same_place?(other, event) }
+    end
+
+    # Unnamed on either side is taken as the same place, which is how every leg
+    # was compared before names were.
+    def same_place?(one, other)
+      return true if one.notes.blank? || other.notes.blank?
+
+      one.notes.strip.casecmp?(other.notes.strip)
     end
 
     # Only a report about the person is compared. The car and the phone are
@@ -278,6 +295,11 @@ class TravelResolver
     # the phone's. A geofence departure trips wherever it trips, sometimes
     # hundreds of metres out, while the car's copy made for the phone aboard
     # carries the car's own point exactly.
+    #
+    # A row the car is already on is a drive the person is in, so the person's
+    # report of it can be as far off as a geofence trips. The car's copy at the
+    # boundary landing first and the geofence's 400 m out landing second were
+    # otherwise two legs, both announced.
     def elsewhere?(event, source, coord)
       return false unless ANNOUNCING_SOURCES.include?(source&.to_sym) && coord.present?
 
@@ -287,7 +309,8 @@ class TravelResolver
       seen = event.data.to_h.values.filter_map { |at|
         [at["lat"], at["lng"]].map(&:to_f) if at.is_a?(::Hash) && at["lat"] && at["lng"]
       }
-      seen.none? { |at| near?(at, coord.map(&:to_f), LEG_RADIUS) }
+      radius = event.data.to_h.key?("tesla") ? LEFT_RADIUS : LEG_RADIUS
+      seen.none? { |at| near?(at, coord.map(&:to_f), radius) }
     end
   end
 end

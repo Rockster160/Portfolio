@@ -40,6 +40,24 @@ RSpec.describe "Quest board", type: :request do
       expect { delete "/quests/#{board.id}", as: :json }.to change { user.quest_boards.count }.by(-1)
     end
 
+    it "makes a trainer board, served as a trainer and listed by its workouts" do
+      expect { post "/quests", params: { name: "Gym", kind: :trainer } }.to change { user.quest_boards.trainer.count }.by(1)
+      board = user.quest_boards.find_by!(name: "Gym")
+      board.update!(data: { "workouts" => [{ "id" => "w1" }, { "id" => "w2" }] })
+
+      get "/quests/#{board.id}"
+      expect(response.body).to include("data-trainer-root", "data-board-id=\"#{board.id}\"")
+      expect(response.body).not_to include("data-quests-root")
+
+      get "/quests"
+      expect(response.body).to include("2 workouts")
+    end
+
+    it "makes a quests board from anything but a trainer kind" do
+      post "/quests", params: { name: "Stardew", kind: :anything }
+      expect(user.quest_boards.find_by!(name: "Stardew")).to be_quests
+    end
+
     it "keeps another user's board out of reach" do
       other = User.create!(username: "questother", password: password, password_confirmation: password)
       board = other.quest_boards.create!(name: "Theirs")
@@ -104,6 +122,19 @@ RSpec.describe "Quest board", type: :request do
 
       expect { delete "/quests/hooks/#{event.id}", as: :json }.to change { user.action_events.count }.by(-1)
       expect(::ActionEventNotifier).to have_received(:notify).with(user, event, :removed, anything)
+    end
+
+    it "backdates an event to the time it's given, but never past now" do
+      allow(::ActionEventNotifier).to receive(:notify)
+      started = 40.minutes.ago.change(usec: 0)
+
+      post "/quests/hooks", params: { kind: :event, name: "Workout", timestamp: started.iso8601 }, as: :json
+      expect(user.action_events.order(:id).last.timestamp).to eq(started)
+
+      freeze_time {
+        post "/quests/hooks", params: { kind: :event, name: "Workout", timestamp: 1.day.from_now.iso8601 }, as: :json
+        expect(user.action_events.order(:id).last.timestamp).to eq(Time.current)
+      }
     end
 
     it "fires a named trigger with the quest's data" do

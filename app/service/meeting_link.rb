@@ -28,6 +28,9 @@ module MeetingLink
     "meet.goto.com",
     "around.co",
     "hirevue.com",
+    # Paradox's short link for the Teams call its scheduler books. Its
+    # reschedule and cancel pages are on olivia.paradox.ai, which stays out.
+    "oli.vi",
     "coderpad.io",
     "codesignal.com",
     "hackerrank.com",

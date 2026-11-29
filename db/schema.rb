@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_24_193014) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_26_080818) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1881,6 +1881,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_24_193014) do
     t.string "icon"
     t.string "icon_color"
     t.binary "icon_png"
+    t.string "kind", default: "quests", null: false
     t.index ["user_id"], name: "index_quest_boards_on_user_id"
   end
 

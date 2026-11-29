@@ -787,7 +787,11 @@ module Buddy
       # so the figures in it are never the model's to drop or reorder. Rain is
       # named as ordinary because, handed a wet week, briefings cast it as a
       # nuisance to be put up with, and here it isn't one.
-      forecast:  "Their forecast goes under your message as a table, so the figures and the days are already covered. Leave them to it. If today's sky changes what they'd do, a few plain words; otherwise the weather needs nothing from you. Rain is good news to them - welcome weather, never a nuisance or something to get through.",
+      forecast:  "Their forecast goes under your message as a table, so the figures and the days are already covered. Leave them to it, and the weather needs nothing from you. Rain is good news to them - welcome weather, never a nuisance or something to get through.",
+      # Only with a `Today:` sky line in the seed. Invited to describe a sky it
+      # hadn't been handed, the model took one from an earlier forecast in the
+      # thread and wrote snow above a sunny table.
+      sky:       "Today's sky is in there. If it changes what they'd do, a few plain words about it.",
       plunge:    "One of the Alpine lines calls out a good window for a plunge. Float it once and lightly, as something the day has room for, in the hours it actually names.",
       waiting:   "Somebody in the house asked them something and it's still sitting there. Say who asked and what, so they can answer it.",
       # NOT a cap. `facts[:week]` is already `upcoming_notable`, narrowed to the
@@ -821,6 +825,7 @@ module Buddy
       # would put one back onto the briefing that decided it no longer mattered.
       tabled = Buddy::BriefingFacts.tabled?(facts)
       rules << :forecast  if tabled
+      rules << :sky       if tabled && facts.dig(:weather, :notable).present?
       rules << :weather   if !tabled && facts.dig(:weather, :high).present?
       rules << :week_sky  if !tabled && facts.dig(:weather, :week).present?
       rules << :alpine    if !tabled && facts[:alpine].present? && facts[:alpine].values.flatten.compact_blank.any?

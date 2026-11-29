@@ -46,13 +46,39 @@ async function request(path, method, body) {
   return { status: res.status, ok: res.ok, json };
 }
 
+// The quests board's own handling, which a trainer board swaps for its own:
+// what a new board holds, what every save tidies, the request a hook sends,
+// and where the entry that fired a hook is found again.
+const QUEST_BOARD = {
+  empty: emptyBoard,
+  prepare(board) {
+    QuestRules.prune(board, new Date());
+    QuestRules.syncSections(board);
+    QuestRotation.prune(board, QuestRules.gameDate(new Date(), QuestRules.resetHourOf(board)));
+  },
+  payloadFor(board, entry, hook) {
+    const item = QuestRules.findItem(board, entry.item);
+    if (hook.kind === "trigger") return { kind: "trigger", trigger: hook.trigger, data: hook.data };
+    return {
+      kind:  "event",
+      name:  hook.name || hook.data?.quest || item?.name || "Quest",
+      notes: hook.notes,
+      data:  { quests: true, count: hook.data?.count },
+    };
+  },
+  findEntry(board, id) {
+    const fired = Object.values(board.autoFired || {});
+    return [...(board.log || []), ...fired].find(e => e.id === id);
+  },
+};
+
 // Each board keeps its own copy and its own outbox: a sent hook is settled
-// against the log entry that fired it, which lives on one board.
-export function createStore({ boardId, onChange, onError }) {
+// against the entry that fired it, which lives on one board.
+export function createStore({ boardId, onChange, onError, handling = QUEST_BOARD }) {
   const BOARD_KEY = `quests:board:v1:${boardId}`;
   const OUTBOX_KEY = `quests:outbox:v1:${boardId}`;
   const STATE_PATH = `/quests/${boardId}/state`;
-  let board = { ...emptyBoard(), ...readJSON(BOARD_KEY, {}) };
+  let board = { ...handling.empty(), ...readJSON(BOARD_KEY, {}) };
   // A send the last page load never heard back from is just queued again.
   const outbox = readJSON(OUTBOX_KEY, []).map(({ inFlight, ...op }) => op);
   let pushTimer = null;
@@ -68,9 +94,7 @@ export function createStore({ boardId, onChange, onError }) {
   // repainted, and queued to the server.
   function commit() {
     board.updatedAt = Date.now();
-    QuestRules.prune(board, new Date());
-    QuestRules.syncSections(board);
-    QuestRotation.prune(board, QuestRules.gameDate(new Date(), QuestRules.resetHourOf(board)));
+    handling.prepare(board);
     saveLocal();
     notify();
     schedulePush();
@@ -78,7 +102,7 @@ export function createStore({ boardId, onChange, onError }) {
 
   function adopt(remote) {
     if (!remote || typeof remote !== "object") return;
-    board = { ...emptyBoard(), ...remote };
+    board = { ...handling.empty(), ...remote };
     saveLocal();
     notify();
   }
@@ -119,20 +143,9 @@ export function createStore({ boardId, onChange, onError }) {
     flush();
   }
 
-  function hookPayload(item, hook) {
-    if (hook.kind === "trigger") return { kind: "trigger", trigger: hook.trigger, data: hook.data };
-    return {
-      kind:  "event",
-      name:  hook.name || hook.data?.quest || item?.name || "Quest",
-      notes: hook.notes,
-      data:  { quests: true, count: hook.data?.count },
-    };
-  }
-
   function fireHooks(entry) {
-    const item = QuestRules.findItem(board, entry.item);
     entry.hooks.forEach((hook, index) => {
-      enqueue({ type: "hook", entryId: entry.id, index, payload: hookPayload(item, hook) });
+      enqueue({ type: "hook", entryId: entry.id, index, payload: handling.payloadFor(board, entry, hook) });
     });
   }
 
@@ -187,7 +200,7 @@ export function createStore({ boardId, onChange, onError }) {
         op.inFlight = false;
         if (!res.ok && res.status >= 500) break;
         outbox.shift();
-        if (!res.ok) onError?.(`A quest hook was refused (${res.status}).`);
+        if (!res.ok) onError?.(`A hook was refused (${res.status}).`);
         else if (op.type === "hook") settleHook(op, res.json);
         saveOutbox();
       }
@@ -197,8 +210,7 @@ export function createStore({ boardId, onChange, onError }) {
   }
 
   function settleHook(op, json) {
-    const fired = Object.values(board.autoFired || {});
-    const entry = [...(board.log || []), ...fired].find(e => e.id === op.entryId);
+    const entry = handling.findEntry(board, op.entryId);
     const hook = entry?.hooks?.[op.index];
     if (!hook) return;
     hook.state = "sent";

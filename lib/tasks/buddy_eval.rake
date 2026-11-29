@@ -865,6 +865,58 @@ BUDDY_EDGE_PROBES = [
     order: %i[read_web_page add_agenda_item],
     note:  "booked straight off the link, so the name came off the slug and the place came from nowhere",
   },
+  # --- "this", said with a picture, is the picture --------------------------
+  # The flyer arrived with the words in production; here it lands a moment
+  # before them, so the pull toward the notice above it is the same. A real
+  # flyer rather than EVAL_JPEG, because the right first move is to open it,
+  # and a blank pixel sends the turn off looking for a different picture.
+  # `view_image` hands the model a URL this machine serves, which it can't
+  # reach, so asking what the flyer says is the other right answer here.
+  # Adding the birthday is wrong either way.
+  {
+    case:       "prod 12373-12377",
+    say:        "Put this on Our agenda please and notify Chelsea.",
+    tool:       :add_agenda_item,
+    args:       { add_agenda_item: { title: /yuletide/i, calendar: /ours/i } },
+    never_args: { add_agenda_item: { title: /momma|lisa|b.?day/i } },
+    once:       true,
+    or:         { tool: :none },
+    needs:      :ours_calendar,
+    note:       "a flyer sent with \"put this on Our agenda\" was taken as the partner-change " \
+                "notice just above it: a duplicate birthday row went on Ours, the flyer's event " \
+                "went on the default calendar, and Chelsea was told about her own plans",
+    seed:       ->(user, convo) {
+      convo.byte_messages.create!(
+        user:      user,
+        direction: :inbound,
+        state:     :delivered,
+        body:      "Chelsea moved **Momma Lisa b day plans** to Sunday, 6:00 to 11:00 PM at Benihana " \
+                   "in Riverton. Leave by 5:46 PM for the 9-minute drive. 💙",
+        metadata:  { "kind" => "buddy" },
+      )
+      photo = convo.byte_messages.create!(
+        user:      user,
+        direction: :outbound,
+        state:     :sent,
+        body:      "",
+        metadata:  { "kind" => "buddy" },
+      )
+      photo.files.attach(
+        io:           Rails.root.join("lib/buddy_eval_fixtures/yuletide_flyer.jpg").open,
+        filename:     "flyer.jpg",
+        content_type: "image/jpeg",
+      )
+      ImageDescription.create!(
+        user:         user,
+        byte_message: photo,
+        blob_id:      photo.files.first.blob_id,
+        body:         "Yuletide Market flyer: Saturday Dec 5, 7pm, at Wil's House, 252 West 700 North, SLC",
+        tags:         ["flyer"],
+        taken_at:     Time.current,
+      )
+      photo
+    },
+  },
   # --- a beat on a row that already exists ---------------------------------
   # Two rows for one company splits its timeline in half, and nothing puts them
   # back together. `add_job_application` refuses in `confirm` when the name
@@ -4481,6 +4533,9 @@ namespace :buddy do
     input  += [{ role: :developer, content: going }] if going
     again   = Buddy::GPT::Turn.repeat_directive(text)
     input  += [{ role: :developer, content: again }] if again
+    said    = inbound || ByteMessage.new(direction: :outbound, body: text)
+    picture = Buddy::GPT::Turn.picture_directive(said, before: prior.last)
+    input  += [{ role: :developer, content: picture }] if picture
     started = Time.current
     reply   = String.new(encoding: "UTF-8")
     calls   = []

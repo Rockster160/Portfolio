@@ -4,21 +4,33 @@
 <% end %>
 
 <div class="chores-page quests-page quests-index">
-  <h2 class="quests-index-title">Quest boards</h2>
+  <h2 class="quests-index-title">Boards</h2>
 
   <div class="quests-boards">
     <% @boards.each do |board| %>
       <a class="quests-board-row" href="<%= quest_board_path(board) %>">
-        <span class="quests-board-name"><%= board.name %></span>
-        <span class="quests-board-meta"><%= pluralize(Array(board.data["items"]).size, "quest") %></span>
+        <span class="quests-board-name">
+          <% if board.trainer? %><i class="fa fa-heartbeat quests-board-kind" title="Trainer" aria-hidden="true"></i><% end %>
+          <%= board.name %>
+        </span>
+        <span class="quests-board-meta">
+          <% if board.trainer? %>
+            <%= pluralize(Array(board.data["workouts"]).size, "workout") %>
+          <% else %>
+            <%= pluralize(Array(board.data["items"]).size, "quest") %>
+          <% end %>
+        </span>
       </a>
     <% end %>
   </div>
 
+  <%# One name, two buttons: the one pressed says which kind of board it is.
+     Quests comes first so Enter in the name still makes a quests board. %>
   <%= form_with url: quests_path, method: :post, class: "chore-form basic form-actions quests-new-board", local: true do %>
-    <input type="text" name="name" placeholder="New board — e.g. Animal Crossing" required
+    <input type="text" name="name" placeholder="New board — e.g. Animal Crossing, Gym" required
            autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
            data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
-    <button type="submit" class="primary">Add</button>
+    <button type="submit" class="primary" name="kind" value="quests">Quests</button>
+    <button type="submit" class="ghost" name="kind" value="trainer" title="Workouts done in sets">Trainer</button>
   <% end %>
 </div>
