@@ -108,6 +108,7 @@ final class AppModel: ObservableObject {
     signedIn = false
     shell.forgetSession()
     WidgetCenter.shared.reloadAllTimelines()
+    WatchLink.shared.update()
     showLogin()
   }
 
@@ -120,6 +121,7 @@ final class AppModel: ObservableObject {
     Session.signOut()
     signedIn = false
     shell.forgetSession()
+    WatchLink.shared.update()
     showLogin()
   }
 
@@ -165,7 +167,7 @@ final class AppModel: ObservableObject {
       shell.load("/app/settings#feature-\(feature.rawValue)")
     case .hotLink(let id):
       if let link = HotLink.all.first(where: { $0.id == id }) {
-        Task { await run(link.pressed, source: "hot_link") }
+        Task { await run(link.pressed, title: link.title, source: "hot_link") }
       }
     }
   }
@@ -224,7 +226,7 @@ final class AppModel: ObservableObject {
     }
   }
 
-  func run(_ action: ButtonAction, source: String) async {
+  func run(_ action: ButtonAction, title: String, source: String) async {
     switch await ActionRunner.run(action, source: source) {
     case .queued(let item):
       if Preferences.current.commandsShowConfirmations {
@@ -232,6 +234,8 @@ final class AppModel: ObservableObject {
       }
     case .replied(let text):
       shell.flash(text)
+    case .failed(let notSent):
+      await ActionRunner.notify(notSent, title: title)
     case .open(let url):
       handle(url: url)
     }

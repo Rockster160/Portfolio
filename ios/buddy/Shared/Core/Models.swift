@@ -1,4 +1,6 @@
+#if os(iOS)
 import ActivityKit
+#endif
 import Foundation
 
 struct SignInReply: Decodable {
@@ -301,9 +303,11 @@ struct TimerData: Codable, Equatable, Identifiable {
   var sound: String?
   var url: String?
 
+  #if os(iOS)
   var alertSound: ActivityKit.AlertConfiguration.AlertSound {
     sound.map { .named("\($0).caf") } ?? .default
   }
+  #endif
 }
 
 /// A string field that also accepts a number or a boolean, for JSON a Jil task wrote, where `48`
@@ -329,5 +333,46 @@ struct Loose: Codable, Equatable, Hashable {
 extension KeyedDecodingContainer {
   func decode(_ type: Loose.Type, forKey key: Key) throws -> Loose {
     try decodeIfPresent(type, forKey: key) ?? Loose(wrappedValue: nil)
+  }
+}
+
+/// A button kept on the site: the app icon's long-press menu, widgets, controls and the watch each
+/// show their own pick of them.
+struct HotLink: Codable, Equatable, Identifiable, Hashable {
+  var id: String = UUID().uuidString
+  var title: String
+  var subtitle: String?
+  /// An SF Symbol name.
+  var icon: String = "bolt.fill"
+  /// The ring around its button in a widget, as a CSS hex color.
+  var color: String?
+  var action: ButtonAction
+
+  /// What a press does, asking with the link's title when it doesn't set a question of its own.
+  var pressed: ButtonAction {
+    var pressed = action
+    if pressed.kind == .prompt && (pressed.placeholder ?? "").isEmpty { pressed.placeholder = title }
+    return pressed
+  }
+
+  static var all: [HotLink] {
+    get { SharedStore.load([HotLink].self, key: SharedStore.Key.hotLinks) ?? [] }
+    set { SharedStore.save(newValue, key: SharedStore.Key.hotLinks) }
+  }
+
+  /// Which links each place shows, in order, as picked on the site.
+  struct Places: Codable, Equatable {
+    var phoneMenu: [String] = []
+    var watch: [String] = []
+  }
+
+  static var places: Places {
+    get { SharedStore.load(Places.self, key: SharedStore.Key.hotLinkPlaces) ?? Places() }
+    set { SharedStore.save(newValue, key: SharedStore.Key.hotLinkPlaces) }
+  }
+
+  static func links(_ ids: [String]) -> [HotLink] {
+    let links = all
+    return ids.compactMap { id in links.first { $0.id == id } }
   }
 }

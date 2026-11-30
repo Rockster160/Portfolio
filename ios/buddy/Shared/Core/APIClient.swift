@@ -2,7 +2,10 @@ import Foundation
 
 enum APIError: LocalizedError {
   case signedOut
+  /// The request never left: no signal, no route to the server.
   case offline(String)
+  /// The request went out and no answer came back, so the server may have carried it out.
+  case noAnswer(String)
   case http(Int, String)
   case decoding(String)
 
@@ -10,6 +13,7 @@ enum APIError: LocalizedError {
     switch self {
     case .signedOut: return "Not signed in to Buddy."
     case .offline(let reason): return "Couldn't reach the server: \(reason)"
+    case .noAnswer(let reason): return "No answer from the server: \(reason)"
     case .http(let status, let message): return message.isEmpty ? "Server said \(status)." : message
     case .decoding(let reason): return "Unexpected reply from the server: \(reason)"
     }
@@ -18,11 +22,34 @@ enum APIError: LocalizedError {
   /// A failure worth trying again later rather than a verdict on the request itself.
   var isRetryable: Bool {
     switch self {
-    case .offline: return true
+    case .offline, .noAnswer: return true
     case .http(let status, _): return status == 408 || status == 429 || status >= 500
     default: return false
     }
   }
+
+  /// Whether the server may have carried it out even though no answer came back. A gateway
+  /// timeout is the server still working on it.
+  var mayHaveRun: Bool {
+    switch self {
+    case .noAnswer: return true
+    case .http(let status, _): return status == 502 || status == 504
+    default: return false
+    }
+  }
+
+  /// Errors that mean the request never reached the server.
+  static let neverSent: Set<URLError.Code> = [
+    .notConnectedToInternet,
+    .cannotFindHost,
+    .cannotConnectToHost,
+    .dnsLookupFailed,
+    .internationalRoamingOff,
+    .dataNotAllowed,
+    .callIsActive,
+    .secureConnectionFailed,
+    .appTransportSecurityRequiresSecureConnection,
+  ]
 }
 
 /// Every call to the server goes through here: one base URL, one bearer token, snake_case JSON.
@@ -77,6 +104,8 @@ struct APIClient {
     let response: URLResponse
     do {
       (data, response) = try await session.data(for: request)
+    } catch let error as URLError where !APIError.neverSent.contains(error.code) {
+      throw APIError.noAnswer(error.localizedDescription)
     } catch {
       throw APIError.offline(error.localizedDescription)
     }

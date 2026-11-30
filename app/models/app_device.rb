@@ -216,6 +216,7 @@ class AppDevice < ApplicationRecord
       permissions:          permissions,
       sources:              sources,
       hot_links:            user.hot_links,
+      hot_link_places:      AppDevices::HotLinkPlaces.call(user),
       dark_mode:            !!user.dark_mode?,
       last_seen_at:         last_seen_at,
       created_at:           created_at,

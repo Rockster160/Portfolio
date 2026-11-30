@@ -20,16 +20,18 @@ final class FeatureManager {
 
   /// The server's settings, as just fetched. Options can change while a feature stays on, so the
   /// ones that read them are restarted too.
-  func apply(features: Set<Feature>, preferences: Preferences, hotLinks: [HotLink]) {
+  func apply(features: Set<Feature>, preferences: Preferences, hotLinks: [HotLink], places: HotLink.Places) {
     let before = enabled
     enabled = features
     Feature.enabled = features
     Preferences.current = preferences
     HotLink.all = hotLinks
+    HotLink.places = places
     for feature in features.subtracting(before) { start(feature) }
     for feature in before.subtracting(features) { stop(feature) }
     if features.contains(.location), before.contains(.location) { LocationService.shared.start() }
     QuickActions.refresh()
+    WatchLink.shared.update()
     // Siri learns hot link and routine names only when told the list changed.
     BuddyShortcuts.updateAppShortcutParameters()
     WidgetCenter.shared.reloadAllTimelines()
@@ -278,7 +280,7 @@ enum BackgroundWork {
   }
 }
 
-/// Home Screen quick actions, built from the hot links.
+/// Home Screen quick actions: the hot links picked for the app icon's menu.
 enum QuickActions {
   static var pending: UIApplicationShortcutItem?
 
@@ -288,7 +290,7 @@ enum QuickActions {
       UIApplication.shared.shortcutItems = []
       return
     }
-    UIApplication.shared.shortcutItems = HotLink.all.map { link in
+    UIApplication.shared.shortcutItems = HotLink.links(HotLink.places.phoneMenu).map { link in
       UIApplicationShortcutItem(
         type: "hot-link",
         localizedTitle: link.title,
@@ -302,7 +304,7 @@ enum QuickActions {
   @MainActor
   static func perform(_ item: UIApplicationShortcutItem) async {
     guard let id = item.userInfo?["id"] as? String, let link = HotLink.all.first(where: { $0.id == id }) else { return }
-    await AppModel.shared.run(link.pressed, source: "hot_link")
+    await AppModel.shared.run(link.pressed, title: link.title, source: "hot_link")
   }
 
   @MainActor

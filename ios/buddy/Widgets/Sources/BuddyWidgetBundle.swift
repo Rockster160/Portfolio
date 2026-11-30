@@ -62,6 +62,9 @@ struct PerformHotLinkIntent: AppIntent {
     case .replied(let reply):
       await ActionRunner.notify(reply, title: hotLink.title)
       return .result()
+    case .failed(let notSent):
+      await ActionRunner.notify(notSent, title: hotLink.title)
+      return .result()
     case .queued:
       return .result()
     }

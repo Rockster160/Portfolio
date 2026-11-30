@@ -179,8 +179,9 @@ module AppDevices
       Feature.new(
         key:      :hot_links,
         title:    "Hot links",
-        info:     "Buttons in the Hot Links widget, the app icon's long-press menu and the " \
-                  "Shortcuts app. One list for every phone, edited under Hot links.",
+        info:     "Buttons in the Hot Links widget, the app icon's long-press menu, Apple Watch " \
+                  "and the Shortcuts app. One list for every phone, edited under Hot links, " \
+                  "where each place picks its own.",
         triggers: [
           trigger(:ios_hot_link, "A trigger hot link was pressed", "ios_hot_link:name::Garage"),
         ],

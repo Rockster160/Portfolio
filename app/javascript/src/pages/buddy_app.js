@@ -622,7 +622,7 @@ $(document).ready(function() {
         summaryFor(row)
         saved.appendChild(row)
         saved.hidden = false
-        if (template && links.length < Number(hotLinks.dataset.hotLinksMax)) {
+        if (template) {
           const fresh = template.cloneNode(true)
           const index = "hot_links[" + Date.now() + "]"
           fresh.querySelectorAll("[name]").forEach(function(input) {
@@ -643,6 +643,7 @@ $(document).ready(function() {
       if (changed) changed.classList.add("is-saving")
       request(form.action, "POST", new FormData(form)).then(function(reply) {
         settle(reply.hot_links || [])
+        placed(reply.places)
       }).catch(failed).finally(function() {
         if (changed) changed.classList.remove("is-saving")
         saving = false
@@ -679,6 +680,109 @@ $(document).ready(function() {
 
       row.parentNode.insertBefore(row, row.previousElementSibling)
       save()
+    })
+
+    // Which links each place shows, in its own order, picked from the library
+    // above. Each row is drawn from the library's own row, so a rename or a new
+    // icon shows here once it's saved.
+    const places = Array.from(form.querySelectorAll("[data-hot-link-place]"))
+
+    function libraryLinks() {
+      return Array.from(saved.querySelectorAll("[data-hot-link]"), function(row) {
+        return {
+          id:    row.querySelector("[name$='[id]']").value,
+          title: row.querySelector("[name$='[title]']").value,
+          kind:  row.querySelector("[data-hot-link-kind]").value,
+          row:   row,
+        }
+      }).filter(function(link) { return link.id })
+    }
+
+    function placeRow(link) {
+      const row = element("div", "buddy-app-hot-link-place")
+      row.dataset.id = link.id
+      row.style.setProperty("--hot-link-color", link.row.style.getPropertyValue("--hot-link-color"))
+      const badge = link.row.querySelector(".buddy-app-hot-link-badge")
+      if (badge) row.appendChild(badge.cloneNode(true))
+      row.appendChild(element("span", "panel-setting-title", link.title))
+      row.append(placeButton("placeUp", "↑", "Move up"), placeButton("placeRemove", "×", "Remove"))
+      return row
+    }
+
+    function placeButton(data, text, label) {
+      const button = element("button", "panel-icon-btn", text)
+      button.type = "button"
+      button.dataset[data] = ""
+      button.setAttribute("aria-label", label)
+      return button
+    }
+
+    function shownIds(place) {
+      return Array.from(place.querySelectorAll("[data-hot-link-place-rows] > [data-id]"), function(row) {
+        return row.dataset.id
+      })
+    }
+
+    function drawPlace(place) {
+      const kinds = place.dataset.kinds.split(" ")
+      const links = libraryLinks().filter(function(link) { return kinds.includes(link.kind) })
+      const byId = Object.fromEntries(links.map(function(link) { return [link.id, link] }))
+      const ids = JSON.parse(place.dataset.ids).filter(function(id) { return byId[id] })
+      const rows = place.querySelector("[data-hot-link-place-rows]")
+      rows.replaceChildren(...ids.map(function(id) { return placeRow(byId[id]) }))
+      rows.classList.toggle("hidden", ids.length === 0)
+
+      const add = place.querySelector("[data-hot-link-place-add]")
+      const left = links.filter(function(link) { return !ids.includes(link.id) })
+      const prompt = element("option", null, "Add…")
+      prompt.value = ""
+      add.replaceChildren(prompt, ...left.map(function(link) {
+        const option = element("option", null, link.title)
+        option.value = link.id
+        return option
+      }))
+      add.classList.toggle("hidden", left.length === 0 || ids.length >= Number(place.dataset.max))
+    }
+
+    function placed(saved) {
+      places.forEach(function(place) {
+        if (saved && saved[place.dataset.hotLinkPlace]) {
+          place.dataset.ids = JSON.stringify(saved[place.dataset.hotLinkPlace])
+        }
+        drawPlace(place)
+      })
+    }
+
+    function savePlace(place, ids) {
+      place.dataset.ids = JSON.stringify(ids)
+      drawPlace(place)
+      place.classList.add("is-saving")
+      const body = { place: place.dataset.hotLinkPlace, ids: ids }
+      request(hotLinks.dataset.hotLinkPlacesUrl, "PATCH", body).then(function(reply) {
+        placed(reply.places)
+      }).catch(failed).finally(function() {
+        place.classList.remove("is-saving")
+      })
+    }
+
+    placed()
+    $(places).on("change", "[data-hot-link-place-add]", function() {
+      const place = this.closest("[data-hot-link-place]")
+      if (this.value) savePlace(place, shownIds(place).concat(this.value))
+    })
+    $(places).on("click", "[data-place-up]", function() {
+      const place = this.closest("[data-hot-link-place]")
+      const ids = shownIds(place)
+      const index = ids.indexOf(this.closest("[data-id]").dataset.id)
+      if (index < 1) return
+
+      ids.splice(index - 1, 2, ids[index], ids[index - 1])
+      savePlace(place, ids)
+    })
+    $(places).on("click", "[data-place-remove]", function() {
+      const place = this.closest("[data-hot-link-place]")
+      const id = this.closest("[data-id]").dataset.id
+      savePlace(place, shownIds(place).filter(function(shown) { return shown !== id }))
     })
   }
 })

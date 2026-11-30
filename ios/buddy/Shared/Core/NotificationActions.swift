@@ -80,7 +80,8 @@ enum NotificationActions {
     return id
   }
 
-  /// The categories every launch starts with: a free-text reply and the plain default.
+  /// The categories every launch starts with: a free-text reply, the plain default, and Send later
+  /// for a press that didn't go.
   static var baseCategories: Set<UNNotificationCategory> {
     [
       UNNotificationCategory(
@@ -93,6 +94,12 @@ enum NotificationActions {
         options: [.customDismissAction],
       ),
       UNNotificationCategory(identifier: defaultCategory, actions: [], intentIdentifiers: [], options: [.customDismissAction]),
+      UNNotificationCategory(
+        identifier: ActionRunner.notSentCategory,
+        actions: [UNNotificationAction(identifier: ActionRunner.sendLaterAction, title: "Send later", options: [])],
+        intentIdentifiers: [],
+        options: [],
+      ),
     ]
   }
 }

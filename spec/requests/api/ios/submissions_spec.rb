@@ -46,6 +46,32 @@ RSpec.describe "Buddy app submissions", type: :request do
     end
   end
 
+  describe "a press that waited for its answer" do
+    before { allow(Jarvis).to receive(:command).and_return("Opening") }
+
+    it "is refused, not run, when it arrives after the phone gave up on it", :aggregate_failures do
+      id = SecureRandom.uuid
+      submit(id: id, kind: "command", text: "Open the garage", wait: true, pressed_at: 2.minutes.ago.iso8601)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body["error"]).to start_with("Not run: it arrived 2 minutes")
+      expect(Jarvis).not_to have_received(:command)
+      expect(AppDeviceSubmission.where(uuid: id)).to be_none
+    end
+
+    it "still runs when sent later on purpose, without waiting" do
+      submit(kind: "command", text: "Open the garage", pressed_at: 2.minutes.ago.iso8601)
+
+      expect(Jarvis).to have_received(:command)
+    end
+
+    it "runs when it arrives in time" do
+      submit(kind: "command", text: "Open the garage", wait: true, pressed_at: 5.seconds.ago.iso8601)
+
+      expect(response.parsed_body).to include("status" => "processed", "response" => "Opening")
+    end
+  end
+
   describe "a trigger" do
     it "fires the trigger with the press time and device" do
       submit(kind: "trigger", key: "ios_hot_link", data: { name: "Garage" }, pressed_at: "2026-11-20T07:02:00-07:00")

@@ -10,48 +10,34 @@ enum ActionRunner {
     case queued(OutboxItem)
     /// The server answered and the answer should be shown.
     case replied(String)
+    /// It waited for an answer and didn't get one. Nothing was queued.
+    case failed(NotSent)
     /// The app has to come to the front to finish it.
     case open(URL)
   }
 
   @discardableResult
   static func run(_ action: ButtonAction, typed: String? = nil, source: String) async -> Outcome {
+    if let item = action.outboxItem(typed: typed, source: source) {
+      guard action.inline == true else { return .queued(await queue(item)) }
+      do {
+        let reply = try await Outbox.sendInline(item)
+        return .replied(reply.response ?? "Sent.")
+      } catch let notSent as NotSent {
+        return .failed(notSent)
+      } catch {
+        return .failed(NotSent(item: item, error: .offline(error.localizedDescription)))
+      }
+    }
     switch action.kind {
-    case .command, .buddy:
-      let text = [action.prefix, typed ?? action.value].compactMap { $0 }.joined()
-      let kind: OutboxItem.Kind = action.kind == .command ? .command : .buddy
-      if action.inline == true {
-        do {
-          let reply = try await Outbox.sendInline(kind: kind, text: text, data: action.data, source: source)
-          return .replied(reply.response ?? "Sent.")
-        } catch {
-          return .replied(error.localizedDescription)
-        }
-      }
-      return .queued(await queue(OutboxItem(kind: kind, text: text, data: action.data, source: source)))
-    case .task:
-      return .queued(await queue(OutboxItem(kind: .task, key: action.value, data: action.data, source: source)))
-    case .routine:
-      return .queued(await queue(OutboxItem(kind: .routine, key: action.value, data: action.data, source: source)))
-    case .trigger:
-      // Whatever was typed (a notification button that asks for text) rides along as `text`.
-      var data = action.data
-      if let typed, !typed.isEmpty {
-        var object = data?.object ?? [:]
-        object["text"] = .string(typed)
-        data = .object(object)
-      }
-      return .queued(await queue(OutboxItem(kind: .trigger, key: action.value ?? "ios_hot_link", data: data, source: source)))
-    case .listToggle:
-      return .queued(await queue(OutboxItem(kind: .listToggle, text: typed, key: action.value, data: action.data, source: source)))
-    case .prompt:
-      return .open(DeepLink.compose(action))
     case .checkIn:
       return .open(DeepLink.url(host: "check-in", query: ["id": action.value]))
     case .open:
       return .open(DeepLink.url(host: "open", query: ["path": action.value ?? "/"]))
     case .url:
       return .open(URL(string: action.value ?? "") ?? DeepLink.url(host: "open", query: [:]))
+    default:
+      return .open(DeepLink.compose(action))
     }
   }
 
@@ -69,6 +55,32 @@ enum ActionRunner {
     content.body = reply
     let request = UNNotificationRequest(identifier: "reply-\(UUID().uuidString)", content: content, trigger: nil)
     try? await UNUserNotificationCenter.current().add(request)
+  }
+
+  static let notSentCategory = "not_sent"
+  static let sendLaterAction = "send_later"
+
+  /// Says loudly that a press didn't go, and why. Its Send later button is the only way it gets
+  /// queued.
+  static func notify(_ notSent: NotSent, title: String) async {
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = notSent.localizedDescription
+    content.interruptionLevel = .timeSensitive
+    if notSent.canSendLater, let json = try? SharedStore.encoder.encode(notSent.item) {
+      content.categoryIdentifier = notSentCategory
+      content.userInfo = ["not_sent": String(data: json, encoding: .utf8) ?? ""]
+    }
+    let request = UNNotificationRequest(identifier: "not-sent-\(notSent.item.id.uuidString)", content: content, trigger: nil)
+    try? await UNUserNotificationCenter.current().add(request)
+  }
+
+  /// The Send later button: the very press that failed, queued under its own id.
+  static func sendLater(_ userInfo: [AnyHashable: Any]) async {
+    guard let raw = (userInfo["not_sent"] as? String)?.data(using: .utf8),
+          var item = try? SharedStore.decoder.decode(OutboxItem.self, from: raw) else { return }
+    item.announce = true
+    _ = await queue(item)
   }
 }
 
@@ -147,29 +159,5 @@ enum DeepLink {
     default:
       return .home
     }
-  }
-}
-
-/// A Home Screen quick action: long-press the icon, pick one.
-struct HotLink: Codable, Equatable, Identifiable, Hashable {
-  var id: String = UUID().uuidString
-  var title: String
-  var subtitle: String?
-  /// An SF Symbol name.
-  var icon: String = "bolt.fill"
-  /// The ring around its button in a widget, as a CSS hex color.
-  var color: String?
-  var action: ButtonAction
-
-  /// What a press does, asking with the link's title when it doesn't set a question of its own.
-  var pressed: ButtonAction {
-    var pressed = action
-    if pressed.kind == .prompt && (pressed.placeholder ?? "").isEmpty { pressed.placeholder = title }
-    return pressed
-  }
-
-  static var all: [HotLink] {
-    get { SharedStore.load([HotLink].self, key: SharedStore.Key.hotLinks) ?? [] }
-    set { SharedStore.save(newValue, key: SharedStore.Key.hotLinks) }
   }
 }

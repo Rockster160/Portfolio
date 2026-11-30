@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     BackgroundWork.register()
     FeatureManager.shared.resumeEnabledFeatures(launchOptions: launchOptions)
     if Session.isSignedIn { PushService.shared.register() }
+    WatchLink.shared.start()
     return true
   }
 
@@ -97,6 +98,10 @@ enum NotificationResponder {
       await Outbox.flush()
       return
     }
+    if actionId == ActionRunner.sendLaterAction {
+      await ActionRunner.sendLater(info)
+      return
+    }
     if actionId == "mark_read" {
       Outbox.enqueue(OutboxItem(kind: .trigger, key: "ios_notification_action", data: .object([
         "action": .string("mark_read"),
@@ -124,8 +129,11 @@ enum NotificationResponder {
     if let buttonAction = (info["button_actions"] as? [String: Any])?[actionId],
        let json = try? JSONSerialization.data(withJSONObject: buttonAction),
        let action = try? SharedStore.decoder.decode(ButtonAction.self, from: json) {
-      let outcome = await ActionRunner.run(action, typed: typed, source: "notification")
-      if case .open(let url) = outcome { AppModel.shared.handle(url: url) }
+      switch await ActionRunner.run(action, typed: typed, source: "notification") {
+      case .open(let url): AppModel.shared.handle(url: url)
+      case .failed(let notSent): await ActionRunner.notify(notSent, title: spec?.title ?? content.title)
+      case .queued, .replied: break
+      }
       return
     }
     Outbox.enqueue(OutboxItem(kind: .answer, text: spec?.title ?? typed, data: .object(data), source: "notification"))

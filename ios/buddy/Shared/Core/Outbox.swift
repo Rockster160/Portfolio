@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// Something pressed or said that the server has to hear about. It is written to disk the moment
 /// it happens — no network, no running app needed — and leaves the disk only once the server has
@@ -43,6 +44,8 @@ struct OutboxItem: Codable, Identifiable, Equatable {
   var attempts: Int = 0
   var lastError: String?
   var lastAttemptAt: Date?
+  /// Queued by a Send later after it failed to go at the time, so it says when it finally does.
+  var announce: Bool?
 
   var summary: String {
     switch kind {
@@ -250,6 +253,7 @@ enum Outbox {
           reject(item.id, reply.error ?? "The server couldn't carry that out.")
         } else {
           remove(item.id)
+          await announceSent(item, reply: reply)
           sent += 1
         }
       } catch let error as APIError where error.isRetryable {
@@ -285,26 +289,27 @@ enum Outbox {
     return try await APIClient.shared.post("api/ios/submissions", body: body, timeout: wait ? 45 : 20, as: SubmissionReply.self)
   }
 
-  /// Sends now and waits for the server's answer, for the times a reply should be shown. The item
-  /// is still written to the queue first, so a dropped connection leaves it to go out later rather
-  /// than losing it.
-  static func sendInline(kind: OutboxItem.Kind, text: String, data: JSONValue? = nil, source: String) async throws -> SubmissionReply {
-    let item = enqueue(kind: kind, text: text, data: data, source: source)
+  /// Sends now and waits for the server's answer, for the times a reply should be shown. It is
+  /// never queued: one that can't go fails, and whoever pressed it decides whether it goes later
+  /// (`NotSent.item`), since a garage door opening long after it was asked for is worse than not.
+  static func sendInline(_ item: OutboxItem) async throws -> SubmissionReply {
     do {
       var reply = try await send(item, wait: true)
-      remove(item.id)
       if reply.status == "failed" {
         reply.response = reply.error ?? "The server couldn't carry that out."
         return reply
       }
-      if kind == .buddy, reply.response == nil {
-        reply.response = try await awaitBuddyReply(submissionId: reply.id)
+      if item.kind == .buddy, reply.response == nil {
+        reply.response = try? await awaitBuddyReply(submissionId: reply.id)
       }
       return reply
-    } catch let error as APIError where !error.isRetryable {
-      remove(item.id)
-      throw error
+    } catch let error as APIError {
+      throw NotSent(item: item, error: error)
     }
+  }
+
+  static func sendInline(kind: OutboxItem.Kind, text: String, data: JSONValue? = nil, source: String) async throws -> SubmissionReply {
+    try await sendInline(OutboxItem(kind: kind, text: text, data: data, source: source))
   }
 
   /// Photos shared while offline are saved beside the queue as `local_files`; they go up first and
@@ -358,8 +363,68 @@ enum Outbox {
     return nil
   }
 
+  /// A Send later press going out, said as loudly as its failure was.
+  static func announceSent(_ item: OutboxItem, reply: SubmissionReply?) async {
+    guard item.announce == true else { return }
+    let content = UNMutableNotificationContent()
+    content.title = "Sent later"
+    content.body = [item.summary, reply?.response].compactMap { $0 }.joined(separator: "\n")
+    content.interruptionLevel = .timeSensitive
+    let request = UNNotificationRequest(identifier: "sent-\(item.id.uuidString)", content: content, trigger: nil)
+    try? await UNUserNotificationCenter.current().add(request)
+  }
+
   private static func notifyChanged() {
     NotificationCenter.default.post(name: .buddyOutboxChanged, object: nil)
+  }
+}
+
+/// A press that waited for its answer and didn't get one. Nothing was queued; `item` is what to
+/// queue if the person asks for it to go later, under the same id, so a copy that did reach the
+/// server is never carried out twice.
+struct NotSent: LocalizedError {
+  var item: OutboxItem
+  var error: APIError
+
+  var mayHaveRun: Bool { error.mayHaveRun }
+
+  var canSendLater: Bool {
+    if case .signedOut = error { return false }
+    return true
+  }
+
+  var errorDescription: String? {
+    if mayHaveRun { return "No answer from the server, so it may have run." }
+    if case .http = error { return error.localizedDescription }
+    return "Not sent. \(error.localizedDescription)"
+  }
+}
+
+extension ButtonAction {
+  /// What a press sends to the server, or nil for a kind carried out on the device itself.
+  func outboxItem(typed: String? = nil, source: String) -> OutboxItem? {
+    switch kind {
+    case .command, .buddy:
+      let text = [prefix, typed ?? value].compactMap { $0 }.joined()
+      return OutboxItem(kind: kind == .command ? .command : .buddy, text: text, data: data, source: source)
+    case .task:
+      return OutboxItem(kind: .task, key: value, data: data, source: source)
+    case .routine:
+      return OutboxItem(kind: .routine, key: value, data: data, source: source)
+    case .trigger:
+      // Whatever was typed (a notification button that asks for text) rides along as `text`.
+      var data = data
+      if let typed, !typed.isEmpty {
+        var object = data?.object ?? [:]
+        object["text"] = .string(typed)
+        data = .object(object)
+      }
+      return OutboxItem(kind: .trigger, key: value ?? "ios_hot_link", data: data, source: source)
+    case .listToggle:
+      return OutboxItem(kind: .listToggle, text: typed, key: value, data: data, source: source)
+    case .prompt, .checkIn, .open, .url:
+      return nil
+    }
   }
 }
 
@@ -433,6 +498,9 @@ final class BackgroundUploader: NSObject, URLSessionDataDelegate {
     if error == nil, let status, (200..<300).contains(status), reply?.status == "failed" {
       Outbox.reject(id, reply?.error ?? "The server couldn't carry that out.")
     } else if error == nil, let status, (200..<300).contains(status) {
+      if let item = Outbox.items.first(where: { $0.id == id }) {
+        Task { await Outbox.announceSent(item, reply: reply) }
+      }
       Outbox.remove(id)
       ActivityLog.add("Background send delivered \(description.prefix(8))")
     } else if let status, (400..<500).contains(status), status != 408, status != 429, status != 401 {

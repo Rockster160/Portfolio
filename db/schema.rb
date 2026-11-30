@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_26_080818) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_30_221733) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2330,6 +2330,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_26_080818) do
     t.jsonb "buddy_features", default: [], null: false
     t.jsonb "byte_prefs", default: {}, null: false
     t.jsonb "hot_links", default: [], null: false
+    t.jsonb "hot_link_places", default: {}, null: false
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 

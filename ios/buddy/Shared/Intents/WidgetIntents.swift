@@ -24,8 +24,10 @@ struct RunActionIntent: AppIntent {
           let action = try? SharedStore.decoder.decode(ButtonAction.self, from: data) else {
       return .result()
     }
-    if case .replied(let reply) = await ActionRunner.run(action, source: source) {
-      await ActionRunner.notify(reply, title: action.value ?? "Buddy")
+    switch await ActionRunner.run(action, source: source) {
+    case .replied(let reply): await ActionRunner.notify(reply, title: action.value ?? "Buddy")
+    case .failed(let notSent): await ActionRunner.notify(notSent, title: action.value ?? "Buddy")
+    case .queued, .open: break
     }
     // A press usually changes what the widget shows (a toggle, a state); ask for fresh data now.
     try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -76,8 +78,10 @@ struct AskIntent: AppIntent {
     }
     guard let typed, !typed.isEmpty else { return nil }
     let send = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
-    if case .replied(let reply) = await ActionRunner.run(send, typed: typed, source: source) {
-      await ActionRunner.notify(reply, title: question)
+    switch await ActionRunner.run(send, typed: typed, source: source) {
+    case .replied(let reply): await ActionRunner.notify(reply, title: question)
+    case .failed(let notSent): await ActionRunner.notify(notSent, title: question)
+    case .queued, .open: break
     }
     return nil
   }

@@ -84,6 +84,28 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   }
 }
 
+// A place's links: the library's badge and title, with buttons to reorder.
+.panel-app .buddy-app-hot-link-places {
+  display: flex;
+  flex-direction: column;
+}
+
+.buddy-app-hot-link-place {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+
+  .panel-setting-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  & + & {
+    border-top: 1px solid var(--panel-line);
+  }
+}
+
 .buddy-app-hot-link-editor {
   display: flex;
   flex-direction: column;

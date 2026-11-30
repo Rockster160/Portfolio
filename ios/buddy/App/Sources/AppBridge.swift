@@ -97,6 +97,9 @@ enum AppBridge {
     switch await ActionRunner.run(action, typed: text, source: "app") {
     case .replied(let reply):
       return ["status": "replied", "reply": reply]
+    case .failed(let notSent):
+      await ActionRunner.notify(notSent, title: kind == .command ? "Command" : "Buddy")
+      throw notSent
     case .queued(let item):
       return ["status": Outbox.items.contains(where: { $0.id == item.id }) ? "queued" : "sent"]
     case .open(let url):

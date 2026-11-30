@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.ardesian
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
   # Marks the project as checked against this Xcode, so it stops offering the
@@ -120,6 +121,7 @@ targets:
       - target: BuddyWidgets
       - target: BuddyNotificationService
       - target: BuddyShare
+      - target: BuddyWatch
       - sdk: WidgetKit.framework
       - sdk: ActivityKit.framework
       - sdk: AppIntents.framework
@@ -132,6 +134,7 @@ targets:
       - sdk: UserNotifications.framework
       - sdk: WebKit.framework
       - sdk: AlarmKit.framework
+      - sdk: WatchConnectivity.framework
 
   BuddyWidgets:
     type: app-extension
@@ -177,6 +180,79 @@ targets:
       - sdk: ActivityKit.framework
       - sdk: AppIntents.framework
       - sdk: AlarmKit.framework
+
+  # Buddy on Apple Watch: the hot links picked for it, with its own queue, so it runs with the
+  # phone off or out of range. The phone hands it the sign-in and the links.
+  BuddyWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - Shared/Core/APIClient.swift
+      - Shared/Core/BuddyConfig.swift
+      - Shared/Core/JSONValue.swift
+      - Shared/Core/Keychain.swift
+      - Shared/Core/Models.swift
+      - Shared/Core/Outbox.swift
+      - Shared/Core/SharedStore.swift
+      - Shared/Core/WatchContext.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUDDY_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: BuddyWatch
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Watch/BuddyWatch.entitlements
+        INFOPLIST_FILE: Watch/Info.plist
+    entitlements:
+      path: Watch/BuddyWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(BUDDY_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Buddy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(BUDDY_BUNDLE_ID)
+        BuddyAppGroup: $(BUDDY_APP_GROUP)
+        BuddyServerURL: $(BUDDY_SERVER_URL)
+        BuddyKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    dependencies:
+      - target: BuddyWatchWidgets
+      - sdk: WatchConnectivity.framework
+      - sdk: UserNotifications.framework
+
+  # The watch face button that opens the watch's hot links.
+  BuddyWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - WatchWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUDDY_BUNDLE_ID).watchkitapp.widgets
+        PRODUCT_NAME: BuddyWatchWidgets
+        TARGETED_DEVICE_FAMILY: "4"
+        INFOPLIST_FILE: WatchWidgets/Info.plist
+        SKIP_INSTALL: YES
+    info:
+      path: WatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Buddy
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
 
   BuddyNotificationService:
     type: app-extension

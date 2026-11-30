@@ -166,6 +166,8 @@ struct RunHotLinkIntent: AppIntent {
       return .result(value: "", opensIntent: OpenURLIntent(url), dialog: "")
     case .replied(let reply):
       return .result(value: reply, dialog: IntentDialog(stringLiteral: reply))
+    case .failed(let notSent):
+      throw notSent
     case .queued:
       return .result(value: "", dialog: "")
     }
@@ -207,6 +209,8 @@ struct AskAndSendIntent: AppIntent {
     switch await ActionRunner.run(action, typed: answer, source: "intent") {
     case .replied(let reply):
       return reply
+    case .failed(let notSent):
+      throw notSent
     case .queued, .open:
       return Outbox.pendingCount > 0 ? "Queued." : "Sent."
     }

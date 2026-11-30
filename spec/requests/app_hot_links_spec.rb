@@ -94,4 +94,58 @@ RSpec.describe "Buddy app hot links", type: :request do
       "data"  => { "item" => "Milk" },
     )
   end
+
+  describe "where each link shows" do
+    def link(id, kind=:command)
+      value = kind == :open ? "/agenda" : "Log #{id}"
+      { id: id, title: id.to_s.capitalize, action: { kind: kind, value: value } }
+    end
+
+    before {
+      links = [link(:water), link(:agenda, :open), *(1..5).map { |n| link(:"log#{n}") }]
+      user.reload.update!(hot_links: links, hot_link_places: {})
+    }
+
+    it "shows the first that fit until a place is chosen for, and the watch skips pages" do
+      expect(AppDevices::HotLinkPlaces.call(user.reload)).to eq(
+        phone_menu: ["water", "agenda", "log1", "log2"],
+        watch:      ["water", "log1", "log2", "log3", "log4", "log5"],
+      )
+    end
+
+    it "keeps each place's own picks in its own order and tells every phone", :aggregate_failures do
+      patch app_hot_link_places_path, params: { place: :watch, ids: ["log3", "water", "agenda"] },
+        headers: headers, as: :json
+
+      expect(response.parsed_body["places"]["watch"]).to eq(["log3", "water"])
+      places = issued.first.reload.serialize[:hot_link_places]
+      expect(places[:watch]).to eq(["log3", "water"])
+      expect(places[:phone_menu].size).to eq(4)
+      expect(AppDevicePushWorker).to have_received(:perform_async).with(issued.first.id, { "settings" => true })
+    end
+
+    it "lets a place be emptied, and refuses more than it holds", :aggregate_failures do
+      patch app_hot_link_places_path, params: { place: :phone_menu, ids: [] }, headers: headers, as: :json
+      expect(AppDevices::HotLinkPlaces.call(user.reload)[:phone_menu]).to eq([])
+
+      ids = ["water", "log1", "log2", "log3", "log4"]
+      patch app_hot_link_places_path, params: { place: :phone_menu, ids: ids }, headers: headers, as: :json
+      expect(response.parsed_body["message"]).to eq("That holds 4 hot links")
+    end
+
+    it "drops a link from every place once it's removed from the library" do
+      patch app_hot_link_places_path, params: { place: :watch, ids: ["log1", "water"] },
+        headers: headers, as: :json
+      user.reload.update!(hot_links: user.hot_links.reject { |saved| saved["id"] == "log1" })
+
+      expect(AppDevices::HotLinkPlaces.call(user)[:watch]).to eq(["water"])
+    end
+
+    it "has no limit on the library itself" do
+      links = (1..30).to_h { |n| [n.to_s, { title: "Link #{n}", action: { kind: "command", value: "x" } }] }
+      patch app_hot_links_path, params: { hot_links: links }, headers: headers
+
+      expect(user.reload.hot_links.size).to eq(30)
+    end
+  end
 end

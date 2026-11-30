@@ -1,6 +1,7 @@
 module AppDevices
-  # A person's hot links: one list for every phone they're signed in on, each
-  # widget picking its own from it under Edit Widget.
+  # A person's hot links: one library for every phone they're signed in on.
+  # Each place picks its own from it (HotLinkPlaces), each widget under Edit
+  # Widget.
   module HotLinks
     module_function
 
@@ -16,9 +17,6 @@ module AppDevices
       :list_toggle,
       :url,
     ].freeze
-    # iOS shows the first four on the app icon; the rest still reach widgets,
-    # Control Center and Shortcuts.
-    MAX = 12
     # A link's color until one is picked: the board's task buttons' own.
     DEFAULT_COLOR = "#0EA5E9".freeze
     # What each kind has to name before it can run, and what to call it when it's missing.
@@ -165,6 +163,10 @@ module AppDevices
     # Saves the list and tells every phone to pick it up.
     def save!(user, list)
       user.update!(hot_links: clean(list))
+      nudge(user)
+    end
+
+    def nudge(user)
       user.app_devices.active.find_each { |device| device.nudge!(settings: true) }
     end
 
@@ -173,7 +175,6 @@ module AppDevices
     def clean(list)
       links = Array(list).map { |link| link.to_h.deep_stringify_keys }
       links = links.reject { |link| link["title"].to_s.strip.blank? }
-      raise ArgumentError, "Hot links are limited to #{MAX}" if links.size > MAX
 
       links.filter_map { |link|
         action = link["action"].to_h

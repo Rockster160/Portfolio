@@ -625,6 +625,7 @@ Rails.application.routes.draw do
     get :settings, to: "app_pages#settings"
     get :hot_links, to: "app_hot_links#show"
     patch :hot_links, to: "app_hot_links#update"
+    patch :hot_link_places, to: "app_hot_links#places"
   end
   # /scan/:token — public, single-use sign-in link carried by the QR code.
   get "/scan/:token" => "users/device_logins#claim", as: :device_login_claim

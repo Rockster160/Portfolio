@@ -10,6 +10,10 @@ module AppDevices
     # A press older than this is filed at the time it happened but never
     # stamped onto a Buddy message, which orders its thread by creation time.
     MESSAGE_BACKDATE_LIMIT = 1.day
+    # A press sent to wait for its answer was given up on by the phone well
+    # before this, so one arriving later is refused rather than run late. A
+    # garage door opening a minute after it was asked for is worse than not.
+    WAIT_LIMIT = 1.minute
 
     def self.call(**)
       new(**).call
@@ -25,6 +29,11 @@ module AppDevices
     def call
       existing = AppDeviceSubmission.find_by(uuid: uuid)
       return [existing, true] if existing
+
+      if waited? && pressed_at < WAIT_LIMIT.ago
+        ago = ActiveSupport::Duration.build((Time.current - pressed_at).round).inspect
+        raise ArgumentError, "Not run: it arrived #{ago} after it was pressed"
+      end
 
       submission = create_submission
       return [AppDeviceSubmission.find_by!(uuid: uuid), true] if submission.nil?
@@ -42,6 +51,8 @@ module AppDevices
     def key = params[:key].to_s.presence
     def text = params[:text].to_s.strip.presence
     def data = params[:data].is_a?(Hash) ? params[:data] : {}
+
+    def waited? = ActiveModel::Type::Boolean.new.cast(params[:wait])
 
     def pressed_at
       @pressed_at ||= (Time.zone.parse(params[:pressed_at].to_s) rescue nil) || Time.current
