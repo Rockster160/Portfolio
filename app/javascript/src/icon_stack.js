@@ -216,7 +216,10 @@ export function suggestIconFromName(stack, nameField, { toQuery = (name) => name
   nameField.addEventListener("input", suggest);
   return {
     suggest,
-    reset() { suggested = null; inflight++; },
+    // `adopted` is an icon that was itself suggested somewhere else and carried
+    // in, so a renamed name can still replace it.
+    reset(adopted = null) { suggested = adopted || null; inflight++; },
+    isSuggested() { return suggested !== null && stack.__iconValue() === suggested; },
   };
 }
 

@@ -36,6 +36,8 @@ dialog.icon-pick-pop {
   .icon-pick-sheet {
     width: 100%;
     max-width: 420px;
+    min-width: 0;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -89,13 +91,17 @@ dialog.icon-pick-pop {
     }
   }
 
+  // As many columns as fit, and a column never grows to fit what's in it: a
+  // plain `1fr` widens to its widest tile, so one glyph a phone draws wider
+  // than its square pushed the grid past the sheet and it scrolled sideways.
   .icon-pick-grid {
     display: grid;
-    grid-template-columns: repeat(8, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
     gap: 4px;
     // Tall enough to browse, short enough that the sheet never outgrows a
     // phone once the keyboard is up.
     max-height: 46vh;
+    overflow-x: hidden;
     overflow-y: auto;
     padding: 4px;
     background: var(--ipick-well);
@@ -105,12 +111,15 @@ dialog.icon-pick-pop {
   .icon-pick-tile {
     appearance: none;
     aspect-ratio: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
     display: grid;
     place-items: center;
     padding: 0 !important;
     background: transparent !important;
     border: 1px solid transparent !important;
     border-radius: 6px !important;
+    box-shadow: none !important;
     color: var(--ipick-text) !important;
     font-size: 22px;
     line-height: 1;

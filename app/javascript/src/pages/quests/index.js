@@ -16,6 +16,7 @@ import { createRotationCard } from "./rotation_card";
 import { setupRotationModal } from "./rotation_modal";
 import { renderIconValue, loadIconPool, onIconPoolChanged } from "../../icon_picker";
 import { IconPool } from "../../icon_pool";
+import { bindIconStack, suggestIconFromName } from "../../icon_stack";
 import { setupAppIcon } from "../../app_icon";
 
 const LONG_MS = 550;
@@ -480,17 +481,31 @@ function bootQuests(root) {
   const quickModal = root.querySelector("[data-quick-modal]");
   const quickForm = quickModal.querySelector("[data-quick-form]");
   const quickName = quickModal.querySelector("[data-quick-name]");
+  const quickStack = quickModal.querySelector("[data-icon-stack]");
   const closeQuick = () => quickModal.classList.add("hidden");
   wireDismiss(quickModal, closeQuick);
 
-  function quickDraft() {
-    const { name, target } = QuestRules.parseQuickAdd(quickName.value);
-    return QuestRules.newItem({ name, target: { mode: "fixed", value: target } });
+  // Filled from the name as it's typed, the same way the editor fills it, and
+  // changeable here before it's added.
+  bindIconStack(quickStack, { searchQuery: () => QuestRules.iconQuery(quickName.value) });
+  const quickSuggest = suggestIconFromName(quickStack, quickName, { toQuery: QuestRules.iconQuery });
+
+  function clearQuick() {
+    quickName.value = "";
+    quickStack.__setIconValue("", { silent: true });
+    quickSuggest.reset();
   }
 
-  // The best emoji for the name, or "" when nothing scores well enough. The
-  // board works offline, so an icon list that's slow to arrive doesn't hold
-  // the quest back.
+  function quickDraft() {
+    const { name, target } = QuestRules.parseQuickAdd(quickName.value);
+    const icon = quickStack.__iconValue().trim();
+    return QuestRules.newItem({ name, icon, target: { mode: "fixed", value: target } });
+  }
+
+  // The best emoji for the name, or "" when nothing scores well enough. Only
+  // asked when the square is still empty because the icon list hadn't arrived
+  // by Enter. The board works offline, so a slow list doesn't hold the quest
+  // back.
   async function quickIcon(name) {
     const timeout = new Promise(resolve => setTimeout(() => resolve(null), 1500));
     const match = await Promise.race([IconPool.bestMatch(QuestRules.iconQuery(name)), timeout]);
@@ -500,7 +515,7 @@ function bootQuests(root) {
 
   root.querySelector("[data-add-quest]").addEventListener("click", () => {
     IconPool.load();
-    quickName.value = "";
+    clearQuick();
     quickModal.classList.remove("hidden");
     quickName.focus();
   });
@@ -508,10 +523,11 @@ function bootQuests(root) {
     e.preventDefault();
     if (!quickName.value.trim()) { quickName.focus(); return; }
     const draft = quickDraft();
-    quickName.value = "";
+    clearQuick();
     quickName.focus();
-    quickIcon(draft.name).then(icon => {
-      draft.icon = icon;
+    const icon = draft.icon ? Promise.resolve(draft.icon) : quickIcon(draft.name);
+    icon.then(found => {
+      draft.icon = found;
       board().items.push(draft);
       commit();
       flash("Added");
@@ -519,13 +535,15 @@ function bootQuests(root) {
   });
   quickModal.querySelector("[data-quick-advanced]").addEventListener("click", () => {
     const draft = quickDraft();
+    const iconSuggested = quickSuggest.isSuggested();
     closeQuick();
-    editor.open(draft, { isNew: true });
+    editor.open(draft, { isNew: true, iconSuggested });
   });
   quickModal.querySelector("[data-quick-rotation]").addEventListener("click", () => {
     const name = quickName.value.trim();
+    const icon = quickStack.__iconValue().trim();
     closeQuick();
-    rotationEditor.open(QuestRotation.newRotation({ name }), { isNew: true });
+    rotationEditor.open(QuestRotation.newRotation({ name, icon }), { isNew: true });
   });
 
   // ×N: the next tap asks how many.

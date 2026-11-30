@@ -232,7 +232,9 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
   }
 
   // ---- open / read
-  function open(item, { isNew: fresh = false } = {}) {
+  // `iconSuggested`: the item's icon was picked from its name rather than by
+  // hand, so renaming it here can still pick another.
+  function open(item, { isNew: fresh = false, iconSuggested = false } = {}) {
     editing = item;
     isNew = fresh;
     const board = getBoard();
@@ -245,7 +247,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     const s = item.schedule || {};
     iconStack.__setIconValue(item.icon || "", { silent: true });
     field("name").value = item.name || "";
-    iconSuggest.reset();
+    iconSuggest.reset(iconSuggested ? item.icon : null);
     iconSuggest.suggest();
     field("target_value").value = t.mode === "fixed" ? (t.value || 1) : 1;
     field("target_when").value = t.when || "yesterday";
