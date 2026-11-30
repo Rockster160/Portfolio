@@ -376,3 +376,12 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
     return ids.compactMap { id in links.first { $0.id == id } }
   }
 }
+
+extension HotLink.Places {
+  /// What each place shows before any were picked on the site: the first links that run there,
+  /// as many as it holds.
+  init(links: [HotLink]) {
+    phoneMenu = links.prefix(4).map(\.id)
+    watch = links.filter { $0.action.kind.runsInBackground || $0.action.kind == .prompt }.prefix(20).map(\.id)
+  }
+}

@@ -160,7 +160,7 @@ enum DeviceSync {
       features: Set(settings.features.compactMap(Feature.init(rawValue:))),
       preferences: settings.preferences,
       hotLinks: settings.hotLinks,
-      places: settings.hotLinkPlaces ?? HotLink.Places(),
+      places: settings.hotLinkPlaces ?? HotLink.Places(links: settings.hotLinks),
     )
     AppModel.shared.shell.refreshNativeInfo()
   }
