@@ -817,6 +817,27 @@ class ByteController < ApplicationController
     render json: { ok: true, message: message.reload.as_wire }
   end
 
+  # A spoken message taken back because they kept talking: the client sends it
+  # again with the new words on the end. `withdrawn: false` means Buddy had
+  # already acted on it, and the new words go as a message of their own.
+  def withdraw_message
+    message = current_user.byte_messages.outbound.find_by(id: params[:id])
+    return render(json: { withdrawn: false }, status: :not_found) if message.nil?
+
+    render json: { withdrawn: Buddy::Withdrawal.withdraw!(message) }
+  end
+
+  # One of the hands-free settings: a phrase list or the pause length.
+  def voice
+    return head(:forbidden) unless current_user&.byte_access?
+
+    current_user.set_byte_voice(params[:kind], params[:value])
+    current_user.save!
+    render json: { voice: current_user.byte_voice }
+  rescue ArgumentError => e
+    render json: { message: e.message }, status: :unprocessable_entity
+  end
+
   # A tapback on any message in your own thread — theirs, yours, Buddy's, a tool
   # receipt. Toggling: the same one again takes it back off. Owning the message
   # is the whole gate. Where the message is half of a relay, both copies are

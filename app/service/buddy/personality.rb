@@ -519,7 +519,7 @@ module Buddy
     # own message now, which is the most attended position in the prompt, and it
     # was moved for the cache rather than against the "impossible to miss" note
     # it used to carry.
-    def for(user, conversation:, at_glance: nil, recap: nil, briefing: false)
+    def for(user, conversation:, at_glance: nil, recap: nil, briefing: false, hands_free: nil)
       theme = conversation.buddy_theme.presence || Buddy::Themes::DEFAULT
       persona = load_persona(theme)
       profile = tone_profile(user, theme)
@@ -541,6 +541,8 @@ module Buddy
       parts << board_block(conversation) if conversation.board?
       parts << recap_block(recap) if recap.to_s.strip.length.positive?
       parts << Buddy::TopicState.block_for(conversation)
+      # Per message, so it sits in the band that changes every turn.
+      parts << hands_free
       parts << at_glance_block(at_glance) if at_glance.present?
       parts << time_preamble(user)
       parts << tone_floor(profile)

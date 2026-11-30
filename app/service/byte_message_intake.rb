@@ -257,6 +257,10 @@ class ByteMessageIntake
     #
     # The two fast paths below already post as `sent` for the same reason. What's
     # still to come is Buddy's turn, and the reply bubble is what says so.
+    #
+    # Only a spoken message on this path can be taken back (Buddy::Withdrawal):
+    # nothing has happened yet, and everything above it already has.
+    @metadata = @metadata.to_h.merge(withdrawable: true) if spoken?
     message = post!(state: :sent)
     dispatch!(message)
     message
@@ -266,6 +270,10 @@ class ByteMessageIntake
 
   def buddy?
     @conversation.buddy?
+  end
+
+  def spoken?
+    buddy? && @metadata.to_h.stringify_keys["voice"].present?
   end
 
   # Owner only. Jarvis drives the house, the car, the printer and the lists, and

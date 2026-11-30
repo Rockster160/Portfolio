@@ -158,6 +158,12 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('\(event)'))")
   }
 
+  /// The same, carrying `detail` as the event's detail, e.g. what `buddy:voice` just heard.
+  func emit(_ event: String, detail: [String: Any]) {
+    let json = (try? JSONSerialization.data(withJSONObject: detail)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+    webView.evaluateJavaScript("window.dispatchEvent(new CustomEvent('\(event)', { detail: \(json) }))")
+  }
+
   static func isAppBound(_ host: String?) -> Bool {
     guard let host, let domains = Bundle.main.object(forInfoDictionaryKey: "WKAppBoundDomains") as? [String] else { return false }
     return domains.contains(host)

@@ -56,6 +56,8 @@ module Buddy
 
     def run_turn!(message, conversation, user)
       return false if overtaken_retry?(message, conversation)
+      # Taken back while it waited for the turn ahead of it (Buddy::Withdrawal).
+      return false if Buddy::Withdrawal.withdrawn?(message)
 
       compacted = Buddy::Compactor.compact!(conversation) if Buddy::Compactor.should_compact?(conversation)
       # Everything before the recap has just left Buddy's context, so this is

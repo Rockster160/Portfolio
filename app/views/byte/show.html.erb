@@ -528,6 +528,23 @@
     <button type="button" class="byte-reply-bar-clear" data-byte-reply-clear aria-label="Cancel reply">✕</button>
   </div>
 
+  <%# A hands-free session's bubble: what's being heard, what's held, the mode %>
+  <%# it's in and its hints. Over the composer, never in the thread, since none %>
+  <%# of it has been sent. voice/session.js owns it. %>
+  <div class="byte-voice" data-byte-voice hidden>
+    <span class="byte-voice-mic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18">
+        <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11Z"/>
+      </svg>
+    </span>
+    <div class="byte-voice-body">
+      <span class="byte-voice-mode" data-byte-voice-mode hidden></span>
+      <div class="byte-voice-text" data-byte-voice-text hidden></div>
+      <div class="byte-voice-hint" data-byte-voice-hint hidden></div>
+    </div>
+    <button type="button" class="byte-voice-stop" data-byte-voice-stop aria-label="Stop listening">✕</button>
+  </div>
+
   <%# Slash-command autocomplete popover. Positioned above the composer, %>
   <%# shown when the input's first char is `/`. JS fills / hides it. %>
   <div class="byte-slash-popover" data-byte-slash-popover hidden role="listbox" aria-label="Slash commands"></div>
@@ -545,7 +562,8 @@
     <%#   Bash    → `$` in lime monospace %>
     <%#   Buddy   → speech-bubble glyph in violet %>
     <%# CSS on `.byte-composer[data-mode="…"]` toggles which child is visible. %>
-    <span class="byte-composer-avatar" data-byte-composer-avatar>
+    <%# In a Buddy thread this is also the voice switch (voice/session.js). %>
+    <span class="byte-composer-avatar" data-byte-composer-avatar role="button" aria-label="Voice" aria-pressed="false">
       <img class="byte-composer-avatar-img byte-composer-avatar-claude" data-byte-pet-avatar
            src="<%= asset_path(buddy_page_chrome[:avatar]) %>" alt="<%= buddy_page_chrome[:name] %>">
       <img class="byte-composer-avatar-img byte-composer-avatar-jarvis"
@@ -1065,6 +1083,42 @@
           <button type="button" class="byte-drawer-step" data-byte-pet-bigger aria-label="Bigger Buddy">+</button>
         </div>
       </div>
+      <%# Hands-free. Each phrase list is saved when the field is left, and an %>
+      <%# empty one goes back to the defaults (User#byte_voice). %>
+      <% unless @kiosk %>
+      <% voice_prefs = current_user.byte_voice %>
+      <div class="byte-setting-group" data-byte-voice-settings data-url="<%= byte_voice_path %>">
+        <div class="byte-setting-group-title">Voice</div>
+        <% [
+          [:wait, "Wait", "Said at the end, holds the message."],
+          [:send, "Send", "Sends a held message."],
+          [:clear, "Clear", "Drops what hasn't sent, or takes back the last message."],
+          [:stop, "Stop", "Said alone, stops listening."],
+          [:address, "To Buddy", "Said first, goes to Buddy whatever the mode. {name} is the Buddy's name."],
+        ].each do |kind, name, hint| %>
+          <label class="byte-setting byte-setting-stacked">
+            <span class="byte-setting-label">
+              <span class="byte-setting-name"><%= name %></span>
+              <span class="byte-setting-hint"><%= hint %></span>
+            </span>
+            <input type="text" class="byte-setting-input" data-byte-voice-kind="<%= kind %>"
+                   value="<%= voice_prefs[kind].join(", ") %>"
+                   autocapitalize="none" autocorrect="off" spellcheck="false">
+          </label>
+        <% end %>
+        <div class="byte-setting">
+          <div class="byte-setting-label">
+            <span class="byte-setting-name">Pause</span>
+            <span class="byte-setting-hint">How long a silence sends.</span>
+          </div>
+          <div class="byte-setting-control">
+            <button type="button" class="byte-drawer-step" data-byte-voice-pause="-250" aria-label="Shorter pause">−</button>
+            <span class="byte-setting-value" data-byte-voice-pause-value data-ms="<%= voice_prefs[:pause_ms] %>"><%= number_with_precision(voice_prefs[:pause_ms] / 1000.0, precision: 2, strip_insignificant_zeros: true) %>s</span>
+            <button type="button" class="byte-drawer-step" data-byte-voice-pause="250" aria-label="Longer pause">+</button>
+          </div>
+        </div>
+      </div>
+      <% end %>
       <div class="byte-modal-actions">
         <button type="button" class="byte-modal-btn" data-byte-settings-close>Close</button>
       </div>
@@ -1106,6 +1160,7 @@
     conversations: @conversations.map(&:as_wire),
     messages:      @messages.map(&:as_wire),
     alerts:        Buddy::Alerts.outstanding_wire(current_user),
+    voice:         current_user.byte_voice,
     buddy_sleep: {
       sleep_until: (@conversation.buddy_sleep_until&.iso8601 if ::Buddy::SleepGuard.sleeping?(current_user)),
       wake_string: (::Buddy::SleepGuard.wake_string(current_user) if ::Buddy::SleepGuard.sleeping?(current_user)),

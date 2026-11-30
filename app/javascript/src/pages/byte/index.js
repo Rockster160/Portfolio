@@ -52,6 +52,8 @@ import {
 } from "./push";
 import { ConversationManager } from "./conversations";
 import { initComposerAttachments } from "./attachments";
+import { initVoice } from "./voice/session";
+import { initVoiceSettings } from "./voice/settings";
 import { initImageViewer } from "./image_viewer";
 import { setupSlashAutocomplete } from "./slash_commands";
 import { autocompleteOpenFor } from "../../emoji_autocomplete";
@@ -152,6 +154,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const loader = app.querySelector("[data-byte-loader]");
   const composer = app.querySelector("[data-byte-composer]");
   const input = app.querySelector("[data-byte-input]");
+  // The hands-free session, once the page is set up (see initVoice below).
+  let voice = null;
   const originalPlaceholder = input?.getAttribute("placeholder") ?? "";
   // The message being replied to, and the bar that says so. Declared up here
   // with the rest of the composer's handles rather than beside setReplyTarget
@@ -2007,6 +2011,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function handleSwitch(nextId) {
     if (nextId === currentConversationId) return;
+    // A session belongs to the thread it was started in.
+    voice?.stop();
     currentConversationId = nextId;
     // A quote only means anything beside the thread it came out of.
     setReplyTarget(null);
@@ -2314,7 +2320,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }).catch(() => {});
   }
 
-  function sendMessageTo(convId, body, pending = null, replyTo = null) {
+  // `options` is for a send that wants to hear back: extra `metadata` for the
+  // server, and `onSent` / `onFailed` once it lands or can't. The voice session
+  // uses them to know which message it can still take back.
+  function sendMessageTo(convId, body, pending = null, replyTo = null, options = {}) {
     const signedIds = pending?.signed_ids || [];
     const previews = pending?.previews || [];
     if ((!body && signedIds.length === 0) || !convId) return;
@@ -2361,6 +2370,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         client_ts,
         conversation_id: convId,
         ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(options.metadata || {}),
       },
     };
 
@@ -2392,6 +2402,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           // The server bubble now carries the real (rails_blob_path) image
           // URLs, so the optimistic objectURLs are done — free them.
           revokePreviews(e);
+          options.onSent?.(message);
         },
         onTransientFail: () => {},
         onPermanentFail: (e, reason) => {
@@ -2400,6 +2411,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           // Give up on the send, give up on its previews — nothing will repaint
           // this bubble again, so holding the objectURLs just leaks them.
           revokePreviews(e);
+          options.onFailed?.(reason);
         },
       },
       { hold: held },
@@ -3173,6 +3185,44 @@ document.addEventListener("DOMContentLoaded", async () => {
   const sendBtn = composer.querySelector("[data-byte-send]");
   sendBtn?.addEventListener("pointerdown", (e) => e.preventDefault());
 
+  // Hands-free: the 💬 at the left of a Buddy thread's composer opens the mic
+  // and leaves it open. Only in a Buddy thread; the other modes' avatars are
+  // just marks.
+  const voicePanel = app.querySelector("[data-byte-voice]");
+  const composerAvatar = composer.querySelector("[data-byte-composer-avatar]");
+  if (voicePanel && composerAvatar) {
+    voice = initVoice({
+      composer,
+      input,
+      avatar: composerAvatar,
+      panel: voicePanel,
+      prefs: bootstrap.voice,
+      conversation: () => convoManager.currentConversation(),
+      send: (body, metadata) => new Promise((resolve, reject) => {
+        sendMessageTo(currentConversationId, body, null, null, {
+          metadata,
+          onSent: resolve,
+          onFailed: reject,
+        });
+      }),
+      withdraw: (id) => fetch(`${sendUrl}/${id}/withdraw`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "X-CSRF-Token":
+            document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "",
+        },
+      }).then((response) => response.json()),
+    });
+    composerAvatar.addEventListener("click", () => {
+      if (composer.dataset.mode === "buddy") voice.toggle();
+    });
+  }
+  initVoiceSettings(document.querySelector("[data-byte-voice-settings]"), {
+    onSaved: (prefs) => voice?.setPrefs(prefs),
+  });
+
   // Two-part Enter → send. Historically the single keydown handler used
   // `!e.isComposing` as an IME guard, but iOS's predictive-text state
   // marks compositions inconsistently — sometimes an Enter press comes
@@ -3664,6 +3714,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!data) return;
       if (data.kind === "conversation") {
         convoManager.applyBroadcast(data);
+        voice?.onConversation();
         updateSleepChip(); // mode may have changed under the active thread
         // A live theme swap (`/buddy suki`) on the thread on screen has to
         // repaint the surface + pet now — applyBroadcast only touches the list.
@@ -3826,6 +3877,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (data.kind === "message" && data.message) {
         const msg = data.message;
         const convId = msg.conversation_id;
+        voice?.onMessage(msg);
         // Persist to the message's conversation cache regardless of what's
         // currently visible — a background thread might get updated while
         // the user is looking at another one.

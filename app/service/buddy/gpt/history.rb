@@ -238,6 +238,10 @@ module Buddy
         # Preload attachments so building multimodal user turns doesn't fire an
         # N+1 across the (up to MAX_MESSAGES) replayed rows.
         scope = conversation.byte_messages.chronological.with_attached_files
+        # Hidden is not enough: a seed is hidden too, and replayed. A withdrawn
+        # message was sent again with more on the end (Buddy::Withdrawal), so
+        # replaying it would put the first half in front of the model twice.
+        scope = scope.where("byte_messages.metadata ->> ? IS NULL", Buddy::Withdrawal::WITHDRAWN)
         scope = scope.where(byte_messages: { created_at: ..upto.created_at }) if upto
         compact_at = compact_boundary(conversation, upto)
         scope = scope.where(byte_messages: { created_at: compact_at... }) if compact_at

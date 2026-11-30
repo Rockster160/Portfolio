@@ -722,13 +722,20 @@ module Buddy
         end
         outcome = converse
         if outcome[:ok]
+          # The reply and every checklist row land in here, so it is the last
+          # moment the message can still be taken back.
+          commit_inbound
           finalize_success(outcome)
-        elsif said_nothing_on_purpose?(outcome)
+        elsif said_nothing_on_purpose?(outcome) || withdrawn_now?
           finalize_silence
         else
           finalize_failure(outcome[:error], kind: outcome[:error_kind])
         end
         outcome[:ok]
+      rescue Buddy::Withdrawal::Withdrawn
+        Rails.logger.info("[Buddy::GPT::Turn] message=#{@inbound.id} was taken back; standing down")
+        finalize_silence if @reply
+        false
       rescue StandardError => e
         Buddy::Errors.report(
           section:   "gpt.turn",
@@ -1142,7 +1149,9 @@ module Buddy
 
         loop do
           rounds += 1
+          stand_down_if_withdrawn!
           result = run_round(input)
+          stand_down_if_withdrawn!
           # Record usage BEFORE the ok check: a failed or truncated response still
           # consumed tokens and still bills.
           record_usage(result)
@@ -1491,6 +1500,9 @@ module Buddy
         @client.stream(instructions: instructions, input: input, tools: tools, deadline: @deadline) { |event|
           next unless event[:type] == :tool_call
           next unless Buddy::SideEffects.handles?(event[:name])
+          # Raised out of here, the client would read it as the request failing.
+          # Noted instead, and the round's end raises it.
+          next unless commit_inbound(raising: false)
 
           # A side effect that really moved something counts as having acted,
           # exactly like an acting answering tool. Without this, `sort_stash`
@@ -1589,6 +1601,8 @@ module Buddy
           return hold_for_later(call, tool, later) if later
         end
 
+        # An acting answering tool does its work inside resolve_call.
+        commit_inbound if Buddy::Tools.acts?(tool)
         result, signature, opens = self.class.resolve_call(
           tool, call, user: @user, conversation: @conversation, gate: @gate_kind
         )
@@ -3245,6 +3259,7 @@ module Buddy
           at_glance:    at_glance,
           recap:        recap,
           briefing:     today_briefing?,
+          hands_free:   Buddy::ListeningMode.block(hands_free_glance, name: @conversation.buddy_name),
         )
       end
 
@@ -3379,7 +3394,14 @@ module Buddy
           open_questions_from_partner: open_relay_count,
           answering_reminder:          answering_reminder,
           builds_asking:               builds_asking,
+          **hands_free_glance,
         }.compact
+      end
+
+      # Whether this was said aloud, and the mode the session is in. See
+      # Buddy::ListeningMode.
+      def hands_free_glance
+        @hands_free_glance ||= Buddy::ListeningMode.glance(@conversation, @inbound)
       end
 
       # Sessions on the Mini - Feature Builders and `/q`s - whose last turn is
@@ -3472,6 +3494,38 @@ module Buddy
       end
 
       # ---- message lifecycle -------------------------------------------------
+
+      # A spoken message can be taken back until this turn does something with
+      # it (Buddy::Withdrawal). Every other message is never withdrawable, and
+      # these cost nothing for it: no lock, no reload.
+      def withdrawable?
+        @inbound.metadata.to_h.stringify_keys[Buddy::Withdrawal::WITHDRAWABLE].present?
+      end
+
+      # Claims the message before the first thing anyone could see. Raises
+      # Withdrawn when it was taken back first, or answers false with
+      # `raising: false`, for the one caller inside the client's stream.
+      def commit_inbound(raising: true)
+        return true if @committed || !withdrawable?
+
+        Buddy::Withdrawal.commit!(@inbound)
+        @committed = true
+      rescue Buddy::Withdrawal::Withdrawn
+        @withdrawn = true
+        raise if raising
+
+        false
+      end
+
+      def stand_down_if_withdrawn!
+        raise Buddy::Withdrawal::Withdrawn if withdrawn_now?
+      end
+
+      def withdrawn_now?
+        return false if @committed || !withdrawable?
+
+        @withdrawn ||= Buddy::Withdrawal.withdrawn?(@inbound)
+      end
 
       def create_reply
         msg = @conversation.byte_messages.create!(

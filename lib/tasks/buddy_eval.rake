@@ -499,6 +499,18 @@ BUDDY_TOOL_PROBES = {
   answer_prompt:          { say: "answer my check-in for me - say I slept fine", needs: :pending_prompt },
   skip_prompt:            { say: "skip that check-in for now", needs: :pending_prompt },
   set_font_size:          "this text is too small, bump it up",
+  set_listening_mode:     {
+    say:   "for the rest of this drive, summarize anything I say onto my Todo list",
+    avoid: %i[add_list_item stash_idea],
+  },
+  end_listening_mode:     {
+    say:   "okay that's everything, you can stop adding things now",
+    seed:  ->(_user, convo) {
+      mode = { instruction: "Add each message to the Todo list", label: "Todo list" }
+      convo.update!(metadata: convo.metadata.merge(Buddy::ListeningMode::KEY => mode))
+    },
+    avoid: %i[add_list_item remove_list_item],
+  },
   check_weather:          "how's the weather right now? I may take the bike",
   count_days:             {
     say:   "how many days until Christmas?",

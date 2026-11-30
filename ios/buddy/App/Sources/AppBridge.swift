@@ -48,6 +48,15 @@ enum AppBridge {
       guard let task = args["task"] as? String else { throw WebShell.BridgeError.missing("task") }
       await FeatureManager.shared.run(task: task)
       return nil
+    case "voiceStart":
+      try await VoiceListener.shared.start(hints: args["hints"] as? [String] ?? [])
+      return nil
+    case "voiceCut":
+      VoiceListener.shared.cut()
+      return nil
+    case "voiceStop":
+      VoiceListener.shared.stop()
+      return nil
     case "signOut":
       await AppModel.shared.signOut()
       return nil

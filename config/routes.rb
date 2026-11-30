@@ -115,6 +115,7 @@ Rails.application.routes.draw do
   delete "/byte/messages/:id" => "byte#delete_message", as: :byte_message
   post   "/byte/messages/:id/report" => "byte#report_message", as: :byte_message_report
   post   "/byte/messages/:id/retry"  => "byte#retry_message",  as: :byte_message_retry
+  post   "/byte/messages/:id/withdraw" => "byte#withdraw_message", as: :byte_message_withdraw
   post   "/byte/messages/:id/react"  => "byte#react_message",  as: :byte_message_react
   post   "/byte/uploads" => "byte#uploads", as: :byte_uploads
   # A production script's card in the thread: approved or skipped right there.
@@ -126,6 +127,7 @@ Rails.application.routes.draw do
   post "/byte/pet_scale" => "byte#pet_scale",     as: :byte_pet_scale
   post "/byte/affirmation_action" => "byte#affirmation_action", as: :byte_affirmation_action
   post "/byte/timer_alerts" => "byte#timer_alerts", as: :byte_timer_alerts
+  post "/byte/voice" => "byte#voice", as: :byte_voice
   get    "/byte/conversations"     => "byte#list_conversations",   as: :byte_conversations
   post   "/byte/conversations"     => "byte#create_conversation",  as: :byte_create_conversation
   patch  "/byte/conversations/:id" => "byte#update_conversation",  as: :byte_conversation

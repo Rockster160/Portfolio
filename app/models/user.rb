@@ -245,6 +245,62 @@ class User < ApplicationRecord
     self.byte_prefs = byte_prefs.to_h.merge("timer_alerts" => current.merge(key => on))
   end
 
+  # What a hands-free session listens for, besides the message itself. Each is
+  # a list of phrases matched against what was said with punctuation and case
+  # dropped (voice/commands.js):
+  #   wait    - said alone or at the end: hold the message until a send phrase
+  #   send    - while held, said alone or at the end: send it now
+  #   clear   - said alone or at the end: throw away what hasn't gone yet, or
+  #             take back the last message when nothing is waiting
+  #   stop    - said alone: end the session
+  #   address - said at the start: to Buddy directly, whatever mode is on.
+  #             `{name}` is the thread's pet.
+  # A list saved empty goes back to these, so there is always a way to send
+  # what's held and a way out.
+  VOICE_PHRASE_DEFAULTS = {
+    wait:    ["wait", "hold on", "hang on"],
+    send:    ["send", "send it", "go ahead", "okay ready", "ready", "done"],
+    clear:   [
+      "scratch that",
+      "clear that",
+      "forget that",
+      "never mind",
+      "clear the last message",
+      "forget the last message",
+    ],
+    stop:    ["stop listening"],
+    address: ["hey {name}", "hey buddy"],
+  }.freeze
+  VOICE_PAUSE_RANGE   = (600..5000)
+  VOICE_PAUSE_DEFAULT = 1500
+
+  def byte_voice
+    saved = byte_prefs.to_h["voice"].to_h
+    phrases = VOICE_PHRASE_DEFAULTS.to_h { |kind, defaults|
+      list = Array(saved[kind.to_s]).map(&:to_s).compact_blank
+      [kind, list.presence || defaults]
+    }
+    pause = saved["pause_ms"].presence&.to_i || VOICE_PAUSE_DEFAULT
+    phrases.merge(pause_ms: pause.clamp(VOICE_PAUSE_RANGE.min, VOICE_PAUSE_RANGE.max))
+  end
+
+  # `value` is a list, or the comma-separated text of the settings field.
+  def set_byte_voice(kind, value)
+    key = kind.to_sym
+    saved = byte_prefs.to_h["voice"].to_h
+    if key == :pause_ms
+      saved = saved.merge("pause_ms" => value.to_i.clamp(VOICE_PAUSE_RANGE.min, VOICE_PAUSE_RANGE.max))
+    elsif VOICE_PHRASE_DEFAULTS.key?(key)
+      list = (value.is_a?(Array) ? value : value.to_s.split(",")).map { |phrase|
+        phrase.to_s.downcase.gsub(/[^\p{Alnum}\s'{}]/, " ").squish
+      }
+      saved = saved.merge(key.to_s => list.compact_blank.uniq)
+    else
+      raise ArgumentError, "no voice setting called #{kind}"
+    end
+    self.byte_prefs = byte_prefs.to_h.merge("voice" => saved)
+  end
+
   # Icons this person has most recently reacted with, newest first. Raw — see
   # Buddy::Reactions.recents_for for the list the picker row actually shows,
   # which pads this out with sensible defaults.
