@@ -10,6 +10,10 @@
 //
 // What's being heard, what's held, and the hints show in a bubble over the
 // composer rather than in the thread: none of it has been sent.
+//
+// `once` is the board's mic: one message, then it stops listening. The bubble
+// keeps the words, dimmed, until Buddy's reply to them arrives, so a wall
+// screen never looks as if nothing happened.
 
 import { compilePhrases, interpret, joinSaid, hintPhrase, listenFor } from "./commands";
 import { startSource } from "./sources";
@@ -22,6 +26,9 @@ const INTERRUPT_WORDS = 2;
 // How long a flash ("Took that back") stays in the hint line.
 const FLASH_MS = 2600;
 
+// How long a one-shot's words wait for the reply before the bubble gives up.
+const LINGER_MS = 30000;
+
 function uuid() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
   return `v-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -31,7 +38,17 @@ function wordCount(text) {
   return String(text || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
-export function initVoice({ composer, input, avatar, panel, prefs, conversation, send, withdraw }) {
+export function initVoice({
+  composer,
+  input,
+  avatar,
+  panel,
+  prefs,
+  conversation,
+  send,
+  withdraw,
+  once = false,
+}) {
   const textEl = panel.querySelector("[data-byte-voice-text]");
   const hintEl = panel.querySelector("[data-byte-voice-hint]");
   const modeEl = panel.querySelector("[data-byte-voice-mode]");
@@ -54,21 +71,33 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
   let flashText = "";
   let wakeLock = null;
   let chain = Promise.resolve();
+  let lingering = "";
+  let lingerTimer = null;
 
   const pauseMs = () => Number(settings.pause_ms) || 1500;
   const petName = () => conversation()?.buddy_name || "Buddy";
 
   // ---- the bubble ---------------------------------------------------------
 
+  // Shown while listening, and after it for a flash (an error has to outlive
+  // the session it ended) or a one-shot's words waiting on their reply.
   function render() {
-    panel.hidden = !active;
+    panel.hidden = !active && !flashText && !lingering;
     composer.classList.toggle("voice-on", active);
     avatar.setAttribute("aria-pressed", String(active));
-    if (!active) return;
-
-    panel.classList.toggle("hearing", !!partial);
-    panel.classList.toggle("held", held);
+    panel.classList.toggle("hearing", active && !!partial);
+    panel.classList.toggle("held", active && held);
+    panel.classList.toggle("waiting", !active && !!lingering);
     textEl.replaceChildren();
+    if (!active) {
+      textEl.textContent = lingering;
+      textEl.hidden = !lingering;
+      hintEl.textContent = flashText;
+      hintEl.hidden = !flashText;
+      renderMode();
+      return;
+    }
+
     const waiting = joinSaid(pending);
     if (waiting) {
       const span = document.createElement("span");
@@ -222,6 +251,12 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
   }
 
   function clear(scope) {
+    // A one-shot has nothing sent to take back: clearing is not sending.
+    if (once) {
+      stop();
+      flash("Cleared");
+      return;
+    }
     const last = inflight;
     if (scope === "pending") {
       pending = [];
@@ -289,9 +324,28 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
       return message;
     }).catch(() => {
       entry.replied = true;
+      if (once) linger("");
+      flash("Couldn't send that");
       return null;
     });
     inflight = entry;
+    if (once) finish(body);
+  }
+
+  // A one-shot has its message: stop listening, and hold the words up until
+  // the reply comes.
+  function finish(body) {
+    const last = inflight;
+    stop();
+    inflight = last;
+    linger(body);
+  }
+
+  function linger(text) {
+    lingering = text;
+    clearTimeout(lingerTimer);
+    if (text) lingerTimer = setTimeout(() => linger(""), LINGER_MS);
+    render();
   }
 
   // ---- the session --------------------------------------------------------
@@ -299,6 +353,7 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
   async function start() {
     if (active) return;
 
+    linger("");
     active = true;
     sessionId = uuid();
     phrases = compilePhrases(settings, petName());
@@ -334,6 +389,12 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
     partial = "";
     held = false;
     inflight = null;
+    // The board has no composer to put words back in, and nothing it heard
+    // was meant to be kept: "never mind" or a tap on ✕ is the end of it.
+    if (once) {
+      render();
+      return;
+    }
     keepInComposer(leftover);
     if (last?.withdrawal && !last.discard) {
       last.withdrawal.then((withdrawn) => { if (withdrawn) keepInComposer(last.text, { before: true }); });
@@ -366,7 +427,13 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
     }
   });
 
-  stopBtn?.addEventListener("click", stop);
+  // Stops listening, or puts away what the bubble is still showing.
+  stopBtn?.addEventListener("click", () => {
+    if (active) return stop();
+    clearTimeout(flashTimer);
+    flashText = "";
+    linger("");
+  });
 
   return {
     toggle() { return active ? stop() : start(); },
@@ -381,6 +448,7 @@ export function initVoice({ composer, input, avatar, panel, prefs, conversation,
       if (message.state === "streaming") return;
 
       last.replied = true;
+      if (!active) linger("");
     },
     // A mode set or ended, or the thread stopped being a Buddy one.
     onConversation() {

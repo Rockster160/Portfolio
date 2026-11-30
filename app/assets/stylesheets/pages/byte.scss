@@ -6651,6 +6651,51 @@ html.html-ctr-byte.html-act-board {
   }
 }
 
+// The board's mic (voice/session.js, `once`): bottom-right, clear of the
+// corner controls along the top. Not dimmed like those, since it's for whoever
+// walks up rather than whoever set the screen up, but kept small so it doesn't
+// compete with the circles. Lit while it listens.
+.ctr-byte .byte-app .byte-board-mic {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  right: calc(env(safe-area-inset-right) + 14px);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(196, 141, 255, 0.45);
+  background: rgba(0, 0, 0, 0.35);
+  color: #C48DFF;
+  cursor: pointer;
+
+  &.voice-on {
+    background: rgba(196, 141, 255, 0.35);
+    border-color: #C48DFF;
+    color: #fff;
+    animation: byte-voice-hearing 1.1s ease-in-out infinite;
+  }
+}
+
+// What the board's mic heard, beside it. Dimmed once sent, until the reply
+// shows in the pet's speech bubble.
+.ctr-byte .byte-app .byte-board-voice {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  right: calc(env(safe-area-inset-right) + 72px);
+  z-index: 6;
+  max-width: calc(100vw - 100px);
+  margin: 0;
+  background: var(--bs-panel);
+
+  &.waiting .byte-voice-text {
+    color: var(--bs-muted);
+  }
+}
+
 // A wall screen's update countdown, a small faint chip centered along the top,
 // level with the corner controls, so it reads as a note rather than an
 // interruption.

@@ -32,6 +32,32 @@ RSpec.describe "Byte chore board", type: :request do
   # Back-compat alias for the chore-only assertions below.
   alias_method :board_chores, :board_items
 
+  # One thing said to Buddy from the wall. It goes to the main Buddy thread of
+  # whoever is signed in, never into the board's own thread, which on a shared
+  # board belongs to somebody else.
+  describe "the board's mic" do
+    def mic
+      Nokogiri::HTML5(response.body).at_css("[data-board-mic]")
+    end
+
+    it "talks to the viewer's own Buddy thread" do
+      own = user.byte_conversations.create!(mode: :buddy, name: "Mine", last_message_at: Time.current)
+
+      get "/board/#{thread.id}"
+
+      expect(mic["data-conversation-id"]).to eq(own.id.to_s)
+      expect(response.body).to include("data-board-voice")
+    end
+
+    it "isn't there for someone with no Buddy thread to talk to" do
+      user.byte_conversations.where.not(id: thread.id).find_each { |c| c.update!(archived: true) }
+
+      get "/board/#{thread.id}"
+
+      expect(mic).to be_nil
+    end
+  end
+
   describe "GET /board/:conversation_id" do
     # Parsed the way a browser parses it: one stray closing tag in the owner's
     # settings once shut .byte-app early and left the thread outside it. The

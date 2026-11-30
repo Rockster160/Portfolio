@@ -156,6 +156,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   const input = app.querySelector("[data-byte-input]");
   // The hands-free session, once the page is set up (see initVoice below).
   let voice = null;
+  let boardVoice = null;
+  // Messages the board's mic sent, by id, so their replies reach the pet's
+  // speech bubble even though they land in another thread.
+  const boardVoiceSent = new Set();
   const originalPlaceholder = input?.getAttribute("placeholder") ?? "";
   // The message being replied to, and the bar that says so. Declared up here
   // with the rest of the composer's handles rather than beside setReplyTarget
@@ -3219,6 +3223,36 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (composer.dataset.mode === "buddy") voice.toggle();
     });
   }
+  // The board's mic: one message to the main Buddy thread of whoever is here,
+  // its reply in the pet's speech bubble (see the realtime handler).
+  const boardMic = app.querySelector("[data-board-mic]");
+  const boardVoicePanel = app.querySelector("[data-board-voice]");
+  const boardVoiceTo = Number(boardMic?.dataset.conversationId) || null;
+  if (boardMic && boardVoicePanel && boardVoiceTo) {
+    boardVoice = initVoice({
+      composer: boardMic,
+      input,
+      avatar: boardMic,
+      panel: boardVoicePanel,
+      prefs: bootstrap.voice,
+      once: true,
+      conversation: () => ({ buddy_name: boardMic.dataset.buddyName, mode: "buddy", metadata: {} }),
+      send: (body, metadata) => new Promise((resolve, reject) => {
+        sendMessageTo(boardVoiceTo, body, null, null, {
+          metadata,
+          onSent: (message) => {
+            if (message?.id != null) boardVoiceSent.add(Number(message.id));
+            resolve(message);
+          },
+          onFailed: reject,
+        });
+      }),
+      // Nothing is ever taken back: a one-shot stops listening once it sends.
+      withdraw: () => Promise.resolve({ withdrawn: false }),
+    });
+    boardMic.addEventListener("click", () => boardVoice.toggle());
+  }
+
   initVoiceSettings(document.querySelector("[data-byte-voice-settings]"), {
     onSaved: (prefs) => voice?.setPrefs(prefs),
   });
@@ -3878,6 +3912,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         const msg = data.message;
         const convId = msg.conversation_id;
         voice?.onMessage(msg);
+        boardVoice?.onMessage(msg);
+        if (
+          convId !== currentConversationId &&
+          msg.direction === "inbound" &&
+          boardVoiceSent.has(Number(msg.metadata?.in_reply_to))
+        ) {
+          buddyKiosk?.onLive(msg);
+        }
         // Persist to the message's conversation cache regardless of what's
         // currently visible — a background thread might get updated while
         // the user is looking at another one.
