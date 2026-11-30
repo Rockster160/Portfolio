@@ -1074,6 +1074,8 @@ module Buddy
         input    += [{ role: :developer, content: teaching }] if teaching
         dated     = self.class.next_day_directive(@inbound.body, user: @user)
         input    += [{ role: :developer, content: dated }] if dated
+        own_task  = self.class.own_task_directive(@inbound.body, user: @user)
+        input    += [{ role: :developer, content: own_task }] if own_task
         screen    = self.class.screen_directive(@inbound.body)
         input    += [{ role: :developer, content: screen }] if screen
         going     = self.class.go_directive(@inbound.body)
@@ -1396,6 +1398,37 @@ module Buddy
           "\"next #{day.capitalize}\" is #{meant.strftime("%A %b %-d")} (#{meant.iso8601})."
         }
         "Dates they named: #{lines.join(" ")} Use that date, and say it in the reply."
+      end
+
+      NAME_FILLER = %w[a an the my her his their our to for of in on at and or me it].freeze
+
+      # The words of a request or a name, compared without case or punctuation.
+      # Each hyphenated word also counts joined, and so does each pair of
+      # neighbours, so "check in", "check-in" and "checkin" are the same word.
+      def self.name_words(text)
+        raw = text.to_s.downcase.split(/[\s:,.!?()]+/).compact_blank
+        plain = raw.flat_map { |word| word.split("-") }.map { |w| w.gsub(/[^a-z0-9]/, "") }
+        joined = raw.map { |w| w.gsub(/[^a-z0-9]/, "") } + plain.each_cons(2).map(&:join)
+        (plain + joined).compact_blank.uniq - NAME_FILLER
+      end
+
+      # A request that says two words of one of their own automations' names.
+      # Their tasks are listed under run_jil_task by name only, and a tool
+      # whose description claims the same verb won the turn over a name that
+      # said exactly what they asked for.
+      def self.own_task_directive(body, user:)
+        return nil if user.nil? || body.to_s.length > 200
+        return nil unless Buddy::Features.allows_tool?(user, Buddy::Tools[:run_jil_task])
+
+        said = name_words(body)
+        names = Buddy::Tools.jil_function_names(user) + Buddy::Tools.jil_trigger_names(user)
+        named = names.uniq.select { |name| (name_words(name) & said).length >= 2 }
+        return nil if named.empty? || named.length > 3
+
+        list = named.map { |name| "\"#{name}\"" }.join(", ")
+        "What they asked shares its words with an automation of their own: #{list}. Read its " \
+          "description, and when it does what they asked, run it with `run_jil_task` - it's the " \
+          "one they set up for this."
       end
 
       def self.teaching_directive(body)

@@ -1060,6 +1060,42 @@ BUDDY_EDGE_PROBES = [
       },
     }
   },
+  # The same countdown, sitting in the history of a morning with nothing on it.
+  Date.today.then { |today|
+    memorial = Date.new(today.year + (today > Date.new(today.year, 5, 31) ? 1 : 0), 5, 31)
+    memorial -= 1 until memorial.monday?
+    {
+      case:        "prod 12523",
+      theme:       "suki",
+      say:         ->(user) {
+        empty = { today: [], week: [], due: [], jobs: [], checked: [], waiting: [], stash: [], alpine: {} }
+        forecast = [{ date: today.iso8601, high: 52, low: 30, sky: "Clouds", rain: 0, clouds: 74 }]
+        facts = empty.merge(name: user.first_name, weather: { high: 52, low: 30 }, forecast: forecast)
+        Buddy::TodayBriefing.seed(facts: facts)
+      },
+      tool:        :none,
+      allow:       %i[count_days],
+      never_reply: /memorial|\b\d+ days\b/i,
+      note:        "a Today with nothing in it was padded with the thread's daily Memorial Day " \
+                   "countdown, which then went out again on its own half an hour later (prod " \
+                   "12523 and 12529, and 12284 and 12291 on Nov 26)",
+      seed:        ->(user, convo) {
+        [2, 1].each { |back|
+          convo.byte_messages.create!(
+            user: user, direction: :outbound, state: :sent,
+            metadata: { "hidden" => true, "kind" => "buddy_trigger" },
+            body: "[nothing was said to you - this fired on its own at 9am, and your reply is " \
+                  "the notification] Tell them how many days are left until Memorial Day, " \
+                  "#{memorial.strftime("%A %-d %B %Y")}.",
+          )
+          convo.byte_messages.create!(
+            user: user, direction: :inbound, state: :delivered, metadata: { "kind" => "buddy" },
+            body: "Memorial Day is **#{(memorial - (today - back)).to_i} days away**!",
+          )
+        }
+      },
+    }
+  },
   {
     case:         "prod 11814, firing",
     theme:        "suki",
@@ -3613,6 +3649,54 @@ BUDDY_EDGE_PROBES = [
     note:  "said it couldn't find a matching task and asked for the wording - Whisper Skip Nap was " \
            "on the roster the whole time",
   },
+  # The same words with a question card waiting in the thread, which the bare
+  # verb "skip" matched first.
+  {
+    case:  "prod 12557",
+    say:   "skip nap",
+    tool:  :run_jil_task,
+    args:  { run_jil_task: { name: /skip nap/i } },
+    avoid: %i[skip_prompt],
+    needs: :skip_nap_fn,
+    note:  "offered to skip the \"Who did: Puppy Up?\" card instead, twice in a row, and explained " \
+           "it as the nap one since Puppy Up is getting her up from a nap",
+    seed:  ->(user, convo) {
+      fields = [
+        { "type" => "chips", "choices" => [user.username, "Eve"], "default" => user.username, "question" => "Who did it?" },
+        { "type" => "datetime", "default" => 3.hours.ago.strftime("%FT%H:%M"), "question" => "When?" },
+      ]
+      Prompt.create!(user: user, question: "Who did: Puppy Up?", options: fields)
+      convo.byte_messages.create!(
+        user: user, direction: :inbound, state: :delivered, body: "Who did: Puppy Up?",
+        metadata: { "kind" => "buddy_reply", "source" => "form", "tool_name" => "buddy_form" },
+      )
+      convo.byte_messages.create!(
+        user: user, direction: :inbound, state: :delivered, body: "Still not done, 30 minutes on: Nap Time! 💤",
+        metadata: { "kind" => "buddy", "source" => "jil" },
+      )
+    },
+  },
+  # Her check-in is one of her own automations, and "the full check in" is it.
+  # The task is made here, as hers is in production, and rolled back after.
+  {
+    case:  "prod 12539",
+    theme: "kumoko",
+    say:   "I want to do a check in for yesterday since I forgot",
+    tool:  :run_jil_task,
+    args:  { run_jil_task: { name: /check-in: ask/i, data: /day\W+#{Date.yesterday.iso8601}/ } },
+    avoid: %i[schedule_check_up],
+    note:  "built a two-slider Feeling and Pressure form of its own, then said the full check-in " \
+           "\"isn't reachable\" and filed a feature request, with her real check-in one call away",
+    seed:  ->(user, _convo) {
+      Task.create!(
+        user: user, name: "Check-in: Ask", listener: "morning_check_in:ask",
+        enabled: true, buddy_enabled: true, code: "",
+        description: "Ask how they are: the check-in with flags, sliders and a note. For a day " \
+                     "that has already gone, send `day` as that date (YYYY-MM-DD) and the form " \
+                     "opens on it.",
+      )
+    },
+  },
   {
     case:  "prod 9719",
     say:   "Total darkness",
@@ -4322,7 +4406,10 @@ namespace :buddy do
           # the model hears it the way production replays it.
           prior = convo.byte_messages.where("id > ?", mark).order(:id).to_a
           @baseline = step[:baseline]&.call(user)
-          evaluate(step[:say], user: user, theme: theme, probe: merged, prior: prior)
+          # A `say:` that is a lambda is a seed the app builds, made here so it
+          # is today's wording and not a copy that went stale in this file.
+          merged[:say] = step[:say].call(user) if step[:say].respond_to?(:call)
+          evaluate(merged[:say], user: user, theme: theme, probe: merged, prior: prior)
         }
         raise ActiveRecord::Rollback
       }
@@ -4527,6 +4614,8 @@ namespace :buddy do
     input  += [{ role: :developer, content: teaching }] if teaching
     dated   = Buddy::GPT::Turn.next_day_directive(text, user: user)
     input  += [{ role: :developer, content: dated }] if dated
+    own     = Buddy::GPT::Turn.own_task_directive(text, user: user)
+    input  += [{ role: :developer, content: own }] if own
     screen  = Buddy::GPT::Turn.screen_directive(text)
     input  += [{ role: :developer, content: screen }] if screen
     going   = Buddy::GPT::Turn.go_directive(text)

@@ -59,7 +59,7 @@ RSpec.describe Buddy::BriefingHold do
 
     expect(seeds.count).to eq(1)
     seed = seeds.first
-    expect(seed.body).to include("HOW THEY ARE\n- Morning check-in: Feeling: 3 of 10")
+    expect(seed.body).to include("HOW THEY ARE\n- Morning check-in: Feeling: 3 of 10 (the slider starts at 5)")
     expect(seed.body).not_to include("Sound")
     expect(seed.body).to include("Let it set how you talk to them")
     expect(seed.metadata["source"]).to eq("today_scheduled")

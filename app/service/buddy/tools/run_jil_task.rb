@@ -13,8 +13,8 @@
 # store their names.
 Buddy::Tools.register(
   name:             :run_jil_task,
-  summary:          "Run one of their automations by name - lights, the car, the TV, the printer, " \
-                    "scenes, fans - now, or later with run_in_minutes / run_at. A name below that says " \
+  summary:          "Run one of their automations by name - lights, the car, scenes, fans, their own " \
+                    "check-ins - now, or later with run_in_minutes / run_at. A name below that says " \
                     "what they asked is the call, even if it sounds like cancelling a reminder.",
   roster:           ->(user) { Buddy::Tools.jil_function_names(user) + Buddy::Tools.jil_trigger_names(user) },
   description:      <<~TXT,

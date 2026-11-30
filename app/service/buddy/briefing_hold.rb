@@ -96,9 +96,18 @@ module Buddy
         value    = Array.wrap(response[question]).map(&:to_s).compact_blank.join(", ")
         next if value.blank? || value == "false"
 
-        value = "#{value} of #{option[:max] || 100}" if option[:type].to_s == "scale"
+        value = scale_value(value, option) if option[:type].to_s == "scale"
         "#{question}: #{value}"
       }
+    end
+
+    # Where the slider starts is what a figure is read against. A slider that
+    # starts in the middle measures both ways from there, so its middle is
+    # level, not halfway down the scale.
+    def scale_value(value, option)
+      read = "#{value} of #{option[:max] || 100}"
+      start = option[:default]
+      start.nil? || start.to_s.strip.empty? ? read : "#{read} (the slider starts at #{start})"
     end
 
     def flagged(user)

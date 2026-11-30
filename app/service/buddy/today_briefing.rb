@@ -71,6 +71,14 @@ module Buddy
     # ask for one before putting a hello on a reply that lacks it.
     GREET_DIRECTIVE = "OPEN WITH A GREETING.".freeze
 
+    # A day with nothing in it leaves the model a message to fill and only the
+    # thread to fill it from, so this says where the message ends. The words
+    # around it are still the model's own.
+    EMPTY_DAY = "Their day is clear: nothing on it, nothing due, nothing waiting. That is " \
+                "the whole of today's news. After the hello, say the day is theirs in a line " \
+                "of your own and stop there. What was said earlier in this conversation " \
+                "belongs to the conversation, so none of it goes into today.".freeze
+
     def greeting_ordered?(seed_body)
       seed_body.to_s.include?(GREET_DIRECTIVE)
     end
@@ -847,7 +855,7 @@ module Buddy
 
         #{GREET_DIRECTIVE} It is the first thing in the message, before any news, and it holds even if you were talking a second ago and even if this is the second in a row - a Today opens with a hello the way a letter opens with a name. Take the half of the day from `Part of day` at the top of your prompt rather than from the shape of this request; these get asked for at all hours. The words are yours, different every time, and it has to land warm rather than flat - your own kind of warm, in your own punctuation. Greet them by name, or with a plain hello.
 
-        #{day.presence || "Nothing came back for today, so say so warmly, briefly, and stop."}
+        #{day.presence || EMPTY_DAY}
 
         Everything above is their day, already gathered and narrowed for you. It is the whole of it, so there's nothing to look up and nothing to work out - reframe it in your own words and pass it on.
 

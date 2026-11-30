@@ -4826,6 +4826,38 @@ RSpec.describe Buddy::GPT::Turn do
     end
   end
 
+  describe ".own_task_directive" do
+    let(:owner) { create(:user) }
+
+    def task!(name, listener, buddy: true)
+      owner.tasks.create!(name: name, listener: listener, enabled: true, buddy_enabled: buddy, code: "")
+    end
+
+    before {
+      allow(Buddy::Features).to receive(:allows_tool?).and_return(true)
+      task!("Whisper Skip Nap", "function()::String")
+      task!("Check-in: Ask", "morning_check_in:ask")
+      task!("Garage Lights", "garage-lights", buddy: false)
+    }
+
+    it "names the automation a request says the words of, however they're spelled" do
+      {
+        "skip nap"                                             => "Whisper Skip Nap",
+        "Skip Whisper's nap"                                   => "Whisper Skip Nap",
+        "I want to do a check in for yesterday since I forgot" => "Check-in: Ask",
+        "send me a checkin"                                    => nil,
+      }.each { |text, name|
+        directive = described_class.own_task_directive(text, user: owner)
+        name ? expect(directive).to(include("\"#{name}\""), text) : expect(directive).to(be_nil, text)
+      }
+    end
+
+    it "says nothing for one shared word, or a task Buddy can't run" do
+      expect(described_class.own_task_directive("skip the dishes chore today", user: owner)).to be_nil
+      expect(described_class.own_task_directive("turn on the garage lights", user: owner)).to be_nil
+    end
+  end
+
   describe ".screen_directive" do
     it "points a question about a piece of the app at the screen" do
       [

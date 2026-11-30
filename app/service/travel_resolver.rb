@@ -92,7 +92,7 @@ class TravelResolver
       source = (data[:source].presence || :phone).to_sym
       coord = coord_from(data)
       via = normalize_via(data)
-      return nil if deaf_to?(via, coord)
+      return nil if deaf_to?(user, via, coord)
 
       # A late report is history, not news. One older than the last leg
       # anybody recorded has been overtaken - recording it would put them back
@@ -181,8 +181,33 @@ class TravelResolver
     # because both of them reach this one — the live post through
     # LocationCache, and the same automation's queued line replayed through
     # task 185 whenever the phone was out of signal.
-    def deaf_to?(via, coord)
-      via == BLUETOOTH && ::LocationCache.at_home?(coord)
+    #
+    # The same storm happens anywhere the car is parked, so a pairing on the
+    # spot they last arrived at, with no departure since, is refused as well.
+    # Nothing is lost by it: a car that really drives off with the phone aboard
+    # reports the leg itself (TeslaTelemetry#drive_off), and a pairing that
+    # drops somewhere else is an arrival at a new place, which this never
+    # matches.
+    def deaf_to?(user, via, coord)
+      return false unless via == BLUETOOTH
+
+      ::LocationCache.at_home?(coord) || still_at?(user, coord)
+    end
+
+    def still_at?(user, coord)
+      return false if coord.blank?
+
+      last = user.action_events.where(name: %w[arrived departed]).order(timestamp: :desc).first
+      return false unless last&.name == "arrived"
+
+      points(last).any? { |at| near?(at, coord.map(&:to_f), LEG_RADIUS) }
+    end
+
+    # Every coordinate a leg's reporters filed on it.
+    def points(event)
+      event.data.to_h.values.filter_map { |at|
+        [at["lat"], at["lng"]].map(&:to_f) if at.is_a?(::Hash) && at["lat"] && at["lng"]
+      }
     end
 
     # A reporter may hand over a coordinate three ways: separate `lat`/`lng`
@@ -222,8 +247,7 @@ class TravelResolver
     end
 
     def left_arrival?(arrival, coord)
-      from = arrival.data.to_h.values.filter_map { |at| [at["lat"], at["lng"]] if at.is_a?(::Hash) && at["lat"] }
-      from.any? { |at| near?(at, coord, LEFT_RADIUS) }
+      points(arrival).any? { |at| near?(at, coord.map(&:to_f), LEFT_RADIUS) }
     end
 
     def place_name(coord)
@@ -306,11 +330,8 @@ class TravelResolver
       there = event.data.to_h[source.to_s].to_h
       return false if [there["lat"], there["lng"]].compact.length < 2
 
-      seen = event.data.to_h.values.filter_map { |at|
-        [at["lat"], at["lng"]].map(&:to_f) if at.is_a?(::Hash) && at["lat"] && at["lng"]
-      }
       radius = event.data.to_h.key?("tesla") ? LEFT_RADIUS : LEG_RADIUS
-      seen.none? { |at| near?(at, coord.map(&:to_f), radius) }
+      points(event).none? { |at| near?(at, coord.map(&:to_f), radius) }
     end
   end
 end

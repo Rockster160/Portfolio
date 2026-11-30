@@ -370,6 +370,45 @@ RSpec.describe TravelResolver do
     end
   end
 
+  # The radio connecting and dropping in a parked car is the same storm
+  # wherever the car is parked.
+  describe "a Bluetooth pairing where they last arrived" do
+    let(:parked) { [40.491365, -112.027578] }
+
+    before {
+      allow(::LocationCache).to receive(:at_home?).and_return(false)
+      record(action: :arrived, source: :phone, lat: parked.first, lng: parked.last)
+    }
+
+    def pairing(action, lat: 40.49134349, lng: -112.02751470)
+      described_class.record({ action: action, lat: lat, lng: lng, via: :bluetooth }, user: user)
+    end
+
+    it "records no leg out and back from the spot they're parked on" do
+      expect {
+        pairing(:depart)
+        pairing(:arrive)
+        pairing(:depart)
+      }.not_to change(ActionEvent, :count)
+    end
+
+    it "still records the radio dropping somewhere else after a departure" do
+      record(action: :departed, source: :phone, lat: parked.first, lng: parked.last)
+
+      expect { pairing(:arrive, lat: 40.48263, lng: -111.75021) }.to change(ActionEvent, :count).by(1)
+    end
+
+    it "still records the radio somewhere other than where they arrived" do
+      expect { pairing(:depart, lat: 40.48263, lng: -111.75021) }.to change(ActionEvent, :count).by(1)
+    end
+
+    it "still believes the geofence on the same spot" do
+      expect {
+        described_class.record({ action: :departed, lat: parked.first, lng: parked.last }, user: user)
+      }.to change(ActionEvent, :count).by(1)
+    end
+  end
+
   # Chelsea taking the car while Rocco stays in: a `departed` row that carries
   # the car and nothing else. This is the query that answers it.
   it "leaves the car's solo legs findable and silent" do
