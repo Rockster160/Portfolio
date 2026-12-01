@@ -52,6 +52,13 @@ final class WatchStore: ObservableObject {
   /// Quick logs waiting for signal.
   @Published private(set) var queued = 0
   @Published private(set) var flushing = false
+  /// Presses on their way into the queue: the file write is off the main thread, so the button
+  /// shows the press before it's done, and a settle in the meantime leaves them be.
+  @Published private(set) var enqueuing: Set<UUID> = []
+  private var flushAgain = false
+
+  /// Whether a queued press is going out now, or about to.
+  var sending: Bool { flushing || !enqueuing.isEmpty }
   @Published var failure: Failure?
 
   static var sendsBattery: Bool { SharedStore.defaults.bool(forKey: batteryKey) }
@@ -151,14 +158,23 @@ final class WatchStore: ObservableObject {
       action = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
     }
     guard let item = action.outboxItem(typed: typed, source: "watch") else { return }
-    WKInterfaceDevice.current().play(.click)
+    // The button shows the press first. The tap, the file writes and the send come after, so
+    // none of them holds up the frame that says something is happening.
     if action.inline == true {
       record(link.id, Press(at: item.pressedAt, status: .sending))
-      Task { await sendNow(item, link: link) }
+      Task {
+        WKInterfaceDevice.current().play(.click)
+        await sendNow(item, link: link)
+      }
     } else {
-      Outbox.enqueue(item)
+      enqueuing.insert(item.id)
       record(link.id, Press(at: item.pressedAt, status: .queued, itemId: item.id))
-      flush()
+      Task {
+        WKInterfaceDevice.current().play(.click)
+        await Task.detached(priority: .userInitiated) { _ = Outbox.enqueue(item) }.value
+        enqueuing.remove(item.id)
+        flush()
+      }
     }
   }
 
@@ -197,11 +213,20 @@ final class WatchStore: ObservableObject {
     flush()
   }
 
+  /// A press queued while a send is out goes in another one straight after, rather than waiting
+  /// for the next reason to send.
   func flush() {
-    guard !flushing, signedIn else { return }
+    guard signedIn else { return }
+    guard !flushing else {
+      flushAgain = true
+      return
+    }
     flushing = true
     Task {
-      await Outbox.flush()
+      repeat {
+        flushAgain = false
+        await Outbox.flush()
+      } while flushAgain
       flushing = false
       settle()
     }
@@ -215,7 +240,7 @@ final class WatchStore: ObservableObject {
     queued = items.filter { $0.state == .pending && $0.source != "battery" }.count
     var changed = presses
     for (linkId, press) in presses where press.status == .queued {
-      guard let itemId = press.itemId else { continue }
+      guard let itemId = press.itemId, !enqueuing.contains(itemId) else { continue }
       if let item = items.first(where: { $0.id == itemId }) {
         guard item.state == .rejected else { continue }
         changed[linkId]?.status = .failed

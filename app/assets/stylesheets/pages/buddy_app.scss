@@ -166,6 +166,17 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   }
 }
 
+// The copy that follows the finger: a card of its own over what it passes. The
+// ring is its margin, so its contents stay lined up with the row it came from.
+.panel-app .buddy-app-hot-links .sortable-fallback,
+.panel-app .buddy-app-hot-link-places .sortable-fallback {
+  border-radius: 12px;
+  background: var(--panel-surface);
+  box-shadow: 0 0 0 10px var(--panel-surface), 0 8px 24px 10px rgba(0, 0, 0, 0.3);
+  // Sortable fades it inline, which lets the rows under it show through.
+  opacity: 1 !important;
+}
+
 .buddy-app-hot-link-ghost {
   opacity: 0.4;
 }

@@ -713,7 +713,7 @@ $(document).ready(function() {
       draggable:         "[data-hot-link]:not([data-hot-link-new])",
       ghostClass:        "buddy-app-hot-link-ghost",
       forceFallback:     true,
-      fallbackOnBody:    true,
+      fallbackOnBody:    false,
       fallbackTolerance: 0,
       onStart:           function() { dragged = true },
       onMove:            function(evt) { return !evt.related.hasAttribute("data-hot-link-new") },
@@ -889,7 +889,8 @@ $(document).ready(function() {
     }
 
     // Matches the timers board: the native HTML5 drag is unreliable in a
-    // scrolling web view on iOS. A folder in a new row gets its own once drawn.
+    // scrolling web view on iOS. The dragged copy stays in its list, inside the
+    // page's styles. A folder in a new row gets its own once drawn.
     function sortable(picker) {
       if (picker.sorting) return
 
@@ -899,7 +900,7 @@ $(document).ready(function() {
         handle:            ".buddy-app-hot-link-grip",
         ghostClass:        "buddy-app-hot-link-ghost",
         forceFallback:     true,
-        fallbackOnBody:    true,
+        fallbackOnBody:    false,
         fallbackTolerance: 0,
         onEnd:             function() { pick(picker, shownIds(picker)) },
       })

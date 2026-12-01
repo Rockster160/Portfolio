@@ -96,7 +96,7 @@ struct LinkGrid: View {
     ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.spacing), count: 2), spacing: Self.spacing) {
         ForEach(links) { link in
-          HotLinkButton(link: link, press: store.presses[link.id], flushing: store.flushing)
+          HotLinkButton(link: link, press: store.presses[link.id], flushing: store.sending)
             .frame(height: buttonHeight)
         }
       }
@@ -138,17 +138,17 @@ struct HotLinkButton: View {
   var body: some View {
     if link.action.kind == .folder {
       NavigationLink(value: link.id) { face }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     } else if link.action.kind == .prompt {
       TextFieldLink(prompt: Text(link.pressed.placeholder ?? link.title)) {
         face
       } onSubmit: { typed in
         store.press(link, typed: typed)
       }
-      .buttonStyle(.plain)
+      .buttonStyle(PressStyle())
     } else {
       Button { store.press(link) } label: { face }
-        .buttonStyle(.plain)
+        .buttonStyle(PressStyle())
     }
   }
 
@@ -225,6 +225,16 @@ struct HotLinkButton: View {
   static func age(of date: Date, now: Date) -> String {
     let minutes = Int(now.timeIntervalSince(date) / 60)
     return minutes < 1 ? "now" : "\(minutes)m"
+  }
+}
+
+/// A button gives under the finger the moment it's touched, before anything else answers.
+struct PressStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .scaleEffect(configuration.isPressed ? 0.94 : 1)
+      .opacity(configuration.isPressed ? 0.75 : 1)
+      .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
   }
 }
 
