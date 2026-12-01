@@ -98,7 +98,9 @@ class QuestsController < ApplicationController
   # any other source) and answers its id, which is what undo hands back. An
   # ISO `timestamp` backdates it, as a finished workout does to when it began;
   # without one it is now.
-  # kind :trigger fires a named Jil trigger; its undo is the same trigger with
+  # kind :trigger fires a Jil trigger written the way an app trigger is
+  # (`remove-item name:Turnips`): the scope, with any `key:value` after it
+  # laid over the quest's own data. Its undo is the same trigger with
   # `action: :undo`, since a trigger has nothing to delete.
   def hook
     payload = request.request_parameters
@@ -117,10 +119,10 @@ class QuestsController < ApplicationController
       notify(event, :added)
       render json: { event_id: event.id }
     when :trigger
-      scope = payload["trigger"].to_s.strip
+      scope, from_trigger = ::Jil::TriggerString.parse(payload["trigger"])
       return head(:unprocessable_entity) if scope.blank?
 
-      jil_trigger(scope, data)
+      jil_trigger(scope, data.deep_merge(from_trigger))
       render json: { ok: true }
     else
       head :unprocessable_entity
