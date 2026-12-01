@@ -1,0 +1,250 @@
+require "rails_helper"
+
+# Buddy writing Jil: a drafting session proposes a change, the person approves
+# or rejects it on a card, and an approved one can be undone.
+RSpec.describe JilDrafts do
+  let(:user) { create(:user) }
+  let!(:convo) {
+    user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
+  }
+  let(:code) {
+    <<~JIL
+      bed = List.find("Before Bed")::List
+      dishes = bed.add("Dish washer running/delay")::Boolean
+    JIL
+  }
+  let(:more) { "#{code}fae = bed.add(\"Fae toys\")::Boolean\n" }
+  let!(:task) { user.tasks.create!(name: "Before Bed Items", cron: "0 21 * * *", code: code) }
+
+  before do
+    allow(MonitorChannel).to receive(:broadcast_to)
+    allow(WebPushNotifications).to receive(:send_to_byte)
+    allow(JilDraftWorker).to receive(:perform_async)
+    allow(JilDraftCloseWorker).to receive(:perform_at)
+  end
+
+  def draft!(**attrs)
+    JilDraft.create!({ user: user, byte_conversation: convo, request: "add Fae toys", status: :drafting }.merge(attrs))
+  end
+
+  def cards
+    convo.byte_messages.where("metadata->>'kind' = ?", JilDrafts::Card::KIND)
+  end
+
+  describe JilDrafts::Check do
+    it "passes working code and refuses empty or unreadable code and a bad cron", :aggregate_failures do
+      expect(described_class.call(user, code: code)[:errors]).to be_empty
+      expect(described_class.call(user, code: " ")[:errors]).to include("There's no code.")
+      expect(described_class.call(user, code: "this is not jil at all")[:errors]).to include(/could be read/)
+      expect(described_class.call(user, code: code, cron: "every so often")[:errors]).to include(/\ACron:/)
+    end
+  end
+
+  describe JilDrafts::Diff do
+    it "marks the added line and folds the unchanged ones far from it" do
+      before = (1..10).map { |n| "line#{n}" }.join("\n")
+      after  = "#{before}\nline11"
+      rows   = described_class.hunks(described_class.lines(before, after), context: 2)
+
+      expect(rows).to eq([[:gap, 8], [:same, "line9"], [:same, "line10"], [:added, "line11"]])
+    end
+  end
+
+  describe ".propose!" do
+    it "sends problems back to the session and posts nothing", :aggregate_failures do
+      draft  = draft!
+      result = described_class.propose!(draft, action: :update, task_id: task.id, code: "nope nope", summary: "x")
+
+      expect(result[:ok]).to be(false)
+      expect(result[:errors]).to be_present
+      expect(draft.reload).to be_status_drafting
+      expect(cards).to be_empty
+    end
+
+    it "keeps only the columns that change, and posts a card with the diff", :aggregate_failures do
+      draft  = draft!
+      result = described_class.propose!(
+        draft,
+        action: :update, task_id: task.id, name: "Before Bed Items", code: more, summary: "Adds Fae toys.",
+      )
+
+      expect(result[:ok]).to be(true)
+      expect(draft.reload).to be_status_proposed
+      expect(draft.proposal.keys).to eq(["code"])
+      expect(cards.count).to eq(1)
+      expect(JilDrafts::Card.wire(cards.last)[:diff_html]).to include("jd-added").and include("Fae toys")
+    end
+
+    it "refuses an update that changes nothing" do
+      result = described_class.propose!(draft!, action: :update, task_id: task.id, code: code, summary: "x")
+
+      expect(result[:errors]).to include(/nothing changes/)
+    end
+
+    it "puts a revised proposal below the first and marks the first replaced" do
+      draft = draft!
+      described_class.propose!(draft, action: :update, task_id: task.id, code: more, summary: "one")
+      described_class.propose!(draft, action: :update, task_id: task.id, cron: "0 20 * * *", summary: "two")
+
+      expect(cards.order(:id).map { |card| card.metadata["superseded"] == true }).to eq([true, false])
+    end
+  end
+
+  describe "deciding" do
+    def proposed(**args)
+      draft = draft!
+      described_class.propose!(draft, { summary: "the change" }.merge(args))
+      draft.reload
+    end
+
+    it "applies an approved change, and undo puts the task back", :aggregate_failures do
+      draft = proposed(action: :update, task_id: task.id, code: more)
+
+      described_class.approve!(draft)
+      expect(task.reload.code).to include("Fae toys")
+      expect(draft.reload).to be_status_applied
+
+      described_class.undo!(draft)
+      expect(task.reload.code).not_to include("Fae toys")
+      expect(draft.reload).to be_status_undone
+    end
+
+    it "makes a new task, and undo archives it", :aggregate_failures do
+      draft = proposed(action: :create, name: "Fae Toys Nightly", cron: "0 21 * * *", code: more)
+
+      described_class.approve!(draft)
+      made = user.tasks.find_by(name: "Fae Toys Nightly")
+      expect(made).to be_present
+      expect(made.enabled).to be(true)
+
+      described_class.undo!(draft)
+      expect(made.reload.archived_at).to be_present
+    end
+
+    it "archives a deleted task, and undo brings it back" do
+      draft = proposed(action: :delete, task_id: task.id)
+
+      described_class.approve!(draft)
+      expect(task.reload.archived_at).to be_present
+
+      described_class.undo!(draft)
+      expect(task.reload.archived_at).to be_nil
+    end
+
+    it "refuses to apply over a task edited since it was drafted" do
+      draft = proposed(action: :update, task_id: task.id, code: more)
+      task.update!(cron: "0 22 * * *")
+
+      expect { described_class.approve!(draft) }.to raise_error(ArgumentError, /changed since/)
+      expect(task.reload.code).not_to include("Fae toys")
+    end
+
+    it "changes nothing on a reject, and lets the session go the day after next" do
+      draft = proposed(action: :update, task_id: task.id, code: more)
+
+      travel_to(Time.zone.parse("2026-12-01 15:00 -07:00")) { described_class.reject!(draft) }
+
+      expect(task.reload.code).not_to include("Fae toys")
+      expect(draft.reload.close_at.in_time_zone(user.timezone.to_s).strftime("%a %H:%M")).to eq("Thu 04:00")
+    end
+  end
+
+  describe ".close!" do
+    it "forgets the session once it's due, and not before", :aggregate_failures do
+      draft = draft!(status: :rejected, close_at: 1.hour.from_now)
+      forget = instance_double(JilDrafts::Session, forget!: { ok: true })
+      allow(JilDrafts::Session).to receive(:new).with(draft.session_id).and_return(forget)
+
+      described_class.close!(draft)
+      expect(draft.reload.closed_at).to be_nil
+
+      travel(2.hours) { described_class.close!(draft) }
+      expect(draft.reload.closed_at).to be_present
+    end
+
+    it "starts a follow-up on a closed draft in a new session" do
+      draft = draft!(status: :rejected, closed_at: 1.day.ago)
+      was = draft.session_id
+
+      described_class.follow_up!(draft, "actually do it")
+
+      expect(draft.reload.session_id).not_to eq(was)
+      expect(draft.closed_at).to be_nil
+    end
+  end
+
+  # The session, played by a script of rounds: what Byte would hand back.
+  describe JilDrafts::Drafter do
+    let(:session) { instance_double(JilDrafts::Session, open!: { resumed: false }, close: nil) }
+
+    def call(id, name, **args)
+      { id: id, name: name, arguments: args }
+    end
+
+    it "answers the session's calls until it replies, and its propose posts the card", :aggregate_failures do
+      draft = draft!(task: task)
+      allow(session).to receive(:say).and_return(kind: "calls", calls: [call("t1", "read_task", id: task.id)])
+      answers = []
+      allow(session).to receive(:answer) { |results|
+        answers << results
+        if answers.length == 1
+          { kind: "calls", calls: [call("t2", "propose", action: "update", task_id: task.id, code: more, summary: "Adds Fae toys.")] }
+        else
+          { kind: "reply", text: "Done." }
+        end
+      }
+
+      said = described_class.new(draft, session: session).run!("add Fae toys")
+
+      expect(JSON.parse(answers.first.first[:output])["code"]).to eq(code)
+      expect(JSON.parse(answers.last.first[:output])["ok"]).to be(true)
+      expect(said).to eq("Done.")
+      expect(draft.reload).to be_status_proposed
+    end
+
+    it "hands a session started over what came before" do
+      draft = draft!(
+        task:        task,
+        status:      :rejected,
+        summary:     "Adds Fae toys.",
+        proposed_at: 1.day.ago,
+        action:      :update,
+        proposal:    { "code" => more },
+      )
+      allow(session).to receive(:say).and_return(kind: "reply", text: "What else?")
+
+      described_class.new(draft, session: session).run!("also on Sundays")
+
+      expect(session).to have_received(:say).with(a_string_including("You proposed").and(including("also on Sundays")))
+    end
+  end
+
+  describe JilDraftWorker do
+    it "posts the session's question when it ends without a proposal" do
+      draft = draft!
+      allow(JilDrafts::Drafter).to receive(:run!).and_return("Which list do you mean?")
+
+      described_class.new.perform(draft.id, "add it")
+
+      expect(draft.reload).to be_status_asking
+      note = convo.byte_messages.where("metadata->>'kind' = ?", JilDrafts::Card::NOTE).last
+      expect(note.body).to eq("Which list do you mean?")
+    end
+  end
+
+  describe "change_jil_task" do
+    let(:tool) { Buddy::Tools[:change_jil_task] }
+    let(:ctx) { Buddy::ToolContext.new(user, conversation: convo) }
+
+    it "finds the task they named and starts drafting, changing nothing yet", :aggregate_failures do
+      args     = { request: "also add Fae toys", task: "before bed items" }
+      resolved = tool[:confirm].call(args, ctx)[:resolved]
+      result   = tool[:execute].call(args.merge(resolved), ctx)
+
+      draft = JilDraft.find(result[:draft_id])
+      expect(draft.task).to eq(task)
+      expect(JilDraftWorker).to have_received(:perform_async).with(draft.id, a_string_including("Before Bed Items"))
+      expect(task.reload.code).not_to include("Fae toys")
+    end
+  end
+end

@@ -59,6 +59,7 @@ import { setupSlashAutocomplete } from "./slash_commands";
 import { autocompleteOpenFor } from "../../emoji_autocomplete";
 import { renderMultiSelect } from "./message_actions/multi_select";
 import { renderProductionScriptCard } from "./production_script_card";
+import { renderJilDraftCard } from "./jil_draft_card";
 import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
@@ -716,6 +717,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       // it. Widened like a form, because code is read across, not down.
       renderProductionScriptCard(bodyEl, message);
       node.classList.add("byte-msg-has-script");
+    } else if (kind === "jil_draft") {
+      // A drafted Jil change to approve: the diff in a scrolling box,
+      // Approve / Reject under it. Widened for the same reason as a script.
+      renderJilDraftCard(bodyEl, message);
+      node.classList.add("byte-msg-has-script");
+    } else if (kind === "jil_draft_note") {
+      bodyEl.innerHTML = renderMarkdown(message.body || "");
     } else if (kind === "shell") {
       bodyEl.innerHTML = message.body || "";
     } else if (kind === "jarvis") {

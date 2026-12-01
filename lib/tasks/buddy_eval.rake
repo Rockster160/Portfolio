@@ -529,6 +529,10 @@ BUDDY_TOOL_PROBES = {
   check_location:         { say: "am I home right now?", avoid: %i[check_weather remind_when] },
   undo:                   { say: "undo that", needs: :undoable_in_thread },
   request_feature:        { say: "can you order me a pizza?", avoid: %i[run_jil_task] },
+  change_jil_task:        {
+    say:   "change my Before Bed Items automation so it puts Fae toys on the list too",
+    avoid: %i[schedule_list_items add_list_item request_feature],
+  },
 }.freeze
 
 # Tools an `effect:` probe is allowed to actually RUN.

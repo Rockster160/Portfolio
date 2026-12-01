@@ -76,6 +76,10 @@ module Buddy
       # that lives on a mail server, and deleting the copy would not be an undo
       # of anything.
       "Email"                 => "Email",
+      # A Jil task Buddy made, changed or archived once it was approved
+      # (apply_jil_draft). Changes put the old columns back; a task it made is
+      # archived, the same as deleting one in the editor.
+      "Task"                  => "Task",
     }.freeze
 
     # Models where undoing a create HIDES the row instead of deleting it, and
@@ -93,6 +97,7 @@ module Buddy
       # mistap and the answer to "I tapped it by mistake!" was "Easy sorted",
       # with nothing put back and nothing that could have.
       "AgendaItem"  => %w[status cancelled_at],
+      "Task"        => %w[archived_at],
     }.freeze
 
     def reversible?(revert)
@@ -254,6 +259,7 @@ module Buddy
 
         rec.destroy!
       when "BoxImage" then rec.destroy!
+      when "Task"     then rec.archive!
       when "HouseholdGlossaryTerm" then rec.destroy!
       when "RecordLink"            then rec.destroy!
       when "ChoreWithdrawal"

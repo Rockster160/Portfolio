@@ -52,6 +52,7 @@ final class WatchStore: ObservableObject {
   /// Quick logs waiting for signal.
   @Published private(set) var queued = 0
   @Published private(set) var flushing = false
+  @Published private(set) var refreshing = false
   /// Presses on their way into the queue: the file write is off the main thread, so the button
   /// shows the press before it's done, and a settle in the meantime leaves them be.
   @Published private(set) var enqueuing: Set<UUID> = []
@@ -209,6 +210,41 @@ final class WatchStore: ObservableObject {
       _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
     flush()
+  }
+
+  /// What the server holds for this account's hot links, as the phone gets it.
+  private struct Settings: Decodable {
+    var features: [String]
+    var hotLinks: [HotLink]
+    var hotLinkFolders: [HotLink]?
+    var hotLinkPlaces: HotLink.Places?
+  }
+
+  /// The refresh button: the links fetched again and everything queued sent, straight from the
+  /// watch, so it works with the phone off or out of range.
+  func refresh() {
+    guard signedIn, !refreshing else { return }
+    refreshing = true
+    WKInterfaceDevice.current().play(.click)
+    flush()
+    Task {
+      do {
+        let settings = try await APIClient.shared.get("api/ios/device", as: Settings.self)
+        apply(WatchContext(
+          token: Session.token,
+          session: Session.current,
+          hotLinks: settings.hotLinks,
+          folders: settings.hotLinkFolders ?? [],
+          places: settings.hotLinkPlaces ?? HotLink.Places(links: settings.hotLinks),
+          shown: settings.features.contains("hot_links"),
+          sendsBattery: settings.features.contains("battery"),
+        ))
+        WKInterfaceDevice.current().play(.success)
+      } catch {
+        WKInterfaceDevice.current().play(.failure)
+      }
+      refreshing = false
+    }
   }
 
   /// A press queued while a send is out goes in another one straight after, rather than waiting

@@ -1,0 +1,72 @@
+# Writing and changing Jil tasks. Buddy hands the request to a stronger model
+# that drafts it (JilDrafts), and the change comes back as a card to approve:
+# nothing about a task changes from this call.
+Buddy::Tools.register(
+  name:        :change_jil_task,
+  summary:     "Create, change or delete one of their Jil tasks (automations): drafted, checked, " \
+               "and shown to them as a diff to approve.",
+  description: <<~TXT,
+    Make a new Jil task, change one they have, or delete one. A Jil task is one
+    of their automations: what it listens for, when it runs, and its code.
+    "Add Fae toys to my Before Bed Items task", "make a task that texts me when
+    the garage is left open after 10pm", "turn off the sprinkler automation on
+    rainy days", "get rid of the old garage cell task".
+
+    This hands the request to a stronger model that reads their tasks and
+    drafts the change. It shows up in the thread a minute or so later as a
+    card with the diff and Approve / Reject, and nothing changes until they
+    approve it. Say that it's being drafted, never that it's done.
+
+    `request` is what they want, in their words, with anything from the
+    conversation the drafter needs to get it right: names, times, which list
+    or device. It can't see this conversation.
+
+    `task` is the task they mean, by name or id, when they named one.
+
+    `draft` is the id of a drafted change still on their screen, when what
+    they said is more for that same change ("also on Sundays", "use 9pm
+    instead"). It goes to the same drafter, which remembers the change.
+  TXT
+  feature:     :jil,
+  args:        {
+    request: { type: :string,  required: true,  description: "What they want, in their words plus what the drafter needs" },
+    task:    { type: :string,  required: false, description: "The task they named: its name or id" },
+    draft:   { type: :integer, required: false, description: "A drafted change still open, to revise" },
+  },
+  # A request about the tasks as they stand right now.
+  routinable:  false,
+  confirm:     ->(payload, ctx) {
+    if payload[:draft].present?
+      draft = ctx.user.jil_drafts.find_by(id: payload[:draft])
+      raise "there's no drafted change with id #{payload[:draft]}" if draft.nil?
+
+      next { summary: "More for #{draft.title}", resolved: { draft_id: draft.id, title: draft.title } }
+    end
+
+    words = payload[:task].to_s.strip
+    tasks = ctx.user.tasks.where(archived_at: nil)
+    task  = tasks.find_by(id: words) if words.match?(/\A\d+\z/)
+    task ||= tasks.where("LOWER(name) = ?", words.downcase).first if words.present?
+    # A name that matches nothing exactly still goes along: the drafter looks
+    # through their tasks itself.
+    title = task&.name || words.presence || "a new task"
+    { summary: "Draft #{title}", resolved: { task_id: task&.id, task_hint: words.presence, title: title }.compact }
+  },
+  label:       ->(payload, _ctx) { { title: "Draft #{payload[:title]}", sub: payload[:request].to_s } },
+  execute:     ->(payload, ctx) {
+    if payload[:draft_id]
+      draft = JilDrafts.follow_up!(ctx.user.jil_drafts.find(payload[:draft_id]), payload[:request])
+    else
+      draft = JilDrafts.start!(
+        user:         ctx.user,
+        conversation: ctx.conversation || ByteConversation.for_self_initiated(ctx.user),
+        request:      payload[:request].to_s,
+        task:         (ctx.user.tasks.find_by(id: payload[:task_id]) if payload[:task_id]),
+        task_hint:    payload[:task_hint],
+      )
+    end
+    { draft_id: draft.id, title: draft.title }
+  },
+  auto:        true,
+  receipt:     ->(result, _ctx) { "Drafting #{result[:title]} ✍️" },
+)

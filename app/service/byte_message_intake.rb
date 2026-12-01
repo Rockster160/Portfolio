@@ -194,6 +194,15 @@ class ByteMessageIntake
         ::FeatureBuilder.answer_from_thread!(build, message, target: target)
         return message
       end
+
+      # Same for a drafted Jil change: its card and its questions belong to the
+      # session drafting it, which already knows the change.
+      if (draft = ::JilDrafts.replied_to(@user, target))
+        @metadata = @metadata.to_h.merge(jil_draft_id: draft.id)
+        message = post!(state: :sent)
+        ::JilDrafts.follow_up!(draft, message.body)
+        return message
+      end
     end
 
     # Filed by its first word. Above the armed latch so an "Idea:" typed after

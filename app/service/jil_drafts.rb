@@ -1,0 +1,237 @@
+# Buddy writing and changing someone's Jil tasks, with their approval.
+#
+# Buddy talks on a small model, and Jil is easy to get subtly wrong, so Buddy
+# only hands the request over (Buddy::Tools change_jil_task). A stronger model
+# drafts it in a session of its own on the Mini (Drafter), reading their real
+# tasks for how things are done, and checks every draft (Check) before it
+# proposes anything. The proposal arrives in the thread as a card with the
+# diff (Card); nothing changes until they approve it, and an approved change is
+# a Buddy activity like any other, so it can be undone.
+#
+# The drafting session stays open after that, so a reply to the card ("also
+# do it on Sundays") goes back to the session that already knows the change.
+# It's let go the day after the next one, once the change is settled.
+module JilDrafts
+  module_function
+
+  # The session is forgotten at this hour, on the day after the change was
+  # settled has passed in full: settled on a Tuesday, gone early Thursday.
+  CLOSE_HOUR = 4
+  CLOSE_AFTER_DAYS = 2
+
+  def start!(user:, conversation:, request:, task: nil, task_hint: nil)
+    draft = JilDraft.create!(
+      user:              user,
+      byte_conversation: conversation,
+      task:              task,
+      request:           request,
+      status:            :drafting,
+    )
+    JilDraftWorker.perform_async(draft.id, brief(draft, task_hint))
+    draft
+  end
+
+  # More for the session to work on: a reply to its card or its question, or
+  # Buddy passing on what they said.
+  def follow_up!(draft, text)
+    draft.with_lock {
+      # A forgotten session is started again under a new id; the worker hands
+      # it what came before (Drafter#recap).
+      draft.session_id = SecureRandom.uuid if draft.closed?
+      draft.update!(status: :drafting, close_at: nil, closed_at: nil, error: nil)
+    }
+    JilDraftWorker.perform_async(draft.id, text.to_s)
+    draft
+  end
+
+  # What the session is first handed. Everything it needs to know beyond this
+  # it looks up itself.
+  def brief(draft, task_hint=nil)
+    task = draft.task
+    about = (
+      if task
+        "It's about their task ##{task.id} \"#{task.name}\"."
+      elsif task_hint.present?
+        "They called the task \"#{task_hint}\". Find it with find_tasks, or make it new if " \
+          "nothing matches."
+      else
+        "No task was named: find the one they mean, or make a new one."
+      end
+    )
+    "What they asked for:\n#{draft.request}\n\n#{about}"
+  end
+
+  # The session's proposal, checked and posted as a card. `{ok:, errors:,
+  # warnings:}` for the session to read back.
+  def propose!(draft, args)
+    args   = args.to_h.stringify_keys
+    action = args["action"].to_s
+    return problem("action must be create, update or delete") unless JilDraft.actions.key?(action)
+
+    task = nil
+    if action != "create"
+      task = draft.user.tasks.where(archived_at: nil).find_by(id: args["task_id"])
+      return problem("no active task of theirs has id #{args["task_id"].inspect}") if task.nil?
+    end
+
+    attrs  = fields(args)
+    before = task ? snapshot(task) : {}
+    after  = before.merge(attrs)
+    if action == "create"
+      return problem("a new task needs a name and code") if after["name"].blank? || after["code"].blank?
+      return problem("they already have a task named #{after["name"].inspect}") if name_taken?(draft.user, after["name"])
+    elsif action == "update"
+      attrs = attrs.reject { |key, value| before[key] == value }
+      return problem("that's the task exactly as it is: nothing changes") if attrs.empty?
+    else
+      attrs = {}
+    end
+
+    found = action == "delete" ? { errors: [], warnings: [] } : check(draft.user, after)
+    return { ok: false, errors: found[:errors], warnings: found[:warnings] } if found[:errors].any?
+
+    Card.supersede!(draft) if draft.status_proposed?
+    draft.update!(
+      status:      :proposed,
+      action:      action,
+      task:        task,
+      proposal:    attrs,
+      before:      before,
+      summary:     args["summary"].to_s.strip.presence,
+      question:    nil,
+      error:       nil,
+      proposed_at: Time.current,
+    )
+    Card.post!(draft)
+    { ok: true, errors: [], warnings: found[:warnings] }
+  end
+
+  # A question the session ended on instead of a proposal.
+  def ask!(draft, question)
+    draft.update!(status: :asking, question: question)
+    Card.note!(draft, question)
+  end
+
+  def fail!(draft, error)
+    draft.update!(status: :failed, error: error.to_s.truncate(500))
+    Card.note!(draft, "I couldn't finish drafting that: #{error.to_s.truncate(200)}", failed: true)
+    schedule_close!(draft)
+  end
+
+  # Raises ArgumentError with a sentence for the card when it can't apply.
+  def approve!(draft)
+    draft.with_lock {
+      raise ArgumentError, "It's #{draft.status} already." unless draft.status_proposed?
+      if draft.task && snapshot(draft.task.reload) != draft.before.to_h
+        raise ArgumentError, "The task changed since this was drafted. Reply here to have it redrafted."
+      end
+
+      ctx     = Buddy::ToolContext.new(draft.user, conversation: draft.byte_conversation)
+      outcome = Buddy::Tools.dispatch(Buddy::Tools[:apply_jil_draft], { draft_id: draft.id }, ctx)
+      raise ArgumentError, outcome[:error].to_s unless outcome[:ok]
+
+      draft.update!(
+        status:      :applied,
+        decided_at:  Time.current,
+        activity_id: outcome[:activity_id],
+        task_id:     outcome.dig(:data, :task_id),
+      )
+    }
+    settled!(draft)
+  end
+
+  def reject!(draft)
+    draft.with_lock {
+      raise ArgumentError, "It's #{draft.status} already." unless draft.status_proposed?
+
+      draft.update!(status: :rejected, decided_at: Time.current)
+    }
+    settled!(draft)
+  end
+
+  # Puts the task back the way it was before the approved change.
+  def undo!(draft)
+    draft.with_lock {
+      raise ArgumentError, "Only an applied change can be undone." unless draft.status_applied?
+
+      activity = BuddyActivity.find_by(id: draft.activity_id, user_id: draft.user_id)
+      raise ArgumentError, "There's no record of applying it to undo." if activity.nil?
+
+      begin
+        activity.undo!
+      rescue StandardError => e
+        raise ArgumentError, e.message
+      end
+      draft.update!(status: :undone, decided_at: Time.current)
+    }
+    settled!(draft)
+  end
+
+  def settled!(draft)
+    schedule_close!(draft)
+    Card.repaint!(draft)
+  end
+
+  def schedule_close!(draft)
+    at = close_time(draft.user)
+    draft.update!(close_at: at)
+    JilDraftCloseWorker.perform_at(at, draft.id)
+  end
+
+  def close_time(user, now: Time.current)
+    zone = ActiveSupport::TimeZone[user.timezone.to_s] || Time.zone
+    (now.in_time_zone(zone).to_date + CLOSE_AFTER_DAYS).in_time_zone(zone).change(hour: CLOSE_HOUR)
+  end
+
+  # Lets the session go once it's due. A follow-up since then took `close_at`
+  # away or moved it, and leaves this run nothing to do. A Mini that can't be
+  # reached is tried again in an hour.
+  def close!(draft)
+    return if draft.closed? || draft.close_at.nil? || draft.close_at > Time.current
+
+    begin
+      Session.new(draft.session_id).forget!
+    rescue Session::Failed => e
+      Rails.logger.warn("[JilDrafts] couldn't forget draft #{draft.id}'s session: #{e.message}")
+      return JilDraftCloseWorker.perform_in(1.hour, draft.id)
+    end
+    draft.update!(closed_at: Time.current)
+  end
+
+  # The draft a message is the card or a note for, or a reply was sent to.
+  def replied_to(user, message)
+    id = message&.metadata.to_h["jil_draft_id"]
+    id.present? ? JilDraft.find_by(user: user, id: id) : nil
+  end
+
+  def sent_to_draft?(message)
+    message.outbound? && message.metadata.to_h["jil_draft_id"].present?
+  end
+
+  # The task's columns a draft compares and restores, as plain values.
+  def snapshot(task)
+    JilDraft::FIELDS.index_with { |field| task.public_send(field) }.transform_values { |value|
+      value.is_a?(String) ? value : value.as_json
+    }.compact
+  end
+
+  def fields(args)
+    args.slice(*JilDraft::FIELDS).filter_map { |key, value|
+      next if value.nil?
+
+      [key, key == "enabled" ? ActiveModel::Type::Boolean.new.cast(value) : value.to_s]
+    }.to_h
+  end
+
+  def check(user, after)
+    Check.call(user, code: after["code"], listener: after["listener"], cron: after["cron"])
+  end
+
+  def name_taken?(user, name)
+    user.tasks.where(archived_at: nil).exists?(["LOWER(name) = ?", name.to_s.downcase.strip])
+  end
+
+  def problem(text)
+    { ok: false, errors: [text], warnings: [] }
+  end
+end

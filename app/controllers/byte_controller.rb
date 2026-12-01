@@ -1380,6 +1380,20 @@ class ByteController < ApplicationController
     render json: { ok: false, error: e.message }, status: :conflict
   end
 
+  # Approve, Reject and Undo on a drafted Jil change's card. The card repaints
+  # itself from the draft, so the answer is only whether it took.
+  def decide_jil_draft
+    draft = current_user.jil_drafts.find(params[:id])
+    case params[:verb]
+    when "approve" then JilDrafts.approve!(draft)
+    when "reject"  then JilDrafts.reject!(draft)
+    when "undo"    then JilDrafts.undo!(draft)
+    end
+    render json: { ok: true, status: draft.reload.status }
+  rescue ArgumentError => e
+    render json: { ok: false, error: e.message }, status: :conflict
+  end
+
   def skip_production_script
     script = current_user.production_scripts.find(params[:id])
     ProductionScripts.skip!(script)

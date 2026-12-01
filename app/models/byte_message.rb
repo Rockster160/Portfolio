@@ -138,6 +138,8 @@ class ByteMessage < ApplicationRecord
     if metadata.to_h["kind"] == ProductionScripts::Card::KIND
       wire[:script] = ProductionScripts::Card.wire(self)
     end
+    # So is a drafted Jil change's, from the draft.
+    wire[:jil_draft] = JilDrafts::Card.wire(self) if metadata.to_h["kind"] == JilDrafts::Card::KIND
     wire
   end
 

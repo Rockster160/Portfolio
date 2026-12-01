@@ -31,13 +31,23 @@ final class WatchSync: NSObject, WCSessionDelegate {
     apply(applicationContext)
   }
 
+  /// The phone's copy is handed over again each time the app starts. One already taken is left
+  /// alone, so a refresh straight from the server isn't undone by the phone's older copy.
   private func apply(_ dictionary: [String: Any]) {
-    let context = WatchContext(dictionary: dictionary)
+    let data = dictionary["context"] as? Data
+    let fresh = data != nil && data != UserDefaults.standard.data(forKey: Self.takenKey)
+    let context = fresh ? WatchContext(dictionary: dictionary) : nil
     DispatchQueue.main.async {
-      if let context { WatchStore.shared.apply(context) }
+      if let context {
+        WatchStore.shared.apply(context)
+        UserDefaults.standard.set(data, forKey: Self.takenKey)
+      }
       self.releaseWhenDelivered()
     }
   }
+
+  private static let takenKey = "watch_phone_context_taken"
+
 
   private func releaseWhenDelivered() {
     guard WCSession.default.activationState == .activated, !WCSession.default.hasContentPending else { return }

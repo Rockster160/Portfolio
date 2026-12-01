@@ -8285,6 +8285,91 @@ $board-cell-max: 200px;
   .byte-script-error { color: #EC7063; opacity: 1; margin-top: 6px; }
 }
 
+// A drafted Jil change (jil_draft_card.js): the production script card's box,
+// with each line of the diff marked as added, removed or unchanged.
+.ctr-byte .byte-app .byte-msg-kind-jil_draft {
+  .jd-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+  .jd-title { font-weight: bold; }
+  .jd-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 0.85em; }
+  .jd-status {
+    padding: 0 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .jd-status-applied { background: rgba(88, 214, 141, 0.25); }
+  .jd-status-rejected,
+  .jd-status-undone,
+  .jd-status-failed { background: rgba(245, 176, 65, 0.25); }
+  .jd-summary { margin-bottom: 8px; white-space: pre-line; }
+
+  .jd-cols {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+    font-size: 0.9em;
+  }
+  .jd-col { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+  .jd-col-label { opacity: 0.7; min-width: 70px; }
+  .jd-col-before {
+    text-decoration: line-through;
+    opacity: 0.6;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .jd-col-after { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
+
+  // Twenty lines tall at most and never wrapped, like a script's code.
+  .jd-diff {
+    max-height: calc(20 * 1.5em + 16px);
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 6px 0;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .jd-line {
+    width: max-content;
+    min-width: 100%;
+    box-sizing: border-box;
+    padding: 0 8px 0 0;
+    white-space: pre;
+  }
+  .jd-mark { display: inline-block; width: 18px; text-align: center; opacity: 0.7; user-select: none; }
+  .jd-added { background: rgba(46, 160, 67, 0.22); }
+  .jd-removed { background: rgba(229, 72, 77, 0.22); }
+  .jd-gap { padding-left: 18px; opacity: 0.5; font-style: italic; }
+
+  .jd-folded {
+    > summary {
+      cursor: pointer;
+      list-style: none;
+      font-size: 0.85em;
+      opacity: 0.8;
+      user-select: none;
+      &::-webkit-details-marker { display: none; }
+      &::before {
+        content: "▶";
+        display: inline-block;
+        margin-right: 6px;
+        font-size: 9px;
+        transition: transform 0.15s;
+      }
+    }
+    &[open] > summary::before { transform: rotate(90deg); }
+    &[open] > summary { margin-bottom: 6px; }
+  }
+  .jd-actions { margin-top: 10px; }
+  .jd-approve { --byte-btn-color: #2EA043; }
+  .jd-quiet { margin-top: 6px; font-size: 0.85em; opacity: 0.7; }
+  .jd-error { margin-top: 6px; font-size: 0.85em; color: #EC7063; }
+}
+
 .ctr-byte .byte-app .byte-msg-form {
   display: flex;
   flex-direction: column;

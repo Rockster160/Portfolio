@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_30_221733) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_01_194435) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1545,6 +1545,32 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_30_221733) do
     t.index ["visit_count", "last_seen_at"], name: "index_ip_visits_on_visit_count_and_last_seen_at"
   end
 
+  create_table "jil_drafts", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "byte_conversation_id"
+    t.bigint "task_id"
+    t.integer "status", default: 0, null: false
+    t.integer "action"
+    t.text "request", null: false
+    t.uuid "session_id", null: false
+    t.jsonb "proposal", default: {}, null: false
+    t.jsonb "before", default: {}, null: false
+    t.text "summary"
+    t.text "question"
+    t.text "error"
+    t.bigint "activity_id"
+    t.datetime "proposed_at"
+    t.datetime "decided_at"
+    t.datetime "close_at"
+    t.datetime "closed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["byte_conversation_id"], name: "index_jil_drafts_on_byte_conversation_id"
+    t.index ["task_id"], name: "index_jil_drafts_on_task_id"
+    t.index ["user_id", "status"], name: "index_jil_drafts_on_user_id_and_status"
+    t.index ["user_id"], name: "index_jil_drafts_on_user_id"
+  end
+
   create_table "jil_trigger_shapes", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.text "scope", null: false
@@ -2450,6 +2476,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_30_221733) do
   add_foreign_key "interview_preps", "byte_messages", on_delete: :nullify
   add_foreign_key "interview_preps", "job_applications"
   add_foreign_key "invoices", "users"
+  add_foreign_key "jil_drafts", "byte_conversations"
+  add_foreign_key "jil_drafts", "tasks"
+  add_foreign_key "jil_drafts", "users"
   add_foreign_key "job_applications", "users"
   add_foreign_key "job_notes", "job_applications"
   add_foreign_key "job_transcripts", "job_applications"

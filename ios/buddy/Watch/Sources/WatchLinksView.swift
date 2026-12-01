@@ -54,10 +54,13 @@ struct WatchLinksView: View {
       Text("Sign in to Buddy on your iPhone")
         .multilineTextAlignment(.center)
     } else if store.links.isEmpty {
-      Text("Pick hot links for the watch on the Hot links page")
-        .multilineTextAlignment(.center)
+      VStack(spacing: 12) {
+        Text("Pick hot links for the watch on the Hot links page")
+          .multilineTextAlignment(.center)
+        RefreshButton()
+      }
     } else {
-      LinkGrid(links: store.links, buttonHeight: buttonHeight)
+      LinkGrid(links: store.links, buttonHeight: buttonHeight, refreshes: true)
     }
   }
 }
@@ -89,6 +92,8 @@ struct LinkGrid: View {
   @EnvironmentObject private var store: WatchStore
   var links: [HotLink]
   var buttonHeight: CGFloat
+  /// Ends with the refresh button, on the top level only.
+  var refreshes = false
 
   static let spacing: CGFloat = 6
 
@@ -101,8 +106,32 @@ struct LinkGrid: View {
         }
       }
       .scrollTargetLayout()
+      if refreshes {
+        RefreshButton()
+          .padding(.vertical, Self.spacing * 2)
+      }
     }
     .scrollTargetBehavior(.viewAligned)
+  }
+}
+
+/// Last in the list, on a row of its own and round so it doesn't read as a hot link: fetches the
+/// links again and sends whatever's queued. It spins until the links are back.
+struct RefreshButton: View {
+  @EnvironmentObject private var store: WatchStore
+
+  var body: some View {
+    Button { store.refresh() } label: {
+      Image(systemName: "arrow.clockwise")
+        .font(.title3.weight(.semibold))
+        .symbolEffect(.rotate, options: .repeating, isActive: store.refreshing)
+        .frame(width: 52, height: 52)
+        .background(Circle().fill(.white.opacity(0.12)))
+        .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1.5))
+    }
+    .buttonStyle(PressStyle())
+    .accessibilityLabel("Refresh")
+    .frame(maxWidth: .infinity)
   }
 }
 

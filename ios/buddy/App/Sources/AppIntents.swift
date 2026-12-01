@@ -71,6 +71,30 @@ struct QueueCommandIntent: AppIntent {
   }
 }
 
+/// Sends everything in the queue now, the ones the server turned down before included.
+struct SendQueueIntent: AppIntent {
+  static let title: LocalizedStringResource = "Send Buddy Queue"
+  static let description = IntentDescription("Try everything in Buddy's queue again now, including any the server turned down.")
+
+  func perform() async throws -> some IntentResult & ReturnsValue<Int> & ProvidesDialog {
+    guard Session.isSignedIn else { throw IntentFailure.signedOut }
+    for item in Outbox.items where item.state == .rejected {
+      Outbox.retry(item.id)
+    }
+    let sent = await Outbox.flush()
+    let items = Outbox.items
+    let waiting = items.filter { $0.state == .pending }.count
+    let refused = items.filter { $0.state == .rejected }.count
+    let parts = [
+      sent > 0 ? "Sent \(sent)." : nil,
+      waiting > 0 ? "\(waiting) still waiting." : nil,
+      refused > 0 ? "\(refused) turned down." : nil,
+    ].compactMap { $0 }
+    let text = parts.isEmpty ? "Nothing in the queue." : parts.joined(separator: " ")
+    return .result(value: sent, dialog: IntentDialog(stringLiteral: text))
+  }
+}
+
 struct RunTaskIntent: AppIntent {
   static let title: LocalizedStringResource = "Run Jil Task"
   @Parameter(title: "Task") var task: TaskEntity
@@ -267,6 +291,12 @@ struct BuddyShortcuts: AppShortcutsProvider {
       phrases: ["Run a \(.applicationName) command"],
       shortTitle: "Run Command",
       systemImageName: "bolt.fill",
+    )
+    AppShortcut(
+      intent: SendQueueIntent(),
+      phrases: ["Send the \(.applicationName) queue", "Retry the \(.applicationName) queue"],
+      shortTitle: "Send Queue",
+      systemImageName: "arrow.clockwise",
     )
     AppShortcut(
       intent: OpenCheckInIntent(),

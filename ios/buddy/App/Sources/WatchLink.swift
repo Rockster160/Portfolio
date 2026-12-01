@@ -18,13 +18,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
     let session = WCSession.default
     guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
     let signedIn = Session.isSignedIn
-    let shown = signedIn && Feature.hotLinks.isEnabled
-    let library = shown ? HotLink.all.filter(\.action.kind.runsOnWatch) + HotLink.folders : []
     let context = WatchContext(
       token: signedIn ? Session.token : nil,
       session: signedIn ? Session.current : nil,
-      links: HotLink.places.watch.compactMap { id in library.first { $0.id == id } },
-      library: library,
+      hotLinks: HotLink.all,
+      folders: HotLink.folders,
+      places: HotLink.places,
+      shown: signedIn && Feature.hotLinks.isEnabled,
       sendsBattery: Feature.battery.isEnabled,
     )
     try? session.updateApplicationContext(context.dictionary)

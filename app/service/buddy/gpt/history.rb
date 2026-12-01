@@ -278,6 +278,7 @@ module Buddy
         return { role: :assistant, content: "[Jarvis] #{body}" } if jarvis_aside?(message)
         return { role: :assistant, content: relay_content(message, body) } if relay?(message)
         return { role: :assistant, content: form_standin(message, body) } if form_card?(message)
+        return { role: :assistant, content: draft_standin(message, body) } if jil_draft?(message)
 
         # A briefing's forecast table was put on by code, and replayed as the
         # model's own words it teaches the next briefing to write tables.
@@ -414,6 +415,7 @@ module Buddy
         # reply to one of its messages), which answers in its own time, so it
         # isn't a turn waiting on a reply here.
         return "[sent to a Feature Builder, not to you] #{body}" if FeatureBuilder.sent_to_build?(message)
+        return "[sent to the drafter of Jil change #{message.metadata["jil_draft_id"]}, not to you] #{body}" if JilDrafts.sent_to_draft?(message)
 
         prefix = reply_prefix(message)
         prefix ? "#{prefix} #{body}".strip : body
@@ -573,6 +575,22 @@ module Buddy
         else
           "[relayed to you from #{peer}] #{body}"
         end
+      end
+
+      def jil_draft?(message)
+        [JilDrafts::Card::KIND, JilDrafts::Card::NOTE].include?(kind_of(message))
+      end
+
+      # The drafter's card or note, with what became of the change: a card
+      # replayed bare reads as something said, and an open one has to be
+      # findable by its id to be revised.
+      def draft_standin(message, body)
+        id    = message.metadata["jil_draft_id"]
+        draft = JilDraft.find_by(id: id)
+        state = draft ? draft.status : "gone"
+        return "[the drafter of Jil change #{id} said, not you] #{body}" if kind_of(message) == JilDrafts::Card::NOTE
+
+        "[Jil change #{id}, drafted for them to approve - #{state}] #{body.squish.truncate(200)}"
       end
 
       def kind_of(message)
