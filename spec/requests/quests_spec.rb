@@ -124,6 +124,21 @@ RSpec.describe "Quest board", type: :request do
       expect(::ActionEventNotifier).to have_received(:notify).with(user, event, :removed, anything)
     end
 
+    it "keeps what an asking quest was told in the event's data" do
+      allow(::ActionEventNotifier).to receive(:notify)
+
+      post "/quests/hooks", params: {
+        kind:  :event,
+        name:  "Turnips AM",
+        notes: "104",
+        data:  { quests: true, count: 1, values: { Price: 104 } },
+      }, as: :json
+
+      event = user.action_events.order(:id).last
+      expect(event).to have_attributes(name: "Turnips AM", notes: "104")
+      expect(event.data).to include("values" => { "Price" => 104 })
+    end
+
     it "backdates an event to the time it's given, but never past now" do
       allow(::ActionEventNotifier).to receive(:notify)
       started = 40.minutes.ago.change(usec: 0)

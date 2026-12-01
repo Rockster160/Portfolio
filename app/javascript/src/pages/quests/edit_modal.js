@@ -1,6 +1,7 @@
 // The full quest editor: name and count up top, everything else — section,
-// step, schedule, conditions, effects on other quests, hooks — folded under
-// one disclosure that opens by itself when the quest already uses any of it.
+// step, schedule, conditions, effects on other quests, what it asks on a tap,
+// hooks — folded under one disclosure that opens by itself when the quest
+// already uses any of it.
 
 import QuestRules from "./rules";
 import { bindIconStack, suggestIconFromName } from "../../icon_stack";
@@ -259,6 +260,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     shownCount = fresh ? "" : String(QuestRules.shownCount(item, QuestRules.countOf(board, item, date), target));
     field("count_now").value = shownCount;
     field("step").value = item.step && item.step !== 1 ? item.step : "";
+    field("ask").value = item.ask || "";
     ["startDate", "endDate", "from", "to"].forEach(k => { field(k).value = s[k] || ""; });
     setPills("target_mode", t.mode || "fixed");
     setPills("direction", item.countDown ? "down" : "up");
@@ -285,7 +287,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     advanced.open = !!(
       item.hidden || item.locked || item.section || (item.step > 1) || s.days?.length || s.months?.length ||
       s.startDate || s.endDate || s.from || s.to ||
-      item.conditions?.length || item.effects?.length || item.hooks?.length
+      item.conditions?.length || item.effects?.length || item.hooks?.length || item.ask
     );
     modal.classList.remove("hidden");
     if (fresh) field("name").focus();
@@ -320,6 +322,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
       name:     field("name").value.trim(),
       section:  field("section").value.trim(),
       step:     Math.max(1, parseInt(field("step").value, 10) || 1),
+      ask:      field("ask").value.trim(),
       reset:    getPills("reset") || "daily",
       target,
       schedule: {
