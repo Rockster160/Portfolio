@@ -61,7 +61,7 @@ RSpec.describe "Buddy app hot links", type: :request do
     expect(response.parsed_body["message"]).to eq("Garage needs a task")
   end
 
-  it "shows a saved link as a closed row in its color, under an open form for a new one", :aggregate_failures do
+  it "shows each place's count, then the links and a new one as closed rows", :aggregate_failures do
     user.update!(hot_links: [
       {
         id:     "abc",
@@ -80,7 +80,11 @@ RSpec.describe "Buddy app hot links", type: :request do
     expect(row.at_css("[data-hot-link-summary-title]").text).to eq("Log water")
     expect(row.at_css("[data-hot-link-summary-kind]").text).to eq("Run a command")
     expect(row.at_css("[data-hot-link-editor]")["hidden"]).not_to be_nil
-    expect(page.at_css("[data-hot-link-new] [data-hot-link-editor]")["hidden"]).to be_nil
+    new_row = page.at_css("[data-hot-link-new-card] [data-hot-link-new]")
+    expect(new_row.at_css("[data-hot-link-editor]")["hidden"]).not_to be_nil
+    expect(page.css("[data-place-toggle]").map(&:text).map(&:squish)).to eq(
+      ["Phone menu 1 of 4", "Watch 1 of 20"],
+    )
   end
 
   it "keeps the item a list toggle names" do

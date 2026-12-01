@@ -1,13 +1,16 @@
-<%# A saved link is one row that opens to edit in place; the new link is the form, open. %>
+<%# Each link is one row that opens to edit in place, the new one included. %>
 <% action = link["action"].to_h %>
 <% name = "hot_links[#{index}]" %>
 <% icon = link["icon"].presence || "bolt.fill" %>
 <% color = link["color"].presence || AppDevices::HotLinks::DEFAULT_COLOR %>
 <% fresh = link.empty? %>
-<div class="<%= fresh ? "panel-settings" : "buddy-app-hot-link" %>" data-hot-link<%= " data-hot-link-new" if fresh %>
+<div class="buddy-app-hot-link" data-hot-link<%= " data-hot-link-new" if fresh %>
   style="--hot-link-color: <%= color %>">
   <% if fresh %>
-    <div class="panel-setting-title">New hot link</div>
+    <button type="button" class="buddy-app-hot-link-summary" data-hot-link-toggle data-hot-link-new-summary aria-expanded="false">
+      <span class="buddy-app-hot-link-badge buddy-app-hot-link-badge-new" aria-hidden="true">+</span>
+      <span class="panel-setting-title">New hot link</span>
+    </button>
   <% else %>
     <button type="button" class="buddy-app-hot-link-summary" data-hot-link-toggle aria-expanded="false">
       <span class="buddy-app-hot-link-badge"><span class="panel-symbol" data-symbol="<%= icon %>"></span></span>
@@ -17,7 +20,7 @@
       </span>
     </button>
   <% end %>
-  <div class="buddy-app-hot-link-editor" data-hot-link-editor<%= " hidden" unless fresh %>>
+  <div class="buddy-app-hot-link-editor" data-hot-link-editor hidden>
     <%= hidden_field_tag "#{name}[id]", link["id"], id: nil %>
     <div>
       <div class="panel-setting-label">Title</div>

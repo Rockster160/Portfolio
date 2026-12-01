@@ -18,28 +18,43 @@
       <h1>Hot links</h1>
     </header>
 
-    <div data-hot-links data-hot-link-places-url="<%= app_hot_link_places_path %>">
+    <% places = {
+      phone_menu: ["Phone menu", "Long-press the app icon."],
+      watch:      ["Watch", "Buddy on Apple Watch. Links that open a page can't run there."],
+    } %>
+    <div class="panel-settings buddy-app-hot-links">
+      <% places.each do |place, (title, info)| %>
+        <% max = AppDevices::HotLinkPlaces::PLACES[place] %>
+        <div class="buddy-app-hot-link" data-hot-link-place="<%= place %>" data-max="<%= max %>"
+          data-ids="<%= @places[place].to_json %>"
+          data-kinds="<%= AppDevices::HotLinkPlaces.kinds_for(place).join(" ") %>">
+          <button type="button" class="buddy-app-hot-link-summary" data-place-toggle aria-expanded="false">
+            <span class="panel-setting-text">
+              <span class="panel-setting-title"><%= title %></span>
+              <span class="panel-setting-sub" data-place-count><%= @places[place].size %> of <%= max %></span>
+            </span>
+          </button>
+          <div class="buddy-app-hot-link-editor" data-place-editor hidden>
+            <div class="buddy-app-hot-link-places" data-hot-link-place-rows></div>
+            <div data-place-add>
+              <div class="panel-setting-label">Add<%= render "app_devices/info", label: "Add to #{title}", text: "#{info} Up to #{max}. Drag to reorder." %></div>
+              <input type="search" placeholder="Search hot links" aria-label="Search hot links" data-place-search>
+              <div class="buddy-app-hot-link-places" data-place-results></div>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+
+    <div class="buddy-app-hot-link-library" data-hot-links data-hot-link-places-url="<%= app_hot_link_places_path %>">
       <div class="panel-settings buddy-app-hot-links" data-hot-links-saved<%= " hidden" if @hot_links.empty? %>>
         <% @hot_links.each_with_index do |link, index| %>
           <%= render "app_hot_links/link", link: link, index: index, kinds: kinds %>
         <% end %>
       </div>
-      <%= render "app_hot_links/link", link: {}, index: @hot_links.size, kinds: kinds %>
-    </div>
-
-    <% places = {
-      phone_menu: ["Phone menu", "Long-press the app icon."],
-      watch:      ["Watch", "Buddy on Apple Watch. Links that open a page can't run there."],
-    } %>
-    <% places.each do |place, (title, info)| %>
-      <% max = AppDevices::HotLinkPlaces::PLACES[place] %>
-      <div class="panel-settings" data-hot-link-place="<%= place %>" data-max="<%= max %>"
-        data-ids="<%= @places[place].to_json %>"
-        data-kinds="<%= AppDevices::HotLinkPlaces.kinds_for(place).join(" ") %>">
-        <div class="panel-setting-label"><%= title %><%= render "app_devices/info", label: title, text: "#{info} Up to #{max}, in this order." %></div>
-        <div class="buddy-app-hot-link-places" data-hot-link-place-rows></div>
-        <select data-hot-link-place-add aria-label="Add to <%= title %>"></select>
+      <div class="panel-settings buddy-app-hot-links" data-hot-link-new-card>
+        <%= render "app_hot_links/link", link: {}, index: @hot_links.size, kinds: kinds %>
       </div>
-    <% end %>
+    </div>
   <% end %>
 </div>
