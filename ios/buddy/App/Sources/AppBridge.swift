@@ -29,6 +29,10 @@ enum AppBridge {
     case "outboxRemove":
       Outbox.remove(try id(args))
       return nil
+    case "syncSettings":
+      // A settings page saved something: take it now, and the watch with it.
+      await DeviceSync.push()
+      return nil
     case "outboxFlush":
       return ["sent": await Outbox.flush()]
     case "byteQueue":

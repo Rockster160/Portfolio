@@ -646,6 +646,21 @@ $(document).ready(function() {
       })
     }
 
+    // Saved inside the app, the app takes the new list straight away. The site
+    // also pushes it to every phone, but iOS stops passing on silent pushes
+    // after a burst of them, so a run of edits would otherwise stall. Once
+    // edits pause, so a run of them is one sync. An app from before this call
+    // refuses it, and waits for the push as before.
+    let syncTimer
+    function syncApp() {
+      if (!BuddyApp.native()) return
+
+      clearTimeout(syncTimer)
+      syncTimer = setTimeout(function() {
+        BuddyApp.call("syncSettings").catch(function() {})
+      }, 1000)
+    }
+
     function save(changed) {
       if (saving) {
         again = true
@@ -656,6 +671,7 @@ $(document).ready(function() {
       request(form.action, "POST", new FormData(form)).then(function(reply) {
         settle(reply.hot_links || [])
         placed(reply.places)
+        syncApp()
       }).catch(failed).finally(function() {
         if (changed) changed.classList.remove("is-saving")
         saving = false
@@ -846,6 +862,7 @@ $(document).ready(function() {
       const key = place.dataset.hotLinkPlace
       const body = { place: key, ids: JSON.parse(place.dataset.ids) }
       request(hotLinks.dataset.hotLinkPlacesUrl, "PATCH", body).then(function(reply) {
+        syncApp()
         if (place.again || !reply.places) return
 
         place.dataset.ids = JSON.stringify(reply.places[key])

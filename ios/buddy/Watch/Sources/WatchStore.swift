@@ -106,11 +106,26 @@ final class WatchStore: ObservableObject {
   }
 
   func becameActive() {
+    redrawFaceAfterUpdate()
     WatchSync.shared.start()
     settle()
     WatchBattery.report()
     flush()
     scheduleRefresh()
+  }
+
+  /// A watch face keeps the complication it last drew until it's told to draw again, so a new
+  /// build would go on showing the old look. The bundle version never changes between builds,
+  /// so the app's own binary's date tells one build from the next.
+  private func redrawFaceAfterUpdate() {
+    let key = "watch_face_drawn_for_build"
+    guard let binary = Bundle.main.executableURL,
+          let built = (try? binary.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    else { return }
+    let stamp = built.timeIntervalSince1970
+    guard UserDefaults.standard.double(forKey: key) != stamp else { return }
+    UserDefaults.standard.set(stamp, forKey: key)
+    WidgetCenter.shared.reloadAllTimelines()
   }
 
   func refreshInBackground() async {
