@@ -12,10 +12,14 @@
   url:         "Open a link",
   folder:      "Open a folder",
 } %>
-<div class="panel-app" data-hot-link-symbols="<%= AppDevices::HotLinks::SYMBOLS.to_json %>">
+<% symbol_images = AppDevices::HotLinks::SYMBOLS.keys.index_with { |name|
+  asset_path("hot_link_symbols/#{name}.png")
+} %>
+<div class="panel-app" data-hot-link-symbols="<%= AppDevices::HotLinks::SYMBOLS.to_json %>"
+  data-hot-link-symbol-images="<%= symbol_images.to_json %>">
   <%= form_with url: app_hot_links_path, method: :patch, class: "panel-page", data: { hot_links_form: true } do |f| %>
     <header class="panel-topbar">
-      <a class="panel-icon-btn" data-back href="<%= app_settings_path %>" aria-label="Buddy for iPhone">‹</a>
+      <a class="panel-icon-btn" data-back href="<%= app_settings_path %>" aria-label="App Settings">‹</a>
       <h1>Hot links</h1>
     </header>
 

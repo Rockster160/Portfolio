@@ -37,6 +37,7 @@ class TeslaService
       RouteLine:           1.minute,
       OriginLocation:      1.minute,
       DestinationLocation: 1.minute,
+      DestinationName:     1.minute,
 
       # Location
       # InsideTemp

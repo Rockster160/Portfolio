@@ -148,6 +148,13 @@ RSpec.describe "Buddy app hot links", type: :request do
     )
   end
 
+  it "has an image of every icon, so a browser shows the ones the phone does" do
+    folder = Rails.root.join("app/assets/images/hot_link_symbols")
+    missing = AppDevices::HotLinks::SYMBOLS.keys.reject { |name| folder.join("#{name}.png").exist? }
+
+    expect(missing).to be_empty, "Run bin/hot_link_symbols to draw #{missing.join(", ")}"
+  end
+
   describe "where each link shows" do
     def link(id, kind=:command)
       value = kind == :open ? "/agenda" : "Log #{id}"

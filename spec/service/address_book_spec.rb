@@ -326,6 +326,16 @@ RSpec.describe AddressBook do
       expect(book.place_name(here, establishments: true)).to eq("Horsetail Falls")
     end
 
+    it "names an appointment from a calendar shared in" do
+      theirs = create(:agenda, user: create(:user))
+      AgendaShare.create!(agenda: theirs, user: user, permission: :viewer)
+      allow(book).to receive(:geocode).with("Stansbury High School").and_return([40.501, -111.901])
+      create(:agenda_item, agenda: theirs, location: "Stansbury High School", start_at: 10.minutes.ago)
+      allow(book).to receive(:nearest_establishment).and_return({ name: "Seminary", loc: here })
+
+      expect(book.place_name(here, establishments: true)).to eq("Stansbury High School")
+    end
+
     it "skips an appointment that is somewhere else" do
       appointment("Horsetail Falls, Alpine, UT", at: [40.6, -111.9])
 
@@ -408,6 +418,16 @@ RSpec.describe AddressBook do
 
     it "falls back to the city" do
       expect(book.place_name(here, establishments: true)).to eq("Riverton")
+    end
+
+    it "takes what the source called the spot over the city" do
+      expect(book.place_name(here, called: "Home")).to eq("Home")
+    end
+
+    it "takes a saved place over what the source called the spot" do
+      allow(book).to receive(:find_contact_near).with(here, any_args).and_return(Contact.new(name: "Lisa"))
+
+      expect(book.place_name(here, called: "Home")).to eq("Lisa")
     end
   end
 

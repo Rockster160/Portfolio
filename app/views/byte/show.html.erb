@@ -674,10 +674,12 @@
         <span class="byte-drawer-link-chev" aria-hidden="true">›</span>
       </button>
       <% if current_user.app_devices.active.exists? %>
-        <%# Inside the app this opens the phone it's on; elsewhere, the list. %>
-        <a class="byte-drawer-link" href="<%= app_settings_path %>">
+        <%# Inside the app this opens the phone it's on; elsewhere, the list. On the main host,
+            outside an installed Buddy's scope, so a browser opens it in a tab rather than
+            another Buddy window; the phone's app keeps it either way. %>
+        <a class="byte-drawer-link" href="<%= app_settings_url(subdomain: false) %>">
           <span class="byte-drawer-link-icon" aria-hidden="true">📱</span>
-          <span class="byte-drawer-link-name">Buddy for iPhone</span>
+          <span class="byte-drawer-link-name">App Settings</span>
           <span class="byte-drawer-link-count"></span>
           <span class="byte-drawer-link-chev" aria-hidden="true">›</span>
         </a>

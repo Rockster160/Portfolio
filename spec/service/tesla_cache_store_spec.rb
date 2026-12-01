@@ -132,6 +132,44 @@ RSpec.describe TeslaCacheStore do
       expect(car_data.dig(:trip, :destination, :name)).to eq("Home")
     end
 
+    it "names a route by what the car calls it when no saved place is under the pin" do
+      allow_any_instance_of(AddressBook).to receive(:reverse_geocode).and_return("Herriman")
+      described_class.record_telemetry(
+        DestinationLocation: { latitude: 40.479011, longitude: -111.999985 },
+        DestinationName:     "Home",
+        MinutesToArrival:    12.0,
+      )
+
+      expect(car_data.dig(:trip, :destination, :name)).to eq("Home")
+    end
+
+    it "drops the car's name for a route once a newer destination arrives without one" do
+      allow_any_instance_of(AddressBook).to receive(:reverse_geocode).and_return("Herriman")
+      described_class.record_telemetry(
+        DestinationLocation: { latitude: 40.479011, longitude: -111.999985 },
+        DestinationName:     "Home",
+      )
+      travel_to(1.minute.from_now) do
+        described_class.record_telemetry(DestinationLocation: { latitude: 40.5, longitude: -111.5 })
+
+        expect(car_data.dig(:trip, :destination, :name)).to eq("Herriman")
+      end
+    end
+
+    it "names a polled route by the destination the car reported" do
+      allow_any_instance_of(AddressBook).to receive(:reverse_geocode).and_return("Herriman")
+      described_class.record_endpoint(drive_state: {
+        active_route_latitude:           40.479011,
+        active_route_longitude:          -111.999985,
+        active_route_destination:        "Home",
+        active_route_miles_to_arrival:   3.0,
+        active_route_minutes_to_arrival: 8.0,
+        timestamp:                       ms_ago(5.seconds),
+      })
+
+      expect(car_data.dig(:trip, :destination, :name)).to eq("Home")
+    end
+
     it "heads for the route telemetry named after the last poll, not the one that poll held" do
       described_class.record_endpoint(drive_state: {
         active_route_latitude:  40.780523,

@@ -1,0 +1,20 @@
+#!/bin/bash
+# Draws the hot link icons (AppDevices::HotLinks::SYMBOLS) as images, so a
+# browser shows the same icons the phone does. Run it after changing that list;
+# a spec fails while any icon has no image.
+#
+#   bin/hot_link_symbols
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+out="$root/app/assets/images/hot_link_symbols"
+mkdir -p "$out"
+
+names="$(cd "$root" && ruby -e '
+  source = File.read("app/service/app_devices/hot_links.rb")
+  puts source[/SYMBOLS = \{(.*?)\}\.freeze/m, 1].scan(/"([^"]+)"\s*=>/).flatten
+')"
+
+# shellcheck disable=SC2086
+swift "$root/bin/hot_link_symbols.swift" "$out" $names
+echo "Drew $(wc -w <<<"$names" | tr -d ' ') icons in app/assets/images/hot_link_symbols"

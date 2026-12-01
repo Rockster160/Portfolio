@@ -337,18 +337,23 @@ class AddressBook
   #   1. the named place of an appointment around now that it's at
   #   2. the nearest saved contact
   #   3. the nearest business (`establishments: true` only)
-  #   4. the city
+  #   4. `called`: what the source itself named the spot
+  #   5. the city
   #
   # A business is only worth naming where they've stopped. While moving, the
   # nearest one is whatever the road happens to pass, and the lookup is paid
   # for on every position report.
-  def place_name(loc, establishments: false)
+  #
+  # `called` is for a point someone else picked, like the car's own "Home" pin,
+  # which can sit a block from the saved address and match nothing here. Its
+  # name is still better than the town it's in.
+  def place_name(loc, establishments: false, called: nil)
     return unless valid_loc?(loc)
 
     loc = loc.map(&:to_f)
     name = agenda_place_near(loc)
     name ||= establishments ? stop_name(loc) : find_contact_near(loc)&.name.presence
-    name || reverse_geocode(loc, get: :city)
+    name || called.presence || reverse_geocode(loc, get: :city)
   end
 
   # Within this of a saved place a stop is there, with no business lookup.
@@ -392,11 +397,14 @@ class AddressBook
 
   # Cached for a few minutes because the car's position is named on every
   # push, and the calendar does not move that fast.
+  #
+  # Calendars shared in count as much as their own: driving to someone else's
+  # event still ends at that event's venue.
   def agenda_places
     bucket = Time.current.to_i / 5.minutes.to_i
     Rails.cache.fetch("agenda_places(#{@user.id},#{bucket})", expires_in: 10.minutes) {
       window = (Time.current - AGENDA_PLACE_BEHIND)..(Time.current + AGENDA_PLACE_AHEAD)
-      scope = AgendaItem.where(agenda_id: Agenda.where(user_id: @user.id).select(:id))
+      scope = @user.accessible_agenda_items
       scope = scope.where(start_at: window, cancelled_at: nil, all_day: false)
       scope = scope.where.not(location: [nil, ""])
       scope.order(:start_at).limit(AGENDA_PLACE_MAX).filter_map { |item|

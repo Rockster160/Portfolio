@@ -3,7 +3,7 @@
   <div class="panel-page">
     <header class="panel-topbar">
       <a class="panel-icon-btn" data-back href="<%= account_path %>" aria-label="Account">‹</a>
-      <h1>Buddy for iPhone</h1>
+      <h1>App Settings</h1>
     </header>
 
     <nav class="panel-settings panel-nav">
@@ -11,7 +11,7 @@
     </nav>
 
     <% if AppDevice.install_url %>
-      <%= link_to "Install Buddy for iPhone", AppDevice.install_url,
+      <%= link_to "Install the Buddy app", AppDevice.install_url,
         class: "panel-btn panel-btn-primary panel-btn-block", target: "_blank", rel: "noopener" %>
     <% end %>
 

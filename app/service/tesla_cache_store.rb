@@ -41,7 +41,7 @@ class TeslaCacheStore
     battery:  %i[],
     charging: %i[ChargeState],
     drive:    %i[VehicleSpeed Gear],
-    trip:     %i[MilesToArrival MinutesToArrival OriginLocation DestinationLocation RouteLine],
+    trip:     %i[MilesToArrival MinutesToArrival OriginLocation DestinationLocation DestinationName RouteLine],
     climate:  %i[HvacPower InsideTemp OutsideTemp],
     doors:    %i[DoorState Locked],
     windows:  %i[FdWindow FpWindow RdWindow RpWindow],
@@ -493,10 +493,22 @@ class TeslaCacheStore
     # a poll taken on arriving still holds the route just finished, and the
     # next route out is only ever in telemetry.
     def trip_destination(ep, tel, field_ts, poll_ts)
-      from_tel = normalize_loc(tel[:DestinationLocation])
+      from_tel = normalize_loc(tel[:DestinationLocation], called: tel_destination_name(tel, field_ts))
       return from_tel if from_tel && tel_fresher?(field_ts[:DestinationLocation], poll_ts)
 
-      normalize_loc(ep_route_dest(ep), ep.dig(:drive_state, :active_route_destination)) || from_tel
+      called = ep.dig(:drive_state, :active_route_destination)
+      normalize_loc(ep_route_dest(ep), called, called: called) || from_tel
+    end
+
+    # The car's own name for where it's routing ("Home", a Supercharger). Tesla
+    # pushes it beside the coordinates when a route is set, so a name older than
+    # the coordinates belongs to an earlier route and is left out.
+    def tel_destination_name(tel, field_ts)
+      named_ts = field_ts[:DestinationName]
+      return nil if named_ts.nil?
+      return nil if field_ts[:DestinationLocation] && named_ts < field_ts[:DestinationLocation]
+
+      tel[:DestinationName].presence
     end
 
     def trip_still_current?(ts)
@@ -584,7 +596,7 @@ class TeslaCacheStore
       { latitude: lat, longitude: lng }
     end
 
-    def normalize_loc(loc, address=nil)
+    def normalize_loc(loc, address=nil, called: nil)
       return nil unless loc.is_a?(Hash)
 
       lat = loc[:latitude] || loc[:lat]
@@ -594,13 +606,13 @@ class TeslaCacheStore
       {
         lat:     lat&.to_f&.round(6),
         lng:     lng&.to_f&.round(6),
-        name:    (location_name(lat, lng) if lat && lng),
+        name:    (location_name(lat, lng, called: called) if lat && lng),
         address: address,
       }.compact
     end
 
-    def location_name(lat, lng)
-      User.me.address_book.place_name([lat.to_f, lng.to_f]).presence
+    def location_name(lat, lng, called: nil)
+      User.me.address_book.place_name([lat.to_f, lng.to_f], called: called).presence
     end
 
     def max_ts(*values) = values.compact.max

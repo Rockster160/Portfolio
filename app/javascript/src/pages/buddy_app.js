@@ -435,10 +435,12 @@ $(document).ready(function() {
   }
 
   // Hot link icons are SF Symbols, the only icons the app icon's menu can show.
-  // The phone draws the previews; a browser elsewhere shows the names.
+  // The phone draws the previews in color; a browser elsewhere shows the same
+  // shapes drawn ahead of time, as masks painted in the text color.
   const symbolsRoot = document.querySelector("[data-hot-link-symbols]")
   if (symbolsRoot) {
     const symbols = JSON.parse(symbolsRoot.dataset.hotLinkSymbols)
+    const masks = JSON.parse(symbolsRoot.dataset.hotLinkSymbolImages || "{}")
     const previews = {}
 
     function loadPreviews(names) {
@@ -455,7 +457,15 @@ $(document).ready(function() {
       root.querySelectorAll("[data-symbol]").forEach(function(holder) {
         holder.replaceChildren()
         const src = previews[holder.dataset.symbol]
-        if (!src) return
+        if (!src) {
+          const mask = masks[holder.dataset.symbol]
+          if (!mask) return
+
+          const shape = element("span", "panel-symbol-mask")
+          shape.style.setProperty("--symbol", "url(\"" + mask + "\")")
+          holder.appendChild(shape)
+          return
+        }
 
         const image = element("img")
         image.src = src
