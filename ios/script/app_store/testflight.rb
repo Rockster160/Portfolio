@@ -10,8 +10,6 @@ module AppStore
     # What someone invited only to test is made: Developer, seeing this app alone.
     INVITED_ROLE = "DEVELOPER".freeze
     TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664".freeze
-    # How recent the newest build is for sending it on to be the suggestion.
-    FRESH = 6 * 3600
 
     def run
       title("#{config.name} to TestFlight")
@@ -34,18 +32,28 @@ module AppStore
 
     def link(...) = Connect.link(...)
 
-    # The newest build, when the person would rather send it than make another.
+    # The newest build, sent on instead of making another when the person says so. Making a new
+    # one is the suggestion whenever the app has changed since that one went up.
     def waiting_build(builder)
       newest = builder.recent.first
       return if newest.nil? || newest.dig(:attributes, :expired)
 
       attributes = newest[:attributes]
       state = attributes[:processingState].downcase.tr("_", " ")
-      fresh = Time.now - Time.parse(attributes[:uploadedDate]) < FRESH
+      changed = changed_since?(Time.parse(attributes[:uploadedDate]))
       step("Newest build")
       uploaded = ago(attributes[:uploadedDate])
       say("#{version_of(newest)} (#{attributes[:version]}), uploaded #{uploaded}, #{state}")
-      newest if yes?("Send this one rather than making a new build?", default: fresh)
+      say(changed ? "The app has changed since." : "The app hasn't changed since.")
+      return if yes?("Make a new build?", default: changed)
+
+      newest
+    end
+
+    # Whether the app's folder has a commit newer than `time`, or changes not committed yet.
+    def changed_since?(time)
+      committed = git("log", "-1", "--format=%ct", "--", ".").to_i
+      Time.at(committed) > time || !git("status", "--porcelain", "--", ".").empty?
     end
 
     def version_of(build)

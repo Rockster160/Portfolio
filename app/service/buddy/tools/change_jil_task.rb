@@ -17,9 +17,22 @@ Buddy::Tools.register(
     card with the diff and Approve / Reject, and nothing changes until they
     approve it. Say that it's being drafted, never that it's done.
 
-    `request` is what they want, in their words, with anything from the
-    conversation the drafter needs to get it right: names, times, which list
-    or device. It can't see this conversation.
+    `request` is your handoff to the drafter, written by you, not their
+    message passed along. The drafter can't see this conversation and only
+    ever touches tasks, so it gets exactly the change to the task and why:
+    what the task should do, the names, times, lists or devices it needs, and
+    the reason when it shapes the change ("this replaces a daily reminder
+    that added the same item, which has been cancelled"). Anything else they
+    asked for in the same breath (a reminder to cancel, an item to add, a
+    message to send) is yours to do with your own tools, and stays out of
+    the handoff except as that kind of settled background. Write only what
+    you know: no guesses filled in as facts.
+
+    Write it fresh, opening with what the task should do, never their
+    sentence copied. "Cancel my reminder to shut the porch light and have
+    the Porch Light task turn it off at 11 instead" hands over: "Make Porch
+    Light also turn the porch light off at 11pm. It replaces a nightly
+    reminder to do it by hand, which is already cancelled."
 
     `task` is the task they mean, by name or id, when they named one.
 
@@ -29,7 +42,7 @@ Buddy::Tools.register(
   TXT
   feature:     :jil,
   args:        {
-    request: { type: :string,  required: true,  description: "What they want, in their words plus what the drafter needs" },
+    request: { type: :string,  required: true,  description: "Your handoff: only the change to the task, and why" },
     task:    { type: :string,  required: false, description: "The task they named: its name or id" },
     draft:   { type: :integer, required: false, description: "A drafted change still open, to revise" },
   },

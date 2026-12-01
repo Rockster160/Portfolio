@@ -58,7 +58,7 @@ module JilDrafts
         "No task was named: find the one they mean, or make a new one."
       end
     )
-    "What they asked for:\n#{draft.request}\n\n#{about}"
+    "The brief:\n#{draft.request}\n\n#{about}"
   end
 
   # The session's proposal, checked and posted as a card. `{ok:, errors:,

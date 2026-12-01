@@ -8288,6 +8288,10 @@ $board-cell-max: 200px;
 // A drafted Jil change (jil_draft_card.js): the production script card's box,
 // with each line of the diff marked as added, removed or unchanged.
 .ctr-byte .byte-app .byte-msg-kind-jil_draft {
+  // A message body keeps its line breaks, and this one's markup is indented
+  // across many lines: kept, that whitespace became blank lines around every
+  // part of the card. The summary and the diff lines keep their own breaks.
+  .byte-msg-body { white-space: normal; }
   .jd-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
   .jd-title { font-weight: bold; }
   .jd-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; font-size: 0.85em; }
@@ -8311,12 +8315,14 @@ $board-cell-max: 200px;
   }
   .jd-col { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
   .jd-col-label { opacity: 0.7; min-width: 70px; }
-  .jd-col-before {
-    text-decoration: line-through;
-    opacity: 0.6;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  .jd-col-before { text-decoration: line-through; opacity: 0.6; }
+  .jd-col-after { word-break: break-word; }
+  // Only what Jil reads is shown as code; a name or description is prose.
+  .jd-col-listener,
+  .jd-col-cron {
+    .jd-col-before,
+    .jd-col-after { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   }
-  .jd-col-after { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-word; }
 
   // Twenty lines tall at most and never wrapped, like a script's code.
   .jd-diff {

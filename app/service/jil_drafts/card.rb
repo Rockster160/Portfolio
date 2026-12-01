@@ -137,7 +137,7 @@ module JilDrafts
         next if was == now
         next if draft.action_create? && now.blank?
 
-        { label: label, before: shown(was), after: shown(now) }
+        { key: key, label: label, before: shown(was), after: shown(now) }
       }
     end
 

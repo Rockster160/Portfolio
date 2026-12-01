@@ -126,7 +126,7 @@ module JilDrafts
       return nil if @draft.proposed_at.nil? && @draft.question.blank?
 
       lines = ["You worked on this before, in a session that's gone now. Where it got to:"]
-      lines << "What they asked for:\n#{@draft.request}"
+      lines << "The brief:\n#{@draft.request}"
       lines << "You asked them: #{@draft.question}" if @draft.question.present?
       if @draft.proposed_at
         lines << "You proposed (#{@draft.action} task #{@draft.task_id.inspect}): #{@draft.summary}"

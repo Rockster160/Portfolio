@@ -80,7 +80,8 @@ already set up (a team key works for every app on the team). Keys stay in
 `~/.appstoreconnect/private_keys`; Buddy's IDs, last build number and the one-time website steps
 are remembered in `~/.appstoreconnect/buddy.json`.
 
-**`bin/testflight`** offers to send on the newest build when it is recent; otherwise it
+**`bin/testflight`** asks whether to make a new build, suggesting one whenever the app's
+folder has changed since the newest build went up, and otherwise sends that one on. A new build
 generates the project, archives, and uploads with the next build number after every one Apple
 has (the number in `project.yml` is only for runs from Xcode). It waits for Apple's processing
 (usually 5 to 30 minutes), asks what to test, makes the internal group `Buddy team` if there is

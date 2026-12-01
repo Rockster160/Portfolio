@@ -4016,6 +4016,33 @@ BUDDY_EDGE_PROBES = [
     never_args: { remind_when: { target: /\S/ } },
     note:       "asked twice for \"the deploy name or app\" - `deploy` has never taken a target",
   },
+  # The drafter only touches tasks. Handed the cancel too, it told them to stop
+  # the reminder themselves, on a card under the reply saying it was stopped.
+  {
+    case:       "prod 12752-12755",
+    say:        "Stop the daily reminder that puts Fae toys on the Before Bed list, and have my " \
+                "Before Bed Items task add Fae toys instead.",
+    tool:       :change_jil_task,
+    with:       %i[cancel_reminder],
+    avoid:      %i[schedule_list_items add_list_item],
+    args:       { change_jil_task: { request: /fae toys/i } },
+    # An order to stop it, not the background that it was stopped.
+    never_args: {
+      change_jil_task: { request: /\b(stop|cancel|delete|remove)\s+(the|that|this|my)\b[^.]*\breminder\b/i },
+    },
+    note:       "the whole message went to the drafter, whose card then said to stop the reminder " \
+                "by hand right under the reply saying it was cancelled",
+    seed:       ->(user, convo) {
+      BuddyReminder.create!(
+        user:              user,
+        byte_conversation: convo,
+        body:              "Fae toys are on the Before Bed list again.",
+        fire_at:           6.hours.from_now,
+        recurrence:        { "at" => "21:00", "freq" => "daily" },
+        action:            [{ "tool" => "add_list_item", "payload" => { "item" => "Fae toys", "list" => "Before Bed" } }],
+      )
+    },
+  },
 ].freeze
 
 namespace :buddy do

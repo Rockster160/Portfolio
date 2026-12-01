@@ -40,7 +40,7 @@ async function post(draftId, verb) {
 function columnsHtml(columns) {
   if (!columns || !columns.length) return "";
   const rows = columns.map((col) => `
-    <div class="jd-col">
+    <div class="jd-col jd-col-${escapeAttr(col.key || "")}">
       <span class="jd-col-label">${escapeHtml(col.label)}</span>
       ${col.before ? `<span class="jd-col-before">${escapeHtml(col.before)}</span>` : ""}
       <span class="jd-col-after">${escapeHtml(col.after) || "<em>none</em>"}</span>
