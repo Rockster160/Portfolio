@@ -141,12 +141,41 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   touch-action: none;
 }
 
+// In a row's header the grip sits before the badge, and only it drags.
+.buddy-app-hot-link-summary .buddy-app-hot-link-grip {
+  margin: 0 -6px 0 -4px;
+}
+
+// A folder's links sit in a well of their own, so they don't read as more of
+// the list they're in.
+.panel-app .buddy-app-hot-link-folder-links {
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--panel-surface-2);
+}
+
+// The add and remove buttons on a picked link are round, and so is their hover.
+.panel-app .buddy-app-hot-link-place .panel-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+
+  &:hover,
+  &:active {
+    background: color-mix(in srgb, var(--panel-text) 10%, transparent);
+  }
+}
+
 .buddy-app-hot-link-ghost {
   opacity: 0.4;
 }
 
 .panel-app [data-place-results] {
   margin-top: 8px;
+}
+
+.panel-app [data-hot-link-place-rows]:not(.hidden) + [data-place-add] {
+  margin-top: 12px;
 }
 
 .buddy-app-hot-link-editor {
@@ -159,9 +188,20 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   padding: 4px 0 16px;
 }
 
+// Icon and color side by side, the color as tall as the icon's button.
+.buddy-app-hot-link-look {
+  display: flex;
+  gap: 12px;
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 .panel-app input.buddy-app-color {
   width: 64px;
-  height: 36px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--panel-line);
   border-radius: 10px;

@@ -562,21 +562,17 @@ $(document).ready(function() {
     // change made while a save is out goes in the next one.
     const form = hotLinks.closest("form")
     const saved = hotLinks.querySelector("[data-hot-links-saved]")
-    const newCard = hotLinks.querySelector("[data-hot-link-new-card]")
-    const blankRow = newCard.querySelector("[data-hot-link-new]")
+    const blankRow = saved.querySelector("[data-hot-link-new]")
     const template = blankRow && blankRow.cloneNode(true)
     let saving = false
     let again = false
 
     function rowButtons() {
       const buttons = element("div", "panel-buttons")
-      const up = element("button", "panel-btn", "Move up")
-      up.type = "button"
-      up.dataset.hotLinkUp = ""
       const remove = element("button", "panel-btn panel-btn-danger", "Remove")
       remove.type = "button"
       remove.dataset.hotLinkRemove = ""
-      buttons.append(up, remove)
+      buttons.appendChild(remove)
       return buttons
     }
 
@@ -595,11 +591,13 @@ $(document).ready(function() {
       summary.querySelector("[data-symbol]").replaceWith(icon.cloneNode(true))
     }
 
-    function summaryFor(row) {
+    function summaryFor(row, open) {
       const summary = element("button", "buddy-app-hot-link-summary")
       summary.type = "button"
       summary.dataset.hotLinkToggle = ""
-      summary.setAttribute("aria-expanded", "false")
+      summary.setAttribute("aria-expanded", String(open))
+      const grip = element("span", "buddy-app-hot-link-grip", "⠿")
+      grip.setAttribute("aria-hidden", "true")
       const badge = element("span", "buddy-app-hot-link-badge")
       badge.appendChild(element("span", "panel-symbol"))
       badge.firstChild.dataset.symbol = ""
@@ -609,13 +607,13 @@ $(document).ready(function() {
       const kind = element("span", "panel-setting-sub")
       kind.dataset.hotLinkSummaryKind = ""
       text.append(title, kind)
-      summary.append(badge, text)
+      summary.append(grip, badge, text)
       row.prepend(summary)
       summarize(row)
     }
 
-    // A new row that saved folds into the list as a row of its own, and a
-    // fresh blank form takes its place while there's room.
+    // A new row that saved becomes a link like the rest where it stands, still
+    // open, and a fresh blank one goes under it. Nothing above it moves.
     function settle(links) {
       const titled = Array.from(hotLinks.querySelectorAll("[data-hot-link]")).filter(function(row) {
         return row.querySelector("[name$='[title]']").value.trim() !== ""
@@ -627,20 +625,18 @@ $(document).ready(function() {
         if (!row.hasAttribute("data-hot-link-new")) return
 
         row.removeAttribute("data-hot-link-new")
-        row.querySelector("[data-hot-link-new-summary]").remove()
-        const editor = row.querySelector("[data-hot-link-editor]")
-        editor.appendChild(rowButtons())
-        editor.hidden = true
-        summaryFor(row)
-        saved.appendChild(row)
-        saved.hidden = false
+        const was = row.querySelector("[data-hot-link-new-summary]")
+        const open = was.getAttribute("aria-expanded") === "true"
+        was.remove()
+        row.querySelector("[data-hot-link-editor]").appendChild(rowButtons())
+        summaryFor(row, open)
         if (template) {
           const fresh = template.cloneNode(true)
           const index = "hot_links[" + Date.now() + "]"
           fresh.querySelectorAll("[name]").forEach(function(input) {
             input.name = input.name.replace(/^hot_links\[\d+\]/, index)
           })
-          newCard.appendChild(fresh)
+          saved.appendChild(fresh)
           showFields(fresh)
         }
       })
@@ -696,22 +692,37 @@ $(document).ready(function() {
       summarize(row)
       save(this)
     })
-    $(hotLinks).on("click", "[data-hot-link-toggle]", function() {
+    $(hotLinks).on("click", "[data-hot-link-toggle]", function(evt) {
+      if (dragged || evt.target.closest(".buddy-app-hot-link-grip")) return
+
       const open = this.getAttribute("aria-expanded") !== "true"
       this.setAttribute("aria-expanded", String(open))
       this.closest("[data-hot-link]").querySelector("[data-hot-link-editor]").hidden = !open
     })
     $(hotLinks).on("click", "[data-hot-link-remove]", function() {
       this.closest("[data-hot-link]").remove()
-      saved.hidden = !saved.querySelector("[data-hot-link]")
       save()
     })
-    $(hotLinks).on("click", "[data-hot-link-up]", function() {
-      const row = this.closest("[data-hot-link]")
-      if (!row.previousElementSibling) return
 
-      row.parentNode.insertBefore(row, row.previousElementSibling)
-      save()
+    // The list's own order is dragged by each row's grip, the same as a place's.
+    // The new link stays last, and the tap that ends a drag doesn't open a row.
+    let dragged = false
+    Sortable.create(saved, {
+      animation:         150,
+      handle:            ".buddy-app-hot-link-grip",
+      draggable:         "[data-hot-link]:not([data-hot-link-new])",
+      ghostClass:        "buddy-app-hot-link-ghost",
+      forceFallback:     true,
+      fallbackOnBody:    true,
+      fallbackTolerance: 0,
+      onStart:           function() { dragged = true },
+      onMove:            function(evt) { return !evt.related.hasAttribute("data-hot-link-new") },
+      onEnd:             function(evt) {
+        setTimeout(function() { dragged = false }, 0)
+        const fresh = saved.querySelector("[data-hot-link-new]")
+        if (fresh) saved.appendChild(fresh)
+        if (evt.oldIndex !== evt.newIndex) save()
+      },
     })
 
     // Which links each place shows, and each folder opens, in its own order,

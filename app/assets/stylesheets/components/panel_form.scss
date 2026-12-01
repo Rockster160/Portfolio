@@ -130,6 +130,10 @@ html.html-ctr-app_devices {
 // Component rules sit under .panel-app so they outrank both the button reset
 // above and forms.scss's `button:hover`.
 .panel-app {
+  // forms.scss paints every hovered button a blue square. A component that has
+  // a background of its own sets it below, at the same weight, and keeps it.
+  :where(button):hover { background-color: transparent; box-shadow: none; }
+
   // A page that is itself the form outranks the form reset above.
   .panel-page,
   form.panel-page:not(.basic) {

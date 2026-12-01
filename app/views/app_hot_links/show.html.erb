@@ -52,12 +52,11 @@
     </div>
 
     <div class="buddy-app-hot-link-library" data-hot-links data-hot-link-places-url="<%= app_hot_link_places_path %>">
-      <div class="panel-settings buddy-app-hot-links" data-hot-links-saved<%= " hidden" if @hot_links.empty? %>>
+      <%# The new link is the list's last row, so saving it changes nothing around it. %>
+      <div class="panel-settings buddy-app-hot-links" data-hot-links-saved>
         <% @hot_links.each_with_index do |link, index| %>
           <%= render "app_hot_links/link", link: link, index: index, kinds: kinds %>
         <% end %>
-      </div>
-      <div class="panel-settings buddy-app-hot-links" data-hot-link-new-card>
         <%= render "app_hot_links/link", link: {}, index: @hot_links.size, kinds: kinds %>
       </div>
     </div>
