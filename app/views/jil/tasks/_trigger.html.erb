@@ -31,7 +31,7 @@
 <% if func_args.present? && !@jil_run_modal_setup_emitted %>
   <% @jil_run_modal_setup_emitted = true %>
   <% content_for :after_body do %>
-    <script type="text/javascript">window.load_schema = `<%= Task.schema(current_user) %>`;</script>
+    <script type="text/javascript">window.load_schema = <%= raw Task.schema(current_user).to_str.to_json %>;</script>
     <%= javascript_include_tag "jil_run_modal", defer: true %>
   <% end %>
 <% end %>

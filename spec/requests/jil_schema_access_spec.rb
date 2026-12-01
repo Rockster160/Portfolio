@@ -46,4 +46,18 @@ RSpec.describe "Jil schema access", type: :request do
     expect(response.body).to include("[Tesla]")
     expect(response.body).not_to include("[Mac]")
   end
+
+  # Whatever the schema's comments contain reaches the page as the same text:
+  # a quote, a backtick or a closing script tag in a description can't end the
+  # string early and leave the editor with no schema at all.
+  it "carries the schema whole, whatever characters its descriptions use" do
+    tricky = "[Text]\n  #shout(String) // say `it` loud, \"quoted\", ${not} </script> & more\n"
+    allow(Jil::Schema).to receive(:for).and_return(tricky)
+    sign_in_as(owner)
+
+    get jil_task_path(owner_task("// noop"))
+
+    carried = response.body[/window\.load_schema = (.+?);\n/, 1]
+    expect(JSON.parse(carried)).to end_with(tricky)
+  end
 end
