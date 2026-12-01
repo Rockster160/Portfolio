@@ -25,6 +25,12 @@ module Buddy
     SEED_FRAME = "[nothing was said to you - this fired on its own at %s, and your reply is the notification]".freeze
 
     class << self
+      # Whether `text` is a seed Buddy was handed rather than something a
+      # person said, by the frame every seed opens with.
+      def seed?(text)
+        text.to_s.start_with?(SEED_FRAME[/\A[^-]+/])
+      end
+
       # `files` are ActiveStorage blobs (see ByteImageIntake) for the callers
       # that have a picture to show rather than only words — the doorbell
       # snapshot above all. Attached BEFORE the broadcast, because `as_wire` is

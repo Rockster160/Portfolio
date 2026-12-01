@@ -7,6 +7,12 @@ module Buddy
   module ReminderFirer
     module_function
 
+    # Scheduled calls that fire without a word in the thread (see #run_action).
+    QUIET_TOOLS = ["add_list_item"].freeze
+
+    STANDING_NOTE = "(One of their standing reminders: it already comes %<cadence>s on its " \
+                    "own. Do what it says this once, and set nothing up.)".freeze
+
     def fire!(reminder)
       return if reminder.fired_at.present? || reminder.cancelled_at.present?
 
@@ -235,9 +241,15 @@ module Buddy
       # "Today briefing" sitting above a message that opens with its own
       # greeting lands directly on the line that briefing's prompt works hardest
       # to get right.
+      #
+      # And nothing at all when every call only puts items on a list. The items
+      # landing is the whole point and the list shows them, so it runs the way a
+      # programmed button does: no line, no push, and only a step that failed
+      # shows up in the thread.
       def run_action(reminder, calls)
         conversation = reminder.byte_conversation
         return if conversation.nil?
+        return run_quietly(reminder, conversation, calls) if quiet_calls?(calls)
 
         # `speaks` is read off the FIRST call. A tool that posts its own whole
         # message is a one-call reminder in practice - the briefing is the only
@@ -251,6 +263,20 @@ module Buddy
             body:         (reminder.body.to_s.presence || "Running that now." unless speaks),
           )
         }
+      end
+
+      def quiet_calls?(calls)
+        calls.all? { |call| QUIET_TOOLS.include?(call[:tool_name].to_s) }
+      end
+
+      def run_quietly(reminder, conversation, calls)
+        Buddy::ProposalBuilder.run_markers!(
+          user:         reminder.user,
+          conversation: conversation,
+          markers:      calls,
+          body:         nil,
+          quiet:        true,
+        )
       end
 
       # A Jil task leaves nothing behind on its own, so say what ran. A routine
@@ -287,7 +313,7 @@ module Buddy
         Buddy::CompanionDelivery.deliver_prompt(
           user:         user,
           conversation: conversation,
-          seed:         reminder.body,
+          seed:         prompted_seed(reminder),
           metadata:     {
             kind:        "buddy_trigger",
             hidden:      true,
@@ -295,6 +321,16 @@ module Buddy
             reminder_id: reminder.id,
           },
         )
+      end
+
+      # A standing reminder's text is the instruction it was set up with, and
+      # it often reads like a request to set one up ("tell them each day's
+      # weather"). Saying it already repeats leaves the turn only the doing.
+      def prompted_seed(reminder)
+        return reminder.body unless reminder.recurring?
+
+        cadence = Buddy::ReminderPresenter.recurrence_text(reminder)
+        "#{reminder.body}\n\n#{format(STANDING_NOTE, cadence: cadence)}"
       end
     end
   end

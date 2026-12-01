@@ -18,9 +18,14 @@ module FeatureBuilder
     LIST = {
       PORTFOLIO                 => "Portfolio, the Rails app at ardesian.com: Jarvis, Jil, " \
                                    "Buddy and Byte, lists, chores, the dashboard, and the " \
-                                   "Feature Builder itself. The default.",
-      "Rockster160/hass-config" => "The house's Home Assistant config: Zigbee devices, cameras, " \
-                                   "automations and dashboards on the Raspberry Pi.",
+                                   "Feature Builder itself. Every automation they describe " \
+                                   "is a Jil task here, including ones that drive Home " \
+                                   "Assistant devices, and so is anything about leaving or " \
+                                   "arriving home, who is home or awake, the car, or Buddy " \
+                                   "asking them something. The default.",
+      "Rockster160/hass-config" => "The Home Assistant install itself on the Raspberry Pi: its " \
+                                   "YAML, Zigbee pairing, cameras and HA dashboards. Only for a " \
+                                   "change to HA's own config.",
       "Rockster160/ParkourUtah" => "The Parkour Utah gym's website (PKUT), a separate Rails app.",
       "Rockster160/slime-civ"   => "Slime Civ, a colony sim game in one HTML file of plain JavaScript.",
     }.freeze

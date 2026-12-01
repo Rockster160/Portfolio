@@ -82,6 +82,16 @@ RSpec.describe "schedule_list_items" do
       )
       expect(reminder.reload.fire_at).to be > Time.current
     end
+
+    # The items landing is the point, and the list shows them.
+    it "says nothing in the thread" do
+      reminder = schedule!
+      reminder.update!(fire_at: 1.minute.ago)
+
+      expect { Buddy::ReminderFirer.fire!(reminder.reload) }.not_to(
+        change { convo.byte_messages.not_hidden.count },
+      )
+    end
   end
 
   # A reminder carrying one call is the older shape and every existing row is

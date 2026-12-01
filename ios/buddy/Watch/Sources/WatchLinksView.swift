@@ -134,6 +134,8 @@ struct HotLinkButton: View {
   var link: HotLink
   var press: WatchStore.Press?
   var flushing: Bool
+  /// Counts taps, so each one flashes the button whether or not the press look had time to show.
+  @State private var taps = 0
 
   var body: some View {
     if link.action.kind == .folder {
@@ -143,11 +145,15 @@ struct HotLinkButton: View {
       TextFieldLink(prompt: Text(link.pressed.placeholder ?? link.title)) {
         face
       } onSubmit: { typed in
+        taps += 1
         store.press(link, typed: typed)
       }
       .buttonStyle(PressStyle())
     } else {
-      Button { store.press(link) } label: { face }
+      Button {
+        taps += 1
+        store.press(link)
+      } label: { face }
         .buttonStyle(PressStyle())
     }
   }
@@ -159,7 +165,8 @@ struct HotLinkButton: View {
       }
       let color = Color(hex: link.color) ?? .accentColor
       let folder = link.action.kind == .folder
-      let shape = RoundedRectangle(cornerRadius: 14)
+      let shape = RoundedRectangle(cornerRadius: Self.cornerRadius)
+      let busy = recent?.status == .sending || (flushing && recent?.status == .queued)
       ZStack(alignment: .top) {
         // A folder is a stack: another button's edge shows above it. The layer comes out of the
         // button's own height, so a folder is the same size as every other button.
@@ -195,15 +202,22 @@ struct HotLinkButton: View {
               .padding(.trailing, 6)
           }
         }
-        .padding(.top, folder ? Self.layer : 0)
-      }
-      .overlay(alignment: .topLeading) {
-        if recent?.status == .sending || (flushing && recent?.status == .queued) {
-          ProgressView()
-            .controlSize(.mini)
-            .frame(width: 12, height: 12)
-            .padding(5)
+        .overlay {
+          if busy { SendingRing(color: color) }
         }
+        // A scroll view holds back the press look until it knows the touch isn't a scroll, so a
+        // quick tap can finish before it shows. The flash answers the tap itself.
+        .keyframeAnimator(initialValue: 0.0, trigger: taps) { content, flash in
+          content
+            .overlay { shape.fill(.white.opacity(0.35 * flash)) }
+            .scaleEffect(1 - 0.06 * flash)
+        } keyframes: { _ in
+          KeyframeTrack {
+            LinearKeyframe(1, duration: 0.05)
+            CubicKeyframe(0, duration: 0.3)
+          }
+        }
+        .padding(.top, folder ? Self.layer : 0)
       }
       .overlay(alignment: .bottomLeading) {
         if let recent { StatusMark(status: recent.status).padding(5) }
@@ -221,6 +235,7 @@ struct HotLinkButton: View {
 
   /// How much of the button behind a folder shows above it.
   private static let layer: CGFloat = 5
+  static let cornerRadius: CGFloat = 14
 
   static func age(of date: Date, now: Date) -> String {
     let minutes = Int(now.timeIntervalSince(date) / 60)
@@ -235,6 +250,25 @@ struct PressStyle: ButtonStyle {
       .scaleEffect(configuration.isPressed ? 0.94 : 1)
       .opacity(configuration.isPressed ? 0.75 : 1)
       .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+  }
+}
+
+/// A light running round the button's edge while its press is on its way, big enough to see at a
+/// glance where a corner spinner wasn't.
+struct SendingRing: View {
+  var color: Color
+
+  var body: some View {
+    TimelineView(.animation) { context in
+      let lap = 1.2
+      let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: lap) / lap
+      RoundedRectangle(cornerRadius: HotLinkButton.cornerRadius)
+        .strokeBorder(
+          AngularGradient(colors: [color.opacity(0), color.opacity(0), .white], center: .center, angle: .degrees(turn * 360)),
+          lineWidth: 3,
+        )
+    }
+    .allowsHitTesting(false)
   }
 }
 

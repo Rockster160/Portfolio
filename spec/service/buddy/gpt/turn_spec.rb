@@ -4960,6 +4960,13 @@ RSpec.describe Buddy::GPT::Turn do
         expect(described_class.repeat_directive(text)).to be_nil, text
       }
     end
+
+    it "never nudges a seed, which nobody asked for" do
+      seed = "[nothing was said to you - this fired on its own at 9pm, and your reply is the " \
+             "notification] Look up the forecast and tell them each day's weather."
+
+      expect(described_class.repeat_directive(seed)).to be_nil
+    end
   end
 
   describe "a reply to Buddy's own question" do

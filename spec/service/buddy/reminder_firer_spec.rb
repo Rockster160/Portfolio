@@ -250,4 +250,33 @@ RSpec.describe Buddy::ReminderFirer do
       expect(reminder.last_fired_at).to be_present
     end
   end
+
+  # A prompt reminder hands its text to a turn as the instruction, and a
+  # standing one has to say it already repeats: its text often reads like a
+  # request to set one up.
+  describe "a prompt reminder" do
+    def seed_for(reminder)
+      allow(Buddy::CompanionDelivery).to receive(:deliver_prompt)
+      described_class.fire!(reminder)
+      seed = nil
+      expect(Buddy::CompanionDelivery).to have_received(:deliver_prompt) { |**args| seed = args[:seed] }
+      seed
+    end
+
+    it "tells the turn a standing one already repeats" do
+      reminder = remind!(
+        "Look up the forecast and tell them each day's weather.",
+        kind:       :prompt,
+        recurrence: { "freq" => "daily", "at" => "21:00" },
+      )
+
+      expect(seed_for(reminder)).to include("already comes every day at 9pm")
+    end
+
+    it "hands a one-off its text alone" do
+      reminder = remind!("Check whether the package came.", kind: :prompt)
+
+      expect(seed_for(reminder)).to eq("Check whether the package came.")
+    end
+  end
 end

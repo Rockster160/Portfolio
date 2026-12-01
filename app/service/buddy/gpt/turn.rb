@@ -1366,7 +1366,11 @@ module Buddy
         This comes round again on a schedule. Make it with a call that takes a `repeat` for it - `run_in_minutes` and `run_at` happen once.
       TXT
 
+      # Never on a seed: nobody asked for anything, and a standing reminder's
+      # own "each day" reads as a schedule to set up.
       def self.repeat_directive(body)
+        return if Buddy::CompanionDelivery.seed?(body)
+
         REPEAT_DIRECTIVE if body.to_s.match?(REPEAT_RX)
       end
 

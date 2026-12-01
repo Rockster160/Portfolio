@@ -1124,6 +1124,19 @@ BUDDY_EDGE_PROBES = [
                   "Saturday\" - which hid Monday's snow and Friday's 100% rain (prod 11905, " \
                   "11994, 12059)",
   },
+  {
+    case:  "prod 12669",
+    theme: "suki",
+    # Buddy::ReminderFirer#prompted_seed, as a standing reminder fires.
+    say:   "[nothing was said to you - this fired on its own at 9pm, and your reply is the " \
+           "notification] Look up the forecast for the coming days and tell them each day's " \
+           "weather.\n\n(One of their standing reminders: it already comes every day at 9pm on " \
+           "its own. Do what it says this once, and set nothing up.)",
+    tool:  :check_weather,
+    avoid: %i[schedule_reminder],
+    note:  "the standing 9pm forecast fired, and after giving the forecast the turn set up a " \
+           "second daily 9pm reminder for the same thing, so the next night it came twice",
+  },
 
   # --- an interview booked out loud, with no mail behind it -----------------
   {

@@ -49,7 +49,11 @@ Buddy::Tools.register(
       until   - stop repeating after this date (YYYY-MM-DD).
       section - a heading on the list to file them all under, exactly as it is
                 spelled in `lists`.
-      note    - the line to show in the thread when it runs, in their words.
+      note    - what the reminder is called when they look at what's on the
+                clock, in their words.
+
+    When it runs, the items just land on the list: nothing is said in the
+    thread and nothing buzzes.
 
     It repeats until they cancel it. They can see it in `upcoming_reminders`
     and call it off with `cancel_reminder`, the same as anything else on the
@@ -64,7 +68,7 @@ Buddy::Tools.register(
     repeat:  { type: :string, required: false, description: "Recurrence spec: daily:HH:MM / weekdays:HH:MM / weekly:<days>:HH:MM / monthly:<dom>:HH:MM / every:<n>-<unit>:HH:MM" },
     until:   { type: :string, required: false, description: "Stop repeating after this date (YYYY-MM-DD)" },
     section: { type: :string, required: false, description: "Section on the list to file them under - an exact name from `lists`" },
-    note:    { type: :string, required: false, description: "The line to show in the thread when it runs, in their words" },
+    note:    { type: :string, required: false, description: "What the reminder is called among what's on the clock, in their words" },
   },
   auto:        true,
   confirm:     ->(payload, ctx) {

@@ -158,19 +158,17 @@ final class WatchStore: ObservableObject {
       action = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
     }
     guard let item = action.outboxItem(typed: typed, source: "watch") else { return }
-    // The button shows the press first. The tap, the file writes and the send come after, so
-    // none of them holds up the frame that says something is happening.
+    // The button shows the press and the wrist feels it first. The file writes and the send come
+    // after, off the main thread, so neither holds up the frame that says something is happening.
     if action.inline == true {
       record(link.id, Press(at: item.pressedAt, status: .sending))
-      Task {
-        WKInterfaceDevice.current().play(.click)
-        await sendNow(item, link: link)
-      }
+      WKInterfaceDevice.current().play(.click)
+      Task { await sendNow(item, link: link) }
     } else {
       enqueuing.insert(item.id)
       record(link.id, Press(at: item.pressedAt, status: .queued, itemId: item.id))
+      WKInterfaceDevice.current().play(.click)
       Task {
-        WKInterfaceDevice.current().play(.click)
         await Task.detached(priority: .userInitiated) { _ = Outbox.enqueue(item) }.value
         enqueuing.remove(item.id)
         flush()
