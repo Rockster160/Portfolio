@@ -357,8 +357,7 @@ function tap(board, item, now, times = 1, answers = null) {
 
   (item.effects || []).forEach(effect => {
     if (!fires(effect.on)) return;
-    const amount = (Number(effect.amount) || 0) * (effect.on === "tap" ? Math.max(1, times) : 1);
-    const change = shiftItem(board, findItem(board, effect.item), amount, date);
+    const change = applyEffect(board, effect, date, effect.on === "tap" ? times : 1);
     if (change) changes.push(change);
   });
 
@@ -388,25 +387,53 @@ function resetItem(board, item, now) {
   return entry;
 }
 
-// Puts a quest straight at a number — the one shown on its circle, so a
-// count-down shovel showing 100 is set to 90 by typing 90. Held between zero
-// and its target, logged like a tap so a hold walks it back, and fires
-// nothing: it's a correction, not a round of taps.
-function setCount(board, item, now, shown) {
-  if (!item || isAuto(item)) return null;
-  const date = gameDate(now, resetHourOf(board));
+// The count that puts `shown` on a quest's circle — for a count-down quest
+// that's what's left of its target, so a shovel showing 100 is set to 90 by
+// 90 — held between zero and its target. null when `shown` isn't a number.
+function countForShown(board, item, date, shown) {
   const target = resolveTarget(board, item, date);
   const wanted = Math.round(Number(shown));
-  if (!Number.isFinite(wanted)) return null;
+  if (shown === "" || shown == null || !Number.isFinite(wanted)) return null;
   let value = Math.max(0, countsDown(item, target) ? target - wanted : wanted);
   if (target != null) value = Math.min(value, target);
+  return value;
+}
+
+// Moves a quest's count to `value` for its current period. Answers the
+// change made, or null when it was already there.
+function moveTo(board, item, date, value) {
+  if (!item || isAuto(item) || value == null) return null;
   const delta = value - countOf(board, item, date);
   if (!delta) return null;
   const period = periodKey(item, date);
   addCount(board, item.id, period, delta);
-  const entry = { id: newId("e"), item: item.id, at: now.getTime(), changes: [{ item: item.id, period, delta }], hooks: [], set: true };
+  return { item: item.id, period, delta };
+}
+
+// Puts a quest straight at a number — the one shown on its circle. Logged
+// like a tap so a hold walks it back, and fires nothing: it's a correction,
+// not a round of taps.
+function setCount(board, item, now, shown) {
+  if (!item || isAuto(item)) return null;
+  const date = gameDate(now, resetHourOf(board));
+  const change = moveTo(board, item, date, countForShown(board, item, date, shown));
+  if (!change) return null;
+  const entry = { id: newId("e"), item: item.id, at: now.getTime(), changes: [change], hooks: [], set: true };
   (board.log ||= []).push(entry);
   return entry;
+}
+
+// What one effect does to the quest it names: `add` moves it by `amount`
+// (times the taps, for an each-tap effect), `reset` puts it back to zero and
+// `set` puts the number `value` on its circle. Answers the change, so the
+// tap that caused it can take it back.
+function applyEffect(board, effect, date, times = 1) {
+  const item = findItem(board, effect.item);
+  switch (effect.kind) {
+    case "reset": return moveTo(board, item, date, 0);
+    case "set":   return item && moveTo(board, item, date, countForShown(board, item, date, effect.value));
+    default:      return shiftItem(board, item, (Number(effect.amount) || 0) * Math.max(1, times), date);
+  }
 }
 
 // Fires each batch quest that has become done this period and takes back one
@@ -444,7 +471,7 @@ function fireAuto(board, item, date, period, now) {
   const { count, target } = autoState(board, item, date);
   const changes = [];
   (item.effects || []).forEach(effect => {
-    const change = shiftItem(board, findItem(board, effect.item), Number(effect.amount) || 0, date);
+    const change = applyEffect(board, effect, date);
     if (change) changes.push(change);
   });
   const hooks = (item.hooks || []).map(h => hookFor(h, item, count, target, 1, "complete"));

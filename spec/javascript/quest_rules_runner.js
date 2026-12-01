@@ -206,6 +206,40 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
   };
 }
 
+// Effects that reset or set another quest: selling the shovel puts its
+// health back to zero, buying one sets it full, and both come back on a hold.
+{
+  const b = { settings: { resetHour: 4 }, counts: {}, log: [], items: [] };
+  const shovel = Q.newItem({ id: "shovel", target: { mode: "fixed", value: 100 }, reset: "never", countDown: true });
+  const tally = Q.newItem({ id: "tally", target: { mode: "none" }, reset: "never" });
+  const sell = Q.newItem({
+    id: "sell", target: { mode: "none" },
+    effects: [{ on: "tap", kind: "reset", item: "shovel" }, { on: "tap", kind: "set", item: "tally", value: 3 }],
+  });
+  const buy = Q.newItem({
+    id: "buy", target: { mode: "fixed", value: 2 },
+    effects: [{ on: "complete", kind: "set", item: "shovel", value: 60 }],
+  });
+  b.items.push(shovel, tally, sell, buy);
+  const day = Q.gameDate(NOV4, 4);
+  const shown = () => Q.shownCount(shovel, Q.countOf(b, shovel, day), Q.resolveTarget(b, shovel, day));
+  Q.tap(b, shovel, NOV4, 30);
+  const sold = Q.tap(b, sell, NOV4, 4);
+  const afterSell = { shovel: shown(), tally: Q.countOf(b, tally, day), changes: sold.changes.length };
+  Q.undo(b, sell, NOV4);
+  const afterUndo = { shovel: shown(), tally: Q.countOf(b, tally, day) };
+  Q.tap(b, buy, NOV4);
+  const firstBuy = shown();
+  Q.tap(b, buy, NOV4);
+  const bought = shown();
+  const resold = Q.tap(b, sell, NOV4);
+  const again = Q.tap(b, sell, NOV4);
+  cases.set_effects = {
+    after_sell: afterSell, after_undo: afterUndo, first_buy: firstBuy, bought,
+    resold: resold.changes.length, again: again.changes.length,
+  };
+}
+
 // Talk to every villager around today, fifty days over: a batch quest over
 // the talks, whose finishing adds one to a never-resetting counter. Bea only
 // lives here on Wednesdays, so she's left out on Thursday.
