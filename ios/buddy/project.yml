@@ -26,8 +26,10 @@ settings:
     CODE_SIGN_STYLE: Automatic
 
 targets:
+  # A scheme here survives regenerating; one Xcode makes for itself is wiped by it.
   Buddy:
     type: application
+    scheme: {}
     platform: iOS
     sources:
       - App
@@ -186,6 +188,7 @@ targets:
   BuddyWatch:
     type: application
     platform: watchOS
+    scheme: {}
     sources:
       - Watch
       - Shared/Core/APIClient.swift
