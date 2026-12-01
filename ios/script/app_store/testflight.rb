@@ -1,3 +1,4 @@
+require "open3"
 require_relative "build"
 
 module AppStore
@@ -10,6 +11,20 @@ module AppStore
     # What someone invited only to test is made: Developer, seeing this app alone.
     INVITED_ROLE = "DEVELOPER".freeze
     TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664".freeze
+    # The most TestFlight takes for What to Test.
+    NOTE_LIMIT = 4000
+    # Past this the commits' changes go to Haiku as a list of files touched instead.
+    DIFF_LIMIT = 300_000
+    # How long Haiku gets to write the note before the commit list stands in for it.
+    NOTE_TIMEOUT = 120
+    NOTE_PROMPT = <<~TEXT.tr("\n", " ").strip
+      You write the What to Test note for a TestFlight build of Buddy, an iPhone and Apple
+      Watch app. You get the commits since the last tested build, each with what it changed in
+      the app's code. Write what a tester would notice, one short line per change, each starting
+      with "• ", related commits folded into one line, the most noticeable first, ten lines at
+      most. Plain words: no file, class or function names, no markdown, no heading, no intro or
+      sign-off. Leave out what a tester can't see. Reply with the lines and nothing else.
+    TEXT
 
     def run
       title("#{config.name} to TestFlight")
@@ -51,9 +66,11 @@ module AppStore
     end
 
     # Whether the app's folder has a commit newer than `time`, or changes not committed yet.
+    # Its Markdown is only notes, and changes nothing in a build.
     def changed_since?(time)
-      committed = git("log", "-1", "--format=%ct", "--", ".").to_i
-      Time.at(committed) > time || !git("status", "--porcelain", "--", ".").empty?
+      paths = ["--", ".", ":!*.md"]
+      committed = git("log", "-1", "--format=%ct", *paths).to_i
+      Time.at(committed) > time || !git("status", "--porcelain", *paths).empty?
     end
 
     def version_of(build)
@@ -72,9 +89,9 @@ module AppStore
       notes = connect.list("/v1/builds/#{build[:id]}/betaBuildLocalizations")
       note = notes.find { |found| found.dig(:attributes, :locale) == "en-US" } || notes.first
       say("Testers see this note with the build in the TestFlight app, under What to Test.")
-      suggested = note&.dig(:attributes, :whatsNew) || changes_since(:tested_through)
+      suggested = note&.dig(:attributes, :whatsNew) || tester_note(:tested_through)
       suggested ||= config.first_note
-      text = ask("What to test", default: suggested)
+      text = take_note(suggested)
       if note
         connect.update(:betaBuildLocalizations, note[:id], { whatsNew: text })
       else
@@ -83,6 +100,56 @@ module AppStore
       end
       note_changes(:tested_through)
       done("What to test noted")
+    end
+
+    # A note of several lines is shown whole, then kept with Enter or replaced by typing one.
+    def take_note(suggested)
+      return ask("What to test", default: suggested) unless suggested.include?("\n")
+
+      suggested.each_line { |line| say("  #{line.chomp}") }
+      return suggested if yes?("Use this note?")
+
+      ask("What to test")
+    end
+
+    # What changed in the app since the commit noted under key, written up for testers by
+    # Claude Haiku. The commit subjects joined stand in when it can't be asked or doesn't answer.
+    def tester_note(key)
+      subjects = changes_since(key)
+      return unless subjects
+
+      range = "#{settings[key]}..HEAD"
+      changes = git("log", "-p", "--format=%n== %s", range, "--", ".")
+      if changes.length > DIFF_LIMIT
+        changes = git("log", "--stat", "--format=%n== %s", range, "--", ".")
+      end
+      count = git("rev-list", "--count", range, "--", ".")
+      say("Asking Claude Haiku to write the note from #{count} commits…")
+      note = haiku(NOTE_PROMPT, changes)
+      return note if note && note.length <= NOTE_LIMIT
+
+      warn("Haiku didn't write one; the commit subjects stand in")
+      subjects
+    end
+
+    # Through the login shell, whose `claude` picks the signed-in account for this folder. Nil on
+    # any failure or after NOTE_TIMEOUT.
+    def haiku(prompt, input)
+      command = 'claude -p --model haiku --tools "" --no-session-persistence --system-prompt "$1"'
+      arguments = ["zsh", "-ic", command, "zsh", prompt]
+      Open3.popen2(*arguments, chdir: config.dir) { |stdin, stdout, waiter|
+        stdin.write(input)
+        stdin.close
+        reader = Thread.new { stdout.read }
+        unless waiter.join(NOTE_TIMEOUT)
+          Process.kill(:TERM, waiter.pid)
+          return
+        end
+        output = reader.value.to_s.strip
+        output if waiter.value.success? && !output.empty?
+      }
+    rescue SystemCallError, IOError
+      nil
     end
 
     def internal_group

@@ -84,7 +84,9 @@ are remembered in `~/.appstoreconnect/buddy.json`.
 folder has changed since the newest build went up, and otherwise sends that one on. A new build
 generates the project, archives, and uploads with the next build number after every one Apple
 has (the number in `project.yml` is only for runs from Xcode). It waits for Apple's processing
-(usually 5 to 30 minutes), asks what to test, makes the internal group `Buddy team` if there is
+(usually 5 to 30 minutes), has Claude Haiku write the What to Test note from the app's commits
+since the last tested build (through `claude` in your shell, falling back to the commit subjects)
+and asks whether to use it, makes the internal group `Buddy team` if there is
 none (every build reaches it), and offers to add each App Store Connect user who isn't testing
 yet. Someone new is invited onto the team (Developer, seeing only Buddy), and added on a later
 run once they accept.
