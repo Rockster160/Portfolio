@@ -659,9 +659,13 @@ $(document).ready(function() {
       evt.preventDefault()
       save()
     })
-    $(hotLinks).on("change", "input, select, textarea", function() {
+    // A search narrows what's offered and is never saved.
+    $(hotLinks).on("change", "input:not([data-place-search]), select, textarea", function() {
       const row = this.closest("[data-hot-link]")
-      if (this.matches("[data-hot-link-kind]")) showFields(row)
+      if (this.matches("[data-hot-link-kind]")) {
+        showFields(row)
+        drawPicker(row.querySelector("[data-hot-link-folder]"))
+      }
       summarize(row)
       save(this)
     })
@@ -683,10 +687,17 @@ $(document).ready(function() {
       save()
     })
 
-    // Which links each place shows, in its own order, picked from the library
-    // below. Each row is drawn from the library's own row, so a rename or a new
-    // icon shows here once it's saved.
-    const places = Array.from(form.querySelectorAll("[data-hot-link-place]"))
+    // Which links each place shows, and each folder opens, in its own order,
+    // picked from the library. Each row is drawn from the library's own row, so
+    // a rename or a new icon shows here once it's saved. A place saves on its
+    // own; a folder's picks are inputs in its link's row and save with the list.
+    function pickers() {
+      return Array.from(form.querySelectorAll("[data-hot-link-place], [data-hot-link-folder]"))
+    }
+
+    function isFolder(picker) {
+      return picker.hasAttribute("data-hot-link-folder")
+    }
 
     function libraryLinks() {
       return Array.from(saved.querySelectorAll("[data-hot-link]"), function(row) {
@@ -699,9 +710,21 @@ $(document).ready(function() {
       }).filter(function(link) { return link.id })
     }
 
-    function placeLinks(place) {
-      const kinds = place.dataset.kinds.split(" ")
-      return libraryLinks().filter(function(link) { return kinds.includes(link.kind) })
+    // A folder never offers itself.
+    function pickable(picker) {
+      const kinds = picker.dataset.kinds.split(" ")
+      const own = picker.closest("[data-hot-link]")
+      return libraryLinks().filter(function(link) {
+        return kinds.includes(link.kind) && link.row !== own
+      })
+    }
+
+    function pickedIds(picker) {
+      if (!isFolder(picker)) return JSON.parse(picker.dataset.ids)
+
+      return Array.from(picker.querySelectorAll("[data-folder-inputs] input"), function(input) {
+        return input.value
+      })
     }
 
     function linkRow(link) {
@@ -722,16 +745,16 @@ $(document).ready(function() {
       return button
     }
 
-    function shownIds(place) {
-      return Array.from(place.querySelectorAll("[data-hot-link-place-rows] > [data-id]"), function(row) {
+    function shownIds(picker) {
+      return Array.from(picker.querySelectorAll("[data-hot-link-place-rows] > [data-id]"), function(row) {
         return row.dataset.id
       })
     }
 
-    function drawPlace(place) {
-      const byId = Object.fromEntries(placeLinks(place).map(function(link) { return [link.id, link] }))
-      const ids = JSON.parse(place.dataset.ids).filter(function(id) { return byId[id] })
-      const rows = place.querySelector("[data-hot-link-place-rows]")
+    function drawPicker(picker) {
+      const byId = Object.fromEntries(pickable(picker).map(function(link) { return [link.id, link] }))
+      const ids = pickedIds(picker).filter(function(id) { return byId[id] })
+      const rows = picker.querySelector("[data-hot-link-place-rows]")
       rows.replaceChildren(...ids.map(function(id) {
         const row = linkRow(byId[id])
         const grip = element("span", "buddy-app-hot-link-grip", "⠿")
@@ -741,39 +764,55 @@ $(document).ready(function() {
         return row
       }))
       rows.classList.toggle("hidden", ids.length === 0)
-      place.querySelector("[data-place-count]").textContent = ids.length + " of " + place.dataset.max
-      drawResults(place)
+      const count = picker.querySelector("[data-place-count]")
+      if (count) count.textContent = ids.length + " of " + picker.dataset.max
+      drawResults(picker)
+      sortable(picker)
     }
 
-    // The library's links not in the place yet, narrowed by the search. One
-    // added goes at the top, to be dragged from there.
-    function drawResults(place) {
-      const ids = shownIds(place)
-      const query = place.querySelector("[data-place-search]").value.trim().toLowerCase()
-      const left = placeLinks(place).filter(function(link) { return !ids.includes(link.id) })
+    // The library's links not picked yet, narrowed by the search. One added
+    // goes at the top, to be dragged from there.
+    function drawResults(picker) {
+      const ids = shownIds(picker)
+      const query = picker.querySelector("[data-place-search]").value.trim().toLowerCase()
+      const left = pickable(picker).filter(function(link) { return !ids.includes(link.id) })
       const found = left.filter(function(link) { return link.title.toLowerCase().includes(query) })
-      const results = place.querySelector("[data-place-results]")
+      const results = picker.querySelector("[data-place-results]")
       results.replaceChildren(...found.map(function(link) {
         const row = linkRow(link)
         row.appendChild(placeButton("placeAddLink", "+", "Add"))
         return row
       }))
       results.classList.toggle("hidden", found.length === 0)
-      place.querySelector("[data-place-add]").classList.toggle(
+      picker.querySelector("[data-place-add]").classList.toggle(
         "hidden",
-        left.length === 0 || ids.length >= Number(place.dataset.max),
+        left.length === 0 || ids.length >= Number(picker.dataset.max),
       )
     }
 
     // A place with a save out keeps what's on screen; its own reply settles it.
-    function placed(saved) {
-      places.forEach(function(place) {
-        if (place.saving) return
-        if (saved && saved[place.dataset.hotLinkPlace]) {
-          place.dataset.ids = JSON.stringify(saved[place.dataset.hotLinkPlace])
-        }
-        drawPlace(place)
+    function placed(chosen) {
+      pickers().forEach(function(picker) {
+        if (picker.saving) return
+        const key = picker.dataset.hotLinkPlace
+        if (key && chosen && chosen[key]) picker.dataset.ids = JSON.stringify(chosen[key])
+        drawPicker(picker)
       })
+    }
+
+    function pick(picker, ids) {
+      if (!isFolder(picker)) return savePlace(picker, ids)
+
+      const name = picker.closest("[data-hot-link]").querySelector("[name$='[id]']").name
+      picker.querySelector("[data-folder-inputs]").replaceChildren(...ids.map(function(id) {
+        const input = element("input")
+        input.type = "hidden"
+        input.name = name.replace(/\[id\]$/, "[action][links][]")
+        input.value = id
+        return input
+      }))
+      drawPicker(picker)
+      save(picker)
     }
 
     // The whole order each time. A change made while a save is out goes in the
@@ -781,7 +820,7 @@ $(document).ready(function() {
     // later change.
     function savePlace(place, ids) {
       place.dataset.ids = JSON.stringify(ids)
-      drawPlace(place)
+      drawPicker(place)
       sendPlace(place)
     }
 
@@ -798,7 +837,7 @@ $(document).ready(function() {
         if (place.again || !reply.places) return
 
         place.dataset.ids = JSON.stringify(reply.places[key])
-        drawPlace(place)
+        drawPicker(place)
       }).catch(failed).finally(function() {
         place.saving = false
         place.classList.remove("is-saving")
@@ -809,41 +848,48 @@ $(document).ready(function() {
       })
     }
 
-    places.forEach(function(place) {
-      // Matches the timers board: the native HTML5 drag is unreliable in a
-      // scrolling web view on iOS.
-      Sortable.create(place.querySelector("[data-hot-link-place-rows]"), {
+    // Matches the timers board: the native HTML5 drag is unreliable in a
+    // scrolling web view on iOS. A folder in a new row gets its own once drawn.
+    function sortable(picker) {
+      if (picker.sorting) return
+
+      picker.sorting = true
+      Sortable.create(picker.querySelector("[data-hot-link-place-rows]"), {
         animation:         150,
         handle:            ".buddy-app-hot-link-grip",
         ghostClass:        "buddy-app-hot-link-ghost",
         forceFallback:     true,
         fallbackOnBody:    true,
         fallbackTolerance: 0,
-        onEnd:             function() { savePlace(place, shownIds(place)) },
+        onEnd:             function() { pick(picker, shownIds(picker)) },
       })
-    })
+    }
     placed()
 
-    $(places).on("click", "[data-place-toggle]", function() {
+    function pickerOf(node) {
+      return node.closest("[data-hot-link-place], [data-hot-link-folder]")
+    }
+
+    $(form).on("click", "[data-place-toggle]", function() {
       const open = this.getAttribute("aria-expanded") !== "true"
       this.setAttribute("aria-expanded", String(open))
       this.closest("[data-hot-link-place]").querySelector("[data-place-editor]").hidden = !open
     })
-    $(places).on("input", "[data-place-search]", function() {
-      drawResults(this.closest("[data-hot-link-place]"))
+    $(form).on("input", "[data-place-search]", function() {
+      drawResults(pickerOf(this))
     })
     // Enter in the search would submit the library's form.
-    $(places).on("keydown", "[data-place-search]", function(evt) {
+    $(form).on("keydown", "[data-place-search]", function(evt) {
       if (evt.key === "Enter") evt.preventDefault()
     })
-    $(places).on("click", "[data-place-add-link]", function() {
-      const place = this.closest("[data-hot-link-place]")
-      savePlace(place, [this.closest("[data-id]").dataset.id].concat(shownIds(place)))
+    $(form).on("click", "[data-place-add-link]", function() {
+      const picker = pickerOf(this)
+      pick(picker, [this.closest("[data-id]").dataset.id].concat(shownIds(picker)))
     })
-    $(places).on("click", "[data-place-remove]", function() {
-      const place = this.closest("[data-hot-link-place]")
+    $(form).on("click", "[data-place-remove]", function() {
+      const picker = pickerOf(this)
       const id = this.closest("[data-id]").dataset.id
-      savePlace(place, shownIds(place).filter(function(shown) { return shown !== id }))
+      pick(picker, shownIds(picker).filter(function(shown) { return shown !== id }))
     })
   }
 })

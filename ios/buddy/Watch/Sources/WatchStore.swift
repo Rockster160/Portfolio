@@ -1,8 +1,9 @@
 import SwiftUI
 import UserNotifications
 import WatchKit
+import WidgetKit
 
-/// The watch's hot links and what became of each one's last press. Quick logs go into the watch's
+/// The watch's hot links, the folders among them, and what became of each one's last press. Quick logs go into the watch's
 /// own queue and send whenever it has signal, with or without the phone. A link that waits for its
 /// answer is never queued: it fails, loudly, unless Send later is picked.
 @MainActor
@@ -39,10 +40,13 @@ final class WatchStore: ObservableObject {
   static let markLifetime: TimeInterval = 10 * 60
 
   private static let linksKey = "watch_links"
+  private static let libraryKey = "watch_library"
   private static let pressesKey = "watch_presses"
   private static let batteryKey = "watch_sends_battery"
 
   @Published private(set) var links: [HotLink]
+  /// What a folder opens its links from.
+  @Published private(set) var library: [HotLink]
   @Published private(set) var signedIn = Session.isSignedIn
   @Published private(set) var presses: [String: Press]
   /// Quick logs waiting for signal.
@@ -54,6 +58,7 @@ final class WatchStore: ObservableObject {
 
   private init() {
     links = SharedStore.load([HotLink].self, key: Self.linksKey) ?? []
+    library = SharedStore.load([HotLink].self, key: Self.libraryKey) ?? []
     presses = SharedStore.load([String: Press].self, key: Self.pressesKey) ?? [:]
     NotificationCenter.default.addObserver(forName: .buddyOutboxChanged, object: nil, queue: .main) { _ in
       Task { @MainActor in WatchStore.shared.settle() }
@@ -71,8 +76,33 @@ final class WatchStore: ObservableObject {
     }
     signedIn = Session.isSignedIn
     links = signedIn ? context.links : []
+    library = signedIn ? context.library ?? context.links : []
     SharedStore.save(links, key: Self.linksKey)
+    SharedStore.save(library, key: Self.libraryKey)
     SharedStore.defaults.set(context.sendsBattery, forKey: Self.batteryKey)
+    shareFolders()
+  }
+
+  func folder(_ id: String) -> HotLink? {
+    library.first { $0.id == id && $0.action.kind == .folder }
+  }
+
+  /// A folder's links in its order, leaving out any the watch can't run.
+  func contents(of folder: HotLink) -> [HotLink] {
+    (folder.action.links ?? []).compactMap { id in
+      library.first { $0.id == id && $0.action.kind.runsOnWatch }
+    }
+  }
+
+  /// The watch face offers a button for each folder, so it hears when they change.
+  private func shareFolders() {
+    let folders = library.filter { $0.action.kind == .folder }.map { link in
+      WatchFolder(id: link.id, title: link.title, icon: link.icon)
+    }
+    guard folders != WatchFolder.all else { return }
+    WatchFolder.all = folders
+    WidgetCenter.shared.invalidateConfigurationRecommendations()
+    WidgetCenter.shared.reloadAllTimelines()
   }
 
   func becameActive() {

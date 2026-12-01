@@ -8,6 +8,7 @@ enum SharedStore {
     static let features = "features"
     static let hotLinks = "hot_links"
     static let hotLinkPlaces = "hot_link_places"
+    static let hotLinkFolders = "hot_link_folders"
     static let preferences = "preferences"
     static let catalog = "catalog"
     static let apnsToken = "apns_token"

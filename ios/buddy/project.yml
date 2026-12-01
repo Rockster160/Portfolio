@@ -229,30 +229,41 @@ targets:
       - sdk: WatchConnectivity.framework
       - sdk: UserNotifications.framework
 
-  # The watch face button that opens the watch's hot links.
+  # The watch face button that opens the watch's hot links, or one of its folders. It reads the
+  # folders the watch app shares in the App Group.
   BuddyWatchWidgets:
     type: app-extension
     platform: watchOS
     sources:
       - WatchWidgets
+      - Shared/Core/BuddyConfig.swift
+      - Watch/Sources/WatchFolder.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUDDY_BUNDLE_ID).watchkitapp.widgets
         PRODUCT_NAME: BuddyWatchWidgets
         TARGETED_DEVICE_FAMILY: "4"
+        CODE_SIGN_ENTITLEMENTS: WatchWidgets/BuddyWatchWidgets.entitlements
         INFOPLIST_FILE: WatchWidgets/Info.plist
         SKIP_INSTALL: YES
+    entitlements:
+      path: WatchWidgets/BuddyWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(BUDDY_APP_GROUP)
     info:
       path: WatchWidgets/Info.plist
       properties:
         CFBundleDisplayName: Buddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        BuddyAppGroup: $(BUDDY_APP_GROUP)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     dependencies:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
 
   BuddyNotificationService:
     type: app-extension

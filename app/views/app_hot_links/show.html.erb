@@ -10,6 +10,7 @@
   list_toggle: "Toggle a list item",
   open:        "Open a page",
   url:         "Open a link",
+  folder:      "Open a folder",
 } %>
 <div class="panel-app" data-hot-link-symbols="<%= AppDevices::HotLinks::SYMBOLS.to_json %>">
   <%= form_with url: app_hot_links_path, method: :patch, class: "panel-page", data: { hot_links_form: true } do |f| %>

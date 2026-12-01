@@ -197,7 +197,12 @@ class AppDevice < ApplicationRecord
     update_columns(last_seen_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
   end
 
+  # An app from before folders refuses a kind it doesn't know, and every hot
+  # link with it, so folders come on their own for the apps that read them.
   def serialize
+    folders, hot_links = Array(user.hot_links).partition { |link|
+      link.dig("action", "kind") == "folder"
+    }
     {
       id:                   id,
       app:                  app,
@@ -215,7 +220,8 @@ class AppDevice < ApplicationRecord
       preferences:          all_preferences,
       permissions:          permissions,
       sources:              sources,
-      hot_links:            user.hot_links,
+      hot_links:            hot_links,
+      hot_link_folders:     folders,
       hot_link_places:      AppDevices::HotLinkPlaces.call(user),
       dark_mode:            !!user.dark_mode?,
       last_seen_at:         last_seen_at,

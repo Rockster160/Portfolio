@@ -155,12 +155,16 @@ module AppDevices
       found || ::ByteConversation.primary_for(user)
     end
 
+    # The key is read the way /jil/trigger reads a Shortcut's string, so
+    # "garage:direction:open" fires `garage` with a direction. Data sent beside
+    # it wins over what the string says.
     def fire_trigger
-      scope = key.to_s.strip
+      scope, from_key = ::Jil::TriggerString.parse(key)
       raise ArgumentError, "a trigger needs a key" if scope.blank?
 
       changes = batch? ? Array(data[:changes]).select { |change| change.is_a?(Hash) } : [data]
       changes.each { |change|
+        change = from_key.deep_symbolize_keys.deep_merge(change)
         payload = DeviceData.call(device: device, key: scope, data: change, pressed_at: pressed_at)
         trigger!(scope, payload.merge(base_data))
       }

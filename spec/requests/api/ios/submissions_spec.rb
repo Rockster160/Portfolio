@@ -82,6 +82,23 @@ RSpec.describe "Buddy app submissions", type: :request do
       )
     end
 
+    it "reads a Shortcut's listener-shaped string as a scope and its data", :aggregate_failures do
+      submit(kind: "trigger", key: "garage:direction:open")
+      submit(kind: "trigger", key: "complete-chore name:\"8oz Water\" notes:\"Ice Water\"")
+      submit(kind: "trigger", key: "garage:direction:open", data: { direction: "close" })
+
+      expect(Jil).to have_received(:trigger).with(
+        user, "garage", hash_including(direction: "open"), auth: :trigger, auth_id: user.id
+      )
+      expect(Jil).to have_received(:trigger).with(
+        user, "complete-chore", hash_including(name: "8oz Water", notes: "Ice Water"), anything
+      )
+      expect(Jil).to have_received(:trigger).with(
+        user, "garage", hash_including(direction: "close"), anything
+      )
+      expect(response.parsed_body).to include("response" => "Sent garage")
+    end
+
     it "writes the battery where the dashboard reads it" do
       submit(kind: "trigger", key: "ios_battery", data: { device: "phone", level: 42, charging: true })
 

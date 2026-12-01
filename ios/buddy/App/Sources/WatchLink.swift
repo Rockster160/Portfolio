@@ -2,8 +2,8 @@ import Foundation
 import WatchConnectivity
 
 /// Keeps Buddy on Apple Watch up to date with this phone: its sign-in, the hot links picked for
-/// the watch, and whether the watch sends its battery. Sent whenever the server's settings arrive
-/// and on signing in or out.
+/// the watch and what its folders open, and whether the watch sends its battery. Sent whenever
+/// the server's settings arrive and on signing in or out.
 final class WatchLink: NSObject, WCSessionDelegate {
   static let shared = WatchLink()
 
@@ -18,10 +18,13 @@ final class WatchLink: NSObject, WCSessionDelegate {
     let session = WCSession.default
     guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
     let signedIn = Session.isSignedIn
+    let shown = signedIn && Feature.hotLinks.isEnabled
+    let library = shown ? HotLink.all.filter(\.action.kind.runsOnWatch) + HotLink.folders : []
     let context = WatchContext(
       token: signedIn ? Session.token : nil,
       session: signedIn ? Session.current : nil,
-      links: signedIn && Feature.hotLinks.isEnabled ? HotLink.links(HotLink.places.watch) : [],
+      links: HotLink.places.watch.compactMap { id in library.first { $0.id == id } },
+      library: library,
       sendsBattery: Feature.battery.isEnabled,
     )
     try? session.updateApplicationContext(context.dictionary)

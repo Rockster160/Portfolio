@@ -16,7 +16,10 @@ module AppDevices
       :prompt,
       :list_toggle,
       :url,
+      :folder,
     ].freeze
+    # How many links a folder holds, as many as the watch's own list.
+    FOLDER_MAX = 20
     # A link's color until one is picked: the board's task buttons' own.
     DEFAULT_COLOR = "#0EA5E9".freeze
     # What each kind has to name before it can run, and what to call it when it's missing.
@@ -176,7 +179,7 @@ module AppDevices
       links = Array(list).map { |link| link.to_h.deep_stringify_keys }
       links = links.reject { |link| link["title"].to_s.strip.blank? }
 
-      links.filter_map { |link|
+      links = links.filter_map { |link|
         action = link["action"].to_h
         next unless KINDS.include?(action["kind"].to_s.to_sym)
 
@@ -191,6 +194,20 @@ module AppDevices
           color:    link["color"].to_s[/\A#\h{6}\z/],
           action:   clean_action(action, title),
         }.compact
+      }
+      fill_folders(links)
+    end
+
+    # A folder keeps only links still in the list that the watch can run, never
+    # itself, in the order picked.
+    def fill_folders(links)
+      kinds = HotLinkPlaces.kinds_for(:watch)
+      runnable = links.select { |link| kinds.include?(link.dig(:action, :kind).to_sym) }.pluck(:id)
+      links.each { |link|
+        next unless link.dig(:action, :kind) == "folder"
+
+        picked = Array(link.dig(:action, :links)).map(&:to_s)
+        link[:action][:links] = ((picked & runnable) - [link[:id]]).first(FOLDER_MAX)
       }
     end
 
@@ -210,6 +227,7 @@ module AppDevices
         placeholder: action["placeholder"].to_s.strip.presence,
         data:        data,
         inline:      ActiveModel::Type::Boolean.new.cast(action["inline"]),
+        links:       (Array(action["links"]) if kind == "folder"),
       }.compact
     end
 

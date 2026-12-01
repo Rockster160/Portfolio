@@ -26,7 +26,7 @@
       <div class="panel-setting-label">Title</div>
       <%= text_field_tag "#{name}[title]", link["title"], id: nil %>
     </div>
-    <div>
+    <div data-hot-link-for="<%= (kinds.keys - [:folder]).join(" ") %>">
       <div class="panel-setting-label">Subtitle<%= render "app_devices/info", label: "Subtitle", text: "Shown under the title in the app icon's long-press menu." %></div>
       <%= text_field_tag "#{name}[subtitle]", link["subtitle"], id: nil %>
     </div>
@@ -43,6 +43,21 @@
       <%= select_tag "#{name}[action][kind]",
         options_for_select(kinds.map { |key, text| [text, key] }, action["kind"] || "command"),
         id: nil, data: { hot_link_kind: true } %>
+    </div>
+
+    <div data-hot-link-for="folder" data-hot-link-folder data-max="<%= AppDevices::HotLinks::FOLDER_MAX %>"
+      data-kinds="<%= AppDevices::HotLinkPlaces.kinds_for(:watch).join(" ") %>">
+      <div class="panel-setting-label">Links<%= render "app_devices/info", label: "Links", text: "Opens on Apple Watch to these, with a back button. Up to #{AppDevices::HotLinks::FOLDER_MAX}. Drag to reorder." %></div>
+      <div data-folder-inputs>
+        <% Array(action["links"]).each do |id| %>
+          <%= hidden_field_tag "#{name}[action][links][]", id, id: nil %>
+        <% end %>
+      </div>
+      <div class="buddy-app-hot-link-places" data-hot-link-place-rows></div>
+      <div data-place-add>
+        <input type="search" placeholder="Search hot links" aria-label="Search hot links" data-place-search>
+        <div class="buddy-app-hot-link-places" data-place-results></div>
+      </div>
     </div>
 
     <div data-hot-link-for="command buddy trigger check_in open url">

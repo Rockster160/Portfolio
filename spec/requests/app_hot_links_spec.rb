@@ -99,6 +99,55 @@ RSpec.describe "Buddy app hot links", type: :request do
     )
   end
 
+  it "keeps a folder's links in order, only ones the watch runs, never itself", :aggregate_failures do
+    patch app_hot_links_path, params: {
+      hot_links: {
+        "0" => { id: "water", title: "Water", action: { kind: "command", value: "Log Water" } },
+        "1" => { id: "agenda", title: "Agenda", action: { kind: "open", value: "/agenda" } },
+        "2" => { id: "gas", title: "Gas", action: { kind: "buddy", value: "Got gas" } },
+        "3" => {
+          id:     "car",
+          title:  "Car",
+          icon:   "car.fill",
+          action: { kind: "folder", links: ["gas", "car", "agenda", "gone", "water"] },
+        },
+      },
+    }, headers: headers
+
+    links = user.reload.hot_links
+    expect(links.last["action"]).to eq("kind" => "folder", "links" => ["gas", "water"])
+    expect(AppDevices::HotLinkPlaces.call(user)).to eq(
+      phone_menu: ["water", "agenda", "gas"],
+      watch:      ["water", "gas", "car"],
+    )
+    payload = issued.first.reload.serialize
+    expect(payload[:hot_links].pluck("id")).to eq(["water", "agenda", "gas"])
+    expect(payload[:hot_link_folders].pluck("id")).to eq(["car"])
+  end
+
+  it "saves a new folder with only a title, empty" do
+    patch app_hot_links_path, params: {
+      hot_links: { "0" => { title: "Car", action: { kind: "folder" } } },
+    }, headers: headers
+
+    expect(user.reload.hot_links.first["action"]).to eq("kind" => "folder", "links" => [])
+  end
+
+  it "draws a folder's picks as inputs that save with its row" do
+    user.update!(hot_links: [
+      { id: "gas", title: "Gas", action: { kind: "buddy", value: "Got gas" } },
+      { id: "car", title: "Car", action: { kind: "folder", links: ["gas"] } },
+    ])
+
+    get app_hot_links_path, headers: headers
+
+    folder = Nokogiri::HTML(response.body).css("[data-hot-links-saved] [data-hot-link]").last
+    inputs = folder.css("[data-hot-link-folder] [data-folder-inputs] input")
+    expect(inputs.map { |input| [input["name"], input["value"]] }).to eq(
+      [["hot_links[1][action][links][]", "gas"]],
+    )
+  end
+
   describe "where each link shows" do
     def link(id, kind=:command)
       value = kind == :open ? "/agenda" : "Log #{id}"

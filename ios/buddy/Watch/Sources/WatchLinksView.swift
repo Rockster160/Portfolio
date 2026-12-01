@@ -1,19 +1,26 @@
 import SwiftUI
 
-/// The watch's hot links, two across and two down per screen, scrolling for the rest.
+/// The watch's hot links, two across and two down per screen, scrolling for the rest. A folder
+/// opens its own the same way, with the back button to go up a level.
 struct WatchLinksView: View {
   @EnvironmentObject private var store: WatchStore
-
-  private let spacing: CGFloat = 6
+  /// The folders opened, outermost first.
+  @State private var path: [String] = []
 
   var body: some View {
-    NavigationStack {
+    NavigationStack(path: $path) {
       content
         .toolbar {
           ToolbarItem(placement: .topBarLeading) {
             QueueBadge(count: store.queued, sending: store.flushing)
           }
         }
+        .navigationDestination(for: String.self) { id in
+          FolderView(id: id)
+        }
+    }
+    .onOpenURL { url in
+      if let opened = WatchFolder.path(url) { path = opened }
     }
     .alert(
       store.failure?.title ?? "",
@@ -38,17 +45,57 @@ struct WatchLinksView: View {
       Text("Pick hot links for the watch on the Hot links page")
         .multilineTextAlignment(.center)
     } else {
-      ScrollView {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 2), spacing: spacing) {
-          ForEach(store.links) { link in
-            HotLinkButton(link: link, press: store.presses[link.id], flushing: store.flushing)
-              .containerRelativeFrame(.vertical, count: 2, spacing: spacing)
-          }
-        }
-        .scrollTargetLayout()
-      }
-      .scrollTargetBehavior(.viewAligned)
+      LinkGrid(links: store.links)
     }
+  }
+}
+
+/// One folder's links. One removed since it was opened says so instead.
+struct FolderView: View {
+  @EnvironmentObject private var store: WatchStore
+  var id: String
+
+  var body: some View {
+    if let folder = store.folder(id) {
+      let links = store.contents(of: folder)
+      Group {
+        if links.isEmpty {
+          Text("Add links to \(folder.title) on the Hot links page")
+            .multilineTextAlignment(.center)
+        } else {
+          LinkGrid(links: links)
+        }
+      }
+      .navigationTitle(folder.title)
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          QueueBadge(count: store.queued, sending: store.flushing)
+        }
+      }
+    } else {
+      Text("That folder was removed")
+        .multilineTextAlignment(.center)
+    }
+  }
+}
+
+struct LinkGrid: View {
+  @EnvironmentObject private var store: WatchStore
+  var links: [HotLink]
+
+  private let spacing: CGFloat = 6
+
+  var body: some View {
+    ScrollView {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 2), spacing: spacing) {
+        ForEach(links) { link in
+          HotLinkButton(link: link, press: store.presses[link.id], flushing: store.flushing)
+            .containerRelativeFrame(.vertical, count: 2, spacing: spacing)
+        }
+      }
+      .scrollTargetLayout()
+    }
+    .scrollTargetBehavior(.viewAligned)
   }
 }
 
@@ -76,7 +123,10 @@ struct HotLinkButton: View {
   var flushing: Bool
 
   var body: some View {
-    if link.action.kind == .prompt {
+    if link.action.kind == .folder {
+      NavigationLink(value: link.id) { face }
+        .buttonStyle(.plain)
+    } else if link.action.kind == .prompt {
       TextFieldLink(prompt: Text(link.pressed.placeholder ?? link.title)) {
         face
       } onSubmit: { typed in
@@ -108,6 +158,14 @@ struct HotLinkButton: View {
             .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 6)
+      }
+      .overlay(alignment: .topTrailing) {
+        if link.action.kind == .folder {
+          Image(systemName: "folder.fill")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.secondary)
+            .padding(6)
+        }
       }
       .overlay(alignment: .topLeading) {
         if recent?.status == .sending || (flushing && recent?.status == .queued) {

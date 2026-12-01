@@ -92,7 +92,7 @@ class WebhooksController < ApplicationController
   # /jil/trigger/:trigger?
   def jil
     if json_params.key?(:trigger)
-      scope, from_scope = parse_trigger_string(json_params[:trigger])
+      scope, from_scope = ::Jil::TriggerString.parse(json_params[:trigger])
       data = json_params[:data].presence || json_params.except(:trigger).deep_merge(from_scope)
       jil_trigger(scope, data) unless replayed_trigger?(scope, data)
     else
@@ -1369,30 +1369,6 @@ class WebhooksController < ApplicationController
 
     key = ["jil_trigger", scope, data[:device_id], data[:type], stamp].join(":")
     !Rails.cache.write(key, true, expires_in: TRIGGER_REPLAY_WINDOW, unless_exist: true)
-  end
-
-  def parse_trigger_string(str)
-    terms = ::Tokenizer.split(str.to_s.strip)
-    scope, *rest = ::Tokenizer.unescaped_split(terms.first.to_s, ":")
-    paths = [rest, *rest_paths(terms.drop(1))]
-
-    [scope, paths.reduce({}) { |data, path| data.deep_merge(nest_path(path)) }]
-  end
-
-  def rest_paths(terms)
-    terms.map { |term| ::Tokenizer.unescaped_split(term, ":") }
-  end
-
-  # ["a", "b", "c"] -> { "a" => { "b" => "c" } }. A term with no value at all
-  # ("garage open") names no key, so there is nothing to write it under and it
-  # is dropped rather than guessed at.
-  def nest_path(path)
-    return {} if path.length < 2
-
-    # `url:https\://example.com` — the escape is what kept the split off it, so
-    # it has done its job and the value keeps the colon, not the backslash.
-    value = ::Tokenizing::Breaker.unwrap(path.last).gsub("\\:", ":")
-    path[..-2].reverse.reduce(value) { |nested, key| { key => nested } }
   end
 
   def json_params

@@ -2,7 +2,7 @@ require "rails_helper"
 
 # A Shortcut's "Jil Trigger" action can hand over exactly one string. Reading
 # the listener grammar back out of it is the only way that string carries a
-# payload — see WebhooksController#parse_trigger_string.
+# payload — see Jil::TriggerString.
 RSpec.describe "POST /jil/trigger with a listener-shaped string", type: :request do
   let(:user) { User.me }
   let!(:key) { user.api_keys.create!(name: "Shortcuts") }

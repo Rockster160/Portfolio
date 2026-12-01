@@ -86,6 +86,8 @@ struct ButtonAction: Codable, Equatable, Hashable {
     case prompt
     case listToggle = "list_toggle"
     case url
+    /// Opens a list of its own on the watch.
+    case folder
 
     var id: String { rawValue }
 
@@ -101,6 +103,7 @@ struct ButtonAction: Codable, Equatable, Hashable {
       case .prompt: return "Ask, then send"
       case .listToggle: return "Toggle a list item"
       case .url: return "Open a link"
+      case .folder: return "Open a folder"
       }
     }
 
@@ -111,6 +114,9 @@ struct ButtonAction: Codable, Equatable, Hashable {
       default: return false
       }
     }
+
+    /// Kinds the watch can carry out: it has no web view to open a page in.
+    var runsOnWatch: Bool { runsInBackground || self == .prompt || self == .folder }
   }
 
   var kind: Kind
@@ -124,8 +130,10 @@ struct ButtonAction: Codable, Equatable, Hashable {
   var data: JSONValue?
   /// Wait for the reply and show it, instead of queueing quietly.
   var inline: Bool?
+  /// For `.folder`: the hot links it opens, as ids, in order.
+  var links: [String]?
 
-  init(kind: Kind, value: String? = nil, sendAs: Kind? = nil, placeholder: String? = nil, prefix: String? = nil, data: JSONValue? = nil, inline: Bool? = nil) {
+  init(kind: Kind, value: String? = nil, sendAs: Kind? = nil, placeholder: String? = nil, prefix: String? = nil, data: JSONValue? = nil, inline: Bool? = nil, links: [String]? = nil) {
     self.kind = kind
     self.value = value
     self.sendAs = sendAs
@@ -133,6 +141,7 @@ struct ButtonAction: Codable, Equatable, Hashable {
     self.prefix = prefix
     self.data = data
     self.inline = inline
+    self.links = links
   }
 }
 
@@ -360,6 +369,12 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
     set { SharedStore.save(newValue, key: SharedStore.Key.hotLinks) }
   }
 
+  /// Folders open only on the watch, so they're kept apart from the links the phone runs.
+  static var folders: [HotLink] {
+    get { SharedStore.load([HotLink].self, key: SharedStore.Key.hotLinkFolders) ?? [] }
+    set { SharedStore.save(newValue, key: SharedStore.Key.hotLinkFolders) }
+  }
+
   /// Which links each place shows, in order, as picked on the site.
   struct Places: Codable, Equatable {
     var phoneMenu: [String] = []
@@ -382,6 +397,6 @@ extension HotLink.Places {
   /// as many as it holds.
   init(links: [HotLink]) {
     phoneMenu = links.prefix(4).map(\.id)
-    watch = links.filter { $0.action.kind.runsInBackground || $0.action.kind == .prompt }.prefix(20).map(\.id)
+    watch = links.filter(\.action.kind.runsOnWatch).prefix(20).map(\.id)
   }
 }

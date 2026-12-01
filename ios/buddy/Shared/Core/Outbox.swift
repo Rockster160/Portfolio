@@ -422,7 +422,7 @@ extension ButtonAction {
       return OutboxItem(kind: .trigger, key: value ?? "ios_hot_link", data: data, source: source)
     case .listToggle:
       return OutboxItem(kind: .listToggle, text: typed, key: value, data: data, source: source)
-    case .prompt, .checkIn, .open, .url:
+    case .prompt, .checkIn, .open, .url, .folder:
       return nil
     }
   }

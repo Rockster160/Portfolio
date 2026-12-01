@@ -7,6 +7,8 @@ struct WatchContext: Codable {
   var session: Session?
   /// The hot links picked for the watch, in order.
   var links: [HotLink]
+  /// Every hot link the watch can run and every folder, for a folder to open its own from.
+  var library: [HotLink]?
   var sendsBattery: Bool
 
   private static let key = "context"

@@ -121,6 +121,7 @@ enum DeviceSync {
     var preferences: Preferences
     var hotLinks: [HotLink]
     var hotLinkPlaces: HotLink.Places?
+    var hotLinkFolders: [HotLink]?
     var darkMode: Bool?
   }
 
@@ -160,6 +161,7 @@ enum DeviceSync {
       features: Set(settings.features.compactMap(Feature.init(rawValue:))),
       preferences: settings.preferences,
       hotLinks: settings.hotLinks,
+      folders: settings.hotLinkFolders ?? [],
       places: settings.hotLinkPlaces ?? HotLink.Places(links: settings.hotLinks),
     )
     AppModel.shared.shell.refreshNativeInfo()

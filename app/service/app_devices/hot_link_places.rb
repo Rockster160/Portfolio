@@ -12,6 +12,8 @@ module AppDevices
     }.freeze
     # The watch has no web view, so a link that opens a page can't run there.
     OPENS_A_PAGE = [:open, :url, :check_in].freeze
+    # Only the watch can open a folder: the app icon's menu has no level below.
+    WATCH_ONLY = [:folder].freeze
 
     # Each place's links in order, as ids. A place never chosen for shows the
     # first links that can run there.
@@ -37,7 +39,7 @@ module AppDevices
     end
 
     def kinds_for(place)
-      place.to_sym == :watch ? HotLinks::KINDS - OPENS_A_PAGE : HotLinks::KINDS
+      place.to_sym == :watch ? HotLinks::KINDS - OPENS_A_PAGE : HotLinks::KINDS - WATCH_ONLY
     end
 
     def runs_in?(place, link)
