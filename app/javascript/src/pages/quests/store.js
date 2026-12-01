@@ -63,7 +63,7 @@ const QUEST_BOARD = {
       kind:  "event",
       name:  hook.name || hook.data?.quest || item?.name || "Quest",
       notes: hook.notes,
-      data:  { quests: true, count: hook.data?.count },
+      data:  { quests: true, count: hook.data?.count, ...(hook.data?.values ? { values: hook.data.values } : {}) },
     };
   },
   findEntry(board, id) {

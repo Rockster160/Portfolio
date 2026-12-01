@@ -124,6 +124,21 @@ RSpec.describe "Quest board", type: :request do
       expect(::ActionEventNotifier).to have_received(:notify).with(user, event, :removed, anything)
     end
 
+    it "keeps what an asking quest was told in the event's data" do
+      allow(::ActionEventNotifier).to receive(:notify)
+
+      post "/quests/hooks", params: {
+        kind:  :event,
+        name:  "Turnips AM",
+        notes: "104",
+        data:  { quests: true, count: 1, values: { Price: 104 } },
+      }, as: :json
+
+      event = user.action_events.order(:id).last
+      expect(event).to have_attributes(name: "Turnips AM", notes: "104")
+      expect(event.data).to include("values" => { "Price" => 104 })
+    end
+
     it "backdates an event to the time it's given, but never past now" do
       allow(::ActionEventNotifier).to receive(:notify)
       started = 40.minutes.ago.change(usec: 0)
@@ -144,6 +159,23 @@ RSpec.describe "Quest board", type: :request do
 
       expect(response.parsed_body).to eq("ok" => true)
       expect(::Jil).to have_received(:trigger).with(user, "mushrooms_done", { "count" => 5 }, anything)
+    end
+
+    it "reads a trigger written with data, like an app trigger, on top of the quest's data" do
+      allow(::Jil).to receive(:trigger)
+
+      post "/quests/hooks", params: {
+        kind:    :trigger,
+        trigger: "remove-item name:Turnips",
+        data:    { count: 1, action: :complete },
+      }, as: :json
+
+      expect(::Jil).to have_received(:trigger).with(
+        user,
+        "remove-item",
+        { "count" => 1, "action" => "complete", "name" => "Turnips" },
+        anything,
+      )
     end
 
     it "treats an undo for an event that's already gone as done" do

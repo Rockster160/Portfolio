@@ -262,16 +262,27 @@
           </div>
 
           <div class="form-section">
-            <label class="field-label">Adds to other quests</label>
+            <label class="field-label">Changes other quests</label>
             <div class="quests-rows" data-rows="effects"></div>
-            <button type="button" class="quests-add-row" data-add-row="effects">+ Add to a quest</button>
+            <button type="button" class="quests-add-row" data-add-row="effects">+ Change a quest</button>
+          </div>
+
+          <div class="form-section">
+            <label class="field-label" for="quest-ask">Ask on tap</label>
+            <input type="text" id="quest-ask" data-field="ask" placeholder="{Price:Numeric}"
+                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                   data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+            <span class="field-hint">
+              <code>{Label}</code>, <code>{Label:Numeric}</code>, <code>{Label:Date}</code> or
+              <code>{Label:Select [a, b]}</code>. A hook's blank notes log the answer; a trigger gets <code>values</code>.
+            </span>
           </div>
 
           <div class="form-section">
             <label class="field-label">Hooks</label>
             <div class="quests-rows" data-rows="hooks"></div>
             <button type="button" class="quests-add-row" data-add-row="hooks">+ Hook</button>
-            <span class="field-hint">A trigger gets <code>quest</code>, <code>count</code>, <code>target</code>, <code>action</code> (tap / complete / undo).</span>
+            <span class="field-hint">A trigger gets <code>quest</code>, <code>count</code>, <code>target</code>, <code>action</code> (tap / complete / undo), plus any <code>key:value</code> written after its name, like <code>remove-item name:Turnips</code>.</span>
           </div>
         </details>
 
@@ -338,6 +349,23 @@
   </div>
 
   <%# ---------- ×N: how many at once ---------- %>
+  <%# ---------- A quest that asks: its question, before the tap counts ---------- %>
+  <div class="chores-modal-backdrop hidden" data-ask-modal>
+    <div class="chores-modal confirm-modal">
+      <div class="modal-head">
+        <h3 data-ask-title>Quest</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-ask-form autocomplete="off" novalidate data-form-type="other">
+        <div data-ask-fields></div>
+        <div class="form-actions">
+          <button type="button" class="ghost" data-action="cancel">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="chores-modal-backdrop hidden" data-multi-modal>
     <div class="chores-modal confirm-modal">
       <div class="modal-head">
