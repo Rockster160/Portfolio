@@ -1,20 +1,20 @@
 #!/usr/bin/env ruby
 # Hands everything uncommitted in this checkout to a Feature Builder on the
-# Mini, the way Broker's /ship hands work to the Cloud Agent, and takes it off
+# Mini, the way Broker's /handoff hands work to the Cloud Agent, and takes it off
 # this checkout once the Mini has it. The builder commits it as Byte, opens the
 # PR as ByteSlime, and keeps it like any build it started itself, through PR
 # feedback and its turn in the merge queue. When the build finishes, the Mini
-# deletes what was sent (Builder#clear_shipped!).
+# deletes what was sent (Builder#clear_handed_off!).
 #
-#   bin/ship --title "Short name" --file tmp/ship_brief.md
+#   bin/handoff --title "Short name" --file tmp/handoff_brief.md
 #
 # 1. Snapshots the working tree (tracked, untracked, and any local commits
 #    master doesn't have) into a commit object no branch points at, and puts it
-#    on the Mini's checkout as refs/ship/<name>, which every builder worktree
-#    there shares. Beside it, in tmp/ship/<name>/, go the brief, the
+#    on the Mini's checkout as refs/handoff/<name>, which every builder worktree
+#    there shares. Beside it, in tmp/handoff/<name>/, go the brief, the
 #    conversation the work came out of, and every production script in
 #    lib/scripts/ that hasn't run.
-# 2. Starts a build for it, or, while the last one shipped from here is still
+# 2. Starts a build for it, or, while the last one handed off from here is still
 #    open, gives it to that build and its PR.
 # 3. Clears it here. On master, master goes back to where it left
 #    origin/master; on any other branch, the branch keeps its commits. Each
@@ -51,7 +51,7 @@ SECRET_RX = %r{(\A|/)\.env(\.|\z)|\.(pem|key|p12)\z|credentials}i
 RAN_RX    = /Executed/
 
 def fail!(message)
-  warn("ship: #{message}")
+  warn("handoff: #{message}")
   exit(1)
 end
 
@@ -103,7 +103,7 @@ def snapshot!(name)
     git("add", "--all", env: env)
     git("write-tree", env: env)
   }
-  message = "Shipped from #{`hostname -s`.strip}: #{name}"
+  message = "Handed off from #{`hostname -s`.strip}: #{name}"
   git("commit-tree", tree, "-p", "HEAD", "-m", message, env: BYTE_ENV)
 end
 
@@ -120,7 +120,7 @@ def clear_target
   git("merge-base", "HEAD", "origin/#{BASE}")
 end
 
-# A script that hasn't run in production. Shipping one deletes it here, so it
+# A script that hasn't run in production. Handing one off deletes it here, so it
 # only ever goes once.
 def pending_scripts
   Dir.glob("lib/scripts/*.rb").reject { |path|
@@ -222,7 +222,7 @@ end
 
 def first_request(brief, ref, folder, scripts, talked)
   <<~REQUEST
-    For Portfolio: work already done in a Claude session on the laptop, shipped to you to
+    For Portfolio: work already done in a Claude session on the laptop, handed to you to
     commit, open as a PR, and see through.
 
     #{brief}
@@ -257,7 +257,7 @@ end
 
 def more_request(brief, ref, folder, scripts, talked)
   <<~REQUEST
-    More work shipped from the laptop for this build. `#{ref}` in your checkout is a
+    More work handed off from the laptop for this build. `#{ref}` in your checkout is a
     snapshot of what changed there since the last one, and the laptop no longer has it.
 
     #{brief}
@@ -273,10 +273,10 @@ def more_request(brief, ref, folder, scripts, talked)
   REQUEST
 end
 
-# The open build the last ship from here went to, or nil when it has finished
+# The open build the last handoff from here went to, or nil when it has finished
 # (the Mini no longer knows it) and a new one should start.
 def give_to_open_build(text)
-  build_id = git("config", "--default", "", "--get", "ship.build")
+  build_id = git("config", "--default", "", "--get", "handoff.build")
   return nil if build_id.empty?
 
   response = post(
@@ -338,7 +338,7 @@ end
 
 # ---- the command ----
 
-def ship!(title:, brief_path:)
+def handoff!(title:, brief_path:)
   if ENV["BYTE_BUILD_ID"].to_s != ""
     fail!("this is a Feature Builder or /q session: its work goes out with `builder-pr open`")
   end
@@ -350,11 +350,11 @@ def ship!(title:, brief_path:)
   end
 
   git("fetch", "--quiet", "origin", BASE)
-  name = "ship-#{Time.now.utc.strftime("%Y%m%d-%H%M%S")}"
-  ref = "refs/ship/#{name}"
+  name = "handoff-#{Time.now.utc.strftime("%Y%m%d-%H%M%S")}"
+  ref = "refs/handoff/#{name}"
   sha = snapshot!(name)
   paths = changed_paths(git("merge-base", "origin/#{BASE}", sha), sha)
-  fail!("nothing to ship: the tree matches origin/#{BASE}") if paths.empty?
+  fail!("nothing to hand off: the tree matches origin/#{BASE}") if paths.empty?
   secrets = paths.grep(SECRET_RX)
   fail!("these look like secrets, so nothing was sent:\n  #{secrets.join("\n  ")}") if secrets.any?
 
@@ -363,7 +363,7 @@ def ship!(title:, brief_path:)
     digests[path] = Digest::SHA256.file(path).hexdigest
   }
   # rubocop:enable Rails/IndexWith
-  folder = "#{MINI_REPO}/tmp/ship/#{name}"
+  folder = "#{MINI_REPO}/tmp/handoff/#{name}"
   talked = nil
   Dir.mktmpdir { |dir|
     File.write(File.join(dir, "brief.md"), "#{brief}\n")
@@ -382,7 +382,7 @@ def ship!(title:, brief_path:)
   else
     build = start_build(title, first_request(brief, ref, folder, scripts.keys, talked))
     build_id = build["id"].to_s
-    git("config", "ship.build", build_id)
+    git("config", "handoff.build", build_id)
     said = "Started build ##{build_id}: #{build["title"]}. Its link, questions and PR arrive " \
            "in the primary Buddy thread (#{build["page"]})."
   end
@@ -394,7 +394,7 @@ def ship!(title:, brief_path:)
   }
 
   puts(said)
-  puts("Shipped #{paths.length} files as #{ref}#{" with the conversation" if talked}:")
+  puts("Handed off #{paths.length} files as #{ref}#{" with the conversation" if talked}:")
   paths.each { |path| puts("  #{path}") }
   scripts.each_key { |path| puts("  production script: #{path}") }
   kept.each { |path| puts("  changed again after the snapshot, so left here: #{path}") }
@@ -406,10 +406,10 @@ Dir.chdir(git("rev-parse", "--show-toplevel"))
 title = nil
 brief_path = nil
 OptionParser.new { |opts|
-  opts.banner = "usage: bin/ship --title TITLE --file BRIEF"
+  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF"
   opts.on("--title TITLE", "The build's name in Byte and on its PR") { |value| title = value }
   opts.on("--file PATH", "The brief: what was done, why, and what was decided") { |value|
     brief_path = value
   }
 }.parse!
-ship!(title: title, brief_path: brief_path)
+handoff!(title: title, brief_path: brief_path)

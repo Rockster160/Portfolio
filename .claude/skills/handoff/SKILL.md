@@ -1,5 +1,5 @@
 ---
-name: ship
+name: handoff
 description: Send everything uncommitted in this checkout to a Feature Builder on the Mini and clear it from here. The builder commits it as Byte, opens the PR as ByteSlime and sees it through like any build, with the conversation behind it so it can answer PR comments. Pending production scripts go along as Prod Scripts.
 argument-hint: "[a few words on what the work is]"
 disable-model-invocation: true
@@ -7,17 +7,17 @@ disable-model-invocation: true
 
 Notes: "$ARGUMENTS"
 
-Ship the work in this checkout as a Feature Builder PR. Nothing is committed
-or pushed to GitHub here. `bin/ship` snapshots everything uncommitted and
+Hand off the work in this checkout as a Feature Builder PR. Nothing is committed
+or pushed to GitHub here. `bin/handoff` snapshots everything uncommitted and
 sends it to the Mini, along with:
 
 - the brief you write;
 - this conversation;
 - every production script in `lib/scripts/` that hasn't run yet.
 
-Once the Mini has it, `bin/ship` clears it from this checkout:
+Once the Mini has it, `bin/handoff` clears it from this checkout:
 
-- **The files:** each shipped file goes back to master's copy.
+- **The files:** each file handed off goes back to master's copy.
 - **Local commits on master:** these went too, so master goes back to where
   it left `origin/master`. Another branch keeps its commits.
 - **Production scripts:** the ones sent are deleted here.
@@ -54,12 +54,12 @@ session was given.
 - **Everything goes:** this work, other sessions' work, and unrelated changes
   alike. Don't stop to ask about any of it.
 - **The one exception is a secret.** If a file looks like it holds one (keys,
-  tokens, credentials, a dump of real data), stop and name it. `bin/ship`
+  tokens, credentials, a dump of real data), stop and name it. `bin/handoff`
   refuses `.env` files and keys by itself.
 
 ## 2. Write the brief
 
-Write it to `tmp/ship_brief.md`. The builder is a fresh session. The brief is
+Write it to `tmp/handoff_brief.md`. The builder is a fresh session. The brief is
 what it writes the ticket and the PR body from, and the first thing it reads
 when a comment asks a question:
 
@@ -84,10 +84,10 @@ builder works from, and the conversation is where it looks things up.
 ## 3. Send it
 
 ```bash
-bin/ship --title "<two to six words naming the work>" --file tmp/ship_brief.md
+bin/handoff --title "<two to six words naming the work>" --file tmp/handoff_brief.md
 ```
 
-What `bin/ship` does:
+What `bin/handoff` does:
 
 - **First run:** starts a build.
 - **While that build is still open:** each later run goes to the same build
