@@ -161,6 +161,23 @@ RSpec.describe "Quest board", type: :request do
       expect(::Jil).to have_received(:trigger).with(user, "mushrooms_done", { "count" => 5 }, anything)
     end
 
+    it "reads a trigger written with data, like an app trigger, on top of the quest's data" do
+      allow(::Jil).to receive(:trigger)
+
+      post "/quests/hooks", params: {
+        kind:    :trigger,
+        trigger: "remove-item name:Turnips",
+        data:    { count: 1, action: :complete },
+      }, as: :json
+
+      expect(::Jil).to have_received(:trigger).with(
+        user,
+        "remove-item",
+        { "count" => 1, "action" => "complete", "name" => "Turnips" },
+        anything,
+      )
+    end
+
     it "treats an undo for an event that's already gone as done" do
       delete "/quests/hooks/0", as: :json
       expect(response.parsed_body).to eq("ok" => true)
