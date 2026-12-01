@@ -290,13 +290,31 @@ function shiftItem(board, item, amount, date) {
   return { item: item.id, period, delta };
 }
 
-function hookFor(hook, item, count, target, times, action) {
+// `{Label}` in a hook's notes takes that answer, and `{n}` the count. An
+// event's notes left blank on a quest that asked are the filled-in question,
+// so it logs "104" without the hook having to repeat it.
+function hookNotes(hook, count, answers) {
+  const values = answers?.values || {};
+  const written = String(hook.notes || "");
+  if (!written.trim() && answers && hook.kind === "event") return answers.text || "";
+
+  return written.replace(/\{([^{}:]+)\}/g, (whole, label) => {
+    const key = label.trim();
+    if (key === "n") return String(count);
+    if (!Object.prototype.hasOwnProperty.call(values, key)) return whole;
+    return values[key] == null ? "" : String(values[key]);
+  });
+}
+
+function hookFor(hook, item, count, target, times, action, answers = null) {
+  const data = { quest: displayName(item, target), count, target, times: Math.max(1, times), action };
+  if (answers) data.values = answers.values;
   return {
     kind:    hook.kind,
     name:    hook.name || "",
-    notes:   String(hook.notes || "").replace(/\{n\}/g, String(count)),
+    notes:   hookNotes(hook, count, answers),
     trigger: hook.trigger || "",
-    data:    { quest: displayName(item, target), count, target, times: Math.max(1, times), action },
+    data,
     state:   "pending",
   };
 }
@@ -315,7 +333,11 @@ function newId(prefix) {
 // Effects and hooks marked `on: "tap"` fire for the tap; `on: "complete"` fire
 // only for the tap that reaches the target. Effects don't chain: a rock adding
 // to the shovel doesn't run the shovel's own effects.
-function tap(board, item, now, times = 1) {
+//
+// `answers` is what a quest that asks was told on this tap — `values` by
+// label and `text`, its question filled in. It rides on the entry and on
+// every hook the tap fires.
+function tap(board, item, now, times = 1, answers = null) {
   if (isAuto(item) || isLocked(item)) return null;
   const date = gameDate(now, resetHourOf(board));
   const target = resolveTarget(board, item, date);
@@ -343,10 +365,11 @@ function tap(board, item, now, times = 1) {
   const after = count + delta;
   const action = completed ? "complete" : "tap";
   const hooks = (item.hooks || []).filter(h => fires(h.on)).map(h => {
-    return hookFor(h, item, after, target, times, action);
+    return hookFor(h, item, after, target, times, action, answers);
   });
 
   const entry = { id: newId("e"), item: item.id, at: now.getTime(), changes, hooks };
+  if (answers) entry.answers = answers.values;
   (board.log ||= []).push(entry);
   return entry;
 }

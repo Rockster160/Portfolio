@@ -190,4 +190,36 @@ RSpec.describe "the quest board rules (JS-side)" do
       coin:       false,
     )
   end
+  describe "a quest that asks on the tap" do
+    let(:turnips) { cases[:turnips] }
+
+    it "asks for the price as a number" do
+      expect(turnips[:asks]).to be(true)
+      expect(turnips[:no_ask]).to be(false)
+      expect(turnips[:fields]).to eq([{ label: "Price", type: "number", options: nil }])
+    end
+
+    it "logs the answer as blank notes, fills {Price} in written ones, and hands every hook the values" do
+      expect(turnips[:entry]).to eq(Price: 104)
+      expect(turnips[:hooks]).to eq([
+        { notes: "104", values: { Price: 104 } },
+        { notes: "AM 104 bells, tap 1", values: { Price: 104 } },
+        { notes: "", values: { Price: 104 } },
+      ])
+    end
+
+    it "leaves a quest that doesn't ask as it was" do
+      expect(turnips[:plain]).to eq([{ notes: "", values: nil }])
+    end
+
+    it "reads selects, dates and repeated labels the way a chore's notes do" do
+      expect(cases[:ask_parse][:fields]).to eq([
+        { label: "Where", type: "select", options: ["Nook's Cranny", "Daisy, Mae"] },
+        { label: "Day", type: "date", options: nil },
+        { label: "Price", type: "number", options: nil },
+      ])
+      expect(cases[:ask_parse][:filled]).to eq("Sold at Daisy, Mae on 2026-11-29 for 98 (98)")
+      expect(cases[:ask_parse].slice(:blank, :junk, :text)).to eq(blank: nil, junk: nil, text: "7")
+    end
+  end
 end

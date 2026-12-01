@@ -14,6 +14,8 @@ import { setupEditModal } from "./edit_modal";
 import QuestRotation from "./rotation";
 import { createRotationCard } from "./rotation_card";
 import { setupRotationModal } from "./rotation_modal";
+import QuestAsk from "./ask";
+import { setupAskModal } from "./ask_modal";
 import { renderIconValue, loadIconPool, onIconPoolChanged } from "../../icon_picker";
 import { IconPool } from "../../icon_pool";
 import { bindIconStack, suggestIconFromName } from "../../icon_stack";
@@ -281,14 +283,24 @@ function bootQuests(root) {
     flash("Locked — change it from the editor", "warn");
   }
 
-  function complete(item, times = 1) {
+  function bump(item) {
+    const node = cards.get(item.id);
+    if (node) replay(node, "quests-bump");
+  }
+
+  // A quest that asks opens its question first and counts once it's
+  // answered; Cancel leaves it as it was. One already done just bumps, the
+  // same as a quest that doesn't ask.
+  function complete(item, times = 1, answers = null) {
     if (QuestRules.isLocked(item)) { refuseLocked(item); return; }
-    const entry = QuestRules.tap(board(), item, new Date(), times);
-    if (!entry) {
-      const node = cards.get(item.id);
-      if (node) replay(node, "quests-bump");
+    if (!answers && QuestAsk.asks(item)) {
+      const target = QuestRules.resolveTarget(board(), item, today());
+      if (target != null && QuestRules.countOf(board(), item, today()) >= target) { bump(item); return; }
+      askModal.open(item, QuestRules.displayName(item, target), given => complete(item, times, given));
       return;
     }
+    const entry = QuestRules.tap(board(), item, new Date(), times, answers);
+    if (!entry) { bump(item); return; }
     navigator.vibrate?.(10);
     commit();
     if (entry.hooks.length) store.fireHooks(entry);
@@ -545,6 +557,8 @@ function bootQuests(root) {
     closeQuick();
     rotationEditor.open(QuestRotation.newRotation({ name, icon }), { isNew: true });
   });
+
+  const askModal = setupAskModal(root.querySelector("[data-ask-modal]"));
 
   // ×N: the next tap asks how many.
   const multiModal = root.querySelector("[data-multi-modal]");

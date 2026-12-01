@@ -358,4 +358,44 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
   };
 }
 
+// Turnip prices: the morning's price is asked on the tap and logged as the
+// event's notes, with the number itself in the hook's data. A hook with its
+// own notes fills `{Price}` in them, and a quest that doesn't ask is as it was.
+{
+  const A = require(path.resolve(
+    __dirname, "..", "..", "app", "javascript", "src", "pages", "quests", "ask.js",
+  ));
+  const am = Q.newItem({
+    id: "am", name: "Turnips AM", ask: "{Price:Numeric}",
+    hooks: [
+      { on: "complete", kind: "event", name: "Turnips AM", notes: "" },
+      { on: "complete", kind: "event", name: "Turnip log", notes: "AM {Price} bells, tap {n}" },
+      { on: "complete", kind: "trigger", trigger: "turnips" },
+    ],
+  });
+  const plain = Q.newItem({
+    id: "plain", name: "Water flowers", hooks: [{ on: "complete", kind: "event", name: "Water", notes: "" }],
+  });
+  const b = { settings: { resetHour: 4 }, counts: {}, log: [], items: [am, plain] };
+  const parsed = A.parse(am.ask);
+  const values = { Price: A.coerce("104", parsed.fields[0].type) };
+  const entry = Q.tap(b, am, NOV4, 1, { values, text: A.fill(parsed, values) });
+  cases.turnips = {
+    asks:    A.asks(am),
+    fields:  parsed.fields,
+    entry:   entry.answers,
+    hooks:   entry.hooks.map(h => ({ notes: h.notes, values: h.data.values })),
+    plain:   Q.tap(b, plain, NOV4).hooks.map(h => ({ notes: h.notes, values: h.data.values ?? null })),
+    no_ask:  A.asks(plain),
+  };
+  const sel = A.parse('Sold at {Where:Select [Nook\'s Cranny, "Daisy, Mae"]} on {Day:Date} for {Price:Numeric} ({Price})');
+  cases.ask_parse = {
+    fields: sel.fields,
+    filled: A.fill(sel, { Where: "Daisy, Mae", Day: "2026-11-29", Price: 98 }),
+    blank:  A.coerce("", "number"),
+    junk:   A.coerce("abc", "number"),
+    text:   A.coerce("7", "text"),
+  };
+}
+
 process.stdout.write(JSON.stringify({ cases }));
