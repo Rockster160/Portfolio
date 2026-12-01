@@ -6651,14 +6651,14 @@ html.html-ctr-byte.html-act-board {
   }
 }
 
-// The board's mic (voice/session.js, `once`): bottom-right, clear of the
-// corner controls along the top. Not dimmed like those, since it's for whoever
-// walks up rather than whoever set the screen up, but kept small so it doesn't
-// compete with the circles. Lit while it listens.
+// The board's mic (voice/session.js, `once`): in the hero's bottom-left
+// corner, by the pet it talks to, so it isn't lost among the chore circles.
+// Not dimmed like the top corner controls, since it's for whoever walks up
+// rather than whoever set the screen up. Lit while it listens.
 .ctr-byte .byte-app .byte-board-mic {
-  position: fixed;
-  bottom: calc(env(safe-area-inset-bottom) + 14px);
-  right: calc(env(safe-area-inset-right) + 14px);
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
   z-index: 6;
   display: inline-flex;
   align-items: center;
@@ -6683,11 +6683,11 @@ html.html-ctr-byte.html-act-board {
 // What the board's mic heard, beside it. Dimmed once sent, until the reply
 // shows in the pet's speech bubble.
 .ctr-byte .byte-app .byte-board-voice {
-  position: fixed;
-  bottom: calc(env(safe-area-inset-bottom) + 14px);
-  right: calc(env(safe-area-inset-right) + 72px);
+  position: absolute;
+  bottom: 12px;
+  left: 70px;
   z-index: 6;
-  max-width: calc(100vw - 100px);
+  max-width: calc(100% - 82px);
   margin: 0;
   background: var(--bs-panel);
 

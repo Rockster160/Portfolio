@@ -94,33 +94,66 @@ struct HotLinksComplicationProvider: AppIntentTimelineProvider {
   }
 }
 
+/// The hot links as the Buddy logo in full color; a folder as its own icon, named.
 struct HotLinksComplicationView: View {
   var folder: WatchFolder?
   @Environment(\.widgetFamily) private var family
 
   var body: some View {
-    let icon = folder?.icon ?? "bolt.fill"
-    let title = folder?.title ?? "Hot Links"
     Group {
-      switch family {
-      case .accessoryInline:
-        Label(title, systemImage: icon)
-      case .accessoryCorner:
-        Image(systemName: icon)
-          .font(.title2)
-          .widgetLabel(folder?.title ?? "Buddy")
-      case .accessoryRectangular:
-        Label(title, systemImage: icon)
-          .font(.headline)
-      default:
-        ZStack {
-          AccessoryWidgetBackground()
-          Image(systemName: icon)
-            .font(.title3)
-        }
+      if let folder {
+        folderView(folder)
+      } else {
+        logoView
       }
     }
     .widgetURL(WatchFolder.url(folder))
     .containerBackground(for: .widget) { Color.clear }
+  }
+
+  private var logo: some View {
+    Image("BuddyLogo")
+      .resizable()
+      .widgetAccentedRenderingMode(.fullColor)
+      .scaledToFit()
+  }
+
+  @ViewBuilder
+  private var logoView: some View {
+    switch family {
+    case .accessoryInline:
+      Text("Buddy")
+    case .accessoryRectangular:
+      HStack(spacing: 6) {
+        logo.frame(width: 36, height: 36)
+        Text("Hot Links").font(.headline)
+        Spacer(minLength: 0)
+      }
+    case .accessoryCircular:
+      logo.padding(4)
+    default:
+      logo
+    }
+  }
+
+  @ViewBuilder
+  private func folderView(_ folder: WatchFolder) -> some View {
+    switch family {
+    case .accessoryInline:
+      Label(folder.title, systemImage: folder.icon)
+    case .accessoryCorner:
+      Image(systemName: folder.icon)
+        .font(.title2)
+        .widgetLabel(folder.title)
+    case .accessoryRectangular:
+      Label(folder.title, systemImage: folder.icon)
+        .font(.headline)
+    default:
+      ZStack {
+        AccessoryWidgetBackground()
+        Image(systemName: folder.icon)
+          .font(.title3)
+      }
+    }
   }
 }

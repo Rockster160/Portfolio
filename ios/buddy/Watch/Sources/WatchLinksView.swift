@@ -2,22 +2,34 @@ import SwiftUI
 
 /// The watch's hot links, two across and two down per screen, scrolling for the rest. A folder
 /// opens its own the same way, with the back button to go up a level.
+///
+/// The queue's count sits in the clock's bar, drawn over the screen rather than as a toolbar item:
+/// a toolbar item comes and goes with the count and moves everything under it when it does.
 struct WatchLinksView: View {
   @EnvironmentObject private var store: WatchStore
   /// The folders opened, outermost first.
   @State private var path: [String] = []
 
   var body: some View {
-    NavigationStack(path: $path) {
-      content
-        .toolbar {
-          ToolbarItem(placement: .topBarLeading) {
-            QueueBadge(count: store.queued, sending: store.flushing)
-          }
+    GeometryReader { screen in
+      // Every button is half the screen below the clock, here and in every folder, whatever the
+      // bars above it are showing.
+      let buttonHeight = (screen.size.height - LinkGrid.spacing) / 2
+      ZStack(alignment: .topLeading) {
+        NavigationStack(path: $path) {
+          content(buttonHeight: buttonHeight)
+            .navigationDestination(for: String.self) { id in
+              FolderView(id: id, buttonHeight: buttonHeight)
+            }
         }
-        .navigationDestination(for: String.self) { id in
-          FolderView(id: id)
-        }
+        QueueBadge(count: store.queued, sending: store.flushing)
+          .frame(height: screen.safeAreaInsets.top)
+          // In a folder it starts past the back button.
+          .padding(.leading, path.isEmpty ? 14 : 54)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+          .ignoresSafeArea()
+          .allowsHitTesting(false)
+      }
     }
     .onOpenURL { url in
       if let opened = WatchFolder.path(url) { path = opened }
@@ -37,7 +49,7 @@ struct WatchLinksView: View {
   }
 
   @ViewBuilder
-  private var content: some View {
+  private func content(buttonHeight: CGFloat) -> some View {
     if !store.signedIn {
       Text("Sign in to Buddy on your iPhone")
         .multilineTextAlignment(.center)
@@ -45,32 +57,26 @@ struct WatchLinksView: View {
       Text("Pick hot links for the watch on the Hot links page")
         .multilineTextAlignment(.center)
     } else {
-      LinkGrid(links: store.links)
+      LinkGrid(links: store.links, buttonHeight: buttonHeight)
     }
   }
 }
 
-/// One folder's links. One removed since it was opened says so instead.
+/// One folder's links. One removed since it was opened says so instead. It has no title: the bar
+/// holds the back button and the queue's count.
 struct FolderView: View {
   @EnvironmentObject private var store: WatchStore
   var id: String
+  var buttonHeight: CGFloat
 
   var body: some View {
     if let folder = store.folder(id) {
       let links = store.contents(of: folder)
-      Group {
-        if links.isEmpty {
-          Text("Add links to \(folder.title) on the Hot links page")
-            .multilineTextAlignment(.center)
-        } else {
-          LinkGrid(links: links)
-        }
-      }
-      .navigationTitle(folder.title)
-      .toolbar {
-        ToolbarItem(placement: .topBarTrailing) {
-          QueueBadge(count: store.queued, sending: store.flushing)
-        }
+      if links.isEmpty {
+        Text("Add links to \(folder.title) on the Hot links page")
+          .multilineTextAlignment(.center)
+      } else {
+        LinkGrid(links: links, buttonHeight: buttonHeight)
       }
     } else {
       Text("That folder was removed")
@@ -82,15 +88,16 @@ struct FolderView: View {
 struct LinkGrid: View {
   @EnvironmentObject private var store: WatchStore
   var links: [HotLink]
+  var buttonHeight: CGFloat
 
-  private let spacing: CGFloat = 6
+  static let spacing: CGFloat = 6
 
   var body: some View {
     ScrollView {
-      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 2), spacing: spacing) {
+      LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.spacing), count: 2), spacing: Self.spacing) {
         ForEach(links) { link in
           HotLinkButton(link: link, press: store.presses[link.id], flushing: store.flushing)
-            .containerRelativeFrame(.vertical, count: 2, spacing: spacing)
+            .frame(height: buttonHeight)
         }
       }
       .scrollTargetLayout()
@@ -99,19 +106,25 @@ struct LinkGrid: View {
   }
 }
 
-/// The count of quick logs waiting for signal, hidden when there are none.
+/// The count of quick logs waiting for signal, hidden when there are none: the clock, the count,
+/// then a spinner while they're sending.
 struct QueueBadge: View {
   var count: Int
   var sending: Bool
 
   var body: some View {
     if count > 0 {
-      HStack(spacing: 2) {
+      HStack(spacing: 3) {
         Image(systemName: "clock")
-          .symbolEffect(.rotate, isActive: sending)
         Text("\(count)")
+          .monospacedDigit()
+        if sending {
+          ProgressView()
+            .controlSize(.mini)
+            .frame(width: 12, height: 12)
+        }
       }
-      .font(.footnote)
+      .font(.footnote.weight(.semibold))
     }
   }
 }
@@ -145,27 +158,44 @@ struct HotLinkButton: View {
         press.status == .queued || context.date.timeIntervalSince(press.at) < WatchStore.markLifetime ? press : nil
       }
       let color = Color(hex: link.color) ?? .accentColor
-      ZStack {
-        RoundedRectangle(cornerRadius: 14).fill(color.opacity(0.22))
-        RoundedRectangle(cornerRadius: 14).strokeBorder(color, lineWidth: 2)
-        VStack(spacing: 2) {
-          Image(systemName: link.icon)
-            .font(.title3)
-          Text(link.title)
-            .font(.caption2)
-            .lineLimit(2)
-            .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.7)
+      let folder = link.action.kind == .folder
+      let shape = RoundedRectangle(cornerRadius: 14)
+      ZStack(alignment: .top) {
+        // A folder is a stack: another button's edge shows above it. The layer comes out of the
+        // button's own height, so a folder is the same size as every other button.
+        if folder {
+          ZStack {
+            shape.fill(color.opacity(0.12))
+            shape.strokeBorder(color.opacity(0.55), lineWidth: 1.5)
+          }
+          .padding(.horizontal, 9)
+          .padding(.bottom, Self.layer)
         }
-        .padding(.horizontal, 6)
-      }
-      .overlay(alignment: .topTrailing) {
-        if link.action.kind == .folder {
-          Image(systemName: "folder.fill")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.secondary)
-            .padding(6)
+        ZStack {
+          // Opaque underneath, so the layer behind doesn't show through the tint.
+          shape.fill(.black)
+          shape.fill(color.opacity(0.22))
+          shape.strokeBorder(color, lineWidth: 2)
+          VStack(spacing: 2) {
+            Image(systemName: link.icon)
+              .font(.title3)
+            Text(link.title)
+              .font(.caption2)
+              .lineLimit(2)
+              .multilineTextAlignment(.center)
+              .minimumScaleFactor(0.7)
+          }
+          .padding(.horizontal, folder ? 14 : 6)
         }
+        .overlay(alignment: .trailing) {
+          if folder {
+            Image(systemName: "chevron.right")
+              .font(.system(size: 11, weight: .bold))
+              .foregroundStyle(color)
+              .padding(.trailing, 6)
+          }
+        }
+        .padding(.top, folder ? Self.layer : 0)
       }
       .overlay(alignment: .topLeading) {
         if recent?.status == .sending || (flushing && recent?.status == .queued) {
@@ -188,6 +218,9 @@ struct HotLinkButton: View {
       }
     }
   }
+
+  /// How much of the button behind a folder shows above it.
+  private static let layer: CGFloat = 5
 
   static func age(of date: Date, now: Date) -> String {
     let minutes = Int(now.timeIntervalSince(date) / 60)

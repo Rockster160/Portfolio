@@ -370,6 +370,28 @@
         (a dream sent from Jil, else one of the board's hot chores now and
         then), as opposed to the speech bubble's alerts. Off to the side of its
         head with a trail of dots. Filled by buddy/dream.js. %>
+    <%# Board-only: one thing said to Buddy, hands-free. A tap opens the mic, a
+        pause sends it, and the reply comes back in the pet's speech bubble.
+        It goes to the main Buddy thread of whoever is signed in here rather than
+        to the board's own: a shared board's thread is its owner's, and the
+        person talking may not be. voice/session.js (`once`) owns both. %>
+    <% if @board && (voice_to = ByteConversation.primary_for(current_user)) %>
+      <div class="byte-voice byte-board-voice" data-board-voice hidden>
+        <div class="byte-voice-body">
+          <span class="byte-voice-mode" data-byte-voice-mode hidden></span>
+          <div class="byte-voice-text" data-byte-voice-text hidden></div>
+          <div class="byte-voice-hint" data-byte-voice-hint hidden></div>
+        </div>
+        <button type="button" class="byte-voice-stop" data-byte-voice-stop aria-label="Stop listening">✕</button>
+      </div>
+      <button type="button" class="byte-board-mic" data-board-mic
+              data-conversation-id="<%= voice_to.id %>" data-buddy-name="<%= voice_to.buddy_name %>"
+              aria-label="Talk to <%= voice_to.buddy_name %>" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11Z"/>
+        </svg>
+      </button>
+    <% end %>
     <% if @board %>
       <div class="byte-board-dream" data-board-dream aria-live="polite" hidden></div>
     <% end %>

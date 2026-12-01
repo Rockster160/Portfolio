@@ -571,9 +571,10 @@ $(document).ready(function() {
     }
 
     // A saved link's row says what it is: its icon on its color, its title,
-    // and what a tap does. It follows the fields as they're edited.
+    // and what a tap does. It follows the fields as they're edited. The new
+    // row keeps saying "New hot link" until it saves and gets one of these.
     function summarize(row) {
-      const summary = row.querySelector("[data-hot-link-toggle]")
+      const summary = row.querySelector("[data-hot-link-toggle]:not([data-hot-link-new-summary])")
       if (!summary) return
 
       const kind = row.querySelector("[data-hot-link-kind]")
@@ -734,6 +735,7 @@ $(document).ready(function() {
       const badge = link.row.querySelector(".buddy-app-hot-link-badge")
       if (badge) row.appendChild(badge.cloneNode(true))
       row.appendChild(element("span", "panel-setting-title", link.title))
+      if (link.kind === "folder") row.appendChild(element("span", "buddy-app-hot-link-folder-mark", "Folder"))
       return row
     }
 

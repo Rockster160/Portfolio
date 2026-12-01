@@ -30,7 +30,7 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
   /// A page bounced to the site's own login, so the web session needs minting again.
   var sessionExpired: () -> Void = {}
   /// A page couldn't load and the web view had no copy of it either.
-  var loadFailed: () -> Void = {}
+  var loadFailed: (URL) -> Void = { _ in }
   /// A page's own confirm(). Links with data-confirm already ask in the site's modal; this is for
   /// the few scripts that call confirm() themselves.
   var confirmPanel: (String) async -> Bool = { _ in true }
@@ -269,11 +269,22 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     guard nsError.domain == NSURLErrorDomain,
           let failed = nsError.userInfo[NSURLErrorFailingURLErrorKey] as? URL else { return }
     guard !retriedFromCache.contains(failed) else {
-      loadFailed()
+      retriedFromCache.remove(failed)
+      loadFailed(failed)
       return
     }
     retriedFromCache.insert(failed)
     webView.load(URLRequest(url: failed, cachePolicy: .returnCacheDataDontLoad))
+  }
+
+  /// iOS ends a web view's page process when it needs the memory, which leaves the view empty
+  /// until something loads it again.
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    if let url = webView.url {
+      webView.load(URLRequest(url: url))
+    } else if let lastPath {
+      load(lastPath)
+    }
   }
 
   func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {

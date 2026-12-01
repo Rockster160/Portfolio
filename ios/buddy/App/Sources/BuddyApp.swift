@@ -51,6 +51,7 @@ final class AppModel: ObservableObject {
     shell.handleAppURL = { AppModel.shared.handle(url: $0) }
     shell.openExternally = { UIApplication.shared.open($0) }
     shell.sessionExpired = { AppModel.shared.reloadPage() }
+    shell.loadFailed = { AppModel.shared.pageFailed($0) }
     shell.confirmPanel = { await SiteDialog.confirm($0) }
     NotificationCenter.default.addObserver(forName: .buddyUnauthorized, object: nil, queue: .main) { _ in
       Task { @MainActor in AppModel.shared.handleUnauthorized() }
@@ -114,6 +115,14 @@ final class AppModel: ObservableObject {
 
   func reloadPage() {
     shell.load(shell.lastPath ?? Self.buddyPath())
+  }
+
+  /// A page that couldn't load, with no copy kept, would leave the screen empty with nothing to
+  /// tap. Buddy itself opens from the copy it keeps on the phone, so it goes there instead, where
+  /// the page says it can't reach the server and keeps trying.
+  func pageFailed(_ url: URL) {
+    guard signedIn, let buddy = URL(string: Self.buddyPath()), url != buddy else { return }
+    shell.load(Self.buddyPath())
   }
 
   private func handleUnauthorized() {

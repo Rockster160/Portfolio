@@ -103,6 +103,16 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   flex-direction: column;
 }
 
+// Names a folder among the links in a list, since its row is otherwise drawn
+// like any other link's.
+.buddy-app-hot-link-folder-mark {
+  font-size: 12px;
+  color: var(--panel-text-3);
+  border: 1px solid var(--panel-line);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
 .buddy-app-hot-link-place {
   display: flex;
   align-items: center;

@@ -175,6 +175,8 @@ struct AgendaWidgetView: View {
         .frame(width: 7, height: 7)
       Text(time(item))
         .font(SiteFont.arial(12).monospacedDigit())
+        .lineLimit(1)
+        .fixedSize()
         .foregroundStyle(theme.muted)
       let title = Text(item.title).foregroundStyle(theme.site.text)
       let after = Text(place.map { " · \($0)" } ?? "").foregroundStyle(theme.muted)
@@ -187,7 +189,8 @@ struct AgendaWidgetView: View {
   private func time(_ item: AgendaWidgetData.Item) -> String {
     if item.allDay == true { return "All day" }
     guard let start = item.startsAt else { return "" }
-    if start <= entry.date, let end = item.endsAt { return "Now–\(Self.clock(end))" }
+    // Already going: only its end is news, and kept short so the time never wraps.
+    if start <= entry.date, let end = item.endsAt { return "→\(Self.clock(end))" }
     return Self.clock(start)
   }
 

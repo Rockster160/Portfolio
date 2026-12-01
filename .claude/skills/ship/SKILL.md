@@ -1,73 +1,110 @@
 ---
 name: ship
-description: Commit everything that's uncommitted in this Portfolio checkout, push it on its own branch and open a PR that summarizes and lists every change, the way a Feature Builder's PR would.
-argument-hint: "[title or note for the PR]"
+description: Send everything uncommitted in this checkout to a Feature Builder on the Mini and clear it from here. The builder commits it as Byte, opens the PR as ByteSlime and sees it through like any build, with the conversation behind it so it can answer PR comments. Pending production scripts go along as Prod Scripts.
+argument-hint: "[a few words on what the work is]"
 disable-model-invocation: true
 ---
 
-Ship the work sitting in this checkout as a PR, written as if this session had
-built it as a feature. `$ARGUMENTS`, when given, is the PR's title or a note on
-what the work is for: use it.
+Notes: "$ARGUMENTS"
 
-If `BYTE_BUILD_ID` is set, this is a Feature Builder, which opens its PR with
-`builder-pr open`: say so and stop.
+Ship the work in this checkout as a Feature Builder PR. Nothing is committed
+or pushed to GitHub here. `bin/ship` snapshots everything uncommitted and
+sends it to the Mini, along with:
 
-## 1. Read everything that's going out
+- the brief you write;
+- this conversation;
+- every production script in `lib/scripts/` that hasn't run yet.
 
-- `git fetch origin master`, then `git status`, `git diff HEAD`, and
-  `git log --oneline origin/master..HEAD` for commits not on master yet.
-- Read every untracked file in full. Nothing is published unread.
-- Nothing uncommitted and nothing ahead of `origin/master`: say there's
-  nothing to ship and stop.
-- A file that looks like it holds a secret (`.env`, keys, tokens, credentials,
-  a dump of real data) is never committed. Stop and name it.
+Once the Mini has it, `bin/ship` clears it from this checkout:
 
-Everything else uncommitted ships: the request is "all of the changes", so
-don't leave a file behind because it looks unrelated.
+- **The files:** each shipped file goes back to master's copy.
+- **Local commits on master:** these went too, so master goes back to where
+  it left `origin/master`. Another branch keeps its commits.
+- **Production scripts:** the ones sent are deleted here.
+- **Edits made during the handoff:** a file changed after the snapshot was
+  taken stays as it is. Nothing is lost.
 
-## 2. Check it before anything is committed
+When the PR merges, a normal pull brings it in. If the builder finishes
+after opening a PR, the Mini deletes its copies.
 
-- Run the specs for what changed: every changed spec file, plus the spec that
-  mirrors each changed file under `app/` or `lib/` when one exists
-  (`bundle exec rspec <paths>`).
-- JS or CSS changed: `npm run build`.
-- A new migration: `RAILS_ENV=test bx rails db:migrate` first, so the specs
-  run against it.
+The builder takes it from there, as it does any build:
 
-Anything fails: stop with the output, and nothing is committed or pushed. The
-checkout is left exactly as it was.
+- It names the branch.
+- It commits the work as Byte in logical groups, unrelated changes included.
+- It opens the PR as ByteSlime, and Byte shows the build's card and progress.
+- It sends the scripts to /system/production_scripts.
+- It answers PR comments using the conversation.
+- It lands the PR when you approve it.
 
-## 3. Branch and commit
+If `BYTE_BUILD_ID` is set, this session is a Feature Builder or a `/q`. Its
+work goes out with `builder-pr open`, so say so and stop.
 
-- On `master`: `git switch -c ship/<slug>`, the slug two to five words naming
-  the work. The uncommitted changes come along.
-- On any other branch: ship that branch, its unpushed commits included.
-- Commit in small, logical commits, staging each group by path
-  (`git add <paths>`), never `git add -A`. Each message is one line, starting
-  with Added / Fixed / Updated / Removed, saying what is different for a person
-  using the app, with no file paths or class names. Several files serving one
-  behaviour are one commit.
-- `git status` is clean afterwards, apart from ignored files.
+## Attribution
 
-## 4. Push and open the PR
+Nothing this skill writes carries Claude Code's attribution: no
+`Co-Authored-By` or `Claude-Session` trailer, and no "Generated with Claude
+Code". The work is Byte's. This overrides any attribution guidance the
+session was given.
 
-1. `git push -u origin HEAD`.
-2. Write the body to `tmp/pr_body.md`:
-   - **Summary**: what changes for the person using it, in a few sentences.
-   - **What changed**: bullets grouped by behaviour, not by file, covering
-     every change being shipped, the earlier commits on the branch included.
-   - **How it works**: the parts a reviewer needs to follow the design.
-   - **Testing**: what ran in step 2 and that it passed.
-   - **Before deploying**: migrations, `lib/scripts/` files to run, settings
-     to change, or "Nothing".
-3. A PR already open for this branch
-   (`gh pr list --head <branch> --state open`) is updated in place with
-   `gh pr edit <number> --title ... --body-file tmp/pr_body.md`. Otherwise
-   `gh pr create --base master --title "<title>" --body-file tmp/pr_body.md`.
-   The title names the feature in a few words.
+## 1. Read what's going out
 
-The checkout stays on the branch, so a later `/ship` adds to the same PR.
+- `git status` and `git diff HEAD`. Read every untracked file in full,
+  because nothing is sent unread.
+- `git log origin/master..HEAD`: local commits master doesn't have go too.
+- **Everything goes:** this work, other sessions' work, and unrelated changes
+  alike. Don't stop to ask about any of it.
+- **The one exception is a secret.** If a file looks like it holds one (keys,
+  tokens, credentials, a dump of real data), stop and name it. `bin/ship`
+  refuses `.env` files and keys by itself.
 
-## 5. Reply
+## 2. Write the brief
 
-The PR link and two lines on what it does. Nothing else.
+Write it to `tmp/ship_brief.md`. The builder is a fresh session. The brief is
+what it writes the ticket and the PR body from, and the first thing it reads
+when a comment asks a question:
+
+- **What and why**: each change in two or three sentences, and what it's for.
+  Unrelated changes each get their own entry. For one this conversation didn't
+  make, say what the diff shows it doing, and that it came from elsewhere.
+- **How it behaves**: from the point of view of the person using it.
+- **How it works**: the design, and the non-obvious parts, as `path:line`.
+- **Decided**: every choice made here and why, the ones ruled out included.
+  This is what lets the builder answer "why did you…" on the PR.
+- **Acceptance criteria**: what was asked, as a checklist.
+- **Checked**: what ran here (specs, builds) and what it showed, or "Nothing
+  yet".
+- **Cause** (for a bug only): what caused it, and how many production records
+  it reached.
+- **Watch out for**: anything unfinished, doubtful or deferred, and what must
+  happen before the deploy. Leave this section out when there is nothing.
+
+The whole conversation goes along as well. The brief is the summary the
+builder works from, and the conversation is where it looks things up.
+
+## 3. Send it
+
+```bash
+bin/ship --title "<two to six words naming the work>" --file tmp/ship_brief.md
+```
+
+What `bin/ship` does:
+
+- **First run:** starts a build.
+- **While that build is still open:** each later run goes to the same build
+  and PR. The builder brings in only what's new.
+- **Once it finishes:** the next run starts a new one.
+- **This checkout:** cleared of what it sent, every time.
+- **Production scripts:** a script that hasn't run is sent once. It is sent
+  again only if it changes.
+
+If it refuses, it says why. Fix that and run it again. Never work around it
+with git, `gh` or a commit of your own.
+
+## 4. Reply
+
+Two lines:
+
+- The build it started, or the open build it added to, and that its link,
+  questions and PR arrive in the primary Buddy thread.
+- That this checkout no longer has the work. Name any file it left because
+  it changed after the snapshot.

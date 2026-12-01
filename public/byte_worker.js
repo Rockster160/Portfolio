@@ -403,7 +403,12 @@ self.addEventListener("activate", (evt) => {
 
 // -------- Fetch handler --------
 
+// Params the page reads for itself once it's up, so the one cached shell serves
+// them all. `conversation_id` is in the address whenever a thread is open (the
+// page writes it there), so without it every reload of the chat went to the
+// network, and a weak signal left a blank page in place of the offline copy.
 const SHELL_PASSTHROUGH_PARAMS = new Set([
+  "conversation_id",
   "source",
   "utm_source",
   "utm_medium",
