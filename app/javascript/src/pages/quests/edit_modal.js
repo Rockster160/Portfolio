@@ -170,25 +170,32 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
         op, value,
       ];
     },
-    // Reads "takes 8 off Shovel" when the quest it moves counts down — the
-    // amount is the same either way, it's which way that quest shows it.
+    // Reads "adds 8 to Rock", "takes 8 off Shovel" (the amount is the same
+    // either way, it's which way that quest shows it), "sets Shovel to 100"
+    // or "resets Shovel". A set number is the one shown on its circle.
     effects(fx) {
-      const verb = el("span", { class: "field-hint" });
+      const kind = select("kind", [["add", "adds"], ["set", "sets"], ["reset", "resets"]], fx.kind || "add");
+      const amount = el("input", { type: "number", "data-k": "amount", class: "quests-num", value: fx.amount ?? 1 });
       const preposition = el("span", { class: "field-hint" });
       const { input: item, node: itemPicker } = questPicker({ "data-k": "item" }, itemOptions(), fx.item);
-      const syncVerb = () => {
+      const to = el("span", { class: "field-hint", text: "to" });
+      const value = el("input", { type: "number", "data-k": "value", class: "quests-num", value: fx.value ?? 0 });
+      const sync = () => {
         const down = !!QuestRules.findItem(getBoard(), item.value)?.countDown;
-        verb.textContent = down ? "takes" : "adds";
+        kind.querySelector('option[value="add"]').textContent = down ? "takes" : "adds";
         preposition.textContent = down ? "off" : "to";
+        const adds = kind.value === "add";
+        amount.classList.toggle("hidden", !adds);
+        preposition.classList.toggle("hidden", !adds);
+        to.classList.toggle("hidden", kind.value !== "set");
+        value.classList.toggle("hidden", kind.value !== "set");
       };
-      item.addEventListener("change", syncVerb);
-      syncVerb();
+      item.addEventListener("change", sync);
+      kind.addEventListener("change", sync);
+      sync();
       return [
         select("on", [["tap", "Each tap"], ["complete", "On complete"]], fx.on || "tap"),
-        verb,
-        el("input", { type: "number", "data-k": "amount", class: "quests-num", value: fx.amount ?? 1 }),
-        preposition,
-        itemPicker,
+        kind, amount, preposition, itemPicker, to, value,
       ];
     },
     hooks(h) {
@@ -213,6 +220,13 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     form.querySelector(`[data-rows="${kind}"]`).appendChild(row);
   }
 
+  function readEffect(v) {
+    const fx = { on: v("on"), kind: v("kind") || "add", item: v("item") };
+    if (fx.kind === "add") fx.amount = Number(v("amount")) || 0;
+    if (fx.kind === "set") fx.value = Math.max(0, Math.round(Number(v("value")) || 0));
+    return fx;
+  }
+
   function readRows(kind) {
     return Array.from(form.querySelectorAll(`[data-rows="${kind}"] .quests-row`)).map(row => {
       const v = k => row.querySelector(`[data-k="${k}"]`)?.value ?? "";
@@ -221,14 +235,14 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
         if (option) return { item, option, when: v("when"), op: v("op") };
         return { item, when: v("when"), op: v("op"), value: Number(v("value")) || 0 };
       }
-      if (kind === "effects") return { on: v("on"), kind: "add", item: v("item"), amount: Number(v("amount")) || 0 };
+      if (kind === "effects") return readEffect(v);
       const hook = { on: v("on"), kind: v("kind") };
       if (hook.kind === "trigger") hook.trigger = v("label").trim();
       else { hook.name = v("label").trim(); hook.notes = v("notes").trim(); }
       return hook;
     }).filter(r => {
       if (kind === "hooks") return r.kind === "event" || r.trigger;
-      return r.item && (kind !== "effects" || r.amount);
+      return r.item && (kind !== "effects" || r.kind !== "add" || r.amount);
     });
   }
 

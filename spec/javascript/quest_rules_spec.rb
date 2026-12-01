@@ -122,6 +122,17 @@ RSpec.describe "the quest board rules (JS-side)" do
     expect(cases[:set_count]).to eq(shown: 90, hooks: 0, undone: 100, capped: 20, same: nil)
   end
 
+  it "resets or sets another quest from an effect, and a hold puts it back" do
+    expect(cases[:set_effects]).to eq(
+      after_sell: { shovel: 100, tally: 3, changes: 3 },
+      after_undo: { shovel: 70, tally: 0 },
+      first_buy:  70,
+      bought:     60,
+      resold:     3,
+      again:      1,
+    )
+  end
+
   describe "a batch quest: talk to every villager around, fifty days over" do
     let(:batch) { cases[:batch] }
 
