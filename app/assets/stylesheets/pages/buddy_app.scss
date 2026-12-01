@@ -84,7 +84,20 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   }
 }
 
-// A place's links: the library's badge and title, with buttons to reorder.
+// The new link's row, a plus where a saved link shows its icon.
+.buddy-app-hot-link-badge-new {
+  --hot-link-color: var(--panel-text-3);
+  font-size: 20px;
+  color: var(--panel-text-2);
+}
+
+// The library sits under the places' card, spaced as one card follows another.
+.buddy-app-hot-link-library {
+  margin-top: 10px;
+}
+
+// A place's links and the search results to add from: the library's badge and
+// title, with a grip to drag or a button to add.
 .panel-app .buddy-app-hot-link-places {
   display: flex;
   flex-direction: column;
@@ -104,6 +117,26 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   & + & {
     border-top: 1px solid var(--panel-line);
   }
+}
+
+.buddy-app-hot-link-grip {
+  padding: 8px 4px;
+  color: var(--panel-text-3);
+  font-size: 16px;
+  line-height: 1;
+  cursor: grab;
+  // Otherwise a drag that starts here selects the row's text, or scrolls.
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.buddy-app-hot-link-ghost {
+  opacity: 0.4;
+}
+
+.panel-app [data-place-results] {
+  margin-top: 8px;
 }
 
 .buddy-app-hot-link-editor {
