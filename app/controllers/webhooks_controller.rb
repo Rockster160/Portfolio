@@ -1,5 +1,9 @@
 class WebhooksController < ApplicationController
   skip_before_action :verify_authenticity_token
+  # Whoever is on the other end - HASS, a text, a Shortcut - each thing a
+  # webhook sets off opens its own interaction: words through Jarvis are the
+  # person's, a Jil trigger is the background's.
+  skip_around_action :open_interaction
   # A GitHub payload is the whole PR, every time. Logged it would bury
   # everything else that request wrote.
   before_action :post_params, except: [:report, :github]

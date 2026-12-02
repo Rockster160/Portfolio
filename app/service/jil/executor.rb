@@ -19,6 +19,9 @@ class Jil::Executor
   # end
 
   def self.trigger(user, trigger, raw_trigger_data={}, auth: :trigger, auth_id: nil)
+    # An undo putting things back keeps the bus quiet; see Undo::VIEW_TRIGGERS.
+    return [] if ::Undo.suppressed?(trigger)
+
     # A monitor refresh (an Upcoming recompute, a status-ring rebroadcast, …) is
     # idempotent — it recomputes from current state — so inside a running chain it
     # is deferred and deduped by payload, then flushed once at the end from the
@@ -167,12 +170,18 @@ class Jil::Executor
     ::JilExecuteWorker.perform_async(user.id, code, input_data, task&.id, auth, auth_id, trigger_scope)
   end
 
+  # Every execution belongs to an interaction. Inside one it joins it; with
+  # nothing open (a cron run, a webhook) it opens a background one named for
+  # what started it.
   def self.call(user, code, input_data={}, task: nil, auth: nil, auth_id: nil, trigger_scope: nil, broadcast_task: nil)
-    new(
-      user, code, input_data,
-      task: task, auth: auth, auth_id: auth_id, trigger_scope: trigger_scope,
-      broadcast_task: broadcast_task
-    ).execute_all
+    source = ::Interaction.source_for_auth(auth)
+    ::Interaction.open(user, source: source, label: task&.name) {
+      new(
+        user, code, input_data,
+        task: task, auth: auth, auth_id: auth_id, trigger_scope: trigger_scope,
+        broadcast_task: broadcast_task
+      ).execute_all
+    }
   end
 
   def initialize(user, code, input_data={}, task: nil, auth: nil, auth_id: nil, trigger_scope: nil, broadcast_task: nil)
@@ -196,7 +205,8 @@ class Jil::Executor
     )
     @execution = ::Execution.create(
       user: user, task: task, payload: payload,
-      auth_type: auth, auth_type_id: auth_id, trigger_scope: trigger_scope&.to_s
+      auth_type: auth, auth_type_id: auth_id, trigger_scope: trigger_scope&.to_s,
+      interaction_id: ::Interaction.current_id
     )
     @lines = ::Jil::Parser.from_code(code)
   end

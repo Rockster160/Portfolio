@@ -70,16 +70,20 @@ class FireDueAgendaTriggersWorker
       return
     end
 
-    if scope.to_s == "command"
-      # `command:<text>` triggers run the text through Jarvis as if the user
-      # had typed/said it — the same code path used for Alexa, SMS, terminal,
-      # etc. Lets users schedule things like:
-      #   command:"Remind me to wash dishes"
-      words = extract_command_words(data)
-      ::Jarvis.command(item.user, words) if words.present?
-    else
-      ::Jil.trigger(item.user, scope, data, auth: :agenda, auth_id: item.id)
-    end
+    # The agenda firing is the clock's doing, even when what it fires reads as
+    # words, so it is a background interaction and never something "undo" picks.
+    ::Interaction.start(item.user, source: :agenda, label: item.name, parent: nil) {
+      if scope.to_s == "command"
+        # `command:<text>` triggers run the text through Jarvis as if the user
+        # had typed/said it — the same code path used for Alexa, SMS, terminal,
+        # etc. Lets users schedule things like:
+        #   command:"Remind me to wash dishes"
+        words = extract_command_words(data)
+        ::Jarvis.command(item.user, words) if words.present?
+      else
+        ::Jil.trigger(item.user, scope, data, auth: :agenda, auth_id: item.id)
+      end
+    }
 
     item.update(fired_at: Time.current)
   rescue StandardError => e

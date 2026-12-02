@@ -1,3 +1,5 @@
+require Rails.root.join("lib/sidekiq_interaction_middleware")
+
 Sidekiq.strict_args!(false)
 
 # if Rails.env.development? && !(ENV["RAILS_CONSOLE"] == "true")
@@ -14,10 +16,12 @@ Sidekiq.configure_server { |config|
 
   config.client_middleware { |chain|
     chain.add SidekiqUniqueJobs::Middleware::Client
+    chain.add SidekiqInteractionMiddleware::Client
   }
 
   config.server_middleware { |chain|
     chain.add SidekiqUniqueJobs::Middleware::Server
+    chain.add SidekiqInteractionMiddleware::Server
   }
 
   SidekiqUniqueJobs::Server.configure(config)
@@ -41,5 +45,6 @@ Sidekiq.configure_client { |config|
 
   config.client_middleware { |chain|
     chain.add SidekiqUniqueJobs::Middleware::Client
+    chain.add SidekiqInteractionMiddleware::Client
   }
 }

@@ -1,4 +1,11 @@
 class ByteController < ApplicationController
+  BOARD_PRESSES = %w[
+    press_board_button
+    press_board_task
+    check_board_list_item
+    uncheck_board_list_item
+  ].freeze
+
   before_action :authorize_user, except: [:csrf, :manifest, :board_manifest]
   before_action :authorize_owner, except: [:csrf, :manifest, :board_manifest]
 
@@ -251,6 +258,8 @@ class ByteController < ApplicationController
     chore = button.chore
     return head(:unprocessable_entity) if chore.nil? || chore.archived?
 
+    Interaction.current&.describe(chore.name)
+
     # A button for whoever did it asks the board's owner, the way a chore pressed
     # on that board does; on a board set to the person who uses it, it credits
     # them; anywhere else it credits whoever pressed it.
@@ -470,6 +479,7 @@ class ByteController < ApplicationController
     convo, item = board_list_item
     return head(:not_found) if item.nil?
 
+    Interaction.current&.describe("check off #{item.name}")
     unless item.deleted?
       item.update!(deleted_at: board_pressed_at(params[:client_checked_at]))
       item.notify_jil(:removed)
@@ -481,6 +491,7 @@ class ByteController < ApplicationController
     convo, item = board_list_item
     return head(:not_found) if item.nil?
 
+    Interaction.current&.describe("put back #{item.name}")
     if item.deleted?
       item.update!(deleted_at: nil)
       item.notify_jil(:added)
@@ -1369,6 +1380,11 @@ class ByteController < ApplicationController
   end
 
   private
+
+  # A press on a board is its own source, so "undo" can say where it came from.
+  def interaction_source
+    BOARD_PRESSES.include?(action_name) ? :board : super
+  end
 
   # A board's own timer switch (see #timer_alerts).
   def set_board_timer_alerts

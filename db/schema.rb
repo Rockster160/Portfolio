@@ -599,7 +599,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
     t.text "undo_note"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "interaction_id"
     t.index ["byte_conversation_id"], name: "index_buddy_activities_on_byte_conversation_id"
+    t.index ["interaction_id"], name: "index_buddy_activities_on_interaction_id"
     t.index ["user_id", "created_at"], name: "index_buddy_activities_on_user_id_and_created_at"
     t.index ["user_id"], name: "index_buddy_activities_on_user_id"
   end
@@ -1253,6 +1255,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
     t.integer "auth_type_id"
     t.bigint "payload_id"
     t.string "trigger_scope"
+    t.bigint "interaction_id"
+    t.index ["interaction_id"], name: "index_executions_on_interaction_id"
     t.index ["started_at"], name: "index_executions_on_started_at"
     t.index ["task_id", "started_at"], name: "index_executions_on_task_id_and_started_at", order: { started_at: :desc }
     t.index ["trigger_scope"], name: "index_executions_on_trigger_scope"
@@ -1503,6 +1507,38 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
     t.index ["tags"], name: "index_image_descriptions_on_tags", using: :gin
     t.index ["user_id", "taken_at"], name: "index_image_descriptions_on_user_id_and_taken_at"
     t.index ["user_id"], name: "index_image_descriptions_on_user_id"
+  end
+
+  create_table "interaction_effects", force: :cascade do |t|
+    t.bigint "interaction_id", null: false
+    t.integer "kind", null: false
+    t.text "target_type", null: false
+    t.text "target_id"
+    t.integer "op", null: false
+    t.jsonb "before"
+    t.jsonb "after"
+    t.text "label"
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_interaction_effects_on_created_at"
+    t.index ["interaction_id"], name: "index_interaction_effects_on_interaction_id"
+    t.index ["target_type", "target_id"], name: "index_interaction_effects_on_target_type_and_target_id"
+  end
+
+  create_table "interactions", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "parent_id"
+    t.bigint "reverts_id"
+    t.bigint "undo_id"
+    t.integer "source", null: false
+    t.integer "kind", null: false
+    t.text "label"
+    t.datetime "undone_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_interactions_on_created_at"
+    t.index ["parent_id"], name: "index_interactions_on_parent_id"
+    t.index ["reverts_id"], name: "index_interactions_on_reverts_id"
+    t.index ["user_id", "kind", "created_at"], name: "index_interactions_on_user_id_and_kind_and_created_at"
   end
 
   create_table "interview_preps", force: :cascade do |t|
@@ -2043,8 +2079,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
     t.jsonb "condition"
     t.bigint "anchor_occurrence_id"
     t.integer "source_edge", default: 0, null: false
+    t.bigint "interaction_id"
     t.index ["anchor_occurrence_id"], name: "index_scheduled_triggers_on_anchor_occurrence_id"
     t.index ["execute_at"], name: "index_scheduled_triggers_on_pending_execute_at", where: "(jid IS NULL)"
+    t.index ["interaction_id"], name: "index_scheduled_triggers_on_interaction_id"
     t.index ["source_item_id"], name: "index_scheduled_triggers_on_source_item_id"
     t.index ["user_id", "trigger"], name: "index_scheduled_triggers_on_not_started", where: "(started_at IS NULL)"
     t.index ["user_id"], name: "index_scheduled_triggers_on_user_id"
@@ -2428,6 +2466,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
   add_foreign_key "board_task_buttons", "users"
   add_foreign_key "boxes", "users"
   add_foreign_key "buddy_activities", "byte_conversations", on_delete: :nullify
+  add_foreign_key "buddy_activities", "interactions", on_delete: :nullify
   add_foreign_key "buddy_activities", "users"
   add_foreign_key "buddy_alerts", "byte_conversations"
   add_foreign_key "buddy_alerts", "byte_messages"
@@ -2491,6 +2530,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
   add_foreign_key "contact_tags", "tags"
   add_foreign_key "device_login_tokens", "users"
   add_foreign_key "emails", "users"
+  add_foreign_key "executions", "interactions", on_delete: :nullify, validate: false
   add_foreign_key "feature_builds", "byte_conversations", on_delete: :nullify
   add_foreign_key "feature_builds", "byte_messages", on_delete: :nullify
   add_foreign_key "feature_builds", "feature_builds", column: "parent_id", on_delete: :nullify
@@ -2511,6 +2551,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
   add_foreign_key "household_icons", "users", column: "uploaded_by_user_id"
   add_foreign_key "image_descriptions", "active_storage_blobs", column: "blob_id"
   add_foreign_key "image_descriptions", "users"
+  add_foreign_key "interaction_effects", "interactions", on_delete: :cascade
+  add_foreign_key "interactions", "interactions", column: "parent_id", on_delete: :nullify
+  add_foreign_key "interactions", "interactions", column: "reverts_id", on_delete: :nullify
+  add_foreign_key "interactions", "interactions", column: "undo_id", on_delete: :nullify
+  add_foreign_key "interactions", "users", on_delete: :cascade
   add_foreign_key "interview_preps", "agenda_items"
   add_foreign_key "interview_preps", "byte_messages", on_delete: :nullify
   add_foreign_key "interview_preps", "job_applications"
@@ -2543,6 +2588,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
   add_foreign_key "recording_skips", "users"
   add_foreign_key "scheduled_triggers", "agenda_items", column: "source_item_id", on_delete: :cascade
   add_foreign_key "scheduled_triggers", "anchor_occurrences", on_delete: :cascade
+  add_foreign_key "scheduled_triggers", "interactions", on_delete: :nullify
   add_foreign_key "sections", "lists"
   add_foreign_key "shared_pages", "pages"
   add_foreign_key "shared_pages", "users"

@@ -1,6 +1,9 @@
 class Api::V1::AlexaController < Api::V1::BaseController
   skip_before_action :verify_authenticity_token
   skip_before_action :authorize_user
+  # Spoken words are the person's own, so Jarvis opens them as words rather
+  # than this request opening them as an API call.
+  skip_around_action :open_interaction
   before_action :authorize_alexa_user!
 
   def alexa
