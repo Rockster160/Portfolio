@@ -80,6 +80,9 @@ module Buddy
       # (apply_jil_draft). Changes put the old columns back; a task it made is
       # archived, the same as deleting one in the editor.
       "Task"                  => "Task",
+      # A person's hot links and the places showing them, both columns on the
+      # person. Only ever `updated`, and only those two columns are put back.
+      "HotLinks"              => "User",
     }.freeze
 
     # Models where undoing a create HIDES the row instead of deleting it, and
@@ -175,7 +178,7 @@ module Buddy
     def klass(name)
       raise "can't undo #{name}" unless MODELS.key?(name.to_s)
 
-      name.to_s.constantize
+      MODELS[name.to_s].constantize
     end
 
     def find!(r)
@@ -287,6 +290,7 @@ module Buddy
 
       rec = find!(r)
       return revert_metadata(rec, before) if r[:model].to_s == "ByteConversation"
+      return revert_hot_links(rec, before) if r[:model].to_s == "HotLinks"
 
       rec.update!(before)
       # AgendaItem and Chore re-broadcast via their own model callbacks; the
@@ -309,6 +313,13 @@ module Buddy
       restore.each { |key, value| value.nil? ? meta.delete(key.to_s) : meta[key.to_s] = value }
       convo.update!(metadata: meta)
       convo.broadcast_changed!
+    end
+
+    # Puts back the hot links and their places as they were, and tells every
+    # phone, the way saving them from the Hot links page does.
+    def revert_hot_links(user, before)
+      user.update!(before.to_h.with_indifferent_access.slice(:hot_links, :hot_link_places))
+      AppDevices::HotLinks.nudge(user)
     end
 
     # Undo a hard delete → recreate from the stored attributes. A removed list

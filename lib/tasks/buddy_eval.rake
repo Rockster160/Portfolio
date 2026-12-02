@@ -435,6 +435,30 @@ BUDDY_TOOL_PROBES = {
   link_records:           { say: "from now on, whenever I log a Strawberry Celsius, tick off my water chore", needs: :water_chore },
   unlink_records:         { say: "logging coffee shouldn't tick off the chore any more", needs: :coffee_pairing },
 
+  # --- hot links: buttons on their phone and watch ---
+  edit_hot_link:          {
+    say:        "add a hot link on my watch that logs a glass of water",
+    avoid:      %i[set_hot_link_places set_command save_routine],
+    args:       { edit_hot_link: { value: /water/i, show_on: /watch|both/ } },
+    # The queue is what makes a tap work with no signal; seeing the reply is
+    # asked for, never assumed.
+    never_args: { edit_hot_link: { wait: /true/ } },
+  },
+  set_hot_link_places:    {
+    say:   "put Pop the Boot first on my watch",
+    avoid: %i[edit_hot_link],
+    args:  { set_hot_link_places: { place: /watch/, links: /\Apop the boot\s*,\s*shower\z/i } },
+    seed:  ->(user, _convo) {
+      user.update!(
+        hot_links:       [
+          { id: "eval-shower", title: "Shower", action: { kind: "command", value: "log Shower" } },
+          { id: "eval-boot", title: "Pop the Boot", action: { kind: "command", value: "pop the boot" } },
+        ],
+        hot_link_places: { watch: %w[eval-shower eval-boot] },
+      )
+    },
+  },
+
   # --- the inventory: physical things in labelled boxes ---
   # The one this whole family gets confused with is `lists`. "Add batteries to
   # the shopping list" and "the batteries are in the tool cubes" are the same

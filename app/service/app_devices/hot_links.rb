@@ -217,7 +217,7 @@ module AppDevices
 
       kind = action["kind"].to_s
       data = json_data(action["data"])
-      data = { "item" => action["item"].to_s.strip } if kind == "list_toggle"
+      data = { "item" => item(action) } if kind == "list_toggle"
       send_as = [:buddy, :command].find { |choice| choice.to_s == action["send_as"].to_s }
       {
         kind:        kind,
@@ -236,7 +236,14 @@ module AppDevices
       kind = action["kind"].to_s.to_sym
       return NEEDS_VALUE[kind] if NEEDS_VALUE.key?(kind) && action["value"].to_s.strip.blank?
 
-      "an item" if kind == :list_toggle && action["item"].to_s.strip.blank?
+      "an item" if kind == :list_toggle && item(action).blank?
+    end
+
+    # The page sends a list toggle's item on its own; a saved link keeps it in
+    # its data, so saving a saved list again reads it from there.
+    def item(action)
+      kept = action["data"]["item"] if action["data"].is_a?(Hash)
+      (action["item"].presence || kept).to_s.strip
     end
 
     def json_data(raw)
