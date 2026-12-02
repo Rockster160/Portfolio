@@ -7,8 +7,9 @@ disable-model-invocation: true
 
 Notes: "$ARGUMENTS"
 
-Hand off the work in this checkout as a Feature Builder PR. Nothing is committed
-or pushed to GitHub here. `bin/handoff` snapshots everything uncommitted and
+Hand off the work in this checkout as a Feature Builder PR, caught up with
+master first. Nothing is pushed to GitHub here, and nothing is committed but
+that merge. `bin/handoff` snapshots everything uncommitted and
 sends it to the Mini, along with:
 
 - the brief you write;
@@ -57,7 +58,33 @@ session was given.
   tokens, credentials, a dump of real data), stop and name it. `bin/handoff`
   refuses `.env` files and keys by itself.
 
-## 2. Write the brief
+## 2. Catch up with master
+
+Worktree or not, from the root of this checkout:
+
+```bash
+zsh -ic 'cd <checkout root> && catchUp' < /dev/null
+```
+
+It merges `origin/master` in and leaves the work uncommitted on top: a
+fast-forward when the branch has no commits of its own, a merge commit when it
+has (the one commit made here). Where master changed a file this work also
+changed, the work goes back on with a three-way merge.
+
+When it stops on conflicts, resolve every file it names:
+
+- `git log -p -- <file>` shows what master's side changed and why. Keep both
+  changes. Where they can't both hold, master's wins unless this work changes
+  that on purpose, and it goes under Watch out for in the brief.
+- Run the specs covering each file that conflicted, and say so under
+  Checked.
+- Then `zsh -ic 'cd <checkout root> && catchUp --continue' < /dev/null`, again
+  until it says it is up to date.
+- Never `merge --abort`, reset, or take one side of a file wholesale to get
+  past a conflict. A file it says couldn't go back on at all is applied by
+  hand from the patch it names, then its `stuck` list deleted.
+
+## 3. Write the brief
 
 Write it to `tmp/handoff_brief.md`. The builder is a fresh session. The brief is
 what it writes the ticket and the PR body from, and the first thing it reads
@@ -81,7 +108,7 @@ when a comment asks a question:
 The whole conversation goes along as well. The brief is the summary the
 builder works from, and the conversation is where it looks things up.
 
-## 3. Send it
+## 4. Send it
 
 ```bash
 bin/handoff --title "<two to six words naming the work>" --file tmp/handoff_brief.md
@@ -100,7 +127,7 @@ What `bin/handoff` does:
 If it refuses, it says why. Fix that and run it again. Never work around it
 with git, `gh` or a commit of your own.
 
-## 4. Reply
+## 5. Reply
 
 Two lines:
 
