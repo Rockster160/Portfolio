@@ -14,11 +14,15 @@
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #  byte_conversation_id :bigint
+#  interaction_id       :bigint
 #  user_id              :bigint           not null
 #
 class BuddyActivity < ApplicationRecord
   belongs_to :user
   belongs_to :byte_conversation, optional: true
+  # The interaction the call ran in; undoing it walks back everything the call
+  # set off, not just the row the tool made.
+  belongs_to :interaction, optional: true
 
   # Kept long enough to answer "what did Buddy do last week".
   RETAIN_FOR = 90.days
@@ -43,6 +47,7 @@ class BuddyActivity < ApplicationRecord
     create!(
       user:              ctx.user,
       byte_conversation: ctx.conversation,
+      interaction_id:    ::Interaction.current_id,
       tool_name:         tool[:name],
       payload:           compact_payload(payload),
       ok:                outcome[:ok],
@@ -76,7 +81,14 @@ class BuddyActivity < ApplicationRecord
   end
 
   def undoable?
-    ok? && undone_at.nil? && Buddy::Reverter.descriptors("reverts" => reverts).any? { |rv| Buddy::Reverter.reversible?(rv) }
+    return false unless ok? && undone_at.nil?
+    return true if walkable?
+
+    Buddy::Reverter.descriptors("reverts" => reverts).any? { |rv| Buddy::Reverter.reversible?(rv) }
+  end
+
+  def walkable?
+    interaction.present? && !interaction.undone? && interaction.effects.exists?
   end
 
   # The checklist row this call was made from, when it came from one. Undoing
@@ -105,8 +117,12 @@ class BuddyActivity < ApplicationRecord
 
       Buddy::ProposalExecutor.undo!(action.id, button["id"])
       reload.undo_note.presence || "Undone."
+    elsif walkable?
+      Undo.revert!(interaction).reply
     else
-      summary = reverts.map { |rv| Buddy::Reverter.call(rv) }.first
+      summary = ::Interaction.start(user, source: :undo, label: "undo #{tool_name.tr("_", " ")}") {
+        reverts.map { |rv| Buddy::Reverter.call(rv) }.first
+      }
       self.class.mark_undone!(id, note: summary)
       summary
     end

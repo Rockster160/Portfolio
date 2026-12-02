@@ -190,16 +190,84 @@ module Buddy
     # `undone`, and broadcasts the re-rendered checklist + a short receipt. A
     # revert that's already gone (e.g. the completion was deleted elsewhere) is
     # treated as success — the end state is the same.
+    #
+    # A row whose tool calls ran inside interactions is undone THROUGH them, so
+    # whatever the call set off (a chore its log completed, a list item it
+    # ticked) goes back too, and "undo" and the checkbox can never disagree.
+    # Rows from before interactions existed keep their descriptors.
     def undo!(byte_action_id, button_id)
       action = ByteAction.find(byte_action_id)
       user = action.user
-      summary = nil
+      live = Array(action.buttons).find { |b| b["id"].to_i == button_id.to_i }
+      interactions = (undoable_interactions(live) if live && live["status"].to_s == "executed")
+      if interactions.present?
+        interactions.each { |interaction| Undo.revert!(interaction) }
+        return action.reload
+      end
 
+      Interaction.start(user, source: :undo, label: "undo #{live&.dig("title")}") {
+        revert_row!(action, button_id)
+      }
+
+      msg = action.byte_message
+      if msg
+        msg.update!(metadata: (msg.metadata || {}).merge("buttons" => action.buttons))
+        broadcast(user, msg)
+      end
+
+      action
+    end
+
+    # The interactions this row's calls ran in that recorded something and
+    # haven't been undone another way.
+    def undoable_interactions(button)
+      ids = BuddyActivity.where(id: Array(button["activity_ids"])).where.not(interaction_id: nil)
+      Interaction.not_undone.where(id: ids.select(:interaction_id)).where(
+        id: InteractionEffect.select(:interaction_id),
+      ).to_a
+    end
+
+    # Flips a row to undone, or back to done after a redo, without touching
+    # what it did: the interaction's own walk already put that back.
+    def mark_row!(byte_action_id, button_id, undone:, note: nil)
+      action = ByteAction.find(byte_action_id)
       action.with_lock do
         buttons = (action.buttons || []).map(&:deep_dup)
         btn = buttons.find { |b| b["id"].to_i == button_id.to_i }
         return action if btn.nil?
-        return action unless btn["undoable"] && btn["status"].to_s == "executed"
+
+        result = btn["result"] || {}
+        if undone
+          btn["status"] = "undone"
+          btn["undoable"] = false
+          result["undone"] = true
+          btn["undo_note"] = note if note.present?
+        else
+          btn["status"] = "executed"
+          btn["undoable"] = true
+          result.delete("undone")
+          btn.delete("undo_note")
+        end
+        btn["result"] = result
+        action.buttons = buttons
+        action.save!
+      end
+
+      msg = action.byte_message
+      if msg
+        msg.update!(metadata: (msg.metadata || {}).merge("buttons" => action.buttons))
+        broadcast(action.user, msg)
+      end
+      action
+    end
+
+    def revert_row!(action, button_id)
+      summary = nil
+      action.with_lock do
+        buttons = (action.buttons || []).map(&:deep_dup)
+        btn = buttons.find { |b| b["id"].to_i == button_id.to_i }
+        return if btn.nil?
+        return unless btn["undoable"] && btn["status"].to_s == "executed"
 
         result  = btn["result"] || {}
         reverts = result["reverts"].presence || [result["revert"]].compact
@@ -219,14 +287,7 @@ module Buddy
         action.buttons = buttons
         action.save!
       end
-
-      msg = action.byte_message
-      if msg
-        msg.update!(metadata: (msg.metadata || {}).merge("buttons" => action.buttons))
-        broadcast(user, msg)
-      end
-
-      action
+      summary
     end
 
     class << self

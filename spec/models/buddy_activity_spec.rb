@@ -67,7 +67,7 @@ RSpec.describe BuddyActivity do
       outcome = Buddy::Tools.dispatch(log_event, { name: "Coffee" }, ctx)
       activity = described_class.find(outcome[:activity_id])
 
-      expect(activity.undo!).to eq("removed the Coffee log")
+      expect(activity.undo!).to eq("Reverted log Coffee")
       expect(ActionEvent.exists?(outcome[:data][:action_event_id])).to be(false)
       expect(activity.reload.undone_at).to be_present
       expect { activity.undo! }.to raise_error(/already been undone/)

@@ -1,8 +1,9 @@
 module Buddy
   # Reverses a single Byte mutation from a `revert` descriptor that the tool
   # stashed on its execute result (which the executor persists onto the
-  # proposal button). This is the "lightweight recent-undo": no history table,
-  # just the descriptor on the proposal.
+  # proposal button). Undo itself walks interactions now (see Undo); this puts
+  # back the rows of models that aren't Undoable yet, through
+  # Undo::Descriptors, and the checklist rows from before interactions.
   #
   # Descriptor shape (all string/symbol-indifferent):
   #   { op: "created", model: "ActionEvent", id: 42, summary: "..." }
@@ -359,46 +360,6 @@ module Buddy
       rec
     end
 
-    # ---- finding + performing the most-recent undo (for the `undo` tool) ----
-
-    # How far back "undo that" is willing to reach. `undo` takes no arguments -
-    # it means "the thing you just did" - so anything old enough that they'd
-    # have to NAME it isn't what they're pointing at.
-    #
-    # Told that the routine it just saved was wrong, Buddy otherwise offers to
-    # undo a chore completion from hours earlier, because that is simply the
-    # newest reversible thing in the thread. Past this window the honest
-    # answer is "nothing recent to undo", which sends them to the tools that
-    # take a name (undo_chore_completion, edit_event, delete_event) instead of
-    # quietly proposing to unpick their morning.
-    RECENT_WINDOW = 2.hours
-
-    # The newest executed proposal button in the conversation that carries a
-    # still-un-undone, reversible `revert` descriptor. Returns
-    # { action_id:, button_id:, summary: } or nil.
-    def most_recent(conversation, within: RECENT_WINDOW)
-      return nil if conversation.nil?
-
-      actions = ByteAction
-        .where(byte_conversation_id: conversation.id, tool_name: "buddy_proposals")
-        .where(created_at: within.ago..)
-        .order(created_at: :desc)
-        .limit(25)
-      actions.each do |action|
-        Array(action.buttons).reverse_each { |btn|
-          result = btn["result"]
-          next unless result.is_a?(Hash)
-          next if result["undone"]
-
-          reverts = descriptors(result)
-          next if reverts.empty? || !reverts.all? { |rv| reversible?(rv) }
-
-          return { action_id: action.id, button_id: btn["id"], summary: normalize(reverts.first)[:summary].to_s.presence || "your last change" }
-        }
-      end
-      nil
-    end
-
     # A tool that touched several rows in one go (editing both of today's water
     # completions) stashes `reverts:`; everything else stashes a single
     # `revert:`. Both shapes read out as a list so callers walk one path.
@@ -406,36 +367,6 @@ module Buddy
       raw = result["reverts"].presence || result[:reverts].presence
       raw ||= [result["revert"] || result[:revert]]
       Array(raw).compact
-    end
-
-    # Reverse the button's stashed descriptor and mark it undone so a second
-    # undo moves on to the previous action.
-    #
-    # Returns `reverts:` alongside the summary — the descriptors that put back
-    # what this just removed. The `undo` tool passes them straight through as
-    # its own revert, which is what makes the undo row itself undoable.
-    def perform!(byte_action_id, button_id)
-      action  = ByteAction.find(byte_action_id)
-      buttons = Array(action.buttons).map(&:dup)
-      btn     = buttons.find { |b| b["id"].to_i == button_id.to_i }
-      raise "can't find that action" if btn.nil?
-
-      result = (btn["result"] || {}).dup
-      raise "that's already been undone" if result["undone"]
-
-      reverts = descriptors(result)
-      raise "nothing here to undo" if reverts.empty?
-
-      # Snapshot first: after `call` the rows are gone and there is nothing left
-      # to read them off.
-      inverses = reverts.filter_map { |rv| inverse(rv) }
-      summary  = reverts.map { |rv| call(rv) }.first
-
-      result["undone"] = true
-      btn["result"] = result
-      action.update!(buttons: buttons)
-      BuddyActivity.mark_undone!(btn["activity_ids"], note: summary)
-      { summary: summary, reverts: inverses }
     end
   end
 end
