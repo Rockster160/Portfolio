@@ -335,6 +335,49 @@ RSpec.describe TeslaCacheStore do
       expect(car_data.dig(:trip, :countdown_ts)).to eq(telemetry_cache.dig(:field_ts, :MilesToArrival))
     end
 
+    it "drops the trip when the car reports no countdown, despite the last route's leftovers" do
+      described_class.record_telemetry(
+        RouteLine:           "abc",
+        Location:            { latitude: 40.48, longitude: -112.0 },
+        DestinationLocation: { latitude: 40.479011, longitude: -111.999985 },
+        MilesToArrival:      0.17,
+        MinutesToArrival:    0.58,
+      )
+
+      # The car parks, sleeps, and a day later wakes to send a full snapshot:
+      # the old destination in full, the countdown `<invalid>`.
+      travel_to(1.day.from_now) do
+        described_class.record_telemetry(RouteLine: "EgUN5BNiPhIHDdhhTD4QAQ==")
+        described_class.record_telemetry(
+          Location:            { latitude: 40.480393, longitude: -111.998185 },
+          Gear:                "<invalid>",
+          MilesToArrival:      "<invalid>",
+          MinutesToArrival:    "<invalid>",
+          OriginLocation:      { latitude: 40.625496, longitude: -112.303833 },
+          DestinationName:     "9343 S 1300 E",
+          DestinationLocation: { latitude: 40.479011, longitude: -111.999985 },
+        )
+
+        expect(car_data[:trip]).to be_nil
+      end
+    end
+
+    it "takes the next route after a route-off record" do
+      described_class.record_telemetry(
+        MilesToArrival:      "<invalid>",
+        MinutesToArrival:    "<invalid>",
+        DestinationLocation: { latitude: 40.479011, longitude: -111.999985 },
+      )
+      described_class.record_telemetry(
+        RouteLine:           "abc",
+        DestinationLocation: { latitude: 40.77158, longitude: -111.899307 },
+        MilesToArrival:      23.12,
+        MinutesToArrival:    26.3,
+      )
+
+      expect(car_data[:trip]).to include(miles_to_arrival: 23.12)
+    end
+
     it "does not resurrect a trip once both sources have gone quiet" do
       described_class.record_telemetry(
         RouteLine:           "abc",

@@ -65,6 +65,13 @@ class TeslaCacheStore
   # reported as one while the driver is still walking inside.
   TRIP_EVIDENCE_WINDOW_MS = 3 * 60 * 1000
 
+  # The one thing the car says outright when no route is loaded: the countdown
+  # comes through as `<invalid>`. Everything else about the last route —
+  # DestinationName, DestinationLocation, OriginLocation, even a RouteLine —
+  # keeps being sent in full snapshots long after the drive, so those alone
+  # read as a route that's still on.
+  ROUTE_OFF_FIELDS = %i[MilesToArrival MinutesToArrival].freeze
+
   # Position keys are shared by doors and windows so a "driver_front" door
   # and "driver_front" window read the same way. Matches the snake_case form
   # of Tesla's own DoorState keys (DriverFront → driver_front).
@@ -148,8 +155,17 @@ class TeslaCacheStore
       stamp    = now_ms
       existing = User.me.caches.get(TELEMETRY_KEY) || {}
       current  = (existing[:current] || {}).deep_merge(cleaned)
+      sections = sections_in_record(cleaned)
+      # A route-off record clears every trip field rather than merging the
+      # leftovers, and still stamps the section: it is the car's latest word on
+      # the route, and that word is "none" — compose_trip reads it that way.
+      if route_off?(data)
+        trip_fields = TELEMETRY_SECTIONS[:trip]
+        current  = current.except(*trip_fields)
+        sections = sections | [:trip]
+      end
       section_ts = (existing[:section_ts] || {}).symbolize_keys
-      sections_in_record(cleaned).each { |s| section_ts[s] = stamp }
+      sections.each { |s| section_ts[s] = stamp }
       # Per-FIELD stamps too: a section stamp can't answer "how old is this one
       # field", because any field in the section refreshes it. Gear needs the
       # finer grain — see compose_drive.
@@ -173,6 +189,12 @@ class TeslaCacheStore
         current:   raw,
         timestamp: now_ms,
       })
+    end
+
+    def route_off?(data)
+      return false unless data.is_a?(Hash)
+
+      ROUTE_OFF_FIELDS.any? { |field| data[field] == INVALID_SENTINEL }
     end
 
     # For fields listed in INVALID_DEFAULTS, rewrite an `<invalid>` sentinel to
@@ -425,9 +447,11 @@ class TeslaCacheStore
       # last mentioned the route — and it only mentions one while it has one.
       told_ts    = sec_ts[:trip]
 
-      # Whoever spoke last wins: telemetry saying anything at all means a route
-      # was loaded, and a poll is taken at its word either way.
-      return nil unless tel_fresher?(told_ts, poll_ts) || routing_ep
+      # Whoever spoke last wins, and a poll is taken at its word either way.
+      # Telemetry's last word is a route while it still holds trip fields; a
+      # route-off record emptied them, so then its last word is no route.
+      tel_routing = tel.slice(*TELEMETRY_SECTIONS[:trip]).any?
+      return nil unless tel_fresher?(told_ts, poll_ts) ? tel_routing : routing_ep
 
       destination = trip_destination(ep, tel, field_ts, poll_ts)
       return nil if arrived?(location, destination)
