@@ -163,12 +163,12 @@ final class WatchStore: ObservableObject {
     // after, off the main thread, so neither holds up the frame that says something is happening.
     if action.inline == true {
       record(link.id, Press(at: item.pressedAt, status: .sending))
-      WKInterfaceDevice.current().play(.click)
+      WKInterfaceDevice.current().play(.notification)
       Task { await sendNow(item, link: link) }
     } else {
       enqueuing.insert(item.id)
       record(link.id, Press(at: item.pressedAt, status: .queued, itemId: item.id))
-      WKInterfaceDevice.current().play(.click)
+      WKInterfaceDevice.current().play(.notification)
       Task {
         await Task.detached(priority: .userInitiated) { _ = Outbox.enqueue(item) }.value
         enqueuing.remove(item.id)
@@ -182,7 +182,7 @@ final class WatchStore: ObservableObject {
       let reply = try await Outbox.sendInline(item)
       guard reply.status == "failed" else {
         record(link.id, Press(at: item.pressedAt, status: .done))
-        WKInterfaceDevice.current().play(.success)
+        WKInterfaceDevice.current().play(.click)
         return
       }
       fail(link, Press(at: item.pressedAt, status: .failed), message: reply.response ?? "It didn't run.", item: nil)
@@ -268,19 +268,31 @@ final class WatchStore: ObservableObject {
 
   /// Brings each queued press up to date with the queue: gone from it is sent, refused is failed.
   /// A refused one leaves the queue once its button shows it, since the watch has nowhere else to
-  /// list it.
+  /// list it. The press is felt hard; the send landing is a light click, or the failure buzz.
   func settle() {
     let items = Outbox.items
     queued = items.filter { $0.state == .pending && $0.source != "battery" }.count
     var changed = presses
+    var sent = false
+    var refused = false
     for (linkId, press) in presses where press.status == .queued {
       guard let itemId = press.itemId, !enqueuing.contains(itemId) else { continue }
       if let item = items.first(where: { $0.id == itemId }) {
         guard item.state == .rejected else { continue }
         changed[linkId]?.status = .failed
         Outbox.remove(itemId)
+        refused = true
       } else {
         changed[linkId]?.status = .done
+        sent = true
+      }
+    }
+    // A send that finished while the app was closed is caught up quietly.
+    if WKApplication.shared().applicationState == .active {
+      if refused {
+        WKInterfaceDevice.current().play(.failure)
+      } else if sent {
+        WKInterfaceDevice.current().play(.click)
       }
     }
     let cutoff = Date().addingTimeInterval(-Self.markLifetime)
