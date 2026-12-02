@@ -18,6 +18,13 @@
 #
 
 class ListItem < ApplicationRecord
+  include Undoable
+
+  # The order moves whenever a neighbour does, and the formatted name follows
+  # the name.
+  undoable label: ->(item) { [item.name, item.list&.name].compact.join(" on ") },
+    ignore: [:sort_order, :formatted_name]
+
   attr_accessor :do_not_broadcast
   # Set when the Claude Code hooks remove their own row on a state change - a
   # row being REPLACED, not one somebody read and cleared. See #ack_pet.

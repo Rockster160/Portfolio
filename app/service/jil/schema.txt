@@ -37,6 +37,8 @@
   #print(Text)::String
   #comment(Text)::None
   #command(String)::String
+  #undo(String?:"Matching")::String // Undoes the newest thing a person did (words, a press, Buddy) and everything it set off; with words, the newest one matching them. Returns the reply naming what was put back.
+  #redo::String // Puts back the last thing undo took away. Returns the reply.
   #ping(String Date?:"At")::String
   #say(String Date?:"At")::String
   #textMe(String Date?:"At")::String

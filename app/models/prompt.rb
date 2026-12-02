@@ -13,6 +13,10 @@
 #  user_id     :bigint
 #
 class Prompt < ApplicationRecord
+  include Undoable
+
+  undoable label: ->(prompt) { "#{prompt.question.to_s.truncate(40)} check-in" }
+
   belongs_to :user, inverse_of: :prompts
 
   # Deleting a prompt is an ending like answering or skipping it, and the only

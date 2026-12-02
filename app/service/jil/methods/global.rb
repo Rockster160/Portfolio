@@ -208,6 +208,16 @@ class Jil::Methods::Global < Jil::Methods::Base
     ::Jarvis.command(@jil.user, text)
   end
 
+  # The task asking runs inside the interaction that said "undo", which the
+  # finder never picks, so a `tell:undo` task can't undo itself.
+  def undo(filter=nil)
+    ::Undo.call(@jil.user, filter)
+  end
+
+  def redo
+    ::Undo.redo(@jil.user)
+  end
+
   def ping(text, at=nil)
     broadcast_or_schedule(text, :ping, at: at)
   end
@@ -238,7 +248,7 @@ class Jil::Methods::Global < Jil::Methods::Base
 
   def request(method, url, params, headers)
     # TODO: Support different content-types
-    res = (
+    res = undoable_request(method, url, params, headers) {
       case method.to_s.upcase.to_sym
       when :GET
         ::RestClient.get(
@@ -253,7 +263,7 @@ class Jil::Methods::Global < Jil::Methods::Base
           @jil.cast(headers.presence || {}, :Hash),
         )
       end
-    )
+    }
     body = res.body
     body = ::JSON.parse(body) rescue body if res.headers[:content_type]&.match?(/json/)
 
@@ -263,6 +273,22 @@ class Jil::Methods::Global < Jil::Methods::Base
       body:    body,
     }
   end
+
+  # A write to Home Assistant reads the state first so it can be undone; any
+  # other write is recorded as one-way, so an undo can say it went out.
+  def undoable_request(method, url, params, headers, &)
+    return yield if method.to_s.casecmp?("get") || ::Interaction.current.nil?
+
+    body = @jil.cast(params.presence || {}, :Hash)
+    sent_headers = @jil.cast(headers.presence || {}, :Hash)
+    if ::Undo::Devices::Hass.service_call(method, url, body)
+      return ::Undo::Devices::Hass.around(@jil.user, method, url, body, sent_headers, &)
+    end
+
+    host = (URI.parse(url.to_s).host rescue nil) || "a service"
+    yield.tap { ::Undo::Devices.one_way(:request, "the request to #{host}") }
+  end
+  private :undoable_request
 
   def requestBody(url, params, headers)
     res = ::RestClient::Request.execute(

@@ -40,6 +40,13 @@
 #  user_id             :bigint           not null
 #
 class Timer < ApplicationRecord
+  include Undoable
+
+  # The fire job is rescheduled from the times after an undo, and where a timer
+  # sits on its board is layout rather than anything it did.
+  undoable label: ->(timer) { "#{timer.name.presence || "the"} timer" },
+    ignore: [:fire_jid, :fire_scheduled_for, :pos_x, :pos_y, :width, :height]
+
   KINDS = { countdown: 0, counter: 1, dial: 2 }.freeze
   enum :kind, KINDS
 

@@ -43,6 +43,8 @@ module WebPushNotifications
   def send_to(user, payload={}, channel: :jarvis, subscriptions: nil)
     return "Failed to push - user not found" if user.blank?
 
+    ::Undo::Devices.one_way(:push, "the notification")
+
     # The phone app first: it is the one surface that can take a silent count
     # or a dismissal, which the web half below has to refuse.
     native = native_push(user, payload, channel)
