@@ -517,6 +517,8 @@
         <span class="byte-msg-quote-text" data-quote-text></span>
       </button>
       <div class="byte-msg-body" data-body></div>
+      <%# A summary of notes taken out loud opens the notes it was written from. %>
+      <button type="button" class="byte-msg-notes" data-notes-open hidden>Raw notes</button>
       <%# Activity-chip footnote: which tool ran and with what. Its own element %>
       <%# so it can sit quietly under the receipt instead of competing with it. %>
       <div class="byte-msg-activity-detail" data-activity-detail hidden></div>
@@ -673,17 +675,16 @@
         <span class="byte-drawer-link-count"></span>
         <span class="byte-drawer-link-chev" aria-hidden="true">›</span>
       </button>
-      <% if current_user.app_devices.active.exists? %>
-        <%# Inside the app this opens the phone it's on; elsewhere, the list. On the main host,
-            outside an installed Buddy's scope, so a browser opens it in a tab rather than
-            another Buddy window; the phone's app keeps it either way. %>
-        <a class="byte-drawer-link" href="<%= app_settings_url(subdomain: false) %>">
-          <span class="byte-drawer-link-icon" aria-hidden="true">📱</span>
-          <span class="byte-drawer-link-name">App Settings</span>
-          <span class="byte-drawer-link-count"></span>
-          <span class="byte-drawer-link-chev" aria-hidden="true">›</span>
-        </a>
-      <% end %>
+      <%# Always there, phone or not: hot links are set up here before any app signs in. Inside
+          the app this opens the phone it's on; elsewhere, the list. On the main host, outside an
+          installed Buddy's scope, so a browser opens it in a tab rather than another Buddy
+          window; the phone's app keeps it either way. %>
+      <a class="byte-drawer-link" href="<%= app_settings_url(subdomain: false) %>">
+        <span class="byte-drawer-link-icon" aria-hidden="true">📱</span>
+        <span class="byte-drawer-link-name">App Settings</span>
+        <span class="byte-drawer-link-count"></span>
+        <span class="byte-drawer-link-chev" aria-hidden="true">›</span>
+      </a>
     </nav>
     <%# Build fingerprint pinned to the bottom of the drawer so you can %>
     <%# eyeball whether a "hard reload" actually landed a fresh shell. %>
@@ -772,6 +773,17 @@
   </dialog>
 
   <%# Per-conversation menu (rename/primary/pet/mute/archive). %>
+  <%# The notes a voice-notes summary was written from, as they were said. %>
+  <dialog class="byte-modal byte-notes-modal" data-byte-notes-modal>
+    <div class="byte-modal-form basic">
+      <h3 class="byte-modal-title">Raw notes</h3>
+      <ol class="byte-notes-lines" data-byte-notes-lines></ol>
+      <div class="byte-modal-actions">
+        <button type="button" class="byte-modal-btn" data-byte-notes-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog class="byte-modal" data-byte-convo-menu>
     <div class="byte-modal-form basic">
       <h3 class="byte-modal-title" data-byte-menu-title>Conversation</h3>
@@ -1118,6 +1130,7 @@
           [:send, "Send", "Sends a held message."],
           [:clear, "Clear", "Drops what hasn't sent, or takes back the last message."],
           [:stop, "Stop", "Said alone, stops listening."],
+          [:notes, "Notes", "Said alone, keeps everything after it as notes, summarized when listening stops."],
           [:address, "To Buddy", "Said first, goes to Buddy whatever the mode. {name} is the Buddy's name."],
         ].each do |kind, name, hint| %>
           <label class="byte-setting byte-setting-stacked">

@@ -18,7 +18,9 @@ Buddy::Tools.register(
     away from everywhere it shows.
 
     `kind` is what a tap does, and `value` is what that needs:
-      command      runs a command. value: the words, like "log water"
+      command      runs a command. value: the words, like "start the car"
+      log          logs an event when it's tapped. value: its name, like
+                   "Water"
       buddy        sends you a message. value: the message
       prompt       asks `question`, then sends the answer to you, or as a
                    command with `send_as: "command"`; `prefix` goes before it
@@ -50,7 +52,7 @@ Buddy::Tools.register(
     remove:    { type: :boolean, required: false, description: "true takes the hot link away" },
     title:     { type: :string, required: false, description: "Its title, new or renamed" },
     kind:      { type: :enum, values: AppDevices::HotLinks::KINDS, required: false, description: "What a tap does" },
-    value:     { type: :string, required: false, description: "What the kind needs: the command, message, task, routine, trigger, list, path or link" },
+    value:     { type: :string, required: false, description: "What the kind needs: the command, event, message, task, routine, trigger, list, path or link" },
     item:      { type: :string, required: false, description: "list_toggle: the item to check off" },
     question:  { type: :string, required: false, description: "prompt: the question asked on a tap" },
     prefix:    { type: :string, required: false, description: "prompt: words put before the answer" },
@@ -64,7 +66,7 @@ Buddy::Tools.register(
     show_on:   { type: :enum, values: %i[watch phone_menu both], required: false, description: "Where it shows" },
     in_folder: { type: :string, required: false, description: "The folder it goes in, by title" },
   },
-  gated_values: { kind: { task: :jil, trigger: :jil, list_toggle: :lists, check_in: :prompts } },
+  gated_values: { kind: { log: :events, task: :jil, trigger: :jil, list_toggle: :lists, check_in: :prompts } },
   level:        2,
   routinable:   false,
   confirm:      ->(payload, ctx) {

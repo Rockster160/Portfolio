@@ -537,6 +537,7 @@ $(document).ready(function() {
   if (hotLinks) {
     const labels = {
       command:  "Command",
+      log:      "Event",
       buddy:    "Message",
       trigger:  "Trigger",
       check_in: "Prompt ID",
@@ -553,7 +554,18 @@ $(document).ready(function() {
       })
       const label = row.querySelector("[data-hot-link-label]")
       if (label) label.textContent = labels[kind] || "Value"
+      hideHoldWhenHeldToRun(row)
       showHoldFields(row)
+    }
+
+    // A link held to run on the watch has no other hold.
+    function hideHoldWhenHeldToRun(row) {
+      const holdToRun = row.querySelector("[data-hot-link-hold-to-run]")
+      const hold = row.querySelector("[data-hot-link-hold]")
+      if (!holdToRun || !hold || !holdToRun.checked || holdToRun.disabled) return
+
+      hold.classList.add("hidden")
+      hold.querySelectorAll("input, select, textarea").forEach(function(input) { input.disabled = true })
     }
 
     // The hold's own fields follow its kind, and stay off with the rest of it
@@ -708,6 +720,7 @@ $(document).ready(function() {
         drawPicker(row.querySelector("[data-hot-link-folder]"))
       }
       if (this.matches("[data-hot-link-hold-kind]")) showHoldFields(row)
+      if (this.matches("[data-hot-link-hold-to-run]")) showFields(row)
       summarize(row)
       save(this)
     })

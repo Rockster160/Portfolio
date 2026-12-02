@@ -6,5 +6,8 @@ Rails.application.config.session_store(
   domain:     :all,
   tld_length: 2,
   same_site:  :lax,
-  secure:     true,
+  # Rack never commits a secure session over plain http, so locally the
+  # session would silently never persist, and Sidekiq's Delete forms (which keep
+  # their CSRF token there) would all come back "Forbidden".
+  secure:     !Rails.env.development?,
 )

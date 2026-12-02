@@ -255,6 +255,8 @@ class User < ApplicationRecord
   #   clear   - said alone or at the end: throw away what hasn't gone yet, or
   #             take back the last message when nothing is waiting
   #   stop    - said alone: end the session
+  #   notes   - said alone: everything after it is kept as notes rather than
+  #             sent, and summarized when the session ends
   #   address - said at the start: to Buddy directly, whatever mode is on.
   #             `{name}` is the thread's pet.
   # A list saved empty goes back to these, so there is always a way to send
@@ -271,6 +273,7 @@ class User < ApplicationRecord
       "forget the last message",
     ],
     stop:    ["stop listening"],
+    notes:   ["take notes", "start taking notes", "notes mode"],
     address: ["hey {name}", "hey buddy"],
   }.freeze
   VOICE_PAUSE_RANGE   = (600..5000)

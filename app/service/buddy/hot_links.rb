@@ -53,6 +53,7 @@ module Buddy
       value = action["value"]
       case action["kind"].to_s
       when "command"     then "runs the command \"#{value}\""
+      when "log"         then "logs #{value}"
       when "buddy"       then "messages Buddy \"#{value}\""
       when "prompt"      then asks(action)
       when "task"        then "runs the task #{task_name(user, value) || value}"

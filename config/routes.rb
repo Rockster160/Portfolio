@@ -129,6 +129,9 @@ Rails.application.routes.draw do
   post "/byte/affirmation_action" => "byte#affirmation_action", as: :byte_affirmation_action
   post "/byte/timer_alerts" => "byte#timer_alerts", as: :byte_timer_alerts
   post "/byte/voice" => "byte#voice", as: :byte_voice
+  post "/byte/voice_notes/:verb" => "byte#voice_notes", as: :byte_voice_notes,
+    constraints: { verb: /add|undo|finish/ }
+  get "/byte/voice_notes/:id" => "byte#voice_notes_raw", as: :byte_voice_notes_raw
   get    "/byte/conversations"     => "byte#list_conversations",   as: :byte_conversations
   post   "/byte/conversations"     => "byte#create_conversation",  as: :byte_create_conversation
   patch  "/byte/conversations/:id" => "byte#update_conversation",  as: :byte_conversation
@@ -189,6 +192,7 @@ Rails.application.routes.draw do
 
       get :catalog, to: "catalog#show"
       get :check_ins, to: "check_ins#index"
+      get :logs, to: "logs#index"
 
       resources :submissions, only: [:create, :show]
       post :uploads, to: "submissions#uploads"

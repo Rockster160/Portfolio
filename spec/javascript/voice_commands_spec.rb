@@ -6,11 +6,11 @@ RSpec.describe "Voice session commands (JS-side)" do
   let(:module_path) { Rails.root.join("app/javascript/src/pages/byte/voice/commands.js").to_s }
   let(:prefs) { User::VOICE_PHRASE_DEFAULTS }
 
-  def decide(utterance, held: false, pending: false, pet: "Byte")
+  def decide(utterance, held: false, pending: false, notes: false, pet: "Byte")
     JsRunner.eval_module(<<~JS, symbolize: true)
       const { compilePhrases, interpret } = await import(#{module_path.to_json});
       const phrases = compilePhrases(#{prefs.to_json}, #{pet.to_json});
-      const state = { held: #{held}, pending: #{pending} };
+      const state = { held: #{held}, pending: #{pending}, notes: #{notes} };
       console.log(JSON.stringify(interpret(#{utterance.to_json}, phrases, state)));
     JS
   end
@@ -49,6 +49,12 @@ RSpec.describe "Voice session commands (JS-side)" do
   it "stops only on the stop phrase said alone" do
     expect(decide("Stop listening.")).to include(action: "stop")
     expect(decide("tell the kids to stop listening")).to include(action: "add")
+  end
+
+  it "starts notes on a notes phrase said alone, where notes can be taken" do
+    expect(decide("Take notes.", notes: true)).to include(action: "notes")
+    expect(decide("Take notes.")).to include(action: "add", text: "Take notes.")
+    expect(decide("take notes on the meeting", notes: true)).to include(action: "add")
   end
 
   it "marks a message said to the pet by name and drops the name" do

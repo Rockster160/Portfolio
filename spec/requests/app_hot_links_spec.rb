@@ -127,6 +127,39 @@ RSpec.describe "Buddy app hot links", type: :request do
     expect(links.drop(1).pluck("hold")).to eq([nil, nil])
   end
 
+  it "keeps a log's event and notes, its hold being the take-back, and a hold to run", :aggregate_failures do
+    patch app_hot_links_path, params: {
+      hot_links: {
+        "0" => {
+          title:  "Z",
+          action: { kind: "log", value: " Z ", notes: "Chelsea" },
+          hold:   { kind: "trigger", value: "undo_log name:Z" },
+        },
+        "1" => {
+          title:       "Shower",
+          hold_to_run: "true",
+          action:      { kind: "log", value: "Shower" },
+        },
+        "2" => {
+          title:       "Car",
+          hold_to_run: "true",
+          action:      { kind: "command", value: "start car" },
+          hold:        { kind: "command", value: "stop car" },
+        },
+        "3" => {
+          title:       "Ask",
+          hold_to_run: "true",
+          action:      { kind: "prompt", send_as: "buddy" },
+        },
+      },
+    }, headers: headers
+
+    links = user.reload.hot_links
+    expect(links.first["action"]).to eq("kind" => "log", "value" => "Z", "notes" => "Chelsea")
+    expect(links.pluck("hold")).to eq([nil, nil, nil, nil])
+    expect(links.pluck("hold_to_run")).to eq([nil, true, true, nil])
+  end
+
   it "keeps a folder's links in order, only ones the watch runs, never itself", :aggregate_failures do
     patch app_hot_links_path, params: {
       hot_links: {

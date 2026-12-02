@@ -118,10 +118,22 @@ module Buddy
         rows = Buddy::GPT::RetriedRequest.without_old_answers(rows, upto)
         rows = without_routine_reminders(rows) if briefing
         described = descriptions_for(rows)
-        rows.filter_map { |msg|
+        items = rows.filter_map { |msg|
           current = upto.present? && msg.id == upto.id
           item_for(msg, replay_images: current, described: described, current: current)
         }
+        with_notes_so_far(items, upto)
+      end
+
+      # Something said by name in the middle of taking notes is often about
+      # them ("what was that part number?"), so that turn gets the notes so far,
+      # right before the question. Only that session's turns: anywhere else
+      # the notes are the one-line standin below.
+      def with_notes_so_far(items, upto)
+        notes = Buddy::VoiceNotes.live_for(upto)
+        return items if notes.nil? || items.empty?
+
+        items.insert(-2, { role: :user, content: Buddy::VoiceNotes.so_far(notes) })
       end
 
       # A note is for the nightly audit, which reads it from the table. Any
@@ -267,6 +279,8 @@ module Buddy
       end
 
       def item_for(message, replay_images: false, described: {}, current: false)
+        return voice_notes_item(message) if Buddy::VoiceNotes.notes?(message)
+
         body = (seed_standin(message.metadata, message.body) unless current) || message.body.to_s.strip
 
         if message.direction == "outbound"
@@ -283,6 +297,15 @@ module Buddy
         # A briefing's forecast table was put on by code, and replayed as the
         # model's own words it teaches the next briefing to write tables.
         { role: :assistant, content: Buddy::ForecastTable.strip(body) } if prose_reply?(message) || fast_path?(message)
+      end
+
+      # Notes taken out loud replay as one line saying so (Buddy::VoiceNotes):
+      # the reply after them summarizes them, and the transcript itself can be
+      # hours long. Notes with nothing left in them aren't replayed at all.
+      def voice_notes_item(message)
+        return nil if Buddy::VoiceNotes.lines_of(message).empty?
+
+        { role: :user, content: Buddy::VoiceNotes.standin(message) }
       end
 
       # What a quick-action seed becomes once it's history.

@@ -24,6 +24,16 @@ final class WatchStore: ObservableObject {
     var status: Status
     /// The queued item it's waiting on.
     var itemId: UUID?
+    /// A hold taking back a log, rather than a press doing something.
+    var undo: Bool?
+    /// When the server had it, so a fetch of the real log times started after can stand in for it.
+    var doneAt: Date?
+  }
+
+  /// When an event a log link logs was last logged, from anywhere.
+  struct Logged: Codable, Equatable {
+    var name: String
+    var at: Date?
   }
 
   /// A press that waited for its answer and didn't get one, shown full screen.
@@ -38,17 +48,32 @@ final class WatchStore: ObservableObject {
 
   /// How long a press's marks stay on its button.
   static let markLifetime: TimeInterval = 24 * 60 * 60
+  /// How far back a hold takes back a log, as far as the server looks.
+  static let undoWindow: TimeInterval = 5 * 60
+  /// How long a tap on a link held to run says to hold it.
+  private static let hintDuration: TimeInterval = 1.5
+  /// The real log times are fetched again on opening only after this long.
+  private static let loggedFreshFor: TimeInterval = 60
 
   private static let linksKey = "watch_links"
   private static let libraryKey = "watch_library"
   private static let pressesKey = "watch_presses"
   private static let batteryKey = "watch_sends_battery"
+  private static let loggedKey = "watch_logged"
 
   @Published private(set) var links: [HotLink]
   /// What a folder opens its links from.
   @Published private(set) var library: [HotLink]
   @Published private(set) var signedIn = Session.isSignedIn
   @Published private(set) var presses: [String: Press]
+  /// Each log link's event, lowercased, and when it was last logged in the past day.
+  @Published private(set) var logged: [String: Date]
+  /// The link held to run whose button is saying to hold it.
+  @Published private(set) var hint: String?
+  private var hintTaps = 0
+  private var loggedFetchedAt: Date?
+  private var fetchingLogged = false
+  private var fetchLoggedAgain = false
   /// Quick logs waiting for signal.
   @Published private(set) var queued = 0
   @Published private(set) var flushing = false
@@ -72,6 +97,8 @@ final class WatchStore: ObservableObject {
     links = SharedStore.load([HotLink].self, key: Self.linksKey) ?? []
     library = SharedStore.load([HotLink].self, key: Self.libraryKey) ?? []
     presses = SharedStore.load([String: Press].self, key: Self.pressesKey) ?? [:]
+    let saved = SharedStore.load([Logged].self, key: Self.loggedKey) ?? []
+    logged = Dictionary(saved.compactMap { row in row.at.map { (row.name, $0) } }) { first, _ in first }
     // A press still sending when the app last stopped never heard back, and would otherwise keep
     // its ring running.
     for (linkId, press) in presses where press.status == .sending {
@@ -98,6 +125,7 @@ final class WatchStore: ObservableObject {
     SharedStore.save(library, key: Self.libraryKey)
     SharedStore.defaults.set(context.sendsBattery, forKey: Self.batteryKey)
     shareFolders()
+    fetchLogged()
   }
 
   func folder(_ id: String) -> HotLink? {
@@ -128,6 +156,7 @@ final class WatchStore: ObservableObject {
     settle()
     WatchBattery.report()
     flush()
+    fetchLogged()
     scheduleRefresh()
   }
 
@@ -184,27 +213,84 @@ final class WatchStore: ObservableObject {
       action = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
     } else {
       guard awake else { return }
+      if link.holdToRun == true { return sayHold(link) }
     }
     run(action, link: link, typed: typed)
   }
 
-  /// Holding a link runs its hold action the way a tap runs its own, marked on the same button.
-  func hold(_ link: HotLink) {
-    guard awake, let action = link.hold else { return }
-    run(action, link: link)
+  /// A tap on a link held to run does nothing but say so: the button reads "Hold" for a moment,
+  /// with the double buzz of a press that didn't go.
+  private func sayHold(_ link: HotLink) {
+    hintTaps += 1
+    let tap = hintTaps
+    hint = link.id
+    WatchHaptics.nope()
+    Task {
+      try? await Task.sleep(for: .seconds(Self.hintDuration))
+      if hintTaps == tap { hint = nil }
+    }
   }
 
-  private func run(_ action: ButtonAction, link: HotLink, typed: String? = nil) {
+  /// Holding a link runs what it holds to, marked on the same button. Taking back a log still in
+  /// the queue only takes it out; one with none in the last few minutes has nothing to send, and
+  /// says so the same way a tap on a held link does.
+  func hold(_ link: HotLink) {
+    guard awake, let action = link.held else { return }
+    hint = nil
+    guard action.kind == .unlog else { return run(action, link: link) }
+    Task {
+      if await withdrawQueuedLog(link) { return }
+      guard loggedLately(link) else { return WatchHaptics.nope() }
+      run(action, link: link, undo: true)
+    }
+  }
+
+  /// The queue goes in order, so a log the server hasn't seen yet is taken straight back out of
+  /// it, and nothing is sent at all.
+  private func withdrawQueuedLog(_ link: HotLink) async -> Bool {
+    guard let press = presses[link.id], press.status == .queued, press.undo != true,
+          let itemId = press.itemId, !enqueuing.contains(itemId)
+    else { return false }
+    guard await Outbox.withdraw(itemId) else { return false }
+    if presses[link.id]?.itemId == itemId {
+      presses[link.id] = nil
+      SharedStore.save(presses, key: Self.pressesKey)
+    }
+    WKInterfaceDevice.current().play(.notification)
+    settle()
+    return true
+  }
+
+  private func loggedLately(_ link: HotLink) -> Bool {
+    let since = Date().addingTimeInterval(-Self.undoWindow)
+    if let press = presses[link.id], press.undo != true, press.status != .failed, press.at > since { return true }
+    guard let name = link.loggedName, let at = logged[name] else { return false }
+    return at > since
+  }
+
+  /// What a button shows. A log link shows when it was really last logged, from anywhere, once the
+  /// server has its own press; until then, or when its press didn't go, it shows the press.
+  func mark(for link: HotLink) -> Press? {
+    let press = presses[link.id]
+    guard let name = link.loggedName else { return press }
+    if let press, press.status != .done { return press }
+    let real = logged[name].map { Press(at: $0, status: .done) }
+    if let press, press.undo != true, press.at > (real?.at ?? .distantPast) { return press }
+    return real
+  }
+
+  private func run(_ action: ButtonAction, link: HotLink, typed: String? = nil, undo: Bool = false) {
     guard let item = action.outboxItem(typed: typed, source: "watch") else { return }
     // The button shows the press and the wrist feels it first. The file writes and the send come
     // after, off the main thread, so neither holds up the frame that says something is happening.
+    let undo: Bool? = undo ? true : nil
     if action.inline == true {
-      record(link.id, Press(at: item.pressedAt, status: .sending))
+      record(link.id, Press(at: item.pressedAt, status: .sending, undo: undo))
       WKInterfaceDevice.current().play(.notification)
-      Task { await sendNow(item, link: link) }
+      Task { await sendNow(item, link: link, undo: undo) }
     } else {
       enqueuing.insert(item.id)
-      record(link.id, Press(at: item.pressedAt, status: .queued, itemId: item.id))
+      record(link.id, Press(at: item.pressedAt, status: .queued, itemId: item.id, undo: undo))
       WKInterfaceDevice.current().play(.notification)
       Task {
         await Task.detached(priority: .userInitiated) { _ = Outbox.enqueue(item) }.value
@@ -214,21 +300,23 @@ final class WatchStore: ObservableObject {
     }
   }
 
-  private func sendNow(_ item: OutboxItem, link: HotLink) async {
+  private func sendNow(_ item: OutboxItem, link: HotLink, undo: Bool?) async {
     do {
       let reply = try await Outbox.sendInline(item)
       guard reply.status == "failed" else {
-        record(link.id, Press(at: item.pressedAt, status: .done))
+        let press = Press(at: item.pressedAt, status: .done, undo: undo, doneAt: Date())
+        record(link.id, press)
+        landed(press, on: link.id)
         WKInterfaceDevice.current().play(.click)
         if WatchBattery.report(always: true) { flush() }
         return
       }
-      fail(link, Press(at: item.pressedAt, status: .failed), message: reply.response ?? "It didn't run.", item: nil)
+      fail(link, Press(at: item.pressedAt, status: .failed, undo: undo), message: reply.response ?? reply.error ?? "It didn't run.", item: nil)
     } catch let notSent as NotSent {
-      let press = Press(at: item.pressedAt, status: notSent.mayHaveRun ? .noAnswer : .failed)
+      let press = Press(at: item.pressedAt, status: notSent.mayHaveRun ? .noAnswer : .failed, undo: undo)
       fail(link, press, message: notSent.localizedDescription, item: notSent.canSendLater ? notSent.item : nil)
     } catch {
-      fail(link, Press(at: item.pressedAt, status: .failed), message: error.localizedDescription, item: item)
+      fail(link, Press(at: item.pressedAt, status: .failed, undo: undo), message: error.localizedDescription, item: item)
     }
   }
 
@@ -243,7 +331,8 @@ final class WatchStore: ObservableObject {
     guard var item = failure.item else { return }
     item.announce = true
     Outbox.enqueue(item)
-    record(failure.linkId, Press(at: item.pressedAt, status: .queued, itemId: item.id))
+    let undo: Bool? = item.kind == .unlog ? true : nil
+    record(failure.linkId, Press(at: item.pressedAt, status: .queued, itemId: item.id, undo: undo))
     Task {
       _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
     }
@@ -282,7 +371,67 @@ final class WatchStore: ObservableObject {
         WKInterfaceDevice.current().play(.failure)
       }
       refreshing = false
+      fetchLogged(force: true)
     }
+  }
+
+  private struct LoggedReply: Decodable {
+    var logged: [Logged]
+  }
+
+  /// The real time each log link's event was last logged. On opening it's fetched at most once a
+  /// minute; a log or a take-back landing, or the refresh button, fetches it straight away.
+  func fetchLogged(force: Bool = false) {
+    let names = Set(library.compactMap(\.loggedName)).sorted()
+    guard signedIn, !names.isEmpty else { return }
+    guard !fetchingLogged else {
+      fetchLoggedAgain = fetchLoggedAgain || force
+      return
+    }
+    if !force, let fetched = loggedFetchedAt, Date().timeIntervalSince(fetched) < Self.loggedFreshFor { return }
+    fetchingLogged = true
+    let started = Date()
+    Task {
+      if let reply = try? await APIClient.shared.get(
+        "api/ios/logs",
+        query: ["names": names.joined(separator: ",")],
+        as: LoggedReply.self,
+      ) {
+        loggedFetchedAt = started
+        took(reply.logged, fetchedFrom: started)
+      }
+      fetchingLogged = false
+      if fetchLoggedAgain {
+        fetchLoggedAgain = false
+        fetchLogged(force: true)
+      }
+    }
+  }
+
+  /// A log link's press the server had before the fetch started is in what came back, so the
+  /// button shows the real time from here on.
+  private func took(_ rows: [Logged], fetchedFrom started: Date) {
+    logged = Dictionary(rows.compactMap { row in row.at.map { (row.name.lowercased(), $0) } }) { first, _ in first }
+    SharedStore.save(logged.map { Logged(name: $0.key, at: $0.value) }, key: Self.loggedKey)
+    var changed = presses
+    for link in library where link.loggedName != nil {
+      guard let press = changed[link.id], press.status == .done, let doneAt = press.doneAt, doneAt < started else { continue }
+      changed[link.id] = nil
+    }
+    if changed != presses {
+      presses = changed
+      SharedStore.save(presses, key: Self.pressesKey)
+    }
+  }
+
+  /// A log or a take-back the server now has: a take-back clears the time it took back at once,
+  /// and either one fetches the real times again.
+  private func landed(_ press: Press, on linkId: String) {
+    guard let link = library.first(where: { $0.id == linkId }), let name = link.loggedName else { return }
+    if press.undo == true, let at = logged[name], at > press.at.addingTimeInterval(-Self.undoWindow) {
+      logged[name] = nil
+    }
+    fetchLogged(force: true)
   }
 
   /// A press queued while a send is out goes in another one straight after, rather than waiting
@@ -323,6 +472,7 @@ final class WatchStore: ObservableObject {
     var changed = presses
     var sent = false
     var refused = false
+    var landing: [(Press, String)] = []
     for (linkId, press) in presses where press.status == .queued {
       guard let itemId = press.itemId, !enqueuing.contains(itemId) else { continue }
       if let item = items.first(where: { $0.id == itemId }) {
@@ -332,7 +482,9 @@ final class WatchStore: ObservableObject {
         refused = true
       } else {
         changed[linkId]?.status = .done
+        changed[linkId]?.doneAt = Date()
         sent = true
+        if let done = changed[linkId] { landing.append((done, linkId)) }
       }
     }
     // A send that finished while the app was closed is caught up quietly.
@@ -349,11 +501,25 @@ final class WatchStore: ObservableObject {
       presses = changed
       SharedStore.save(presses, key: Self.pressesKey)
     }
+    landing.forEach { landed($0.0, on: $0.1) }
   }
 
   private func record(_ linkId: String, _ press: Press) {
     presses[linkId] = press
     SharedStore.save(presses, key: Self.pressesKey)
+  }
+}
+
+/// Buzzes of the watch's own.
+@MainActor
+enum WatchHaptics {
+  /// Two short taps: a press that did nothing. No alert comes with it.
+  static func nope() {
+    WKInterfaceDevice.current().play(.start)
+    Task {
+      try? await Task.sleep(for: .milliseconds(200))
+      WKInterfaceDevice.current().play(.start)
+    }
   }
 }
 

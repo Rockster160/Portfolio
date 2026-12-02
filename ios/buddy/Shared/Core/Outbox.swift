@@ -18,6 +18,10 @@ struct OutboxItem: Codable, Identifiable, Equatable {
     case routine
     /// Check or uncheck a list item (list id in `key`, item in `data`).
     case listToggle = "list_toggle"
+    /// Log an event (its name in `key`, notes in `text`) at the press time.
+    case log
+    /// Take back the newest log of a name (in `key`) from the few minutes before the press.
+    case unlog
     /// An answer to a prompt or a notification button (in `data`).
     case answer
     /// A Live Activity's button (timer id in `key`, the button in `text`), pressed with no signal.
@@ -46,6 +50,8 @@ struct OutboxItem: Codable, Identifiable, Equatable {
   var lastAttemptAt: Date?
   /// Queued by a Send later after it failed to go at the time, so it says when it finally does.
   var announce: Bool?
+  /// Given to the system's background session, which may already have delivered it.
+  var handedOff: Bool?
 
   var summary: String {
     switch kind {
@@ -54,6 +60,8 @@ struct OutboxItem: Codable, Identifiable, Equatable {
     case .task: return "Run task \(text ?? key ?? "")"
     case .routine: return "Run routine \(text ?? key ?? "")"
     case .listToggle: return "Toggle \(text ?? "item")"
+    case .log: return "Log \(key ?? "")"
+    case .unlog: return "Take back \(key ?? "")"
     case .answer: return "Answer \(text ?? "")"
     case .timer: return "\((text ?? "").capitalized) timer"
     }
@@ -116,6 +124,10 @@ enum Outbox {
   private static let fileName = "outbox.json"
   private static let flushLock = NSLock()
   private static var flushing = false
+  /// The item a flush has on its way to the server right now.
+  private static var sendingId: UUID?
+  /// Items being taken back out, which a flush leaves alone meanwhile.
+  private static var withdrawing: Set<UUID> = []
 
   static var items: [OutboxItem] {
     SharedStore.readFile([OutboxItem].self, name: fileName) ?? []
@@ -150,6 +162,24 @@ enum Outbox {
   static func remove(_ id: UUID) {
     SharedStore.mutateFile([OutboxItem].self, name: fileName, empty: []) { $0.removeAll { $0.id == id } }
     notifyChanged()
+  }
+
+  /// Takes an item back out of the queue before the server has seen it, as if it was never pressed.
+  /// One on its way now may already have landed, so it stays, and false says so; so does one the
+  /// system's background session has started sending.
+  static func withdraw(_ id: UUID) async -> Bool {
+    let handedOff: Bool? = flushLock.withLock {
+      guard sendingId != id, let item = items.first(where: { $0.id == id }), item.state == .pending else { return nil }
+      withdrawing.insert(id)
+      return item.handedOff == true
+    }
+    guard let handedOff else { return false }
+    let stopped = handedOff ? await BackgroundUploader.shared.cancelUnsent(id) : true
+    flushLock.withLock {
+      withdrawing.remove(id)
+      if stopped { remove(id) }
+    }
+    return stopped
   }
 
   static func update(_ id: UUID, _ change: @escaping (inout OutboxItem) -> Void) {
@@ -259,6 +289,16 @@ enum Outbox {
     var sent = 0
     let queue = items.filter { $0.state == .pending }.sorted { $0.pressedAt < $1.pressedAt }
     for (index, item) in queue.enumerated() {
+      // One withdrawn since the queue was read never goes.
+      let claimed = flushLock.withLock {
+        guard !withdrawing.contains(item.id),
+              items.contains(where: { $0.id == item.id && $0.state == .pending })
+        else { return false }
+        sendingId = item.id
+        return true
+      }
+      guard claimed else { continue }
+      defer { flushLock.withLock { sendingId = nil } }
       do {
         let reply = try await send(item)
         if reply.status == "failed" {
@@ -279,7 +319,9 @@ enum Outbox {
         // disk, since a photo upload may have rewritten it; one still holding a photo waits for
         // the next pass here, as the background session can only send the item itself.
         let waiting = Set(queue[index...].map(\.id))
-        items.filter { waiting.contains($0.id) && !$0.hasLocalFiles }.forEach(BackgroundUploader.shared.schedule)
+        let handing = items.filter { waiting.contains($0.id) && $0.state == .pending && !$0.hasLocalFiles }
+        handing.forEach { item in update(item.id) { $0.handedOff = true } }
+        handing.forEach(BackgroundUploader.shared.schedule)
         break
       } catch {
         update(item.id) {
@@ -437,6 +479,10 @@ extension ButtonAction {
       return OutboxItem(kind: .trigger, key: value ?? "ios_hot_link", data: data, source: source)
     case .listToggle:
       return OutboxItem(kind: .listToggle, text: typed, key: value, data: data, source: source)
+    case .log:
+      return OutboxItem(kind: .log, text: notes, key: value, source: source)
+    case .unlog:
+      return OutboxItem(kind: .unlog, key: value, source: source)
     case .prompt, .checkIn, .open, .url, .folder:
       return nil
     }
@@ -493,6 +539,19 @@ final class BackgroundUploader: NSObject, URLSessionDataDelegate {
       task.taskDescription = item.id.uuidString
       task.resume()
     }
+  }
+
+  /// Stops an item's upload that hasn't sent a byte yet, so the server can't have it. One already
+  /// sending, or no longer there to stop, is left to finish.
+  func cancelUnsent(_ id: UUID) async -> Bool {
+    let tasks = await session.allTasks
+    guard let task = tasks.first(where: { $0.taskDescription == id.uuidString }),
+          task.state == .running || task.state == .suspended,
+          task.countOfBytesSent == 0
+    else { return false }
+    task.cancel()
+    try? FileManager.default.removeItem(at: SharedStore.fileURL("upload-\(id.uuidString).json"))
+    return true
   }
 
   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {

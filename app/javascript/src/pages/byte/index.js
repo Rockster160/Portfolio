@@ -800,6 +800,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       bodyEl.textContent = message.body || "";
     }
 
+    // A summary of notes taken out loud opens the notes it came from.
+    const notesBtn = node.querySelector("[data-notes-open]");
+    if (notesBtn) {
+      const notesId = message?.metadata?.notes_id;
+      notesBtn.hidden = !notesId;
+      if (notesId) notesBtn.dataset.notesId = String(notesId);
+      else delete notesBtn.dataset.notesId;
+    }
+
     // Watch messages that are still running get a subtle animated dot
     // next to their label so the user can see the task is live, not
     // stuck. Once state flips to delivered/failed, the class comes off.
@@ -3165,6 +3174,49 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Tapping the quoted stub jumps to what it quotes, and flashes it — a reply
   // three screens down from its subject is the whole reason the quote is there.
+  // The raw notes behind a voice-notes summary, line by line with the time
+  // each was said.
+  const notesModal = document.querySelector("[data-byte-notes-modal]");
+  const notesList = notesModal?.querySelector("[data-byte-notes-lines]");
+  notesModal
+    ?.querySelector("[data-byte-notes-close]")
+    ?.addEventListener("click", () => notesModal.close());
+  thread.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-notes-open]");
+    if (!btn?.dataset.notesId || !notesModal) return;
+
+    btn.disabled = true;
+    fetch(`/byte/voice_notes/${btn.dataset.notesId}`, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error(`raw notes: ${response.status}`);
+        return response.json();
+      })
+      .then(({ lines }) => {
+        notesList.replaceChildren(
+          ...(lines || []).map((line) => {
+            const row = document.createElement("li");
+            const at = document.createElement("span");
+            at.className = "byte-notes-at";
+            at.textContent = line.at || "";
+            const text = document.createElement("span");
+            text.textContent = line.text || "";
+            row.append(at, text);
+            return row;
+          }),
+        );
+        if (typeof notesModal.showModal === "function") notesModal.showModal();
+        else notesModal.setAttribute("open", "");
+      })
+      .catch(() => {
+        btn.textContent = "Couldn't load notes";
+        setTimeout(() => { btn.textContent = "Raw notes"; }, 2600);
+      })
+      .finally(() => { btn.disabled = false; });
+  });
+
   thread.addEventListener("click", (e) => {
     const stub = e.target.closest("[data-quote]");
     if (!stub) return;
@@ -3226,11 +3278,35 @@ document.addEventListener("DOMContentLoaded", async () => {
             document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "",
         },
       }).then((response) => response.json()),
+      notes: {
+        add: (session, text) => voiceNotes("add", { session, text, conversation_id: currentConversationId }),
+        undo: (session) => voiceNotes("undo", { session }),
+        finish: (session) => voiceNotes("finish", { session }),
+      },
     });
     composerAvatar.addEventListener("click", () => {
       if (composer.dataset.mode === "buddy") voice.toggle();
     });
   }
+  // Notes taken out loud (Buddy::VoiceNotes). Rejects on a failed save, so
+  // the session can say so.
+  function voiceNotes(verb, body) {
+    return fetch(`/byte/voice_notes/${verb}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "X-CSRF-Token":
+          document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "",
+      },
+      body: JSON.stringify(body),
+    }).then((response) => {
+      if (!response.ok) throw new Error(`voice notes ${verb}: ${response.status}`);
+      return response.json();
+    });
+  }
+
   // The board's mic: one message to the main Buddy thread of whoever is here,
   // its reply in the pet's speech bubble (see the realtime handler).
   const boardMic = app.querySelector("[data-board-mic]");

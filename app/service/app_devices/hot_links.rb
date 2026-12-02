@@ -8,6 +8,7 @@ module AppDevices
     KINDS = [
       :open,
       :command,
+      :log,
       :buddy,
       :task,
       :routine,
@@ -21,6 +22,8 @@ module AppDevices
     # What holding a link on the watch can do: what runs where it is, with
     # nothing to open or ask.
     HOLD_KINDS = [:command, :buddy, :task, :routine, :trigger].freeze
+    # What the watch can run on a hold in place of a tap.
+    HOLD_TO_RUN_KINDS = [:command, :log, :buddy, :task, :routine, :trigger, :list_toggle].freeze
     # How many links a folder holds, as many as the watch's own list.
     FOLDER_MAX = 20
     # A link's color until one is picked: the board's task buttons' own.
@@ -31,6 +34,7 @@ module AppDevices
       routine:     "a routine",
       list_toggle: "a list",
       command:     "a command",
+      log:         "an event",
       buddy:       "a message",
       trigger:     "a trigger",
       open:        "a path",
@@ -189,14 +193,17 @@ module AppDevices
         title = link["title"].to_s.strip
         next if link["id"].blank? && missing(action)
 
+        # A link held to run has no other hold, and a log's hold takes it back.
+        hold_to_run = hold_to_run?(link, action)
         {
-          id:       link["id"].presence || SecureRandom.uuid,
-          title:    title,
-          subtitle: link["subtitle"].to_s.strip.presence,
-          icon:     link["icon"].to_s.strip.presence || "bolt.fill",
-          color:    link["color"].to_s[/\A#\h{6}\z/],
-          action:   clean_action(action, title),
-          hold:     clean_hold(link["hold"], title),
+          id:          link["id"].presence || SecureRandom.uuid,
+          title:       title,
+          subtitle:    link["subtitle"].to_s.strip.presence,
+          icon:        link["icon"].to_s.strip.presence || "bolt.fill",
+          color:       link["color"].to_s[/\A#\h{6}\z/],
+          action:      clean_action(action, title),
+          hold_to_run: (true if hold_to_run),
+          hold:        (clean_hold(link["hold"], title) unless hold_to_run || action["kind"] == "log"),
         }.compact
       }
       fill_folders(links)
@@ -229,10 +236,18 @@ module AppDevices
         send_as:     send_as&.to_s,
         prefix:      action["prefix"].to_s.presence,
         placeholder: action["placeholder"].to_s.strip.presence,
+        notes:       (action["notes"].to_s.strip.presence if kind == "log"),
         data:        data,
         inline:      ActiveModel::Type::Boolean.new.cast(action["inline"]),
         links:       (Array(action["links"]) if kind == "folder"),
       }.compact
+    end
+
+    # On the watch a tap on one of these only says to hold it, so a sleeve
+    # can't set it off.
+    def hold_to_run?(link, action)
+      HOLD_TO_RUN_KINDS.include?(action["kind"].to_s.to_sym) &&
+        ActiveModel::Type::Boolean.new.cast(link["hold_to_run"]) == true
     end
 
     # A hold picked but not yet named is still being filled in, so the link

@@ -1,6 +1,7 @@
 module AppDevices
   # One thing the phone app queued — a command, a Buddy message, a trigger, a
-  # task press, a list tick, an answer — received and carried out exactly once.
+  # task press, a list tick, a log, an answer — received and carried out
+  # exactly once.
   #
   # The app retries until it hears back, so the same item can arrive several
   # times (a response lost on the way back looks like a failure to the phone).
@@ -85,6 +86,8 @@ module AppDevices
         when :task then run_task
         when :routine then run_routine
         when :list_toggle then toggle_list
+        when :log then EventLog.log!(user, name: key, notes: text, at: pressed_at)
+        when :unlog then EventLog.take_back!(user, name: key, at: pressed_at)
         when :answer then answer
         when :timer then control_timer
         end

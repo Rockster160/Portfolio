@@ -14,6 +14,13 @@
 // `once` is the board's mic: one message, then it stops listening. The bubble
 // keeps the words, dimmed, until Buddy's reply to them arrives, so a wall
 // screen never looks as if nothing happened.
+//
+// Saying a notes phrase turns the rest of the session into notes
+// (Buddy::VoiceNotes): each pause is saved to one growing message instead of
+// going to Buddy, and stopping sends the lot off to be summarized. "Hey ‹pet›"
+// still reaches Buddy, and a clear phrase takes back the last line. The
+// session's id is kept in the browser while notes are open, so notes a reload
+// cut off are finished the next time the page opens.
 
 import { compilePhrases, interpret, joinSaid, hintPhrase, listenFor } from "./commands";
 import { startSource } from "./sources";
@@ -28,6 +35,23 @@ const FLASH_MS = 2600;
 
 // How long a one-shot's words wait for the reply before the bubble gives up.
 const LINGER_MS = 30000;
+
+const OPEN_NOTES_KEY = "byte-voice-notes-open";
+
+function remember(key, value) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch (e) {}
+}
+
+function recall(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (e) {
+    return null;
+  }
+}
 
 function uuid() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
@@ -47,6 +71,7 @@ export function initVoice({
   conversation,
   send,
   withdraw,
+  notes: notesApi = null,
   once = false,
 }) {
   const textEl = panel.querySelector("[data-byte-voice-text]");
@@ -73,6 +98,8 @@ export function initVoice({
   let chain = Promise.resolve();
   let lingering = "";
   let lingerTimer = null;
+  let notes = false;
+  let notesChain = Promise.resolve();
 
   const pauseMs = () => Number(settings.pause_ms) || 1500;
   const petName = () => conversation()?.buddy_name || "Buddy";
@@ -116,6 +143,11 @@ export function initVoice({
   }
 
   function renderMode() {
+    if (active && notes) {
+      modeEl.hidden = false;
+      modeEl.textContent = "Notes";
+      return;
+    }
     const mode = conversation()?.metadata?.listening_mode;
     const applies = active && mode?.label && (!mode.session || mode.session === sessionId);
     modeEl.hidden = !applies;
@@ -165,7 +197,7 @@ export function initVoice({
     if (!said) return;
 
     partial = said;
-    if (wordCount(said) >= INTERRUPT_WORDS) interrupt();
+    if (!notes && wordCount(said) >= INTERRUPT_WORDS) interrupt();
     render();
     clearTimeout(pauseTimer);
     pauseTimer = setTimeout(endUtterance, pauseMs());
@@ -210,9 +242,12 @@ export function initVoice({
     cutting = true;
     Promise.resolve(source?.cut()).finally(() => { cutting = false; });
 
+    if (notes) return note(said, interpret(said, phrases, { notes: true }));
+
     const decision = interpret(said, phrases, {
       held,
       pending: pending.length > 0 || !!inflight?.withdrawal,
+      notes:   !!notesApi && !once,
     });
     act(decision);
   }
@@ -224,6 +259,9 @@ export function initVoice({
         return;
       case "clear":
         clear(decision.scope);
+        return;
+      case "notes":
+        takeNotes();
         return;
       case "hold":
         // A wait also holds whatever Buddy had started on.
@@ -273,6 +311,62 @@ export function initVoice({
     }
     last.discard = true;
     withdrawal.then((withdrawn) => flash(withdrawn ? "Took that back" : "Already done"));
+  }
+
+  // ---- notes --------------------------------------------------------------
+
+  // Whatever was waiting to go still goes, as the message it was.
+  function takeNotes() {
+    if (pending.length) flush();
+    notes = true;
+    remember(OPEN_NOTES_KEY, sessionId);
+    flash("Taking notes");
+  }
+
+  // One pause in notes. A wait or send phrase is just words here: only the
+  // name, a clear phrase and the stop phrase still mean something.
+  function note(said, decision) {
+    switch (decision.action) {
+      case "stop":
+        stop();
+        return;
+      case "clear":
+        addressed = false;
+        saveNote(() => notesApi.undo(sessionId)).then((answer) => {
+          flash(answer?.removed ? "Took that back" : "Nothing to clear");
+        });
+        return;
+      case "notes":
+        flash("Already taking notes");
+        return;
+    }
+    if (decision.addressed || addressed) {
+      const text = decision.addressed ? decision.text : said;
+      addressed = !text;
+      if (text) post(text, true);
+      render();
+      return;
+    }
+    if (decision.text) saveNote(() => notesApi.add(sessionId, said));
+  }
+
+  // In order, so "scratch that" always takes back the line before it.
+  function saveNote(call) {
+    const saved = notesChain.then(call);
+    notesChain = saved.catch(() => {
+      flash("Couldn't save that");
+    });
+    return saved.catch(() => null);
+  }
+
+  function finishNotes(lastWords) {
+    const id = sessionId;
+    if (lastWords) saveNote(() => notesApi.add(id, lastWords));
+    notes = false;
+    saveNote(() => notesApi.finish(id)).then((answer) => {
+      remember(OPEN_NOTES_KEY, null);
+      if (answer?.summarizing) flash("Summarizing your notes");
+    });
   }
 
   // ---- sending ------------------------------------------------------------
@@ -357,6 +451,7 @@ export function initVoice({
     active = true;
     sessionId = uuid();
     phrases = compilePhrases(settings, petName());
+    notes = false;
     pending = [];
     held = false;
     addressed = false;
@@ -383,6 +478,13 @@ export function initVoice({
     source = null;
     letSleep();
 
+    if (notes) {
+      finishNotes(addressed ? "" : partial);
+      if (addressed) keepInComposer(partial);
+      partial = "";
+      addressed = false;
+    }
+
     const leftover = joinSaid([...pending, partial]);
     const last = inflight;
     pending = [];
@@ -408,6 +510,13 @@ export function initVoice({
     const current = input.value.trim();
     input.value = before ? joinSaid([text, current]) : joinSaid([current, text]);
     input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  // Notes a reload or a closed app left open are finished now, so their
+  // summary still comes.
+  const leftOpen = notesApi && !once ? recall(OPEN_NOTES_KEY) : null;
+  if (leftOpen) {
+    notesApi.finish(leftOpen).then(() => remember(OPEN_NOTES_KEY, null)).catch(() => {});
   }
 
   document.addEventListener("visibilitychange", () => {

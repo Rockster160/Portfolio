@@ -78,6 +78,11 @@ struct ButtonAction: Codable, Equatable, Hashable {
   enum Kind: String, Codable, CaseIterable, Identifiable {
     case open
     case command
+    /// Logs an event, at the moment it's pressed, under its name (in `value`).
+    case log
+    /// Takes back the newest log of a name from the last few minutes: what holding a log on the
+    /// watch does. No hot link is saved as one.
+    case unlog
     case buddy
     case task
     case routine
@@ -95,6 +100,8 @@ struct ButtonAction: Codable, Equatable, Hashable {
       switch self {
       case .open: return "Open a screen"
       case .command: return "Run a command"
+      case .log: return "Log an event"
+      case .unlog: return "Take back a log"
       case .buddy: return "Message Buddy"
       case .task: return "Run a Jil task"
       case .routine: return "Run a routine"
@@ -110,7 +117,7 @@ struct ButtonAction: Codable, Equatable, Hashable {
     /// Kinds that need nothing from the app being open.
     var runsInBackground: Bool {
       switch self {
-      case .command, .buddy, .task, .routine, .trigger, .listToggle: return true
+      case .command, .log, .unlog, .buddy, .task, .routine, .trigger, .listToggle: return true
       default: return false
       }
     }
@@ -127,18 +134,21 @@ struct ButtonAction: Codable, Equatable, Hashable {
   var placeholder: String?
   /// Prefix glued in front of whatever's typed, e.g. "Take me to ".
   var prefix: String?
+  /// For `.log`: the notes the event is logged with.
+  var notes: String?
   var data: JSONValue?
   /// Wait for the reply and show it, instead of queueing quietly.
   var inline: Bool?
   /// For `.folder`: the hot links it opens, as ids, in order.
   var links: [String]?
 
-  init(kind: Kind, value: String? = nil, sendAs: Kind? = nil, placeholder: String? = nil, prefix: String? = nil, data: JSONValue? = nil, inline: Bool? = nil, links: [String]? = nil) {
+  init(kind: Kind, value: String? = nil, sendAs: Kind? = nil, placeholder: String? = nil, prefix: String? = nil, notes: String? = nil, data: JSONValue? = nil, inline: Bool? = nil, links: [String]? = nil) {
     self.kind = kind
     self.value = value
     self.sendAs = sendAs
     self.placeholder = placeholder
     self.prefix = prefix
+    self.notes = notes
     self.data = data
     self.inline = inline
     self.links = links
@@ -358,6 +368,24 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
   var action: ButtonAction
   /// What holding it does on the watch, when anything: picked apart from the tap, often to undo it.
   var hold: ButtonAction?
+  /// On the watch a tap only says to hold it, and holding runs what a tap would.
+  var holdToRun: Bool?
+
+  /// What holding it on the watch runs: the tap's own action when it's held to run, else its
+  /// hold, and a log with neither takes itself back.
+  var held: ButtonAction? {
+    if holdToRun == true { return pressed }
+    if let hold { return hold }
+    guard action.kind == .log, let name = action.value else { return nil }
+    return ButtonAction(kind: .unlog, value: name)
+  }
+
+  /// The event a log link logs, as the watch keys its times.
+  var loggedName: String? {
+    guard action.kind == .log, let name = action.value?.trimmingCharacters(in: .whitespaces), !name.isEmpty
+    else { return nil }
+    return name.lowercased()
+  }
 
   /// What a press does, asking with the link's title when it doesn't set a question of its own.
   var pressed: ButtonAction {

@@ -103,7 +103,7 @@ struct LinkGrid: View {
     ScrollView {
       LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Self.spacing), count: 2), spacing: Self.spacing) {
         ForEach(links) { link in
-          HotLinkButton(link: link, press: store.presses[link.id], flushing: store.sending)
+          HotLinkButton(link: link, press: store.mark(for: link), flushing: store.sending, hinting: store.hint == link.id)
             .frame(height: buttonHeight)
         }
       }
@@ -165,6 +165,8 @@ struct HotLinkButton: View {
   var link: HotLink
   var press: WatchStore.Press?
   var flushing: Bool
+  /// A tap on a link held to run: the button says to hold it instead.
+  var hinting = false
   /// Counts taps, so each one flashes the button whether or not the press look had time to show.
   @State private var taps = 0
   /// When a hold last ran: letting go after it ends a tap too, which mustn't run the tap's action.
@@ -195,7 +197,7 @@ struct HotLinkButton: View {
       } label: { face }
         .buttonStyle(PressStyle())
         // A link with nothing to do on a hold leaves the gesture off, so its taps are untouched.
-        .simultaneousGesture(holdGesture, including: link.hold == nil ? .subviews : .all)
+        .simultaneousGesture(holdGesture, including: link.held == nil ? .subviews : .all)
     }
   }
 
@@ -234,16 +236,21 @@ struct HotLinkButton: View {
           shape.fill(.black)
           shape.fill(color.opacity(0.22))
           shape.strokeBorder(color, lineWidth: 2)
-          VStack(spacing: 2) {
-            Image(systemName: link.icon)
-              .font(.title3)
-            Text(link.title)
-              .font(.caption2)
-              .lineLimit(2)
-              .multilineTextAlignment(.center)
-              .minimumScaleFactor(0.7)
+          if hinting {
+            Text("Hold")
+              .font(.headline)
+          } else {
+            VStack(spacing: 2) {
+              Image(systemName: link.icon)
+                .font(.title3)
+              Text(link.title)
+                .font(.caption2)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, folder ? 14 : 6)
           }
-          .padding(.horizontal, folder ? 14 : 6)
         }
         .overlay(alignment: .trailing) {
           if folder {
@@ -271,7 +278,7 @@ struct HotLinkButton: View {
         .padding(.top, folder ? Self.layer : 0)
       }
       .overlay(alignment: .bottomLeading) {
-        if let recent { StatusMark(status: recent.status).padding(5) }
+        if let recent { StatusMark(status: recent.status, undo: recent.undo == true).padding(5) }
       }
       .overlay(alignment: .bottomTrailing) {
         if let recent {
@@ -364,13 +371,15 @@ struct SendingRing: View {
   }
 }
 
-/// The last press's result, as a glyph small enough for a corner.
+/// The last press's result, as a glyph small enough for a corner. A take-back waiting to go is
+/// an arrow back rather than a circle.
 struct StatusMark: View {
   var status: WatchStore.Press.Status
+  var undo = false
 
   var body: some View {
     switch status {
-    case .queued: glyph("circle", .secondary)
+    case .queued: glyph(undo ? "arrow.uturn.backward" : "circle", .secondary)
     case .sending: EmptyView()
     case .done: glyph("checkmark", .green)
     case .failed: glyph("xmark", .red)

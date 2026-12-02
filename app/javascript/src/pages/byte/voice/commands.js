@@ -7,7 +7,7 @@
 // A recognizer writes down what it heard, not what was meant, so a phrase
 // matches by sound as well as by spelling, with case and punctuation dropped.
 // How far that goes depends on the phrase:
-//   - The command phrases (wait, send, clear, stop) are everyday words a
+//   - The command phrases (wait, send, clear, stop, notes) are everyday words a
 //     recognizer spells right. They take one letter off at most, and only
 //     between words that sound the same: "sent it" sends, and "paint it white"
 //     is never a wait.
@@ -96,7 +96,7 @@ function soundsLike(said, want) {
 export function compilePhrases(prefs, petName) {
   const name = normalize(petName);
   const out = {};
-  ["wait", "send", "clear", "stop", "address"].forEach((kind) => {
+  ["wait", "send", "clear", "stop", "notes", "address"].forEach((kind) => {
     const list = Array.isArray(prefs?.[kind]) ? prefs[kind] : [];
     out[kind] = list
       .map((phrase) => normalize(String(phrase).replace(/\{name\}/gi, name)))
@@ -112,7 +112,7 @@ export function compilePhrases(prefs, petName) {
 // phrase, as typed. Handed to the phone's recognizer, which leans towards them.
 export function listenFor(prefs, petName) {
   const name = String(petName || "").trim();
-  const phrases = ["wait", "send", "clear", "stop", "address"].flatMap((kind) => {
+  const phrases = ["wait", "send", "clear", "stop", "notes", "address"].flatMap((kind) => {
     const list = Array.isArray(prefs?.[kind]) ? prefs[kind] : [];
     return list.map((phrase) => String(phrase).replace(/\{name\}/gi, name).trim());
   });
@@ -200,9 +200,11 @@ function tidyStart(text) {
 //
 //   state.held     - a wait is holding what's been said
 //   state.pending  - something said hasn't gone yet (held, or waiting to merge)
+//   state.notes    - notes can be taken here (not on a board's one-shot mic)
 //
 // Returns { action, text, addressed } where action is one of:
 //   stop  - end the session
+//   notes - keep everything from here on as notes
 //   clear - drop what hasn't gone (scope "pending"), or take back the last
 //           message when nothing is waiting (scope "last")
 //   hold  - add `text` and hold until a send phrase
@@ -213,6 +215,9 @@ export function interpret(utterance, phrases, state = {}) {
   if (spoken(list).every((w) => FILLER.has(w.norm))) return { action: "add", text: "", addressed: false };
 
   if (whole(list, phrases.stop)) return { action: "stop", text: "", addressed: false };
+  if (state.notes && whole(list, phrases.notes || [])) {
+    return { action: "notes", text: "", addressed: false };
+  }
 
   if (whole(list, phrases.clear)) {
     const scope = state.held || state.pending ? "pending" : "last";

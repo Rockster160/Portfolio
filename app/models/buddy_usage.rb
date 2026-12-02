@@ -62,6 +62,8 @@ class BuddyUsage < ApplicationRecord
   # `image_generate` is Buddy::ImageGenerator drawing a picture someone asked
   # for. Separable because one picture costs as much as dozens of turns, and
   # folded in it would read as a conversation that suddenly got expensive.
+  # `voice_notes` is Buddy::VoiceNotes summarizing notes taken out loud, once,
+  # when the session ends. Scales with how long they talked, not with turns.
   enum :kind, {
     turn:           0,
     compaction:     1,
@@ -78,6 +80,7 @@ class BuddyUsage < ApplicationRecord
     build_title:    12,
     image_generate: 13,
     build_repo:     14,
+    voice_notes:    15,
   }
 
   # Where the call was made. Prod only ever saw its own rows until local spend

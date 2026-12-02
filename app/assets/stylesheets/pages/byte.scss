@@ -1276,6 +1276,36 @@ html.html-ctr-byte.html-act-board_index body {
     border-bottom-left-radius: 4px;
   }
 
+  // Under a voice-notes summary: opens the notes it was written from.
+  .byte-msg-notes {
+    display: inline-flex;
+    margin-top: 8px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    opacity: 0.7;
+    cursor: pointer;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+    }
+  }
+
+  // Notes taken out loud (Buddy::VoiceNotes) can run for hours, so they scroll
+  // inside their bubble rather than pushing the summary under them off screen.
+  &.byte-msg-kind-voice_notes .byte-msg-body {
+    max-height: 40vh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   // Everything on THIS side of the thread wears the pet's colour — replies,
   // receipts, watch reports, Claude output, and the app's own acknowledgements
   // ("Renamed **x** → **y**"). Listing only the `buddy_*` kinds left a run of
@@ -3381,6 +3411,33 @@ dialog.byte-modal {
   margin: 0;
   font-size: 13px;
   color: var(--bs-muted);
+}
+
+// The notes a voice-notes summary came from, one line per pause, with the
+// time down the side so a stretch of hours can be found by when it was said.
+.byte-notes-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+
+  li {
+    display: flex;
+    gap: 10px;
+  }
+
+  .byte-notes-at {
+    flex: 0 0 auto;
+    min-width: 62px;
+    color: var(--bs-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    padding-top: 2px;
+  }
 }
 
 .byte-modal-label {

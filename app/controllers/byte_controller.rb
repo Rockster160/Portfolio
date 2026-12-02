@@ -826,6 +826,37 @@ class ByteController < ApplicationController
     render json: { message: e.message }, status: :unprocessable_entity
   end
 
+  # Notes taken out loud in a hands-free session (Buddy::VoiceNotes): a line
+  # added as it's said, the last one taken back, or the notes ended and sent
+  # off to be summarized. Found by the session's id after the first line.
+  def voice_notes
+    session = params[:session].to_s
+    return head(:unprocessable_entity) if session.blank?
+
+    case params[:verb].to_sym
+    when :add
+      convo = current_user.byte_conversations.active.buddy.find_by(id: params[:conversation_id])
+      return head(:not_found) if convo.nil?
+
+      message = Buddy::VoiceNotes.add!(user: current_user, conversation: convo, session:, text: params[:text])
+      render json: { id: message&.id }
+    when :undo
+      render json: { removed: Buddy::VoiceNotes.undo!(user: current_user, session:) }
+    when :finish
+      message = Buddy::VoiceNotes.finish!(user: current_user, session:)
+      render json: { summarizing: message.present? && Buddy::VoiceNotes.lines_of(message).any? }
+    end
+  end
+
+  # The notes a summary was written from, line by line, for its "Raw notes"
+  # button.
+  def voice_notes_raw
+    message = current_user.byte_messages.find_by(id: params[:id])
+    return head(:not_found) unless Buddy::VoiceNotes.notes?(message)
+
+    render json: { lines: Buddy::VoiceNotes.raw(message) }
+  end
+
   # A tapback on any message in your own thread — theirs, yours, Buddy's, a tool
   # receipt. Toggling: the same one again takes it back off. Owning the message
   # is the whole gate. Where the message is half of a relay, both copies are

@@ -73,6 +73,14 @@
       <div class="panel-setting-label" data-hot-link-label></div>
       <%= text_field_tag "#{name}[action][value]", action["value"], id: nil, autocapitalize: "none" %>
     </div>
+    <div data-hot-link-for="log">
+      <div class="panel-setting-label">Event<%= render "app_devices/info", label: "Event", text: "Logged at the moment it's pressed. Holding it on Apple Watch takes back one from the last #{AppDevices::EventLog::UNDO_WINDOW.in_minutes.to_i} minutes, and the watch shows when it was last logged from anywhere." %></div>
+      <%= text_field_tag "#{name}[action][value]", action["value"], id: nil %>
+    </div>
+    <div data-hot-link-for="log">
+      <div class="panel-setting-label">Notes</div>
+      <%= text_field_tag "#{name}[action][notes]", action["notes"], id: nil %>
+    </div>
     <div data-hot-link-for="task">
       <div class="panel-setting-label">Task</div>
       <%= select_tag "#{name}[action][value]",
@@ -115,10 +123,16 @@
       <div class="panel-setting-label">Data (JSON)<%= render "app_devices/info", label: "Data", text: "Handed to the task or trigger, like {\"room\": \"office\"}." %></div>
       <%= text_area_tag "#{name}[action][data]", action["data"].presence&.to_json, id: nil, rows: 2 %>
     </div>
-    <label class="panel-setting" data-hot-link-for="command buddy prompt task routine trigger list_toggle">
+    <label class="panel-setting" data-hot-link-for="command log buddy prompt task routine trigger list_toggle">
       <span class="panel-setting-text">Wait for the reply<%= render "app_devices/info", label: "Wait for the reply", text: "Sends now and shows the answer. With no signal it fails and says so, with a button to send it later instead. Off, it waits in the queue until there's signal." %></span>
       <%= hidden_field_tag "#{name}[action][inline]", false, id: nil %>
       <%= check_box_tag "#{name}[action][inline]", true, action["inline"].to_s == "true", id: nil, class: "panel-switch" %>
+    </label>
+
+    <label class="panel-setting" data-hot-link-for="<%= AppDevices::HotLinks::HOLD_TO_RUN_KINDS.join(" ") %>">
+      <span class="panel-setting-text">Hold to run (watch only)<%= render "app_devices/info", label: "Hold to run", text: "On Apple Watch a tap only says to hold it, so a sleeve can't set it off. Widgets and the app icon's menu still run it on a tap." %></span>
+      <%= hidden_field_tag "#{name}[hold_to_run]", false, id: nil %>
+      <%= check_box_tag "#{name}[hold_to_run]", true, link["hold_to_run"].to_s == "true", id: nil, class: "panel-switch", data: { hot_link_hold_to_run: true } %>
     </label>
 
     <div data-hot-link-for="command buddy task routine trigger list_toggle" data-hot-link-hold>

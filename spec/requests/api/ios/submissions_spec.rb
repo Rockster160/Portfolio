@@ -293,6 +293,45 @@ RSpec.describe "Buddy app submissions", type: :request do
     end
   end
 
+  describe "a log" do
+    let(:pressed) { 1.hour.ago.change(usec: 0) }
+
+    it "files the event at the press with its notes, and tells what watches events", :aggregate_failures do
+      submit(kind: "log", key: "Z", text: "Chelsea", pressed_at: pressed.iso8601)
+
+      expect(user.action_events.last).to have_attributes(name: "Z", notes: "Chelsea", timestamp: pressed)
+      expect(Jil).to have_received(:trigger).with(user, :event, having_attributes(name: "Z"), any_args)
+    end
+
+    it "takes back the newest log of that name from the minutes before the hold", :aggregate_failures do
+      older = user.action_events.create!(name: "Shower", timestamp: pressed - 2.minutes)
+      newer = user.action_events.create!(name: "Shower", timestamp: pressed - 1.minute)
+
+      submit(kind: "unlog", key: "shower", pressed_at: pressed.iso8601)
+
+      expect(response.parsed_body).to include("status" => "processed", "response" => "Took back shower")
+      expect(ActionEvent.exists?(newer.id)).to be(false)
+      expect(ActionEvent.exists?(older.id)).to be(true)
+    end
+
+    it "never takes back one from before the window" do
+      old = user.action_events.create!(name: "Shower", timestamp: pressed - 6.minutes)
+
+      submit(kind: "unlog", key: "Shower", pressed_at: pressed.iso8601)
+
+      expect([response.parsed_body["status"], ActionEvent.exists?(old.id)]).to eq(["failed", true])
+    end
+
+    it "drops a log whose take-back arrived first, and only that one", :aggregate_failures do
+      submit(kind: "unlog", key: "Shower", pressed_at: (pressed + 1.minute).iso8601)
+      submit(kind: "log", key: "Shower", pressed_at: pressed.iso8601)
+      submit(kind: "log", key: "Shower", pressed_at: (pressed + 30.seconds).iso8601)
+
+      expect(user.action_events.where(name: "Shower").pluck(:timestamp)).to eq([pressed + 30.seconds])
+      expect(AppDeviceSubmission.find_by(kind: "unlog").status).to eq("processed")
+    end
+  end
+
   describe "a Live Activity button pressed with no signal" do
     around { |example| Sidekiq::Testing.fake! { example.run } }
     before { allow(AppTimerPushWorker).to receive(:perform_async) }
