@@ -538,6 +538,15 @@
                 options_for_select(BankChart::BUCKETS.map { |unit| [unit.to_s.titleize, unit] }, @bucket),
                 id: nil, form: "bank-search-form", data: { bucket_select: true }) %>
         </label>
+        <%# Reading keys, tried in order: a real series first, an estimated one
+            behind it for the days the real one doesn't reach. %>
+        <label class="cc-bucket">
+          Balance line
+          <%= text_field_tag(:balance_keys, @balance_keys.join(", "), id: nil,
+                placeholder: "bank.total, bank.total.estimated", autocapitalize: "none", spellcheck: false,
+                data: { bank_balance_keys: system_bank_balance_keys_path }) %>
+        </label>
+        <span class="bank-drawer-note" data-bank-balance-stale><%= @balance_stale %></span>
       </div>
 
       <div class="chart-wrapper bank-chart-wrapper">

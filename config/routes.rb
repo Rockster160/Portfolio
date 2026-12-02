@@ -866,6 +866,8 @@ Rails.application.routes.draw do
     get "/system/gpt_spending" => "system#gpt_spending", as: :system_gpt_spending
     get "/system/banking" => "system#banking", as: :system_banking
     post "/system/banking/import" => "system#import_statement", as: :system_bank_import
+    patch "/system/banking/balance_keys" => "system#update_balance_keys",
+      as: :system_bank_balance_keys
     post "/system/banking/import/inspect" => "system#inspect_statement",
       as: :system_bank_import_inspect
     # Above the `:id` patch so "transactions" can't be read as an account id.

@@ -308,5 +308,42 @@ $(document).ready(function() {
   // allows, including the ones this chart is not showing.
   setEmpty(payload.message || null)
   registerBrokenAxis()
-  if ((payload.datasets || []).length) { new Chart(canvas, build()) }
+  let chart = null
+  if ((payload.datasets || []).length) { chart = new Chart(canvas, build()) }
+
+  // The balance line's reading keys save as they're typed. The field greys out
+  // until the server answers with the line redrawn for these buckets, which
+  // replaces the one on the chart; a refused save puts the old keys back.
+  const keysField = document.querySelector("[data-bank-balance-keys]")
+  if (!keysField) return
+
+  const csrfToken = (document.querySelector("meta[name=csrf-token]") || {}).content
+  let savedKeys = keysField.value
+  keysField.addEventListener("change", function() {
+    keysField.disabled = true
+    fetch(keysField.dataset.bankBalanceKeys, {
+      method: "PATCH",
+      headers: { "Accept": "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({ balance_keys: keysField.value, starts: payload.ranges_at || [] }),
+    }).then(function(response) {
+      return response.json().catch(function() { return {} }).then(function(reply) {
+        if (!response.ok) throw new Error(reply.message || "Not saved")
+        return reply
+      })
+    }).then(function(reply) {
+      savedKeys = reply.balance_keys
+      keysField.value = savedKeys
+      document.querySelector("[data-bank-balance-stale]").textContent = reply.stale || ""
+      payload.balance = reply.balance
+      if (chart) {
+        chart.destroy()
+        chart = new Chart(canvas, build())
+      }
+    }).catch(function(error) {
+      keysField.value = savedKeys
+      addFlashAlert(error.message)
+    }).finally(function() {
+      keysField.disabled = false
+    })
+  })
 })

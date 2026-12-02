@@ -125,12 +125,35 @@ class SystemController < ApplicationController
       from:       @date_from,
       to:         @date_to,
       base_query: chart_base_query,
+      user:       current_user,
     ).call
+    @balance_keys = ::BankChart.balance_keys(current_user)
+    @balance_stale = balance_stale_text(@balance_keys)
     @legend = legend_entries(real)
 
     listing = scope.includes(:bank_account, :action_event, transfer_counterpart: :bank_account)
     listing = listing.recent_first
     @transactions = listing.page(params[:page]).per(TRANSACTION_PAGE)
+  end
+
+  # The reading keys the banking chart's balance line reads, saved as they're
+  # typed. Answers with the line redrawn for the buckets on screen, so the
+  # chart changes in place.
+  def update_balance_keys
+    keys = params[:balance_keys].to_s.split(/[\s,]+/).compact_blank
+    bad = keys.reject { |key| ::ReadingKey.valid_key?(key) }
+    if bad.any?
+      message = "Not a reading key: #{bad.join(", ")}"
+      return render(json: { message: message }, status: :unprocessable_entity)
+    end
+
+    current_user.caches.dig_set(::BankChart::BALANCE_CACHE, :balance_keys, keys)
+    starts = Array(params[:starts]).map { |ms| ::Time.zone.at(ms.to_i / 1000) }
+    render json: {
+      balance_keys: keys.join(", "),
+      balance:      ::BankChart.balance_at(current_user, keys, starts),
+      stale:        balance_stale_text(keys),
+    }
   end
 
   # Folds a downloaded statement CSV in, for an institution SimpleFIN cannot
@@ -641,6 +664,11 @@ class SystemController < ApplicationController
   end
 
   private
+
+  def balance_stale_text(keys)
+    since = ::BankChart.balance_stale_since(current_user, keys)
+    "No readings since #{since.in_time_zone(current_user.timezone).strftime("%b %-d")}" if since
+  end
 
   # Filters as they were, so an edit doesn't dump you back at the top of an
   # unfiltered list.
