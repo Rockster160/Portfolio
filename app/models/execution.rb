@@ -2,23 +2,27 @@
 #
 # Table name: executions
 #
-#  id            :bigint           not null, primary key
-#  auth_type     :integer
-#  finished_at   :datetime
-#  started_at    :datetime
-#  status        :integer          default("started")
-#  trigger_scope :string
-#  created_at    :datetime         not null
-#  updated_at    :datetime         not null
-#  auth_type_id  :integer
-#  payload_id    :bigint
-#  task_id       :bigint
-#  user_id       :bigint
+#  id             :bigint           not null, primary key
+#  auth_type      :integer
+#  finished_at    :datetime
+#  started_at     :datetime
+#  status         :integer          default("started")
+#  trigger_scope  :string
+#  created_at     :datetime         not null
+#  updated_at     :datetime         not null
+#  auth_type_id   :integer
+#  interaction_id :bigint
+#  payload_id     :bigint
+#  task_id        :bigint
+#  user_id        :bigint
 #
 class Execution < ApplicationRecord
   belongs_to :user
   belongs_to :task, optional: true
   belongs_to :payload, class_name: "ExecutionPayload", optional: true, inverse_of: :execution
+  # What set this run off. An undone run is one whose interaction is undone;
+  # the row itself is never removed, so usage and billing stay whole.
+  belongs_to :interaction, optional: true
 
   delegate :code, :ctx, :input_data, to: :payload, allow_nil: true
 

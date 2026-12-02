@@ -15,6 +15,17 @@ module AppDevices
     # before this, so one arriving later is refused rather than run late. A
     # garage door opening a minute after it was asked for is worse than not.
     WAIT_LIMIT = 1.minute
+    # Where a press came from, as an interaction source. Anything else the app
+    # sends (a widget, the watch, a notification button) is a person in the
+    # app; the battery and location reports are the phone on its own.
+    INTERACTION_SOURCES = {
+      hot_link:         :hot_link,
+      widget_hot_links: :hot_link,
+      intent:           :shortcut,
+      intent_queue:     :shortcut,
+      battery:          :webhook,
+      location:         :webhook,
+    }.freeze
 
     def self.call(**)
       new(**).call
@@ -39,7 +50,9 @@ module AppDevices
       submission = create_submission
       return [AppDeviceSubmission.find_by!(uuid: uuid), true] if submission.nil?
 
-      process(submission)
+      Interaction.start(user, source: interaction_source, label: interaction_label, parent: nil) {
+        process(submission)
+      }
       [submission, false]
     end
 
@@ -54,6 +67,23 @@ module AppDevices
     def data = params[:data].is_a?(Hash) ? params[:data] : {}
 
     def waited? = ActiveModel::Type::Boolean.new.cast(params[:wait])
+
+    def interaction_source
+      INTERACTION_SOURCES.fetch(params[:source].to_s.to_sym, :app)
+    end
+
+    # A hot link is called what its title says; anything else by its words. A
+    # task or routine press is named by the task once it runs, rather than by
+    # the id the phone sent.
+    def interaction_label
+      value = key || text
+      link = Array(user.hot_links).find { |hot_link|
+        action = hot_link.to_h.with_indifferent_access[:action].to_h
+        action[:kind].to_s == kind && action[:value].to_s == value.to_s
+      }
+      title = link.to_h.with_indifferent_access[:title].presence
+      title || (text || key unless kind.in?(%w[task routine]))
+    end
 
     def pressed_at
       @pressed_at ||= (Time.zone.parse(params[:pressed_at].to_s) rescue nil) || Time.current

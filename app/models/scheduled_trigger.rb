@@ -18,10 +18,16 @@
 #  updated_at           :datetime         not null
 #  anchor_occurrence_id :bigint
 #  auth_type_id         :integer
+#  interaction_id       :bigint
 #  source_item_id       :bigint
 #  user_id              :bigint           not null
 #
 class ScheduledTrigger < ApplicationRecord
+  include Undoable
+
+  # `jid` is the runner job, rewritten whenever one is queued.
+  undoable label: ->(schedule) { schedule.name.presence || schedule.trigger }, ignore: [:jid]
+
   REDIS_OFFSET = 10.minutes
   belongs_to :user
   # Derived from a source AgendaItem with a fixed relative offset. When the
@@ -34,6 +40,11 @@ class ScheduledTrigger < ApplicationRecord
   # may be hourly, daily or weekly, so "the one nearest where this sits" has no
   # window that is right for all of them. FK cascade removes these with it.
   belongs_to :anchor_occurrence, optional: true
+  # The interaction that armed it. An immediate trigger runs as part of it; one
+  # set for later fires as a background interaction of its own, under this one.
+  belongs_to :interaction, optional: true
+
+  before_create { self.interaction_id ||= ::Interaction.current_id }
 
   enum :auth_type, ::Execution.auth_types
   # Which edge of the source AgendaItem offset_seconds is measured from -

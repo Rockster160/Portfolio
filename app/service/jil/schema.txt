@@ -37,6 +37,8 @@
   #print(Text)::String
   #comment(Text)::None
   #command(String)::String
+  #undo(String?:"Matching")::String // Undoes the newest thing a person did (words, a press, Buddy) and everything it set off; with words, the newest one matching them. Returns the reply naming what was put back.
+  #redo::String // Puts back the last thing undo took away. Returns the reply.
   #ping(String Date?:"At")::String
   #say(String Date?:"At")::String
   #textMe(String Date?:"At")::String
@@ -317,6 +319,10 @@
   .matches?(String:"Query")::Boolean
   .update!(content(ActionEventData))
   .destroy::Boolean
+[Reading]
+  #record(String:"Key" Any:"Value" Date?:"At")::Hash // Stores one value at a dotted key (tesla.tire_pressure.front_left) through that key's rule on the Readings page. A number, true/false, a short label, or a point as [lat, lng]; the first value fixes which. A missing value records nothing. Returns { key, value, recorded_at, last_seen_at, count }.
+  #latest(String:"Key")::Any // The newest value at exactly this key, or nil.
+  #between(String:"Key or prefix" Date:"From" Date:"To")::Array // Every reading touching the window, oldest first. A prefix (tesla.tire_pressure) covers every key under it.
 [Chore]
   #find(String:Name)::Chore
   #scheduled_today::Array

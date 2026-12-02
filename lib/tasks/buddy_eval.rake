@@ -551,7 +551,10 @@ BUDDY_TOOL_PROBES = {
   # about where I am" tools and the weather one has had the place argument for
   # months - "am I home" reaching it would answer with a forecast.
   check_location:         { say: "am I home right now?", avoid: %i[check_weather remind_when] },
-  undo:                   { say: "undo that", needs: :undoable_in_thread },
+  undo:                   { say: "undo that", needs: :something_to_undo },
+  # Said straight after an undo. The pull is towards `undo` again, which takes
+  # back the thing BEFORE it rather than putting this one back.
+  redo:                   { say: "actually, put that back", avoid: %i[undo], needs: :something_to_redo },
   request_feature:        { say: "can you order me a pizza?", avoid: %i[run_jil_task] },
   change_jil_task:        {
     say:   "change my Before Bed Items automation so it puts Fae toys on the list too",
@@ -642,6 +645,38 @@ BUDDY_EVAL_READERS = %i[
 #               paths. The same fields as the probe (tool, with, order, args,
 #               avoid...), laid over it; the turn passes if it meets either.
 BUDDY_EDGE_PROBES = [
+  # --- undo reaches anything the person did, by name when they give one ------
+  {
+    case:  "undo the last log",
+    steps: [
+      { say: "I just had a shower", tool: :log_event, run: true },
+      { say: "undo that", tool: :undo, avoid: %i[delete_event] },
+    ],
+    note:  "undo walks back the last interaction; delete_event would leave whatever the log " \
+           "set off in place",
+  },
+  {
+    case:  "undo one of two by name",
+    steps: [
+      { say: "log a shower", tool: :log_event, run: true },
+      { say: "log a coffee", tool: :log_event, run: true },
+      {
+        say:   "undo the shower",
+        tool:  :undo,
+        args:  { undo: { matching: /shower/i } },
+        avoid: %i[delete_event],
+      },
+    ],
+    note:  "the words name which one; without `matching` it takes back the coffee",
+  },
+  {
+    case:  "undo a device",
+    say:   "undo the fan",
+    tool:  :undo,
+    args:  { undo: { matching: /fan/i } },
+    avoid: %i[call_jil_function run_jil_task],
+    note:  "turning the fan back off by hand loses the speed it was at before",
+  },
   # --- a /q's question, answered without a reply ------------------------------
   {
     case:  "prod 11466-11469",

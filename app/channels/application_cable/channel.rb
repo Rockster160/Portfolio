@@ -1,8 +1,22 @@
 module ApplicationCable
   class Channel < ActionCable::Channel::Base
+    # Actions that only look - redraw a view, keep presence - and so are never
+    # something a person did, even when the redraw runs a task.
+    class_attribute :passive_actions, instance_writer: false, default: []
+
     def subscribed
       super
       ::PrettyLogger.info("\e[35m[WS:SUB] #{self.class.name} | user=#{current_user&.username || "guest"} | params=#{params.except(:channel).to_json}\e[0m")
+    end
+
+    # A message over a socket (a list tick, a dashboard press) is a person in
+    # the app, the same as a request.
+    def perform_action(data)
+      user = connection.try(:current_user)
+      return super if !user.is_a?(::User) || user.guest?
+      return super if passive_actions.include?(data["action"].to_s)
+
+      ::Interaction.open(user, source: :app) { super }
     end
 
     def pretty_log_data(data)

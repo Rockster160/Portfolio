@@ -14,6 +14,11 @@
 #
 
 class ActionEvent < ApplicationRecord
+  include Undoable
+
+  # The streak is worked out again by the broadcast after every change.
+  undoable label: ->(event) { "#{event.name} log" }, ignore: [:streak_length]
+
   belongs_to :user
   # The play outlives its event: it keeps its rolls and scores, and only stops
   # syncing onto an event that is no longer there.

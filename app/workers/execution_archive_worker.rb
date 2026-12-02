@@ -47,6 +47,7 @@ class ExecutionArchiveWorker
 
         archived += archive_batch(rows)
       end
+      prune_interactions(cutoff)
     }
 
     archived
@@ -56,6 +57,13 @@ class ExecutionArchiveWorker
 
   def lock_name
     "execution_archive_worker"
+  end
+
+  # Interactions are kept as long as the executions that point at them stay
+  # in the hot table. An archived run keeps its usage row and loses only the
+  # link to what set it off.
+  def prune_interactions(cutoff)
+    ::Interaction.where(created_at: ..cutoff).in_batches(of: BATCH_SIZE).delete_all
   end
 
   # Copy then delete, in one transaction, so a row is never in neither table.

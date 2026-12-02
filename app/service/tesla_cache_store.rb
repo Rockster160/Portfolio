@@ -119,15 +119,30 @@ class TeslaCacheStore
     %i[vehicle_state timestamp],
   ].freeze
 
+  # The car_data sections a `tesla_state` trigger can carry. A poll is a full
+  # snapshot, so it carries every one the car reported.
+  STATE_SECTIONS = %i[
+    location
+    battery
+    charging
+    drive
+    trip
+    climate
+    doors
+    windows
+    tires
+    odometer
+  ].freeze
+
   class << self
     def record_telemetry(payload)
-      store_telemetry(payload)
-      refresh_car_data!
+      sections = store_telemetry(payload)
+      refresh_car_data!.tap { |composed| announce_state(composed, sections) }
     end
 
     def record_endpoint(payload)
       store_endpoint(payload)
-      refresh_car_data!
+      refresh_car_data!.tap { |composed| announce_state(composed, STATE_SECTIONS) }
     end
 
     def telemetry_cache = User.me.caches.get(TELEMETRY_KEY) || {}
@@ -141,6 +156,18 @@ class TeslaCacheStore
     end
 
     private
+
+    # Every report, whether or not anything moved: what is worth keeping is for
+    # the listening task and the readings rules to decide. It carries the
+    # composed sections rather than raw fields, so a listener never has to know
+    # that telemetry sends bar where a poll sends psi.
+    def announce_state(composed, sections)
+      present = sections.select { |section| composed[section].present? }
+      return if present.empty?
+
+      state = { sections: present, **composed.slice(*present) }
+      ::Jil.trigger(User.me, :tesla_state, state, auth: :trigger)
+    end
 
     # Deep-merge incoming telemetry into `current`, dropping `<invalid>` and
     # noise. Track per-section last-touched timestamps in `section_ts` so the
@@ -180,6 +207,7 @@ class TeslaCacheStore
         field_ts:   field_ts,
         history:    history,
       })
+      sections
     end
 
     # The endpoint poll is a full snapshot; replace rather than merge.

@@ -37,8 +37,32 @@ class BankChart
   # `base_query` is the search with its category, direction and date terms
   # taken out. Clicking a segment adds those three back for that segment, so it
   # rides in the payload rather than being rebuilt by a regex in the browser.
-  def initialize(scope, bucket: nil, from: nil, to: nil, base_query: nil)
+  # Where the balance line's figures come from: reading keys, tried in order,
+  # picked on the banking page.
+  BALANCE_CACHE = :bank_chart
+
+  def self.balance_keys(user)
+    Array(user.caches.dig(BALANCE_CACHE, :balance_keys)).map(&:to_s)
+  end
+
+  # The figure each bucket opened with, from the first of `keys` that has one.
+  def self.balance_at(user, keys, starts)
+    ::Readings::ValuesAt.call(user, keys, starts).map { |dollars| dollars&.round(2) }
+  end
+
+  # When the newest of `keys` was last confirmed, if that was long enough ago
+  # that the line has stopped being current. Nil while it's still arriving.
+  def self.balance_stale_since(user, keys)
+    found = ::ReadingKey.where(user: user, key: keys)
+    return nil if found.none?
+
+    latest = ::Reading.where(reading_key: found).maximum(:last_seen_at)
+    latest if latest && latest < 2.days.ago
+  end
+
+  def initialize(scope, bucket: nil, from: nil, to: nil, base_query: nil, user: ::User.me)
     @scope = scope
+    @user = user
     @base_query = base_query.to_s
     @bucket = bucket.to_s.presence&.to_sym
     @bucket = DEFAULT_BUCKET unless BUCKETS.include?(@bucket)
@@ -56,6 +80,7 @@ class BankChart
         ranges:     starts.map { |start| range_for(start) },
         datasets:   datasets,
         balance:    balance,
+        ranges_at:  starts.map { |start| start.to_i * 1000 },
         bucket:     @bucket,
         unit:       "$",
         base_query: @base_query,
@@ -119,9 +144,7 @@ class BankChart
   # the whole balance whatever the search narrowed to, so a "groceries" view
   # still shows what there was to spend it from.
   def balance
-    ::BankTotalSnapshot.opening_cents_at(starts).map { |cents|
-      (cents / 100.0).round(2) unless cents.nil?
-    }
+    self.class.balance_at(@user, self.class.balance_keys(@user), starts)
   end
 
   def label_for_category(category)

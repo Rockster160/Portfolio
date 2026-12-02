@@ -80,7 +80,7 @@ class Jil::Methods::ActionEvent < Jil::Methods::Base
       ids = events.query(query).where(user: @jil.user).limit(batch).pluck(:id)
       break if ids.empty?
 
-      deleted = ::ActionEvent.where(user_id: @jil.user.id, id: ids).delete_all
+      deleted = ::Undoable.capture_delete_all(::ActionEvent.where(user_id: @jil.user.id, id: ids))
       total += deleted
       break if deleted < batch
     end
@@ -95,7 +95,7 @@ class Jil::Methods::ActionEvent < Jil::Methods::Base
     ids = events.query(query).where(user: @jil.user).limit(cap).pluck(:id)
     return 0 if ids.empty?
 
-    ::ActionEvent.where(user_id: @jil.user.id, id: ids).update_all(attrs)
+    ::Undoable.capture_update_all(::ActionEvent.where(user_id: @jil.user.id, id: ids), attrs)
   end
 
   def destroy(event_data)

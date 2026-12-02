@@ -85,7 +85,9 @@ class Jarvis
     return if words.blank?
 
     jarvis = new(user, words)
-    res, res_data = given_at(at) { jarvis.command }
+    res, res_data = ::Interaction.open(user, source: :words, label: words) {
+      given_at(at) { jarvis.command }
+    }
     on_tasks&.call(jarvis.ran_tasks)
 
     if user.persisted? && res.present?

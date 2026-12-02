@@ -32,6 +32,7 @@ class Jil
       agenda_item
       agenda_schedule
       agenda_sync
+      bank_balance
       bowling
       chore
       chore_completion
@@ -42,6 +43,7 @@ class Jil
       deploy
       email
       event
+      ios_charging
       item
       jarvis_subscribed
       job_application
@@ -63,6 +65,7 @@ class Jil
       tesla_drive_stop
       tesla_parked
       tesla_shift
+      tesla_state
       tesla_trip_ended
       tesla_trip_started
       tesla_trip_updated

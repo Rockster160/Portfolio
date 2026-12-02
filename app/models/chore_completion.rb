@@ -25,7 +25,9 @@
 #  user_id                   :bigint           not null
 #
 class ChoreCompletion < ApplicationRecord
-  include Jilable
+  include Jilable, Undoable
+
+  undoable label: ->(completion) { completion.chore&.name }
 
   belongs_to :chore
   belongs_to :user
