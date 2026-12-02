@@ -118,11 +118,51 @@ module Buddy
         rows = Buddy::GPT::RetriedRequest.without_old_answers(rows, upto)
         rows = without_routine_reminders(rows) if briefing
         described = descriptions_for(rows)
+        today = today_start(conversation.user, upto)
         items = rows.filter_map { |msg|
           current = upto.present? && msg.id == upto.id
-          item_for(msg, replay_images: current, described: described, current: current)
+          item_for(msg, replay_images: current, described: described, current: current, today: today)
         }
         with_notes_so_far(items, upto)
+      end
+
+      # Weather Buddy gave on an earlier day, replayed as if it were said just
+      # now, is read as the weather now.
+      #
+      # A 9pm forecast says "Tomorrow, Wednesday, is rainy all day". The
+      # forecast moves overnight and Wednesday comes in dry, but the next
+      # morning's briefing still opens "Rain's all day today", with its own
+      # table under it saying otherwise. Once a "driest day" has been said, the
+      # replies after it repeat it, each one taken from the last rather than
+      # from any forecast.
+      #
+      # The reply still replays, so "you said it'd rain" has something to point
+      # at, behind a bracket saying when it was said and that it's been
+      # overtaken. Only what came before today: earlier the same day the
+      # forecast in it is still the one there is.
+      WEATHER_RX = /
+        \b(?:
+          rain(?:y|s|ing)? | snow(?:y|s|ing)? | sleet | drizzle | showers? | storms? |
+          forecast | dri(?:er|est) | dry\s+(?:day|weather|spell) | sunny | overcast | cloudy
+        )\b |
+        \d\s*°
+      /xi
+
+      def today_start(user, upto)
+        Buddy::Day.now(user, at: upto&.created_at).beginning_of_day
+      rescue StandardError => e
+        Rails.logger.warn("[Buddy::GPT::History] today_start failed: #{e.class}: #{e.message}")
+        nil
+      end
+
+      def dated_weather(message, body, today)
+        return body if today.nil? || message.created_at.nil? || message.created_at >= today
+        return body unless body.match?(WEATHER_RX)
+
+        said = message.created_at.in_time_zone(today.time_zone)
+        "[weather you gave on #{said.strftime("%a %-d %b at %-l:%M%P")}. The forecast has moved on " \
+          "since, so none of it is the weather now: for that, use the forecast you're handed or " \
+          "look it up again.] #{body}"
       end
 
       # Something said by name in the middle of taking notes is often about
@@ -278,7 +318,7 @@ module Buddy
         [at, upto.created_at].min
       end
 
-      def item_for(message, replay_images: false, described: {}, current: false)
+      def item_for(message, replay_images: false, described: {}, current: false, today: nil)
         return voice_notes_item(message) if Buddy::VoiceNotes.notes?(message)
 
         body = (seed_standin(message.metadata, message.body) unless current) || message.body.to_s.strip
@@ -296,7 +336,9 @@ module Buddy
 
         # A briefing's forecast table was put on by code, and replayed as the
         # model's own words it teaches the next briefing to write tables.
-        { role: :assistant, content: Buddy::ForecastTable.strip(body) } if prose_reply?(message) || fast_path?(message)
+        return nil unless prose_reply?(message) || fast_path?(message)
+
+        { role: :assistant, content: dated_weather(message, Buddy::ForecastTable.strip(body), today) }
       end
 
       # Notes taken out loud replay as one line saying so (Buddy::VoiceNotes):

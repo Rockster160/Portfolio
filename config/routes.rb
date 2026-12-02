@@ -491,6 +491,7 @@ Rails.application.routes.draw do
   post  "webhooks/byte/amazon_orders"    => "webhooks#byte_amazon_orders"
   post  "webhooks/byte/builds"           => "webhooks#byte_create_build"
   patch "webhooks/byte/builds/:id"       => "webhooks#byte_update_build"
+  post  "webhooks/byte/jil_drafts"             => "webhooks#byte_create_jil_draft"
   post  "webhooks/byte/production_scripts"     => "webhooks#byte_create_production_script"
   patch "webhooks/byte/production_scripts/:id" => "webhooks#byte_update_production_script"
   get   "webhooks/byte/agenda"           => "webhooks#byte_agenda"

@@ -776,4 +776,28 @@ RSpec.describe Buddy::GPT::History do
       expect(build(briefing: true).length).to eq(1)
     end
   end
+
+  describe "weather from an earlier day" do
+    let(:zone) { Buddy::Day.zone(user) }
+    let(:forecast) { "Tomorrow, Wednesday, is rainy all day. Sunday and Monday look dry." }
+
+    it "replays last night's forecast dated and marked as overtaken", :aggregate_failures do
+      travel_to(zone.local(2026, 12, 1, 21, 0)) { said(forecast, direction: :inbound, kind: "buddy") }
+
+      travel_to(zone.local(2026, 12, 2, 8, 30)) {
+        content = build.first[:content]
+        expect(content).to start_with("[weather you gave on Tue 1 Dec at 9:00pm.")
+        expect(content).to include("none of it is the weather now").and end_with(forecast)
+      }
+    end
+
+    it "leaves today's forecast and an earlier reply about something else as they were" do
+      travel_to(zone.local(2026, 12, 1, 21, 0)) { said("The garage is closing now.", direction: :inbound, kind: "buddy") }
+      travel_to(zone.local(2026, 12, 2, 7, 0)) { said(forecast, direction: :inbound, kind: "buddy") }
+
+      travel_to(zone.local(2026, 12, 2, 8, 30)) {
+        expect(build.pluck(:content)).to eq(["The garage is closing now.", forecast])
+      }
+    end
+  end
 end

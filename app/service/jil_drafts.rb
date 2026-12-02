@@ -31,6 +31,31 @@ module JilDrafts
     draft
   end
 
+  # A change handed over by name rather than by record: Buddy's
+  # change_jil_task, or a Claude session on the Mini (`bin/jil-draft`). A name
+  # that matches nothing exactly still goes along as the hint, and the drafter
+  # looks through their tasks itself.
+  def hand_over!(user:, conversation:, request:, task_words: nil)
+    words = task_words.to_s.strip.presence
+    start!(
+      user:         user,
+      conversation: conversation,
+      request:      request,
+      task:         find_task(user, words),
+      task_hint:    words,
+    )
+  end
+
+  # Their active task by id or by exact name, any case.
+  def find_task(user, words)
+    words = words.to_s.strip
+    return nil if words.empty?
+
+    tasks = user.tasks.where(archived_at: nil)
+    task  = tasks.find_by(id: words) if words.match?(/\A\d+\z/)
+    task || tasks.where("LOWER(name) = ?", words.downcase).first
+  end
+
   # More for the session to work on: a reply to its card or its question, or
   # Buddy passing on what they said.
   def follow_up!(draft, text)
