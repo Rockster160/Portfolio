@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_01_194435) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1911,6 +1911,45 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_01_194435) do
     t.index ["user_id"], name: "index_quest_boards_on_user_id"
   end
 
+  create_table "reading_keys", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "key", null: false
+    t.integer "kind", null: false
+    t.text "name"
+    t.text "unit"
+    t.bigint "open_reading_id"
+    t.string "writer_type"
+    t.bigint "writer_id"
+    t.datetime "written_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "key"], name: "index_reading_keys_on_user_id_and_key", unique: true
+    t.index ["user_id", "key"], name: "index_reading_keys_on_user_id_and_key_prefix", opclass: { key: :text_pattern_ops }
+  end
+
+  create_table "reading_rules", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "pattern", null: false
+    t.integer "mode", default: 0, null: false
+    t.decimal "threshold"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "pattern"], name: "index_reading_rules_on_user_id_and_pattern", unique: true
+  end
+
+  create_table "readings", force: :cascade do |t|
+    t.bigint "reading_key_id", null: false
+    t.decimal "number"
+    t.text "text"
+    t.decimal "lat"
+    t.decimal "lng"
+    t.datetime "recorded_at", null: false
+    t.datetime "last_seen_at", null: false
+    t.integer "count", default: 1, null: false
+    t.datetime "created_at", null: false
+    t.index ["reading_key_id", "recorded_at"], name: "index_readings_on_reading_key_id_and_recorded_at"
+  end
+
   create_table "recipe_favorites", id: :serial, force: :cascade do |t|
     t.integer "recipe_id"
     t.integer "favorited_by_id"
@@ -2498,6 +2537,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_01_194435) do
   add_foreign_key "production_scripts", "feature_builds"
   add_foreign_key "production_scripts", "users"
   add_foreign_key "quest_boards", "users"
+  add_foreign_key "reading_keys", "users"
+  add_foreign_key "reading_rules", "users"
+  add_foreign_key "readings", "reading_keys"
   add_foreign_key "recording_skips", "users"
   add_foreign_key "scheduled_triggers", "agenda_items", column: "source_item_id", on_delete: :cascade
   add_foreign_key "scheduled_triggers", "anchor_occurrences", on_delete: :cascade
