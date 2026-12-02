@@ -553,6 +553,24 @@ $(document).ready(function() {
       })
       const label = row.querySelector("[data-hot-link-label]")
       if (label) label.textContent = labels[kind] || "Value"
+      showHoldFields(row)
+    }
+
+    // The hold's own fields follow its kind, and stay off with the rest of it
+    // when the tap is one the watch can't hold.
+    function showHoldFields(row) {
+      const hold = row.querySelector("[data-hot-link-hold]")
+      if (!hold) return
+
+      const kind = hold.querySelector("[data-hot-link-hold-kind]").value
+      const on = !hold.classList.contains("hidden")
+      hold.querySelectorAll("[data-hot-link-hold-for]").forEach(function(field) {
+        const shown = on && field.dataset.hotLinkHoldFor.split(" ").includes(kind)
+        field.classList.toggle("hidden", !shown)
+        field.querySelectorAll("input, select, textarea").forEach(function(input) { input.disabled = !shown })
+      })
+      const label = hold.querySelector("[data-hot-link-hold-label]")
+      if (label) label.textContent = labels[kind] || "Value"
     }
 
     hotLinks.querySelectorAll("[data-hot-link]").forEach(showFields)
@@ -689,6 +707,7 @@ $(document).ready(function() {
         showFields(row)
         drawPicker(row.querySelector("[data-hot-link-folder]"))
       }
+      if (this.matches("[data-hot-link-hold-kind]")) showHoldFields(row)
       summarize(row)
       save(this)
     })

@@ -135,6 +135,18 @@ enum Outbox {
     enqueue(OutboxItem(kind: kind, text: text, key: key, data: data, source: source))
   }
 
+  /// A reading that replaces the last one of its kind, whether it's waiting or was refused: only
+  /// the newest is worth sending, and nobody needs to hear that an old one failed.
+  @discardableResult
+  static func replace(with item: OutboxItem, matching: @escaping (OutboxItem) -> Bool) -> OutboxItem {
+    SharedStore.mutateFile([OutboxItem].self, name: fileName, empty: []) { items in
+      items.removeAll(where: matching)
+      items.append(item)
+    }
+    notifyChanged()
+    return item
+  }
+
   static func remove(_ id: UUID) {
     SharedStore.mutateFile([OutboxItem].self, name: fileName, empty: []) { $0.removeAll { $0.id == id } }
     notifyChanged()
@@ -355,8 +367,11 @@ enum Outbox {
   /// Buddy answers asynchronously, so poll the submission until the reply lands.
   static func awaitBuddyReply(submissionId: String, timeout: TimeInterval = 40) async throws -> String? {
     let deadline = Date().addingTimeInterval(timeout)
+    // Most replies land within a few seconds; past that, asking less often spares the radio.
+    var wait: TimeInterval = 1.5
     while Date() < deadline {
-      try await Task.sleep(nanoseconds: 1_500_000_000)
+      try await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+      wait = min(wait * 1.5, 6)
       let reply = try await APIClient.shared.get("api/ios/submissions/\(submissionId)", as: SubmissionReply.self)
       if let response = reply.response, !response.isEmpty { return response }
     }

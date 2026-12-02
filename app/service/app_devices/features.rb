@@ -231,6 +231,7 @@ module AppDevices
             "Level or charging changed",
             "ios_battery:device::phone charging:true",
           ),
+          trigger(:ios_charging, "Plugged in or unplugged", "ios_charging:device::watch charging:true"),
         ],
         tasks:    [
           task(

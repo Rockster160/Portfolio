@@ -62,6 +62,12 @@ final class BatteryMonitor: NSObject {
     }
   }
 
+  /// A reading asked for by a shortcut, whether or not the battery feature is watching.
+  func sendNow() {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    report(force: true)
+  }
+
   func report(force: Bool = false) {
     let raw = UIDevice.current.batteryLevel
     guard raw >= 0 else { return }
@@ -86,7 +92,10 @@ final class BatteryMonitor: NSObject {
       "state": .string(state),
     ]
     extra.forEach { data[$0.key] = $0.value }
-    Outbox.enqueue(OutboxItem(kind: .trigger, key: "ios_battery", data: .object(data), source: "battery"))
+    // One reading per device waits at a time, so the phone's and an accessory's don't replace each other.
+    Outbox.replace(with: OutboxItem(kind: .trigger, key: "ios_battery", data: .object(data), source: "battery")) {
+      $0.source == "battery" && $0.data?.object?["device"] == .string(device)
+    }
     Task { await Outbox.flush() }
   }
 }

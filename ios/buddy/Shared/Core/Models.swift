@@ -356,6 +356,8 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
   /// The ring around its button in a widget, as a CSS hex color.
   var color: String?
   var action: ButtonAction
+  /// What holding it does on the watch, when anything: picked apart from the tap, often to undo it.
+  var hold: ButtonAction?
 
   /// What a press does, asking with the link's title when it doesn't set a question of its own.
   var pressed: ButtonAction {

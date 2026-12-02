@@ -100,6 +100,33 @@ RSpec.describe "Buddy app hot links", type: :request do
     )
   end
 
+  it "keeps what a hold does apart from the tap, and waits on one not yet named", :aggregate_failures do
+    patch app_hot_links_path, params: {
+      hot_links: {
+        "0" => {
+          title:  "Shower",
+          action: { kind: "command", value: "log Shower", inline: "false" },
+          hold:   { kind: "trigger", value: "undo_shower", inline: "false" },
+        },
+        "1" => {
+          title:  "Teeth",
+          action: { kind: "command", value: "log Teeth", inline: "false" },
+          hold:   { kind: "task", value: "" },
+        },
+        "2" => {
+          title:  "Car",
+          action: { kind: "command", value: "start car", inline: "false" },
+          hold:   { kind: "", value: "stop car" },
+        },
+      },
+    }, headers: headers
+
+    links = user.reload.hot_links
+    expect(links.first["hold"]).to eq("kind" => "trigger", "value" => "undo_shower", "inline" => false)
+    expect(links.first["action"]).to eq("kind" => "command", "value" => "log Shower", "inline" => false)
+    expect(links.drop(1).pluck("hold")).to eq([nil, nil])
+  end
+
   it "keeps a folder's links in order, only ones the watch runs, never itself", :aggregate_failures do
     patch app_hot_links_path, params: {
       hot_links: {

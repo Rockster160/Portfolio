@@ -27,7 +27,10 @@ final class WatchLink: NSObject, WCSessionDelegate {
       shown: signedIn && Feature.hotLinks.isEnabled,
       sendsBattery: Feature.battery.isEnabled,
     )
-    try? session.updateApplicationContext(context.dictionary)
+    // Each send wakes the watch, and this runs on every settings fetch, so only a change goes.
+    let fresh = context.dictionary
+    guard fresh[WatchContext.key] as? Data != session.applicationContext[WatchContext.key] as? Data else { return }
+    try? session.updateApplicationContext(fresh)
   }
 
   func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {

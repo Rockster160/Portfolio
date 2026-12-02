@@ -11,7 +11,7 @@ struct WatchContext: Codable {
   var library: [HotLink]?
   var sendsBattery: Bool
 
-  private static let key = "context"
+  static let key = "context"
 
   var dictionary: [String: Any] {
     [Self.key: (try? SharedStore.encoder.encode(self)) ?? Data()]

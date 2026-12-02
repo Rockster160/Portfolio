@@ -105,6 +105,19 @@ RSpec.describe "Buddy app submissions", type: :request do
       expect(user.caches.dig(:battery, :phone)).to include(value: 42, charging: true)
     end
 
+    it "fires ios_charging when the plug changes, and only then" do
+      changes = []
+      allow(Jil).to receive(:trigger) { |_user, scope, payload, **|
+        changes << payload.slice(:device, :charging) if scope.to_s == "ios_charging"
+      }
+
+      [false, false, true, true, false].each { |charging|
+        submit(kind: "trigger", key: "ios_battery", data: { device: "watch", level: 80, charging: charging })
+      }
+
+      expect(changes).to eq([{ device: "watch", charging: true }, { device: "watch", charging: false }])
+    end
+
     it "leaves the dashboard alone when the device says not to" do
       device.update!(preferences: { battery_writes_dashboard: false })
       submit(kind: "trigger", key: "ios_battery", data: { level: 42 })

@@ -95,6 +95,21 @@ struct SendQueueIntent: AppIntent {
   }
 }
 
+/// For a Shortcuts automation on the charger: iOS never wakes an app when the phone is plugged in
+/// or unplugged, but it runs this when the automation does.
+struct SendBatteryIntent: AppIntent {
+  static let title: LocalizedStringResource = "Send Battery"
+  static let description = IntentDescription("Send this phone's battery level and whether it's charging.")
+
+  @MainActor
+  func perform() async throws -> some IntentResult {
+    guard Session.isSignedIn else { throw IntentFailure.signedOut }
+    BatteryMonitor.shared.sendNow()
+    await Outbox.flush()
+    return .result()
+  }
+}
+
 struct RunTaskIntent: AppIntent {
   static let title: LocalizedStringResource = "Run Jil Task"
   @Parameter(title: "Task") var task: TaskEntity

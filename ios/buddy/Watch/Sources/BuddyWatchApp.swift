@@ -13,6 +13,7 @@ struct BuddyWatchApp: App {
         .environmentObject(store)
     }
     .onChange(of: scenePhase) { _, phase in
+      store.screen(awake: phase == .active)
       if phase == .active { store.becameActive() }
     }
   }

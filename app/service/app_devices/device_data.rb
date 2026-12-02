@@ -36,16 +36,41 @@ module AppDevices
     # The dashboard reads `{ phone: { value:, time: } }` and marks a reading
     # older than 12 hours as stale.
     def battery
+      slot = (data[:device].to_s.strip.downcase.presence || "phone").parameterize(separator: "_")
+      charging = ActiveModel::Type::Boolean.new.cast(data[:charging])
+      plugged(slot, charging) unless charging.nil?
       return unless device.preference?(:battery_writes_dashboard)
       return if data[:level].nil?
 
-      slot = data[:device].to_s.strip.downcase.presence || "phone"
-      user.caches.dig_set(:battery, slot.parameterize(separator: "_"), {
+      user.caches.dig_set(:battery, slot, {
         value:    data[:level].to_f.round,
         time:     (pressed_at.to_f * 1000).round,
-        charging: ActiveModel::Type::Boolean.new.cast(data[:charging]),
+        charging: charging,
         name:     data[:name].presence,
       }.compact)
+    end
+
+    # Every reading says whether the device is charging, so `ios_battery`
+    # hears the same answer over and over while it sits on the charger. A
+    # reading that changes it also fires `ios_charging`, once per plug in or
+    # unplug, for a listener like `ios_charging:device::watch charging:true`.
+    # Kept apart from the dashboard's copy, which a device can turn off. The
+    # first reading from a device has nothing to differ from, so it fires
+    # nothing.
+    def plugged(slot, charging)
+      was = user.caches.dig(:battery_plug, slot)
+      return if was == charging
+
+      user.caches.dig_set(:battery_plug, slot, charging)
+      return if was.nil?
+
+      change = {
+        device:   data[:device].presence || :phone,
+        name:     data[:name].presence,
+        charging: charging,
+        level:    data[:level],
+      }.compact
+      ::Jil.trigger(user, :ios_charging, change, auth: :trigger, auth_id: user.id)
     end
 
     def location

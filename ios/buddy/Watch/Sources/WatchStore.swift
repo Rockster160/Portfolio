@@ -37,7 +37,7 @@ final class WatchStore: ObservableObject {
   }
 
   /// How long a press's marks stay on its button.
-  static let markLifetime: TimeInterval = 10 * 60
+  static let markLifetime: TimeInterval = 24 * 60 * 60
 
   private static let linksKey = "watch_links"
   private static let libraryKey = "watch_library"
@@ -57,6 +57,10 @@ final class WatchStore: ObservableObject {
   /// shows the press before it's done, and a settle in the meantime leaves them be.
   @Published private(set) var enqueuing: Set<UUID> = []
   private var flushAgain = false
+  /// When the screen last lit up, nil while it's dim. A touch that lands while it's dim, or in the
+  /// moment it wakes, is a sleeve or the bedding rather than a finger.
+  private var awakeSince: Date? = Date()
+  private static let wakeGrace: TimeInterval = 0.5
 
   /// Whether a queued press is going out now, or about to.
   var sending: Bool { flushing || !enqueuing.isEmpty }
@@ -68,6 +72,11 @@ final class WatchStore: ObservableObject {
     links = SharedStore.load([HotLink].self, key: Self.linksKey) ?? []
     library = SharedStore.load([HotLink].self, key: Self.libraryKey) ?? []
     presses = SharedStore.load([String: Press].self, key: Self.pressesKey) ?? [:]
+    // A press still sending when the app last stopped never heard back, and would otherwise keep
+    // its ring running.
+    for (linkId, press) in presses where press.status == .sending {
+      presses[linkId]?.status = .noAnswer
+    }
     NotificationCenter.default.addObserver(forName: .buddyOutboxChanged, object: nil, queue: .main) { _ in
       Task { @MainActor in WatchStore.shared.settle() }
     }
@@ -137,27 +146,55 @@ final class WatchStore: ObservableObject {
   }
 
   func refreshInBackground() async {
-    WatchBattery.report()
+    WatchBattery.report(always: WatchBattery.charging)
     await Outbox.flush()
     settle()
     scheduleRefresh()
   }
 
   /// watchOS has no battery change event to hang a send on, so the battery is read when the app
-  /// opens and on the system's background refresh, which it runs about this often at most.
+  /// opens, after each send, and on the system's background refresh. Each refresh wakes the watch
+  /// and usually uses the radio, so it's asked for only when there's a battery to send or a press
+  /// waiting. On the charger, where waking costs nothing, it asks every five minutes and sends the
+  /// level each time; watchOS may stretch that.
   private func scheduleRefresh() {
+    guard Self.sendsBattery || Outbox.items.contains(where: { $0.state == .pending }) else { return }
+    let minutes: TimeInterval = WatchBattery.charging ? 5 : 30
     WKApplication.shared().scheduleBackgroundRefresh(
-      withPreferredDate: Date(timeIntervalSinceNow: 15 * 60),
+      withPreferredDate: Date(timeIntervalSinceNow: minutes * 60),
       userInfo: nil,
     ) { _ in }
   }
 
+  func screen(awake: Bool) {
+    awakeSince = awake ? Date() : nil
+  }
+
+  private var awake: Bool {
+    guard let awakeSince else { return false }
+    return Date().timeIntervalSince(awakeSince) >= Self.wakeGrace
+  }
+
+  /// A typed answer is never a stray touch, and typing it can dim the app behind the keyboard, so
+  /// only a bare tap has to land on an awake screen.
   func press(_ link: HotLink, typed: String? = nil) {
     var action = link.pressed
     if action.kind == .prompt {
       guard let typed, !typed.isEmpty else { return }
       action = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
+    } else {
+      guard awake else { return }
     }
+    run(action, link: link, typed: typed)
+  }
+
+  /// Holding a link runs its hold action the way a tap runs its own, marked on the same button.
+  func hold(_ link: HotLink) {
+    guard awake, let action = link.hold else { return }
+    run(action, link: link)
+  }
+
+  private func run(_ action: ButtonAction, link: HotLink, typed: String? = nil) {
     guard let item = action.outboxItem(typed: typed, source: "watch") else { return }
     // The button shows the press and the wrist feels it first. The file writes and the send come
     // after, off the main thread, so neither holds up the frame that says something is happening.
@@ -183,6 +220,7 @@ final class WatchStore: ObservableObject {
       guard reply.status == "failed" else {
         record(link.id, Press(at: item.pressedAt, status: .done))
         WKInterfaceDevice.current().play(.click)
+        if WatchBattery.report(always: true) { flush() }
         return
       }
       fail(link, Press(at: item.pressedAt, status: .failed), message: reply.response ?? "It didn't run.", item: nil)
@@ -257,13 +295,23 @@ final class WatchStore: ObservableObject {
     }
     flushing = true
     Task {
+      var hadPresses = false
       repeat {
         flushAgain = false
+        hadPresses = hadPresses || Self.pressesWaiting
         await Outbox.flush()
       } while flushAgain
+      // Once the last press is out, the battery follows it while the radio is still awake.
+      if hadPresses && !Self.pressesWaiting && WatchBattery.report(always: true) {
+        await Outbox.flush()
+      }
       flushing = false
       settle()
     }
+  }
+
+  private static var pressesWaiting: Bool {
+    Outbox.items.contains { $0.state == .pending && $0.source != "battery" }
   }
 
   /// Brings each queued press up to date with the queue: gone from it is sent, refused is failed.
@@ -314,11 +362,20 @@ final class WatchStore: ObservableObject {
 enum WatchBattery {
   private static let lastKey = "watch_battery_last"
 
-  static func report() {
-    guard WatchStore.sendsBattery, Session.isSignedIn else { return }
+  static var charging: Bool {
     let device = WKInterfaceDevice.current()
     device.isBatteryMonitoringEnabled = true
-    guard device.batteryLevel >= 0 else { return }
+    return device.batteryState == .charging || device.batteryState == .full
+  }
+
+  /// Queues a reading when it's moved five percent or the plug changed, or `always`, after a send.
+  /// Says whether one was queued.
+  @discardableResult
+  static func report(always: Bool = false) -> Bool {
+    guard WatchStore.sendsBattery, Session.isSignedIn else { return false }
+    let device = WKInterfaceDevice.current()
+    device.isBatteryMonitoringEnabled = true
+    guard device.batteryLevel >= 0 else { return false }
     let level = Int((device.batteryLevel * 100).rounded())
     let state: String
     switch device.batteryState {
@@ -327,17 +384,17 @@ enum WatchBattery {
     case .unplugged: state = "unplugged"
     default: state = "unknown"
     }
-    // Only a whole-percent change or a plug event is worth a send.
-    let reading = "\(level) \(state)"
-    guard SharedStore.defaults.string(forKey: lastKey) != reading else { return }
+    let reading = "\(level / 5 * 5) \(state)"
+    guard always || SharedStore.defaults.string(forKey: lastKey) != reading else { return false }
     SharedStore.defaults.set(reading, forKey: lastKey)
-    Outbox.enqueue(OutboxItem(kind: .trigger, key: "ios_battery", data: .object([
+    Outbox.replace(with: OutboxItem(kind: .trigger, key: "ios_battery", data: .object([
       "device": .string("watch"),
       "name": .string(device.name),
       "level": .number(Double(level)),
       "charging": .bool(state == "charging" || state == "full"),
       "state": .string(state),
       "low_power": .bool(ProcessInfo.processInfo.isLowPowerModeEnabled),
-    ]), source: "battery"))
+    ]), source: "battery")) { $0.source == "battery" }
+    return true
   }
 }

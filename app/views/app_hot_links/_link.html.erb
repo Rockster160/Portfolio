@@ -1,5 +1,6 @@
 <%# Each link is one row that opens to edit in place, the new one included. %>
 <% action = link["action"].to_h %>
+<% hold = link["hold"].to_h %>
 <% name = "hot_links[#{index}]" %>
 <% icon = link["icon"].presence || "bolt.fill" %>
 <% color = link["color"].presence || AppDevices::HotLinks::DEFAULT_COLOR %>
@@ -119,6 +120,31 @@
       <%= hidden_field_tag "#{name}[action][inline]", false, id: nil %>
       <%= check_box_tag "#{name}[action][inline]", true, action["inline"].to_s == "true", id: nil, class: "panel-switch" %>
     </label>
+
+    <div data-hot-link-for="command buddy task routine trigger list_toggle" data-hot-link-hold>
+      <div>
+        <div class="panel-setting-label">When held<%= render "app_devices/info", label: "When held", text: "What holding it on Apple Watch does, apart from a tap. Useful for undoing one." %></div>
+        <%= select_tag "#{name}[hold][kind]",
+          options_for_select(AppDevices::HotLinks::HOLD_KINDS.map { |key| [kinds[key], key] }, hold["kind"]),
+          id: nil, include_blank: "Nothing", data: { hot_link_hold_kind: true } %>
+      </div>
+      <div data-hot-link-hold-for="command buddy trigger">
+        <div class="panel-setting-label" data-hot-link-hold-label></div>
+        <%= text_field_tag "#{name}[hold][value]", hold["value"], id: nil, autocapitalize: "none" %>
+      </div>
+      <div data-hot-link-hold-for="task">
+        <div class="panel-setting-label">Task</div>
+        <%= select_tag "#{name}[hold][value]",
+          options_for_select(@catalog[:tasks].map { |task| [task.name, task.id.to_s] }, hold["value"]),
+          id: nil, include_blank: "Choose…" %>
+      </div>
+      <div data-hot-link-hold-for="routine">
+        <div class="panel-setting-label">Routine</div>
+        <%= select_tag "#{name}[hold][value]",
+          options_for_select(@catalog[:routines].map { |routine| [routine.name, routine.id.to_s] }, hold["value"]),
+          id: nil, include_blank: "Choose…" %>
+      </div>
+    </div>
 
     <% unless fresh %>
       <div class="panel-buttons">

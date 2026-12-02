@@ -18,6 +18,9 @@ module AppDevices
       :url,
       :folder,
     ].freeze
+    # What holding a link on the watch can do: what runs where it is, with
+    # nothing to open or ask.
+    HOLD_KINDS = [:command, :buddy, :task, :routine, :trigger].freeze
     # How many links a folder holds, as many as the watch's own list.
     FOLDER_MAX = 20
     # A link's color until one is picked: the board's task buttons' own.
@@ -193,6 +196,7 @@ module AppDevices
           icon:     link["icon"].to_s.strip.presence || "bolt.fill",
           color:    link["color"].to_s[/\A#\h{6}\z/],
           action:   clean_action(action, title),
+          hold:     clean_hold(link["hold"], title),
         }.compact
       }
       fill_folders(links)
@@ -229,6 +233,16 @@ module AppDevices
         inline:      ActiveModel::Type::Boolean.new.cast(action["inline"]),
         links:       (Array(action["links"]) if kind == "folder"),
       }.compact
+    end
+
+    # A hold picked but not yet named is still being filled in, so the link
+    # saves without it until it is.
+    def clean_hold(hold, title)
+      hold = hold.to_h.deep_stringify_keys
+      return unless HOLD_KINDS.include?(hold["kind"].to_s.to_sym)
+      return if missing(hold)
+
+      clean_action(hold, title)
     end
 
     # What a link of this kind still needs before it can run, or nil.

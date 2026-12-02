@@ -7,6 +7,7 @@ import SwiftUI
 /// a toolbar item comes and goes with the count and moves everything under it when it does.
 struct WatchLinksView: View {
   @EnvironmentObject private var store: WatchStore
+  @Environment(\.isLuminanceReduced) private var dimmed
   /// The folders opened, outermost first.
   @State private var path: [String] = []
 
@@ -31,6 +32,7 @@ struct WatchLinksView: View {
           .allowsHitTesting(false)
       }
     }
+    .onChange(of: dimmed) { _, dimmed in store.screen(awake: !dimmed) }
     .onOpenURL { url in
       if let opened = WatchFolder.path(url) { path = opened }
     }
@@ -165,6 +167,10 @@ struct HotLinkButton: View {
   var flushing: Bool
   /// Counts taps, so each one flashes the button whether or not the press look had time to show.
   @State private var taps = 0
+  /// When a hold last ran: letting go after it ends a tap too, which mustn't run the tap's action.
+  @State private var heldAt: Date?
+
+  private static let holdDuration = 0.6
 
   var body: some View {
     if link.action.kind == .folder {
@@ -180,15 +186,31 @@ struct HotLinkButton: View {
       .buttonStyle(PressStyle())
     } else {
       Button {
+        if let heldAt, Date().timeIntervalSince(heldAt) < 1.5 {
+          self.heldAt = nil
+          return
+        }
         taps += 1
         store.press(link)
       } label: { face }
         .buttonStyle(PressStyle())
+        // A link with nothing to do on a hold leaves the gesture off, so its taps are untouched.
+        .simultaneousGesture(holdGesture, including: link.hold == nil ? .subviews : .all)
+    }
+  }
+
+  private var holdGesture: some Gesture {
+    LongPressGesture(minimumDuration: Self.holdDuration).onEnded { _ in
+      heldAt = Date()
+      taps += 1
+      store.hold(link)
     }
   }
 
   private var face: some View {
-    TimelineView(.periodic(from: .now, by: 30)) { context in
+    // Only for a mark running out after a day, so it can be late by a few minutes. The age the
+    // mark shows keeps its own, finer time.
+    TimelineView(.periodic(from: .now, by: 5 * 60)) { context in
       let recent = press.flatMap { press in
         press.status == .queued || context.date.timeIntervalSince(press.at) < WatchStore.markLifetime ? press : nil
       }
@@ -253,9 +275,7 @@ struct HotLinkButton: View {
       }
       .overlay(alignment: .bottomTrailing) {
         if let recent {
-          Text(Self.age(of: recent.at, now: context.date))
-            .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.secondary)
+          PressAge(since: recent.at)
             .padding(5)
         }
       }
@@ -266,9 +286,51 @@ struct HotLinkButton: View {
   private static let layer: CGFloat = 5
   static let cornerRadius: CGFloat = 14
 
-  static func age(of date: Date, now: Date) -> String {
-    let minutes = Int(now.timeIntervalSince(date) / 60)
-    return minutes < 1 ? "now" : "\(minutes)m"
+}
+
+/// How long ago a press was: seconds up to 90, then minutes, then hours and minutes up to two
+/// hours, then hours. A dimmed screen redraws about once a minute, so there it's marked ">": the
+/// press is at least that old, and maybe older by now.
+struct PressAge: View {
+  @Environment(\.isLuminanceReduced) private var dimmed
+  var since: Date
+
+  var body: some View {
+    TimelineView(AgeSchedule(since: since)) { context in
+      Text(Self.age(since: since, now: context.date, dimmed: dimmed))
+        .font(.system(size: 9, weight: .semibold).monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  static func age(since: Date, now: Date, dimmed: Bool) -> String {
+    let seconds = max(0, Int(now.timeIntervalSince(since)))
+    let age = (
+      seconds <= AgeSchedule.secondsShown ? "\(seconds)s"
+        : seconds < 60 * 60 ? "\(seconds / 60)m"
+        : seconds < 2 * 60 * 60 ? "1h\(seconds / 60 % 60)m"
+        : "\(seconds / 3600)h"
+    )
+    return dimmed ? ">\(age)" : age
+  }
+}
+
+/// Wakes only when the age shown changes: each second while it counts seconds, each minute up to
+/// two hours, then each hour, counted from the press rather than from the clock.
+struct AgeSchedule: TimelineSchedule {
+  static let secondsShown = 90
+  var since: Date
+
+  func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+    var next = start
+    return AnyIterator {
+      let now = next
+      let age = now.timeIntervalSince(since)
+      let step: TimeInterval = age <= Double(Self.secondsShown) ? 1 : age < 2 * 60 * 60 ? 60 : 60 * 60
+      let changes = since.addingTimeInterval(((age / step).rounded(.down) + 1) * step)
+      next = max(changes, now.addingTimeInterval(1))
+      return now
+    }
   }
 }
 
@@ -285,10 +347,11 @@ struct PressStyle: ButtonStyle {
 /// A light running round the button's edge while its press is on its way, big enough to see at a
 /// glance where a corner spinner wasn't.
 struct SendingRing: View {
+  @Environment(\.isLuminanceReduced) private var dimmed
   var color: Color
 
   var body: some View {
-    TimelineView(.animation) { context in
+    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: dimmed)) { context in
       let lap = 1.2
       let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: lap) / lap
       RoundedRectangle(cornerRadius: HotLinkButton.cornerRadius)

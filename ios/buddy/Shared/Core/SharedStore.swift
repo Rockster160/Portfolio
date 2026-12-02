@@ -38,6 +38,9 @@ enum SharedStore {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
     encoder.keyEncodingStrategy = .convertToSnakeCase
+    // A dictionary's keys come out in a different order in each process, so without this the same
+    // value encodes differently after a relaunch and reads as changed.
+    encoder.outputFormatting = .sortedKeys
     return encoder
   }()
 
