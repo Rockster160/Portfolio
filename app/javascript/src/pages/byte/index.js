@@ -4062,52 +4062,30 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (_) {}
   }
 
-  // Presence heartbeat. Tells Rails "user is looking at Byte right now"
-  // so the webhook can skip firing a push notification. iOS would render
-  // the push as an OS banner even if the SW tried to suppress it (Web
-  // Push spec's userVisibleOnly forces a notification), so the ONLY
-  // reliable way to avoid double-alerts is to not send the push at all.
-  let presenceInterval = 0;
-  // Resolved once and reused: it identifies this DEVICE to the presence
-  // endpoint, so a window that can receive pushes can say it is looking and
-  // a window that cannot stays out of the decision entirely.
+  // Tells Rails this window is on screen, so a push to the same device is held
+  // back: iOS draws every Web Push as a banner (userVisibleOnly), so the only
+  // way to avoid a double alert is not to send it. Said over the page's socket
+  // when visibility changes and again on each reconnect; the server keeps it
+  // fresh with socket pings, which a suspended page stops answering. A window
+  // holding no push subscription can't be pushed to, so it says nothing.
   let presenceEndpoint = null;
-  const loadPresenceEndpoint = async () => {
-    presenceEndpoint = await byteSubscriptionEndpoint();
-  };
   const sendPresence = (state) => {
+    if (!presenceEndpoint || !Monitor.connected) return;
     try {
-      const csrf =
-        document
-          .querySelector('meta[name="csrf-token"]')
-          ?.getAttribute("content") || "";
-      fetch("/byte/presence", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          "X-CSRF-Token": csrf,
-        },
-        body: JSON.stringify({ state: state, endpoint: presenceEndpoint }),
-        keepalive: true,
-      }).catch(() => {});
+      Monitor.socket.perform("presence", { state: state, endpoint: presenceEndpoint });
     } catch (_) {}
   };
+  const currentPresence = () => {
+    sendPresence(document.visibilityState === "visible" ? "visible" : "hidden");
+  };
   const startPresence = () => {
-    loadPresenceEndpoint().then(() => sendPresence("visible"));
-    if (presenceInterval) clearInterval(presenceInterval);
-    // 15s < 30s TTL server-side, so a missed heartbeat still falls off
-    // within one interval and pushes resume when we're actually gone.
-    presenceInterval = setInterval(() => sendPresence("visible"), 15_000);
+    byteSubscriptionEndpoint().then((endpoint) => {
+      presenceEndpoint = endpoint;
+      currentPresence();
+    });
   };
-  const stopPresence = () => {
-    sendPresence("hidden");
-    if (presenceInterval) {
-      clearInterval(presenceInterval);
-      presenceInterval = 0;
-    }
-  };
+  const stopPresence = () => sendPresence("hidden");
+  Monitor.subscribe("byte-presence", { connected: currentPresence });
   if (document.visibilityState === "visible") startPresence();
   window.addEventListener("pagehide", stopPresence);
 

@@ -1,4 +1,14 @@
 class MonitorChannel < ApplicationCable::Channel
+  # How often a window on Byte is pinged, and how long it counts as looking
+  # once it stops answering. The browser answers a socket ping by itself while
+  # the page runs, and stops once the OS suspends it or the network drops.
+  PRESENCE_PING = 5.seconds
+  PRESENCE_TTL = 20.seconds
+
+  periodically every: PRESENCE_PING do
+    keep_presence
+  end
+
   # def self.send_error(user, task_id)
   #   broadcast_to(
   #     user,
@@ -77,11 +87,54 @@ class MonitorChannel < ApplicationCable::Channel
     ::TerminalWatch.unregister(current_user, watch_id)
   end
 
+  # Byte saying whether this window is on screen, so a push to the same device
+  # is held while it is. Keyed by the push subscription the window holds: a
+  # window with none can't be pushed to, so it says nothing.
+  def presence(data)
+    forget_presence
+    data = data.symbolize_keys
+    return unless data[:state].to_s == "visible" && current_user&.me?
+
+    endpoint = data[:endpoint].to_s.strip
+    return if endpoint.blank?
+
+    sub = current_user.push_subs.for_channel(:byte).find_by(endpoint: endpoint)
+    return if sub.nil?
+
+    @presence_key = ::ByteNotifier.presence_key(current_user, sub)
+    @answered_at = Time.current
+    keep_presence
+  end
+
   def unsubscribed
     Array(@watch_ids).each { |wid| ::TerminalWatch.unregister(current_user, wid) }
+    forget_presence
   end
 
   private
+
+  # Refreshes the key while the socket keeps answering pings, and lets it lapse
+  # once it stops. Without a driver to ping, an open socket is taken at its word.
+  def keep_presence
+    return if @presence_key.nil?
+
+    driver = socket_driver
+    @answered_at = Time.current if driver.nil?
+    return if Time.current - @answered_at > PRESENCE_PING * 2
+
+    Rails.cache.write(@presence_key, Time.current.to_i, expires_in: PRESENCE_TTL)
+    driver&.ping(Time.current.to_f.to_s) { @answered_at = Time.current }
+  end
+
+  def forget_presence
+    Rails.cache.delete(@presence_key) if @presence_key
+    @presence_key = nil
+  end
+
+  def socket_driver
+    socket = connection.instance_variable_get(:@websocket)&.possible?
+    socket&.instance_variable_get(:@driver)
+  end
 
   def kick_whisper_refresh
     ::Jil.trigger(

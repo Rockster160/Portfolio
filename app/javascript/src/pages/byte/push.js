@@ -78,7 +78,7 @@ export async function ensureByteServiceWorker() {
 }
 
 // Which device this is, as far as the server is concerned: the endpoint of the
-// push subscription we hold. The presence heartbeat sends it so "they're
+// push subscription we hold. Presence sends it so "they're
 // looking at Byte" can be answered per device rather than per person — a
 // window with no subscription returns null, because whether IT is open says
 // nothing about whether a notification on the phone gets seen.

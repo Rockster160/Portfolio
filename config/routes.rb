@@ -124,7 +124,6 @@ Rails.application.routes.draw do
   post   "/byte/jil_drafts/:id/:verb"           => "byte#decide_jil_draft",          as: :byte_decide_jil_draft,
     constraints: { verb: /approve|reject|undo/ }
   get  "/byte/csrf"     => "byte#csrf",           as: :byte_csrf
-  post "/byte/presence" => "byte#presence",       as: :byte_presence
   post "/byte/font_scale" => "byte#font_scale",   as: :byte_font_scale
   post "/byte/pet_scale" => "byte#pet_scale",     as: :byte_pet_scale
   post "/byte/affirmation_action" => "byte#affirmation_action", as: :byte_affirmation_action

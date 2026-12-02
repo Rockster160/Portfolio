@@ -188,24 +188,36 @@ module AppStore
       done("Given to #{name}")
     end
 
-    # Adds the team's users who are not testers yet, then invites anyone else.
+    # Someone invited from here sees only this app, so once they accept they're added without a
+    # question. The rest of the team is asked about once, and a no is kept in left_out.
     def testers(group)
       step("Testers")
       testing = connect.list("/v1/betaGroups/#{group[:id]}/betaTesters")
       testing.each { |tester| done(person(tester[:attributes])) }
       emails = testing.map { |tester| tester.dig(:attributes, :email).to_s.downcase }
+      left_out = Array(settings[:left_out])
       users = connect.list("/v1/users").select { |user|
         Array(user.dig(:attributes, :roles)).intersect?(TESTER_ROLES) &&
-          !emails.include?(user.dig(:attributes, :username).to_s.downcase)
+          !emails.include?(username(user))
       }
       users.each do |user|
-        add_tester(group, user[:attributes]) if yes?("Add #{person(user[:attributes])}?")
+        attributes = user[:attributes]
+        next add_tester(group, attributes) unless attributes[:allAppsVisible]
+        next if left_out.include?(username(user))
+
+        question = "#{person(attributes)} is on your team but not testing. Add them?"
+        next add_tester(group, attributes) if yes?(question, default: false)
+
+        left_out |= [username(user)]
+        save(left_out: left_out)
       end
       connect.list("/v1/userInvitations").each do |invited|
         warn("#{person(invited[:attributes])} hasn't accepted yet; run this again after they do")
       end
       invite_more
     end
+
+    def username(user) = user.dig(:attributes, :username).to_s.downcase
 
     def add_tester(group, user)
       attributes = {
@@ -220,7 +232,7 @@ module AppStore
     # Testers have to be on the team first: invited, then added once they accept.
     def invite_more
       loop do
-        email = ask("Invite someone to test (email, Enter to finish)", required: false)
+        email = ask("Invite someone new to test (email, Enter to skip)", required: false)
         break if email.empty?
 
         attributes = {
@@ -231,7 +243,7 @@ module AppStore
           allAppsVisible: false,
         }
         connect.create(:userInvitations, attributes, visibleApps: [link(app)])
-        done("Invited #{email}. Once they accept Apple's email, run this again to add them.")
+        done("Invited #{email}. Once they accept Apple's email, the next run adds them as a tester.")
       end
     end
 

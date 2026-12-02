@@ -28,7 +28,7 @@ RSpec.describe ByteNotifier do
   def looking(*subs)
     subs.each { |sub|
       allow(Rails.cache).to receive(:read)
-        .with(ByteController.presence_key(user, sub)).and_return(Time.current.to_i)
+        .with(described_class.presence_key(user, sub)).and_return(Time.current.to_i)
     }
   end
 

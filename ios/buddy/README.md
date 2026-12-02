@@ -87,9 +87,9 @@ has (the number in `project.yml` is only for runs from Xcode). It waits for Appl
 (usually 5 to 30 minutes), has Claude Haiku write the What to Test note from the app's commits
 since the last tested build (through `claude` in your shell, falling back to the commit subjects)
 and asks whether to use it, makes the internal group `Buddy team` if there is
-none (every build reaches it), and offers to add each App Store Connect user who isn't testing
-yet. Someone new is invited onto the team (Developer, seeing only Buddy), and added on a later
-run once they accept.
+none (every build reaches it), and offers once to add each App Store Connect user who isn't
+testing yet (default no, and a no is remembered). Someone new is invited onto the team
+(Developer, seeing only Buddy), and added without a question on the next run after they accept.
 
 **`bin/release`** picks the version (raising `MARKETING_VERSION` in `project.yml` when it
 changes, which then needs shipping), takes the build of that version already on TestFlight or

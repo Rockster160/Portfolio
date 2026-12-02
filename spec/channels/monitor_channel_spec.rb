@@ -115,4 +115,70 @@ RSpec.describe MonitorChannel, type: :channel do
       expect(::Jil).not_to have_received(:trigger)
     end
   end
+  # A Byte window on screen holds back pushes to its own device, for as long as
+  # its socket keeps answering.
+  describe "presence" do
+    let(:cache) { ActiveSupport::Cache::MemoryStore.new }
+    let(:endpoint) { "https://web.push.apple.com/desk" }
+    let!(:device) {
+      UserPushSubscription.create!(
+        user:          user,
+        channel:       :byte,
+        endpoint:      endpoint,
+        p256dh:        "key",
+        auth:          "auth",
+        registered_at: Time.current,
+      )
+    }
+    let(:pings) { [] }
+
+    before do
+      allow(Rails).to receive(:cache).and_return(cache)
+      allow(user).to receive(:me?).and_return(true)
+      driver = double("driver")
+      allow(driver).to receive(:ping) { |_message, &answer| pings << answer }
+      allow(subscription).to receive(:socket_driver).and_return(driver)
+    end
+
+    def looking?
+      cache.read(ByteNotifier.presence_key(user, device)).present?
+    end
+
+    it "counts the window as looking until it says it's hidden" do
+      perform :presence, { "state" => "visible", "endpoint" => endpoint }
+      expect(looking?).to be(true)
+
+      perform :presence, { "state" => "hidden", "endpoint" => endpoint }
+      expect(looking?).to be(false)
+    end
+
+    it "says nothing for a window holding no push subscription" do
+      perform :presence, { "state" => "visible", "endpoint" => nil }
+      perform :presence, { "state" => "visible", "endpoint" => "https://elsewhere" }
+
+      expect(looking?).to be(false)
+    end
+
+    it "stops counting once the socket closes" do
+      perform :presence, { "state" => "visible", "endpoint" => endpoint }
+      unsubscribe
+
+      expect(looking?).to be(false)
+    end
+
+    it "stays looking while pings are answered, and lapses once they aren't" do
+      perform :presence, { "state" => "visible", "endpoint" => endpoint }
+
+      travel(15.seconds) {
+        pings.last.call
+        subscription.send(:keep_presence)
+      }
+      travel(30.seconds) { expect(looking?).to be(true) }
+
+      travel(60.seconds) {
+        subscription.send(:keep_presence)
+        expect(looking?).to be(false)
+      }
+    end
+  end
 end

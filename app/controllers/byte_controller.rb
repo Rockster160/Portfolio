@@ -2,18 +2,6 @@ class ByteController < ApplicationController
   before_action :authorize_user, except: [:csrf, :manifest, :board_manifest]
   before_action :authorize_owner, except: [:csrf, :manifest, :board_manifest]
 
-  # The presence heartbeat is pure telemetry (a 30s "looking at Byte" cache key),
-  # fired on a 15s interval from a long-lived PWA. CSRF is skipped for a
-  # perma-safe current_user, but when the PWA's session hasn't resolved on a
-  # given beat the user reads as `nobody`, so protection kicks back in and a stale
-  # token raises InvalidAuthenticityToken — which gets REPORTED, once every few
-  # seconds. A heartbeat guards nothing worth a token (the action still requires a
-  # signed-in owner), so take it off the forgery check: an unauthenticated beat
-  # now falls through to a quiet auth rejection instead of a reported exception.
-  skip_before_action :verify_authenticity_token, only: :presence, raise: false
-  # Every beat would otherwise be a line in custom.log, drowning real requests.
-  skip_before_action :pretty_logit, only: :presence, raise: false
-
   MONITOR_CHANNEL = :byte
   # Page size for both the initial render and paginated back-scroll.
   # Matches the client's localStorage cap so a cold-open fetch fills it
@@ -1259,38 +1247,6 @@ class ByteController < ApplicationController
     render json: action.as_wire
   end
 
-  # Heartbeat from the client while the PWA is foreground. Records a
-  # short-lived "user is looking at Byte right now" fact in Rails.cache.
-  # `byte_notify` (webhooks_controller.rb) consults this to skip pushing
-  # a system-level notification for a message the user is about to see
-  # in-app via the WebSocket broadcast anyway.
-  #
-  # Client pings on visibilitychange → visible, and on a 15s interval
-  # while it stays visible. TTL is 30s so a missed heartbeat still
-  # falls off within one interval.
-  #
-  # Recorded PER DEVICE, keyed by the push subscription the client is holding.
-  # It used to be one key for the whole person, which meant any visible Byte
-  # anywhere suppressed the push everywhere: a browser tab open at the desk -
-  # a tab with no push subscription at all, that could never have received the
-  # notification - silenced the phone all day. A client that sends no endpoint
-  # is exactly that tab, and it now records nothing, because whether it's open
-  # says nothing about whether the push will be seen.
-  def presence
-    return head(:forbidden) unless current_user&.me?
-
-    sub = presence_subscription
-    return head(:no_content) if sub.nil?
-
-    state = params[:state].to_s
-    if state == "visible"
-      Rails.cache.write(self.class.presence_key(current_user, sub), Time.current.to_i, expires_in: 30.seconds)
-    elsif state == "hidden"
-      Rails.cache.delete(self.class.presence_key(current_user, sub))
-    end
-    head :no_content
-  end
-
   # How big the thread's text renders, for this person, everywhere they open
   # Byte. Deliberately server-side rather than localStorage: the whole point of
   # the request was that Buddy can change it too ("make the text bigger"), and
@@ -1338,27 +1294,6 @@ class ByteController < ApplicationController
     current_user.set_byte_timer_alerts(surface, params[:on])
     current_user.save!
     render json: { surface: surface, on: current_user.byte_timer_alerts?(surface) }
-  end
-
-  # Per device. The subscription-less form is the legacy whole-person key,
-  # which nothing writes anymore — kept so an older caller reads a miss rather
-  # than raising.
-  def self.presence_key(user, subscription=nil)
-    ["byte:presence", user.id, subscription&.id].compact.join(":")
-  end
-
-  def presence_key(user, subscription=nil)
-    self.class.presence_key(user, subscription)
-  end
-
-  # The device this heartbeat is coming from, identified by the push
-  # subscription it holds. Matched on endpoint because that's the only id the
-  # browser has of its own subscription.
-  def presence_subscription
-    endpoint = params[:endpoint].to_s.strip
-    return nil if endpoint.blank?
-
-    current_user.push_subs.for_channel(:byte).find_by(endpoint: endpoint)
   end
 
   # Long-lived PWAs eventually outlive the CSRF token baked into the

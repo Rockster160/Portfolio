@@ -4,8 +4,8 @@
 # in-Rails Buddy turn (Buddy::GPT::Turn), which never touches the webhook.
 #
 # Only fires on terminal states — silent while streaming. Every kind gets a
-# push UNLESS the user's PWA is currently foreground (server-side presence
-# heartbeat via ByteController#presence). Presence is checked server-side so we
+# push UNLESS the user's PWA is currently foreground (presence, said over the
+# page's socket to MonitorChannel#presence). Presence is checked server-side so we
 # never hand a push to iOS to potentially fall-back-render; SW-side suppression
 # can't beat iOS's `userVisibleOnly` enforcement.
 module ByteNotifier
@@ -115,15 +115,20 @@ module ByteNotifier
     user.all_push_subs_for_channel(:byte).to_a
   end
 
-  # The devices NOT looking at Byte right now. Presence is populated per device
-  # by the `/byte/presence` heartbeat while that device's window is visible.
+  # The key saying a device's Byte window is on screen, written by
+  # MonitorChannel#presence and kept fresh while its socket answers.
+  def presence_key(user, subscription)
+    [:"byte:presence", user.id, subscription.id].join(":")
+  end
+
+  # The devices NOT looking at Byte right now.
   #
   # Per device, and per device only. "Any Byte anywhere is open" meant a browser
   # tab at the desk muted the phone; checking just the newest-registered
   # subscription had the same effect for a different reason, because that one
   # subscription was also the only one `send_to` ever delivered to.
   def absent_subs(user)
-    push_subs(user).reject { |sub| Rails.cache.read(ByteController.presence_key(user, sub)).present? }
+    push_subs(user).reject { |sub| Rails.cache.read(presence_key(user, sub)).present? }
   end
 
   # Kept for callers and specs that ask the old yes/no question: is the person
