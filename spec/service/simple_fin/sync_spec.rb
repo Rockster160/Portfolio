@@ -283,4 +283,27 @@ RSpec.describe SimpleFin::Sync do
       expect(BankTransaction.count).to eq(2)
     end
   end
+
+  describe "the bank_balance trigger" do
+    let(:fired) { [] }
+
+    before do
+      allow(Jil).to receive(:trigger) { |_user, scope, data={}, **| fired << [scope, data] }
+    end
+
+    it "announces each account's balance in dollars on every sync" do
+      described_class.call(payload([account_data]))
+      described_class.call(payload([account_data]))
+
+      balances = fired.select { |scope, data| scope == :bank_balance && !data[:total] }.map(&:last)
+      expect(balances.length).to eq(2)
+      expect(balances.first).to include(
+        slug:      "premier_plus_ckg_2363",
+        balance:   18_320.24,
+        available: 18_320.24,
+      )
+      matched = Jil::ListenerMatch.call("bank_balance:total::false", :bank_balance, balances.first)
+      expect(matched).to be(true)
+    end
+  end
 end

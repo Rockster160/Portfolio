@@ -45,6 +45,7 @@ module SimpleFin
       ::SimpleFin::DashboardCache.refresh!
       # The same figure, kept per day for the balance line on the banking chart.
       ::BankTotalSnapshot.capture!
+      announce_total
       # And the spending bars, for the same reason: the rows this sync just
       # wrote are what they are summed from.
       ::SpendingHealth.refresh!
@@ -79,8 +80,46 @@ module SimpleFin
       # A day missed is a day lost — the Bridge will re-serve transactions but
       # never a past balance.
       ::BankBalanceSnapshot.capture!(account)
+      announce_balance(account)
 
       ::Array.wrap(data["transactions"]).each { |row| upsert_transaction(account, row) }
+    end
+
+    # Every sync, for whatever is listening to record. `slug` is the account's
+    # name in a form a reading key can use; `total` tells the dashboard figure
+    # apart from a single account's.
+    def announce_balance(account)
+      return if account.balance_cents.nil?
+
+      balance = {
+        total:        false,
+        id:           account.id,
+        name:         account.display_name,
+        slug:         account.display_name.parameterize(separator: "_"),
+        last4:        account.last4,
+        kind:         account.kind,
+        balance:      dollars(account.balance_cents),
+        available:    dollars(account.available_balance_cents),
+        balance_date: account.balance_date,
+      }
+      ::Jil.trigger(::User.me, :bank_balance, balance, auth: :trigger)
+    end
+
+    def announce_total
+      cents = ::SimpleFin::DashboardCache.projected_cents
+      return if cents.nil?
+
+      total = {
+        total:   true,
+        name:    "Total",
+        slug:    :total,
+        balance: dollars(cents),
+      }
+      ::Jil.trigger(::User.me, :bank_balance, total, auth: :trigger)
+    end
+
+    def dollars(cents)
+      (cents / 100.0).round(2) unless cents.nil?
     end
 
     def upsert_transaction(account, row)
