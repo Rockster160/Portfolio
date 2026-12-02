@@ -1,0 +1,3 @@
+# Gitignored files `wt` copies into a new worktree and merges back on `wt -d`,
+# on top of its defaults (.env files, master.key, .claude/, …). See scripts/git/_wt_files.py.
+address_book.json

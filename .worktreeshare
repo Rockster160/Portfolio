@@ -1,0 +1,3 @@
+# Gitignored folders every worktree shares with this checkout through a symlink,
+# on top of _scripts. See scripts/git/_wt_files.py.
+lib/scripts
