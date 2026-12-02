@@ -594,4 +594,45 @@ RSpec.describe ChartBuilder do
       expect(inverted[:data]).to eq([400.0])
     end
   end
+
+  describe "readings" do
+    def reading(key, value, at:, until_at: nil)
+      result = Readings::Record.call(user, key, value, at: at)
+      result.reading.update!(last_seen_at: until_at) if until_at
+    end
+
+    it "splits a prefix into one series per key and counts a held value in every day it spans" do
+      held = { at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 3, 8) }
+      reading("tesla.tire_pressure.front_left", 42, **held)
+      reading("tesla.tire_pressure.front_right", 40, at: tz.local(2026, 1, 2, 8))
+      reading("tesla.odometer", 1000, at: tz.local(2026, 1, 2, 8))
+
+      config = { source: :readings, metric: :avg, series_by: :name, bucket: :day }
+      result = described_class.new(
+        chart(query: "tesla.tire_pressure", **config),
+        start_at: "2026-01-01",
+        end_at:   "2026-01-03",
+      ).call
+
+      series = result[:datasets].to_h { |dataset| [dataset[:label], dataset[:data]] }
+      expect(series).to eq(
+        "tesla.tire_pressure.front_left"  => [42.0, 42.0, 42.0],
+        "tesla.tire_pressure.front_right" => [nil, 40.0, nil],
+      )
+    end
+
+    it "draws a held value as a flat run from where it starts to where it was last seen" do
+      reading("phone.battery", 80, at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 1, 9))
+
+      result = described_class.new(
+        chart(query: "phone.battery", source: :readings, metric: :avg, bucket: :none),
+        start_at: "2026-01-01", end_at: "2026-01-01",
+      ).call
+
+      expect(result[:datasets].first[:data]).to eq([
+        { x: tz.local(2026, 1, 1, 8).to_i * 1000, y: 80.0 },
+        { x: tz.local(2026, 1, 1, 9).to_i * 1000, y: 80.0 },
+      ])
+    end
+  end
 end

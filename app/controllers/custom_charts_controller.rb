@@ -79,6 +79,7 @@ class CustomChartsController < ApplicationController
       :name,
       :query,
       config: [
+        :source,
         :value_source,
         :data_key,
         :series_key,

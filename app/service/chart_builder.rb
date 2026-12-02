@@ -6,6 +6,14 @@ class ChartBuilder
   POSITIVE_COLOR = "#e66767".freeze
   NEGATIVE_COLOR = "#3987e5".freeze
 
+  # A reading in the shape the event code paths read: `timestamp` for where
+  # it starts, `until` for the last time it was confirmed, and `name` the key's
+  # label so a prefix splits into one series per key.
+  ReadingPoint = ::Struct.new(:id, :timestamp, :until, :value, :name, keyword_init: true) do
+    def notes = ""
+    def data = {}
+  end
+
   def initialize(chart, start_at: nil, end_at: nil, bucket: nil, range: nil)
     @chart = chart
     @override_start = start_at
@@ -63,10 +71,15 @@ class ChartBuilder
     @bucket ||= (@override_bucket || @chart.bucket)
   end
 
+  def load(query)
+    @chart.readings? ? load_readings(query) : load_events(query)
+  end
+
   # Events matching one breaker query. For :gap we need full history (so a gap
   # straddling the range start is still accurate) and filter afterward; otherwise
   # we limit in SQL. Memoized per query string so multi-query charts don't reload.
-  def load(query)
+  # Markers always read here, whatever the chart plots.
+  def load_events(query)
     @loaded ||= {}
     @loaded[query] ||= (
       scope = @chart.user.action_events
@@ -75,6 +88,29 @@ class ChartBuilder
       scope = scope.where(user: @chart.user).order(:timestamp)
       scope = scope.where(timestamp: range) if range && @chart.metric != :gap
       scope.to_a
+    )
+  end
+
+  # Rows at a key, or at every key under a prefix, whose span touches the
+  # range. A row held since before the range began still belongs in it.
+  def load_readings(query)
+    @loaded ||= {}
+    @loaded[[:readings, query]] ||= (
+      keys = ::ReadingKey.where(user: @chart.user).under(query)
+      scope = ::Reading.where(reading_key: keys).includes(:reading_key).chronological
+      scope = scope.overlapping(range) if range
+      scope.filter_map { |reading|
+        value = reading.plotted
+        next if value.nil?
+
+        ReadingPoint.new(
+          id:        reading.id,
+          timestamp: reading.recorded_at,
+          until:     reading.last_seen_at,
+          value:     value,
+          name:      reading.reading_key.label,
+        )
+      }
     )
   end
 
@@ -90,7 +126,7 @@ class ChartBuilder
   end
 
   def in_range_events
-    @in_range_events ||= all_events.select { |evt| in_range?(evt.timestamp) }
+    @in_range_events ||= all_events.select { |evt| in_range?(evt.timestamp) || spans_range?(evt) }
   end
 
   # Splits the matched events into one definition per dataset.
@@ -222,7 +258,9 @@ class ChartBuilder
     key = data_key || (@chart.value_source == :data ? @chart.data_key : nil)
 
     raw = (
-      if key.present?
+      if event.is_a?(ReadingPoint)
+        event.value
+      elsif key.present?
         event.data.is_a?(Hash) ? event.data[key].to_f : 0.0
       elsif @chart.value_source == :notes
         event.notes.to_f
@@ -241,6 +279,7 @@ class ChartBuilder
 
   def point_data(sdef)
     return [] if sdef[:daily] # synthetic daily series is bucket-only
+    return reading_point_data(sdef) if @chart.readings?
 
     if @chart.metric == :gap
       gap_deltas(sdef[:events]).filter_map { |time, days|
@@ -258,6 +297,20 @@ class ChartBuilder
     end
   end
 
+  # A row is a value held from `timestamp` to `until`, so it draws as a flat
+  # run between the two rather than a single dot, clipped to the range.
+  def reading_point_data(sdef)
+    sdef[:events].flat_map { |point|
+      from = [point.timestamp, range&.first].compact.max
+      to = [point.until, range&.last].compact.min
+      next [] if to < from
+
+      value = signed(value_for(point), sdef)
+      ends = (to > from ? [from, to] : [from])
+      ends.map { |time| { x: time.to_i * 1000, y: value } }
+    }
+  end
+
   # --- Bucket mode: aggregate into dense date buckets, category x-axis ---
 
   def bucket_data(sdef)
@@ -273,9 +326,31 @@ class ChartBuilder
         signed((deltas.sum { |_time, days| days } / deltas.length.to_f).round(1), sdef)
       }
     else
-      grouped = sdef[:events].group_by { |evt| bucket_key(evt.timestamp) }
+      grouped = (
+        if @chart.readings?
+          readings_by_bucket(sdef[:events])
+        else
+          sdef[:events].group_by { |evt| bucket_key(evt.timestamp) }
+        end
+      )
       bucket_starts.map { |start| signed(aggregate(grouped[start] || [], sdef), sdef) }
     end
+  end
+
+  # A row counts in every bucket its span reaches, so a tire pressure held all
+  # week shows on every day of it rather than only the day it was first seen.
+  def readings_by_bucket(points)
+    points.each_with_object(::Hash.new { |hash, key| hash[key] = [] }) { |point, grouped|
+      from = [point.timestamp, range&.first].compact.max
+      to = [point.until, range&.last].compact.min
+      next if to < from
+
+      current = bucket_key(from)
+      while current <= to
+        grouped[current] << point
+        current = advance(current)
+      end
+    }
   end
 
   # Negates a series value when the series is marked burn (leading "-").
@@ -325,7 +400,7 @@ class ChartBuilder
   def markers
     return [] if @chart.marker_query.blank?
 
-    load(@chart.marker_query).filter_map { |evt|
+    load_events(@chart.marker_query).filter_map { |evt|
       next unless in_range?(evt.timestamp)
 
       {
@@ -423,6 +498,12 @@ class ChartBuilder
 
   def in_range?(time)
     range.nil? || range.cover?(time)
+  end
+
+  def spans_range?(evt)
+    return false unless evt.is_a?(ReadingPoint) && range.present?
+
+    evt.timestamp < range.first && evt.until >= range.first
   end
 
   # The resolved window in epoch ms, so the client can shift prev/next by exactly
