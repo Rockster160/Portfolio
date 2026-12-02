@@ -149,6 +149,10 @@ Rails.application.routes.draw do
   post   "/buddy/alerts/:id/dismiss" => "buddy/alerts#dismiss", as: :buddy_alert_dismiss
   # What Buddy changed, with an undo on each call that can be walked back.
   get    "/buddy/activity"          => "buddy/activities#index", as: :buddy_activities
+  # Everything a person did and what each thing set off, with undo and redo.
+  get    "/activity"                => "interactions#index",     as: :interactions
+  post   "/activity/redo"           => "interactions#redo",      as: :interactions_redo
+  post   "/activity/:id/undo"       => "interactions#undo",      as: :interaction_undo
   post   "/buddy/activity/:id/undo" => "buddy/activities#undo",  as: :buddy_activity_undo
   get    "/buddy/timers"            => "buddy/timers#index",   as: :buddy_timers
   post   "/buddy/timers/:id/pause"  => "buddy/timers#pause",   as: :buddy_timer_pause
