@@ -123,7 +123,7 @@
 
     <div data-hot-link-for="command buddy task routine trigger list_toggle" data-hot-link-hold>
       <div>
-        <div class="panel-setting-label">When held<%= render "app_devices/info", label: "When held", text: "What holding it on Apple Watch does, apart from a tap. Useful for undoing one." %></div>
+        <div class="panel-setting-label">When held (watch only)<%= render "app_devices/info", label: "When held", text: "What holding it on Apple Watch does, apart from a tap. Useful for undoing one. Widgets and the app icon's menu only take a tap." %></div>
         <%= select_tag "#{name}[hold][kind]",
           options_for_select(AppDevices::HotLinks::HOLD_KINDS.map { |key| [kinds[key], key] }, hold["kind"]),
           id: nil, include_blank: "Nothing", data: { hot_link_hold_kind: true } %>
