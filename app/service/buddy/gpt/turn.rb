@@ -4315,9 +4315,20 @@ module Buddy
 
       # The tools that mean LATER. One of these landing in the same turn says the
       # model understood the time, and nothing here should get in its way.
+      # How a reply says a thing put on the clock this turn. The model was
+      # reading these notes back as its reply: "Start the car in 40 minutes"
+      # was answered "The car start is already on the clock. The tool came back
+      # queued for 4:08 PM, so nothing more needs doing." - the notes' own words,
+      # to someone hearing of it for the first time, which reads as a request
+      # that was turned away.
+      SAY_LATER = "Tell them in plain words what will happen and when, as you'd say it to them: " \
+                  "\"I'll start the car at 4:08.\" They asked for it just now, so never say it was " \
+                  "already set, and never mention a tool, a queue, or what came back.".freeze
+
       # What a call put on the clock for later is told, in place of its result.
       LATER_AT_NOTE = "Queued, not done yet: it happens on its own at that time. Say it as something that will " \
-                      "happen then, never as done. Don't also set a timer or a schedule for it - that would do it twice.".freeze
+                      "happen then, never as done. Don't also set a timer or a schedule for it - that would do it " \
+                      "twice. #{SAY_LATER}".freeze
 
       # The tools a held call is put on the clock with when it's one of these
       # (see Turn#clocked), and how short a verbless order is (Turn#short_order?).
@@ -4531,7 +4542,7 @@ module Buddy
           { status: "held", note: "Not done by hand. What they said is their saved routine, and the routine runs instead." }
         elsif entry[:wait]
           { status: "queued", note: "Queued behind the wait in this reply: it happens on its own when that wait is up. " \
-                                    "Say it as something that will happen then, never as done." }
+                                    "Say it as something that will happen then, never as done. #{SAY_LATER}" }
         elsif entry[:at]
           { status: "queued", runs_at: Buddy::Clock.day_at(entry[:at], zone: @user.timezone), note: LATER_AT_NOTE }
         else
@@ -4544,7 +4555,8 @@ module Buddy
       def covered_output(later)
         JSON.generate(
           status: "covered",
-          note:   "Not run now: #{later[:covered]} in this reply already puts this on the clock. Nothing more to call for it.",
+          note:   "Not run now: #{later[:covered]} in this reply puts this on the clock. Nothing more to call for it. " \
+                  "#{SAY_LATER}",
         )
       end
 
