@@ -1,0 +1,33 @@
+.panel-app .readings-page {
+  .readings-group { gap: 0; }
+  .readings-group > .panel-setting-label { margin-bottom: 4px; }
+
+  .readings-key {
+    padding: 10px 0;
+    & + .readings-key { border-top: 1px solid var(--panel-line); }
+
+    summary {
+      list-style: none; cursor: pointer; display: flex; align-items: center;
+      &::-webkit-details-marker { display: none; }
+      &::after { content: "›"; margin-left: 12px; font-size: 22px; color: var(--panel-text-3); transition: transform 0.15s; }
+    }
+    &[open] summary::after { transform: rotate(90deg); }
+  }
+
+  .readings-key-editor { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+  .readings-key-editor .panel-btn { align-self: flex-start; }
+
+  .readings-fields {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    label { display: block; }
+    input { width: 100%; }
+  }
+
+  .readings-rules { gap: 10px; }
+  .readings-rule {
+    display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) 86px 32px; gap: 8px; align-items: center;
+    input, select { width: 100%; min-width: 0; }
+    input[hidden] { display: block; visibility: hidden; }
+    .panel-row-action { margin: 0; }
+  }
+}

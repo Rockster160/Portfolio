@@ -530,6 +530,10 @@ Rails.application.routes.draw do
 
   resource :calc, only: [:show]
 
+  resources :readings, only: [:index, :create]
+  resources :reading_keys, only: [:update, :destroy]
+  resources :reading_rules, only: [:create, :update, :destroy]
+
   resources :custom_charts do
     get :data, on: :member
     post :preview, on: :collection
