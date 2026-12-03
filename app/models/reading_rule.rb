@@ -10,14 +10,6 @@
 #  updated_at :datetime         not null
 #  user_id    :bigint           not null
 #
-# Indexes
-#
-#  index_reading_rules_on_user_id_and_pattern  (user_id,pattern) UNIQUE
-#
-# Foreign Keys
-#
-#  fk_rails_...  (user_id => users.id)
-#
 
 class ReadingRule < ApplicationRecord
   extend ::CoordCalculator

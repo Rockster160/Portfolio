@@ -15,15 +15,6 @@
 #  user_id         :bigint           not null
 #  writer_id       :bigint
 #
-# Indexes
-#
-#  index_reading_keys_on_user_id_and_key         (user_id,key) UNIQUE
-#  index_reading_keys_on_user_id_and_key_prefix  (user_id,key text_pattern_ops)
-#
-# Foreign Keys
-#
-#  fk_rails_...  (user_id => users.id)
-#
 
 class ReadingKey < ApplicationRecord
   belongs_to :user

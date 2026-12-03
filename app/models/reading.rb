@@ -13,14 +13,6 @@
 #  created_at     :datetime         not null
 #  reading_key_id :bigint           not null
 #
-# Indexes
-#
-#  index_readings_on_reading_key_id_and_recorded_at  (reading_key_id,recorded_at)
-#
-# Foreign Keys
-#
-#  fk_rails_...  (reading_key_id => reading_keys.id)
-#
 
 class Reading < ApplicationRecord
   belongs_to :reading_key
