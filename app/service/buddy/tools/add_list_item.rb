@@ -97,17 +97,13 @@ Buddy::Tools.register(
       item.update(attrs) if attrs.any?
     end
 
-    out = {
+    {
       list_item_id: item&.id,
       item_name:    payload[:item],
       list_name:    list.name,
       section_name: payload[:section_name],
       category:     payload[:category],
     }
-    if item&.id
-      out[:revert] = { op: "created", model: "ListItem", id: item.id, summary: "removed #{payload[:item]} from #{list.name}" }
-    end
-    out
   },
   receipt:     ->(result, _ctx) {
     where = result[:section_name].presence ? " under #{result[:section_name]}" : ""

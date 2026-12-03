@@ -20,7 +20,10 @@ RSpec.describe "Buddy idea threads" do
     def elaborate(payload)
       tool = Buddy::Tools[:elaborate_idea]
       confirm = tool[:confirm].call(payload, ctx)
-      [tool[:execute].call(payload.merge(confirm[:resolved]), ctx), confirm]
+      outcome = Buddy::Tools.dispatch(tool, payload.merge(confirm[:resolved]), ctx)
+      raise outcome[:error] unless outcome[:ok]
+
+      [outcome[:data], confirm]
     end
 
     def answer(name, payload={})
@@ -81,10 +84,9 @@ RSpec.describe "Buddy idea threads" do
       it "hands back an undo that removes just that note" do
         idea = idea!("greenhouse")
         elaborate({ id: idea.id, note: "first thought" })
-        result, = elaborate({ id: idea.id, note: "mistyped nonsense" })
+        elaborate({ id: idea.id, note: "mistyped nonsense" })
 
-        expect(Buddy::Reverter.reversible?(result[:revert])).to be(true)
-        Buddy::Reverter.call(result[:revert])
+        Undo.call(user)
 
         expect(idea.reload.notes.map(&:body)).to eq(["first thought"])
       end

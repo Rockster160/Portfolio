@@ -147,6 +147,25 @@ RSpec.describe Buddy::ListChecklist do
         expect(action.reload).to be_pending
       end
 
+      it "settles the tick it takes back, so a later undo doesn't reach for it again", :aggregate_failures do
+        post!
+        check!("Start the dishwasher", true)
+        check!("Start the dishwasher", false)
+
+        expect(BuddyActivity.where(user: user).last.undone_at).to be_present
+        expect(Undo.call(user)).to eq("Nothing to undo")
+        expect(row("Start the dishwasher")["status"]).to eq("pending")
+      end
+
+      it "is a fresh row to tick again when the tick is undone by asking", :aggregate_failures do
+        post!
+        check!("Start the dishwasher", true)
+        Undo.call(user)
+
+        expect(list.reload.list_items.pluck(:name)).to include("Start the dishwasher")
+        expect(row("Start the dishwasher")).to include("status" => "pending", "undoable" => false)
+      end
+
       it "stays live with every row ticked, and a repeat of the same state changes nothing", :aggregate_failures do
         post!
         check!("Start the dishwasher", true)

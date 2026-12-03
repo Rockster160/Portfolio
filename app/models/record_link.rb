@@ -20,6 +20,10 @@
 #  user_id            :bigint           not null
 #
 class RecordLink < ApplicationRecord
+  include Undoable
+
+  undoable label: ->(link) { "#{link.summary} link" }
+
   belongs_to :user
 
   # The cascade, in order. A link's source must outrank its target — that one

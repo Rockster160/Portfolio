@@ -16,10 +16,14 @@ module Undo
     # What a view needs telling after a row is put back, for the models whose
     # own callbacks don't already do it.
     REFRESH = {
-      "ActionEvent"      => ->(event, op) {
+      "ActionEvent"       => ->(event, op) {
         ::ActionEventNotifier.notify(event.user, event, NOTIFY_ACTION.fetch(op))
       },
-      "ChoreCompletion"  => ->(completion, _op) {
+      # The chores rail is what makes every board in the house fetch again.
+      "ChoreCreditButton" => ->(button, _op) {
+        ::ChoreBroadcaster.broadcast_changes!(button.created_by_user)
+      },
+      "ChoreCompletion"   => ->(completion, _op) {
         chore = completion.chore
         next if chore.nil?
 
@@ -28,18 +32,18 @@ module Undo
         related = (chore.parent_chore if chore.sub_chore?)
         ::ChoreBroadcaster.broadcast_changes!(credited, chore, related: related)
       },
-      "ScheduledTrigger" => ->(schedule, op) {
+      "ScheduledTrigger"  => ->(schedule, op) {
         ::Jil::Schedule.update(schedule) unless op == :destroyed
         ::Jil::Schedule.broadcast(schedule, op == :destroyed ? :canceled : :updated)
       },
-      "Timer"            => ->(timer, op) {
+      "Timer"             => ->(timer, op) {
         next if op == :destroyed
 
         timer.reschedule_fire!
         timer.reschedule_countdown_callbacks!
         timer.broadcast(reason: :updated)
       },
-      "User"             => ->(user, _op) { ::AppDevices::HotLinks.nudge(user) },
+      "User"              => ->(user, _op) { ::AppDevices::HotLinks.nudge(user) },
     }.freeze
 
     NOTIFY_ACTION = { created: :added, updated: :changed, destroyed: :removed }.freeze
@@ -54,6 +58,15 @@ module Undo
       },
       "BuddyMemory" => ->(memory) { memory.status = :dropped },
     }.freeze
+
+    # A date of a series is drawn by its rule. Taken away, the row goes and
+    # the rule draws that date again once the exclusion the edit added is put
+    # back - cancelling it instead would leave the date empty.
+    def hide_for(record)
+      return if record.is_a?(::AgendaItem) && record.agenda_schedule_id.present?
+
+      HIDE[record.class.name]
+    end
 
     def revert(effect)
       klass = effect.record_class
@@ -74,7 +87,7 @@ module Undo
       return [:skipped, kept_note(record, effect)] unless holds?(record, effect.after)
 
       record.undo_write = true
-      if (hide = HIDE[record.class.name])
+      if (hide = hide_for(record))
         hide.call(record)
         record.save!(validate: false)
         refresh(record, :updated)

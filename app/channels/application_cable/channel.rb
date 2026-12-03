@@ -16,7 +16,7 @@ module ApplicationCable
       return super if !user.is_a?(::User) || user.guest?
       return super if passive_actions.include?(data["action"].to_s)
 
-      ::Interaction.open(user, source: :app) { super }
+      ::Interaction.open(user, source: interaction_source(data)) { super }
     end
 
     def pretty_log_data(data)
@@ -28,6 +28,14 @@ module ApplicationCable
         end
       )
       ::PrettyLogger.info("\e[35m[WS]#{identifier}\n\e[0m#{PrettyLogger.pretty_message(data.deep_symbolize_keys)}")
+    end
+
+    private
+
+    # Private, because every public method on a channel is an action a client
+    # can call. A channel devices talk on answers per message.
+    def interaction_source(_data)
+      :app
     end
   end
 end

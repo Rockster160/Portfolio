@@ -239,6 +239,12 @@ class Interaction < ApplicationRecord
     direct? && !undone? && created_at > EFFECTS_KEPT_FOR.ago && effects.any?
   end
 
+  # Holds something an undo would put back, not only things it can just name
+  # as gone for good (a text, a print).
+  def reversible?
+    persisted? && effects.where.not(kind: :one_way).exists?
+  end
+
   private
 
   def prune_effects

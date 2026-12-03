@@ -11,7 +11,10 @@ RSpec.describe "Buddy record link tools" do
   def run(name, payload)
     tool = Buddy::Tools[name]
     confirm = tool[:confirm].call(payload, ctx)
-    [tool[:execute].call(payload.merge(confirm[:resolved] || {}), ctx), confirm]
+    outcome = Buddy::Tools.dispatch(tool, payload.merge(confirm[:resolved] || {}), ctx)
+    raise outcome[:error] unless outcome[:ok]
+
+    [outcome[:data], confirm]
   end
 
   before do
@@ -145,16 +148,15 @@ RSpec.describe "Buddy record link tools" do
     end
 
     it "hands back an undo" do
-      result, = run(:link_records, { source: :event, source_name: "Coffee", target: :chore, target_name: "Coffee Run" })
+      run(:link_records, { source: :event, source_name: "Coffee", target: :chore, target_name: "Coffee Run" })
 
-      expect(Buddy::Reverter.reversible?(result[:revert])).to be(true)
-      Buddy::Reverter.call(result[:revert])
+      Undo.call(user)
       expect(RecordLink.count).to eq(0)
     end
 
     it "hands back an undo that restores the old match on an update" do
       run(:link_records, { source: :event, source_name: "Coffee", target: :chore, target_name: "Coffee Run" })
-      result, = run(:link_records, {
+      run(:link_records, {
         source:      :event,
         source_name: "Coffee",
         target:      :chore,
@@ -162,7 +164,7 @@ RSpec.describe "Buddy record link tools" do
         match:       :contains,
       })
 
-      Buddy::Reverter.call(result[:revert])
+      Undo.call(user)
 
       expect(RecordLink.last.source_name_match).to eq("exactly")
     end
@@ -216,9 +218,9 @@ RSpec.describe "Buddy record link tools" do
 
     it "hands back an undo that puts the pairing back" do
       run(:link_records, { source: :event, source_name: "Coffee", target: :chore, target_name: "Coffee Run" })
-      result = run(:unlink_records, { name: "Coffee Run" }).first
+      run(:unlink_records, { name: "Coffee Run" })
 
-      Buddy::Reverter.call(result[:revert])
+      Undo.call(user)
 
       expect(RecordLink.count).to eq(1)
     end

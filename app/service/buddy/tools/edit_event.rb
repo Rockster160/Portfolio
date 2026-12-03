@@ -36,14 +36,10 @@ Buddy::Tools.register(
     attrs[:name]      = payload[:name]  if payload[:name].present?
     attrs[:notes]     = payload[:notes] if payload[:notes].present?
     attrs[:timestamp] = ctx.resolve_time(payload[:at]) if payload[:at].present?
-    before = attrs.keys.index_with { |k| event.public_send(k) }  # old values, for undo
     if attrs.any? && event.update!(attrs)
       ActionEventNotifier.notify(ctx.user, event, :changed, auth: :buddy, auth_id: ctx.user.id)
     end
-    {
-      action_event_id: event.id,
-      revert:          { op: "updated", model: "ActionEvent", id: event.id, before: before, summary: "reverted the #{event.name} edit" },
-    }
+    { action_event_id: event.id }
   },
   receipt:     ->(result, _ctx) {
     event = ActionEvent.find_by(id: result[:action_event_id])

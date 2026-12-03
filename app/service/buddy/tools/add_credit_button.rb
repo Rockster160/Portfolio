@@ -69,10 +69,7 @@ Buddy::Tools.register(
       tags:               Array(payload[:tags]),
     )
     ChoreBroadcaster.broadcast_changes!(ctx.user)
-    {
-      button_id: button.id,
-      revert:    { op: "created", model: "ChoreCreditButton", id: button.id, summary: "removed the #{button.label} button" },
-    }
+    { button_id: button.id }
   },
   receipt:     ->(result, _ctx) {
     "Added the #{ChoreCreditButton.find_by(id: result[:button_id])&.label || "credit"} button ✓"

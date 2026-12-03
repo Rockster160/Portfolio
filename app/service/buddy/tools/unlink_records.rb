@@ -32,13 +32,9 @@ Buddy::Tools.register(
     link = RecordLink.find_by(id: payload[:link_id], user_id: ctx.user.id)
     raise "that link is already gone" if link.nil?
 
-    attrs = link.attributes.except("id", "created_at", "updated_at")
     label = link.sentence
     link.destroy!
-    {
-      label:  label,
-      revert: { op: "recreated", model: "RecordLink", attrs: attrs, summary: "put that link back" },
-    }
+    { label: label }
   },
   receipt:     ->(result, _ctx) { "Unlinked: #{result[:label]} ✓" },
 )

@@ -156,12 +156,7 @@ Buddy::Tools.register(
       related = (chore.parent_chore if chore.sub_chore?)
       ChoreBroadcaster.broadcast_changes!(ctx.user, chore, related: related)
     end
-    out = { chore_completion_id: result.completion&.id, skipped_reason: result.skipped_reason }
-    if result.completion&.id
-      summary = "unmarked #{chore.name}#{" for #{credit.first_name}" if recorded_by}"
-      out[:revert] = { op: "created", model: "ChoreCompletion", id: result.completion.id, summary: summary }
-    end
-    out
+    { chore_completion_id: result.completion&.id, skipped_reason: result.skipped_reason }
   },
   receipt:     ->(_result, ctx) {
     chore_id = ctx.proposal["payload"]&.dig("chore_id")

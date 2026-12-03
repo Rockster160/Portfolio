@@ -50,13 +50,14 @@ module Readings
       same = open.present? && rule.present? && rule.same?(open, value, reading_key.kind)
 
       result = (
-        if open.nil? || @at >= open.last_seen_at
-          same ? extend!(open) : open!(reading_key, value)
-        elsif @at >= open.recorded_at && same
-          # Late, but inside the span and saying the same thing: it confirms the
-          # row without moving where the row ends.
-          open.update!(count: open.count + 1)
+        if same && @at.between?(open.recorded_at, open.last_seen_at)
+          # Inside the span and saying the same thing: a source re-announcing a
+          # sample it already sent, still stamped with that sample's time. The
+          # row already holds it, so counting it again would only inflate
+          # `count`.
           Result.new(reading: open, extended: true)
+        elsif open.nil? || @at >= open.last_seen_at
+          same ? extend!(open) : open!(reading_key, value)
         else
           # Older than the open row, or a different value inside its span. Kept
           # as a row of its own so a late or backfilled value can't rewrite a

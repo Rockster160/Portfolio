@@ -29,13 +29,9 @@ Buddy::Tools.register(
     row = HouseholdGlossaryTerm.find_by(id: payload[:term_id], chore_household_id: ctx.user.chore_household_id)
     raise "that one's already gone" if row.nil?
 
-    attrs = row.attributes.except("id", "created_at", "updated_at")
-    name  = row.term
+    name = row.term
     row.destroy!
-    {
-      term:   name,
-      revert: { op: "recreated", model: "HouseholdGlossaryTerm", attrs: attrs, summary: "put #{name} back" },
-    }
+    { term: name }
   },
   receipt:     ->(result, _ctx) { "Dropped **#{result[:term]}** from the glossary ✓" },
 )

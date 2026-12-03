@@ -25,7 +25,9 @@ RSpec.describe "Buddy agenda tools" do
       resolved = payload.merge(confirm[:resolved] || {})
       # Where Turn#resolve asks it, and the only place it is asked.
       tool[:guard]&.call(resolved, ctx)
-      [tool[:execute].call(resolved, ctx), confirm]
+      # A call of its own, the way Buddy::Tools.dispatch runs it, so undo has it.
+      result = Interaction.start(user, source: :buddy) { tool[:execute].call(resolved, ctx) }
+      [result, confirm]
     end
 
     def costco_on(agenda)
@@ -40,12 +42,12 @@ RSpec.describe "Buddy agenda tools" do
         expect(tool[:label].call({ item: "Costco Run" }.merge(confirm[:resolved]), ctx)[:sub])
           .to include("#{personal.name} → Ours 💕")
 
-        result, = run(:edit_agenda_item, { item: "Costco Run", calendar: "Ours" })
+        run(:edit_agenda_item, { item: "Costco Run", calendar: "Ours" })
 
         expect(item.reload.agenda_id).to eq(ours.id)
         expect(AgendaItem.where(name: "Costco Run").count).to eq(1)
 
-        Buddy::Reverter.call(result[:revert])
+        Undo.call(user)
 
         expect(item.reload.agenda_id).to eq(personal.id)
       end
@@ -137,12 +139,12 @@ RSpec.describe "Buddy agenda tools" do
         expect(tool[:label].call(payload.merge(tool[:confirm].call(payload, ctx)[:resolved]), ctx)[:sub])
           .to include("task → event")
 
-        result, = run(:edit_agenda_item, payload)
+        run(:edit_agenda_item, payload)
 
         expect(item.reload).to be_event
         expect(item.end_at).to eq(item.start_at + 180.minutes)
 
-        Buddy::Reverter.call(result[:revert])
+        Undo.call(user)
 
         expect(item.reload).to be_task
         expect(item.end_at).to be_nil
@@ -442,10 +444,10 @@ RSpec.describe "Buddy agenda tools" do
         # leave a detached row holding the rule's own values beside an excluded
         # date — invisible, and skipped by the next change to the series.
         it "goes back on its normal schedule when undone" do
-          result, = run(:edit_agenda_item, { item: "Kevin's meal", calendar: "Ours" })
+          run(:edit_agenda_item, { item: "Kevin's meal", calendar: "Ours" })
           made = AgendaItem.find_by(agenda_schedule_id: friday.id)
 
-          Buddy::Reverter.call(result[:revert])
+          Undo.call(user)
 
           expect(AgendaItem.exists?(made.id)).to be(false)
           expect(friday.reload.recurrence["excluded_dates"].to_a).to be_empty

@@ -586,6 +586,17 @@ RSpec.describe TeslaCacheStore do
       expect(car_data.dig(:location, :name)).to eq("Home")
     end
 
+    it "says whether the car is at home" do
+      allow(LocationCache).to receive(:at_home?).and_return(false)
+      allow(LocationCache).to receive(:at_home?).with([40.48, -111.998]).and_return(true)
+
+      described_class.record_telemetry(Location: { latitude: 40.48, longitude: -111.998 })
+      expect(car_data.dig(:location, :home)).to be(true)
+
+      described_class.record_telemetry(Location: { latitude: 40.6, longitude: -111.5 })
+      expect(car_data.dig(:location, :home)).to be(false)
+    end
+
     it "falls back to reverse-geocoded city when no contact is near" do
       allow_any_instance_of(AddressBook).to receive(:find_contact_near).and_return(nil)
       allow_any_instance_of(AddressBook).to receive(:reverse_geocode).and_return("Salt Lake City")

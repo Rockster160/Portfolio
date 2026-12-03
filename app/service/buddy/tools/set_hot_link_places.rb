@@ -51,8 +51,8 @@ Buddy::Tools.register(
     { title: name.to_s.upcase_first, sub: Array(payload[:titles]).join(", ").presence || "nothing" }
   },
   execute:     ->(payload, ctx) {
-    revert = Buddy::HotLinks.save!(ctx.user, nil, { payload[:place] => payload[:ids] })
-    { place: payload[:place], revert: revert }
+    Buddy::HotLinks.save!(ctx.user, nil, { payload[:place] => payload[:ids] })
+    { place: payload[:place] }
   },
   receipt:     ->(result, _ctx) {
     "#{Buddy::HotLinks::PLACE_NAMES[result[:place].to_s.to_sym].to_s.upcase_first} updated ✓"

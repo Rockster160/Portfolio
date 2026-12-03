@@ -330,6 +330,7 @@ class TeslaCacheStore
         lat:      lat.to_f.round(6),
         lng:      lng.to_f.round(6),
         name:     location_name(lat, lng),
+        home:     ::LocationCache.at_home?([lat, lng]),
         heading:  heading&.to_f&.round(1),
         ts:       ts,
         moved_at: moved_at(prev_location, [lat.to_f, lng.to_f], ts),

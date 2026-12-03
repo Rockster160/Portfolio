@@ -60,7 +60,7 @@ Buddy::Tools.register(
     # Leaving it closed means the note lands somewhere they'll never see it.
     idea.update!(status: :active) if idea.status_done? || idea.status_dropped?
 
-    note = idea.notes.create!(
+    idea.notes.create!(
       body:   payload[:note].to_s.strip,
       source: ActiveModel::Type::Boolean.new.cast(payload[:mine]) ? :companion : :person,
     )
@@ -68,7 +68,6 @@ Buddy::Tools.register(
       idea_id: idea.id,
       label:   idea.summary.presence || idea.content.to_s.truncate(60),
       count:   idea.notes.count,
-      revert:  { op: "created", model: "BuddyMemoryNote", id: note.id, summary: "took that addition back off" },
     }
   },
   receipt:     ->(result, _ctx) {

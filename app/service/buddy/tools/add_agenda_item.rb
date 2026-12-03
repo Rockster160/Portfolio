@@ -326,24 +326,14 @@ Buddy::Tools.register(
 
     # A repeat is a SERIES, not a row: AgendaSchedule owns the rule and
     # materializes occurrences forward on save (and rolls the window on from
-    # there), so creating one is all that's needed. Its items are `dependent:
-    # :destroy`, which is what makes the undo below clean.
+    # there), so creating one is all that's needed.
     if payload[:recurrence].present?
       schedule = Buddy::AgendaSeries.create!(agenda, payload[:recurrence], attrs, duration: duration)
-      next {
-        agenda_schedule_id: schedule.id,
-        recurrence:         payload[:recurrence],
-        revert:             {
-          op: "created", model: "AgendaSchedule", id: schedule.id, summary: "removed #{schedule.name}"
-        },
-      }
+      next { agenda_schedule_id: schedule.id, recurrence: payload[:recurrence] }
     end
 
     item = agenda.agenda_items.create!(attrs)
-    {
-      agenda_item_id: item.id,
-      revert:         { op: "created", model: "AgendaItem", id: item.id, summary: "removed #{item.name}" },
-    }
+    { agenda_item_id: item.id }
   },
   receipt:     ->(result, ctx) {
     if result[:agenda_schedule_id]

@@ -337,23 +337,54 @@ class AddressBook
   #   1. the named place of an appointment around now that it's at
   #   2. the nearest saved contact
   #   3. the nearest business (`establishments: true` only)
-  #   4. `called`: what the source itself named the spot
-  #   5. the city
+  #   4. the saved place whose street `called` is
+  #   5. `called`: what the source itself named the spot
+  #   6. the city
   #
   # A business is only worth naming where they've stopped. While moving, the
   # nearest one is whatever the road happens to pass, and the lookup is paid
   # for on every position report.
   #
-  # `called` is for a point someone else picked, like the car's own "Home" pin,
-  # which can sit a block from the saved address and match nothing here. Its
-  # name is still better than the town it's in.
+  # `called` is for a point someone else picked, like the car's own destination
+  # pin, which can sit a block from the saved address and match nothing here.
+  # The car names it by its street, so that street is looked up among theirs
+  # before the street itself, which is still better than the town it's in.
   def place_name(loc, establishments: false, called: nil)
     return unless valid_loc?(loc)
 
     loc = loc.map(&:to_f)
     name = agenda_place_near(loc)
     name ||= establishments ? stop_name(loc) : find_contact_near(loc)&.name.presence
-    name || called.presence || reverse_geocode(loc, get: :city)
+    name || saved_street_name(called, loc) || called.presence || reverse_geocode(loc, get: :city)
+  end
+
+  # How far a pin for a street can sit from where that street was geocoded and
+  # still be the same place. One geocoder puts an address on the roof and
+  # another on the road out front; a town over is a different "100 Main St".
+  STREET_MATCH_RADIUS = 0.01
+
+  # The saved place at the street `called` names. Two contacts can share an
+  # address ("Home" and their own card), so the one geocoded nearest the pin
+  # wins, and one never geocoded is only a last resort.
+  def saved_street_name(called, loc)
+    street = street_part(called)
+    return if street.blank?
+
+    prefix = "#{::ActiveRecord::Base.sanitize_sql_like(street)}%"
+    candidates = addresses.includes(:contact).where("street ILIKE ?", prefix)
+    candidates = candidates.select { |address|
+      next false unless street_part(address.street).casecmp?(street)
+
+      !valid_loc?(address.loc) || near?(address.loc, loc, STREET_MATCH_RADIUS)
+    }
+    candidates.min_by { |address|
+      valid_loc?(address.loc) ? distance(address.loc, loc) : Float::INFINITY
+    }&.contact&.name.presence
+  end
+
+  # "4512 W Bartlett Dr, Herriman UT 84096" -> "4512 W Bartlett Dr"
+  def street_part(text)
+    text.to_s.split(",").first.to_s.squish
   end
 
   # Within this of a saved place a stop is there, with no business lookup.

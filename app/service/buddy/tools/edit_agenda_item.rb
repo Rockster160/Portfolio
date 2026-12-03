@@ -288,8 +288,6 @@ Buddy::Tools.register(
       attrs[:end_at] = nil
     end
     attrs[:status] = :cancelled if payload[:cancelled] == "true"
-    prior_name = item.name
-    before     = attrs.keys.index_with { |k| item.public_send(k) }  # old values, for undo
     # One date of a repeat becomes an exception to its rule — stamped, written
     # down, and the original date excluded so the rule stops drawing an
     # occurrence the row has moved off. Exactly what dragging it in the app
@@ -307,15 +305,6 @@ Buddy::Tools.register(
       # Carried so the receipt can say the time they actually named. Without
       # it the confirmation talks only about a start they never mentioned.
       leave_from:     payload[:leave_from],
-      # An occurrence that had no row until this edit made one goes back into
-      # its cycle rather than having its fields rewound — see Reverter#reattach.
-      revert:         (
-        if was_phantom
-          { op: "reattached", model: "AgendaItem", id: item.id, summary: "put #{prior_name} back on its normal schedule" }
-        else
-          { op: "updated", model: "AgendaItem", id: item.id, before: before, summary: "reverted #{prior_name}" }
-        end
-      ),
     }
   },
   receipt:     ->(result, ctx) {

@@ -10,6 +10,10 @@
 #  buddy_memory_id :bigint           not null
 #
 class BuddyMemoryNote < ApplicationRecord
+  include Undoable
+
+  undoable label: ->(note) { "note on #{note.buddy_memory&.summary.presence || "that idea"}" }
+
   belongs_to :buddy_memory
 
   # Who put this here. A companion note is a summary of a conversation where the

@@ -1260,9 +1260,9 @@ module Buddy
       end
 
       # Execute a level-2 row immediately (count times) and return its button
-      # already resolved: `executed` + a revert descriptor makes it `undoable`,
-      # so the client renders it pre-checked and unchecking it walks the action
-      # back. Mirrors the per-row execution in ProposalExecutor, minus the
+      # already resolved: `executed` + an interaction holding something to put
+      # back makes it `undoable`, so the client renders it pre-checked and
+      # unchecking it walks the action back. Mirrors the per-row execution in ProposalExecutor, minus the
       # separate receipt bubble (the pre-checked row IS the receipt).
       def run_level2_row(user, conversation, p, base)
         tool = p[:tool]
@@ -1275,15 +1275,12 @@ module Buddy
         base = base.merge("activity_ids" => outcomes.filter_map { |o| o[:activity_id] })
 
         if outcomes.all? { |o| o[:ok] }
-          data    = outcomes.first[:data].is_a?(Hash) ? outcomes.first[:data] : {}
-          # Every outcome's descriptors, whether the tool returned one `revert`
-          # or several `reverts` (a job row plus the mail it filed).
-          reverts = outcomes.flat_map { |o| o[:data].is_a?(Hash) ? Buddy::Reverter.descriptors(o[:data]) : [] }
+          data = outcomes.first[:data].is_a?(Hash) ? outcomes.first[:data] : {}
           base.merge(
             "status"   => "executed",
-            "result"   => stringify(data).merge("reverts" => reverts),
+            "result"   => stringify(data),
             "receipt"  => safely { tool[:receipt].call(outcomes.first[:data], ctx) }.to_s,
-            "undoable" => reverts.any?,
+            "undoable" => outcomes.any? { |o| o[:undoable] },
           )
         elsif outcomes.any? { |o| o[:ok] }
           base.merge("status" => "partial", "error_message" => outcomes.reject { |o| o[:ok] }.pick(:error))

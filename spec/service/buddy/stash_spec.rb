@@ -155,7 +155,9 @@ RSpec.describe "Buddy brain-dump (stash)" do
         tool = Buddy::Tools[tool_name]
         ctx  = Buddy::ToolContext.new(user)
         confirm = tool[:confirm].call(payload, ctx)
-        tool[:execute].call(payload.merge(confirm[:resolved] || {}), Buddy::ToolContext.new(user))
+        Interaction.start(user, source: :buddy) {
+          tool[:execute].call(payload.merge(confirm[:resolved] || {}), Buddy::ToolContext.new(user))
+        }
       end
 
       it "move_idea refiles the bucket" do
@@ -175,10 +177,10 @@ RSpec.describe "Buddy brain-dump (stash)" do
       end
 
       it "finish_idea ticks it off, and undoing that puts it back on the pile" do
-        result = run(:finish_idea, { id: idea.id })
+        run(:finish_idea, { id: idea.id })
         expect(idea.reload.status).to eq("done")
 
-        Buddy::Reverter.call(result[:revert])
+        Undo.call(user)
         expect(idea.reload.status).to eq("active")
       end
 

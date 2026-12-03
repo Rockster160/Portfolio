@@ -76,18 +76,13 @@ Buddy::Tools.register(
       attrs[:day_key] = ChoreDay.current(ctx.user, at: new_at)
     end
 
-    what    = attrs.key?(:note) ? "note" : "time"
-    reverts = rows.map { |row|
-      before = attrs.keys.index_with { |k| row.public_send(k) }
-      row.update!(attrs)
-      { op: "updated", model: "ChoreCompletion", id: row.id, before: before, summary: "put the old #{row.chore.name} #{what} back" }
-    }
+    rows.each { |row| row.update!(attrs) }
 
     chore = rows.first.chore
     ChoreStreak.rebuild_for!(ctx.user, chore) if attrs.key?(:day_key)
     ChoreBroadcaster.broadcast_changes!(ctx.user, chore, related: (chore.parent_chore if chore.sub_chore?))
 
-    { chore_id: chore.id, chore_name: chore.name, changed: rows.size, reverts: reverts }
+    { chore_id: chore.id, chore_name: chore.name, changed: rows.size }
   },
   receipt:     ->(result, _ctx) {
     count = result[:changed].to_i

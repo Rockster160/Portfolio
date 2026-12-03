@@ -33,7 +33,6 @@ Buddy::Tools.register(
     {
       list_id:   list.id,
       item_name: payload[:item],
-      revert:    { op: "recreated", model: "ListItem", attrs: { list_id: list.id, name: payload[:item] }, summary: "put #{payload[:item]} back on #{list.name}" },
     }
   },
   receipt:     ->(result, _ctx) { "Removed #{result[:item_name]} ✓" },

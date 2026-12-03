@@ -429,6 +429,37 @@ RSpec.describe AddressBook do
 
       expect(book.place_name(here, called: "Home")).to eq("Lisa")
     end
+
+    # The car's pin for the house sits ~200m from where the saved address was
+    # geocoded, and the car calls it by its street rather than "Home".
+    describe "when the source calls the spot by one of their streets" do
+      let(:street) { "4512 W Bartlett Dr, Herriman UT 84096, United States" }
+      let(:pin) { [40.479011, -111.999985] }
+
+      def save(name, street, loc=[])
+        contact = user.contacts.create!(name: name)
+        contact.addresses.create!(user: user, street: street, lat: loc[0], lng: loc[1])
+      end
+
+      it "names the saved place at that street instead of the street" do
+        save("Rocco", street)
+        save("Home", street, [40.480327, -111.998079])
+
+        expect(book.place_name(pin, called: "4512 W Bartlett Dr")).to eq("Home")
+      end
+
+      it "leaves a same-named street in another town as the street" do
+        save("Home", street, [40.7608, -111.8910])
+
+        expect(book.place_name(pin, called: "4512 W Bartlett Dr")).to eq("4512 W Bartlett Dr")
+      end
+
+      it "doesn't take a longer street that starts the same" do
+        save("Home", "4512 W Bartlett Drive Apt 2, Herriman UT", [40.480327, -111.998079])
+
+        expect(book.place_name(pin, called: "4512 W Bartlett Dr")).to eq("4512 W Bartlett Dr")
+      end
+    end
   end
 
   describe "#find_address_near" do

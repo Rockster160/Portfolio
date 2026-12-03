@@ -61,7 +61,8 @@ import { shiftTempToColor, dash_colors, single_width } from "../vars"
     let plugged = data.charging?.state && data.charging.state != "Disconnected"
     let topright = plugged ? Text.yellow("[ico ti ti-fa-bolt]") : "  "
     let topline = Text.justify(topchar, topright)
-    if (data.charging?.state == "Disconnected") {
+    // Unplugged only matters where it can be plugged in.
+    if (data.charging?.state == "Disconnected" && data.location?.home) {
       topline = Text.center(Text.red("[NOT CHARGING]"))
       topline = topchar + topline.slice(Text.clean(topchar).length)
     }

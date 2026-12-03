@@ -59,6 +59,18 @@ RSpec.describe Interaction do
 
       expect(execution.interaction).to have_attributes(source: "words", label: "lights")
     end
+
+    it "leaves the action's name to the action when a listener fires inside it", :aggregate_failures do
+      task = create(:task, user: user, name: "All Lists Auto Remover", code: "")
+      fired, ran = [:trigger, :run].map { |auth|
+        described_class.open(user, source: :app) {
+          Jil::Executor.call(user, "", {}, task: task, auth: auth).execution
+        }
+      }
+
+      expect(fired.interaction.label).to be_nil
+      expect(ran.interaction.label).to eq("All Lists Auto Remover")
+    end
   end
 
   describe "Sidekiq" do

@@ -13,6 +13,10 @@
 #  chore_household_id :bigint
 #
 class HouseholdGlossaryTerm < ApplicationRecord
+  include Undoable
+
+  undoable label: ->(row) { "#{row.term} glossary entry" }
+
   belongs_to :chore_household
 
   # What sort of thing the word points at. Mostly this exists so the prompt can

@@ -97,8 +97,8 @@ Buddy::Tools.register(
   execute:      ->(payload, ctx) {
     change = payload[:change].to_h.symbolize_keys
     list, places = Buddy::HotLinks.changed(ctx.user, payload[:hot_link].to_h, **change)
-    revert = Buddy::HotLinks.save!(ctx.user, list, places)
-    { title: payload[:title], verb: payload[:verb], revert: revert }
+    Buddy::HotLinks.save!(ctx.user, list, places)
+    { title: payload[:title], verb: payload[:verb] }
   },
   receipt:      ->(result, _ctx) {
     done = { "Remove" => "Removed", "Change" => "Changed", "Add" => "Added" }[result[:verb].to_s]

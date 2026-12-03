@@ -31,6 +31,11 @@
 # nothing about the thread it is pressed on — not the pet, not the pinned/primary
 # conversation — so a board is only ever a board, whichever Buddy is wearing it.
 class ChoreCreditButton < ApplicationRecord
+  include Undoable
+
+  # Its place on the board moves when the buttons around it are reordered.
+  undoable label: ->(button) { "#{button.label} button" }, ignore: [:sort_order]
+
   belongs_to :chore_household
   belongs_to :created_by_user, class_name: "User"
   belongs_to :chore

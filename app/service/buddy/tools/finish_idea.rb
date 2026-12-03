@@ -26,13 +26,11 @@ Buddy::Tools.register(
   # a wrongly-closed loop is exactly the thing that goes missing otherwise.
   level:       2,
   execute:     ->(payload, ctx) {
-    idea   = ctx.user.buddy_memories.kind_stash.find(payload[:id])
-    before = { "status" => idea.status, "relevant_at" => idea.relevant_at }
+    idea = ctx.user.buddy_memories.kind_stash.find(payload[:id])
     idea.update!(status: :done, relevant_at: nil)
     {
       idea_id: idea.id,
       label:   payload[:label],
-      revert:  { op: "updated", model: "BuddyMemory", id: idea.id, before: before, summary: "put that back on your pile" },
     }
   },
   receipt:     ->(result, _ctx) { "Ticked off #{result[:label]} ✓" },

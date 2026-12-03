@@ -73,11 +73,11 @@ module Buddy
             btn["status"] = "executed"
             btn["result"] = outcomes.first[:data]
             btn["receipt"] = safe_receipt(tool, outcomes.first[:data], ctx)
-            # A tapped row that came back with a way to reverse itself can be
+            # A tapped row that changed something undo can put back can be
             # unchecked, same as a pre-checked Level-2 one. Level 2 set this and
             # Level 3 never did, which is how `undo` became a one-way door: it
             # removed a chore completion and there was no way back to it.
-            btn["undoable"] = Buddy::Reverter.descriptors(outcomes.first[:data] || {}).any?
+            btn["undoable"] = outcomes.any? { |o| o[:undoable] }
           elsif outcomes.any? { |o| o[:ok] }
             btn["status"] = "partial"
             btn["result"] = outcomes.map { |o| o[:data] }
@@ -236,19 +236,13 @@ module Buddy
         btn = buttons.find { |b| b["id"].to_i == button_id.to_i }
         return action if btn.nil?
 
-        result = btn["result"] || {}
-        if undone
-          btn["status"] = "undone"
-          btn["undoable"] = false
-          result["undone"] = true
-          btn["undo_note"] = note if note.present?
+        if Buddy::ListChecklist.card?(action)
+          # A list card's row mirrors its item: back on the list is a fresh
+          # row to tick again, not a finished one.
+          undone ? Buddy::ListChecklist.reset(btn) : Buddy::ListChecklist.mark_ticked(btn)
         else
-          btn["status"] = "executed"
-          btn["undoable"] = true
-          result.delete("undone")
-          btn.delete("undo_note")
+          mark_finished_row(btn, undone: undone, note: note)
         end
-        btn["result"] = result
         action.buttons = buttons
         action.save!
       end
@@ -259,6 +253,22 @@ module Buddy
         broadcast(action.user, msg)
       end
       action
+    end
+
+    def mark_finished_row(btn, undone:, note:)
+      result = btn["result"] || {}
+      if undone
+        btn["status"] = "undone"
+        btn["undoable"] = false
+        result["undone"] = true
+        btn["undo_note"] = note if note.present?
+      else
+        btn["status"] = "executed"
+        btn["undoable"] = true
+        result.delete("undone")
+        btn.delete("undo_note")
+      end
+      btn["result"] = result
     end
 
     def revert_row!(action, button_id)

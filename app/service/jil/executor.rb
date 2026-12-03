@@ -173,9 +173,15 @@ class Jil::Executor
   # Every execution belongs to an interaction. Inside one it joins it; with
   # nothing open (a cron run, a webhook) it opens a background one named for
   # what started it.
+  #
+  # A task only names an action it opened or one a person ran it by name. A
+  # listener firing inside someone's list tick is not what they did - "undo"
+  # would say "All Lists Auto Remover" - so that action keeps its own name,
+  # or is named by the first thing it changed.
   def self.call(user, code, input_data={}, task: nil, auth: nil, auth_id: nil, trigger_scope: nil, broadcast_task: nil)
     source = ::Interaction.source_for_auth(auth)
-    ::Interaction.open(user, source: source, label: task&.name) {
+    label = task&.name if ::Interaction.current.nil? || auth.to_s == "run"
+    ::Interaction.open(user, source: source, label: label) {
       new(
         user, code, input_data,
         task: task, auth: auth, auth_id: auth_id, trigger_scope: trigger_scope,

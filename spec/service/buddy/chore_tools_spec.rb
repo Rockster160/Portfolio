@@ -503,7 +503,8 @@ RSpec.describe "Buddy chore tools" do
     def run(payload)
       confirm = tool[:confirm].call(payload, ctx)
       merged  = payload.merge(confirm[:resolved] || {})
-      { confirm: confirm, merged: merged, result: tool[:execute].call(merged, ctx), label: tool[:label].call(merged, ctx) }
+      result  = Interaction.start(user, source: :buddy) { tool[:execute].call(merged, ctx) }
+      { confirm: confirm, merged: merged, result: result, label: tool[:label].call(merged, ctx) }
     end
 
     it "puts a note on the completion that just landed" do
@@ -558,8 +559,8 @@ RSpec.describe "Buddy chore tools" do
         first  = complete!(at: 10.minutes.ago, note: "plain")
         second = complete!(at: 5.minutes.ago, note: "also plain")
 
-        out = run({ chore: "water", note: "Hint Raspberry", recent: 2 })
-        Buddy::Reverter.descriptors(out[:result].stringify_keys).each { |rv| Buddy::Reverter.call(rv) }
+        run({ chore: "water", note: "Hint Raspberry", recent: 2 })
+        Undo.call(user)
 
         expect(first.reload.note).to eq("plain")
         expect(second.reload.note).to eq("also plain")

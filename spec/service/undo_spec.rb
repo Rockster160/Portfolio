@@ -203,6 +203,25 @@ RSpec.describe Undo do
       expect(ActionEvent.exists?(event.id)).to be(false)
     end
 
+    it "brings a repeating series back with its own dates, not a second set", :aggregate_failures do
+      allow(AgendaTravelChainSyncWorker).to receive(:perform_async)
+      agenda = create(:agenda, user: user)
+      schedule = did("add dinner") {
+        AgendaSchedule.create!(
+          agenda: agenda, name: "Dinner", kind: :event, duration_minutes: 60,
+          starts_on: Date.current, start_time: "23:59", recurrence: { "freq" => "daily" }
+        )
+      }
+      dates = schedule.agenda_items.pluck(:id)
+      expect(dates).to be_present
+
+      described_class.call(user)
+      expect(AgendaSchedule.exists?(schedule.id)).to be(false)
+
+      described_class.redo(user)
+      expect(schedule.reload.agenda_items.pluck(:id)).to match_array(dates)
+    end
+
     it "doesn't treat a second redo as an undo" do
       event = log!("Shower")
       described_class.call(user)

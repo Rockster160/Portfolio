@@ -115,27 +115,12 @@ Buddy::Tools.register(
       .first
 
     if existing
-      before = existing.slice(:source_scope, :source_name_match, :source_scope_match, :target_scope, :ask_who)
       existing.update!(attrs.except(:source_kind, :target_kind))
-      next {
-        summary: existing.sentence,
-        verb:    "Updated",
-        revert:  {
-          op:      "updated",
-          model:   "RecordLink",
-          id:      existing.id,
-          before:  before,
-          summary: "put that link back the way it was",
-        },
-      }
+      next { summary: existing.sentence, verb: "Updated" }
     end
 
     created = RecordLink.create!(attrs.merge(user: ctx.user))
-    {
-      summary: created.sentence,
-      verb:    "Linked",
-      revert:  { op: "created", model: "RecordLink", id: created.id, summary: "unlinked those again" },
-    }
+    { summary: created.sentence, verb: "Linked" }
   },
   receipt:     ->(result, _ctx) { "#{result[:verb]}: #{result[:summary]} ✓" },
 )

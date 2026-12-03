@@ -68,6 +68,15 @@ RSpec.describe Readings::Record do
     expect(second.value).to eq([40.5, -111.9])
   end
 
+  it "does not count a sample sent again with its original time" do
+    rule("tesla.tire_pressure", :delta, 0.5)
+    record("tesla.tire_pressure.front_left", 38.8, start)
+    record("tesla.tire_pressure.front_left", 38.8, start)
+    record("tesla.tire_pressure.front_left", 38.8, start)
+
+    expect(rows("tesla.tire_pressure.front_left").map(&:count)).to eq([1])
+  end
+
   it "stores a value older than the open row as its own row without moving the span" do
     rule("bank.total", :changed)
     record("bank.total", 100, start)

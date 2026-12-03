@@ -32,7 +32,8 @@ RSpec.describe BuddyActivity do
       expect(activity).to have_attributes(user: user, byte_conversation: convo, tool_name: "log_event", ok: true)
       expect(activity.payload).to eq("name" => "Coffee")
       expect(activity.receipt).to include("Coffee")
-      expect(activity.reverts).to eq([{ "op" => "created", "model" => "ActionEvent", "id" => event.id, "summary" => "removed the Coffee log" }])
+      expect(activity.interaction.effects.pluck(:target_type, :target_id)).to include(["ActionEvent", event.id.to_s])
+      expect(outcome[:undoable]).to be(true)
       expect(activity).to be_undoable
     end
 

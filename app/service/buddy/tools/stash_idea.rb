@@ -98,7 +98,6 @@ Buddy::Tools.register(
     {
       idea_id: idea.id,
       label:   idea.summary.presence || idea.content,
-      revert:  { op: "created", model: "BuddyMemory", id: idea.id, summary: "let go of that one" },
     }
   },
   receipt:     ->(result, _ctx) { "Holding onto #{result[:label]} ✓" },

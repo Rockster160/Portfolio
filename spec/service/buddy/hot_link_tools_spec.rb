@@ -38,11 +38,13 @@ RSpec.describe "Buddy hot link tools" do
     resolved = normalized.merge(tool[:confirm].call(normalized, ctx)[:resolved])
     # The way a level-2 row reaches `execute`: through JSON and back.
     resolved = JSON.parse(resolved.to_json).symbolize_keys
-    tool[:execute].call(resolved, Buddy::ToolContext.new(user, conversation: chat))
+    Interaction.start(user, source: :buddy) {
+      tool[:execute].call(resolved, Buddy::ToolContext.new(user, conversation: chat))
+    }
   end
 
-  def undo(result)
-    Buddy::Reverter.call(JSON.parse(result[:revert].to_json))
+  def undo
+    Undo.call(user)
   end
 
   def titles
@@ -55,7 +57,7 @@ RSpec.describe "Buddy hot link tools" do
 
   describe "edit_hot_link" do
     it "adds one with a plain-word icon and a color name, on the watch, and undoes it" do
-      result = run(:edit_hot_link, {
+      run(:edit_hot_link, {
         title:   "Coffee",
         value:   "log coffee",
         icon:    "mug",
@@ -68,7 +70,7 @@ RSpec.describe "Buddy hot link tools" do
       expect(coffee.values_at("icon", "color")).to eq(["mug.fill", "#EF4444"])
       expect(AppDevices::HotLinkPlaces.call(user)[:watch].last).to eq(coffee["id"])
 
-      undo(result)
+      undo
       expect(titles).to eq(%w[Shower Car])
       expect(user.reload.hot_link_places).to eq({})
     end
@@ -88,10 +90,10 @@ RSpec.describe "Buddy hot link tools" do
     end
 
     it "removes one" do
-      result = run(:edit_hot_link, { link: "Shower", remove: true })
+      run(:edit_hot_link, { link: "Shower", remove: true })
       expect(titles).to eq(%w[Car])
 
-      undo(result)
+      undo
       expect(titles).to eq(%w[Shower Car])
     end
 
@@ -148,10 +150,10 @@ RSpec.describe "Buddy hot link tools" do
     it "sets what the watch shows, in order, and undoes it" do
       user.update!(hot_link_places: { "watch" => ["car-id"] })
 
-      result = run(:set_hot_link_places, { place: "watch", links: "Shower, Car" })
+      run(:set_hot_link_places, { place: "watch", links: "Shower, Car" })
       expect(AppDevices::HotLinkPlaces.call(user.reload)[:watch]).to eq(%w[shower-id car-id])
 
-      undo(result)
+      undo
       expect(user.reload.hot_link_places).to eq("watch" => ["car-id"])
     end
 

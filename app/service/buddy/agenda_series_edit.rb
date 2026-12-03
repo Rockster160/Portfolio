@@ -18,21 +18,9 @@ module Buddy
     def call(payload, ctx)
       schedule = AgendaSchedule.find(payload[:agenda_schedule_id])
       attrs    = attrs_for(payload, schedule, ctx)
-      prior    = schedule.name
-      before   = attrs.keys.index_with { |k| schedule.public_send(k) }  # old values, for undo
       schedule.update!(attrs) unless attrs.empty?
 
-      {
-        agenda_schedule_id: schedule.id,
-        updated_fields:     attrs.keys,
-        revert:             {
-          op:      "updated",
-          model:   "AgendaSchedule",
-          id:      schedule.id,
-          before:  before,
-          summary: "reverted #{prior}",
-        },
-      }
+      { agenda_schedule_id: schedule.id, updated_fields: attrs.keys }
     end
 
     def attrs_for(payload, schedule, ctx)

@@ -292,22 +292,10 @@ module Buddy
       folder.deep_merge("action" => { "links" => ids + [link["id"]] })
     end
 
-    # Saves the list, when there's one, and each place picked, and says how to
-    # put it all back.
+    # Saves the list, when there's one, and each place picked.
     def save!(user, list, places={})
-      before = {
-        hot_links:       user.hot_links,
-        hot_link_places: user.hot_link_places,
-      }
       AppDevices::HotLinks.save!(user, list) unless list.nil?
       places.each { |place, ids| AppDevices::HotLinkPlaces.save!(user, place, ids) }
-      {
-        op:      :updated,
-        model:   :HotLinks,
-        id:      user.id,
-        before:  before,
-        summary: "put the hot links back",
-      }
     end
   end
 end

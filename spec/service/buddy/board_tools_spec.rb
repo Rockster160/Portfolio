@@ -27,11 +27,14 @@ RSpec.describe "Buddy board tools" do
     tool = Buddy::Tools[name]
     ctx  = Buddy::ToolContext.new(user, conversation: conversation)
     resolved = payload.merge(tool[:confirm].call(payload, ctx)[:resolved])
-    tool[:execute].call(resolved, Buddy::ToolContext.new(user, conversation: conversation))
+    outcome = Buddy::Tools.dispatch(tool, resolved, Buddy::ToolContext.new(user, conversation: conversation))
+    raise outcome[:error] unless outcome[:ok]
+
+    outcome[:data]
   end
 
-  def undo(result)
-    Buddy::Reverter.call(result[:revert].deep_stringify_keys)
+  def undo
+    Undo.call(user)
   end
 
   describe "where they're offered" do
@@ -61,20 +64,20 @@ RSpec.describe "Buddy board tools" do
     let!(:litter) { household.chores.create!(created_by_user: user, name: "Litter box", tags: ["Pets"]) }
 
     it "pins a chore to the board it's said on, and undoes it" do
-      result = run(:pin_chore, { chore: "litter" })
+      run(:pin_chore, { chore: "litter" })
 
       expect(board.reload.pinned_chore_ids).to eq([litter.id])
-      undo(result)
+      undo
       expect(board.reload.pinned_chore_ids).to eq([])
     end
 
     it "takes a pin off, and refuses one that isn't pinned" do
       board.update!(pinned_chore_ids: [litter.id])
 
-      result = run(:unpin_chore, { chore: "litter" })
+      run(:unpin_chore, { chore: "litter" })
       expect(board.reload.pinned_chore_ids).to eq([])
 
-      undo(result)
+      undo
       expect(board.reload.pinned_chore_ids).to eq([litter.id])
 
       household.chores.create!(created_by_user: user, name: "Dishes")
@@ -82,10 +85,10 @@ RSpec.describe "Buddy board tools" do
     end
 
     it "leaves the rest of the board's settings alone on undo" do
-      result = run(:pin_chore, { chore: "litter" })
+      run(:pin_chore, { chore: "litter" })
       board.update!(metadata: board.metadata.merge("chore_dreams" => false))
 
-      undo(result)
+      undo
 
       expect(board.reload.chore_dreams?).to be(false)
       expect(board.chore_tags).to eq(["Kitchen"])
@@ -102,7 +105,7 @@ RSpec.describe "Buddy board tools" do
       expect(button.slice(:label, :tags, :credit_user_id, :chore_id))
         .to eq("label" => "Dishes, Zelie", "tags" => ["Kitchen"], "credit_user_id" => partner.id, "chore_id" => dishes.id)
 
-      undo(result)
+      undo
       expect(ChoreCreditButton.exists?(button.id)).to be(false)
     end
 
@@ -119,10 +122,10 @@ RSpec.describe "Buddy board tools" do
 
   describe "set_board_groups" do
     it "sets the whole list and puts the old one back on undo" do
-      result = run(:set_board_groups, { groups: "Kitchen, Pets" })
+      run(:set_board_groups, { groups: "Kitchen, Pets" })
       expect(board.reload.chore_tags).to eq(%w[Kitchen Pets])
 
-      undo(result)
+      undo
       expect(board.reload.chore_tags).to eq(["Kitchen"])
     end
   end
@@ -142,10 +145,10 @@ RSpec.describe "Buddy board tools" do
     it "regroups a chore with edit_chore, and undoes it" do
       chore = household.chores.create!(created_by_user: user, name: "Sweep", tags: ["Hall"])
 
-      result = run(:edit_chore, { chore: "sweep", groups: "Kitchen, Hall" })
+      run(:edit_chore, { chore: "sweep", groups: "Kitchen, Hall" })
       expect(chore.reload.tags).to eq(%w[Kitchen Hall])
 
-      undo(result)
+      undo
       expect(chore.reload.tags).to eq(["Hall"])
 
       run(:edit_chore, { chore: "sweep", groups: "none" })

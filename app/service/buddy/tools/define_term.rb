@@ -106,7 +106,6 @@ Buddy::Tools.register(
 
     if payload[:existing_id].present? &&
        (row = HouseholdGlossaryTerm.find_by(id: payload[:existing_id]))
-      before = row.slice(:meaning, :aliases, :kind, :notes)
       # An update that only adds aliases shouldn't drop the ones already there —
       # "oh, and I call it X too" is additive, not a replacement. Unconditional
       # on purpose: guarded by `if aliases.any?` this left `attrs[:aliases]` as
@@ -124,28 +123,14 @@ Buddy::Tools.register(
       return { term: row.term, verb: "Already knew", held: true } if held == attrs
 
       row.update!(attrs)
-      return {
-        term:   row.term,
-        verb:   "Updated",
-        revert: {
-          op:      "updated",
-          model:   "HouseholdGlossaryTerm",
-          id:      row.id,
-          before:  before,
-          summary: "put #{row.term} back the way it was",
-        },
-      }
+      return { term: row.term, verb: "Updated" }
     end
 
     row = HouseholdGlossaryTerm.create!(attrs.merge(
                                           chore_household_id: payload[:household_id],
                                           term:               payload[:term].to_s.strip,
     ))
-    {
-      term:   row.term,
-      verb:   "Learned",
-      revert: { op: "created", model: "HouseholdGlossaryTerm", id: row.id, summary: "unlearn #{row.term}" },
-    }
+    { term: row.term, verb: "Learned" }
   },
   receipt:     ->(result, _ctx) { "#{result[:verb]} **#{result[:term]}** ✓" },
 )

@@ -166,13 +166,13 @@ module Buddy
       )
     end
 
-    # A row ticked from the app has no removal of its own to reverse, so the
-    # item is simply put back by name.
+    # Unticking walks the tick back, so the item returns with whatever taking
+    # it off set off. A row ticked from the app has no removal of its own to
+    # reverse, so the item is simply put back by name.
     def untick(action, btn)
-      revert = btn.dig("result", "revert")
-      if revert.present?
-        ::Buddy::Reverter.call(revert)
-        ::BuddyActivity.mark_undone!(btn["activity_ids"], note: revert["summary"])
+      activity = ::BuddyActivity.where(id: Array(btn["activity_ids"])).find(&:walkable?)
+      if activity
+        ::Undo.revert!(activity.interaction)
       else
         list = ::List.find(action.tool_input["list_id"])
         list.list_items.add(btn["label"])

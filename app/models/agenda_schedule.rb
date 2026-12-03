@@ -27,7 +27,10 @@
 #  agenda_id            :bigint           not null
 #
 class AgendaSchedule < ApplicationRecord
-  include Jilable
+  include Jilable, Undoable
+
+  # The calendar sync stamps these by itself.
+  undoable label: ->(schedule) { schedule.name }, ignore: [:external_etag, :external_updated_at]
 
   # The `start_time` column is a wall-clock time-of-day, NOT a UTC
   # instant. Opt out of AR's `time_zone_aware_attributes` for it —
@@ -65,7 +68,11 @@ class AgendaSchedule < ApplicationRecord
   OCCURRENCE_SCAN_CAP = Recurrence::OCCURRENCE_SCAN_CAP
 
   before_save :sync_until_on_from_occurrence_count, if: -> { occurrence_count.present? }
-  after_save :materialize_upcoming!, if: :saved_change_affecting_materialization?
+  # Not for a series an undo brings back: its occurrences come back after it
+  # with their own ids, and drawing fresh ones first would double every date.
+  after_save :materialize_upcoming!,
+    if:     :saved_change_affecting_materialization?,
+    unless: -> { undo_write && previously_new_record? }
   # A series that moves calendar takes its occurrences with it. Not part of
   # `saved_change_affecting_materialization?` because re-materializing is the
   # wrong tool: the rows are correct, they are just filed under the old

@@ -65,10 +65,7 @@ Buddy::Tools.register(
     # automations react) and broadcast to open views. ActionEvent has no model
     # callback for this on purpose (backfills skip it), so we call it here.
     ActionEventNotifier.notify(ctx.user, event, :added, auth: :buddy, auth_id: ctx.user.id)
-    {
-      action_event_id: event.id,
-      revert:          { op: "created", model: "ActionEvent", id: event.id, summary: "removed the #{event.name} log" },
-    }
+    { action_event_id: event.id }
   },
   receipt:     ->(result, _ctx) {
     event = ActionEvent.find_by(id: result[:action_event_id])

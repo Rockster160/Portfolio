@@ -139,8 +139,9 @@ module Buddy
       #       the legacy `auto: true`.
       #   2 — high confidence WITH undo (list add/remove, chore complete, event
       #       log): fires immediately AND shows a PRE-CHECKED row; unchecking it
-      #       reverts the action. Requires the execute result to carry a
-      #       `revert:` descriptor (see Buddy::Reverter).
+      #       reverts the action. The row can be unchecked when the call
+      #       changed something undo can put back (see Undo), or, for a model
+      #       not on its allowlist yet, returned a `revert:` descriptor.
       #   3 — medium confidence (default): a plain pending checkbox the person
       #       must tap to run.
       resolved_level = (level || (auto ? 1 : 3)).to_i
@@ -561,6 +562,7 @@ module Buddy
         outcome = run_executor(tool, payload, ctx)
         ::Undo::Descriptors.record(interaction, outcome[:data]) if outcome[:ok]
         activity = BuddyActivity.record!(tool, payload, ctx, outcome)
+        outcome = outcome.merge(undoable: interaction&.reversible? || false)
         activity ? outcome.merge(activity_id: activity.id) : outcome
       }
     end

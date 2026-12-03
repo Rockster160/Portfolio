@@ -88,16 +88,15 @@ RSpec.describe HouseholdGlossaryTerm do
     def define(payload)
       tool = Buddy::Tools[:define_term]
       confirm = tool[:confirm].call(payload, ctx)
-      [tool[:execute].call(payload.merge(confirm[:resolved]), ctx), confirm]
+      [Buddy::Tools.dispatch(tool, payload.merge(confirm[:resolved]), ctx).fetch(:data), confirm]
     end
 
     it "teaches a new word, with an undo that unlearns it" do
-      result, = define({ term: "Skottel", meaning: "The gas braai pan.", kind: :thing })
+      define({ term: "Skottel", meaning: "The gas braai pan.", kind: :thing })
 
       expect(described_class.lookup(household, "skottel").meaning).to eq("The gas braai pan.")
 
-      expect(Buddy::Reverter.reversible?(result[:revert])).to be(true)
-      Buddy::Reverter.call(result[:revert])
+      Undo.call(user)
       expect(described_class.lookup(household, "skottel")).to be_nil
     end
 
@@ -110,11 +109,11 @@ RSpec.describe HouseholdGlossaryTerm do
     it "updates an existing word rather than making a second one, with an undo that restores it" do
       term!("Muti", "Medicine.")
 
-      result, = define({ term: "muti", meaning: "Medicine, specifically the daily pills." })
+      define({ term: "muti", meaning: "Medicine, specifically the daily pills." })
 
       expect(described_class.where(chore_household: household).where("LOWER(term) = 'muti'").count).to eq(1)
 
-      Buddy::Reverter.call(result[:revert])
+      Undo.call(user)
       expect(described_class.lookup(household, "muti").meaning).to eq("Medicine.")
     end
 
@@ -140,7 +139,7 @@ RSpec.describe HouseholdGlossaryTerm do
     def forget(payload)
       tool = Buddy::Tools[:forget_term]
       confirm = tool[:confirm].call(payload, ctx)
-      tool[:execute].call(payload.merge(confirm[:resolved]), ctx)
+      Buddy::Tools.dispatch(tool, payload.merge(confirm[:resolved]), ctx).fetch(:data)
     end
 
     it "drops a word, fuzzily matched, with an undo that puts it back" do
@@ -151,7 +150,7 @@ RSpec.describe HouseholdGlossaryTerm do
       expect(result[:term]).to eq("Skottel")
       expect(described_class.lookup(household, "skottel")).to be_nil
 
-      Buddy::Reverter.call(result[:revert])
+      Undo.call(user)
 
       expect(described_class.lookup(household, "skottel").meaning).to eq("The gas braai pan.")
     end
