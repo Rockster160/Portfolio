@@ -67,13 +67,14 @@ module ProductionScripts
     count = awaiting_approval(user).length
     return BackgroundProcess.clear(user: user, key: CHIP_KEY) if count.zero?
 
+    url = Rails.application.routes.url_helpers.system_production_scripts_url
     BackgroundProcess.note(
       user:     user,
       key:      CHIP_KEY,
       name:     "#{count} #{"script".pluralize(count)} to approve",
       state:    :waiting,
       source:   :rails,
-      url:      Rails.application.routes.url_helpers.system_production_scripts_url,
+      links:    [{ label: "Scripts", url: url }],
       metadata: { color: :amber, pinned: true },
     )
   rescue StandardError => e

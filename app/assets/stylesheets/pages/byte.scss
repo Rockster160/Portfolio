@@ -1026,6 +1026,15 @@ html.html-ctr-byte.html-act-board_index body {
       background: var(--process-accent);
       transition: width 200ms ease;
     }
+
+    // Started as far in as the time already gone, so a repaint carries on
+    // from where it was. It slows into the end and stops short of full,
+    // because only the work finishing says it's done.
+    &[data-timed="true"]::after {
+      transition: none;
+      animation: byte-process-timed var(--process-expected) cubic-bezier(0.3, 0.6, 0.5, 1) forwards;
+      animation-delay: calc(-1 * var(--process-elapsed));
+    }
   }
 
   // Waiting on a person. Warm rather than alarming - nothing is wrong, it just
@@ -9832,5 +9841,14 @@ $board-cell-max: 200px;
   .byte-chart-open {
     color: var(--byte-accent, #4488ff);
     text-decoration: none;
+  }
+}
+
+@keyframes byte-process-timed {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 94%;
   }
 }

@@ -332,6 +332,11 @@ class Jil::Methods::Buddy < Jil::Methods::Base
   # `tap` + `tapData` fire on a tap of the chip itself. `clearMiniAlert` fires
   # nothing.
   #
+  # `expect` is for work that ends on its own, like a deploy: about how many
+  # seconds it takes. The chip runs rather than waits, and a bar along its
+  # bottom fills over as long as the same key really took the last few times,
+  # with `expect` as the guess until it has any.
+  #
   # Returns false when it reached nobody with a Buddy hero to show it.
   def miniAlert(key, label, detail=nil, who=nil, options=nil)
     # The block lands in whichever slot follows the last argument given.
@@ -346,11 +351,13 @@ class Jil::Methods::Buddy < Jil::Methods::Base
       tap:      opts[:tap],
       tap_data: opts[:tapData],
       owner_id: @jil.user.id,
+      expect:   opts[:expect],
     }.compact
+    state = look[:expect].to_i.positive? ? :running : :waiting
     posted = recipients_for(who).count { |user|
       ::BackgroundProcess.note(
         user: user, key: key.to_s, name: label.to_s,
-        detail: detail.presence, state: :waiting, source: :jil, metadata: look
+        detail: detail.presence, state: state, source: :jil, metadata: look
       ).present?
     }
     posted.positive?

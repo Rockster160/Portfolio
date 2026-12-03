@@ -827,6 +827,25 @@ RSpec.describe Jil::Methods::Buddy do
       )
     end
 
+    it "runs a timed chip for as long as the key took before, or its guess until then", :aggregate_failures do
+      code = <<~'JIL'
+        up = Buddy.miniAlert("deploy", "Deploying…", "", "", {
+          e = Keyword.expect(180)::Numeric
+        })::Boolean
+      JIL
+      expect { Jil::Validator.validate!(code) }.not_to raise_error
+
+      run(code)
+      chip = BackgroundProcess.live_find(owner, "deploy")
+      expect(chip.state).to eq("running")
+      expect(chip.serialize[:expected]).to eq(180)
+
+      chip.update!(started_at: 4.minutes.ago)
+      chip.finish!
+      run(code)
+      expect(BackgroundProcess.live_find(owner, "deploy").serialize[:expected]).to eq(240)
+    end
+
     it "takes the block straight after the label too" do
       run(<<~'JIL')
         up = Buddy.miniAlert("sick", "Sick", {

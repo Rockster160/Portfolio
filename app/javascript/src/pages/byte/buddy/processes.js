@@ -169,6 +169,16 @@ export function initBuddyProcesses({ container, isBuddyActiveFn }) {
         const pct = Math.max(0, Math.min(100, Math.round((p.current / p.total) * 100)));
         bar.style.setProperty("--process-progress", `${pct}%`);
         chip.appendChild(bar);
+      } else if (p.expected > 0 && p.state === "running" && p.started_at) {
+        // Timed: it fills over as long as this usually takes, picking up where
+        // it is on every repaint, and never claims done before it is.
+        const bar = document.createElement("span");
+        bar.className = "byte-process-bar";
+        bar.dataset.timed = "true";
+        const elapsed = Math.max(0, (Date.now() - Date.parse(p.started_at)) / 1000);
+        bar.style.setProperty("--process-expected", `${p.expected}s`);
+        bar.style.setProperty("--process-elapsed", `${elapsed}s`);
+        chip.appendChild(bar);
       }
 
       // Where it goes. Drawn, not hidden behind the chip: a tap target nobody

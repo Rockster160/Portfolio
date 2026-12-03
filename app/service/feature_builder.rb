@@ -44,6 +44,19 @@ module FeatureBuilder
   # Raised while any build has a question or a PR waiting on its owner.
   NEEDS_YOU_KEY = :"mini:needs_you"
 
+  # The steps a feature build goes through, which several at once count as
+  # builders running.
+  BUILD_STEPS = %i[planning auditing builder reviewing landing shipping].freeze
+
+  # What the chip's link says it opens: the kind of work, since every one of
+  # them opens the Mini's page.
+  LINK_LABELS = {
+    audit:    "Daily Audit",
+    auditing: "Audit",
+    quick:    "Quick question",
+    claude:   "Claude",
+  }.freeze
+
   # The looks a builder's owner's own pet holds while their builds are in each
   # state: at the laptop while one works, thinking while one is asking them
   # something, pleased with the job while a PR waits on their review. All low,
@@ -768,19 +781,29 @@ module FeatureBuilder
     }
   end
 
-  # A builder is planning until it has posted its ticket, and building after.
-  # An audit is auditing throughout.
+  # A builder's step, read off its build: planning (or auditing, for an audit)
+  # until its ticket is posted, then building, then reviewing once its PR is
+  # open, catching up while it lands, and shipping once it has merged.
   def kind_of(session, conversations, builds={})
     if session["kind"].to_s == "builder"
       build = builds[session["build_id"].to_i]
-      return :auditing if build&.kind_audit?
-      return :quick if build&.kind_quick?
+      return :builder if build.nil?
+      return :quick if build.kind_quick?
 
-      return build && build.planned_at.nil? ? :planning : :builder
+      return step_of(build)
     end
     return :questions if session["kind"].to_s == "questions"
 
     conversations[session["conversation_id"].to_i]&.name == ByteDailyAudit::NAME ? :audit : :claude
+  end
+
+  def step_of(build)
+    return :shipping if build.merge_sha.present?
+    return :landing if MergeQueue.landing?(build)
+    return :reviewing if build.pr_url.present?
+    return :builder if build.planned_at.present?
+
+    build.kind_audit? ? :auditing : :planning
   end
 
   # The sessions that stay open when they have nothing to do: idle, they're
@@ -800,35 +823,46 @@ module FeatureBuilder
 
     if kinds.one?
       {
-        audit:    "Auditing…",
-        auditing: "Auditing…",
-        quick:    "Looking into it…",
-        planning: "Planning…",
-        builder:  "Building…",
-        claude:   "Claude working…",
+        audit:     "Auditing…",
+        auditing:  "Auditing…",
+        quick:     "Looking into it…",
+        planning:  "Planning…",
+        builder:   "Building…",
+        reviewing: "Reviewing the PR…",
+        landing:   "Catching up…",
+        shipping:  "Shipping…",
+        claude:    "Claude working…",
       }.fetch(kinds.first)
-    elsif kinds.all? { |kind| kind.in?([:planning, :builder]) }
+    elsif kinds.all? { |kind| BUILD_STEPS.include?(kind) }
       "#{kinds.length}x Builders running"
     else
       "#{kinds.length}x Claude running"
     end
   end
 
+  def link_label(kinds, builds)
+    return "Claude on the Mini" unless kinds.one?
+    return LINK_LABELS.fetch(kinds.first, "Build") unless BUILD_STEPS.include?(kinds.first)
+
+    builds.values.any?(&:kind_audit?) ? "Audit" : "Build"
+  end
+
   def refresh_chip!(user)
     working = sessions.select { |session| session["working"] }
     conversations = ByteConversation.where(id: working.pluck("conversation_id").compact).index_by(&:id)
     builds = FeatureBuild.where(id: working.pluck("build_id").compact).index_by(&:id)
-    kinds = working.map { |session| kind_of(session, conversations, builds) }
-    name = chip_name(kinds - [:questions])
+    kinds = working.map { |session| kind_of(session, conversations, builds) } - [:questions]
+    name = chip_name(kinds)
     return BackgroundProcess.clear(user: user, key: CHIP_KEY) if name.nil?
 
+    url = Rails.application.routes.url_helpers.system_claude_url
     BackgroundProcess.note(
       user:   user,
       key:    CHIP_KEY,
       name:   name,
       state:  :running,
       source: :mac,
-      url:    Rails.application.routes.url_helpers.system_claude_url,
+      links:  [{ label: link_label(kinds, builds), url: url }],
     )
   end
 

@@ -118,17 +118,28 @@ RSpec.describe FeatureBuilder do
       expect(chip.call.name).to eq("Building…")
     end
 
-    it "says an audit is auditing, before its ticket and after" do
+    it "says which step an audit is on, under a link named for it", :aggregate_failures do
       build.update!(kind: :audit)
-      described_class.report_sessions!(machine: :mini, sessions: [
-        { "build_id" => build.id, "kind" => "builder", "working" => true },
-      ])
-      chip = -> { BackgroundProcess.live_find(user, described_class::CHIP_KEY) }
+      sessions = [{ "build_id" => build.id, "kind" => "builder", "working" => true }]
+      chip = -> {
+        described_class.report_sessions!(machine: :mini, sessions: sessions)
+        BackgroundProcess.live_find(user, described_class::CHIP_KEY)
+      }
       expect(chip.call.name).to eq("Auditing…")
+      expect(chip.call.links.pluck("label")).to eq(["Audit"])
 
-      described_class.update_from_mini!(build, { "planned_at" => Time.current.iso8601 })
+      build.update!(planned_at: Time.current)
+      expect(chip.call.name).to eq("Building…")
 
-      expect(chip.call.name).to eq("Auditing…")
+      build.update!(pr_url: "https://github.com/Rockster160/Portfolio/pull/1", pr_number: 1)
+      expect(chip.call.name).to eq("Reviewing the PR…")
+
+      build.update!(landing_at: Time.current)
+      expect(chip.call.name).to eq("Catching up…")
+
+      build.update!(merge_sha: "abc123")
+      expect(chip.call.name).to eq("Shipping…")
+      expect(chip.call.links.pluck("label")).to eq(["Audit"])
     end
   end
 

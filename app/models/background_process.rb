@@ -129,6 +129,7 @@ class BackgroundProcess < ApplicationRecord
       "tap"      => given["tap"].to_s.strip.presence,
       "tap_data" => hash_for(given["tap_data"]),
       "owner_id" => given["owner_id"].presence&.to_i,
+      "expect"   => (given["expect"].to_i if given["expect"].to_i.positive?),
     }.compact
     super((self[:metadata] || {}).merge(kept))
   end
@@ -158,6 +159,22 @@ class BackgroundProcess < ApplicationRecord
 
   def tappable?
     metadata["tap"].present?
+  end
+
+  # How many runs of the same key a timed chip learns its length from.
+  TIMED_FROM = 5
+
+  # Seconds a timed chip is expected to run, for a bar that fills over that
+  # long: the middle of how long this key's last few runs really took, and the
+  # caller's own guess until there are any. Nil for a chip that isn't timed.
+  def expected_seconds
+    return if metadata["expect"].blank?
+
+    @expected_seconds ||= (
+      past = self.class.where(user_id: user_id, key: key).where.not(id: id).where.not(finished_at: nil)
+      took = past.order(id: :desc).limit(TIMED_FROM).map { |row| row.finished_at - row.started_at }
+      took.any? ? took.sort[took.length / 2].round : metadata["expect"]
+    )
   end
 
   def fire(trigger, data, extra)
@@ -301,6 +318,7 @@ class BackgroundProcess < ApplicationRecord
       color:        metadata["color"],
       pinned:       metadata["pinned"] == true,
       tappable:     tappable?,
+      expected:     expected_seconds,
       stale:        stale?,
       started_at:   started_at&.iso8601(3),
       heartbeat_at: heartbeat_at&.iso8601(3),
