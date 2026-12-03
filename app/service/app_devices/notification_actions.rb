@@ -65,10 +65,18 @@ module AppDevices
         actions: choices.map { |choice|
           # The phone reads a button's value as text; a number or true in the
           # list would leave the notification with no buttons at all.
-          { id: "choice-#{choice}", title: choice.to_s, value: choice.to_s }
+          { id: "choice-#{choice}", title: title_for(choice), value: choice.to_s }
         },
         answer:  answer,
       }
+    end
+
+    # A checkbox's answers are true and false, which read as Yes and No.
+    def title_for(choice)
+      return "Yes" if choice == true
+      return "No" if choice == false
+
+      choice.to_s
     end
 
     def choices_for(question)

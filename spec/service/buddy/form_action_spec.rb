@@ -162,6 +162,26 @@ RSpec.describe Buddy::FormAction do
       expect(described_class.submit!(action, values: { "Notes" => "x", "Calories" => "240" })[:ok]).to be(false)
     end
 
+    it "asks a lone checkbox as No and Yes, each sending its own answer", :aggregate_failures do
+      prompt = Prompt.create!(user: user, answer_type: :single, question: "Set Whisper to Home?", options: [
+        { "type" => "checkbox", "default" => true, "question" => "Set her to Home" },
+      ])
+      action = post_form(prompt, {})
+
+      buttons = form_meta(action)["actions"]
+      expect(buttons.pluck("label")).to eq(%w[No Yes])
+      expect(buttons.pluck("values")).to eq([{ "Set her to Home" => "false" }, { "Set her to Home" => "true" }])
+      expect(form_meta(action)["yes_no"]).to eq("Set her to Home")
+
+      expect(described_class.submit!(action, values: buttons.first["values"])[:ok]).to be(true)
+      expect(prompt.reload.response).to eq("Set her to Home" => "false")
+      expect(form_meta(action)["receipt"]).to eq("No ✓")
+    end
+
+    it "keeps the box and a Send on a form with more than the one checkbox" do
+      expect(form_meta(post_form(calorie_prompt, {}))).not_to have_key("yes_no")
+    end
+
     it "refuses a button this form was never posted with" do
       prompt = calorie_prompt
       action = post_form(prompt, { "Calories" => "240" })

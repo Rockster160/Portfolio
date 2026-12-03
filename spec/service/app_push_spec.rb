@@ -124,10 +124,13 @@ RSpec.describe AppPush do
     end
 
     # The phone reads each value as text, and one that isn't drops every button.
-    it "sends a yes/no or scale question's values as text" do
+    it "sends a yes/no or scale question's values as text, titled Yes and No", :aggregate_failures do
       prompt = user.prompts.create!(question: "Done?", options: [{ type: "checkbox", question: "Done" }])
 
-      expect(described_class.for_prompt(prompt)[:actions].pluck(:value)).to eq(["true", "false"])
+      actions = described_class.for_prompt(prompt)[:actions]
+
+      expect(actions.pluck(:value)).to eq(["true", "false"])
+      expect(actions.pluck(:title)).to eq(["Yes", "No"])
     end
 
     it "gives a text question a reply field and leaves a multi-question prompt to the app", :aggregate_failures do

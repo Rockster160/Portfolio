@@ -60,7 +60,18 @@ module Buddy
     # the primary action is the rightmost thing on the row and the one closest
     # to a thumb. A spec can pass `submit: false` for a form that IS its buttons
     # — a yes/no, or one per option — where a Send would have nothing to send.
-    def buttons(spec)
+    #
+    # A form asking one checkbox is a yes/no, so it goes out as two buttons
+    # that each send their answer. No stands in for Skip: it is the decline,
+    # and a third way out would only make them pick between two.
+    def buttons(spec, yes_no: nil)
+      if yes_no
+        return [
+          answer_button(yes_no, "No", :plain, false),
+          answer_button(yes_no, "Yes", :primary, true),
+        ]
+      end
+
       alternates = Array(spec[:actions]).map { |choice|
         {
           "key"   => choice[:key].to_s,
@@ -79,6 +90,25 @@ module Buddy
         "style" => "primary",
         "sends" => true,
       }]
+    end
+
+    # The key of the one question a form asks when that question is a lone
+    # checkbox, or nil. Hidden fields ride along unseen and don't count.
+    def yes_no(fields)
+      shown = normalize(fields).reject { |field| field[:type] == HIDDEN }
+      shown.sole[:key] if shown.one? && shown.sole[:type] == :checkbox
+    end
+
+    # A submit that sends its own answer to the form's one question in place of
+    # reading the box.
+    def answer_button(key, label, style, answer)
+      {
+        "key"    => Buddy::FormAction::SUBMIT_KEY,
+        "label"  => label,
+        "style"  => style.to_s,
+        "sends"  => true,
+        "values" => { key => answer.to_s },
+      }
     end
 
     def normalize(fields)

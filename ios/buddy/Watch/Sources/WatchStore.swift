@@ -82,10 +82,9 @@ final class WatchStore: ObservableObject {
   /// shows the press before it's done, and a settle in the meantime leaves them be.
   @Published private(set) var enqueuing: Set<UUID> = []
   private var flushAgain = false
-  /// When the screen last lit up, nil while it's dim. A touch that lands while it's dim, or in the
-  /// moment it wakes, is a sleeve or the bedding rather than a finger.
-  private var awakeSince: Date? = Date()
-  private static let wakeGrace: TimeInterval = 0.5
+  /// Whether the screen is lit. A touch that lands while it's dim is a sleeve or the bedding
+  /// rather than a finger.
+  private var awake = true
 
   /// Whether a queued press is going out now, or about to.
   var sending: Bool { flushing || !enqueuing.isEmpty }
@@ -196,12 +195,7 @@ final class WatchStore: ObservableObject {
   }
 
   func screen(awake: Bool) {
-    awakeSince = awake ? Date() : nil
-  }
-
-  private var awake: Bool {
-    guard let awakeSince else { return false }
-    return Date().timeIntervalSince(awakeSince) >= Self.wakeGrace
+    self.awake = awake
   }
 
   /// A typed answer is never a stray touch, and typing it can dim the app behind the keyboard, so

@@ -14,7 +14,9 @@ sends it to the Mini, along with:
 
 - the brief you write;
 - this conversation;
-- every production script in `lib/scripts/` that hasn't run yet.
+- each production script in `lib/scripts/` that hasn't run yet and that the
+  brief or the conversation names. That folder is shared by every worktree, so
+  a script never named here is left for the work it belongs to.
 
 Once the Mini has it, `bin/handoff` clears it from this checkout:
 
@@ -104,6 +106,9 @@ when a comment asks a question:
   it reached.
 - **Watch out for**: anything unfinished, doubtful or deferred, and what must
   happen before the deploy. Leave this section out when there is nothing.
+- **Production scripts**: each one in `lib/scripts/` this work needs run, by
+  file name (`watch_log_links.rb`). Only a script named here or in the
+  conversation goes along.
 
 The whole conversation goes along as well. The brief is the summary the
 builder works from, and the conversation is where it looks things up.
@@ -117,7 +122,8 @@ bin/handoff --title "<two to six words naming the work>" --file tmp/handoff_brie
 What `bin/handoff` does:
 
 - **First run:** starts a build.
-- **While that build is still open:** each later run goes to the same build
+- **While that build is still open:** each later run from this checkout goes
+  to the same build
   and PR. The builder brings in only what's new.
 - **Once it finishes:** the next run starts a new one.
 - **This checkout:** cleared of what it sent, every time.

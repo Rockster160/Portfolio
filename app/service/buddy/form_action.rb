@@ -398,7 +398,7 @@ module Buddy
 
         form = (message.metadata["form"] || {}).merge(
           "status"  => "submitted",
-          "receipt" => outcome[:receipt],
+          "receipt" => answered(message.metadata["form"], outcome) || outcome[:receipt],
           # Which button ended it, so the summary can say "Skipped it ✓" over
           # the values that never got sent rather than implying they were.
           "decided" => outcome[:key],
@@ -408,7 +408,20 @@ module Buddy
         broadcast(action.user, message.reload)
       end
 
+      # A yes/no sent from its own buttons settles saying which one, since its
+      # box isn't drawn to show it.
+      def answered(form, outcome)
+        key = form.to_h["yes_no"]
+        return if key.nil? || outcome[:key] != SUBMIT_KEY
+
+        field = Array(outcome[:fields]).find { |f| f[:key].to_s == key }
+        return if field.nil?
+
+        "#{Buddy::FormFields.truthy?(field[:value]) ? "Yes" : "No"} ✓"
+      end
+
       def wire(action, fields, spec)
+        yes_no = Buddy::FormFields.yes_no(fields)
         {
           "tool_name"         => TOOL_NAME,
           "action_request_id" => action.request_id,
@@ -417,11 +430,13 @@ module Buddy
           "action_expires_at" => action.expires_at&.iso8601,
           "form"              => {
             "fields"  => fields.map { |f| f.transform_keys(&:to_s) },
-            "actions" => Buddy::FormFields.buttons(spec),
+            "actions" => Buddy::FormFields.buttons(spec, yes_no: yes_no),
+            # The question the buttons answer, which is then not drawn as a box.
+            "yes_no"  => yes_no,
             "status"  => "pending",
             # Asked to rebuild itself when it's shown, and offers a button to.
             "refresh" => spec[:refresh].present?,
-          },
+          }.compact,
         }
       end
 

@@ -12,10 +12,11 @@
 #    master doesn't have) into a commit object no branch points at, and puts it
 #    on the Mini's checkout as refs/handoff/<name>, which every builder worktree
 #    there shares. Beside it, in tmp/handoff/<name>/, go the brief, the
-#    conversation the work came out of, and every production script in
-#    lib/scripts/ that hasn't run.
-# 2. Starts a build for it, or, while the last one handed off from here is still
-#    open, gives it to that build and its PR.
+#    conversation the work came out of, and each production script in
+#    lib/scripts/ that hasn't run and that the brief or conversation names.
+# 2. Starts a build for it, or, while the last one handed off from this checkout
+#    is still open, gives it to that build and its PR. Each worktree keeps its
+#    own, so two handing off at once get a build each.
 # 3. Clears it here. On master, master goes back to where it left
 #    origin/master; on any other branch, the branch keeps its commits. Each
 #    file still as it was in the snapshot goes back to that commit's copy, and
@@ -120,12 +121,24 @@ def clear_target
   git("merge-base", "HEAD", "origin/#{BASE}")
 end
 
-# A script that hasn't run in production. Handing one off deletes it here, so it
-# only ever goes once.
-def pending_scripts
-  Dir.glob("lib/scripts/*.rb").reject { |path|
-    File.basename(path).start_with?("_") || File.foreach(path).first(5).join.match?(RAN_RX)
+# A script that hasn't run in production, named in the brief or the
+# conversation. lib/scripts is one folder every worktree shares, so a script
+# this work never mentions belongs to another. Handing one off deletes it here,
+# so it only ever goes once.
+def pending_scripts(said)
+  Dir.glob("lib/scripts/*.rb").select { |path|
+    name = File.basename(path)
+    next false if name.start_with?("_") || File.foreach(path).first(5).join.match?(RAN_RX)
+
+    said.include?(name)
   }
+end
+
+# Which build this checkout last handed off to. In its own git dir rather than
+# the git config, which every worktree shares: there, a second worktree's work
+# went to the first one's build and came out in the same PR.
+def build_file
+  File.join(git("rev-parse", "--path-format=absolute", "--git-dir"), "handoff_build")
 end
 
 # The conversation this session had, Rocco's words and Claude's replies only:
@@ -276,7 +289,7 @@ end
 # The open build the last handoff from here went to, or nil when it has finished
 # (the Mini no longer knows it) and a new one should start.
 def give_to_open_build(text)
-  build_id = git("config", "--default", "", "--get", "handoff.build")
+  build_id = File.file?(build_file) ? File.read(build_file).strip : ""
   return nil if build_id.empty?
 
   response = post(
@@ -358,16 +371,15 @@ def handoff!(title:, brief_path:)
   secrets = paths.grep(SECRET_RX)
   fail!("these look like secrets, so nothing was sent:\n  #{secrets.join("\n  ")}") if secrets.any?
 
+  talked = conversation
   # rubocop:disable Rails/IndexWith -- runs as plain Ruby, without ActiveSupport
-  scripts = pending_scripts.each_with_object({}) { |path, digests|
+  scripts = pending_scripts("#{brief}\n#{talked}").each_with_object({}) { |path, digests|
     digests[path] = Digest::SHA256.file(path).hexdigest
   }
   # rubocop:enable Rails/IndexWith
   folder = "#{MINI_REPO}/tmp/handoff/#{name}"
-  talked = nil
   Dir.mktmpdir { |dir|
     File.write(File.join(dir, "brief.md"), "#{brief}\n")
-    talked = conversation
     File.write(File.join(dir, "conversation.md"), "#{talked}\n") if talked
     if scripts.any?
       FileUtils.mkdir_p(File.join(dir, "lib/scripts"))
@@ -382,7 +394,7 @@ def handoff!(title:, brief_path:)
   else
     build = start_build(title, first_request(brief, ref, folder, scripts.keys, talked))
     build_id = build["id"].to_s
-    git("config", "handoff.build", build_id)
+    File.write(build_file, build_id)
     said = "Started build ##{build_id}: #{build["title"]}. Its link, questions and PR arrive " \
            "in the primary Buddy thread (#{build["page"]})."
   end

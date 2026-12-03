@@ -189,6 +189,8 @@ export function renderForm(container, message) {
 
   painted.fields.forEach((field) => {
     if (field.type === "hidden") return;
+    // A yes/no is answered by its buttons, and says which in its receipt.
+    if (form.yes_no && field.key === form.yes_no) return;
     const row = buildRow(field, { draft, locked });
     if (row) container.appendChild(row);
   });
@@ -848,7 +850,11 @@ async function submitForm(container, requestId, button, errorEl, spec) {
       "POST",
       // An alternate acts on what the form was posted with, so sending the
       // fields alongside it would only invite the server to read them.
-      { form: spec.sends === false ? {} : readAll(container), action_key: spec.key },
+      // A Yes or a No carries its own answer to the one question there is.
+      {
+        form: spec.sends === false ? {} : spec.values || readAll(container),
+        action_key: spec.key,
+      },
     );
     // The server broadcast re-renders this as a read-only summary, so there is
     // nothing to do here but stop holding the draft.
