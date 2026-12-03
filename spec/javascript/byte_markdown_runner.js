@@ -77,6 +77,20 @@ const cases = {
   addr_state_alone_is_not_one: "Ill be there in 20 minutes, UT is fine",
   addr_no_state_no_link: "its at 11820 S State St Suite 320 today",
 
+  // Images, and the `|300` / `|300x200` / `|50%` size caps.
+  image_plain: "here ![Photo](/games/setup/1) it is",
+  image_width: "![Photo|300](/games/setup/1)",
+  image_both: "![Photo|300x200](https://ardesian.com/a.png)",
+  image_percent: "![Photo | 50%](/a.png)",
+  image_pipe_not_size: "![this|that](/a.png)",
+  image_unsafe_src: "![x](javascript:alert(1))",
+  image_protocol_relative: "![x](//evil.example/a.png)",
+  image_escaped: "![<b>A</b> & B|300](/a.png?x=1&y=2)",
+  center_line: "before\n: centered **words** :\nafter",
+  center_image: ": ![Photo|50%](/a.png) :",
+  center_colon_midline_not_one: "the ratio is 3 : 4 : 5 here",
+  image_in_drawer: "+++ Board\n![Board|400](/a.png)\n+++",
+
   // Drawers: the same `+++` syntax the server-side Markdown service reads.
   drawer_closed: "Before\n+++ Setup\nDeal seven cards.\n+++\nAfter",
   drawer_open: "+++v Setup\nDeal.\n+++",

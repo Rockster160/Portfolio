@@ -201,6 +201,32 @@ function drawer({ opener, body }) {
   );
 }
 
+// `![alt|300](url)` caps an image at 300px wide, `|300x200` at 300 by 200, and
+// `|50%` at half the width - the same syntax the server-side Markdown service
+// reads. A cap rather than a size, so a small image is never stretched and a
+// big one still shrinks to fit the bubble.
+const IMAGE_SIZE_RX = /^(.*?)\s*\|\s*(\d+(?:px|%)?)?(?:\s*x\s*(\d+(?:px)?))?\s*$/;
+// An absolute https/http address or a path on this site; never another scheme.
+const IMAGE_SRC = /^(?:https?:\/\/[^\s<>"']+|\/(?!\/)[^\s<>"']*)$/i;
+
+const cssLength = (value) => (/\d$/.test(value) ? `${value}px` : value);
+
+function image({ alt, src }) {
+  const size = alt.match(IMAGE_SIZE_RX);
+  const sized = size && (size[2] || size[3]);
+  const style = sized
+    ? [
+        size[2] ? `max-width: min(${cssLength(size[2])}, 100%)` : null,
+        size[3] ? `max-height: ${cssLength(size[3])}` : null,
+      ]
+        .filter(Boolean)
+        .join("; ")
+    : "";
+  const styleAttr = style ? ` style="${style}"` : "";
+  const altText = escapeAttr(sized ? size[1] : alt);
+  return `<img class="byte-md-img" src="${escapeAttr(src)}" alt="${altText}"${styleAttr}>`;
+}
+
 export function renderMarkdown(raw) {
   const stash = [];
   let t = extractDrawers(String(raw ?? ""), stash);
@@ -235,6 +261,11 @@ export function renderMarkdown(raw) {
   //
   // Stashed alongside links and BEFORE the link rule, or `[hicon Fae]` followed
   // by a parenthetical would be read as a markdown link.
+  // Images before icons and links: the link rule would otherwise read
+  // `![x](url)` as a `!` followed by a link.
+  t = t.replace(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g, (m, alt, src) =>
+    IMAGE_SRC.test(src) ? `@IMG@${stash.push({ kind: "image", alt, src }) - 1}@IMG@` : m,
+  );
   t = t.replace(ICON_REF_RX, (_m, id, tabler, name) => {
     const ref = id ? `hicon:${id}` : (tabler || name).trim();
     return `@HICON@${stash.push({ kind: "hicon", ref }) - 1}@HICON@`;
@@ -291,6 +322,9 @@ export function renderMarkdown(raw) {
     // thread scroll sideways.
     return `<div class="byte-md-table-wrap"><table class="byte-md-table">${head}<tbody>${body}</tbody></table></div>`;
   });
+  // `: text :` on a line of its own is centered - the same syntax the
+  // server-side Markdown service reads.
+  t = t.replace(/(?:^|\n): (.+?) :(?=\n|$)/g, '<div class="byte-md-center">$1</div>');
   t = t.replace(/<\/div>\n+/g, "</div>");
 
   // Headings. `#` through `######`, collapsed onto three visual levels — a
@@ -332,6 +366,7 @@ export function renderMarkdown(raw) {
   });
   t = t.replace(/@HICON@(\d+)@HICON@/g, (_m, i) => iconSpan(stash[Number(i)].ref));
   t = t.replace(/@LINK@(\d+)@LINK@/g, (_m, i) => anchor(stash[Number(i)]));
+  t = t.replace(/@IMG@(\d+)@IMG@/g, (_m, i) => image(stash[Number(i)]));
   return t;
 }
 

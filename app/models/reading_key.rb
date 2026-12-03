@@ -24,6 +24,7 @@
 #
 #  fk_rails_...  (user_id => users.id)
 #
+
 class ReadingKey < ApplicationRecord
   belongs_to :user
   belongs_to :open_reading, class_name: "Reading", optional: true

@@ -25,6 +25,9 @@ ignore-*
 # Ignore all logfiles and tempfiles.
 /log/*
 /tmp
+
+# Uploads stored on disk in development.
+/storage/*
 backup*
 *.log
 

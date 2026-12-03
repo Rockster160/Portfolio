@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_03_192540) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1437,6 +1437,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_205013) do
     t.jsonb "phases", default: [], null: false
     t.integer "first_player", default: 0, null: false
     t.text "setup_notes"
+    t.text "order_notes"
     t.index ["user_id", "name"], name: "index_game_templates_on_user_id_and_name", unique: true
     t.index ["user_id"], name: "index_game_templates_on_user_id"
   end

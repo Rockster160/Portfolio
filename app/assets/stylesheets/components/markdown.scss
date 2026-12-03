@@ -66,8 +66,30 @@
     }
   }
 
-  img {
-    width: 100%;
+  // A picture written in the markdown, styled the same as Byte's: never wider
+  // than the text and never stretched past its own size. A `|300` cap arrives
+  // as an inline max-width on top of this.
+  .md-img {
+    display: block;
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    margin: 8px 0;
+    border-radius: 8px;
+  }
+
+  // A block image ignores text-align, so a centered line centers it by margin.
+  .md-center .md-img {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  // A household icon sits in the line, at the size of the words around it.
+  img.hicon {
+    width: 1.3em;
+    height: 1.3em;
+    object-fit: contain;
+    vertical-align: -0.2em;
   }
 
   color {

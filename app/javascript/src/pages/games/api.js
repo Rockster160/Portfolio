@@ -16,5 +16,6 @@ export const api = {
   csrfToken,
   playerColors: () => json("/games/player_colors"),
   upsertTemplate: (data) => json("/games/templates", { method: "POST", body: JSON.stringify(data) }),
-  saveSetup: (templateId, notes) => json(`/games/templates/${templateId}/setup`, { method: "PATCH", body: JSON.stringify({ setup_notes: notes }) }),
+  // `field` is setup_notes or order_notes; only that one changes.
+  saveNotes: (templateId, field, notes) => json(`/games/templates/${templateId}/setup`, { method: "PATCH", body: JSON.stringify({ [field]: notes }) }),
 };

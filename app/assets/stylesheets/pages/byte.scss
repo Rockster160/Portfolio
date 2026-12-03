@@ -1903,6 +1903,25 @@ html.html-ctr-byte.html-act-board_index body {
       letter-spacing: 0.04em;
     }
 
+    // Styled the same as the site's `.md-img`.
+    .byte-md-img {
+      display: block;
+      width: auto;
+      max-width: 100%;
+      height: auto;
+      margin: 8px 0;
+      border-radius: 8px;
+    }
+
+    .byte-md-center {
+      text-align: center;
+
+      .byte-md-img {
+        margin-left: auto;
+        margin-right: auto;
+      }
+    }
+
     .byte-md-drawer {
       margin: 6px 0;
       border: 1px solid var(--bs-border);

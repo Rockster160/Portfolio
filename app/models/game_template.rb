@@ -8,6 +8,7 @@
 #  dice          :text
 #  first_player  :integer          default("keep"), not null
 #  name          :text             not null
+#  order_notes   :text
 #  phases        :jsonb            not null
 #  score_presets :jsonb            not null
 #  scoring       :integer          default("individual"), not null
@@ -92,6 +93,12 @@ class GameTemplate < ApplicationRecord
 
   def setup_html
     Markdown.new(setup_notes.to_s, user: user).to_html if setup?
+  end
+
+  # How turn order and the first player are decided, read while seating
+  # everyone, before the table is set out.
+  def order_html
+    Markdown.new(order_notes.to_s, user: user).to_html if order_notes.present?
   end
 
   # "3 Assimilate, 5 Bloom, 1" - the + Score sheet's buttons, each an amount

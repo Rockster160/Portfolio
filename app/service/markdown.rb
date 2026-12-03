@@ -8,6 +8,14 @@ class Markdown
   DRAWER_OPEN = /\A\+\+\+(?<expanded>v)?(?:[ \t]+(?<title>\S.*?))?[ \t]*\z/
   DRAWER_CLOSE = /\A\+\+\+[ \t]*\z/
 
+  # A tokenized block, or a line the block rules turned into a heading, rule or
+  # centered line.
+  BLOCK = /(%%\w{8}%%|^<(?:h[1-6]|hr|div)\b[^\n]*$)/
+
+  # `![alt|300](url)` caps an image at 300px wide, `|300x200` at 300 by 200, and
+  # `|50%` at half the width.
+  IMAGE_SIZE = /\A(?<alt>.*?)\s*\|\s*(?<width>\d+(?:px|%)?)?(?:\s*x\s*(?<height>\d+(?:px)?))?\s*\z/
+
   def initialize(text, user: nil)
     @raw = text
     @text = text
@@ -33,7 +41,7 @@ class Markdown
       /^###### (.*?)$/                                                => wrap('\1', :h6),
       /^: (.*?) :$/                                                   => wrap(
         '\1', :div,
-        style: "text-align: center;"
+        class: "md-center", style: "text-align: center;"
       ),
       /^\s*(-{3,}|={3,}|—{1,})\s*$/                                   => tag.hr,
       /^&gt;.*(?:\n&gt;.*)*/                                          => quote_wrapper,
@@ -47,7 +55,7 @@ class Markdown
       /\[hicon:(\d+)\]/                                               => hicon_id_wrapper,
       /\[ticon:(ti-[a-z0-9_-]+)\]/                                     => ticon_wrapper,
       /\[hicon (.*?)\]/                                               => hicon_wrapper,
-      /!\[(.*?)\]\((.*?)\)/                                           => wrap(nil, :img, src: '\2', alt: '\1'),
+      /!\[(.*?)\]\((.*?)\)/                                           => image_wrapper,
       /\[btn (.*?)\]\((.*?)\)/                                        => wrap('\2', :a, href: '\1', class: "btn"),
       /\[(.*?)\]\((.*?)\)/                                            => wrap('\1', :a, href: '\2', target: :_blank),
       /\[(\w\s)*\]/                                                   => internal_link_wrapper,
@@ -59,9 +67,7 @@ class Markdown
       },
     )
 
-    # Wrap plain text in paragraphs
-    rsub(/\n\n([^\n].*?[^\n]?)\n\n/, wrap('\1', :p) + "\n\n") # Wrap paragraphs
-    @text.gsub!(/\n\n(.+)\z/m, wrap('\1', :p)) # Wrap last paragraph
+    paragraphs!
     @text.gsub!(/\n/, tag.br) # Line breaks
 
     # linkify urls, but tokenize links and images so we don't double-link
@@ -74,16 +80,29 @@ class Markdown
       )
     }
 
-    # Tokenized blocks are stand-alone, so they don't need to be wrapped in paragraphs
-    @text.gsub!(/<p>(%%\w{8}%%)<\/p>/, '\1')
-
     untokenize! # Replace tokenized content
 
-    # Block-level elements shouldn't have <br> padding around them
-    @text.gsub!(/(?:<br\s*\/?>)+(<(?:blockquote|details)\b)/, '\1')
-    @text.gsub!(/(<\/(?:blockquote|details)>)(?:<br\s*\/?>)+/, '\1')
-
     @text.strip.html_safe
+  end
+
+  # Splits the text at blank lines, then each part again around the blocks in
+  # it, so every run of plain lines is its own <p> and a block - a list, quote,
+  # code, table, drawer, heading or rule - is never inside one, where the
+  # browser would close the paragraph early and strand the lines after it.
+  # Blocks are joined with nothing between them, since their margins are the
+  # spacing. A single run of plain lines is left as it is, so a one-line title
+  # or list item doesn't gain a paragraph's margins.
+  def paragraphs!
+    pieces = @text.split(/\n{2,}/).flat_map { |part|
+      part.split(BLOCK).map { |piece| piece.gsub(/\A\n+|\n+\z/, "") }.reject(&:blank?)
+    }
+    return if pieces.one? && !block?(pieces.first)
+
+    @text = pieces.map { |piece| block?(piece) ? piece : wrap(piece, :p) }.join
+  end
+
+  def block?(piece)
+    piece.match?(/\A#{BLOCK}\z/)
   end
 
   # Runs on the raw text, before escaping, so each drawer's body can go through a
@@ -268,6 +287,26 @@ class Markdown
     ->(match) { wrap(nil, :i, class: "ti #{match[1]}") }
   end
 
+  # A cap rather than a size, so a small image is never stretched and a big one
+  # still shrinks to fit a narrow screen. The captures are already escaped.
+  def image_wrapper
+    ->(match) {
+      alt = match[1]
+      size = alt.match(IMAGE_SIZE)
+      size = nil unless size && (size[:width] || size[:height])
+      style = size && [
+        size[:width] && "max-width: min(#{css_length(size[:width])}, 100%);",
+        size[:height] && "max-height: #{css_length(size[:height])};",
+      ].compact.join(" ")
+      alt = size[:alt] if size
+      wrap(nil, :img, src: match[2].html_safe, alt: alt.html_safe, class: "md-img", style: style)
+    }
+  end
+
+  def css_length(value)
+    value.match?(/\d\z/) ? "#{value}px" : value
+  end
+
   def color_wrapper
     ->(match) {
       color = match[1]
@@ -368,7 +407,7 @@ class Markdown
         cells = row.split(/\|/).map { |cell| wrap(cell.to_s.strip.html_safe, cell_tag) }
         wrap(cells, :tr)
       }
-      wrap(rows, :table)
+      tokenize(wrap(rows, :table))
     }
   end
 

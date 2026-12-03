@@ -453,19 +453,31 @@ html.html-ctr-games body {
     flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
     padding: 14px 16px; border-radius: 18px; background: var(--g-surface); border: 1px solid var(--g-line);
     font-size: 17px; line-height: 1.5;
-    .markdown-container { font-family: inherit; }
-    h1, h2, h3, h4 { margin: 14px 0 6px; line-height: 1.2; &:first-child { margin-top: 0; } }
-    h1 { font-size: 24px; } h2 { font-size: 20px; } h3, h4 { font-size: 17px; }
-    p { margin: 0 0 10px; }
-    ul, ol { margin: 0 0 10px; padding-left: 22px; }
-    img { display: block; max-width: 100%; height: auto; border-radius: 12px; margin: 8px 0; }
-    code { font-size: 15px; background: var(--g-surface-2); padding: 1px 5px; border-radius: 5px; }
-    a { color: var(--g-accent); }
+    // Only the rendered notes: the roster beside them is a list too.
+    .markdown-container {
+      font-family: inherit;
+      h1, h2, h3, h4 { margin: 14px 0 6px; line-height: 1.2; &:first-child { margin-top: 0; } }
+      h1 { font-size: 24px; } h2 { font-size: 20px; } h3, h4 { font-size: 17px; }
+      p { margin: 0 0 10px; }
+      ul, ol { margin: 0 0 10px; padding-left: 22px; }
+      code { font-size: 15px; background: var(--g-surface-2); padding: 1px 5px; border-radius: 5px; }
+      a { color: var(--g-accent); }
+      > :last-child { margin-bottom: 0; }
+    }
+  }
+  .games-setup-tabs { flex: none; }
+  // The order notes above the roster, ruled off from it.
+  .games-setup-notes { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--g-line); }
+  .games-setup-edit {
+    display: flex; padding: 0;
+    textarea {
+      flex: 1; width: 100%; min-height: 100%; padding: 14px 16px; border: 0; outline: none; resize: none;
+      background: transparent; color: inherit; font: inherit;
+    }
   }
   .games-sheet-section.games-setup-doc { max-height: 70vh; }
   .games-setup-empty { color: var(--g-text-3); }
   .games-setup-go { flex: 2 !important; }
-  .games-sheet-actions.games-setup-tools .games-btn { flex: 1; }
   .games-setup-tools { display: flex; gap: 8px; align-items: center; margin-top: 8px; .games-btn { min-height: 44px; } .games-hint { margin: 0; } }
 
   // Phases: every phase across the top, the current one's steps below with

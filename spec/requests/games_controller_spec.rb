@@ -55,26 +55,22 @@ RSpec.describe GamesController do
   end
 
   describe "POST /games/plays/:id/replay" do
-    it "starts a new play immediately with the same players, rotated" do
-      play = build_play(status: :finished, players: [{ "name" => "Rocco" }, { "name" => "Chelsea" }])
+    it "starts a new play with the same players, rotated, on the setup screen" do
+      template = user.game_templates.create!(name: "Catan")
+      play = build_play(
+        status:           :finished,
+        game_template_id: template.id,
+        players:          [{ "name" => "Rocco" }, { "name" => "Chelsea" }],
+      )
 
       expect { post replay_game_play_path(play.id) }.to change { user.game_plays.active.count }.by(1)
 
-      new_play = user.game_plays.active.order(started_at: :desc).first
+      new_play = user.game_plays.active.last
       expect(new_play.players.pluck("name")).to eq(["Chelsea", "Rocco"])
       expect(new_play.settings).to eq(play.settings)
-      expect(response).to redirect_to(game_play_path(new_play.id))
-    end
-
-    it "opens on the setup notes again when the game has them, with the game clock not yet started" do
-      template = user.game_templates.create!(name: "Slime Colony", setup_notes: "Each player takes 3 slimes")
-      play = build_play(status: :finished, game_template_id: template.id)
-
-      post replay_game_play_path(play.id)
-
-      new_play = user.game_plays.active.last
       expect(new_play).to be_in_setup
       expect(new_play.started_at).to be_nil
+      expect(response).to redirect_to(game_play_path(new_play.id))
     end
   end
 
@@ -96,6 +92,32 @@ RSpec.describe GamesController do
 
       expect(template.reload.setup_notes).to eq("**Ten** slimes")
       expect(response.parsed_body["setup_html"]).to include("<strong>Ten</strong>")
+    end
+
+    it "renders the player order notes onto the play too" do
+      template.update!(order_notes: "*Youngest* goes first")
+      play = build_play(game_template_id: template.id, started_at: nil, setup_started_at: 2.minutes.ago)
+
+      get game_play_path(play.id)
+
+      bootstrap = JSON.parse(Nokogiri::HTML(response.body).at_css("#play-bootstrap").text)
+      expect(bootstrap["order_notes"]).to eq("*Youngest* goes first")
+      expect(bootstrap["order_html"]).to include("<strong>Youngest</strong>")
+    end
+
+    it "saves only the notes it was sent, leaving the other kind alone" do
+      template.update!(setup_notes: "Ten slimes", order_notes: "Youngest first")
+
+      patch game_template_setup_path(template), params: { order_notes: "Oldest first" }, as: :json
+
+      template.reload
+      expect(template.order_notes).to eq("Oldest first")
+      expect(template.setup_notes).to eq("Ten slimes")
+      expect(response.parsed_body["order_html"]).to include("Oldest first")
+
+      patch game_template_setup_path(template), params: { order_notes: " " }, as: :json
+      expect(template.reload.order_notes).to be_nil
+      expect(template.setup_notes).to eq("Ten slimes")
     end
 
     it "stores a photo on the game and answers with a short markdown link that shows it" do
@@ -375,6 +397,14 @@ RSpec.describe GamesController do
 
       update!(setup_notes: "  ")
       expect(template.reload.setup_notes).to be_nil
+    end
+
+    it "saves player order notes from the settings form, and clears them when emptied" do
+      update!(order_notes: "Youngest goes first")
+      expect(template.reload.order_notes).to eq("Youngest goes first")
+
+      update!(order_notes: "  ")
+      expect(template.reload.order_notes).to be_nil
     end
 
     it "clears the phases when the box is emptied" do

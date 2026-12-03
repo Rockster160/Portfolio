@@ -105,6 +105,43 @@ rather than the order things actually happened, and a run of them ending
 applied in prod and must NOT be renamed, because the filename IS the key in
 `schema_migrations`. The rule is for every one after them.
 
+## Schema comments (HARD RULE)
+
+**A blank line ALWAYS separates the `# == Schema Information` block from
+whatever follows it**, in models, factories and fixtures alike. Never write a
+comment directly under the block's closing `#`.
+
+```ruby
+#  user_id    :bigint           not null
+#
+
+# Rules the person set up for which readings to keep.
+class ReadingRule < ApplicationRecord
+```
+
+`annotaterb` rewrites the whole run of comment lines at the top of the file,
+so a comment chained onto the block is part of it as far as annotate is
+concerned, and the next `annotaterb models` deletes it without a word.
+
+## Markdown: two renderers, one syntax
+
+Markdown is rendered in two places: `app/service/markdown.rb` for every page
+the server draws, and `app/javascript/src/pages/byte/markdown.js` for Byte,
+which renders in the browser because replies stream in. **Any syntax added to
+or changed in one goes into the other in the same change**, with a case in
+each one's spec (`spec/services/markdown_spec.rb`,
+`spec/javascript/byte_markdown_spec.rb`). Drawers (`+++ Title` … `+++`) and
+image sizes (`![alt|300x200](url)`) are in both.
+
+**Every input whose text is rendered as markdown has
+`class="emoji-autocomplete"`**, which is all the `:name` emoji and icon lookup
+and the Cmd+B / Cmd+I / Cmd+E hotkeys need — including inputs drawn by
+JavaScript.
+
+The two disagree on purpose in a few places — `*x*` is bold on the site and
+italic in Byte, and Byte strips Buddy's `[[mood:]]` markers — so the rule is
+about new syntax, not about forcing those to match.
+
 ## Code Style
 
 Configured in `.rubocop.yml`:

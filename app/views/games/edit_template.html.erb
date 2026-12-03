@@ -90,10 +90,24 @@
           <p class="games-hint">Games logged by hand under these exact names count as <%= title %>.</p>
         </div>
 
+        <details class="games-advanced" <%= "open" if t.order_notes.present? %>>
+          <summary>Player order</summary>
+          <div>
+            <textarea name="game_template[order_notes]" rows="5" spellcheck="true" data-games-setup-notes
+              class="emoji-autocomplete"
+              placeholder="Youngest player goes first&#10;Play passes to the left"><%= t.order_notes %></textarea>
+            <div class="games-setup-tools">
+              <button type="button" class="games-btn" data-games-setup-photo data-template-id="<%= t.id %>">Add photo</button>
+              <span class="games-hint">Markdown. How turn order goes and who starts - shown beside the players while setting up.</span>
+            </div>
+          </div>
+        </details>
+
         <details class="games-advanced" <%= "open" if t.setup? %>>
           <summary>Setup instructions</summary>
           <div>
             <textarea name="game_template[setup_notes]" rows="8" spellcheck="true" data-games-setup-notes
+              class="emoji-autocomplete"
               placeholder="## Each player&#10;- 3 slimes in their color&#10;- 2 AP tokens"><%= t.setup_notes %></textarea>
             <div class="games-setup-tools">
               <button type="button" class="games-btn" data-games-setup-photo data-template-id="<%= t.id %>">Add photo</button>

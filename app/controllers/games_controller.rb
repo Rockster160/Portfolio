@@ -36,12 +36,11 @@ class GamesController < ApplicationController
   end
 
   # POST /games/plays/:id/replay - same template, settings and players as
-  # @play, first player rotated by one. Starts immediately, no form: asking
+  # @play, first player rotated by one, opening on the setup screen like any
+  # new game, since the table has to be set out again too. No form: asking
   # for players again is Setup's job (a template picked fresh), not a
-  # specific past play's. A game with setup notes opens on them again, since
-  # the table has to be set out again too.
+  # specific past play's.
   def replay
-    setup = !!@play.game_template&.setup?
     new_play = current_user.game_plays.create!(
       game_template_id: @play.game_template_id,
       client_uuid:      SecureRandom.uuid,
@@ -49,8 +48,7 @@ class GamesController < ApplicationController
       settings:         @play.settings,
       players:          @play.players.rotate,
       dice_mode:        @play.dice_mode,
-      setup_started_at: (Time.current if setup),
-      started_at:       (Time.current unless setup),
+      setup_started_at: Time.current,
       status:           :active,
     )
     new_play.ensure_action_event!
@@ -157,11 +155,18 @@ class GamesController < ApplicationController
     redirect_to games_path
   end
 
-  # PATCH /games/templates/:id/setup - the setup notes, edited from the
-  # setup screen mid-game. Hands back the rendered page to draw in place.
+  # PATCH /games/templates/:id/setup - the setup or player-order notes, edited
+  # from the setup screen. Only the ones sent change. Hands back both rendered,
+  # to draw in place.
   def update_setup
-    @template.update!(setup_notes: params[:setup_notes].to_s.strip.presence)
-    render json: { setup_notes: @template.setup_notes, setup_html: @template.setup_html }
+    notes = params.permit(:setup_notes, :order_notes).to_h
+    @template.update!(notes.transform_values { |text| text.to_s.strip.presence })
+    render json: {
+      setup_notes: @template.setup_notes,
+      setup_html:  @template.setup_html,
+      order_notes: @template.order_notes,
+      order_html:  @template.order_html,
+    }
   end
 
   # POST /games/templates/:id/setup_images - one photo, answered with the
@@ -236,6 +241,7 @@ class GamesController < ApplicationController
       :phases,
       :first_player,
       :setup_notes,
+      :order_notes,
     )
     dice = raw[:dice_choice] == "other" ? raw[:dice_other] : raw[:dice_choice]
     name = raw[:name].to_s.strip
@@ -250,6 +256,7 @@ class GamesController < ApplicationController
       phases:        GameTemplate.parse_phases(raw[:phases]),
       first_player:  raw[:first_player].presence || :keep,
       setup_notes:   raw[:setup_notes].to_s.strip.presence,
+      order_notes:   raw[:order_notes].to_s.strip.presence,
     }
   end
 
@@ -377,6 +384,8 @@ class GamesController < ApplicationController
       setup_started_at:     play.setup_started_at&.iso8601(3),
       setup_notes:          play.game_template&.setup_notes,
       setup_html:           play.game_template&.setup_html,
+      order_notes:          play.game_template&.order_notes,
+      order_html:           play.game_template&.order_html,
       final_scores:         play.final_scores,
       winner_names:         play.winner_names,
       action_event_id:      play.action_event_id,

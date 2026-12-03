@@ -417,8 +417,53 @@ RSpec.describe "Byte thread markdown" do
     end
   end
 
+  describe "images" do
+    it "renders an image in place of the markdown, unsized" do
+      html = rendered["image_plain"]
+      expect(html).to include('<img class="byte-md-img" src="/games/setup/1" alt="Photo">')
+      expect(html).not_to include("![", "<a ")
+    end
+
+    it "caps the width with `|300`, never past the bubble" do
+      expect(rendered["image_width"]).to include('alt="Photo" style="max-width: min(300px, 100%)"')
+    end
+
+    it "caps both sides with `|300x200`, and takes a percentage width" do
+      expect(rendered["image_both"]).to include("max-width: min(300px, 100%); max-height: 200px")
+      expect(rendered["image_percent"]).to include("max-width: min(50%, 100%)")
+    end
+
+    it "leaves an alt with a pipe but no size as written" do
+      expect(rendered["image_pipe_not_size"]).to include('alt="this|that">')
+    end
+
+    it "renders nothing for a source that isn't http or a path on this site" do
+      expect(rendered["image_unsafe_src"]).not_to include("<img")
+      expect(rendered["image_protocol_relative"]).not_to include("<img")
+    end
+
+    it "escapes the alt and source" do
+      html = rendered["image_escaped"]
+      expect(html).to include('alt="&lt;b&gt;A&lt;/b&gt; &amp; B"', 'src="/a.png?x=1&amp;y=2"')
+    end
+
+    it "centers a `: … :` line, an image on one included" do
+      expect(rendered["center_line"]).to include(
+        'before<div class="byte-md-center">centered <strong>words</strong></div>after',
+      )
+      centered = %r{<div class="byte-md-center"><img class="byte-md-img"}
+      expect(rendered["center_image"]).to match(centered)
+      expect(rendered["center_colon_midline_not_one"]).not_to include("byte-md-center")
+    end
+
+    it "works inside a drawer" do
+      inside = %r{<details.*<img [^>]*max-width: min\(400px, 100%\).*</details>}m
+      expect(rendered["image_in_drawer"]).to match(inside)
+    end
+  end
+
   describe "drawers" do
-    it "folds the lines between `+++ Title` and `+++` into a closed drawer, with no breaks around it" do
+    it "folds the lines between `+++ Title` and `+++` into a closed drawer, with no breaks" do
       html = rendered["drawer_closed"]
       expect(html).to include('<details class="byte-md-drawer"><summary>Setup</summary>')
       expect(html).to include("Before<details", "</details>After", "Deal seven cards.")
@@ -439,7 +484,8 @@ RSpec.describe "Byte thread markdown" do
     it "nests a drawer inside another" do
       html = rendered["drawer_nested"]
       expect(html.scan("<details").size).to eq(2)
-      expect(html).to match(%r{<summary>Outer</summary>.*<summary>Inner</summary>.*B.*</details>.*C.*</details>}m)
+      order = %r{<summary>Outer</summary>.*<summary>Inner</summary>.*B.*</details>.*C.*</details>}m
+      expect(html).to match(order)
     end
 
     it "leaves an unclosed drawer, and one inside a code fence, as written" do

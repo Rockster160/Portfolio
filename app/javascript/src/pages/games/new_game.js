@@ -1,10 +1,11 @@
-// /games/new - pick a game, enter players in turn order, Start. Picking a
-// saved game loads its settings and folds them into a one-line summary;
-// a new name opens the settings so they get set once. Start saves the
-// settings to the game, creates the play over fetch (the play's uuid is
-// minted here), then does a REAL navigation to the play's URL.
+// /games/new - pick a game and its rules, then Set up. Picking a saved game
+// loads its rules and folds them into a one-line summary; a new name opens
+// them so they get set once. Set up saves the rules to the game, creates the
+// play over fetch (the play's uuid is minted here), then does a REAL
+// navigation to the play, which opens on its setup screen. Players are
+// entered there, after the table is set out, since that often decides who
+// goes first; the last game's players ride along so that step starts filled.
 import { api } from "./api";
-import { mountPlayerEditor } from "./player_editor";
 import { parseDice } from "./dice";
 import { esc, uuid, keepAboveKeyboard } from "./util";
 
@@ -69,8 +70,6 @@ function boot() {
     diceOther: false,
     players: [],
   };
-  let playerColors = {};
-  api.playerColors().then((colors) => { playerColors = colors || {}; }).catch(() => {});
 
   const nameInput = root.querySelector("[data-games-template-input]");
   const chipsEl = root.querySelector("[data-games-template-chips]");
@@ -78,8 +77,6 @@ function boot() {
   const settingsEl = root.querySelector("[data-games-settings]");
   const startBtn = root.querySelector("[data-games-start]");
   keepAboveKeyboard(root.querySelector(".games-actionbar"));
-  const countEl = root.querySelector("[data-games-player-count]");
-  const playersBlock = root.querySelector("[data-games-players-block]");
 
   // ---------- game picker ----------
 
@@ -122,21 +119,13 @@ function boot() {
 
     const typed = nameInput.value.trim();
     newHint.hidden = !(typed && !state.templateId);
-    newHint.textContent = `New game: “${typed}” - set it up once below and it's saved for next time.`;
+    newHint.textContent = `New game: “${typed}” - its rules below are saved for next time.`;
   }
 
   // A game played before starts with the same people, in the same order and
-  // colors. Only an untouched list is replaced - names typed by hand stay put
-  // when the game is changed.
-  let filledIn = null;
+  // colors.
   function fillPlayersFrom(t) {
-    const names = (list) => list.map((p) => p.name).join("\n");
-    const untouched = state.players.length === 0 || (filledIn && names(state.players) === names(filledIn));
-    if (!untouched) return;
-    const last = (t?.last_players || []).map((p) => ({ ...p }));
-    state.players.splice(0, state.players.length, ...last);
-    filledIn = last.length ? last.map((p) => ({ ...p })) : null;
-    editor.redraw();
+    state.players = (t?.last_players || []).map((p) => ({ ...p }));
   }
 
   function selectTemplate(t) {
@@ -190,7 +179,7 @@ function boot() {
     const s = state.settings;
     if (!state.settingsOpen) {
       settingsEl.innerHTML = `
-        <div class="games-field-label">Setup</div>
+        <div class="games-field-label">Rules</div>
         <button type="button" class="games-settings-summary" data-open-settings>
           <span class="games-settings-summary-text">${esc(summarize(s, state.diceMode))}</span>
           <span class="games-settings-summary-edit">Change</span>
@@ -203,7 +192,7 @@ function boot() {
     const standard = !state.diceOther && DICE_CHOICES.some((d) => d.value === s.dice);
     const diceValue = standard ? s.dice : "other";
     settingsEl.innerHTML = `
-      <div class="games-field-label">Setup</div>
+      <div class="games-field-label">Rules</div>
       <div class="games-settings-panel">
         <div>
           <div class="games-setting-label">Dice rolled each turn</div>
@@ -268,39 +257,17 @@ function boot() {
       s.auto_advance = !(s.auto_advance !== false);
       drawSettings();
     });
-    // Teams need a team box on every player row.
-    editor.redraw();
   }
-
-  // ---------- players ----------
-
-  const editor = mountPlayerEditor(root.querySelector("[data-games-player-editor]"), {
-    players: state.players,
-    teams: () => state.settings.scoring === "teams",
-    getPlayerColors: () => playerColors,
-    onChange: () => validate(),
-  });
 
   // ---------- start ----------
-
-  // A game with setup notes opens on them, and players are entered after
-  // them since setting out the table often decides who goes first. The
-  // last game's players still ride along, so that step starts filled in.
-  function hasSetup() {
-    return !!templates.find((t) => t.id === state.templateId)?.setup;
-  }
 
   function validate() {
     const name = nameInput.value.trim();
     const diceOk = !state.settings.dice || !!parseDice(state.settings.dice);
-    const needsPlayers = !hasSetup() && state.players.length === 0;
-    playersBlock.hidden = hasSetup();
-    countEl.textContent = state.players.length ? `${state.players.length}` : "";
-    startBtn.disabled = !name || needsPlayers || !diceOk;
+    startBtn.disabled = !name || !diceOk;
     if (!name) startBtn.textContent = "Pick a game";
     else if (!diceOk) startBtn.textContent = "Dice must look like 2d6";
-    else if (needsPlayers) startBtn.textContent = "Add a player";
-    else startBtn.textContent = hasSetup() ? `Set up ${name}` : `Start ${name}`;
+    else startBtn.textContent = `Set up ${name}`;
   }
 
   function refresh() {
@@ -327,7 +294,7 @@ function boot() {
           play: {
             game_template_id: template.id, name, settings, dice_mode: settings.dice ? state.diceMode : "manual",
             players: state.players,
-            ...(hasSetup() ? { setup_started_at: new Date().toISOString() } : { started_at: new Date().toISOString() }),
+            setup_started_at: new Date().toISOString(),
           },
         }),
       });
@@ -335,7 +302,7 @@ function boot() {
       const body = await res.json();
       window.location.href = `/games/plays/${body.play.id}`;
     } catch (e) {
-      errorEl.textContent = "Couldn't start - check the connection and tap Start again.";
+      errorEl.textContent = "Couldn't start - check the connection and tap Set up again.";
       errorEl.hidden = false;
       validate();
     }
@@ -344,7 +311,6 @@ function boot() {
   const preselected = templates.find((t) => String(t.id) === root.dataset.preselectedId);
   if (preselected) selectTemplate(preselected);
   else refresh();
-  if (preselected && state.players.length === 0 && !hasSetup()) editor.focus();
 }
 
 if (document.readyState === "loading") {

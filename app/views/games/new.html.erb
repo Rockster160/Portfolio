@@ -24,7 +24,6 @@
           auto_advance: t.auto_advance,
           phases:       t.phases,
           first_player: t.first_player,
-          setup:        t.setup?,
           score_presets: t.score_presets,
           last_players: Array(@last_players[t.id]).map { |p| p.slice("name", "color", "team") },
         }
@@ -36,11 +35,6 @@
       <input type="search" data-games-template-input placeholder="Pick a game or type a new one" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
       <div class="games-chips games-template-chips" data-games-template-chips></div>
       <p class="games-new-name-hint" data-games-new-hint hidden></p>
-    </section>
-
-    <section class="games-field-block" data-games-players-block>
-      <div class="games-field-label">Players <span data-games-player-count></span></div>
-      <div data-games-player-editor></div>
     </section>
 
     <section class="games-field-block" data-games-settings></section>

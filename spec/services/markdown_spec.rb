@@ -115,6 +115,109 @@ RSpec.describe Markdown do
     end
   end
 
+  describe "images" do
+    def img(text) = html(text)[/<img[^>]*>/]
+
+    it "renders a plain image with no size of its own" do
+      expect(img("![Photo](/games/1.png)")).to include('src="/games/1.png"', 'alt="Photo"')
+      expect(img("![Photo](/games/1.png)")).not_to include("style=")
+    end
+
+    it "caps the width with `|300`, never past the space it has" do
+      out = img("![Photo|300](/games/1.png)")
+      expect(out).to include('alt="Photo"', 'class="md-img"', "max-width: min(300px, 100%)")
+      expect(out).not_to include("max-height")
+    end
+
+    it "caps both sides with `|300x200`, and takes a percentage width" do
+      expect(img("![Photo|300x200](/a.png)")).to include("min(300px, 100%)", "max-height: 200px")
+      expect(img("![Photo | 50%](/a.png)")).to include("max-width: min(50%, 100%)")
+      expect(img("![Photo|x200](/a.png)")).to include("max-height: 200px")
+      expect(img("![Photo|x200](/a.png)")).not_to include("max-width")
+    end
+
+    it "leaves an alt with a pipe but no size as written" do
+      expect(img("![this|that](/a.png)")).to include('alt="this|that"')
+      expect(img("![this|that](/a.png)")).not_to include("style=")
+    end
+
+    it "escapes the alt and source once, not twice" do
+      out = img("![A & B|300](/a.png?x=1&y=2)")
+      expect(out).to include('alt="A &amp; B"', 'src="/a.png?x=1&amp;y=2"')
+      expect(out).not_to include("&amp;amp;")
+    end
+
+    it "centers an image on a `: … :` line" do
+      out = html(": ![Photo|50%](/a.png) :")
+      centered = %r{<div class="md-center"[^>]*><img [^>]*class="md-img"[^>]*></img></div>}
+      expect(out).to match(centered)
+    end
+
+    it "keeps the size syntax out of every other kind of text" do
+      expect(html('![Photo|300" onload="x](/a.png)')).not_to include("onload=\"")
+    end
+  end
+
+  describe "paragraphs" do
+    let(:glossary) {
+      [
+        "*Starter Deck:* _Has a name_",
+        "",
+        "*Tea Dragon:* _Has no cost._",
+        "",
+        "*Memory Card:* _Has a gradient._",
+        "* _(Green: Spring)_",
+        "",
+        "*Market Card:* Bought from the market.",
+        "  * Growth cards",
+        "  * Item cards",
+        "",
+        "*Mentors Card:* A bonus",
+        "  * Holder MUST use it",
+      ].join("\n")
+    }
+
+    it "wraps every run of plain lines in its own paragraph, the first one included" do
+      out = html(glossary)
+      %w[Starter Tea Memory Market Mentors].each { |name|
+        expect(out).to match(%r{<p><strong>#{name}[^<]*</strong>(?:(?!<p>).)*</p>})
+      }
+    end
+
+    it "never puts a list inside a paragraph, or a line break beside one" do
+      out = html(glossary)
+      expect(out.scan("<ul>").size).to eq(3)
+      expect(out).not_to match(%r{<p>(?:(?!</p>).)*<ul>}m)
+      expect(out).not_to match(%r{<br>\s*<ul>|</ul>\s*<br>})
+    end
+
+    it "keeps a soft line break inside a paragraph" do
+      expect(html("one\ntwo\n\nthree")).to include("<p>one<br>two</p><p>three</p>")
+    end
+
+    it "leaves a single run of plain text unwrapped" do
+      expect(html("Buy milk")).to eq('<div class="markdown-container">Buy milk</div>')
+      expect(html("one\ntwo")).to eq('<div class="markdown-container">one<br>two</div>')
+    end
+
+    it "never wraps a heading, rule or table in a paragraph" do
+      out = html("# Title\n\nBody\n\n---\n\n| a | b |\n| 1 | 2 |\nAfter")
+      expect(out).not_to match(%r{<p>\s*<(?:h1|hr|table)})
+      expect(out).to include("<p>Body</p>", "<p>After</p>")
+    end
+  end
+
+  describe "headings" do
+    it "puts no line break between a heading and the line right under it" do
+      expect(html("## Play\n* Draw a card\n* Buy one")).not_to match(%r{</h2>\s*<br})
+      expect(html("## Play\nDraw a card")).not_to match(%r{</h2>\s*<br})
+    end
+
+    it "keeps a blank line under a heading when one was written" do
+      expect(html("## Play\n\nDraw a card")).to match(%r{</h2>.*Draw a card}m)
+    end
+  end
+
   describe "drawers" do
     it "folds the lines between `+++ Title` and `+++` into a closed drawer" do
       out = html("Before\n+++ Setup\nDeal seven cards.\n+++\nAfter")
@@ -139,7 +242,8 @@ RSpec.describe Markdown do
     it "nests a drawer inside another" do
       out = html("+++ Outer\nA\n+++v Inner\nB\n+++\nC\n+++")
       expect(out.scan("<details").size).to eq(2)
-      expect(out).to match(%r{<summary>Outer</summary>.*<summary>Inner</summary>.*B.*</details>.*C.*</details>}m)
+      order = %r{<summary>Outer</summary>.*<summary>Inner</summary>.*B.*</details>.*C.*</details>}m
+      expect(out).to match(order)
     end
 
     it "leaves an unclosed drawer, and one inside a code fence, as written" do
@@ -148,7 +252,8 @@ RSpec.describe Markdown do
     end
 
     it "still finds a drawer after code that opens and closes on one line" do
-      expect(html("run ```ls``` first\n+++ Setup\nDeal.\n+++")).to include("<summary>Setup</summary>")
+      out = html("run ```ls``` first\n+++ Setup\nDeal.\n+++")
+      expect(out).to include("<summary>Setup</summary>")
     end
 
     it "escapes html in the drawer the same as outside it" do
@@ -157,7 +262,8 @@ RSpec.describe Markdown do
     end
 
     it "adds no line breaks around the drawer" do
-      expect(html("Before\n+++ Setup\nDeal.\n+++\nAfter")).not_to match(%r{<br>\s*<details|</details>\s*<br>})
+      out = html("Before\n+++ Setup\nDeal.\n+++\nAfter")
+      expect(out).not_to match(%r{<br>\s*<details|</details>\s*<br>})
     end
   end
 end

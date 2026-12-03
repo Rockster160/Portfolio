@@ -50,7 +50,13 @@ function boot() {
 
   const store = new GameStore();
   const cached = loadStoreSnapshot();
-  store.activePlay = (cached?.active_play?.client_uuid === bootstrap.client_uuid) ? cached.active_play : bootstrap;
+  // The device's copy of the play wins, since it can hold moves not yet synced.
+  // The notes belong to the game and can change on its own page, so those
+  // always come from the server.
+  const { setup_notes, setup_html, order_notes, order_html } = bootstrap;
+  store.activePlay = (cached?.active_play?.client_uuid === bootstrap.client_uuid)
+    ? { ...cached.active_play, setup_notes, setup_html, order_notes, order_html }
+    : bootstrap;
   store.activePlay.rolls = store.activePlay.rolls || [];
   store.activePlay.scores = store.activePlay.scores || [];
   store.activePlay.action_log = store.activePlay.action_log || [];
@@ -180,13 +186,29 @@ function boot() {
     wire();
   }
 
-  // Before the first turn: the game's setup notes, then who's playing in
-  // which order, both timed on their own. Setting out the table often
-  // decides the order, so players come second. The game clock starts from
-  // "Start first turn", so neither step counts as playing.
+  // Before the first turn, two tabs: Players (who's playing, in which order,
+  // beside the game's notes on how order is decided) and then Setup (the notes
+  // on setting out the table). Either is a tap away at any point, since setting
+  // out the table can change who sits where. The game clock starts from "Start
+  // first turn", so neither counts as playing.
+  const NOTES = {
+    order_notes: { html: "order_html", placeholder: "How turn order goes and who starts" },
+    setup_notes: { html: "setup_html", placeholder: "Setup notes" },
+  };
+
   function renderSetup() {
     const unsynced = stuckCount();
-    const onPlayers = ui.setupStep === "players";
+    const tab = ui.setupTab || "players";
+    const template = !!play().game_template_id;
+    // A game with no setup notes opens straight into writing them, once.
+    if (tab === "setup" && !ui.setupOpened) {
+      ui.setupOpened = true;
+      if (template && !play().setup_notes) startEditing("setup_notes");
+    }
+    const editing = ui.editing;
+    const next = tab === "players"
+      ? '<button type="button" class="games-btn games-btn-primary games-setup-go" data-setup-tab="setup">Setup ›</button>'
+      : `<button type="button" class="games-btn games-btn-primary games-setup-go" data-setup-start ${players().length ? "" : "disabled"}>Start first turn ›</button>`;
     root.innerHTML = `
       <header class="games-play-head">
         <a class="games-icon-btn" href="${indexUrl}" aria-label="All games">‹</a>
@@ -197,93 +219,142 @@ function boot() {
         <button type="button" class="games-sync" data-sync ${unsynced ? "" : "hidden"}>${unsynced} to sync</button>
         <button type="button" class="games-icon-btn" data-menu aria-label="Game menu">⋯</button>
       </header>
-      ${onPlayers ? `
+      <div class="games-segmented games-setup-tabs" role="group" aria-label="Setting up">
+        ${[["players", "Players"], ["setup", "Setup"]].map(([key, label]) => `
+          <button type="button" data-setup-tab="${key}" aria-pressed="${tab === key}">${label}</button>
+        `).join("")}
+      </div>
+      ${editing ? `
+        <div class="games-setup-doc games-setup-edit">
+          <textarea data-notes-editor class="emoji-autocomplete" spellcheck="true"
+            placeholder="${NOTES[editing].placeholder}">${esc(ui.draft)}</textarea>
+        </div>
+        <div class="games-play-foot">
+          <button type="button" class="games-btn" data-notes-photo>Add photo</button>
+          <button type="button" class="games-btn" data-notes-done data-submit-shortcut>Done</button>
+          ${next}
+        </div>
+      ` : tab === "players" ? `
         <div class="games-setup-doc">
+          ${play().order_html ? `<div class="games-setup-notes">${play().order_html}</div>` : ""}
           <div class="games-field-label">Players in turn order</div>
           <div data-setup-editor></div>
         </div>
         <div class="games-play-foot">
-          <button type="button" class="games-btn" data-setup-back>‹ Notes</button>
-          <button type="button" class="games-btn games-btn-primary games-setup-go" data-setup-done ${players().length ? "" : "disabled"}>Start first turn ›</button>
+          ${template ? `<button type="button" class="games-btn" data-notes-edit="order_notes">${play().order_notes ? "Edit notes" : "Add notes"}</button>` : ""}
+          ${next}
         </div>
       ` : `
         <div class="games-setup-doc">
-          ${play().setup_html || '<p class="games-setup-empty">No setup notes yet - tap Edit to write some.</p>'}
+          ${play().setup_html || '<p class="games-setup-empty">No setup notes yet.</p>'}
         </div>
         <div class="games-play-foot">
-          ${play().game_template_id ? '<button type="button" class="games-btn" data-setup-edit>Edit</button>' : ""}
-          <button type="button" class="games-btn games-btn-primary games-setup-go" data-setup-players>Players ›</button>
+          ${template ? '<button type="button" class="games-btn" data-notes-edit="setup_notes">Edit</button>' : ""}
+          ${next}
         </div>
       `}
     `;
     root.querySelector("[data-menu]").addEventListener("click", openMenuSheet);
     root.querySelector("[data-sync]")?.addEventListener("click", async () => { await actions.flushNow(); render(); });
-    root.querySelector("[data-setup-edit]")?.addEventListener("click", openSetupEditSheet);
-    root.querySelector("[data-setup-players]")?.addEventListener("click", () => { ui.setupStep = "players"; render(); });
-    root.querySelector("[data-setup-back]")?.addEventListener("click", () => { ui.setupStep = null; render(); });
-    if (!onPlayers) return;
+    root.querySelectorAll("[data-setup-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => goToSetupTab(btn.dataset.setupTab));
+    });
+    root.querySelector("[data-notes-edit]")?.addEventListener("click", (e) => {
+      startEditing(e.currentTarget.dataset.notesEdit);
+      render();
+    });
+    root.querySelector("[data-notes-done]")?.addEventListener("click", () => goToSetupTab(tab));
+    root.querySelector("[data-setup-start]")?.addEventListener("click", startFirstTurn);
+    if (editing) { wireNotesEditor(); return; }
+    if (tab !== "players") return;
 
-    const done = root.querySelector("[data-setup-done]");
     const editor = mountPlayerEditor(root.querySelector("[data-setup-editor]"), {
       players: players().map((p) => ({ ...p })),
       teams: () => scoring() === "teams",
       getPlayerColors: () => playerColors,
-      onChange: (list) => {
-        if (list.length) actions.setPlayers(list);
-        done.disabled = list.length === 0;
-      },
+      onChange: (list) => { if (list.length) actions.setPlayers(list); },
     });
     if (players().length === 0) editor.focus();
-    done.addEventListener("click", () => {
-      const startedAt = new Date();
-      const minutes = Math.round((startedAt - new Date(play().setup_started_at)) / 60000);
-      actions.setStartedAt(startedAt.toISOString());
-      buzz();
-      render();
-      toast(`Setup took ${minutes} min - game on`);
-    });
   }
 
-  // The notes belong to the game, so a fix made here is there next time too.
-  // Saving needs the connection; the notes on screen only change once saved.
-  function openSetupEditSheet() {
-    openSheet({
-      title: "Setup notes",
-      body: `
-        <div class="games-sheet-section">
-          <textarea data-setup-notes rows="12" spellcheck="true">${esc(play().setup_notes || "")}</textarea>
-        </div>
-        <div class="games-sheet-actions games-setup-tools">
-          <button type="button" class="games-btn" data-setup-photo>Add photo</button>
-          <button type="button" class="games-btn games-btn-primary" data-save>Save</button>
-        </div>
-      `,
-      onClose: render,
-      onMount(panel) {
-        const textarea = panel.querySelector("[data-setup-notes]");
-        const photo = panel.querySelector("[data-setup-photo]");
-        photo.addEventListener("click", () => pickAndInsertPhoto(play().game_template_id, textarea, photo));
-        wirePhotoPasteAndDrop(play().game_template_id, textarea, photo);
-        panel.querySelector("[data-save]").addEventListener("click", async (e) => {
-          e.currentTarget.disabled = true;
-          try {
-            const saved = await api.saveSetup(play().game_template_id, textarea.value);
-            store.patchActivePlay({ setup_notes: saved.setup_notes, setup_html: saved.setup_html });
-            saveStoreSnapshot(store);
-            closeSheet();
-          } catch (err) {
-            e.currentTarget.disabled = false;
-            toast("Couldn't save - check the connection");
-          }
-        });
-      },
+  async function startFirstTurn() {
+    if (!(await leaveNotes())) return;
+    if (!players().length) { goToSetupTab("players"); return; }
+    const startedAt = new Date();
+    const minutes = Math.round((startedAt - new Date(play().setup_started_at)) / 60000);
+    actions.setStartedAt(startedAt.toISOString());
+    buzz();
+    render();
+    toast(`Setup took ${minutes} min - game on`);
+  }
+
+  async function goToSetupTab(tab) {
+    if (!(await leaveNotes())) return;
+    ui.setupTab = tab;
+    render();
+  }
+
+  // The notes belong to the game, so what's written while setting up is there
+  // next time too. Each pause in typing saves; leaving waits for the last save
+  // and stays put if it couldn't land, so nothing typed is lost.
+  let savedNotes = null;
+  let notesSaving = Promise.resolve(true);
+  let notesTimer = null;
+
+  function startEditing(field) {
+    ui.editing = field;
+    ui.draft = play()[field] || "";
+    savedNotes = ui.draft;
+  }
+
+  function wireNotesEditor() {
+    const textarea = root.querySelector("[data-notes-editor]");
+    const photo = root.querySelector("[data-notes-photo]");
+    photo.addEventListener("click", () => pickAndInsertPhoto(play().game_template_id, textarea, photo));
+    wirePhotoPasteAndDrop(play().game_template_id, textarea, photo);
+    textarea.addEventListener("input", () => {
+      ui.draft = textarea.value;
+      clearTimeout(notesTimer);
+      notesTimer = setTimeout(saveNotes, 800);
     });
+    if (!ui.draft) textarea.focus();
+  }
+
+  function saveNotes() {
+    clearTimeout(notesTimer);
+    const field = ui.editing;
+    const notes = ui.draft;
+    if (!field || notes == null || notes === savedNotes) return notesSaving;
+    notesSaving = notesSaving.then(async () => {
+      try {
+        const saved = await api.saveNotes(play().game_template_id, field, notes);
+        savedNotes = notes;
+        store.patchActivePlay({ [field]: saved[field], [NOTES[field].html]: saved[NOTES[field].html] });
+        saveStoreSnapshot(store);
+        return true;
+      } catch (e) {
+        toast("Couldn't save - check the connection");
+        return false;
+      }
+    });
+    return notesSaving;
+  }
+
+  // Resolves false, staying in the editor, when the last save didn't land.
+  async function leaveNotes() {
+    if (!ui.editing) return true;
+    if (!(await saveNotes())) return false;
+    ui.editing = null;
+    ui.draft = null;
+    return true;
   }
 
   function openSetupNotesSheet() {
     openSheet({
       title: "Setup notes",
-      body: `<div class="games-sheet-section games-setup-doc">${play().setup_html}</div>`,
+      body: [play().order_html, play().setup_html].filter(Boolean).map((html) => `
+        <div class="games-sheet-section games-setup-doc">${html}</div>
+      `).join(""),
     });
   }
 
@@ -733,7 +804,7 @@ function boot() {
             <span class="games-row-label">Players</span>
             <span class="games-row-hint">${players().length} · reorder, add, colours ›</span>
           </button>
-          ${play().setup_html && !inSetup() ? `
+          ${(play().setup_html || play().order_html) && !inSetup() ? `
             <button type="button" class="games-row" data-setup-notes>
               <span class="games-row-label">Setup notes</span>
               <span class="games-row-hint">${play().started_at && play().setup_started_at ? `${Math.round((new Date(play().started_at) - new Date(play().setup_started_at)) / 60000)} min ` : ""}›</span>

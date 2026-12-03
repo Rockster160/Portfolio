@@ -61,6 +61,8 @@ function insertAtCursor(textarea, text) {
   const cursor = (before + lead + text + trail).length;
   textarea.setSelectionRange(cursor, cursor);
   textarea.focus();
+  // Typing is what saves an editor that saves as it goes.
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 function boot() {
