@@ -48,6 +48,12 @@ const LINGER_MS = 30000;
 
 const OPEN_NOTES_KEY = "byte-voice-notes-open";
 
+// A line of notes this old ends at a short pause instead of the usual one,
+// and one this old ends at the next word, pause or not.
+const NOTES_LINE_LONG_MS = 20000;
+const NOTES_LINE_MAX_MS = 90000;
+const NOTES_SHORT_PAUSE_MS = 600;
+
 // What the mode chip says, and what's said when the summary is on its way.
 const NOTE_STYLES = {
   notes:     { label: "Notes", summarizing: "Summarizing your notes" },
@@ -105,6 +111,8 @@ export function initVoice({
   let partial = "";
   // The partial split by who said it, when speakers are being told apart.
   let partialRuns = null;
+  // When the words in `partial` started.
+  let partialSince = 0;
   let cutting = false;
   let pending = [];
   let held = false;
@@ -231,23 +239,48 @@ export function initVoice({
     if (notes && notes !== "notes") source.speakers().catch(() => {});
   }
 
+  // The same words again are the phone relabeling who said them, not more
+  // speech, so only new words put the pause off.
   function heard(text, runs = null) {
     if (!active || cutting) return;
 
     const said = String(text || "").trim();
     if (!said) return;
 
+    const changed = said !== partial;
+    if (!partial) partialSince = Date.now();
     partial = said;
     partialRuns = runs;
-    if (!notes && wordCount(said) >= INTERRUPT_WORDS) interrupt();
     render();
+    if (!changed) return;
+
+    if (!notes && wordCount(said) >= INTERRUPT_WORDS) interrupt();
     clearTimeout(pauseTimer);
-    pauseTimer = setTimeout(endUtterance, pauseMs());
+    if (notes && Date.now() - partialSince >= NOTES_LINE_MAX_MS) return endUtterance();
+    pauseTimer = setTimeout(endUtterance, pauseFor());
+  }
+
+  // A long stretch of notes with no real pause in it is two people talking
+  // back and forth, so any breath ends the line rather than holding all of it
+  // in memory until someone stops.
+  function pauseFor() {
+    if (!notes || Date.now() - partialSince < NOTES_LINE_LONG_MS) return pauseMs();
+    return Math.min(pauseMs(), NOTES_SHORT_PAUSE_MS);
+  }
+
+  // Notes heard so far are saved before anything replaces them: a restarted
+  // listener starts its words over.
+  function keepHeard() {
+    if (!notes || !partial) return;
+
+    clearTimeout(pauseTimer);
+    endUtterance();
   }
 
   function sourceStopped(error) {
     source = null;
     if (!active) return;
+    keepHeard();
     if (document.hidden) {
       paused = true;
       return;
@@ -613,6 +646,7 @@ export function initVoice({
     if (!active) return;
     if (document.hidden) {
       paused = true;
+      keepHeard();
       source?.stop();
       source = null;
       letSleep();

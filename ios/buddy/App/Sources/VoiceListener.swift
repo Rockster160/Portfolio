@@ -164,6 +164,7 @@ final class VoiceListener {
     engine.stop()
     do {
       try startAudio()
+      carryOver()
       begin()
     } catch {
       stop(reason: error.localizedDescription, quietly: false)
@@ -230,16 +231,26 @@ final class VoiceListener {
     }
     guard isFinal || failed else { return }
 
-    if let text, !text.isEmpty {
-      carried = [carried, text].filter { !$0.isEmpty }.joined(separator: " ")
-      carriedWords += words
-    }
-    if failed && (text ?? "").isEmpty { failures += 1 }
+    // A request that heard nothing at all is one that couldn't run; one that ends with an error
+    // after hearing words just stopped, and its words are as good as a final result's.
+    if failed && latestText.isEmpty { failures += 1 }
+    carryOver()
     if failures >= Self.failureLimit {
       stop(reason: VoiceError.unavailable.localizedDescription, quietly: false)
       return
     }
     begin()
+  }
+
+  /// The request ending without a `cut` is the recognizer's doing, not the end of the utterance,
+  /// so what it heard stays at the front of the next one. An error ends a request with no result,
+  /// so this goes by the last words it reported rather than the result it ended with.
+  private func carryOver() {
+    guard !latestText.isEmpty else { return }
+    carried = [carried, latestText].filter { !$0.isEmpty }.joined(separator: " ")
+    carriedWords += words
+    latestText = ""
+    words = []
   }
 
   // MARK: Speakers
