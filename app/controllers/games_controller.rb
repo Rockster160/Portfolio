@@ -4,7 +4,8 @@ class GamesController < ApplicationController
   # html.dark-mode class drags in `.dark-mode button:hover` (0,2,1), which
   # outranks every games button rule and leaves a tapped key painted blue.
   before_action { @skip_dark_mode = true }
-  before_action :set_play, only: [:show, :edit_finish, :finish, :abandon, :replay]
+  before_action :set_play, only: [:edit_finish, :finish, :abandon]
+  before_action :set_household_play, only: [:show, :replay]
   before_action :set_template, only: [
     :edit_template,
     :update_template,
@@ -58,9 +59,10 @@ class GamesController < ApplicationController
 
   # GET /games/new
   def new
-    @templates = current_user.game_templates.by_last_played.to_a
-    # Who sat down for each game last time, oldest first so the latest wins.
-    plays = current_user.game_plays.where.not(game_template_id: nil).order(:created_at)
+    @templates = library.by_last_played.to_a
+    # Who sat down for each game last time, at anybody's table in the
+    # household, oldest first so the latest wins.
+    plays = household_plays.where.not(game_template_id: nil).order(:created_at)
     @last_players = plays.pluck(:game_template_id, :players).to_h
     render :new
   end
@@ -100,17 +102,18 @@ class GamesController < ApplicationController
   # got linked to a play (new manual logging keeps working this way; see
   # Task 283). Everything backfilled now lives at #show instead.
   def legacy_show
-    @event = current_user.action_events.where(name: "Game").find(params[:id])
+    @event = household_game_events.find(params[:id])
   end
 
   # GET /games/player_colors -> { "chelsea" => "#d6609a", ... }
   #
-  # One query over every play's `players` jsonb. The most RECENT play with a
-  # given name wins, so a changed colour propagates forward without
-  # rewriting history. Cached client-side so it works offline.
+  # One query over every household play's `players` jsonb, since the same
+  # people sit at each phone's table. The most RECENT play with a given name
+  # wins, so a changed colour propagates forward without rewriting history.
+  # Cached client-side so it works offline.
   def player_colors
     colors = {}
-    current_user.game_plays.order(created_at: :asc).pluck(:players).each do |players|
+    household_plays.order(created_at: :asc).pluck(:players).each do |players|
       Array(players).each do |p|
         name = p["name"].to_s.strip.downcase
         colors[name] = p["color"] if name.present? && p["color"].present?
@@ -121,7 +124,7 @@ class GamesController < ApplicationController
 
   # POST /games/templates - create or save-to-template from New Game
   def upsert_template
-    template = params[:id].presence ? current_user.game_templates.find(params[:id]) : current_user.game_templates.build
+    template = params[:id].presence ? library.find(params[:id]) : current_user.game_templates.build
     template.assign_attributes(template_params)
     template.save!
     render json: serialize_template(template), status: (template.previously_new_record? ? :created : :ok)
@@ -145,8 +148,11 @@ class GamesController < ApplicationController
   end
 
   # DELETE /games/templates/:id - the plays stay (they carry their own name
-  # and settings snapshot); only the saved setup goes.
+  # and settings snapshot); only the saved setup goes. Only whoever saved it
+  # can take it out of the household's library.
   def destroy_template
+    return head(:forbidden) unless @template.user_id == current_user.id
+
     @template.destroy!
     redirect_to games_path
   end
@@ -181,20 +187,32 @@ class GamesController < ApplicationController
       id:          params[:id],
       name:        :setup_images,
       record_type: GameTemplate.name,
-      record_id:   current_user.game_templates.select(:id),
+      record_id:   library.select(:id),
     )
     redirect_to rails_blob_path(attachment.blob, only_path: true)
   end
 
   private
 
+  def library
+    GameTemplate.shared_with(current_user)
+  end
+
+  def household_plays
+    GamePlay.where(user_id: current_user.chore_household_user_ids)
+  end
+
+  def household_game_events
+    ActionEvent.where(user_id: current_user.chore_household_user_ids, name: "Game")
+  end
+
   def set_template
-    @template = current_user.game_templates.find(params[:id])
+    @template = library.find(params[:id])
   end
 
   def load_template_page
     @history = history_rows.select { |row| template_row?(@template, row) }
-    @all_time = GamePlay::Stats.for_template(@template)
+    @all_time = GamePlay::Stats.for_template(@template, household_plays)
   end
 
   def template_row?(template, row)
@@ -239,7 +257,7 @@ class GamesController < ApplicationController
   # ActionEvent that was never linked to a play (manual logging that happens
   # outside the app keeps working, per Task 283).
   def history_rows
-    played = current_user.game_plays.where(status: [:finished, :abandoned]).map { |p|
+    played = household_plays.where(status: [:finished, :abandoned]).map { |p|
       {
         source:           "play",
         id:               p.id,
@@ -253,7 +271,7 @@ class GamesController < ApplicationController
         abandoned:        p.abandoned?,
       }
     }
-    legacy = current_user.action_events.where(name: "Game").reject { |e| e.data.to_h["play_id"].present? }.map { |e|
+    legacy = household_game_events.reject { |e| e.data.to_h["play_id"].present? }.map { |e|
       data = e.data.to_h
       {
         source:           "legacy",
@@ -275,6 +293,17 @@ class GamesController < ApplicationController
     @play = find_play!(params[:id] || params[:client_uuid])
   end
 
+  # A play anyone in the household has finished can be read and played again.
+  # One still going belongs to the phone recording it: its offline queue is
+  # the only copy of the latest turns, so a second phone can't drive it too.
+  def set_household_play
+    @play = find_play!(params[:id])
+  rescue ActiveRecord::RecordNotFound
+    raise unless params[:id].to_s.match?(/\A\d+\z/)
+
+    @play = household_plays.where.not(status: :active).find(params[:id])
+  end
+
   def find_play!(token)
     by_uuid = current_user.game_plays.find_by(client_uuid: token) if token.to_s.include?("-")
     by_uuid || current_user.game_plays.find(token)
@@ -289,7 +318,7 @@ class GamesController < ApplicationController
   # Every saved game, most recently played first, with how often it's been
   # played - counting manually logged events filed under its name or an alias.
   def template_tiles(history)
-    current_user.game_templates.by_last_played.map { |t|
+    library.by_last_played.map { |t|
       rows = history.select { |r| template_row?(t, r) }
       { template: t, plays: rows.size, last_played: rows.map { |r| r[:date] }.max }
     }.sort_by { |tile| tile[:last_played].to_s }.reverse

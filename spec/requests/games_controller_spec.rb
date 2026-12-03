@@ -420,4 +420,117 @@ RSpec.describe GamesController do
       expect(other.reload).to have_attributes(name: "Risk", dice: "2d6")
     end
   end
+
+  describe "a household's games" do
+    let(:partner) { create(:user) }
+    let!(:household) { create(:chore_household, owner_user: partner) }
+    let!(:catan) { partner.game_templates.create!(name: "Catan", dice: "2d6") }
+
+    before { create(:chore_household_membership, chore_household: household, user: user) }
+
+    it "lists and starts a game saved by someone else in the household, but not a stranger's" do
+      create(:user).game_templates.create!(name: "Risk")
+
+      get games_path
+      expect(response.body).to include("Catan")
+      expect(response.body).not_to include("Risk")
+
+      get new_game_path
+      expect(response.body).to include("Catan")
+    end
+
+    it "lets them change the game but leaves deleting it to whoever saved it" do
+      get game_template_path(catan)
+      expect(response).to have_http_status(:success)
+      expect(response.body).not_to include("Delete Catan")
+
+      patch game_template_path(catan), params: {
+        game_template: {
+          name:        "Catan",
+          dice_choice: "d20",
+          scoring:     "individual",
+          win:         "high",
+        },
+      }
+      expect(catan.reload.dice).to eq("d20")
+
+      delete game_template_path(catan)
+      expect(response).to have_http_status(:forbidden)
+      expect(GameTemplate.exists?(catan.id)).to be(true)
+    end
+
+    def partner_play(**attrs)
+      partner.game_plays.create!({
+        name:             "Catan",
+        game_template_id: catan.id,
+        client_uuid:      SecureRandom.uuid,
+        started_at:       1.day.ago,
+        status:           :finished,
+        players:          [{ "name" => "Zelda" }, { "name" => "Link" }],
+        winner_names:     ["Zelda"],
+        final_scores:     { "Zelda" => 12, "Link" => 7 },
+      }.merge(attrs))
+    end
+
+    it "shows plays anyone in the household recorded, in the history and the game's stats" do
+      partner_play
+      partner.action_events.create!(name: "Game", notes: "Azul", timestamp: 2.days.ago, data: nil)
+      create(:user).game_plays.create!(
+        name:        "Risk",
+        client_uuid: SecureRandom.uuid,
+        status:      :finished,
+        players:     [{ "name" => "Ganon" }],
+      )
+
+      get games_path
+      expect(response.body).to include("Zelda", "Azul")
+      expect(response.body).not_to include("Risk")
+
+      get game_template_path(catan)
+      expect(response.body).to include("Zelda")
+    end
+
+    it "opens a play someone else recorded and plays it again, leaving its scores to them" do
+      play = partner_play
+
+      get game_play_path(play.id)
+      expect(response).to have_http_status(:success)
+      expect(response.body).to include("Zelda")
+      expect(response.body).not_to include(edit_finish_game_play_path(play.id))
+
+      get edit_finish_game_play_path(play.id)
+      expect(response).not_to have_http_status(:success)
+
+      expect { post replay_game_play_path(play.id) }.to change { user.game_plays.count }.by(1)
+      expect(user.game_plays.last.players.pluck("name")).to eq(%w[Link Zelda])
+    end
+
+    it "leaves a play still going to the phone recording it" do
+      play = partner_play(status: :active, winner_names: [], final_scores: {})
+
+      get game_play_path(play.id)
+      expect(response).not_to have_http_status(:success)
+
+      get games_path
+      expect(response.body).not_to include(game_play_path(play.id))
+    end
+
+    it "refuses a second game by the same name in the household" do
+      post game_templates_path, params: { name: "catan" }
+
+      expect(response).not_to have_http_status(:success)
+      expect(user.game_templates.count).to eq(0)
+    end
+
+    it "colors players the way anyone in the household last colored them" do
+      partner.game_plays.create!(
+        name:        "Catan",
+        client_uuid: SecureRandom.uuid,
+        players:     [{ "name" => "Chelsea", "color" => "#d6609a" }],
+      )
+
+      get games_player_colors_path
+      expect(response.parsed_body).to include("chelsea" => "#d6609a")
+    end
+  end
 end

@@ -13,8 +13,10 @@ class GamePlay::Stats
     new(rolls: play.game_rolls.live.ordered.to_a, dice: play.dice).play_stats
   end
 
-  def self.for_template(template)
-    plays = template.game_plays.where(status: [:finished, :abandoned])
+  # `plays` is whose plays count: a game can outlive someone leaving the
+  # household, and theirs stop counting with them.
+  def self.for_template(template, plays)
+    plays = plays.where(game_template_id: template.id, status: [:finished, :abandoned])
     rolls = GameRoll.live.where(game_play_id: plays.select(:id)).ordered.to_a
     new(rolls: rolls, dice: template.dice).all_time_stats(plays)
   end

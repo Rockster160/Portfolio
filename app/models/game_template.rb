@@ -39,13 +39,18 @@ class GameTemplate < ApplicationRecord
   # Photos for the setup notes, linked from the markdown by their blob path.
   has_many_attached :setup_images
 
-  validates :name, presence: true, uniqueness: { scope: :user_id, case_sensitive: false }
+  validates :name, presence: true
+  validate :name_free_in_household
   validates :dice, format: { with: /\A\d*d\d+\z/i, message: "should look like 2d6 or d20" }, allow_blank: true
 
   # Hand-logged Game events are matched to a game by NAME. Renaming it must
   # not orphan the ones filed under the old name, so the old name becomes an
   # alias.
   before_save :keep_old_name_as_alias, if: -> { persisted? && will_save_change_to_name? }
+
+  # Every game a person can see and play: the ones saved by anybody in their
+  # household, their own included.
+  scope :shared_with, ->(user) { where(user_id: user.chore_household_user_ids) }
 
   scope :by_last_played, -> {
     left_joins(:game_plays).group(:id).order(Arel.sql("MAX(game_plays.started_at) DESC NULLS LAST"))
@@ -57,8 +62,9 @@ class GameTemplate < ApplicationRecord
     name = raw_name.to_s.strip
     return nil if name.blank?
 
-    user.game_templates.find_by(name: name) ||
-      user.game_templates.detect { |t| Array(t.aliases).any? { |a| a.to_s.strip == name } }
+    library = shared_with(user)
+    library.find_by(name: name) ||
+      library.detect { |t| Array(t.aliases).any? { |a| a.to_s.strip == name } }
   end
 
   # One phase per line, the same shape as a Timers dial:
@@ -123,6 +129,16 @@ class GameTemplate < ApplicationRecord
   end
 
   private
+
+  # One library for the household, so one game by each name in it: a second
+  # "Catan" would split its plays between two tiles.
+  def name_free_in_household
+    return if name.blank? || user.nil?
+
+    taken = self.class.shared_with(user).where.not(id: id)
+    taken = taken.where("LOWER(name) = ?", name.strip.downcase)
+    errors.add(:name, :taken) if taken.exists?
+  end
 
   def keep_old_name_as_alias
     old = name_in_database.to_s.strip

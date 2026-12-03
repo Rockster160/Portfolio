@@ -102,4 +102,24 @@
     color: #777;
     font-style: italic;
   }
+
+  details.md-drawer {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 5px;
+    margin: 6px 0;
+
+    > summary {
+      cursor: pointer;
+      padding: 6px 10px;
+      font-weight: bold;
+    }
+
+    &[open] > summary {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    > .markdown-container {
+      padding: 6px 10px;
+    }
+  }
 }

@@ -3,6 +3,12 @@ class Markdown
 
   attr_accessor :text
 
+  # `+++ Title` opens a drawer, `+++v Title` opens one that starts expanded, and
+  # a bare `+++` closes the innermost open one.
+  DRAWER_OPEN = /\A\+\+\+(?<expanded>v)?(?:[ \t]+(?<title>\S.*?))?[ \t]*\z/
+  DRAWER_CLOSE = /\A\+\+\+[ \t]*\z/
+  FENCE = /\A[ \t]*```/
+
   def initialize(text, user: nil)
     @raw = text
     @text = text
@@ -11,9 +17,14 @@ class Markdown
   end
 
   def to_html
+    wrap(inner_html, :div, class: "markdown-container").html_safe
+  end
+
+  # The rendered markup without the container, for places that sit inline.
+  def inner_html
+    @text = extract_drawers(@text.to_s.delete("\r"))
     @text = ::ERB::Util.html_escape(@text)
     replace(
-      /\r/                                                            => "",
       /```(?<language>\w*)\n?(?<content>.*?)\n?```/m                  => code_block_wrapper,
       /^# (.*?)$/                                                     => wrap('\1', :h1),
       /^## (.*?)$/                                                    => wrap('\1', :h2),
@@ -70,10 +81,63 @@ class Markdown
     untokenize! # Replace tokenized content
 
     # Block-level elements shouldn't have <br> padding around them
-    @text.gsub!(/(?:<br\s*\/?>)+(<blockquote>)/, '\1')
-    @text.gsub!(/(<\/blockquote>)(?:<br\s*\/?>)+/, '\1')
+    @text.gsub!(/(?:<br\s*\/?>)+(<(?:blockquote|details)\b)/, '\1')
+    @text.gsub!(/(<\/(?:blockquote|details)>)(?:<br\s*\/?>)+/, '\1')
 
-    wrap(@text.strip.html_safe, :div, class: "markdown-container").html_safe
+    @text.strip.html_safe
+  end
+
+  # Runs on the raw text, before escaping, so each drawer's body can go through a
+  # Markdown of its own: everything inside renders exactly as it would outside,
+  # nested drawers included, and the finished drawer is tokenized so none of the
+  # rules out here reach into it. Fenced code is skipped so a `+++` in a code
+  # sample stays text, and a drawer that is never closed is left as written.
+  def extract_drawers(text)
+    lines = text.split("\n", -1)
+    kept = []
+    fenced = false
+    index = 0
+    while index < lines.length
+      line = lines[index]
+      fenced = !fenced if line.match?(FENCE)
+      opener = drawer_opener(line) unless fenced
+      close_at = opener && drawer_close_index(lines, index)
+      if close_at
+        kept << tokenize(drawer(opener, lines[(index + 1)...close_at].join("\n")))
+        index = close_at + 1
+      else
+        kept << line
+        index += 1
+      end
+    end
+    kept.join("\n")
+  end
+
+  def drawer_opener(line)
+    line.match(DRAWER_OPEN) unless line.match?(DRAWER_CLOSE)
+  end
+
+  def drawer_close_index(lines, opened_at)
+    depth = 1
+    fenced = false
+    ((opened_at + 1)...lines.length).find { |index|
+      line = lines[index]
+      fenced = !fenced if line.match?(FENCE)
+      next false if fenced
+
+      depth += 1 if drawer_opener(line)
+      depth -= 1 if line.match?(DRAWER_CLOSE)
+      depth.zero?
+    }
+  end
+
+  # With no title the browser labels the drawer "Details" on its own.
+  def drawer(opener, body)
+    title = opener[:title]
+    summary = title && content_tag(:summary, self.class.new(title, user: @user).inner_html)
+    content_tag(:details, class: "md-drawer", open: opener[:expanded].present?) {
+      safe_join([summary, self.class.new(body, user: @user).to_html].compact)
+    }
   end
 
   def replace(replacements)

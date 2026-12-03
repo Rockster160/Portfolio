@@ -35,7 +35,8 @@ class Games::SyncController < ApplicationController
     data = play_params
     if creating
       play.user = current_user
-      play.game_template_id = data[:game_template_id]
+      template = GameTemplate.shared_with(current_user).find_by(id: data[:game_template_id])
+      play.game_template_id = template&.id
       play.name = data[:name].presence || "Game"
       play.settings = (data[:settings] || {}).deep_stringify_keys
       play.players = (data[:players] || []).map(&:deep_stringify_keys)

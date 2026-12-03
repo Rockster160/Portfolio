@@ -97,8 +97,11 @@
       <%= form_with url: replay_game_play_path(@play.id), method: :post, local: true, class: "basic" do %>
         <button type="submit" class="games-btn games-btn-primary games-btn-lg games-actions-wide">Play again</button>
       <% end %>
-      <a class="games-btn" href="<%= edit_finish_game_play_path(@play.id) %>">Edit scores</a>
-      <a class="games-btn" href="<%= games_path %>">All games</a>
+      <% recorded_here = @play.user_id == current_user.id %>
+      <% if recorded_here %>
+        <a class="games-btn" href="<%= edit_finish_game_play_path(@play.id) %>">Edit scores</a>
+      <% end %>
+      <a class="games-btn <%= "games-actions-wide" unless recorded_here %>" href="<%= games_path %>">All games</a>
       <% if @play.game_template %>
         <a class="games-btn games-actions-wide" href="<%= game_template_path(@play.game_template) %>"><%= @play.game_template.name %> settings &amp; stats</a>
       <% end %>

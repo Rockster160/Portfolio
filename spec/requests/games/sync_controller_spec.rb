@@ -24,6 +24,22 @@ RSpec.describe "Games::Sync" do
     end
   end
 
+  describe "starting a play of a saved game" do
+    it "links a game from the household's library, and never a stranger's" do
+      partner = create(:user)
+      household = create(:chore_household, owner_user: partner)
+      create(:chore_household_membership, chore_household: household, user: user)
+      shared = partner.game_templates.create!(name: "Catan")
+      stranger = create(:user).game_templates.create!(name: "Risk")
+
+      sync!(ours = SecureRandom.uuid, play: { name: "Catan", game_template_id: shared.id })
+      sync!(theirs = SecureRandom.uuid, play: { name: "Risk", game_template_id: stranger.id })
+
+      expect(user.game_plays.find_by!(client_uuid: ours).game_template_id).to eq(shared.id)
+      expect(user.game_plays.find_by!(client_uuid: theirs).game_template_id).to be_nil
+    end
+  end
+
   describe "changing a play mid-game" do
     it "saves dice mode and turn changes on a play that already exists" do
       uuid = SecureRandom.uuid

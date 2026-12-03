@@ -177,11 +177,13 @@
     </div>
   <% end %>
 
-  <div class="games-page games-page-with-bar games-danger-zone" style="padding-top:0">
-    <%= button_to "Delete #{title}", game_template_path(t), method: :delete,
-      class: "games-btn games-btn-danger games-btn-block",
-      form: { class: "basic", onsubmit: "return confirm('Delete #{j title}? Its plays stay in your history.')" } %>
-  </div>
+  <% if t.user_id == current_user.id %>
+    <div class="games-page games-page-with-bar games-danger-zone" style="padding-top:0">
+      <%= button_to "Delete #{title}", game_template_path(t), method: :delete,
+        class: "games-btn games-btn-danger games-btn-block",
+        form: { class: "basic", onsubmit: "return confirm('Delete #{j title}? Its plays stay in your history.')" } %>
+    </div>
+  <% end %>
 </div>
 
 <script>
