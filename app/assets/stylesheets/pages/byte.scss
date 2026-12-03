@@ -1903,6 +1903,26 @@ html.html-ctr-byte.html-act-board_index body {
       letter-spacing: 0.04em;
     }
 
+    .byte-md-drawer {
+      margin: 6px 0;
+      border: 1px solid var(--bs-border);
+      border-radius: 8px;
+
+      > summary {
+        cursor: pointer;
+        padding: 5px 9px;
+        font-weight: 700;
+      }
+
+      &[open] > summary {
+        border-bottom: 1px solid var(--bs-border);
+      }
+    }
+
+    .byte-md-drawer-body {
+      padding: 5px 9px;
+    }
+
     // The WRAPPER scrolls, never the thread. A report's table is wider than a
     // phone and the bubble is not allowed to push the page sideways.
     .byte-md-table-wrap {

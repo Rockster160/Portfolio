@@ -147,6 +147,10 @@ RSpec.describe Markdown do
       expect(html("```\n+++ Setup\nDeal.\n+++\n```")).not_to include("<details")
     end
 
+    it "still finds a drawer after code that opens and closes on one line" do
+      expect(html("run ```ls``` first\n+++ Setup\nDeal.\n+++")).to include("<summary>Setup</summary>")
+    end
+
     it "escapes html in the drawer the same as outside it" do
       out = html("+++ <b>x</b>\n<script>alert(1)</script>\n+++")
       expect(out).not_to include("<script>", "<b>")

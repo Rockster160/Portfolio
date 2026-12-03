@@ -410,4 +410,49 @@ RSpec.describe "Byte thread markdown" do
       expect(rendered["inline_address"]).to include(">220 W 10600 S, Sandy UT 84070</a>")
     end
   end
+
+  describe "a list right under a heading" do
+    it "keeps its first item in the list" do
+      expect(rendered["list_after_heading"]).to include('</h4><ul class="byte-md-list"><li>one</li><li>two</li></ul>')
+    end
+  end
+
+  describe "drawers" do
+    it "folds the lines between `+++ Title` and `+++` into a closed drawer, with no breaks around it" do
+      html = rendered["drawer_closed"]
+      expect(html).to include('<details class="byte-md-drawer"><summary>Setup</summary>')
+      expect(html).to include("Before<details", "</details>After", "Deal seven cards.")
+      expect(html).not_to include("+++")
+    end
+
+    it "starts the drawer open when it is opened with `+++v`" do
+      expect(rendered["drawer_open"]).to include('<details class="byte-md-drawer" open>')
+    end
+
+    it "renders markdown inside the drawer and in its title" do
+      html = rendered["drawer_markdown_inside"]
+      expect(html).to include("<summary>Setup for <strong>4</strong></summary>")
+      expect(html).to include('<h4 class="byte-md-h byte-md-h2">Board</h4>', "<li>one</li>")
+      expect(html).to match(%r{<pre class="byte-md-code"><code>\+\+\+\n?</code></pre>.*</details>}m)
+    end
+
+    it "nests a drawer inside another" do
+      html = rendered["drawer_nested"]
+      expect(html.scan("<details").size).to eq(2)
+      expect(html).to match(%r{<summary>Outer</summary>.*<summary>Inner</summary>.*B.*</details>.*C.*</details>}m)
+    end
+
+    it "leaves an unclosed drawer, and one inside a code fence, as written" do
+      expect(rendered["drawer_unclosed"]).not_to include("<details")
+      expect(rendered["drawer_in_fence"]).not_to include("<details")
+    end
+
+    it "still finds a drawer after code that opens and closes on one line" do
+      expect(rendered["drawer_after_inline_fence"]).to include("<summary>Setup</summary>")
+    end
+
+    it "escapes html in the drawer the same as outside it" do
+      expect(rendered["drawer_escapes_html"]).not_to include("<script>", "<b>")
+    end
+  end
 end

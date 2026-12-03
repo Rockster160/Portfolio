@@ -44,6 +44,7 @@ const cases = {
   table_then_text: "| a | b |\n|---|---|\n| 1 | 2 |\nafter the table",
   pipes_without_separator: "a | b\nc | d",
   table_after_heading: "## Counts\n| a | b |\n|---|---|\n| 1 | 2 |",
+  list_after_heading: "## Counts\n- one\n- two",
 
   // Icon references. The id form turns up hand-typed with a space in it, and
   // `[hicon X](...)` would parse as a markdown link without ordering care.
@@ -75,6 +76,17 @@ const cases = {
   addr_not_across_a_sentence: "meet at 5 pm. The clinic is in Draper, UT",
   addr_state_alone_is_not_one: "Ill be there in 20 minutes, UT is fine",
   addr_no_state_no_link: "its at 11820 S State St Suite 320 today",
+
+  // Drawers: the same `+++` syntax the server-side Markdown service reads.
+  drawer_closed: "Before\n+++ Setup\nDeal seven cards.\n+++\nAfter",
+  drawer_open: "+++v Setup\nDeal.\n+++",
+  drawer_markdown_inside:
+    "+++ Setup for **4**\n## Board\n- one\n- two\n\n```\n+++\n```\n+++",
+  drawer_nested: "+++ Outer\nA\n+++v Inner\nB\n+++\nC\n+++",
+  drawer_unclosed: "+++ Setup\nDeal.",
+  drawer_in_fence: "```\n+++ Setup\nDeal.\n+++\n```",
+  drawer_after_inline_fence: "run ```ls``` first\n+++ Setup\nDeal.\n+++",
+  drawer_escapes_html: "+++ <b>x</b>\n<script>alert(1)</script>\n+++",
 };
 
 // The narrow pass, for text that is not markdown - a tool-argument preview.

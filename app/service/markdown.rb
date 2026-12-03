@@ -7,7 +7,6 @@ class Markdown
   # a bare `+++` closes the innermost open one.
   DRAWER_OPEN = /\A\+\+\+(?<expanded>v)?(?:[ \t]+(?<title>\S.*?))?[ \t]*\z/
   DRAWER_CLOSE = /\A\+\+\+[ \t]*\z/
-  FENCE = /\A[ \t]*```/
 
   def initialize(text, user: nil)
     @raw = text
@@ -99,7 +98,7 @@ class Markdown
     index = 0
     while index < lines.length
       line = lines[index]
-      fenced = !fenced if line.match?(FENCE)
+      fenced = !fenced if fence_toggle?(line)
       opener = drawer_opener(line) unless fenced
       close_at = opener && drawer_close_index(lines, index)
       if close_at
@@ -117,12 +116,17 @@ class Markdown
     line.match(DRAWER_OPEN) unless line.match?(DRAWER_CLOSE)
   end
 
+  # An odd count of ``` opens or closes a code block; ```x``` on one line does neither.
+  def fence_toggle?(line)
+    line.scan("```").size.odd?
+  end
+
   def drawer_close_index(lines, opened_at)
     depth = 1
     fenced = false
     ((opened_at + 1)...lines.length).find { |index|
       line = lines[index]
-      fenced = !fenced if line.match?(FENCE)
+      fenced = !fenced if fence_toggle?(line)
       next false if fenced
 
       depth += 1 if drawer_opener(line)

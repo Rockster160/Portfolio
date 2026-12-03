@@ -140,9 +140,70 @@ function splitRow(row) {
     .map((cell) => cell.trim());
 }
 
+// `+++ Title` opens a drawer, `+++v Title` opens one that starts expanded, and a
+// bare `+++` closes the innermost open one. The same syntax the server-side
+// Markdown service reads.
+const DRAWER_OPEN = /^\+\+\+(v)?(?:[ \t]+(\S.*?))?[ \t]*$/;
+const DRAWER_CLOSE = /^\+\+\+[ \t]*$/;
+
+const drawerOpener = (line) => (DRAWER_CLOSE.test(line) ? null : line.match(DRAWER_OPEN));
+
+// An odd count of ``` opens or closes a code block; ```x``` on one line does neither.
+const fenceToggle = (line) => (line.match(/```/g) || []).length % 2 === 1;
+
+function drawerCloseIndex(lines, openedAt) {
+  let depth = 1;
+  let fenced = false;
+  for (let i = openedAt + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (fenceToggle(line)) fenced = !fenced;
+    if (fenced) continue;
+    if (drawerOpener(line)) depth++;
+    if (DRAWER_CLOSE.test(line)) depth--;
+    if (depth === 0) return i;
+  }
+  return -1;
+}
+
+// Runs on the raw text, first, so each drawer's body goes through a
+// renderMarkdown of its own: everything inside renders as it would outside,
+// nested drawers included, and the finished drawer is stashed so none of the
+// rules out here reach into it. Fenced code is skipped so a `+++` in a code
+// sample stays text, and a drawer that is never closed - one still streaming
+// in - stays as written until its `+++` arrives.
+function extractDrawers(text, stash) {
+  const lines = text.split(/\r?\n/);
+  const kept = [];
+  let fenced = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (fenceToggle(line)) fenced = !fenced;
+    const opener = fenced ? null : drawerOpener(line);
+    const closeAt = opener ? drawerCloseIndex(lines, i) : -1;
+    if (closeAt < 0) {
+      kept.push(line);
+      continue;
+    }
+    const body = lines.slice(i + 1, closeAt).join("\n");
+    kept.push(`@DRAWER@${stash.push({ kind: "drawer", opener, body }) - 1}@DRAWER@`);
+    i = closeAt;
+  }
+  return kept.join("\n");
+}
+
+// With no title the browser labels the drawer "Details" on its own.
+function drawer({ opener, body }) {
+  const [, expanded, title] = opener;
+  const summary = title ? `<summary>${renderInline(title)}</summary>` : "";
+  return (
+    `<details class="byte-md-drawer"${expanded ? " open" : ""}>${summary}` +
+    `<div class="byte-md-drawer-body">${renderMarkdown(body)}</div></details>`
+  );
+}
+
 export function renderMarkdown(raw) {
   const stash = [];
-  let t = String(raw ?? "");
+  let t = extractDrawers(String(raw ?? ""), stash);
   t = t.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, (_m, lang, code) => {
     const i = stash.push({ kind: "fence", lang: (lang || "").trim(), code }) - 1;
     return `@FENCE@${i}@FENCE@`;
@@ -247,7 +308,8 @@ export function renderMarkdown(raw) {
   // Bullet lists, grouped BEFORE newlines become <br>: a <ul> brings its own
   // line breaks, and leaving the surrounding ones in stacks a blank gap on
   // either side of every list.
-  t = t.replace(/(?:^|\n)((?:[ \t]*[-•][ \t]+[^\n]*(?:\n|$))+)/g, (_m, block) => {
+  // A heading eats the newline after it, so a list can also start right at one.
+  t = t.replace(/(?:^|\n|(?<=<\/h[345]>))((?:[ \t]*[-•][ \t]+[^\n]*(?:\n|$))+)/g, (_m, block) => {
     const items = block
       .trimEnd()
       .split("\n")
@@ -256,7 +318,10 @@ export function renderMarkdown(raw) {
     return `<ul class="byte-md-list">${items}</ul>`;
   });
   t = t.replace(/<\/ul>\n+/g, "</ul>");
+  // A drawer is a block, so the line breaks either side of it go with it.
+  t = t.replace(/\n*(@DRAWER@\d+@DRAWER@)\n*/g, "$1");
   t = t.replace(/\n/g, "<br>");
+  t = t.replace(/@DRAWER@(\d+)@DRAWER@/g, (_m, i) => drawer(stash[Number(i)]));
   t = t.replace(/@FENCE@(\d+)@FENCE@/g, (_m, i) => {
     const b = stash[Number(i)];
     return `<pre class="byte-md-code"><code>${escapeHtml(b.code)}</code></pre>`;
