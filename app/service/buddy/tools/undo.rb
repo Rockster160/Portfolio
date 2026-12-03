@@ -1,41 +1,57 @@
 Buddy::Tools.register(
   name:        :undo,
-  summary:     "Undo the last thing you did in this conversation - an add, an edit or a delete.",
+  summary:     "Undo the last thing they did - something you did for them, a log, a tick, a " \
+               "press - or the last one matching a few words.",
   description: <<~TXT,
-    Undo the most recent thing you did for the person in THIS conversation:
-    reverses your last create (removes what you added), edit (restores the
-    old values), or delete (brings it back). Use when they say "undo that",
-    "never mind", "put it back", "revert that", "scratch that".
+    Takes back the most recent thing the person did, wherever they did it:
+    something you did for them, a log from the app, a list item ticked on a
+    board, a hot link pressed, a fan turned on. Everything that action set
+    off goes back with it - a chore its log completed, a reminder it armed.
+    Use when they say "undo that", "never mind", "scratch that", "revert
+    that", "take that back".
 
-    "The last thing" is meant literally - this reaches back a couple of hours
-    at most, because it takes no arguments and so can only ever mean the thing
-    you just did. It is NOT the tool for "undo the water I logged this morning";
-    that one has a name attached, so it wants undo_chore_completion, edit_event
-    or delete_event.
+    `matching` is for when they name which one: "undo the shower" is
+    `shower`, "undo the fan" is `the fan`, "undo the last list thing" is
+    `list`. Leave it out for "undo that" - with no words this only reaches
+    back a couple of hours, because it can only mean the thing just done.
 
-    Currently covers events you logged and agenda items you added / edited /
-    removed. For undoing a chore COMPLETION specifically, use
-    undo_chore_completion instead.
+    Anything changed since is kept rather than overwritten, and something
+    that went out of the house (a print, a text) can't be called back; the
+    reply says which. Pass that on as it comes.
 
-    When it comes back with nothing recent, say so plainly. Do not go looking
-    for something else to undo - offering to unpick something from hours ago is
-    alarming, and it is never what they meant.
+    When it comes back with nothing to undo, say so plainly. Do not go looking
+    for something else to undo.
   TXT
-  args: {},
+  args:        {
+    matching: {
+      type:        :string,
+      required:    false,
+      description: "Words naming which thing, e.g. 'shower', 'the fan'. Leave out for the " \
+                   "last thing.",
+    },
+  },
   # "The last thing" means something different every single run.
-  routinable: false,
-  confirm: ->(_payload, ctx) {
-    found = Buddy::Reverter.most_recent(ctx.conversation)
-    raise "nothing recent to undo" if found.nil?
+  routinable:  false,
+  confirm:     ->(payload, ctx) {
+    matching = payload[:matching].to_s.squish.presence
+    within = Undo::Finder::UNASKED_WINDOW unless matching
+    found = Undo::Finder.newest(ctx.user, matching, within: within)
+    if found.nil?
+      raise(matching ? %(nothing matching "#{matching}" to undo) : "nothing recent to undo")
+    end
 
     {
-      summary:  "Undo #{found[:summary]}?",
-      resolved: { byte_action_id: found[:action_id], button_id: found[:button_id], undo_summary: found[:summary] },
+      summary:  "Undo #{found.title}?",
+      resolved: { interaction_id: found.id, undo_summary: found.title },
     }
   },
-  label:   ->(payload, _ctx) { { title: "Undo", sub: payload[:undo_summary] } },
-  execute: ->(payload, _ctx) {
-    Buddy::Reverter.perform!(payload[:byte_action_id], payload[:button_id])
+  label:       ->(payload, _ctx) { { title: "Undo", sub: payload[:undo_summary] } },
+  execute:     ->(payload, ctx) {
+    target = Interaction.where(user: ctx.user).find_by(id: payload[:interaction_id])
+    raise "can't find that any more" if target.nil?
+    raise "that's already been undone" if target.undone?
+
+    { summary: Undo.revert!(target).reply }
   },
-  receipt: ->(result, _ctx) { result[:summary].to_s.presence || "Done, undone." },
+  receipt:     ->(result, _ctx) { result[:summary].to_s.presence || "Done, undone." },
 )

@@ -247,4 +247,27 @@ RSpec.describe JilDrafts do
       expect(task.reload.code).not_to include("Fae toys")
     end
   end
+
+  describe ".hand_over!" do
+    it "starts drafting against the task named by id or by name in any case", :aggregate_failures do
+      by_id   = described_class.hand_over!(user: user, conversation: convo, request: "add Fae toys", task_words: task.id.to_s)
+      by_name = described_class.hand_over!(user: user, conversation: convo, request: "add Fae toys", task_words: "BEFORE BED ITEMS")
+
+      expect([by_id.task, by_name.task]).to eq([task, task])
+      expect(JilDraftWorker).to have_received(:perform_async).with(by_id.id, a_string_including("##{task.id}"))
+    end
+
+    it "hands an unmatched name over as the hint, for the drafter to find or make" do
+      draft = described_class.hand_over!(user: user, conversation: convo, request: "offer Gone", task_words: "Whisper Offer")
+
+      expect(draft.task).to be_nil
+      expect(JilDraftWorker).to have_received(:perform_async).with(draft.id, a_string_including("\"Whisper Offer\""))
+    end
+
+    it "never finds an archived task" do
+      task.update!(archived_at: Time.current)
+
+      expect(described_class.find_task(user, "Before Bed Items")).to be_nil
+    end
+  end
 end

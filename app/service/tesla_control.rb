@@ -155,7 +155,7 @@ class TeslaControl
       value:        { "android.intent.extra.TEXT": self.class.share_text(self.class.resolve_place(input)) },
     }
 
-    command(:navigation_request, address_params)
+    ::Undo::Devices::Navigation.around(input) { command(:navigation_request, address_params) }
   end
 
   # Inserts a single stop into the active trip at `order` (default 1 — first
@@ -440,9 +440,11 @@ class TeslaControl
     return false if skip_if_muted!("proxy_command:#{cmd}")
 
     TeslaCommand.broadcast(loading: true)
-    wakeup_retry {
-      info(cmd.to_s)
-      proxy_post_vehicle("command/#{cmd}", params)
+    ::Undo::Devices::Tesla.around(cmd, params, cached_vehicle_data) {
+      wakeup_retry {
+        info(cmd.to_s)
+        proxy_post_vehicle("command/#{cmd}", params)
+      }
     }
   rescue StandardError => e
     err("proxy_command:#{cmd}", e)

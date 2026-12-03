@@ -30,8 +30,12 @@ class CustomChart < ApplicationRecord
   SERIES_BYS    = [:none, :name, :notes, :data_keys, :data_value, :sign].freeze
   BUCKETS       = [:none, :day, :week, :month, :year].freeze
   CHART_TYPES   = [:bar, :line, :stacked_bar].freeze
+  # Readings plot a key, or every key under a prefix, named where an events
+  # chart takes a search.
+  SOURCES       = [:events, :readings].freeze
 
   DEFAULTS = {
+    source:         :events,
     value_source:   :count,
     data_key:       nil,
     series_key:     nil,
@@ -52,10 +56,14 @@ class CustomChart < ApplicationRecord
   # A symbolized, default-filled view of the jsonb config.
   def settings
     DEFAULTS.merge((config || {}).symbolize_keys.transform_keys(&:to_sym)).tap { |s|
-      %i[value_source metric series_by bucket chart_type].each { |k| s[k] = s[k].to_sym if s[k].present? }
+      %i[source value_source metric series_by bucket chart_type].each { |k|
+        s[k] = s[k].to_sym if s[k].present?
+      }
     }
   end
 
+  def source       = settings[:source]
+  def readings?    = source == :readings
   def value_source = settings[:value_source]
   def data_key     = settings[:data_key].presence
   # Which data key a :data_value series splits on. Separate from data_key,

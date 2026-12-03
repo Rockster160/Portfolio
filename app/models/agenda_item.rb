@@ -35,7 +35,19 @@
 #  client_mutation_id   :string
 #
 class AgendaItem < ApplicationRecord
-  include Jilable
+  include Jilable, Undoable
+
+  # Stamps the notifier, the trigger firer and the calendar sync write by
+  # themselves.
+  undoable label: ->(item) { item.name },
+    ignore: [
+      :notified_at,
+      :fired_at,
+      :ended_fired_at,
+      :external_etag,
+      :external_updated_at,
+      :locally_modified_at,
+    ]
 
   KINDS = AgendaSchedule::KINDS
   PHANTOM_ID_RE = /\Ap-(\d+)-(\d{4}-\d{2}-\d{2})\z/
@@ -936,7 +948,7 @@ class AgendaItem < ApplicationRecord
   def purge_pending_derived_triggers
     return unless cancelled?
 
-    derived_triggers.not_started.delete_all
+    ::Undoable.capture_delete_all(derived_triggers.not_started)
   end
 
   # Fan out a combined broadcast for both the old and new agendas — each

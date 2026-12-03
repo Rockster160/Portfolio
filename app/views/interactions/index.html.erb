@@ -1,0 +1,94 @@
+<%= meta_title "Activity", include_name: false %>
+<%= meta_description "Everything you did and what each thing set off." %>
+
+<%
+  stamp = ->(time) { time.in_time_zone(current_user.timezone).strftime("%-I:%M %p") }
+  day_of = ->(time) { time.in_time_zone(current_user.timezone).to_date }
+  background = params[:background].present?
+  last_day = nil
+%>
+
+<div class="act-page">
+  <div class="act-title">
+    <% if current_user.me? %>
+      <small><%= link_to "System", system_path %> / Activity</small>
+    <% else %>
+      <small>Activity</small>
+    <% end %>
+  </div>
+
+  <div class="act-filters">
+    <%= link_to "background too", interactions_path(background ? {} : { background: 1 }), class: "act-chip#{" on" if background}" %>
+    <% if @redo %>
+      <%= button_to "Redo #{@redo.reverts&.title}", interactions_redo_path, form_class: "act-undo-form", class: "act-undo" %>
+    <% end %>
+  </div>
+
+  <% if @interactions.none? %>
+    <p class="act-empty">Nothing here yet.</p>
+  <% end %>
+
+  <% @interactions.each do |interaction| %>
+    <% day = day_of.call(interaction.created_at) %>
+    <% if day != last_day %>
+      <% last_day = day %>
+      <div class="act-day">
+        <%= day == Date.current ? "Today" : (day == Date.yesterday ? "Yesterday" : day.strftime("%A, %b %-d")) %>
+      </div>
+    <% end %>
+
+    <div class="act-row<%= " act-undone" if interaction.undone? %>">
+      <%= render "interactions/node", interaction: interaction, stamp: stamp, depth: 0 %>
+    </div>
+  <% end %>
+
+  <%= paginate @interactions, params: request.query_parameters %>
+</div>
+
+<%= content_for :head do %>
+  <style>
+    .act-page { max-width: 900px; width: 100%; margin: 0 auto; padding: 20px 16px; box-sizing: border-box; }
+    .act-title { font-size: 24px; margin-bottom: 16px; color: #E2E8F0; }
+    .act-title a { color: #8B949E; text-decoration: none; }
+
+    .act-filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+    .act-chip {
+      font-size: 12px; color: #8B949E; background-color: #161B22; text-decoration: none;
+      border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 3px 10px;
+    }
+    .act-chip:hover { border-color: #5DADE2; color: #C9D1D9; }
+    .act-chip.on { background-color: #5DADE2; border-color: #5DADE2; color: #0D1117; font-weight: bold; }
+    .act-empty { color: #8B949E; }
+
+    .act-day { font-size: 13px; font-weight: bold; color: #8B949E; margin: 18px 0 8px; }
+    .act-row {
+      background-color: #161B22; border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 8px; padding: 10px 14px; margin-bottom: 8px;
+    }
+    .act-undone { opacity: 0.55; }
+
+    .act-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .act-time { font-size: 12px; color: #8B949E; min-width: 64px; }
+    .act-tool { font-size: 14px; font-weight: bold; color: #C9D1D9; }
+    .act-badge {
+      padding: 1px 8px; border-radius: 10px; font-size: 11px;
+      background-color: rgba(255, 255, 255, 0.06); color: #8B949E;
+    }
+    .act-undo-form { margin: 0 0 0 auto; }
+    .act-undo {
+      font-size: 12px; color: #F5B041; background: none; cursor: pointer;
+      border: 1px solid rgba(245, 176, 65, 0.5); border-radius: 12px; padding: 2px 12px;
+    }
+    .act-undo:hover { background-color: rgba(245, 176, 65, 0.12); }
+
+    .act-tree { margin: 6px 0 0 8px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+    .act-tree summary { font-size: 12px; color: #8B949E; cursor: pointer; }
+    .act-line { font-size: 13px; color: #C9D1D9; margin-top: 4px; }
+    .act-line.act-muted { color: #8B949E; }
+    .act-diff {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #8B949E;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .act-child { margin-top: 8px; }
+  </style>
+<% end %>

@@ -552,10 +552,31 @@ module Buddy
     #
     # Every call that changes something is recorded as a BuddyActivity, and
     # the outcome carries its id so a checklist row can name the calls it made.
+    # Each call is its own interaction, nested under whatever message or
+    # press led to it, so "undo" takes back one thing Buddy did rather than a
+    # whole turn's worth.
     def dispatch(tool, payload, ctx)
-      outcome = run_executor(tool, payload, ctx)
-      activity = BuddyActivity.record!(tool, payload, ctx, outcome)
-      activity ? outcome.merge(activity_id: activity.id) : outcome
+      label = interaction_label(tool, payload, ctx)
+      ::Interaction.start(ctx&.user, source: :buddy, label: label) { |interaction|
+        outcome = run_executor(tool, payload, ctx)
+        ::Undo::Descriptors.record(interaction, outcome[:data]) if outcome[:ok]
+        activity = BuddyActivity.record!(tool, payload, ctx, outcome)
+        activity ? outcome.merge(activity_id: activity.id) : outcome
+      }
+    end
+
+    # "log Shower", "complete Dishes": the verb the tool is named for, then
+    # what its own label calls the thing.
+    def interaction_label(tool, payload, ctx)
+      labelled = tool[:label].call(payload, ctx) if tool[:label].respond_to?(:call)
+      title = labelled.to_h[:title].to_s.squish
+      verb = tool[:name].to_s.split("_").first
+      return tool[:name].to_s.tr("_", " ") if title.blank?
+      return title if title.downcase.start_with?(verb)
+
+      "#{verb} #{title}"
+    rescue StandardError
+      tool[:name].to_s.tr("_", " ")
     end
 
     def run_executor(tool, payload, ctx)

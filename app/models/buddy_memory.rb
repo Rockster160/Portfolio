@@ -37,6 +37,12 @@
 # `kind` is what sort of record it is, `tags` is how it gets found, `category`
 # is which pile a stashed thought was filed into. Three fields, three jobs.
 class BuddyMemory < ApplicationRecord
+  include Undoable
+
+  # Stamped every time a memory is read into a prompt.
+  undoable label: ->(memory) { memory.summary.presence || memory.content.to_s.truncate(40) },
+    ignore: [:last_used_at, :surfaced_at, :last_touched_at]
+
   belongs_to :user
   belongs_to :source_message, class_name: "ByteMessage", optional: true
 

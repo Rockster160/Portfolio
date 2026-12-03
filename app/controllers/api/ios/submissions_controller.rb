@@ -1,4 +1,7 @@
 class Api::Ios::SubmissionsController < Api::Ios::BaseController
+  # Each submission says where it came from (a hot link, a Shortcut, the phone
+  # reporting its battery), so the processor opens one per submission instead.
+  skip_around_action :open_interaction
   def show
     submission = current_user.app_device_submissions.find_by!(uuid: params[:id].to_s.downcase)
     render json: submission.serialize

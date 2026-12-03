@@ -64,6 +64,7 @@ module Emails
       ).deliver_now
 
       ::Emails::StoreRaw.call(user: user, raw: message.to_s, direction: :outbound)
+      ::Undo::Devices.one_way(:email, "the email to #{recipient_addresses.first}")
       message
     end
 

@@ -32,7 +32,7 @@ RSpec.describe "add_job_application tool" do
     expect(row).to include("status" => "executed", "undoable" => true)
     expect(row.dig("result", "reverts")).to include(include("model" => "JobApplication"))
 
-    Buddy::Reverter.perform!(action.id, row["id"])
+    Buddy::ProposalExecutor.undo!(action.id, row["id"])
     expect(user.job_applications.where(company: "Pellworth Dynamics")).to be_empty
   end
 

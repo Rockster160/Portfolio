@@ -803,4 +803,36 @@ RSpec.describe SystemController, type: :controller do
       expect(checking.reload.friendly_name).to be_nil
     end
   end
+
+  describe "the balance line" do
+    before { sign_in me }
+
+    let(:today) { me.timezone { Time.zone.now.beginning_of_day } }
+
+    it "saves its reading keys and answers with the line redrawn", :aggregate_failures do
+      Readings::Record.call(me, "bank.total", 900, at: today - 3.days)
+      Readings::Record.call(me, "bank.total.estimated", 700, at: today - 30.hours)
+      Readings::Record.call(me, "bank.total", 1000, at: today - 2.hours)
+
+      starts = [today - 1.day, today, today + 1.day].map { |time| time.to_i * 1000 }
+      patch :update_balance_keys,
+        params: { balance_keys: "bank.total, bank.total.estimated", starts: starts }, format: :json
+
+      expect(response.parsed_body["balance_keys"]).to eq("bank.total, bank.total.estimated")
+      # Yesterday: the real figure was last seen three days back, too stale to
+      # count, so the estimate stands in. Today: the real figure from late last
+      # night. Tomorrow: nothing has been confirmed today yet, so nothing.
+      expect(response.parsed_body["balance"]).to eq([700.0, 1000.0, nil])
+      expect(BankChart.balance_keys(me)).to eq(["bank.total", "bank.total.estimated"])
+    end
+
+    it "refuses something that isn't a reading key and keeps the old keys" do
+      me.caches.dig_set(:bank_chart, :balance_keys, ["bank.total"])
+
+      patch :update_balance_keys, params: { balance_keys: "Bank Total" }, format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(BankChart.balance_keys(me)).to eq(["bank.total"])
+    end
+  end
 end

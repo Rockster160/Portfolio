@@ -565,25 +565,15 @@ RSpec.describe "Buddy chore tools" do
         expect(second.reload.note).to eq("also plain")
       end
 
-      it "is what the undo tool finds on the proposal" do
-        complete!(at: 5.minutes.ago, note: "plain")
-        out = run({ chore: "water", note: "Hint Raspberry" })
+      it "is put back by an undo of the call that made it" do
+        completion = complete!(at: 5.minutes.ago, note: "plain")
+        payload = { chore: "water", note: "Hint Raspberry" }
+        Buddy::Tools.dispatch(tool, payload.merge(tool[:confirm].call(payload, ctx)[:resolved]), ctx)
+        expect(completion.reload.note).to eq("Hint Raspberry")
 
-        conversation = user.byte_conversations.create!(mode: :buddy, name: "Buddy")
-        action = ByteAction.create!(
-          user:              user,
-          byte_conversation: conversation,
-          tool_name:         "buddy_proposals",
-          kind:              :custom,
-          state:             :pending,
-          buttons:           [{ "id" => 1, "result" => out[:result].deep_stringify_keys }],
-        )
+        Undo.call(user)
 
-        found = Buddy::Reverter.most_recent(conversation)
-        expect(found[:action_id]).to eq(action.id)
-
-        Buddy::Reverter.perform!(action.id, 1)
-        expect(ChoreCompletion.last.note).to eq("plain")
+        expect(completion.reload.note).to eq("plain")
       end
     end
   end

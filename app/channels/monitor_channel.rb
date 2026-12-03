@@ -1,4 +1,6 @@
 class MonitorChannel < ApplicationCable::Channel
+  self.passive_actions = %w[refresh resync watch watch_heartbeat unwatch presence]
+
   # How often a window on Byte is pinged, and how long it counts as looking
   # once it stops answering. The browser answers a socket ping by itself while
   # the page runs, and stops once the OS suspends it or the network drops.

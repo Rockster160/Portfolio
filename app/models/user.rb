@@ -23,6 +23,11 @@
 # Should have `invited_at` and `invited_by`
 # Ensure Username starts with a letter
 class User < ApplicationRecord
+  include Undoable
+
+  # Only the hot links are the person's to undo; the rest of the account is not.
+  undoable label: ->(_user) { "hot links" }, only: [:hot_links, :hot_link_places]
+
   attr_accessor :should_require_current_password, :current_password
 
   has_many :api_keys, dependent: :destroy

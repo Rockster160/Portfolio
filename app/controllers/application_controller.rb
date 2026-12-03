@@ -15,6 +15,7 @@ class ApplicationController < ActionController::Base
   prepend_before_action :block_banned_ip
 
   around_action :use_timezone
+  around_action :open_interaction, unless: -> { request.get? || request.head? }
 
   after_action { session.delete(:forwarding_url) if current_user.present? }
 
@@ -165,6 +166,20 @@ class ApplicationController < ActionController::Base
       },
       status: :unprocessable_entity,
     )
+  end
+
+  # Anything a signed-in person sends that can change something is one
+  # interaction, so "undo" can find it. A request carrying an API key is a
+  # machine (HASS, a script) and is background. Reading a page never opens one.
+  def open_interaction(&)
+    user = current_user
+    return yield if user.nil? || user.guest?
+
+    Interaction.open(user, source: interaction_source, &)
+  end
+
+  def interaction_source
+    @auth_type.to_s == "api_key" ? :webhook : :app
   end
 
   def use_timezone

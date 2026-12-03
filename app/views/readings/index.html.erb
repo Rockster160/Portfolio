@@ -1,0 +1,86 @@
+<% content_for :title, "Readings" %>
+<% modes = {
+  every:    "Keep every reading",
+  changed:  "Only when it changes",
+  delta:    "When it moves by",
+  distance: "When it moves (meters)",
+} %>
+<div class="panel-app">
+  <div class="panel-page readings-page" data-readings>
+    <header class="panel-topbar">
+      <h1>Readings</h1>
+    </header>
+
+    <h2 class="panel-section-title">
+      Keys<%= render "app_devices/info", label: "Keys", text: "Each key is created the first time something records to it, and keeps the kind of its first value: a number, true/false, a label or a point." %>
+    </h2>
+    <% if @keys.empty? %>
+      <div class="panel-settings"><div class="panel-empty">Nothing recorded yet</div></div>
+    <% end %>
+    <% reading_key_groups(@keys).each do |group, keys| %>
+      <div class="panel-settings readings-group">
+        <div class="panel-setting-label"><%= group %></div>
+        <% keys.each do |key| %>
+          <% open = key.open_reading %>
+          <details class="readings-key" data-reading-key="<%= reading_key_path(key) %>">
+            <summary>
+              <span class="panel-setting-text">
+                <% short = key.key.delete_prefix("#{group}.") %>
+                <span class="panel-setting-title" data-reading-key-label data-fallback="<%= short %>"><%= key.name.presence || short %></span>
+                <span class="panel-setting-sub">
+                  <%= reading_value_text(open) %><% if open %> · <%= time_ago_in_words(open.last_seen_at) %> ago<% end %> · <%= pluralize(@counts[key.id].to_i, "row") %>
+                </span>
+                <span class="panel-setting-sub"><%= reading_rule_text(key, @rules) %></span>
+              </span>
+            </summary>
+            <div class="readings-key-editor">
+              <code class="panel-code"><%= key.key %></code>
+              <div class="panel-setting-sub"><%= key.kind.humanize %><% if (link = reading_writer_link(key)) %> · from <%= link %><% end %></div>
+              <div class="readings-fields">
+                <label>
+                  <span class="panel-setting-label">Name<%= render "app_devices/info", label: "Name", text: "Shown here and on charts in place of the key." %></span>
+                  <input type="text" name="name" value="<%= key.name %>" placeholder="<%= key.key %>" data-reading-key-field>
+                </label>
+                <label>
+                  <span class="panel-setting-label">Unit<%= render "app_devices/info", label: "Unit", text: "Shown after the value, like psi or °F. Display only." %></span>
+                  <input type="text" name="unit" value="<%= key.unit %>" data-reading-key-field>
+                </label>
+              </div>
+              <button type="button" class="panel-btn panel-btn-danger" data-reading-key-delete
+                data-message="Delete <%= key.key %> and its <%= pluralize(@counts[key.id].to_i, "row") %>?">Delete</button>
+            </div>
+          </details>
+        <% end %>
+      </div>
+    <% end %>
+
+    <h2 class="panel-section-title">
+      Rules<%= render "app_devices/info", label: "Rules", text: "A rule on a key or a prefix decides when a new value is worth a row of its own. A value the rule calls the same extends the last row instead. The longest matching prefix wins; a key with no rule keeps every reading." %>
+    </h2>
+    <div class="panel-settings readings-rules" data-reading-rules data-create-url="<%= reading_rules_path %>">
+      <% (@rules + [::ReadingRule.new]).each do |rule| %>
+        <div class="readings-rule" <%= "data-reading-rule=#{reading_rule_path(rule)}" if rule.persisted? %> <%= "data-reading-rule-new" unless rule.persisted? %>>
+          <input type="text" name="pattern" value="<%= rule.pattern %>" placeholder="tesla.tire_pressure"
+            aria-label="Key or prefix" autocapitalize="none" spellcheck="false">
+          <select name="mode" aria-label="When to keep a row">
+            <%= options_for_select(modes.map { |mode, text| [text, mode] }, rule.mode) %>
+          </select>
+          <input type="number" name="threshold" value="<%= rule.threshold&.to_f %>" step="any" min="0"
+            aria-label="Threshold" placeholder="Amount">
+          <% if rule.persisted? %>
+            <button type="button" class="panel-row-action" data-reading-rule-delete aria-label="Delete rule">×</button>
+          <% else %>
+            <span class="panel-row-action" aria-hidden="true"></span>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+
+    <h2 class="panel-section-title">
+      Sending<%= render "app_devices/info", label: "Sending", text: "A Jil task records with Reading.record(key, value). Anything else posts key, value and an optional at to #{readings_url} with an API key as its Authorization header." %>
+    </h2>
+    <nav class="panel-settings panel-nav">
+      <a class="panel-nav-row" href="<%= api_keys_path %>">API keys</a>
+    </nav>
+  </div>
+</div>

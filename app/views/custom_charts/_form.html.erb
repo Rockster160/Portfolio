@@ -11,12 +11,18 @@
       </div>
 
       <div class="cc-field">
-        <%= label_tag nil, "Filter (search syntax)" %>
+        <%= label_tag nil, "Source" %>
+        <%= select_tag "custom_chart[config][source]",
+          options_for_select([["Events", :events], ["Readings", :readings]], @chart.source.to_s) %>
+      </div>
+
+      <div class="cc-field">
+        <%= label_tag nil, "Filter (search syntax for events; a key or prefix for readings)" %>
         <%= f.text_field :query, placeholder: 'name::Pullups' %>
       </div>
 
       <div class="cc-field">
-        <%= label_tag nil, "Multiple series — one per line: Label = query (overrides the filter above)" %>
+        <%= label_tag nil, "Multiple series — one per line: Label = query or key (overrides the filter above)" %>
         <%= text_area_tag "custom_chart[config][queries]", @chart.settings[:queries], rows: 3, placeholder: "X = name::X\nZ = name::Z" %>
       </div>
 

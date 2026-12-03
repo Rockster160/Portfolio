@@ -57,9 +57,7 @@ Buddy::Tools.register(
     end
 
     words = payload[:task].to_s.strip
-    tasks = ctx.user.tasks.where(archived_at: nil)
-    task  = tasks.find_by(id: words) if words.match?(/\A\d+\z/)
-    task ||= tasks.where("LOWER(name) = ?", words.downcase).first if words.present?
+    task  = JilDrafts.find_task(ctx.user, words)
     # A name that matches nothing exactly still goes along: the drafter looks
     # through their tasks itself.
     title = task&.name || words.presence || "a new task"

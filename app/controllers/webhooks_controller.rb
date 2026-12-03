@@ -1,5 +1,9 @@
 class WebhooksController < ApplicationController
   skip_before_action :verify_authenticity_token
+  # Whoever is on the other end - HASS, a text, a Shortcut - each thing a
+  # webhook sets off opens its own interaction: words through Jarvis are the
+  # person's, a Jil trigger is the background's.
+  skip_around_action :open_interaction
   # A GitHub payload is the whole PR, every time. Logged it would bury
   # everything else that request wrote.
   before_action :post_params, except: [:report, :github]
@@ -625,6 +629,26 @@ class WebhooksController < ApplicationController
 
     FeatureBuilder.update_from_mini!(build, params.permit(*FeatureBuilder::MINI_FIELDS).to_h)
     render json: { ok: true, status: build.status }
+  end
+
+  # A Claude session on the Mini handing a Jil change to the drafter
+  # (`bin/jil-draft`), the way Buddy's change_jil_task does. The card lands in
+  # the thread the session speaks in, and nothing changes until it's approved.
+  def byte_create_jil_draft
+    return head :unauthorized unless byte_authorized?
+
+    request_text = params[:request].to_s.strip
+    return render json: { error: :"request is empty" }, status: :bad_request if request_text.empty?
+
+    build = FeatureBuild.find_by(id: params[:build_id]) if params[:build_id].present?
+    user = build&.user || User.me
+    draft = JilDrafts.hand_over!(
+      user:         user,
+      conversation: build&.byte_conversation || ByteConversation.for_self_initiated(user),
+      request:      request_text,
+      task_words:   params[:task],
+    )
+    render json: { ok: true, id: draft.id, title: draft.title, task_id: draft.task_id }
   end
 
   # A Feature Builder session writing a production script (`builder-pr script`

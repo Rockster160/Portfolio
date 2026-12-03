@@ -668,4 +668,34 @@ RSpec.describe TeslaCacheStore do
       expect(car_data).not_to have_key(:updated_at)
     end
   end
+
+  describe "the tesla_state trigger" do
+    let(:fired) { [] }
+
+    before do
+      allow(Jil).to receive(:trigger) { |_user, scope, data={}, **| fired << [scope, data] }
+    end
+
+    it "carries only the sections a telemetry record touched, in composed units" do
+      described_class.record_telemetry(TpmsPressureFl: 3.0, Odometer: 1234.56)
+
+      scope, data = fired.last
+      expect(scope).to eq(:tesla_state)
+      expect(data[:sections]).to contain_exactly(:tires, :odometer)
+      expect(data[:tires][:fl_psi]).to eq(43.5)
+      expect(data).not_to have_key(:climate)
+      expect(Jil::ListenerMatch.call("tesla_state:sections:tires", :tesla_state, data)).to be(true)
+      climate = Jil::ListenerMatch.call("tesla_state:sections:climate", :tesla_state, data)
+      expect(climate).to be(false)
+    end
+
+    it "carries every reported section from a poll" do
+      described_class.record_endpoint(
+        state:         "online",
+        vehicle_state: { odometer: 1200.0, tpms_pressure_fl: 3.0, timestamp: ms_ago(1.minute) },
+      )
+
+      expect(fired.last.last[:sections]).to include(:tires, :odometer)
+    end
+  end
 end

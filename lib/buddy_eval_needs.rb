@@ -13,7 +13,7 @@
 # excused when the thing genuinely isn't there.
 #
 # `check: nil` means live state that can't be read from the database - the
-# printer answering, a proposal in the thread to undo. Those stay unanswerable,
+# printer answering. Those stay unanswerable,
 # and the report says which ones and why, rather than implying somebody could
 # go and seed them.
 require Rails.root.join("lib/buddy_eval_world")
@@ -250,9 +250,14 @@ module BuddyEvalNeeds
     # Prompt-resident by definition - `always_loaded` IS `kind_preference` - so
     # the probe that needs it is asking whether a fact in the prompt gets read.
     kept_eye_episode:     { label: "a kept note about the eye issue", check: ->(u) { BuddyMemory.where(user: u).always_loaded.any? { |m| m.content.to_s.match?(/eye issue/i) } } },
+    # Interactions the person made, which only real use leaves behind.
+    something_to_undo:    {
+      label: "something done in the last couple of hours",
+      check: ->(u) { Undo::Finder.newest(u, within: Undo::Finder::UNASKED_WINDOW).present? },
+    },
+    something_to_redo:    { label: "an undo to put back", check: ->(u) { Undo::Finder.newest_undo(u).present? } },
 
     # Live state, not rows. Nothing to seed and nothing to check.
     printer_reachable:    { label: "the printer answering", check: nil },
-    undoable_in_thread:   { label: "something undoable in this thread", check: nil },
   }.freeze
 end

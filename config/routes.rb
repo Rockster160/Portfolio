@@ -149,6 +149,10 @@ Rails.application.routes.draw do
   post   "/buddy/alerts/:id/dismiss" => "buddy/alerts#dismiss", as: :buddy_alert_dismiss
   # What Buddy changed, with an undo on each call that can be walked back.
   get    "/buddy/activity"          => "buddy/activities#index", as: :buddy_activities
+  # Everything a person did and what each thing set off, with undo and redo.
+  get    "/activity"                => "interactions#index",     as: :interactions
+  post   "/activity/redo"           => "interactions#redo",      as: :interactions_redo
+  post   "/activity/:id/undo"       => "interactions#undo",      as: :interaction_undo
   post   "/buddy/activity/:id/undo" => "buddy/activities#undo",  as: :buddy_activity_undo
   get    "/buddy/timers"            => "buddy/timers#index",   as: :buddy_timers
   post   "/buddy/timers/:id/pause"  => "buddy/timers#pause",   as: :buddy_timer_pause
@@ -487,6 +491,7 @@ Rails.application.routes.draw do
   post  "webhooks/byte/amazon_orders"    => "webhooks#byte_amazon_orders"
   post  "webhooks/byte/builds"           => "webhooks#byte_create_build"
   patch "webhooks/byte/builds/:id"       => "webhooks#byte_update_build"
+  post  "webhooks/byte/jil_drafts"             => "webhooks#byte_create_jil_draft"
   post  "webhooks/byte/production_scripts"     => "webhooks#byte_create_production_script"
   patch "webhooks/byte/production_scripts/:id" => "webhooks#byte_update_production_script"
   get   "webhooks/byte/agenda"           => "webhooks#byte_agenda"
@@ -529,6 +534,10 @@ Rails.application.routes.draw do
   resources :survey_responses
 
   resource :calc, only: [:show]
+
+  resources :readings, only: [:index, :create]
+  resources :reading_keys, only: [:update, :destroy]
+  resources :reading_rules, only: [:create, :update, :destroy]
 
   resources :custom_charts do
     get :data, on: :member
@@ -862,6 +871,8 @@ Rails.application.routes.draw do
     get "/system/gpt_spending" => "system#gpt_spending", as: :system_gpt_spending
     get "/system/banking" => "system#banking", as: :system_banking
     post "/system/banking/import" => "system#import_statement", as: :system_bank_import
+    patch "/system/banking/balance_keys" => "system#update_balance_keys",
+      as: :system_bank_balance_keys
     post "/system/banking/import/inspect" => "system#inspect_statement",
       as: :system_bank_import_inspect
     # Above the `:id` patch so "transactions" can't be read as an account id.
