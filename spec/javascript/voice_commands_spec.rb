@@ -57,6 +57,13 @@ RSpec.describe "Voice session commands (JS-side)" do
     expect(decide("take notes on the meeting", notes: true)).to include(action: "add")
   end
 
+  it "keeps notes as a meeting or an interview, by the phrase that started them" do
+    expect(decide("Meeting mode.", notes: true)).to include(action: "notes", style: "meeting")
+    expect(decide("Interview mode", notes: true)).to include(action: "notes", style: "interview")
+    expect(decide("Take notes.", notes: true)).to include(action: "notes", style: "notes")
+    expect(decide("Interview mode")).to include(action: "add")
+  end
+
   it "marks a message said to the pet by name and drops the name" do
     expect(decide("Hey Byte, can you turn the lights on?")).to eq(
       action: "add", text: "can you turn the lights on?", addressed: true,

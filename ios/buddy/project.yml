@@ -10,6 +10,12 @@ options:
   # settings below as an upgrade. Raise it with Xcode and take what it offers here.
   xcodeVersion: "27.2"
 
+# On-device speaker diarization for meetings and interviews taken out loud (SpeakerTracker.swift).
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.0
+
 configFiles:
   Debug: Config/Shared.xcconfig
   Release: Config/Shared.xcconfig
@@ -120,6 +126,7 @@ targets:
         NSUserActivityTypes:
           - com.ardesian.buddy.command
     dependencies:
+      - package: FluidAudio
       - target: BuddyWidgets
       - target: BuddyNotificationService
       - target: BuddyShare

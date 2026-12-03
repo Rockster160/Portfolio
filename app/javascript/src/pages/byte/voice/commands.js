@@ -92,11 +92,16 @@ function soundsLike(said, want) {
   return soundOf(said) === soundOf(want) && distance(said, want) <= Math.ceil(want.length / 3);
 }
 
+const KINDS = ["wait", "send", "clear", "stop", "notes", "meeting", "interview", "address"];
+
+// What each way of taking notes keeps them as (Buddy::VoiceNotes::STYLES).
+const NOTE_STYLES = ["notes", "meeting", "interview"];
+
 // The account's lists, normalized, with `{name}` as this thread's pet.
 export function compilePhrases(prefs, petName) {
   const name = normalize(petName);
   const out = {};
-  ["wait", "send", "clear", "stop", "notes", "address"].forEach((kind) => {
+  KINDS.forEach((kind) => {
     const list = Array.isArray(prefs?.[kind]) ? prefs[kind] : [];
     out[kind] = list
       .map((phrase) => normalize(String(phrase).replace(/\{name\}/gi, name)))
@@ -112,7 +117,7 @@ export function compilePhrases(prefs, petName) {
 // phrase, as typed. Handed to the phone's recognizer, which leans towards them.
 export function listenFor(prefs, petName) {
   const name = String(petName || "").trim();
-  const phrases = ["wait", "send", "clear", "stop", "notes", "address"].flatMap((kind) => {
+  const phrases = KINDS.flatMap((kind) => {
     const list = Array.isArray(prefs?.[kind]) ? prefs[kind] : [];
     return list.map((phrase) => String(phrase).replace(/\{name\}/gi, name).trim());
   });
@@ -204,7 +209,8 @@ function tidyStart(text) {
 //
 // Returns { action, text, addressed } where action is one of:
 //   stop  - end the session
-//   notes - keep everything from here on as notes
+//   notes - keep everything from here on as notes, as `style`: notes, a
+//           meeting or an interview
 //   clear - drop what hasn't gone (scope "pending"), or take back the last
 //           message when nothing is waiting (scope "last")
 //   hold  - add `text` and hold until a send phrase
@@ -215,9 +221,8 @@ export function interpret(utterance, phrases, state = {}) {
   if (spoken(list).every((w) => FILLER.has(w.norm))) return { action: "add", text: "", addressed: false };
 
   if (whole(list, phrases.stop)) return { action: "stop", text: "", addressed: false };
-  if (state.notes && whole(list, phrases.notes || [])) {
-    return { action: "notes", text: "", addressed: false };
-  }
+  const style = state.notes && NOTE_STYLES.find((kind) => whole(list, phrases[kind] || []));
+  if (style) return { action: "notes", style, text: "", addressed: false };
 
   if (whole(list, phrases.clear)) {
     const scope = state.held || state.pending ? "pending" : "last";

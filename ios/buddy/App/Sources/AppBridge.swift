@@ -58,6 +58,9 @@ enum AppBridge {
     case "voiceCut":
       VoiceListener.shared.cut()
       return nil
+    case "voiceSpeakers":
+      try await VoiceListener.shared.speakers()
+      return nil
     case "voiceStop":
       VoiceListener.shared.stop()
       return nil

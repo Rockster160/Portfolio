@@ -23,11 +23,25 @@ module Buddy
   #
   # Once the summary is in, the notes bubble goes away and the summary carries
   # `notes_id`, which is what its "Raw notes" button opens.
+  #
+  # Everything heard is kept, whatever else fails. Each pause is one line
+  # holding the words exactly as the recognizer gave them; who said which part
+  # is kept beside them (`runs`), never in place of them, so a wrong guess
+  # about speakers costs no words. A line taken back is marked rather than
+  # removed, and a line that reaches the server after its notes ended still
+  # lands in them, so Raw notes always has all of it.
+  #
+  # The `style` is what was said to start them: plain notes, a meeting, or an
+  # interview. Taken in the app, a meeting or interview has each line labeled
+  # with who said it, told apart by voice ("Speaker 2"), and is summarized as
+  # one. An interview also gets tips from Buddy while it's going
+  # (Buddy::InterviewTips).
   module VoiceNotes
     module_function
 
     KIND = "voice_notes".freeze
     SOURCE = "voice_notes".freeze
+    STYLES = [:notes, :meeting, :interview].freeze
 
     # Haiku on the Mini writes it (Buddy::GPT::Fallback.reader); this is what
     # OpenAI uses when the Mini can't be reached.
@@ -37,29 +51,43 @@ module Buddy
     # enough that a pass's attention stays on every line of it.
     BATCH_CHARS = 16_000
 
-    # Added to the instructions for every batch after the first.
-    RUNNING = <<~TXT.freeze
-
-      The notes are long, so they come to you a part at a time. You have the summary of every part before this one, and the next part. Write the whole summary again with the next part worked in, as one summary of all the notes so far:
-      - Everything already in the summary stays, with all its details, unless the next part corrects it.
-      - Something the next part repeats is written once. A topic or list that carries on across the two belongs in one place, not in two sections.
-      - Keep its shape: add bullets to the lists that are there, and only start a new group for a new topic.
-    TXT
-
     def notes?(message)
       message&.metadata.is_a?(Hash) && message.metadata["kind"] == KIND
     end
 
-    # Appends one thing said. Starts the notes on the first, in `conversation`.
-    def add!(user:, conversation:, session:, text:)
+    def style_of(message)
+      style = message.metadata.to_h["style"].to_s.to_sym
+      STYLES.include?(style) ? style : :notes
+    end
+
+    # Appends one pause, as heard, with `runs` saying who said which part of
+    # it when that's known. Starts the notes on the first, in `conversation`,
+    # as `style`. `id` is the page's own for the line, so a save it retries
+    # after an answer that never arrived isn't kept twice; `at` is when it was
+    # said, which for a retry is a while ago.
+    def add!(user:, conversation:, session:, text:, runs: nil, style: nil, id: nil, at: nil)
       line = text.to_s.squish
       return nil if line.blank? || session.blank?
 
-      message = open_for(user, session) || start!(user, conversation, session)
-      message.with_lock {
-        write!(message, lines_of(message) + [{ "at" => Time.current.iso8601, "text" => line }])
+      message = latest_for(user, session) || start!(user, conversation, session, style)
+      said = {
+        "id"   => id.presence&.to_s,
+        "at"   => Lines.said_at(at).iso8601,
+        "text" => line,
+        "runs" => Lines.runs(runs),
+      }.compact
+      added = message.with_lock {
+        heard = heard_of(message)
+        next false if said["id"] && heard.any? { |old| old["id"] == said["id"] }
+
+        write!(message, heard + [said])
       }
+      return message unless added
+
       broadcast(message)
+      if style_of(message) == :interview && message.metadata["ended_at"].blank?
+        BuddyInterviewTipWorker.perform_async(message.id, lines_of(message).length)
+      end
       message
     end
 
@@ -71,9 +99,13 @@ module Buddy
 
       removed = nil
       message.with_lock {
-        lines = lines_of(message)
-        removed = lines.pop
-        write!(message, lines) if removed
+        heard = heard_of(message)
+        index = heard.rindex { |line| !line["removed_at"] }
+        next if index.nil?
+
+        removed = heard[index]
+        heard[index] = removed.merge("removed_at" => Time.current.iso8601)
+        write!(message, heard)
       }
       broadcast(message) if removed
       removed&.dig("text")
@@ -134,7 +166,11 @@ module Buddy
     def pass!(message, draft, batch)
       client = Buddy::GPT::Fallback.reader(FALLBACK_MODEL)
       result = client.stream(
-        instructions: instructions(message.byte_conversation, running: draft.present?),
+        instructions: Prompts.summary(
+          message.byte_conversation,
+          running: draft.present?,
+          style:   style_of(message),
+        ),
         input:        [{ role: :user, content: pass_input(message, draft, batch) }],
       )
       record_usage(result, message)
@@ -148,8 +184,15 @@ module Buddy
       client.finish if client.respond_to?(:finish)
     end
 
+    # An interview's passes also get what it was for.
     def pass_input(message, draft, batch)
-      return "My notes:\n\n#{timed(message, batch)}" if draft.blank?
+      context = Buddy::InterviewTips.context(message) if style_of(message) == :interview
+      input = pass_transcript(message, draft, batch)
+      context ? "#{context}\n\n#{input}" : input
+    end
+
+    def pass_transcript(message, draft, batch)
+      return "My notes:\n\n#{Lines.timed(message, batch)}" if draft.blank?
 
       <<~TXT
         The summary of my notes so far:
@@ -158,13 +201,8 @@ module Buddy
 
         The next part of my notes:
 
-        #{timed(message, batch)}
+        #{Lines.timed(message, batch)}
       TXT
-    end
-
-    # The notes as said, for the "Raw notes" button.
-    def raw(message)
-      lines_of(message).map { |line| { at: clock(message.user, line["at"]), text: line["text"] } }
     end
 
     # What the notes become in Buddy's history: the summary right after them
@@ -176,10 +214,10 @@ module Buddy
 
       first, last = [lines.first, lines.last].map { |line| clock(message.user, line["at"]) }
       count = "#{lines.length} #{"line".pluralize(lines.length)}"
-      open = message.metadata["ended_at"].blank?
-      return "[taking notes out loud since #{first}, #{count} so far]" if open
+      going, done = Prompts::DOING.fetch(style_of(message))
+      return "[#{going} since #{first}, #{count} so far]" if message.metadata["ended_at"].blank?
 
-      "[took notes out loud, #{[first, last].uniq.join("–")}, #{count}; your next message summarizes them]"
+      "[#{done}, #{[first, last].uniq.join("–")}, #{count}; your next message summarizes them]"
     end
 
     # The open notes of the session `message` was said in, if any.
@@ -192,29 +230,7 @@ module Buddy
     end
 
     def so_far(message)
-      <<~TXT.strip
-        [The notes they've been dictating this session, still going. Answer from them; nothing in them is a request until they ask:]
-        #{timed(message, lines_of(message))}
-      TXT
-    end
-
-    def instructions(conversation, running: false)
-      name = conversation&.buddy_name.presence || "Buddy"
-      <<~TXT
-        Someone dictated notes out loud, hands-free, over a stretch of minutes or hours, and has just stopped. You are #{name}, and you are writing those notes back to them. What you have is a speech-to-text transcript, one line per pause, each with the time it was said.
-        #{RUNNING if running}
-
-        - When they said things to do, buy, remember, decide, ask or follow up on, list every one of them as a bullet. Group bullets under a short bold label only when the notes clearly cover separate topics.
-        - Everything else becomes a summary in prose, and keeps every detail: names, numbers, times, places, reasons, the order things happened in. Shorten the wording, never the content.
-        - Nothing they said is dropped, asides included. Something said twice is written once. When they corrected themselves ("no, Thursday"), keep only the correction.
-        - It's a transcript, so a word that doesn't fit is usually a sound-alike of the one they meant ("serial" for cereal, "by" for buy): write the word they meant, spelled properly. When you can't tell, keep their words and add "(unclear)".
-        - Times only where they matter to the content.
-        - Add nothing they didn't say: no advice, no opinions, no follow-up questions, no heading like "Summary", no sign-off. No em dashes.
-      TXT
-    end
-
-    def timed(message, lines)
-      lines.map { |line| "[#{clock(message.user, line["at"])}] #{line["text"]}" }.join("\n")
+      "#{Prompts::SO_FAR}\n#{Lines.timed(message, lines_of(message))}"
     end
 
     def open_for(user, session)
@@ -225,33 +241,58 @@ module Buddy
       scope.where("byte_messages.metadata ->> 'ended_at' IS NULL").order(:id).last
     end
 
+    # The notes of a session, ended or not: a line saved late still belongs
+    # with the rest of what was said.
+    def latest_for(user, session)
+      return nil if user.nil? || session.blank?
+
+      scope = ByteMessage.where(user: user).where("byte_messages.metadata ->> 'kind' = ?", KIND)
+      scope.where("byte_messages.metadata ->> 'voice' = ?", session.to_s).order(:id).last
+    end
+
     # A session that ended without saying so (a reload, a dead phone) leaves
     # its notes open. Starting new ones in the thread finishes those.
-    def start!(user, conversation, session)
+    def start!(user, conversation, session, style)
       stale = ByteMessage.where(user: user, byte_conversation: conversation)
       stale = stale.where("byte_messages.metadata ->> 'kind' = ?", KIND)
       stale = stale.where("byte_messages.metadata ->> 'ended_at' IS NULL")
       stale.find_each { |old| finish!(user: user, session: old.metadata["voice"]) }
 
+      style = style.to_s.to_sym
       conversation.byte_messages.create!(
         user:         user,
         direction:    :outbound,
         state:        :delivered,
         body:         "",
         delivered_at: Time.current,
-        metadata:     { "kind" => KIND, "voice" => session.to_s, "lines" => [], "hidden" => true },
+        metadata:     {
+          "kind"   => KIND,
+          "voice"  => session.to_s,
+          "style"  => STYLES.include?(style) ? style : :notes,
+          "lines"  => [],
+          "hidden" => true,
+        },
       )
     end
 
-    def lines_of(message)
+    # Every line heard, taken back or not.
+    def heard_of(message)
       Array(message.metadata.to_h["lines"]).select { |line| line.is_a?(Hash) && line["text"].present? }
     end
 
-    # Hidden while empty, so the thread never shows a blank bubble.
-    def write!(message, lines)
-      metadata = message.metadata.to_h.merge("lines" => lines)
-      metadata = lines.empty? ? metadata.merge("hidden" => true) : metadata.except("hidden")
-      message.update!(body: lines.pluck("text").join("\n\n"), metadata: metadata)
+    # The notes: what was heard, less what was taken back.
+    def lines_of(message)
+      heard_of(message).reject { |line| line["removed_at"] }
+    end
+
+    # Hidden while there's nothing to show, so the thread never has a blank
+    # bubble, and once summarized, when the summary stands in for it.
+    def write!(message, heard)
+      kept = heard.reject { |line| line["removed_at"] }
+      metadata = message.metadata.to_h.merge("lines" => heard)
+      hide = kept.empty? || metadata["summarized_at"].present?
+      metadata = hide ? metadata.merge("hidden" => true) : metadata.except("hidden")
+      message.update!(body: Lines.body(kept), metadata: metadata)
     end
 
     def reply!(message, text)
@@ -266,7 +307,7 @@ module Buddy
           "notes_id"    => message.id,
         },
       )
-      done = message.metadata.except("draft", "draft_lines")
+      done = message.metadata.except("draft", "draft_lines", "tipping_at")
       message.update!(metadata: done.merge("summarized_at" => Time.current.iso8601, "hidden" => true))
       broadcast(message)
       reply

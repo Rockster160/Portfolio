@@ -11,12 +11,23 @@ RSpec.describe Buddy::VoiceNotes do
     allow(MonitorChannel).to receive(:broadcast_to)
     allow(WebPushNotifications).to receive(:send_to_byte)
     allow(BuddyVoiceNotesWorker).to receive(:perform_async)
+    allow(BuddyInterviewTipWorker).to receive(:perform_async)
     allow(Buddy::GPT::Fallback).to receive(:reader).and_return(client)
     allow(client).to receive(:stream).and_return(ok: true, text: "- Buy eggs\n- Call the plumber")
   end
 
-  def say(text, session: "notes-1")
-    described_class.add!(user: user, conversation: convo, session: session, text: text)
+  # `speaker` puts the whole pause down to one voice; `runs` splits it.
+  def say(text, session: "notes-1", speaker: nil, runs: nil, style: nil, **extra)
+    runs ||= [{ speaker: speaker, text: text }] if speaker
+    described_class.add!(
+      user:         user,
+      conversation: convo,
+      session:      session,
+      text:         text,
+      runs:         runs,
+      style:        style,
+      **extra,
+    )
   end
 
   def notes_in(conversation=convo)
@@ -30,6 +41,36 @@ RSpec.describe Buddy::VoiceNotes do
     expect(notes_in.count).to eq(1)
     expect(notes_in.first.body).to eq("Buy eggs\n\nand call the plumber about the leak")
     expect(notes_in.first.metadata["hidden"]).to be_nil
+  end
+
+  it "keeps a line taken back, marked, out of the notes but in Raw notes" do
+    say("Buy eggs")
+    message = say("buy milk")
+    described_class.undo!(user: user, session: "notes-1")
+    described_class.summarize!(message.reload)
+
+    expect(client).to have_received(:stream).with(
+      instructions: anything,
+      input:        [{ role: :user, content: satisfy { |text| text.exclude?("buy milk") } }],
+    )
+    expect(described_class::Lines.raw(message).map { |line| line.slice(:text, :removed) }).to eq(
+      [{ text: "Buy eggs", removed: false }, { text: "buy milk", removed: true }],
+    )
+  end
+
+  it "keeps a line that arrives after the notes ended, and one sent twice only once" do
+    message = say("Buy eggs", id: "line-1")
+    described_class.finish!(user: user, session: "notes-1")
+    described_class.summarize!(message.reload)
+
+    late = 5.minutes.ago.change(usec: 0)
+    say("and call the plumber", id: "line-2", at: late.iso8601)
+    say("and call the plumber", id: "line-2", at: late.iso8601)
+
+    expect(notes_in.count).to eq(1)
+    expect(described_class::Lines.raw(message.reload).pluck(:text)).to eq(["Buy eggs", "and call the plumber"])
+    expect(Time.zone.parse(message.metadata["lines"].last["at"])).to eq(late)
+    expect(message.metadata["hidden"]).to be(true)
   end
 
   it "takes back the last line, and hides notes with nothing left" do
@@ -87,7 +128,7 @@ RSpec.describe Buddy::VoiceNotes do
       described_class.summarize!(message.reload)
 
       expect(message.reload.metadata["hidden"]).to be(true)
-      expect(described_class.raw(message).pluck(:text)).to eq(["Buy eggs", "call the plumber"])
+      expect(described_class::Lines.raw(message).pluck(:text)).to eq(["Buy eggs", "call the plumber"])
     end
 
     describe "notes too long for one pass" do
@@ -172,6 +213,136 @@ RSpec.describe Buddy::VoiceNotes do
       question = ask("what was that part number?", session: "elsewhere")
 
       expect(Buddy::GPT::History.build(convo, upto: question).to_s).not_to include("AB-4471")
+    end
+  end
+
+  describe "a meeting" do
+    def meeting
+      say("Morning all", speaker: 1, style: :meeting)
+      say(
+        "the export ships Friday. Friday works, I'll tell support",
+        runs: [
+          { speaker: 1, text: "the export ships Friday." },
+          { speaker: 2, text: "Friday works, I'll tell support" },
+        ],
+      )
+      say("thanks")
+    end
+
+    it "shows the back and forth, one turn per speaker" do
+      message = meeting
+
+      expect(message.reload.body).to eq(
+        <<~TXT.strip,
+          **Speaker 1:** Morning all the export ships Friday.
+
+          **Speaker 2:** Friday works, I'll tell support
+
+          thanks
+        TXT
+      )
+    end
+
+    it "keeps each pause as heard, with who said what beside it" do
+      raw = described_class::Lines.raw(meeting)
+
+      expect(raw.pluck(:text)).to eq(
+        ["Morning all", "the export ships Friday. Friday works, I'll tell support", "thanks"],
+      )
+      expect(raw.second[:runs]).to eq(
+        [
+          { speaker: "Speaker 1", text: "the export ships Friday." },
+          { speaker: "Speaker 2", text: "Friday works, I'll tell support" },
+        ],
+      )
+      expect(raw.third[:runs]).to be_nil
+    end
+
+    it "is written up as a meeting, from the transcript with who said what" do
+      message = meeting
+      described_class.finish!(user: user, session: "notes-1")
+      described_class.summarize!(message.reload)
+
+      expect(client).to have_received(:stream).with(
+        instructions: a_string_including("A meeting was recorded"),
+        input:        [{ role: :user, content: a_string_matching(/\] Speaker 2: Friday works/) }],
+      )
+      expect(described_class.standin(message.reload)).to start_with("[recorded a meeting, ")
+    end
+
+    it "keeps the style it started with" do
+      say("one", style: :meeting)
+      message = say("two", style: :interview)
+
+      expect(described_class.style_of(message)).to eq(:meeting)
+    end
+  end
+
+  describe "an interview" do
+    let(:job) { JobApplication.create!(user: user, company: "Acme", role: "Backend engineer") }
+
+    def interview
+      say("Tell me about a system you scaled", speaker: 1, style: :interview)
+    end
+
+    it "looks for a tip after each line" do
+      message = interview
+      say("Sure, the job runner", speaker: 2)
+
+      expect(BuddyInterviewTipWorker).to have_received(:perform_async).with(message.id, 1)
+      expect(BuddyInterviewTipWorker).to have_received(:perform_async).with(message.id, 2)
+    end
+
+    it "posts a tip quietly, knowing the interview and what it already said" do
+      InterviewPrep.create!(job_application: job, interview_at: 10.minutes.from_now, body: "Acme runs Kafka.")
+      message = interview
+      allow(client).to receive(:stream).and_return(ok: true, text: "- Lead with the job runner")
+
+      Buddy::InterviewTips.tip!(message, 1)
+      say("and how did you measure it?", speaker: 1)
+      Buddy::InterviewTips.tip!(message.reload, 2)
+
+      tips = convo.byte_messages.inbound.where("metadata ->> 'source' = ?", Buddy::InterviewTips::SOURCE)
+      expect(tips.count).to eq(2)
+      expect(tips.first.metadata["in_reply_to"]).to eq(message.id)
+      expect(WebPushNotifications).not_to have_received(:send_to_byte)
+      expect(client).to have_received(:stream).with(
+        instructions: a_string_including("listening in on a job interview"),
+        input:        [{
+          role:    :user,
+          content: a_string_matching(/Company: Acme.*Acme runs Kafka.*Tips you already gave.*Lead with/m),
+        }],
+      )
+    end
+
+    it "says nothing when nothing calls for a tip" do
+      allow(client).to receive(:stream).and_return(ok: true, text: "NONE")
+
+      Buddy::InterviewTips.tip!(interview, 1)
+
+      expect(convo.byte_messages.inbound.count).to eq(0)
+    end
+
+    it "leaves a line to the newer one's look, and a running look to itself" do
+      message = interview
+      say("Sure", speaker: 2)
+
+      expect(Buddy::InterviewTips.tip!(message.reload, 1)).to be_nil
+
+      message.update!(metadata: message.metadata.merge("tipping_at" => Time.current.iso8601))
+      expect(Buddy::InterviewTips.tip!(message, 2)).to be_nil
+      expect(client).not_to have_received(:stream)
+    end
+
+    it "is written up for them with what it was for" do
+      JobNote.create!(job_application: job, tag: :scheduled, follow_up_at: 5.minutes.from_now, occurred_at: 2.days.ago)
+      message = interview
+      described_class.summarize!(message.reload)
+
+      expect(client).to have_received(:stream).with(
+        instructions: a_string_including("A job interview was recorded"),
+        input:        [{ role: :user, content: a_string_matching(/Role: Backend engineer.*My notes:/m) }],
+      )
     end
   end
 

@@ -3,7 +3,10 @@
 // fresh one when told the last has ended (`cut`). Deciding when an utterance
 // has ended, and what it means, is the session's.
 //
-//   handlers.partial(text) - the utterance so far, whole each time
+//   handlers.partial(text, runs) - the utterance so far, whole each time.
+//     `runs` is it split by who said it, [{ speaker, text }], once the app is
+//     telling speakers apart (`speakers`), and null otherwise. `speaker` is a
+//     number from 1, or null for words it hasn't placed yet.
 //   handlers.stopped(error) - it stopped on its own; `error` says why, if known
 
 function nativeHandler() {
@@ -22,7 +25,10 @@ class NativeSource {
     this.listening = false;
     this.onEvent = (event) => {
       const detail = event.detail || {};
-      if (detail.type === "partial") this.handlers.partial(String(detail.text || ""));
+      if (detail.type === "partial") {
+        const runs = Array.isArray(detail.runs) ? detail.runs : null;
+        this.handlers.partial(String(detail.text || ""), runs);
+      }
       if (detail.type === "stopped") {
         this.listening = false;
         this.handlers.stopped(detail.error || null);
@@ -49,6 +55,13 @@ class NativeSource {
     this.listening = false;
     nativeCall("voiceStop").catch(() => {});
   }
+
+  // Starts telling who's speaking, by voice. Answers once it's ready, which
+  // the first time means fetching the model. Rejects where it can't, including
+  // an app build from before it could.
+  speakers() {
+    return nativeCall("voiceSpeakers", { on: true });
+  }
 }
 
 // A browser's speech recognition, where there is one. It ends itself after a
@@ -72,7 +85,7 @@ class WebSource {
       this.results = event.results;
       let text = "";
       for (let i = this.base; i < event.results.length; i++) text += event.results[i][0].transcript;
-      this.handlers.partial(text.trim());
+      this.handlers.partial(text.trim(), null);
     };
     recognition.onerror = (event) => {
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
@@ -96,6 +109,10 @@ class WebSource {
 
   async cut() {
     this.base = this.results ? this.results.length : 0;
+  }
+
+  speakers() {
+    return Promise.reject(new Error("Speakers are told apart in the app"));
   }
 
   stop() {

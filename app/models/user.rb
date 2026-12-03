@@ -262,14 +262,16 @@ class User < ApplicationRecord
   #   stop    - said alone: end the session
   #   notes   - said alone: everything after it is kept as notes rather than
   #             sent, and summarized when the session ends
+  #   meeting, interview - the same, kept as a meeting or an interview: in the
+  #             app each line says who spoke, and an interview gets live tips
   #   address - said at the start: to Buddy directly, whatever mode is on.
   #             `{name}` is the thread's pet.
   # A list saved empty goes back to these, so there is always a way to send
   # what's held and a way out.
   VOICE_PHRASE_DEFAULTS = {
-    wait:    ["wait", "hold on", "hang on"],
-    send:    ["send", "send it", "go ahead", "okay ready", "ready", "done"],
-    clear:   [
+    wait:      ["wait", "hold on", "hang on"],
+    send:      ["send", "send it", "go ahead", "okay ready", "ready", "done"],
+    clear:     [
       "scratch that",
       "clear that",
       "forget that",
@@ -277,9 +279,11 @@ class User < ApplicationRecord
       "clear the last message",
       "forget the last message",
     ],
-    stop:    ["stop listening"],
-    notes:   ["take notes", "start taking notes", "notes mode"],
-    address: ["hey {name}", "hey buddy"],
+    stop:      ["stop listening"],
+    notes:     ["take notes", "start taking notes", "notes mode"],
+    meeting:   ["meeting mode", "record the meeting", "start meeting mode"],
+    interview: ["interview mode", "record the interview", "start interview mode"],
+    address:   ["hey {name}", "hey buddy"],
   }.freeze
   VOICE_PAUSE_RANGE   = (600..5000)
   VOICE_PAUSE_DEFAULT = 1500

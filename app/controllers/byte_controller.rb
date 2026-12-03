@@ -840,6 +840,10 @@ class ByteController < ApplicationController
   # Notes taken out loud in a hands-free session (Buddy::VoiceNotes): a line
   # added as it's said, the last one taken back, or the notes ended and sent
   # off to be summarized. Found by the session's id after the first line.
+  #
+  # A line is never turned away for its thread: one sent late, after the
+  # thread was archived or deleted, goes to their primary Buddy thread instead,
+  # so what was said is kept somewhere they'll see it.
   def voice_notes
     session = params[:session].to_s
     return head(:unprocessable_entity) if session.blank?
@@ -847,9 +851,19 @@ class ByteController < ApplicationController
     case params[:verb].to_sym
     when :add
       convo = current_user.byte_conversations.active.buddy.find_by(id: params[:conversation_id])
+      convo ||= ByteConversation.primary_for(current_user)
       return head(:not_found) if convo.nil?
 
-      message = Buddy::VoiceNotes.add!(user: current_user, conversation: convo, session:, text: params[:text])
+      message = Buddy::VoiceNotes.add!(
+        user:         current_user,
+        conversation: convo,
+        session:      session,
+        text:         params[:text],
+        runs:         params.permit(runs: [:speaker, :text])[:runs]&.map(&:to_h),
+        style:        params[:style],
+        id:           params[:line],
+        at:           params[:at],
+      )
       render json: { id: message&.id }
     when :undo
       render json: { removed: Buddy::VoiceNotes.undo!(user: current_user, session:) }
@@ -865,7 +879,7 @@ class ByteController < ApplicationController
     message = current_user.byte_messages.find_by(id: params[:id])
     return head(:not_found) unless Buddy::VoiceNotes.notes?(message)
 
-    render json: { lines: Buddy::VoiceNotes.raw(message) }
+    render json: { lines: Buddy::VoiceNotes::Lines.raw(message) }
   end
 
   # A tapback on any message in your own thread — theirs, yours, Buddy's, a tool

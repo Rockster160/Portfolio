@@ -33,22 +33,36 @@ RSpec.describe "Voice notes", type: :request do
     expect(BuddyVoiceNotesWorker).to have_received(:perform_async).once
   end
 
-  it "hands back the notes as said, for the summary's Raw notes" do
-    notes!(:add, conversation_id: convo.id, text: "Buy eggs")
+  it "hands back the notes as said, with who said them, for the summary's Raw notes" do
+    notes!(
+      :add,
+      conversation_id: convo.id,
+      text:            "Welcome in. Thanks",
+      runs:            [{ speaker: 2, text: "Welcome in." }, { speaker: 1, text: "Thanks" }],
+      style:           :meeting,
+    )
     notes_id = convo.byte_messages.last.id
 
     get "/byte/voice_notes/#{notes_id}", as: :json
 
-    expect(response.parsed_body["lines"]).to contain_exactly(hash_including("text" => "Buy eggs"))
+    expect(response.parsed_body["lines"]).to contain_exactly(
+      hash_including(
+        "text" => "Welcome in. Thanks",
+        "runs" => [
+          { "speaker" => "Speaker 2", "text" => "Welcome in." },
+          { "speaker" => "Speaker 1", "text" => "Thanks" },
+        ],
+      ),
+    )
   end
 
-  it "never writes notes into a thread that isn't theirs" do
+  it "keeps a line whose thread is gone in their own Buddy thread, never in someone else's" do
     other = User.create!(username: "someone", password: "password123", password_confirmation: "password123")
     theirs = other.byte_conversations.create!(mode: :buddy, name: "Theirs", last_message_at: Time.current)
 
     post "/byte/voice_notes/add", params: { session: "s-1", conversation_id: theirs.id, text: "hi" }, as: :json
 
-    expect(response).to have_http_status(:not_found)
     expect(theirs.byte_messages.count).to eq(0)
+    expect(convo.byte_messages.sole.metadata["lines"].pluck("text")).to eq(["hi"])
   end
 end

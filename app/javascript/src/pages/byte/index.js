@@ -3202,7 +3202,19 @@ document.addEventListener("DOMContentLoaded", async () => {
             at.className = "byte-notes-at";
             at.textContent = line.at || "";
             const text = document.createElement("span");
-            text.textContent = line.text || "";
+            // Who said which part, when known; the words as heard otherwise.
+            const parts = line.runs?.length ? line.runs : [{ speaker: null, text: line.text }];
+            parts.forEach((part, index) => {
+              if (index) text.append(" ");
+              if (part.speaker) {
+                const who = document.createElement("b");
+                who.className = "byte-notes-speaker";
+                who.textContent = `${part.speaker}: `;
+                text.append(who);
+              }
+              text.append(part.text || "");
+            });
+            row.classList.toggle("byte-notes-removed", !!line.removed);
             row.append(at, text);
             return row;
           }),
@@ -3279,7 +3291,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         },
       }).then((response) => response.json()),
       notes: {
-        add: (session, text) => voiceNotes("add", { session, text, conversation_id: currentConversationId }),
+        // One line as kept by voice/unsent.js, which says which thread it
+        // was said in.
+        add: (entry) =>
+          voiceNotes("add", {
+            ...entry,
+            conversation_id: entry.conversation_id ?? currentConversationId,
+          }),
         undo: (session) => voiceNotes("undo", { session }),
         finish: (session) => voiceNotes("finish", { session }),
       },
@@ -3302,7 +3320,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       },
       body: JSON.stringify(body),
     }).then((response) => {
-      if (!response.ok) throw new Error(`voice notes ${verb}: ${response.status}`);
+      if (!response.ok) {
+        const error = new Error(`voice notes ${verb}: ${response.status}`);
+        error.status = response.status;
+        throw error;
+      }
       return response.json();
     });
   }

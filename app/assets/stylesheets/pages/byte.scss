@@ -2682,6 +2682,13 @@ html.html-ctr-byte.html-act-board_index body {
     color: var(--bs-muted);
   }
 
+  // Who's talking, in a meeting or interview, ahead of their words.
+  .byte-voice-speaker {
+    font-weight: 600;
+    font-size: 12px;
+    color: var(--bs-muted);
+  }
+
   .byte-voice-hint {
     font-size: 12px;
     color: var(--bs-muted);
@@ -3485,6 +3492,16 @@ dialog.byte-modal {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     padding-top: 2px;
+  }
+
+  .byte-notes-speaker {
+    font-weight: 600;
+  }
+
+  // Taken back with "scratch that": still here, but not part of the notes.
+  .byte-notes-removed {
+    opacity: 0.5;
+    text-decoration: line-through;
   }
 }
 
