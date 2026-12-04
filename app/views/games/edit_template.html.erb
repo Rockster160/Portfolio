@@ -138,6 +138,17 @@
             <p class="games-hint">Picked each time the phases come back round. A tie passes clockwise from the last first player, in the order players were entered, so tied players take turns at it.</p>
           </div>
         </details>
+
+        <% if current_user.admin? %>
+          <details class="games-advanced">
+            <summary>QR label</summary>
+            <div class="games-qr-label">
+              <% label = qr_label_path(:game, game_id: t.id) %>
+              <a href="<%= label %>" target="_blank"><img src="<%= label %>" alt="QR label for <%= title %>" loading="lazy"></a>
+              <p class="games-hint">Scanning <code><%= t.short_url %></code> resumes a game of <%= title %> already going, or starts a new one.</p>
+            </div>
+          </details>
+        <% end %>
       </div>
     </section>
 

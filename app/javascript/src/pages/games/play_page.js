@@ -844,7 +844,10 @@ function boot() {
           window.location.href = finishUrl;
         });
         panel.querySelector("[data-abandon]").addEventListener("click", async () => {
-          if (!window.confirm("Abandon this game? It stays in your log, without final scores.")) return;
+          const warning = inSetup()
+            ? "Abandon this game? It hasn't started, so nothing is logged."
+            : "Abandon this game? It stays in your log, without final scores.";
+          if (!window.confirm(warning)) return;
           await actions.flushNow();
           postAndGo(abandonUrl);
         });

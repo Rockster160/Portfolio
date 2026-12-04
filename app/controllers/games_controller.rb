@@ -87,13 +87,26 @@ class GamesController < ApplicationController
     end
   end
 
-  # POST /games/plays/:client_uuid/abandon
+  # POST /games/plays/:client_uuid/abandon - one dropped before its first turn
+  # is deleted outright rather than kept as abandoned.
   def abandon
     @play.abandon!
     respond_to do |format|
       format.html { redirect_to games_path }
-      format.json { render json: serialize_play(@play) }
+      format.json { @play.destroyed? ? head(:no_content) : render(json: serialize_play(@play)) }
     end
+  end
+
+  # GET /g/:id - the short link a game's QR label points at, stuck on its box.
+  # A game of it already going opens where it was left; otherwise New Game
+  # opens with it picked.
+  def scan
+    template = library.find(params[:id])
+    play = current_user.game_plays.active.where(game_template_id: template.id)
+    play = play.order(created_at: :desc).first
+    return redirect_to(game_play_path(play.id)) if play
+
+    redirect_to new_game_path(template_id: template.id)
   end
 
   # GET /games/legacy/:id - a manually-logged Game ActionEvent that never

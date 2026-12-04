@@ -10,6 +10,10 @@ class Games::SyncController < ApplicationController
   def create
     play = current_user.game_plays.find_or_initialize_by(client_uuid: params[:client_uuid])
     creating = play.new_record?
+    # Only Start sends a play's name and players. A late batch of turns for a
+    # play abandoned during setup, and so deleted, has none, and must not
+    # bring it back as a blank game.
+    return head(:not_found) if creating && params[:play].blank?
 
     ActiveRecord::Base.transaction do
       apply_play_attrs!(play, creating)

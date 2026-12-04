@@ -27,6 +27,12 @@ class QrLabelsController < ApplicationController
       @title = box.name
     end
 
+    if params[:game_id].present?
+      game = GameTemplate.shared_with(current_user).find(params[:game_id])
+      @url = game.short_url
+      @title = game.name
+    end
+
     @url ||= params[:url]
     @title ||= params[:title]
 

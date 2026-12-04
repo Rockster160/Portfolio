@@ -240,6 +240,7 @@ html.html-ctr-games body {
     &[open] summary { margin-bottom: 14px; }
     > div + div { margin-top: 18px; }
   }
+  .games-qr-label img { display: block; width: 180px; max-width: 100%; background: #fff; border-radius: 8px; }
 
   .games-switch {
     position: relative; width: 50px; height: 30px; border-radius: 999px; background: var(--g-surface-3); flex: none;

@@ -124,7 +124,11 @@ class GamePlay < ApplicationRecord
     scores.select { |_, v| v == target }.keys
   end
 
+  # A game dropped while the table was still being set out was never played,
+  # so it leaves nothing behind: the play goes, and its Game event with it.
   def abandon!
+    return discard! if in_setup?
+
     transaction do
       update!(status: :abandoned, ended_at: Time.current)
       sync_action_event!
@@ -139,6 +143,14 @@ class GamePlay < ApplicationRecord
   end
 
   private
+
+  def discard!
+    transaction do
+      event = action_event
+      destroy!
+      event&.destroy!
+    end
+  end
 
   def blank_players_data
     player_names.index_with { nil }

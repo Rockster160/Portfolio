@@ -121,6 +121,17 @@ RSpec.describe "Games::Sync" do
     end
   end
 
+  describe "a batch for a play that no longer exists" do
+    it "is turned away rather than bringing the play back as a blank game" do
+      body = { rolls: [{ client_uuid: SecureRandom.uuid, player_name: "Rocco", player_index: 0, value: 7, rolled_at: Time.current.iso8601 }] }
+
+      expect {
+        post "/games/plays/#{SecureRandom.uuid}/sync", params: body, as: :json
+      }.not_to(change(GamePlay, :count))
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe "voiding a roll" do
     it "marks it voided rather than deleting it" do
       play_uuid = SecureRandom.uuid

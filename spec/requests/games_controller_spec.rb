@@ -252,6 +252,56 @@ RSpec.describe GamesController do
       expect(play.reload.status).to eq("abandoned")
       expect(response).to redirect_to(games_path)
     end
+
+    it "deletes a play still being set up, and its Game event, rather than keeping it" do
+      play = build_play(started_at: nil, setup_started_at: 5.minutes.ago)
+      event = play.ensure_action_event!
+
+      post abandon_game_play_path(play.client_uuid)
+
+      expect(GamePlay.exists?(play.id)).to be(false)
+      expect(ActionEvent.exists?(event.id)).to be(false)
+      expect(response).to redirect_to(games_path)
+    end
+  end
+
+  describe "the game settings page's QR label" do
+    let!(:catan) { user.game_templates.create!(name: "Catan") }
+
+    it "shows an admin the label for the game's short link" do
+      user.update!(role: :admin)
+
+      get game_template_path(catan)
+      expect(response.body).to include(qr_label_path(:game, game_id: catan.id), "rdjn.me/g/#{catan.id}")
+    end
+
+    it "is not shown to anyone else" do
+      get game_template_path(catan)
+      expect(response.body).not_to include("QR label")
+    end
+  end
+
+  describe "GET /g/:id" do
+    let!(:catan) { user.game_templates.create!(name: "Catan") }
+
+    it "opens New Game with the game picked" do
+      get game_path(catan)
+      expect(response).to redirect_to(new_game_path(template_id: catan.id))
+    end
+
+    it "opens a game of it already going instead" do
+      play = build_play(game_template_id: catan.id)
+
+      get game_path(catan)
+      expect(response).to redirect_to(game_play_path(play.id))
+    end
+
+    it "never opens a stranger's game" do
+      risk = create(:user).game_templates.create!(name: "Risk")
+
+      get game_path(risk)
+      expect(response).not_to redirect_to(new_game_path(template_id: risk.id))
+    end
   end
 
   describe "GET /games/legacy/:id" do

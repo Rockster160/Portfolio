@@ -87,6 +87,11 @@ class GameTemplate < ApplicationRecord
     }
   end
 
+  # What the game's QR label points at, stuck on its box.
+  def short_url
+    "rdjn.me/g/#{id}"
+  end
+
   def setup?
     setup_notes.present?
   end
