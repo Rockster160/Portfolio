@@ -67,6 +67,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 }
 
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+  /// On the Mac, the window is the page edge to edge, with no title bar above it, and never so
+  /// narrow that the site's phone layout breaks.
+  func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+    #if targetEnvironment(macCatalyst)
+    guard let windowScene = scene as? UIWindowScene else { return }
+    windowScene.titlebar?.titleVisibility = .hidden
+    windowScene.titlebar?.toolbar = nil
+    windowScene.sizeRestrictions?.minimumSize = CGSize(width: 360, height: 480)
+    #endif
+  }
+
   func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
     Task {
       await QuickActions.perform(shortcutItem)

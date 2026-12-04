@@ -18,6 +18,8 @@ class Api::Ios::DevicesController < Api::Ios::BaseController
   # when it has just been allowed it.
   def update
     attrs = params.permit(*FIELDS).to_h
+    platform = params[:platform].to_s.to_sym
+    attrs[:platform] = platform if AppDevice::PLATFORMS.key?(platform)
     if params[:push_to_start_tokens].respond_to?(:permit!)
       attrs[:push_to_start_tokens] = current_device.push_to_start_tokens.to_h.merge(
         params[:push_to_start_tokens].permit!.to_h,
@@ -30,6 +32,7 @@ class Api::Ios::DevicesController < Api::Ios::BaseController
       permissions: params[:permissions].respond_to?(:permit!) ? params[:permissions].permit!.to_h : nil,
       sources:     params[:sources].respond_to?(:permit!) ? params[:sources].permit!.to_h : nil,
       turn_on:     params[:turn_on],
+      unavailable: params.key?(:unavailable) ? Array(params[:unavailable]) : nil,
     )
     render json: current_device.serialize
   end

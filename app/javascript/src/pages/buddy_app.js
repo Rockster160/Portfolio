@@ -225,7 +225,7 @@ $(document).ready(function() {
           show(false)
           if (reply.state === "denied") {
             button.remove()
-            if (note) note.textContent = "Denied in iOS Settings"
+            if (note) note.textContent = "Denied in Settings"
           }
           return
         }

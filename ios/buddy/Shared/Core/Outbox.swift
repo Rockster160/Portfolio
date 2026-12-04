@@ -67,6 +67,12 @@ struct OutboxItem: Codable, Identifiable, Equatable {
     }
   }
 
+  /// Sent by the device on its own (location, battery, workouts) rather than by anyone pressing
+  /// anything. These go through the same queue, but are never counted in what Buddy tells you.
+  var isBackground: Bool {
+    ["battery", "location", "health"].contains(source)
+  }
+
   var hasLocalFiles: Bool {
     guard case .object(let data)? = data, let files = data["local_files"]?.array else { return false }
     return !files.isEmpty
@@ -124,6 +130,8 @@ enum Outbox {
   private static let fileName = "outbox.json"
   private static let flushLock = NSLock()
   private static var flushing = false
+  /// Something was added while a flush was running, so it goes round once more.
+  private static var flushAgain = false
   /// The item a flush has on its way to the server right now.
   private static var sendingId: UUID?
   /// Items being taken back out, which a flush leaves alone meanwhile.
@@ -275,17 +283,41 @@ enum Outbox {
   /// Sends every pending item, oldest press first, one request each. An item is removed only after
   /// a 2xx for that item. A connection failure stops the pass — the rest would fail the same way —
   /// and a refusal marks just that item so the others still go.
+  ///
+  /// One asked for while another is running doesn't wait for the next one: the running flush goes
+  /// round again for whatever was added meanwhile, so a press during a send isn't left behind.
   @discardableResult
   static func flush() async -> Int {
     let started = flushLock.withLock {
-      if flushing { return false }
+      if flushing {
+        flushAgain = true
+        return false
+      }
       flushing = true
+      flushAgain = false
       return true
     }
     guard started else { return 0 }
     defer { flushLock.withLock { flushing = false } }
 
     guard Session.isSignedIn else { return 0 }
+    var sent = 0
+    var again = true
+    while again {
+      let pass = await flushPass()
+      sent += pass.sent
+      again = pass.connected && flushLock.withLock {
+        defer { flushAgain = false }
+        return flushAgain
+      }
+    }
+    if sent > 0 { ActivityLog.add("Sent \(sent) queued item\(sent == 1 ? "" : "s")") }
+    return sent
+  }
+
+  /// One pass over what's pending now. `connected` is false once the network failed, which hands
+  /// the rest to the system's background session.
+  private static func flushPass() async -> (sent: Int, connected: Bool) {
     var sent = 0
     let queue = items.filter { $0.state == .pending }.sorted { $0.pressedAt < $1.pressedAt }
     for (index, item) in queue.enumerated() {
@@ -304,6 +336,7 @@ enum Outbox {
         if reply.status == "failed" {
           reject(item.id, reply.error ?? "The server couldn't carry that out.")
         } else {
+          keepReply(item.id, reply)
           remove(item.id)
           await announceSent(item, reply: reply)
           sent += 1
@@ -322,7 +355,7 @@ enum Outbox {
         let handing = items.filter { waiting.contains($0.id) && $0.state == .pending && !$0.hasLocalFiles }
         handing.forEach { item in update(item.id) { $0.handedOff = true } }
         handing.forEach(BackgroundUploader.shared.schedule)
-        break
+        return (sent, false)
       } catch {
         update(item.id) {
           $0.attempts += 1
@@ -332,8 +365,47 @@ enum Outbox {
         }
       }
     }
-    if sent > 0 { ActivityLog.add("Sent \(sent) queued item\(sent == 1 ? "" : "s")") }
-    return sent
+    return (sent, true)
+  }
+
+  enum Delivery {
+    case sent(SubmissionReply?)
+    case waiting
+    case refused(String)
+  }
+
+  /// Sends one press now if it can, for whoever pressed it to hear how it went: sent, refused, or
+  /// still waiting after `within` seconds. One still waiting is handed to the system's background
+  /// session, which keeps trying after this process is suspended.
+  static func deliver(_ id: UUID, within seconds: Double = 4) async -> Delivery {
+    Task.detached { await flush() }
+    let deadline = Date().addingTimeInterval(seconds)
+    while Date() < deadline {
+      guard let item = items.first(where: { $0.id == id }) else { return .sent(takeReply(id)) }
+      if item.state == .rejected { return .refused(item.lastError ?? "The server couldn't carry that out.") }
+      try? await Task.sleep(nanoseconds: 200_000_000)
+    }
+    guard let item = items.first(where: { $0.id == id }) else { return .sent(takeReply(id)) }
+    if item.state == .pending, item.handedOff != true, !item.hasLocalFiles {
+      update(id) { $0.handedOff = true }
+      BackgroundUploader.shared.schedule(item)
+    }
+    return .waiting
+  }
+
+  /// The server's answer to each item this process sent, kept until `deliver` reads it.
+  private static var replies: [UUID: SubmissionReply] = [:]
+
+  private static func keepReply(_ id: UUID, _ reply: SubmissionReply) {
+    flushLock.withLock {
+      // Only a deliver that's still watching reads one, and it watches for a few seconds.
+      if replies.count > 20 { replies.removeAll() }
+      replies[id] = reply
+    }
+  }
+
+  private static func takeReply(_ id: UUID) -> SubmissionReply? {
+    flushLock.withLock { replies.removeValue(forKey: id) }
   }
 
   static func send(_ item: OutboxItem, wait: Bool = false) async throws -> SubmissionReply {
@@ -424,8 +496,8 @@ enum Outbox {
   static func announceSent(_ item: OutboxItem, reply: SubmissionReply?) async {
     guard item.announce == true else { return }
     let content = UNMutableNotificationContent()
-    content.title = "Sent later"
-    content.body = [item.summary, reply?.response].compactMap { $0 }.joined(separator: "\n")
+    content.title = Confirmation.sentLaterTitle
+    content.body = Confirmation.sentLater(item, reply: reply?.response)
     content.interruptionLevel = .timeSensitive
     let request = UNNotificationRequest(identifier: "sent-\(item.id.uuidString)", content: content, trigger: nil)
     try? await UNUserNotificationCenter.current().add(request)

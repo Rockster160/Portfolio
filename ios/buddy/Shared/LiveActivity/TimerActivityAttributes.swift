@@ -1,3 +1,5 @@
+// Live Activities are iPhone and iPad only; the Mac gets timers as notifications.
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import Foundation
 
@@ -73,3 +75,4 @@ extension TimerActivityAttributes.ContentState {
     )
   }
 }
+#endif

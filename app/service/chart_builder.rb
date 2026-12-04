@@ -9,9 +9,10 @@ class ChartBuilder
   # A reading in the shape the event code paths read: `timestamp` for where
   # it starts, `until` for the last time it was confirmed, and `name` the key's
   # label so a prefix splits into one series per key.
-  ReadingPoint = ::Struct.new(:id, :timestamp, :until, :value, :name, keyword_init: true) do
+  ReadingPoint = ::Struct.new(:id, :timestamp, :until, :value, :name, :kind, keyword_init: true) do
     def notes = ""
     def data = {}
+    def flag? = kind == :boolean
   end
 
   def initialize(chart, start_at: nil, end_at: nil, bucket: nil, range: nil)
@@ -25,16 +26,19 @@ class ChartBuilder
   def call
     @chart.user.timezone {
       datasets = series_defs.map.with_index { |sdef, idx|
+        band = band?(sdef)
         {
           label: sdef[:label],
-          data:  (bucket == :none ? point_data(sdef) : bucket_data(sdef)),
+          data:  series_data(sdef, band),
+          band:  (true if band),
+          spans: (band_spans(sdef) if band),
           # User-defined color for this series wins, then a semantic color (sign),
           # then the validated categorical palette.
           color: @chart.color_for(sdef[:label]).presence || sdef[:color] || PALETTE[idx % PALETTE.size],
           # Stack group: an explicit [group] wins; otherwise negated (burn) series
           # share one bar and positive another. Distinct groups render side by side.
           stack: (sdef[:group].presence || (sdef[:negate] ? "neg" : "pos")),
-        }
+        }.compact
       }
 
       {
@@ -44,6 +48,7 @@ class ChartBuilder
         chart_type:     @chart.chart_type,
         unit:           @chart.unit,
         break_outliers: @chart.break_outliers,
+        zero_based:     @chart.zero_based,
         metric:         @chart.metric,
         bucket:         bucket,
         range_label:    range_label,
@@ -108,10 +113,21 @@ class ChartBuilder
           timestamp: reading.recorded_at,
           until:     reading.last_seen_at,
           value:     value,
-          name:      reading.reading_key.label,
+          name:      reading.reading_key.name.presence || self.class.key_label(reading.key, query),
+          kind:      reading.reading_key.kind.to_sym,
         )
       }
     )
+  end
+
+  # An unnamed key in a legend, said as what tells it apart from the rest of the
+  # chart: under `tesla.tire_pressure`, `tesla.tire_pressure.front_left` is
+  # "Front left". A chart of one key falls back to that key's last word.
+  def self.key_label(key, prefix)
+    prefix = prefix.to_s.strip.delete_suffix(".")
+    rest = key.to_s.delete_prefix("#{prefix}.")
+    rest = key.to_s.split(".").last if rest == key.to_s
+    rest.tr("._", "  ").squish.capitalize
   end
 
   # Every matched event (union across queries), for full-span and header stats.
@@ -273,6 +289,41 @@ class ChartBuilder
     # (sign split, magnitudes, stats) reads through here. Zero is left alone so
     # empty buckets don't render as "-0".
     @chart.invert_sign && !raw.zero? ? -raw : raw
+  end
+
+  def series_data(sdef, band)
+    return [] if band
+    return bucket_data(sdef) unless bucket == :none
+
+    point_data(sdef)
+  end
+
+  # --- Bands: a yes/no reading on a time axis ---
+
+  # A series made only of yes/no readings (charging, a door open) draws as the
+  # spans it was true rather than a line hopping between 0 and 1, which would
+  # flatten against anything else on the chart. Bucketed charts keep the number,
+  # where an average is the share of the bucket it was true.
+  def band?(sdef)
+    return false unless @chart.readings? && bucket == :none
+
+    sdef[:events].present? && sdef[:events].all?(&:flag?)
+  end
+
+  # Epoch-ms [from, to] pairs, clipped to the range. A true row holds until the
+  # row after it says otherwise, since a report only comes when something
+  # changes; the last one holds until it was last confirmed.
+  def band_spans(sdef)
+    points = sdef[:events].sort_by(&:timestamp)
+    points.each_with_index.filter_map { |point, idx|
+      next unless point.value.positive?
+
+      from = [point.timestamp, range&.first].compact.max
+      to = [points[idx + 1]&.timestamp || point.until, range&.last].compact.min
+      next if to <= from
+
+      [from.to_i * 1000, to.to_i * 1000]
+    }
   end
 
   # --- Point mode (bucket == :none): one mark per event, time x-axis ---
@@ -533,6 +584,9 @@ class ChartBuilder
   # always the number of matched events in range.
   def stats
     events = in_range_events
+    # Charging beside a battery level would pull the average toward 0 and 1.
+    measured = events.reject { |evt| evt.is_a?(ReadingPoint) && evt.flag? }
+    events = measured if measured.any?
     return { count: 0, total: 0, average: 0 } if events.empty?
 
     values = events.map { |evt| value_for(evt) }

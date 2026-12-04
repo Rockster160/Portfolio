@@ -33,6 +33,13 @@ class AppDevice < ApplicationRecord
   FEATURES = AppDevices::Features::KEYS
   PERMISSION_FEATURES = AppDevices::Features::PERMISSION_KEYS
   PERMISSION_STATES = [:granted, :denied, :undetermined].freeze
+  # What each kind of device calls itself, by the `platform` it signs in with.
+  # The Mac runs the same app through Mac Catalyst.
+  PLATFORMS = {
+    ios:    { name: "iOS", battery: :phone },
+    ipados: { name: "iPadOS", battery: :ipad },
+    macos:  { name: "macOS", battery: :mac },
+  }.freeze
   # What a device does before anyone changes anything. A feature that needs a
   # permission from iOS starts off and stays off until the phone is allowed it.
   DEFAULT_FEATURES = (FEATURES - PERMISSION_FEATURES).freeze
@@ -60,6 +67,7 @@ class AppDevice < ApplicationRecord
     calendar_identifiers:          [],
     reminders_include_completed:   false,
     reminder_list_identifiers:     [],
+    opens_to:                      "",
   }.freeze
 
   belongs_to :user
@@ -108,9 +116,16 @@ class AppDevice < ApplicationRecord
     Array(features).map(&:to_s).include?(key.to_s)
   end
 
+  # A feature this kind of device can't run at all, like Live Activities on a
+  # Mac. The app says which; the page leaves them out.
+  def available?(key)
+    permission(key) != :unavailable
+  end
+
   # Whether iOS lets this feature run on the phone. Only the permission
   # features ever wait on this.
   def permitted?(key)
+    return false unless available?(key)
     return true unless PERMISSION_FEATURES.include?(key.to_s.to_sym)
 
     permission(key) == :granted
@@ -150,13 +165,18 @@ class AppDevice < ApplicationRecord
   # What the phone says about itself: what iOS allows, and which calendars and
   # reminder lists there are to choose from. A feature allowed after a tap on
   # the phone switches on; one iOS no longer allows switches off.
-  def report!(permissions: nil, sources: nil, turn_on: nil)
+  def report!(permissions: nil, sources: nil, turn_on: nil, unavailable: nil)
     if permissions
       states = permissions.to_h.to_h { |key, state| [key.to_s, state.to_s] }
       states = states.select { |key, state|
         PERMISSION_FEATURES.include?(key.to_sym) && PERMISSION_STATES.include?(state.to_sym)
       }
       self.permissions = self.permissions.to_h.merge(states)
+    end
+    unless unavailable.nil?
+      missing = Array(unavailable).map(&:to_s) & FEATURES.map(&:to_s)
+      kept = self.permissions.to_h.reject { |_key, state| state == "unavailable" }
+      self.permissions = kept.merge(missing.index_with { "unavailable" })
     end
     self.sources = sources.to_h if sources
     self.features = allowed_features(Array(features) | Array(turn_on).map(&:to_s))
@@ -185,6 +205,11 @@ class AppDevice < ApplicationRecord
   end
 
   def revoked? = revoked_at.present?
+
+  def platform_name = PLATFORMS.dig(platform.to_s.to_sym, :name) || "iOS"
+
+  # The dashboard's name for this device's own battery: phone, ipad or mac.
+  def battery_key = PLATFORMS.dig(platform.to_s.to_sym, :battery) || :phone
 
   def revoke!
     update!(revoked_at: Time.current, apns_token: nil, widget_push_token: nil)
@@ -238,6 +263,8 @@ class AppDevice < ApplicationRecord
 
   def cast_preferences(raw)
     raw.to_h.each_with_object({}) { |(key, value), cast|
+      next cast["opens_to"] = AppDevices::OpensTo.cast(user, value) if key.to_s == "opens_to"
+
       option = AppDevices::Features::OPTIONS[key.to_s.to_sym]
       next if option.nil?
 

@@ -92,6 +92,7 @@ final class PushService {
 enum DeviceSync {
   struct Body: Encodable {
     var name: String
+    var platform: String
     var model: String
     var osVersion: String
     var appVersion: String
@@ -103,6 +104,7 @@ enum DeviceSync {
     var permissions: [String: String]
     var sources: Sources
     var turnOn: [String]
+    var unavailable: [String]
   }
 
   struct Sources: Encodable {
@@ -127,11 +129,12 @@ enum DeviceSync {
 
   static func push(turnOn: [Feature] = []) async {
     guard Session.isSignedIn else { return }
-    let (deviceName, model, osVersion) = await MainActor.run {
-      (UIDevice.current.name, UIDevice.current.model, UIDevice.current.systemVersion)
+    let (deviceName, kind, model, osVersion) = await MainActor.run {
+      (DeviceKind.deviceName, DeviceKind.current, DeviceKind.model, UIDevice.current.systemVersion)
     }
     let body = Body(
       name: Session.current?.deviceName ?? deviceName,
+      platform: kind.platform,
       model: model,
       osVersion: osVersion,
       appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1",
@@ -143,6 +146,7 @@ enum DeviceSync {
       permissions: await Permissions.all(),
       sources: await MainActor.run { sources() },
       turnOn: turnOn.map(\.rawValue),
+      unavailable: await Permissions.unavailable().map(\.rawValue),
     )
     do {
       let settings = try await APIClient.shared.patch("api/ios/device", body: body, as: Settings.self)

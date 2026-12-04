@@ -28,6 +28,32 @@ the app is closed; the server keeps one message per `local_id`, so nothing doubl
 Widgets and Live Activities can't be web pages, so they draw with the site's palette
 (`Shared/Views/SiteStyle.swift`, taken from `_variables.scss` and `forms.scss`).
 
+## iPhone, iPad and Mac
+
+One app runs on all three: universal for iPhone and iPad, and on the Mac through Mac Catalyst,
+laid out at the Mac's own size. Each signs in as its own device with its own settings page, filed
+under `platform` (`ios`, `ipados`, `macos`), and tells the server what it can't run at all
+(`unavailable`), which its page then leaves out: the Mac has no Live Activities, AlarmKit or
+Health, so a timer reaches it as a notification. Code for the iPhone and iPad alone sits behind
+`#if !targetEnvironment(macCatalyst)`.
+
+Each device opens to what its page sets under **Opens to**: Buddy, another chat, or a board
+(`AppModel.homePath`).
+
+Batteries (`App/Sources/Batteries.swift`) are filed under fixed names the dashboard knows:
+`phone`, `ipad`, `mac`, `airpods`, `pencil`, `trackpad`, `keyboard`, `mouse`. Every read hangs on
+something happening, never a timer:
+
+| What | Where it's read | When |
+|---|---|---|
+| The device's own battery | iOS's battery events; IOKit's power-source event on a Mac | each change |
+| Magic Trackpad, Keyboard, Mouse | the Mac's I/O Registry (`BatteryPercent`) | connect, disconnect, each Mac battery change, app to the front |
+| A Pencil, other Bluetooth accessories | the standard Bluetooth battery service | connect, and its own notifications |
+| AirPods | the status they broadcast to nearby Apple devices | an 8-second listen at each of the moments above |
+
+AirPods can't be asked for their level by any app; the broadcast is the same one the battery
+popup reads. It's in steps of ten percent and names no pair, so the nearest one heard wins.
+
 ## Layout
 
 | Path | What |
@@ -51,7 +77,8 @@ Widgets and Live Activities can't be web pages, so they draw with the site's pal
    (`group.com.ardesian.buddy`), HealthKit, Time Sensitive Notifications. Automatic signing
    creates the extension App IDs (`.widgets`, `.notification-service`, `.share`); each needs the
    same App Group.
-4. Open `Buddy.xcodeproj`, pick a device, run.
+4. Open `Buddy.xcodeproj`, pick a device, run. For the Mac, pick **My Mac** as the destination;
+   the first run registers the Mac with the team.
 
 A simulator build needs no signing:
 

@@ -95,6 +95,7 @@ class CustomChartsController < ApplicationController
         :colors_task,
         :invert_sign,
         :break_outliers,
+        :zero_based,
       ],
     )
     permitted[:config] = permitted[:config].to_h if permitted[:config].present?

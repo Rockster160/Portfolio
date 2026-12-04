@@ -22,7 +22,7 @@ enum ActionRunner {
       guard action.inline == true else { return .queued(await queue(item)) }
       do {
         let reply = try await Outbox.sendInline(item)
-        return .replied(reply.response ?? "Sent.")
+        return .replied(Confirmation.delivered(item, reply: reply.response))
       } catch let notSent as NotSent {
         return .failed(notSent)
       } catch {

@@ -60,7 +60,7 @@ final class AppModel: ObservableObject {
       Task { @MainActor in AppModel.shared.shell.emit("buddy:outbox") }
     }
     if signedIn {
-      shell.load(Self.buddyPath())
+      shell.load(Self.homePath())
     } else {
       showLogin()
     }
@@ -86,12 +86,12 @@ final class AppModel: ObservableObject {
 
   /// The login page, carrying what this phone is so the device it signs in as is named for it.
   func showLogin() {
-    let device = UIDevice.current
     shell.refreshNativeInfo()
     shell.loadPublic("app/login", query: [
-      "device[name]": device.name,
-      "device[model]": device.model,
-      "device[os_version]": device.systemVersion,
+      "device[name]": DeviceKind.deviceName,
+      "device[platform]": DeviceKind.current.platform,
+      "device[model]": DeviceKind.model,
+      "device[os_version]": UIDevice.current.systemVersion,
       "device[app_version]": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1",
       "device[timezone]": TimeZone.current.identifier,
     ])
@@ -101,7 +101,7 @@ final class AppModel: ObservableObject {
     signedIn = true
     shell.refreshNativeInfo()
     PushService.shared.register()
-    shell.load(Self.buddyPath())
+    shell.load(Self.homePath())
     didBecomeActive()
   }
 
@@ -116,7 +116,7 @@ final class AppModel: ObservableObject {
   }
 
   func reloadPage() {
-    shell.load(shell.lastPath ?? Self.buddyPath())
+    shell.load(shell.lastPath ?? Self.homePath())
   }
 
   /// A page that couldn't load, with no copy kept, would leave the screen empty with nothing to
@@ -156,7 +156,7 @@ final class AppModel: ObservableObject {
     guard signedIn else { return }
     switch route {
     case .home:
-      shell.load(Self.buddyPath())
+      shell.load(Self.homePath())
     case .buddy(let id):
       shell.load(Self.buddyPath(conversationId: id))
     case .web(let path):
@@ -183,17 +183,32 @@ final class AppModel: ObservableObject {
     }
   }
 
+  /// What this device opens to, as set on its page on the site: Buddy, another chat, or a board.
+  static func homePath() -> String {
+    let opensTo = Preferences.current.opensTo.split(separator: ":")
+    guard opensTo.count == 2, let id = Int(opensTo[1]) else { return buddyPath() }
+    switch opensTo[0] {
+    case "chat": return buddyPath(conversationId: id)
+    case "board": return bytePath("/board/\(id)", fallback: "/byte/board")
+    default: return buddyPath()
+    }
+  }
+
   /// The Buddy page on its own subdomain, asked for directly: `/byte` on the main site is only a
   /// redirect there, and with no signal a redirect can't be followed, while the Buddy page's
   /// service worker answers for its own address straight from the phone.
   static func buddyPath(conversationId: Int? = nil) -> String {
-    let server = BuddyConfig.serverURL
     let query = conversationId.map { "?conversation_id=\($0)" } ?? ""
+    return bytePath("/", fallback: "/byte") + query
+  }
+
+  private static func bytePath(_ path: String, fallback: String) -> String {
+    let server = BuddyConfig.serverURL
     guard let host = server.host, host.rangeOfCharacter(from: .letters) != nil,
-          var components = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return "/byte\(query)" }
+          var components = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return fallback }
     components.host = "byte.\(host)"
-    components.path = "/"
-    return (components.string ?? "/byte") + query
+    components.path = path
+    return components.string ?? fallback
   }
 
   /// The quick prompt page for something that asks before it sends, e.g. "Take me to" + typed.
@@ -241,7 +256,7 @@ final class AppModel: ObservableObject {
     switch await ActionRunner.run(action, source: source) {
     case .queued(let item):
       if Preferences.current.commandsShowConfirmations {
-        shell.flash(Outbox.items.contains(where: { $0.id == item.id }) ? "Queued, sends when it can" : "Sent")
+        shell.flash(Confirmation.afterFlush(item))
       }
     case .replied(let text):
       shell.flash(text)

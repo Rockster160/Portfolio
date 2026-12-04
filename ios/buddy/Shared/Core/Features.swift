@@ -90,6 +90,9 @@ struct Preferences: Codable, Equatable {
 
   var commandsShowConfirmations = true
 
+  /// What the app opens to: blank for Buddy, `chat:<id>` or `board:<id>` (AppDevices::OpensTo).
+  var opensTo = ""
+
   enum LocationMode: String, Codable, CaseIterable, Identifiable {
     case significant
     case balanced
@@ -142,5 +145,6 @@ struct Preferences: Codable, Equatable {
     reminderListIdentifiers = value(.reminderListIdentifiers, defaults.reminderListIdentifiers)
     remindersIncludeCompleted = value(.remindersIncludeCompleted, defaults.remindersIncludeCompleted)
     commandsShowConfirmations = value(.commandsShowConfirmations, defaults.commandsShowConfirmations)
+    opensTo = value(.opensTo, defaults.opensTo)
   }
 }

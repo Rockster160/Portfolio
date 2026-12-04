@@ -3,7 +3,7 @@
 # phone its own device token, passed to the app on the page rather than in a
 # URL so it never lands in a log.
 class AppSessionsController < ApplicationController
-  DEVICE_FIELDS = [:name, :model, :os_version, :app_version, :timezone].freeze
+  DEVICE_FIELDS = [:name, :platform, :model, :os_version, :app_version, :timezone].freeze
 
   before_action :from_the_app
   before_action :set_device_params
@@ -24,7 +24,7 @@ class AppSessionsController < ApplicationController
     @device, @token = AppDevice.issue!(
       @user,
       name:         @device_params[:name].presence || "iPhone",
-      platform:     :ios,
+      platform:     platform,
       model:        @device_params[:model],
       os_version:   @device_params[:os_version],
       app_version:  @device_params[:app_version],
@@ -42,6 +42,12 @@ class AppSessionsController < ApplicationController
   # site's own login instead of adding a phone that doesn't exist.
   def from_the_app
     redirect_to login_path unless request.user_agent.to_s.include?("BuddyiOS")
+  end
+
+  # An app from before iPad and Mac sends no platform, and was an iPhone.
+  def platform
+    platform = @device_params[:platform].to_s.to_sym
+    AppDevice::PLATFORMS.key?(platform) ? platform : :ios
   end
 
   def set_device_params

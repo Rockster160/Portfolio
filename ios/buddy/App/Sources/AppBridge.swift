@@ -16,8 +16,10 @@ enum AppBridge {
       let state = await FeatureManager.shared.requestPermission(feature)
       return ["state": state.rawValue]
     case "outbox":
-      // The summary is worked out from the item rather than stored, so it's added by hand.
-      return Outbox.items.map { item in
+      // The summary is worked out from the item rather than stored, so it's added by hand. The
+      // device's own reports (location, battery, workouts) are left off: the queue shown is
+      // what was pressed.
+      return Outbox.items.filter { !$0.isBackground }.map { item in
         var row = WebShell.plain(item) as? [String: Any] ?? [:]
         row["summary"] = item.summary
         return row

@@ -1,3 +1,4 @@
+#if !targetEnvironment(macCatalyst)
 import Foundation
 import WatchConnectivity
 
@@ -48,3 +49,12 @@ final class WatchLink: NSObject, WCSessionDelegate {
     update()
   }
 }
+
+#else
+/// A Mac has no paired watch; the watch keeps taking its sign-in and links from the phone.
+final class WatchLink {
+  static let shared = WatchLink()
+  func start() {}
+  func update() {}
+}
+#endif

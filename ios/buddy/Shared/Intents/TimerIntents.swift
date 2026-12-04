@@ -1,3 +1,5 @@
+// The buttons on a timer's Live Activity, which the Mac doesn't have.
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import AppIntents
 import Foundation
@@ -62,3 +64,4 @@ struct TimerControlIntent: LiveActivityIntent {
     return .result()
   }
 }
+#endif

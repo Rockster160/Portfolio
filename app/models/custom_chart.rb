@@ -51,6 +51,7 @@ class CustomChart < ApplicationRecord
     colors_task:    "",
     invert_sign:    false,
     break_outliers: true,
+    zero_based:     true,
   }.freeze
 
   # A symbolized, default-filled view of the jsonb config.
@@ -88,6 +89,10 @@ class CustomChart < ApplicationRecord
   # Lets the y-axis cut out the empty stretch below a few far-off values, so one
   # huge month doesn't flatten every other bar into the baseline.
   def break_outliers = ::ActiveModel::Type::Boolean.new.cast(settings[:break_outliers])
+
+  # A temperature or a tire pressure moves a few units far from zero, so an axis
+  # that starts there draws it as a flat line along the top.
+  def zero_based = ::ActiveModel::Type::Boolean.new.cast(settings[:zero_based])
 
   # Name of a Jil `function()::Hash` task returning { "Series label" => "#hex" }.
   # Lets a chart whose series come from a maintained vocabulary follow that

@@ -46,6 +46,15 @@ RSpec.describe "Buddy app login page", type: :request do
     expect(response).to redirect_to(app_device_path(app_device))
   end
 
+  it "files an iPad or a Mac under its own kind, and an app from before them as an iPhone" do
+    device[:platform] = "macos"
+    log_in!
+    device[:platform] = "toaster"
+    log_in!
+
+    expect(AppDevice.order(:id).pluck(:platform)).to eq(["macos", "ios"])
+  end
+
   it "refuses a wrong password", :aggregate_failures do
     log_in!(password: "nope")
 
