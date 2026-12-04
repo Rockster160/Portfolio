@@ -11,6 +11,7 @@
 #  id                   :bigint           not null, primary key
 #  action               :integer
 #  before               :jsonb            not null
+#  branch_schema        :text
 #  close_at             :datetime
 #  closed_at            :datetime
 #  decided_at           :datetime
@@ -74,5 +75,16 @@ class JilDraft < ApplicationRecord
     return {} if action_delete?
 
     before.to_h.merge(proposal.to_h.slice(*FIELDS))
+  end
+
+  # The schema.txt the session drafts against: a feature build's branch copy,
+  # handed over with the request so the task can use what that branch adds,
+  # or nil for the deployed one. Read from any draft in the session, so every
+  # draft the session works on is checked the same way.
+  def session_schema
+    return branch_schema if branch_schema.present?
+
+    session = JilDraft.where(user_id: user_id, session_id: session_id)
+    session.where.not(branch_schema: nil).pick(:branch_schema)
   end
 end

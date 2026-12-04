@@ -36,9 +36,20 @@ Buddy::Tools.register(
       {"place": "home", "expect": "away"}              where THEY are
       {"find": "chore_completions", "query": "name:\\"<Chore Name>\\" is:today", "expect": "missing"}
       {"task": <a function from jil_functions>, "expect": "truthy"}   or "falsy"
+      {"press": "hold"}                                which press ran it: single, double or hold
 
     "This if that, otherwise the other" is two items with opposite
-    conditions, and still runs with no model in between.
+    conditions, and still runs with no model in between. So a button that
+    does one thing on a tap and another on a hold is one key with two items,
+    `{"press": "single"}` on one and `{"press": "hold"}` on the other. That
+    works on a key that's already set, when its button runs it on any press.
+
+    "Holding" a button is its hold press, never another word for pressing it.
+    "Make a hold do X", "when I hold it, X", on a button that already does
+    something keeps what it does on the tap: save BOTH, the item it has now (every argument as shown
+    after the summary) gated to `{"press": "single"}`, and X gated to
+    `{"press": "hold"}`. Saving X alone, ungated, replaces the tap - every
+    press would then do X.
 
     Only when nothing they have can do it, even with a condition on it, use
     `{"tool_name":"ask_buddy","payload":{"text":<their words>}}`, which hands
@@ -59,7 +70,7 @@ Buddy::Tools.register(
     items:    { type: :string, required: true, description: "JSON array of {tool_name, payload, only_if?}, in order; [] clears it" },
     add:      { type: :boolean, required: false, description: "true puts the items after what's already there instead of replacing it" },
     button:   { type: :string, required: false, description: "A button's name, from the list after the summary" },
-    press:    { type: :string, required: false, description: "single, double or hold; omit for any press" },
+    press:    { type: :string, required: false, description: "For a new button key: single, double or hold; omit for any press" },
     phrase:   { type: :string, required: false, description: "Words said to Jarvis that should run it" },
     listener: { type: :string, required: false, description: "A Jil listener, for anything that isn't a button or phrase" },
   },

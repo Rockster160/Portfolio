@@ -42,6 +42,13 @@
 #
 #     { kind: :time, after: "22:00", before: "06:00", days: "weekdays" }
 #
+#   PRESS - which press of a button started this run, so one button can do
+#   one thing on a tap and another on a hold. Only a run a button started has
+#   a press to ask about, so the caller hands it in (`met?(press:)`) and
+#   anything else raises rather than reading as a no:
+#
+#     { kind: :press, press: "hold", expect: :is }
+#
 # And two that hold the others, so one rule can say all of it at once - "if
 # the garage is open, it's after ten and I'm not home":
 #
@@ -105,13 +112,14 @@ module ScheduleCondition
     boxes:             ->(user) { Box.where(user_id: user.id) },
   }.freeze
 
-  KINDS   = %i[search jil location device time all any].freeze
+  KINDS   = %i[search jil location device time press all any].freeze
   EXPECTS = {
     search:   %i[found missing],
     jil:      %i[truthy falsy],
     location: %i[at away],
     device:   %i[is is_not],
     time:     %i[inside outside],
+    press:    %i[is is_not],
     all:      %i[met],
     any:      %i[met],
   }.freeze
@@ -160,14 +168,17 @@ module ScheduleCondition
   # as `search_scope.send(:is_search, value)`, so there is nowhere to hand it
   # one. The app sets no `config.time_zone`, so without this the boundary lands
   # on UTC's 4am and a chore ticked off at 11pm belongs to tomorrow.
-  def met?(condition, user:)
+  #
+  # `press` is the press that started this run ("single", "hold"), for the
+  # press kind; nil when nothing was pressed.
+  def met?(condition, user:, press: nil)
     data = normalize(condition)
     return true if data.blank?
 
-    user.timezone { answer(data, user) }
+    user.timezone { answer(data, user, press) }
   end
 
-  def answer(data, user)
+  def answer(data, user, press=nil)
     case data[:kind]
     when :search
       exists = matches(data, user).exists?
@@ -184,8 +195,9 @@ module ScheduleCondition
     when :time
       inside = TimeWindow.inside?(data, Time.current.in_time_zone(user.timezone))
       data[:expect] == :outside ? !inside : inside
+    when :press then Press.answer(data, press)
     when :all, :any
-      Group.answer(data) { |part| answer(part, user) }
+      Group.answer(data) { |part| answer(part, user, press) }
     end
   end
 
@@ -309,13 +321,14 @@ module ScheduleCondition
   end
 
   # The keys that say a condition is there at all.
-  SIGNAL_KEYS = %i[find query task place device state after before days of].freeze
+  SIGNAL_KEYS = %i[find query task place device state after before days press of].freeze
 
   # Which kind a row is when it doesn't say. The model writes these as plain
   # objects - `{device:, state:}`, `{after: "22:00"}` - and naming the kind on
   # every one is ceremony the keys already settle.
   def inferred_kind(data)
     return :all if data[:of].present?
+    return :press if data[:press].present?
     return :device if data[:device].present?
     return :time if data.values_at(:after, :before, :days).any?(&:present?)
     return :location if data[:place].present? && data[:find].blank?
@@ -354,7 +367,9 @@ module ScheduleCondition
   # * a device has to be one that reports in. Its current state is beside
   #   the point; the name being wrong is not.
   # * a time window was already proven readable by normalize.
-  def validate!(condition, user)
+  # * a press is refused outright unless the caller runs from a button
+  #   (`presses: true`), since nothing else will ever have one to answer it.
+  def validate!(condition, user, presses: false)
     data = normalize(condition)
     return if data.nil?
 
@@ -364,7 +379,8 @@ module ScheduleCondition
     when :location then validate_place!(data, user)
     when :device
       Device.state(data[:device], user)
-    when :all, :any then data[:of].each { |part| validate!(part, user) }
+    when :press then Press.validate!(presses)
+    when :all, :any then data[:of].each { |part| validate!(part, user, presses: presses) }
     end
     data
   end
@@ -406,6 +422,8 @@ module ScheduleCondition
     TimeWindow.normalize(data)
   end
 
+  def normalize_press(data) = Press.normalize(data)
+
   # One line for a person: what this is waiting on, in the order they'd say it.
   def describe(condition)
     data = normalize(condition)
@@ -428,6 +446,7 @@ module ScheduleCondition
       "#{data[:device]} is #{"not " if data[:expect] == :is_not}#{data[:state]}"
     when :time
       "it's #{"not " if data[:expect] == :outside}#{TimeWindow.phrase(data)}"
+    when :press then Press.phrase(data)
     when :all, :any
       data[:of].map { |part| clause(part) }.to_sentence(
         two_words_connector: data[:kind] == :all ? " and " : " or ",

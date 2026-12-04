@@ -33,6 +33,19 @@ RSpec.describe "Jil drafts from the Mini", type: :request do
     expect(task.reload.code).to include("\"ok\"")
   end
 
+  it "keeps the branch's Jil schema only when it differs from the deployed one", :aggregate_failures do
+    deployed = File.read(Jil::Validator.schema_path)
+    branch   = "#{deployed}[Shelf]\n  #count(String:Item)::Numeric\n"
+    [branch, deployed].each do |schema|
+      post "/webhooks/byte/jil_drafts",
+        params:  { build_id: build.id, request: "Count the drinks.", schema: schema },
+        as:      :json,
+        headers: { "X-Byte-Secret" => "shh" }
+    end
+
+    expect(JilDraft.order(:id).map(&:branch_schema)).to eq([branch, nil])
+  end
+
   it "says so when there's no brief" do
     post "/webhooks/byte/jil_drafts", params: { build_id: build.id, request: " " }, as: :json, headers: { "X-Byte-Secret" => "shh" }
 

@@ -310,6 +310,28 @@ class AgendaSchedule < ApplicationRecord
     self.until_on = recurrence_rule.date_of_occurrence(occurrence_count)
   end
 
+  # Ends the rule the day before `cutoff_date`. A Google series has its
+  # upstream rule cut FIRST, so a rejection leaves both copies as they were
+  # rather than ours ending while Google's carries on forever.
+  def truncate_before!(cutoff_date)
+    if agenda.managed_externally? && external_uid.present?
+      ::GoogleCalendar::ItemMirror.series_truncate!(self, cutoff_date)
+    end
+    update!(occurrence_count: nil, until_on: cutoff_date - 1)
+  end
+
+  # Calls the series off from the occurrence starting at `start_at`: that one
+  # and every one after it stop, and everything before stays. Rows already
+  # drawn from then on are cancelled rather than destroyed so their history
+  # survives; views filter them out through `not_cancelled`.
+  def cancel_from!(start_at)
+    truncate_before!(start_at.in_time_zone(user.timezone).to_date)
+    agenda_items.where(start_at: start_at..).update_all( # rubocop:disable Rails/SkipsModelValidations
+      status:       AgendaItem.statuses[:cancelled],
+      cancelled_at: Time.current,
+    )
+  end
+
   # Back-compat alias. Older callsites (controller + specs) expected a
   # destroy-and-recreate; we now upsert in materialize_upcoming! so the
   # same materialized rows survive a schedule edit, keeping their IDs +

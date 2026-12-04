@@ -618,6 +618,10 @@ module FeatureBuilder
     :syncing
   end
 
+  # A PR body heading for steps a person still has to take once it's merged: an
+  # app to create, a setup command to run.
+  SETUP_AFTER_MERGE_RX = /^\#{1,6}\s*After merg/i
+
   def pull_request!(payload, repo=Repos::PORTFOLIO)
     return :ignored unless payload["action"] == "closed"
 
@@ -629,7 +633,12 @@ module FeatureBuilder
     # Saved before anything else so the merge queue holds for its deploy, even
     # while the Mini is still to be told. In another repo, it's what the
     # laptop's checkout has to have for the build to be pulled.
-    build.update!(merge_sha: payload.dig("pull_request", "merge_commit_sha")) if merged
+    if merged
+      build.update!(
+        merge_sha:         payload.dig("pull_request", "merge_commit_sha"),
+        setup_after_merge: SETUP_AFTER_MERGE_RX.match?(payload.dig("pull_request", "body").to_s),
+      )
+    end
     unless ByteLocal.builder(:finish, build_id: build.id, merged: merged)
       FeatureBuildFinishWorker.perform_in(FeatureBuildFinishWorker::RETRY_IN, build.id, merged)
       return :mini_unreachable

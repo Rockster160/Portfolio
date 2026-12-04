@@ -91,6 +91,22 @@
 
       <div class="cc-field cc-form-row">
         <div>
+          <%= label_tag nil, "Axis low" %>
+          <%= number_field_tag "custom_chart[config][y_min]", @chart.settings[:y_min], step: :any, placeholder: "Fits the values" %>
+        </div>
+        <div>
+          <%= label_tag nil, "Axis high" %>
+          <%= number_field_tag "custom_chart[config][y_max]", @chart.settings[:y_max], step: :any, placeholder: "Fits the values" %>
+        </div>
+      </div>
+
+      <div class="cc-field">
+        <%= label_tag nil, "Shade between — one per line: Label = Low series .. High series" %>
+        <%= text_area_tag "custom_chart[config][shades]", @chart.settings[:shades], rows: 2, placeholder: "Main = Main low .. Main high" %>
+      </div>
+
+      <div class="cc-field cc-form-row">
+        <div>
           <%= label_tag nil, "Bucket" %>
           <%= select_tag "custom_chart[config][bucket]",
             options_for_select(CustomChart::BUCKETS.map { |v| [v.to_s.humanize, v] }, @chart.bucket.to_s) %>
@@ -106,7 +122,7 @@
         <div>
           <%= label_tag nil, "Default range" %>
           <%= select_tag "custom_chart[config][range]",
-            options_for_select(%w[1wk 1mo 3mo 6mo 12mo 24mo ytd all].map { |v| [v, v] }, @chart.range) %>
+            options_for_select(CustomChart::RANGES.map { |v| [v, v] }, @chart.range) %>
         </div>
         <div>
           <%= label_tag nil, "Unit" %>

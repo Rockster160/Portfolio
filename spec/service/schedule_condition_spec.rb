@@ -366,4 +366,35 @@ RSpec.describe ScheduleCondition do
       expect(described_class.met?({}, user: user)).to be(true)
     end
   end
+
+  describe "which press started the run" do
+    let(:hold) { { press: "hold" } }
+
+    it "holds for that press and not another", :aggregate_failures do
+      expect(described_class.met?(hold, user: user, press: "hold")).to be(true)
+      expect(described_class.met?(hold, user: user, press: "single")).to be(false)
+      expect(described_class.met?(hold.merge(expect: :is_not), user: user, press: "single")).to be(true)
+    end
+
+    it "can't be answered when nothing was pressed" do
+      expect { described_class.met?(hold, user: user) }.to raise_error(/no button press/)
+    end
+
+    it "is answered inside a group", :aggregate_failures do
+      either = { kind: :any, of: [hold, { press: "double" }] }
+
+      expect(described_class.met?(either, user: user, press: "double")).to be(true)
+      expect(described_class.met?(either, user: user, press: "single")).to be(false)
+    end
+
+    it "is only taken from a caller that runs from a button", :aggregate_failures do
+      expect { described_class.validate!(hold, user) }.to raise_error(/something a button runs/)
+      expect(described_class.validate!(hold, user, presses: true)).to include(kind: :press, press: "hold")
+      expect { described_class.normalize({ press: "squeeze" }) }.to raise_error(/single, double or hold/)
+    end
+
+    it "says which press it waits for" do
+      expect(described_class.describe(hold)).to eq("only if it's a hold press")
+    end
+  end
 end

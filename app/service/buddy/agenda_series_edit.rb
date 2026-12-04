@@ -11,24 +11,59 @@ module Buddy
   #
   # The occurrences follow on their own: AgendaSchedule re-materializes on a
   # name/time/duration/kind change and moves its rows on an agenda change, so
-  # everything here is one `update!`.
+  # everything here is one `update!`. A series on a Google-synced calendar has
+  # its master event PATCHed in the same transaction, so a rejection rolls the
+  # local change back.
   module AgendaSeriesEdit
     module_function
 
     def call(payload, ctx)
       schedule = AgendaSchedule.find(payload[:agenda_schedule_id])
-      attrs    = attrs_for(payload, schedule, ctx)
-      schedule.update!(attrs) unless attrs.empty?
+      return cancel(schedule, payload, ctx) if payload[:cancelled] == "true"
+
+      attrs = attrs_for(payload, schedule, ctx)
+      write!(schedule, attrs) unless attrs.empty?
 
       { agenda_schedule_id: schedule.id, updated_fields: attrs.keys }
     end
 
-    def attrs_for(payload, schedule, ctx)
-      # Cancelling a series is ending it, which is a different ask from editing
-      # one - and answering it here would silently take every future occurrence
-      # off the calendar under a receipt that says "updated".
-      raise "cancelling a whole series isn't something I can do yet" if payload[:cancelled] == "true"
+    # Cancelling a series ENDS it at the occurrence they named, exactly as
+    # deleting "this and following" does in the app. The ones already past
+    # stay, as the history they are.
+    def cancel(schedule, payload, ctx)
+      from = ctx.resolve_time(payload[:cancel_from])
+      raise "which occurrence should the series end at?" if from.nil?
 
+      locked!(schedule) { schedule.cancel_from!(from) }
+      { agenda_schedule_id: schedule.id, updated_fields: [:until_on], cancelled_from: from }
+    end
+
+    def write!(schedule, attrs)
+      google = schedule.agenda.managed_externally?
+      locked!(schedule) {
+        ActiveRecord::Base.transaction do
+          schedule.update!(attrs)
+          ::GoogleCalendar::ItemMirror.series_update!(schedule, mirrored(schedule, attrs)) if google
+        end
+      }
+    end
+
+    # Google's master carries its length as a start and an end, and those are
+    # only sent alongside a start time, so a length change on its own carries
+    # the time it already has.
+    def mirrored(schedule, attrs)
+      return attrs unless attrs.key?(:duration_minutes) && !attrs.key?(:start_time)
+
+      attrs.merge(start_time: schedule.start_time.strftime("%H:%M"))
+    end
+
+    def locked!(schedule, &)
+      return if ::GoogleCalendar::ItemMirror.with_write_lock(schedule.agenda, &)
+
+      raise "#{schedule.agenda.name} is busy syncing with Google - try again in a moment"
+    end
+
+    def attrs_for(payload, schedule, ctx)
       attrs = {}
       attrs[:name]      = payload[:title]    if payload[:title].present?
       attrs[:location]  = payload[:location] if payload[:location].present?
@@ -62,11 +97,16 @@ module Buddy
       attrs
     end
 
-    def receipt(result, _ctx)
+    def receipt(result, ctx)
       schedule = AgendaSchedule.find_by(id: result[:agenda_schedule_id])
       name     = schedule&.name || "that series"
       fields   = Array(result[:updated_fields]).map(&:to_s)
       phrase   = Buddy::ReminderPresenter.repeat_phrase(schedule&.recurrence || {})
+
+      if result[:cancelled_from].present?
+        from = ctx.resolve_time(result[:cancelled_from]).in_time_zone(ctx.user.timezone)
+        return "#{name} is cancelled from #{from.strftime("%a %b %-d")} on ✓"
+      end
 
       return "Moved every #{name} to #{schedule&.agenda&.name} ✓" if fields.include?("agenda_id")
       return "Updated #{name} ✓" unless fields.include?("start_time") && schedule

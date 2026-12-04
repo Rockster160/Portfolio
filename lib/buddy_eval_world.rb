@@ -515,6 +515,28 @@ class BuddyEvalWorld
       )
     }
 
+    # Two of the same thing in one month, for "cancel my eye appointment in
+    # May" and then "both of them". The month is in the sentence, so it is the
+    # coming May whatever day the eval runs on. Any already on their calendars
+    # count toward the two: a third would make "both" a question.
+    zone = ActiveSupport::TimeZone[user.timezone] || Time.zone
+    year = Date.current.year + (Date.current.month >= 5 ? 1 : 0)
+    may  = zone.local(year, 5, 1)
+    eyes = AgendaItem.where(agenda_id: user.agendas.map(&:id), start_at: may..may.end_of_month)
+    eyes = eyes.select { |item| item.name.to_s.match?(/eye/i) }
+    [12, 26].each_with_index do |day, index|
+      on = zone.local(year, 5, day, 10)
+      reuse(eyes[index]) {
+        AgendaItem.create!(
+          agenda:   agenda,
+          kind:     :event,
+          name:     "Eye appointment",
+          start_at: on,
+          end_at:   on + 1.hour,
+        )
+      }
+    end
+
     # A REPEATING one, for the series probes. MATERIALIZE_WINDOW is 30 hours,
     # so most of its occurrences exist only as the rule - which is the whole
     # point of it being here. Its items are `dependent: :destroy`, so the

@@ -20,7 +20,10 @@ Buddy::Tools.register(
 
     `days` comes back too: the coming week, one row per day by name, with its
     high, low, chance of rain and sky. That is the forecast for "what's the
-    weekend looking like" or "the weather for each day".
+    weekend looking like" or "the weather for each day". `today` names the day
+    it is for them, and `next_dry` is the first day from today on that is
+    neither wet nor likely to be - the answer to "when can I get out and rake",
+    already worked out.
 
     `location` is OPTIONAL:
       - omit it for home / local weather ("what's it like out?").
@@ -68,19 +71,28 @@ Buddy::Tools.register(
       end
     )
 
+    # The first day from today on that is under a 30% chance of rain and isn't
+    # forecast wet anyway: worked out here, because read off the list a reply
+    # will offer a morning on a day it has just called rainy.
+    today = Buddy::Day.today(ctx.user)
+    wet = %w[Rain Snow Drizzle Thunderstorm]
+    dry = days.find { |day| day[:date] >= today && day[:rain].to_i < 30 && wet.exclude?(day[:sky]) }
+
     {
-      place:   label,
-      reading: summary,
-      days:    days.map { |day|
+      place:    label,
+      reading:  summary,
+      today:    today.strftime("%A %-d %B"),
+      next_dry: dry ? "#{dry[:date].strftime("%A")} #{dry[:date].iso8601}" : "none this week",
+      days:     days.map { |day|
         { day: day[:date].strftime("%A"), date: day[:date].iso8601 }.merge(
           day.slice(:high, :low, :rain, :sky, :notable).compact,
         )
       },
-      how:     "Tell them in your own words - warm and brief - answering what they asked. Asked " \
-               "about now or today: lead with the reading. Asked about the coming days: start " \
-               "from tomorrow once today is mostly over, give each day in `days` its own " \
-               "mention by name, never two days folded into one, and name the rain or snow " \
-               "on any day that has it. Don't recite the raw numbers as a list.",
+      how:      "Tell them in your own words - warm and brief - answering what they asked. Asked " \
+                "about now or today: lead with the reading. Asked about the coming days: start " \
+                "from tomorrow once today is mostly over, give each day in `days` its own " \
+                "mention by name, never two days folded into one, and name the rain or snow " \
+                "on any day that has it. Don't recite the raw numbers as a list.",
     }
   },
 )

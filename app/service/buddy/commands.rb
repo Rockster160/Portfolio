@@ -166,7 +166,7 @@ module Buddy
       rows = [rows] unless rows.is_a?(Array) || rows.is_a?(String)
       match = ActiveModel::Type::Boolean.new.cast(row["only_if_any"]) ? :any : :all
       condition = ScheduleCondition.from_rows(rows, match: match)
-      ScheduleCondition.validate!(condition, user)
+      ScheduleCondition.validate!(condition, user, presses: true)
       condition&.deep_stringify_keys
     end
 
@@ -212,7 +212,10 @@ module Buddy
     #
     # Every item's condition is asked before any item runs, so "add it if it's
     # missing, take it off if it's there" can't see its own first half.
-    def run!(user, key)
+    #
+    # `press` is the button press that started the run ("single", "hold"), so
+    # an item can be kept to one kind of press.
+    def run!(user, key, press: nil)
       list = items(user, key)
       running = (Thread.current[:buddy_commands_running] ||= [])
       return false if list.empty? || running.include?(key)
@@ -220,7 +223,7 @@ module Buddy
       running << key
       mine = true
       conversation = Buddy::CompanionRelay.conversation_for(user)
-      list = list.select { |item| holds?(user, conversation, key, item) }
+      list = list.select { |item| holds?(user, conversation, key, item, press) }
       asks, steps = list.partition { |item| item["tool_name"] == ASK }
       if steps.any?
         markers = BuddyRoutine.new(steps: steps.map { |item| item.slice("tool_name", "payload") }).markers
@@ -244,10 +247,10 @@ module Buddy
     # A condition that doesn't hold skips its item without a word: that's the
     # press doing what it was set to. One that can't be answered skips it too,
     # and says so, because that press needs a look.
-    def holds?(user, conversation, key, item)
+    def holds?(user, conversation, key, item, press=nil)
       return true if item[ONLY_IF].blank?
 
-      ScheduleCondition.met?(item[ONLY_IF], user: user)
+      ScheduleCondition.met?(item[ONLY_IF], user: user, press: press)
     rescue StandardError => e
       Buddy::ActivityChip.post!(
         conversation: conversation,

@@ -25,6 +25,7 @@
 #  rc_url               :string
 #  repo                 :string           default("Rockster160/Portfolio"), not null
 #  request              :text             not null
+#  setup_after_merge    :boolean          default(FALSE), not null
 #  status               :integer          default("starting"), not null
 #  title                :string           not null
 #  created_at           :datetime         not null
@@ -190,9 +191,13 @@ class FeatureBuild < ApplicationRecord
   # repo, waiting until the laptop has pulled it.
   def finished_step
     return (pr_url.present? ? "PR closed without merging" : "Finished") if merge_sha.blank?
-    return (pulled_at ? "Shipped" : "Merged, waiting to be pulled") unless portfolio?
+    return (pulled_at ? shipped_step : "Merged, waiting to be pulled") unless portfolio?
 
-    deployed_at ? "Shipped" : "Merged, deploying"
+    deployed_at ? shipped_step : "Merged, deploying"
+  end
+
+  def shipped_step
+    setup_after_merge? ? "Shipped - needs setup, see the PR" : "Shipped"
   end
 
   def repaint_card

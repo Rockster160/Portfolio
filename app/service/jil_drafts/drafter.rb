@@ -117,7 +117,7 @@ module JilDrafts
     end
 
     def prompt
-      [PRIMER.read, Task.schema(@user).to_s].join("\n\n")
+      [PRIMER.read, Task.schema(@user, source: @draft.session_schema).to_s].join("\n\n")
     end
 
     # What a session started over needs to know about the draft so far, when
@@ -183,7 +183,7 @@ module JilDrafts
     end
 
     def check(args)
-      found = Check.call(@user, code: args["code"], listener: args["listener"], cron: args["cron"])
+      found = JilDrafts.check(@draft, args.slice("code", "listener", "cron"))
       found.merge(ok: found[:errors].empty?)
     end
   end

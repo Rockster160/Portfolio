@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_04_175359) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1276,6 +1276,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_175359) do
     t.boolean "closed_itself", default: false, null: false
     t.string "repo", default: "Rockster160/Portfolio", null: false
     t.datetime "pulled_at"
+    t.boolean "setup_after_merge", default: false, null: false
     t.index ["byte_conversation_id"], name: "index_feature_builds_on_byte_conversation_id"
     t.index ["byte_message_id"], name: "index_feature_builds_on_byte_message_id"
     t.index ["feature_request_id"], name: "index_feature_builds_on_feature_request_id"
@@ -1583,6 +1584,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_175359) do
     t.datetime "closed_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "branch_schema"
     t.index ["byte_conversation_id"], name: "index_jil_drafts_on_byte_conversation_id"
     t.index ["task_id"], name: "index_jil_drafts_on_task_id"
     t.index ["user_id", "status"], name: "index_jil_drafts_on_user_id_and_status"

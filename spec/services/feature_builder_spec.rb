@@ -708,6 +708,37 @@ RSpec.describe FeatureBuilder do
       expect(described_class.stage(build.reload, nil)).to eq("finished")
     end
 
+    # The steps live in the PR; the card is what gets read.
+    it "says it still needs setting up when its PR lists steps for after the merge" do
+      body = "Follows the Discord mute.\n\n## After merging\n\n1. Create the Discord app\n"
+      described_class.github!(:pull_request, {
+        "action"       => "closed",
+        "repository"   => repository,
+        "pull_request" => pull_request(merged: true).merge(
+          "merge_commit_sha" => "abc1234",
+          "body"             => body,
+        ),
+      })
+      described_class.pulled!(hass, ["abc1234"])
+
+      expect(build.reload.status_line).to include("Shipped - needs setup, see the PR")
+    end
+
+    it "says plainly that it shipped when its PR asks nothing more" do
+      described_class.github!(:pull_request, {
+        "action"       => "closed",
+        "repository"   => repository,
+        "pull_request" => pull_request(merged: true).merge(
+          "merge_commit_sha" => "abc1234",
+          "body"             => "Done.",
+        ),
+      })
+      described_class.pulled!(hass, ["abc1234"])
+
+      expect(build.reload.status_line).to include("Shipped")
+      expect(build.status_line).not_to include("needs setup")
+    end
+
     it "leaves Portfolio's open PRs alone when its master moves" do
       allow(FeatureBuildSyncWorker).to receive(:perform_async)
 

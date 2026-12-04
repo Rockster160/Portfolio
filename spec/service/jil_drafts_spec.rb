@@ -50,6 +50,48 @@ RSpec.describe JilDrafts do
     end
   end
 
+  describe "a task written for a build's branch" do
+    let(:branch) {
+      "#{File.read(Jil::Validator.schema_path)}[Shelf]\n  #count(String:Item)::Numeric\n"
+    }
+    let(:shelf) {
+      {
+        action:  :create,
+        name:    "Drink Stock",
+        code:    "left = Shelf.count(\"Sprite\")::Numeric\n",
+        summary: "Counts the Sprite.",
+      }
+    }
+
+    it "uses what the branch adds, and waits for it to deploy to apply", :aggregate_failures do
+      draft = draft!(branch_schema: branch)
+
+      expect(described_class.propose!(draft, shelf)[:ok]).to be(true)
+      expect { described_class.approve!(draft.reload) }.to raise_error(ArgumentError, /deployed/)
+      expect(draft.reload).to be_status_proposed
+      expect(user.tasks.find_by(name: "Drink Stock")).to be_nil
+    end
+
+    it "is refused when drafted for no branch" do
+      expect(described_class.propose!(draft!, shelf)[:errors]).to include(/Unknown class 'Shelf'/)
+    end
+
+    it "checks every draft in the session against the branch" do
+      first = draft!(branch_schema: branch)
+
+      expect(described_class.propose!(draft!(session_id: first.session_id), shelf)[:ok]).to be(true)
+    end
+
+    it "shows the session the branch's schema and tells it the change isn't live", :aggregate_failures do
+      draft = draft!(branch_schema: branch)
+
+      expect(JilDrafts::Drafter.new(draft, session: instance_double(JilDrafts::Session)).prompt).to(
+        include("[Shelf]"),
+      )
+      expect(described_class.brief(draft)).to include("isn't deployed yet")
+    end
+  end
+
   describe ".propose!" do
     it "sends problems back to the session and posts nothing", :aggregate_failures do
       draft  = draft!

@@ -455,7 +455,7 @@ class Jil::Methods::Buddy < Jil::Methods::Base
   # request. The key is the task owner's, since the task is theirs. False when
   # nothing is attached.
   def command(key)
-    ::Buddy::Commands.run!(@jil.user, key.to_s)
+    ::Buddy::Commands.run!(@jil.user, key.to_s, press: pressed_type)
   end
 
   private
@@ -607,6 +607,14 @@ class Jil::Methods::Buddy < Jil::Methods::Base
   def pressed_board_id
     input = @jil.input_data
     input.is_a?(::Hash) ? input[:board_id].presence : nil
+  end
+
+  # The kind of press that fired this task, when a button did: its trigger
+  # data carries `type` ("single", "hold"). Anything else is no press.
+  def pressed_type
+    input = @jil.input_data
+    type = input[:type].to_s if input.is_a?(::Hash)
+    type if type&.match?(::Buddy::Commands::PRESS_RX)
   end
 
   # Who the message is actually FOR, which is not always whose task this is.

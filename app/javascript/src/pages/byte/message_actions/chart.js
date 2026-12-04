@@ -15,7 +15,8 @@ function escapeHtml(text) {
 
 function legendRows(payload) {
   const rows = [];
-  const sets = payload.datasets || [];
+  // A shade's low and high are its outline, not series of their own.
+  const sets = (payload.datasets || []).filter((set) => !set.edge);
   if (sets.length > 1) {
     sets.forEach((set) => {
       rows.push(`<span class="byte-chart-key"><i style="background:${escapeHtml(set.color)}"></i>${escapeHtml(set.label)}</span>`);

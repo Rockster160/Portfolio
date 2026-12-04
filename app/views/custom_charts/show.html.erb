@@ -21,7 +21,7 @@
 
   <div class="cc-controls">
     <div class="cc-ranges" data-cc-ranges>
-      <% %w[1wk 1mo 3mo 6mo 12mo 24mo ytd all].each do |preset| %>
+      <% CustomChart::RANGES.each do |preset| %>
         <button type="button" class="cc-range-btn" data-cc-range-btn="<%= preset %>"><%= preset == "ytd" ? "YTD" : (preset == "all" ? "All" : preset) %></button>
       <% end %>
     </div>
@@ -37,7 +37,7 @@
     <label class="cc-bucket">
       Bucket
       <select data-cc-bucket-select>
-        <% %w[none day week month year].each do |b| %>
+        <% CustomChart::BUCKETS.each do |b| %>
           <option value="<%= b %>"><%= b.capitalize %></option>
         <% end %>
       </select>

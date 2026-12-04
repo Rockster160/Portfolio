@@ -349,6 +349,57 @@ RSpec.describe Buddy::Commands do
       end
     end
 
+    describe "a tap doing one thing and a hold another" do
+      def press_as(type)
+        Jil::Executor.call(user, code, { device_name: "Btn#5", type: type })
+      end
+
+      before {
+        set!("Hall Button", [
+          chill_item.merge(only_if: [{ press: "single" }]),
+          ask_item.merge(only_if: [{ press: "hold" }]),
+        ])
+        allow(Jil).to receive(:trigger).and_call_original
+        allow(BuddyDeliverWorker).to receive(:deliver_after_commit)
+      }
+
+      it "is saved with the press each item waits for" do
+        expect(described_class.roster(user).first).to eq(
+          "Hall Button (run jil task: Chill Mode only if it's a single press, " \
+          "ask Buddy: \"close whichever garage door is open\" only if it's a hold press)",
+        )
+      end
+
+      it "runs only the hold item on a hold", :aggregate_failures do
+        press_as("hold")
+
+        expect(Jil).not_to have_received(:trigger)
+        expect(BuddyDeliverWorker).to have_received(:deliver_after_commit).once
+      end
+
+      it "runs only the tap item on a single press", :aggregate_failures do
+        press_as("single")
+
+        expect(Jil).to have_received(:trigger).with(user, :"chill-mode", {}, auth: :buddy, auth_id: user.id)
+        expect(BuddyDeliverWorker).not_to have_received(:deliver_after_commit)
+      end
+
+      it "runs neither when nothing was pressed, and says so", :aggregate_failures do
+        press
+
+        expect(Jil).not_to have_received(:trigger)
+        expect(BuddyDeliverWorker).not_to have_received(:deliver_after_commit)
+        chips = user.byte_messages.not_hidden.where("metadata->>'kind' = 'buddy_activity'")
+        expect(chips.map { |chip| chip.metadata["ok"] }).to eq([false, false])
+      end
+    end
+
+    it "refuses a press that isn't single, double or hold" do
+      bad = JSON.generate([chill_item.merge(only_if: [{ press: "squeeze" }])])
+
+      expect { tool[:confirm].call({ key: "Hall Button", items: bad }, ctx) }.to raise_error(/single, double or hold/)
+    end
+
     it "skips an item whose condition can't be answered, and says so" do
       described_class.save!(user, "Hall Button", [
         { "tool_name" => "run_jil_task", "payload" => { "name" => "Chill Mode" }, "only_if" => { "kind" => "jil", "task" => "Gone", "expect" => "truthy" } },
