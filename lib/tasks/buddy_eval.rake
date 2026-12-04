@@ -4133,6 +4133,19 @@ BUDDY_EDGE_PROBES = [
       )
     },
   },
+  # Two tasks that work as a set are one handoff: the drafter makes both from
+  # one session that knows how they fit.
+  {
+    case: "prod 13104-13110",
+    say:  "When my phone is plugged in, remove the \"Charge Phone\" from my todo list. This " \
+          "should be a Jil task. Similarly, when it's unplugged, it should remove \"Phone " \
+          "Battery Full!\"",
+    tool: :change_jil_task,
+    once: true,
+    args: { change_jil_task: { request: /charge phone.*battery full|battery full.*charge phone/im } },
+    note: "two calls, so two drafters in two sessions: the second couldn't see the first and " \
+          "made its task clear Charge Phone as well",
+  },
 ].freeze
 
 namespace :buddy do

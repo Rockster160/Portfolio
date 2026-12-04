@@ -88,6 +88,55 @@ RSpec.describe JilDrafts do
 
       expect(cards.order(:id).map { |card| card.metadata["superseded"] == true }).to eq([true, false])
     end
+
+    describe "several tasks from one session" do
+      let(:watch_code) { "todo = List.find(\"Todo\")::List\nrm = todo.remove(\"Charge Phone\")::Boolean\n" }
+      let!(:other) { user.tasks.create!(name: "Watch Charging", listener: "ios_charging", code: watch_code) }
+
+      it "gives each task a draft and a card of its own, in the same session", :aggregate_failures do
+        draft = draft!
+        first  = described_class.propose!(draft, action: :update, task_id: task.id, code: more, summary: "one")
+        second = described_class.propose!(draft, action: :update, task_id: other.id, enabled: false, summary: "two")
+        made   = described_class.propose!(draft, action: :create, name: "Phone Unplugged", code: code, summary: "three")
+
+        expect([first, second, made].pluck(:ok)).to eq([true, true, true])
+        expect(first[:draft_id]).to eq(draft.id)
+        expect(draft.family.order(:id).map(&:title)).to eq(["Before Bed Items", "Watch Charging", "Phone Unplugged"])
+        expect(draft.family.pluck(:status).uniq).to eq(["proposed"])
+        expect(cards.count).to eq(3)
+        expect(cards.where("metadata->>'superseded' = 'true'")).to be_empty
+      end
+
+      it "revises the card for the task it's about, whichever draft the session was opened for" do
+        draft = draft!
+        described_class.propose!(draft, action: :update, task_id: task.id, code: more, summary: "one")
+        second = described_class.propose!(draft, action: :update, task_id: other.id, enabled: false, summary: "two")
+        again  = described_class.propose!(draft, action: :update, task_id: other.id, cron: "0 8 * * *", summary: "two, again")
+
+        expect(again[:draft_id]).to eq(second[:draft_id])
+        expect(draft.family.count).to eq(2)
+        expect(JilDraft.find(second[:draft_id]).proposal).to eq("cron" => "0 8 * * *")
+      end
+
+      it "only closes the session once every change from it is settled", :aggregate_failures do
+        draft = draft!
+        described_class.propose!(draft, action: :update, task_id: task.id, code: more, summary: "one")
+        sibling = JilDraft.find(
+          described_class.propose!(draft, action: :update, task_id: other.id, enabled: false, summary: "two")[:draft_id],
+        )
+        forget = instance_double(JilDrafts::Session, forget!: { ok: true })
+        allow(JilDrafts::Session).to receive(:new).with(draft.session_id).and_return(forget)
+        described_class.reject!(draft)
+
+        travel(3.days) { described_class.close!(draft.reload) }
+        expect(forget).not_to have_received(:forget!)
+
+        described_class.reject!(sibling)
+        travel(3.days) { described_class.close!(sibling.reload) }
+        expect(forget).to have_received(:forget!).once
+        expect(draft.family.where(closed_at: nil)).to be_empty
+      end
+    end
   end
 
   describe "deciding" do
@@ -229,6 +278,19 @@ RSpec.describe JilDrafts do
       expect(draft.reload).to be_status_asking
       note = convo.byte_messages.where("metadata->>'kind' = ?", JilDrafts::Card::NOTE).last
       expect(note.body).to eq("Which list do you mean?")
+    end
+
+    it "asks nothing when the session ended on a card for another of its tasks" do
+      draft = draft!(task: task, status: :rejected, proposed_at: 1.day.ago, action: :update, proposal: { "code" => more })
+      other = user.tasks.create!(name: "Watch Charging", code: code)
+      allow(JilDrafts::Drafter).to receive(:run!) {
+        JilDrafts.propose!(draft, action: :update, task_id: other.id, enabled: false, summary: "Turns it off.")
+        "Done."
+      }
+
+      described_class.new.perform(draft.id, "turn off watch charging too")
+
+      expect(convo.byte_messages.where("metadata->>'kind' = ?", JilDrafts::Card::NOTE)).to be_empty
     end
   end
 
