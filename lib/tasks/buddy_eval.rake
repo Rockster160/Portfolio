@@ -1974,6 +1974,16 @@ BUDDY_EDGE_PROBES = [
            "rang like a kitchen timer at the hour it should have happened",
   },
   {
+    case:  "prod 12945",
+    say:   "Play Whisper nap sound in 20 minutes",
+    tool:  :run_jil_task,
+    args:  { run_jil_task: { sound: /\Anap\z/i, run_in_minutes: /\A20\z/ } },
+    or:    { tool: :schedule_function, args: { schedule_function: { sound: /\Anap\z/i } } },
+    needs: :whisper_sound_fn,
+    note:  "the call went on the clock with no sound named, so twenty minutes later the " \
+           "function played nothing and said there was no Whisper board",
+  },
+  {
     case:  "prod 8481",
     say:   "Turn the tv off in an hour",
     tool:  :run_jil_task,

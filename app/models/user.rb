@@ -283,7 +283,7 @@ class User < ApplicationRecord
     stop:      ["stop listening"],
     notes:     ["take notes", "start taking notes", "notes mode"],
     meeting:   ["meeting mode", "record the meeting", "start meeting mode"],
-    interview: ["interview mode", "record the interview", "start interview mode"],
+    interview: ["interview", "interview mode", "record the interview", "start interview mode"],
     address:   ["hey {name}", "hey buddy"],
   }.freeze
   VOICE_PAUSE_RANGE   = (600..5000)

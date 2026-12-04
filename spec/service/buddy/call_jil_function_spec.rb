@@ -239,6 +239,32 @@ RSpec.describe "call_jil_function tool" do
 
         expect(input["params"]).to eq(["open", "stairs", nil])
       end
+
+      it "hands a call with no arguments the signature's defaults" do
+        input = captured_for({ name: "HASS Blinds" })
+
+        expect(input["params"]).to eq(["open", "great_room", nil])
+      end
+    end
+
+    it "sends nothing to a function that takes nothing" do
+      Task.create!(
+        user:          user,
+        name:          "Whisper Stand Down",
+        listener:      "function()",
+        code:          "// noop",
+        enabled:       true,
+        buddy_enabled: true,
+      )
+      captured = nil
+      allow_any_instance_of(Task).to receive(:execute) { |_t, input, **_kw|
+        captured = input
+        instance_double(::Jil::Executor, result: "ok")
+      }
+
+      run({ name: "Whisper Stand Down" })
+
+      expect(captured).to eq({})
     end
 
     it "keeps expect_result out of the row's sublabel args" do

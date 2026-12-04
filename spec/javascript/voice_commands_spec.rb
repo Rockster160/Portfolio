@@ -64,6 +64,11 @@ RSpec.describe "Voice session commands (JS-side)" do
     expect(decide("Interview mode")).to include(action: "add")
   end
 
+  it "starts an interview on the bare word, but not on a sentence about one" do
+    expect(decide("Interview.", notes: true)).to include(action: "notes", style: "interview")
+    expect(decide("I have an interview", notes: true)).to include(action: "add")
+  end
+
   it "marks a message said to the pet by name and drops the name" do
     expect(decide("Hey Byte, can you turn the lights on?")).to eq(
       action: "add", text: "can you turn the lights on?", addressed: true,

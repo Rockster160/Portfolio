@@ -40,7 +40,11 @@ export default class Schema {
     new Schema("Keyword")
 
     let current
-    list.forEach(item => {
+    list.forEach(line => {
+      // The `// description` comes off first: the args are read up to the LAST `)`, so one
+      // inside the description - "(or all for every board)" - took every word before it in as
+      // an argument, and each of those was sent as `undefined`.
+      const item = line.replace(/\s+\/\/\s.*$/, "")
       let match
       if (match = item.match(/(\*?)\[([A-Z][_a-zA-Z0-9]*)\](?:::([\w-]+))?/)) {
         current = this.types[match[2]] || new Schema(match[2])

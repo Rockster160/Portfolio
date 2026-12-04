@@ -177,7 +177,12 @@ Buddy::Tools.register(
     # saved {action, which, position} arrived {which, action, position} and
     # HASS Blinds ran with action="all" — matched no case, moved no blind, and
     # reported the house shut. Jil::FunctionSignature has the rest.
-    input = fn_args.empty? ? {} : fn_args.merge("params" => task.function_params(fn_args))
+    #
+    # A call with no arguments still gets the signature's defaults, the same as
+    # pressing Run without filling anything in: left empty, a function reading
+    # `Keyword.Item()` gets nothing at all rather than the value it declares.
+    params = task.function_params(fn_args)
+    input  = params.empty? ? fn_args : fn_args.merge("params" => params)
 
     # auth_id is the ACTING user, which differs from the execution's user
     # whenever the task was shared: it runs as its owner, but somebody else may
