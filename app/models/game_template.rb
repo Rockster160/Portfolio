@@ -13,6 +13,7 @@
 #  score_presets :jsonb            not null
 #  scoring       :integer          default("individual"), not null
 #  setup_notes   :text
+#  short_key     :text             not null
 #  win           :integer          default("high"), not null
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null
@@ -27,6 +28,10 @@ class GameTemplate < ApplicationRecord
   EACH_PLAYER = /\((?:each|every)\s+player(?:\s*[x×]\s*(\d+))?\)/i
   COLOR = /#(\h{3,8})\b/
   MAX_SCORE_PRESETS = 6
+  # Past four characters a label's QR code grows a size, so every game's label
+  # stays the same size as a box's.
+  SHORT_KEY_LENGTH = 4
+  SHORT_KEY_MINOR_WORDS = %w[A AN AND AT BY FOR FROM IN OF ON OR THE TO VS WITH].to_set.freeze
   # "3 Assimilate" or "Assimilate 3" - an amount, and the name on its button.
   PRESET_AMOUNT_FIRST = /\A\+?(\d+)\s*(.*)\z/
   PRESET_AMOUNT_LAST = /\A(.*?)\s*\+?(\d+)\z/
@@ -48,6 +53,7 @@ class GameTemplate < ApplicationRecord
   # not orphan the ones filed under the old name, so the old name becomes an
   # alias.
   before_save :keep_old_name_as_alias, if: -> { persisted? && will_save_change_to_name? }
+  before_create :set_short_key
 
   # Every game a person can see and play: the ones saved by anybody in their
   # household, their own included.
@@ -87,9 +93,78 @@ class GameTemplate < ApplicationRecord
     }
   end
 
-  # What the game's QR label points at, stuck on its box.
+  def self.from_key(key)
+    find_by!(short_key: key.to_s.upcase)
+  end
+
+  # What the game's QR label points at, stuck on its box. A random key rather
+  # than the id, so a label doesn't give away how many games there are.
   def short_url
-    "rdjn.me/g/#{id}"
+    "rdjn.me/g/#{short_key}"
+  end
+
+  # A key spelled from the name, so a label reads as the game it's on: the
+  # four letters shared out evenly across its words, minor words skipped.
+  # "FlameCraft" is FLCR, "Tea Dragon Society" TDSO, "Wingspan" WING. When
+  # that's taken the split leans one way, then the fourth letter becomes a
+  # digit, and a name with nothing usable in it gets random letters.
+  def self.short_key_for(name)
+    spellings = short_key_spellings(name)
+    full = spellings.select { |key| key.length == SHORT_KEY_LENGTH }
+    stem = spellings.first.to_s.first(SHORT_KEY_LENGTH - 1)
+    numbered = stem.length == SHORT_KEY_LENGTH - 1 ? (2..9).map { |digit| "#{stem}#{digit}" } : []
+    candidates = full + numbered
+    taken = where(short_key: candidates).pluck(:short_key).to_set
+    candidates.find { |key| taken.exclude?(key) } || random_short_key
+  end
+
+  # Best first. Four or more words is their initials; fewer share the letters
+  # out, the most even split first and any extra letter going to the later
+  # words. A single word is its first letters, then its first three with each
+  # later letter in turn.
+  def self.short_key_spellings(name)
+    words = short_key_words(name)
+    return [] if words.empty?
+    return [words.first(SHORT_KEY_LENGTH).map(&:first).join] if words.length >= SHORT_KEY_LENGTH
+
+    if words.one?
+      word = words.first
+      later = word.chars.drop(SHORT_KEY_LENGTH).map { |letter| word.first(SHORT_KEY_LENGTH - 1) + letter }
+      return [word.first(SHORT_KEY_LENGTH), *later].uniq
+    end
+
+    total = [words.sum(&:length), SHORT_KEY_LENGTH].min
+    splits = short_key_splits(words.map(&:length), total)
+    splits = splits.sort_by { |counts| [counts.max - counts.min, counts] }
+    splits.map { |counts| words.zip(counts).map { |word, count| word.first(count) }.join }.uniq
+  end
+
+  # "EmberLeaf" counts as two words. 0 and 1 are dropped as too easily read as
+  # O and I.
+  def self.short_key_words(name)
+    words = I18n.transliterate(name.to_s).gsub(/(\p{Ll})(\p{Lu})/, "\\1 \\2")
+    words = words.upcase.delete("'").scan(/[A-Z0-9]+/)
+    significant = words.reject { |word| SHORT_KEY_MINOR_WORDS.include?(word) }
+    words = significant if significant.any?
+    words.map { |word| word.delete("01") }.compact_blank
+  end
+
+  # Every way to take `total` letters from words of these lengths, at least one
+  # from each.
+  def self.short_key_splits(lengths, total)
+    return (total.between?(1, lengths.first) ? [[total]] : []) if lengths.one?
+
+    most = [lengths.first, total - lengths.length + 1].min
+    (1..most).flat_map { |count|
+      short_key_splits(lengths.drop(1), total - count).map { |rest| [count, *rest] }
+    }
+  end
+
+  def self.random_short_key
+    loop {
+      candidate = Array.new(4) { ::Task::SHORT_KEY_CHARS.sample }.join
+      break candidate unless exists?(short_key: candidate)
+    }
   end
 
   def setup?
@@ -141,6 +216,10 @@ class GameTemplate < ApplicationRecord
   end
 
   private
+
+  def set_short_key
+    self.short_key ||= self.class.short_key_for(name)
+  end
 
   # One library for the household, so one game by each name in it: a second
   # "Catan" would split its plays between two tiles.

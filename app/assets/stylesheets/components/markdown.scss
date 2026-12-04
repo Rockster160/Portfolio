@@ -144,4 +144,18 @@
       padding: 6px 10px;
     }
   }
+
+  .md-jil {
+    margin: 6px 0;
+
+    &:empty::before {
+      content: "Loading…";
+      color: #777;
+    }
+
+    &.md-jil-failed {
+      color: #777;
+      font-style: italic;
+    }
+  }
 }

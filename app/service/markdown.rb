@@ -16,11 +16,17 @@ class Markdown
   # `|50%` at half the width.
   IMAGE_SIZE = /\A(?<alt>.*?)\s*\|\s*(?<width>\d+(?:px|%)?)?(?:\s*x\s*(?<height>\d+(?:px)?))?\s*\z/
 
-  def initialize(text, user: nil)
+  # `[jil:12]` or `[jil:12?name=PLA]` drops the output of task 12 into the page.
+  JIL_EMBED = /\[jil:\s*(\d+)(?:\?([^\]\s]*))?\]/
+
+  # `embeds: false` leaves `[jil:...]` as written, for text that is itself the output
+  # of an embed, so a task that returns its own marker can't load itself forever.
+  def initialize(text, user: nil, embeds: true)
     @raw = text
     @text = text
     @tokens = {}
     @user = user
+    @embeds = embeds
   end
 
   def to_html
@@ -52,12 +58,13 @@ class Markdown
       /~(.*?)~/                                                       => wrap('\1', :del),
       /\[\[\s*([^\]]*?)\s*\]\]\((.*?)\)/                              => color_wrapper,
       /\[\[\s*([^\]]*?)\s*\]\]/                                       => color_wrapper,
+      JIL_EMBED                                                       => jil_embed_wrapper,
       /\[hicon:(\d+)\]/                                               => hicon_id_wrapper,
       /\[ticon:(ti-[a-z0-9_-]+)\]/                                     => ticon_wrapper,
       /\[hicon (.*?)\]/                                               => hicon_wrapper,
       /!\[(.*?)\]\((.*?)\)/                                           => image_wrapper,
       /\[btn (.*?)\]\((.*?)\)/                                        => wrap('\2', :a, href: '\1', class: "btn"),
-      /\[(.*?)\]\((.*?)\)/                                            => wrap('\1', :a, href: '\2', target: :_blank),
+      /\[(.*?)\]\((.*?)\)/                                            => link_wrapper,
       /\[(\w\s)*\]/                                                   => internal_link_wrapper,
       /^(?: *\d+ ?[.)\-] +[^\n]*(?:\n|\z)(?:[ \t]*[*-] [^\n]*(?:\n|\z))*){2,}/m => ol_wrapper,
       /^( *[*-] (?:.*?(?:\n|\z)))+/m                                  => ul_wrapper,
@@ -157,10 +164,14 @@ class Markdown
   # With no title the browser labels the drawer "Details" on its own.
   def drawer(opener, body)
     title = opener[:title]
-    summary = title && content_tag(:summary, self.class.new(title, user: @user).inner_html)
+    summary = title && content_tag(:summary, nested(title).inner_html)
     content_tag(:details, class: "md-drawer", open: opener[:expanded].present?) {
-      safe_join([summary, self.class.new(body, user: @user).to_html].compact)
+      safe_join([summary, nested(body).to_html].compact)
     }
+  end
+
+  def nested(text)
+    self.class.new(text, user: @user, embeds: @embeds)
   end
 
   def replace(replacements)
@@ -251,6 +262,30 @@ class Markdown
           match:     Regexp.last_match,
         }
       end
+    }
+  end
+
+  # Rendered as an empty block that the browser fills once the page is up, so a
+  # slow task never holds up the page and a page with no embeds runs nothing.
+  # The query was HTML-escaped with the rest of the text; the tag escapes it again.
+  def jil_embed_wrapper
+    ->(match) {
+      next match[0] unless @embeds
+
+      query = CGI.unescapeHTML(match[2].to_s)
+      src = "/jil/p/#{match[1]}.json"
+      src += "?#{query}" if query.present?
+      tokenize(wrap(nil, :div, class: "md-jil", data: { jil_src: src }))
+    }
+  end
+
+  # A path on this site opens in place, so moving between pages keeps one tab;
+  # anything else opens in a new one.
+  def link_wrapper
+    ->(match) {
+      href = match[2]
+      target = (:_blank unless href.match?(%r{\A/(?!/)}))
+      wrap(match[1], :a, href: href.html_safe, target: target)
     }
   end
 

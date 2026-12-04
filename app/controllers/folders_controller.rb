@@ -6,8 +6,17 @@ class FoldersController < ApplicationController
     @pages = current_user.pages.order(updated_at: :desc).where(folder_id: nil)
   end
 
+  # A folder made from a page with subpages keeps that page beside them under the
+  # same name, and it reads as the folder's introduction, the same as a README.
   def show
-    @readme = @folder.pages.ilike(parameterized_name: :readme).take
+    names = ["readme", @folder.name.to_s.downcase]
+    @readme = @folder.pages.find_by("LOWER(pages.name) IN (?)", names)
+  end
+
+  def search
+    within = current_user.folders.find(params[:within]) if params[:within].present?
+
+    render json: { results: PageSearch.call(current_user, params[:q], within: within) }
   end
 
   def new

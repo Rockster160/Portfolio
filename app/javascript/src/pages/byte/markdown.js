@@ -32,6 +32,9 @@ export function escapeAttr(s) {
 const ICON_REF_RX =
   /\[hicon:\s*(\d+)\]|\[ticon:\s*(ti-[a-z0-9_-]+)\]|\[hicon[ \t]+([^\]\n]+)\]/gi;
 
+// Mirrors Markdown::JIL_EMBED on the server.
+const JIL_EMBED_RX = /\[jil:\s*\d+(?:\?[^\]\s]*)?\]/g;
+
 // Empty on purpose — `hydrateInlineIcons` fills it once the pool is loaded.
 function iconSpan(ref) {
   return `<span class="hicon" data-icon-ref="${escapeAttr(ref)}"></span>`;
@@ -270,6 +273,9 @@ export function renderMarkdown(raw) {
     const ref = id ? `hicon:${id}` : (tabler || name).trim();
     return `@HICON@${stash.push({ kind: "hicon", ref }) - 1}@HICON@`;
   });
+  // `[jil:12]` fills a section of a page with what task 12 returns. A message
+  // body is model output, so here it never runs anything: it shows as code.
+  t = t.replace(JIL_EMBED_RX, (m) => `@INLINE@${stash.push({ kind: "inline", code: m }) - 1}@INLINE@`);
   t = t.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, text, url) => stashLink(url, text) ?? m);
   // Bare URLs. Runs second, so a URL already stashed as a markdown link is a
   // token by now and can't match twice.

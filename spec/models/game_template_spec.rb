@@ -31,6 +31,41 @@ RSpec.describe GameTemplate do
     expect(dup).not_to be_valid
   end
 
+  describe "short key" do
+    def key_for(name)
+      user.game_templates.create!(name: name).short_key
+    end
+
+    it "is four letters shared out across the name's words, skipping minor words" do
+      expect(key_for("FlameCraft")).to eq("FLCR")
+      expect(key_for("Tea Dragon Society")).to eq("TDSO")
+      expect(key_for("Ticket to Ride")).to eq("TIRI")
+      expect(key_for("Wingspan")).to eq("WING")
+      expect(key_for("Lord of the Rings: The Card Game")).to eq("LRCG")
+    end
+
+    it "leans the split one way, then trades the last letter for a digit, when a key is taken anywhere" do
+      keys = Array.new(5) { create(:user).game_templates.create!(name: "Slime Colony").short_key }
+
+      expect(keys).to eq(["SLCO", "SCOL", "SLIC", "SLC2", "SLC3"])
+    end
+
+    it "is never short, even for a short name" do
+      expect(key_for("Yro")).to eq("YRO2")
+    end
+
+    it "is random letters for a name with nothing to spell it from" do
+      expect(key_for("!!!")).to match(/\A[A-Z]{4}\z/)
+    end
+
+    it "stays the same when the game is renamed, so a printed label keeps working" do
+      template = user.game_templates.create!(name: "Catan")
+      template.update!(name: "Settlers of Catan")
+
+      expect(template.reload.short_key).to eq("CATA")
+    end
+  end
+
   describe "phases" do
     let(:text) {
       <<~TEXT

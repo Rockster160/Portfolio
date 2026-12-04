@@ -272,7 +272,7 @@ RSpec.describe GamesController do
       user.update!(role: :admin)
 
       get game_template_path(catan)
-      expect(response.body).to include(qr_label_path(:game, game_id: catan.id), "rdjn.me/g/#{catan.id}")
+      expect(response.body).to include(qr_label_path(:game, game_id: catan.id), "rdjn.me/g/#{catan.short_key}")
     end
 
     it "is not shown to anyone else" do
@@ -284,22 +284,27 @@ RSpec.describe GamesController do
   describe "GET /g/:id" do
     let!(:catan) { user.game_templates.create!(name: "Catan") }
 
-    it "opens New Game with the game picked" do
-      get game_path(catan)
+    it "opens New Game with the game picked, however the key is typed" do
+      get game_path(catan.short_key.downcase)
       expect(response).to redirect_to(new_game_path(template_id: catan.id))
+    end
+
+    it "never opens a game by its id" do
+      get game_path(catan.id)
+      expect(response).not_to redirect_to(new_game_path(template_id: catan.id))
     end
 
     it "opens a game of it already going instead" do
       play = build_play(game_template_id: catan.id)
 
-      get game_path(catan)
+      get game_path(catan.short_key)
       expect(response).to redirect_to(game_play_path(play.id))
     end
 
     it "never opens a stranger's game" do
       risk = create(:user).game_templates.create!(name: "Risk")
 
-      get game_path(risk)
+      get game_path(risk.short_key)
       expect(response).not_to redirect_to(new_game_path(template_id: risk.id))
     end
   end

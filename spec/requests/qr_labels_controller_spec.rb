@@ -12,7 +12,7 @@ RSpec.describe QrLabelsController do
 
       get qr_label_path(:game, game_id: catan.id)
 
-      expect(QrLabel).to have_received(:card).with("rdjn.me/g/#{catan.id}", title: "Catan")
+      expect(QrLabel).to have_received(:card).with("rdjn.me/g/#{catan.short_key}", title: "Catan")
       expect(response.media_type).to eq("image/png")
     end
   end

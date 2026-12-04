@@ -15,23 +15,30 @@
   <div class="lists-title">Folders</div>
   <div class="lists">
     <div class="list-field">
-      <%= text_field_tag "folder[name]", "", class: "filterable", placeholder: "Search Folders" %>
+      <%= search_field_tag :q, "",
+        class:        "folder-search",
+        placeholder:  "Search pages",
+        autocomplete: :off,
+        data:         { url: search_folders_path(format: :json) } %>
     </div>
-    <% @folders.ordered.each do |folder| %>
-      <div class="list-item-container" data-list-id="<%= folder.id %>">
-        <a href="<%= folder_path(folder) %>" class="list-item">
-          <i class="fa fa-folder-open"></i>
-          <span class="item-name"><%= folder.name %></span>
-        </a>
-      </div>
-    <% end %>
-    <% @pages.ordered.each do |page| %>
-      <div class="list-item-container" data-list-id="<%= page.id %>">
-        <a href="<%= page_path(page) %>" class="list-item">
-          <i class="fa fa-file-text-o"></i>
-          <span class="item-name"><%= page.name %></span>
-        </a>
-      </div>
-    <% end %>
+    <div class="folder-search-results hidden"></div>
+    <div class="folder-listing">
+      <% @folders.ordered.each do |folder| %>
+        <div class="list-item-container" data-list-id="<%= folder.id %>">
+          <a href="<%= folder_path(folder) %>" class="list-item">
+            <i class="fa fa-folder-open"></i>
+            <span class="item-name"><%= folder.name %></span>
+          </a>
+        </div>
+      <% end %>
+      <% @pages.ordered.each do |page| %>
+        <div class="list-item-container" data-list-id="<%= page.id %>">
+          <a href="<%= page_path(page) %>" class="list-item">
+            <i class="fa fa-file-text-o"></i>
+            <span class="item-name"><%= page.name %></span>
+          </a>
+        </div>
+      <% end %>
+    </div>
   </div>
 </div>

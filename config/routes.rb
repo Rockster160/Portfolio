@@ -456,7 +456,7 @@ Rails.application.routes.draw do
   patch  "/games/templates/:id/setup"        => "games#update_setup",       as: :game_template_setup
   post   "/games/templates/:id/setup_images" => "games#upload_setup_image", as: :game_template_setup_images
   get    "/games/setup_images/:id"           => "games#setup_image",        as: :game_setup_image
-  get    "/g/:id"                            => "games#scan",               as: :game
+  get    "/g/:key"                           => "games#scan",               as: :game
 
   post "webhooks/tesla_telemetry" => "webhooks#tesla_telemetry"
   post "webhooks/tesla_local" => "webhooks#tesla_local"
@@ -837,7 +837,9 @@ Rails.application.routes.draw do
       get :lookup
     end
   end
-  resources :folders
+  resources :folders do
+    get :search, on: :collection
+  end
   resources :pages, except: :index do
     post :shared_users, on: :member
   end

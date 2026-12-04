@@ -48,6 +48,7 @@ const cases = {
 
   // Icon references. The id form turns up hand-typed with a space in it, and
   // `[hicon X](...)` would parse as a markdown link without ordering care.
+  jil_embed: "the filaments are [jil:309?name=PLA] here",
   hicon_by_id: "sent [hicon:24] over",
   hicon_id_spaced: "sent [hicon: 21] over",
   hicon_by_name: "feeding [hicon Fae] now",

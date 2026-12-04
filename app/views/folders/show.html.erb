@@ -23,23 +23,30 @@
   <%= Markdown.new(@readme.content, user: current_user).to_html if @readme %>
   <div class="lists">
     <div class="list-field">
-      <%= text_field_tag "folder[name]", "", class: "filterable", placeholder: "Search" %>
+      <%= search_field_tag :q, "",
+        class:        "folder-search",
+        placeholder:  "Search in #{@folder.name}",
+        autocomplete: :off,
+        data:         { url: search_folders_path(format: :json), within: @folder.id } %>
     </div>
-    <% @folder.folders.order(updated_at: :desc).each do |folder| %>
-      <div class="list-item-container" data-list-id="<%= folder.id %>">
-        <a href="<%= folder_path(folder) %>" class="list-item">
-          <i class="fa fa-folder"></i>
-          <span class="item-name"><%= folder.name %></span>
-        </a>
-      </div>
-    <% end %>
-    <% @folder.pages.order(updated_at: :desc).each do |page| %>
-      <div class="list-item-container" data-list-id="<%= page.id %>">
-        <a href="<%= page_path(page) %>" class="list-item">
-          <i class="fa fa-file-text-o"></i>
-          <span class="item-name"><%= page.name %></span>
-        </a>
-      </div>
-    <% end %>
+    <div class="folder-search-results hidden"></div>
+    <div class="folder-listing">
+      <% @folder.folders.order(updated_at: :desc).each do |folder| %>
+        <div class="list-item-container" data-list-id="<%= folder.id %>">
+          <a href="<%= folder_path(folder) %>" class="list-item">
+            <i class="fa fa-folder"></i>
+            <span class="item-name"><%= folder.name %></span>
+          </a>
+        </div>
+      <% end %>
+      <% @folder.pages.order(updated_at: :desc).each do |page| %>
+        <div class="list-item-container" data-list-id="<%= page.id %>">
+          <a href="<%= page_path(page) %>" class="list-item">
+            <i class="fa fa-file-text-o"></i>
+            <span class="item-name"><%= page.name %></span>
+          </a>
+        </div>
+      <% end %>
+    </div>
   </div>
 </div>

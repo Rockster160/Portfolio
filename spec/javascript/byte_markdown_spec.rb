@@ -11,6 +11,17 @@ require "rails_helper"
 RSpec.describe "Byte thread markdown" do
   let(:rendered) { JsRunner.output("spec/javascript/byte_markdown_runner.js") }
 
+  # On a page it loads the task's output; a message is model output, so it must
+  # never become something that runs.
+  describe "[jil:ID]" do
+    it "shows the marker as code, with nothing that would load the task" do
+      html = rendered["jil_embed"]
+
+      expect(html).to include('<code class="byte-md-inline">[jil:309?name=PLA]</code>')
+      expect(html).not_to include("jil-src")
+    end
+  end
+
   describe "underscore emphasis" do
     it "italicises a word wrapped in underscores" do
       expect(rendered["underscore_em"]).to include("the <em>glue</em>.")

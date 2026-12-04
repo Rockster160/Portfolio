@@ -3,6 +3,31 @@ require "rails_helper"
 RSpec.describe Markdown do
   def html(text) = described_class.new(text).to_html.to_s
 
+  describe "[jil:ID]" do
+    it "leaves a block for the browser to fill from the task, carrying its params" do
+      out = html("Filaments\n\n[jil:309?name=PLA&do=set]")
+
+      expect(out).to include('<div class="md-jil" data-jil-src="/jil/p/309.json?name=PLA&amp;do=set"></div>')
+      expect(out).not_to include("[jil:")
+    end
+
+    it "stays as written when embeds are off, so a task can't load itself" do
+      out = described_class.new("[jil:309]", embeds: false).to_html.to_s
+
+      expect(out).to include("[jil:309]")
+      expect(out).not_to include("md-jil")
+    end
+  end
+
+  describe "links" do
+    it "opens a path on this site in place and anything else in a new tab" do
+      out = html("[Pinout](/pages/61) and [docs](https://example.com)")
+
+      expect(out).to include('<a href="/pages/61">Pinout</a>')
+      expect(out).to include('<a href="https://example.com" target="_blank">docs</a>')
+    end
+  end
+
   describe "[hicon <name>]" do
     let(:user)      { create(:user) }
     let(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
