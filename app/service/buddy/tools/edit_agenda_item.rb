@@ -64,7 +64,10 @@ Buddy::Tools.register(
     isn't in front of you; asking a person for a time the app already knows is
     the failure here.
 
-    For v1, only edits local (non-Google-synced) items.
+A Google-synced item can be CANCELLED here, one date of a repeat or a
+one-off, and it's cancelled on Google too: "cancel my eye appointment in
+May" is `cancelled=true`. Any other change to a Google-synced item is
+made in the app.
   TXT
   feature:     :agenda,
   args:        {
@@ -104,7 +107,8 @@ Buddy::Tools.register(
   confirm:     ->(payload, ctx) {
     item = ctx.resolve_agenda_item(payload[:item], hint_date: payload[:hint_date])
     raise "no agenda item matching #{payload[:item].inspect}" if item.nil?
-    raise "cannot edit Google-synced items yet" if item.agenda.managed_externally?
+
+    Buddy::AgendaGoogleCancel.check!(payload, item) if item.agenda.managed_externally?
 
     # A trigger row fires an automation off the calendar. Converting one to a
     # task would leave the automation attached to something that no longer runs
@@ -288,6 +292,8 @@ Buddy::Tools.register(
       attrs[:end_at] = nil
     end
     attrs[:status] = :cancelled if payload[:cancelled] == "true"
+    # Google first, so a rejection there leaves it on both calendars.
+    Buddy::AgendaGoogleCancel.mirror!(item) if item.agenda.managed_externally?
     # One date of a repeat becomes an exception to its rule — stamped, written
     # down, and the original date excluded so the rule stops drawing an
     # occurrence the row has moved off. Exactly what dragging it in the app
