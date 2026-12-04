@@ -503,6 +503,20 @@ class SystemController < ApplicationController
     redirect_to system_claude_path, notice: notice
   end
 
+  # Where the owner is sent when Claude on the Mini loses its sign-in.
+  def claude_sign_in; end
+
+  SIGN_IN_STEPS = %i[start code].freeze
+
+  # One step of that sign-in, for the page's script.
+  def claude_sign_in_step
+    step = params[:step].to_s.to_sym
+    return head(:bad_request) unless SIGN_IN_STEPS.include?(step)
+
+    result = ByteLocal.sign_in(step, code: params[:code].presence)
+    render json: result, status: result[:error] ? :unprocessable_entity : :ok
+  end
+
   def production_scripts
     @scripts = current_user.production_scripts.newest.includes(:feature_build).limit(100)
   end

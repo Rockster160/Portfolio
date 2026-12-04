@@ -429,6 +429,40 @@ module ByteLocal
     { failure: :unreachable }
   end
 
+  # Each sign-in step waits on Claude in a pane on the Mini.
+  SIGN_IN_TIMEOUT_SECONDS = 60
+
+  # Sign Claude on the Mini back in (~/code/Byte/sign_in.rb). `:start` answers `{ url: }`, the
+  # claude.ai page to approve the sign-in on; `:code`, with the code that page shows, answers
+  # `{ ok: true }` once Claude has taken it. Either answers `{ error: }` saying why not.
+  def sign_in(step, code: nil)
+    uri = URI.join(base_url(:mini), "/byte/sign_in")
+    req = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "X-Byte-Secret" => secret)
+    req.body = JSON.generate({ action: step, code: code }.compact)
+
+    res = Net::HTTP.start(
+      uri.hostname,
+      uri.port,
+      use_ssl:      uri.scheme == "https",
+      open_timeout: TIMEOUT_SECONDS,
+      read_timeout: SIGN_IN_TIMEOUT_SECONDS,
+    ) { |http| http.request(req) }
+    body = (JSON.parse(res.body.to_s) rescue {})
+    body = {} unless body.is_a?(Hash)
+
+    if res.is_a?(Net::HTTPNotFound)
+      return { error: "Byte on the Mini is running older code without sign-in. Restart it." }
+    end
+    unless res.is_a?(Net::HTTPSuccess)
+      return { error: body["error"].presence || "The Mini didn't say why." }
+    end
+
+    { url: body["url"].presence, ok: body["ok"] == true }.compact
+  rescue StandardError => e
+    Rails.logger.warn("[Byte] sign_in #{step} failed: #{e.class}: #{e.message}")
+    { error: "The Mini didn't answer. Is it awake and is Byte running?" }
+  end
+
   # Is the Mac actually up right now? Used before scheduling work onto it, so a
   # sleeping machine becomes "try again later" rather than a failed message
   # sitting in a thread.

@@ -161,6 +161,54 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
   end
 
+  describe "signing Claude on the Mini back in" do
+    it "shows the page" do
+      get system_claude_sign_in_path
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Approve on claude.ai")
+    end
+
+    it "starts a sign-in and hands back the page to approve it on" do
+      stub_request(:post, %r{/byte/sign_in\z}).with(
+        body: hash_including("action" => "start"),
+      ).to_return(
+        status: 200,
+        body:   { ok: true, url: "https://claude.ai/oauth/authorize?abc" }.to_json,
+      )
+
+      post system_claude_sign_in_path, params: { step: :start }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include("url" => "https://claude.ai/oauth/authorize?abc")
+    end
+
+    it "passes on the code and what the Mini said when it was refused" do
+      stub_request(:post, %r{/byte/sign_in\z}).with(
+        body: hash_including("action" => "code", "code" => "abc#def"),
+      ).to_return(status: 422, body: { ok: false, error: "Invalid code" }.to_json)
+
+      post system_claude_sign_in_path, params: { step: :code, code: "abc#def" }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body).to include("error" => "Invalid code")
+    end
+
+    it "says the Mini didn't answer when it can't be reached" do
+      stub_request(:post, %r{/byte/sign_in\z}).to_raise(Errno::ECONNREFUSED)
+
+      post system_claude_sign_in_path, params: { step: :start }, as: :json
+
+      expect(response.parsed_body["error"]).to include("The Mini didn't answer")
+    end
+
+    it "turns away a step it doesn't know" do
+      post system_claude_sign_in_path, params: { step: :logout }, as: :json
+
+      expect(response).to have_http_status(:bad_request)
+    end
+  end
+
   it "asks the Mini to close a build's session" do
     stop = stub_request(:post, %r{/byte/builder\z}).with(
       body: hash_including("action" => "stop", "build_id" => build.id),

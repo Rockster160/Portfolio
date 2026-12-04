@@ -893,6 +893,8 @@ Rails.application.routes.draw do
     post "/system/claude/:id/stop" => "system#stop_claude", as: :system_claude_stop
     post "/system/claude/:id/cancel" => "system#cancel_claude", as: :system_claude_cancel
     post "/system/claude/questions" => "system#claude_questions", as: :system_claude_questions
+    get "/system/claude/sign_in" => "system#claude_sign_in", as: :system_claude_sign_in
+    post "/system/claude/sign_in" => "system#claude_sign_in_step"
     post "/system/claude/:id/queue/:act" => "system#update_queue", as: :system_claude_queue
     post "/system/claude/:id/pulled" => "system#pulled_claude", as: :system_claude_pulled
     get "/system/production_scripts" => "system#production_scripts", as: :system_production_scripts

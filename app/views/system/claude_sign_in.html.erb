@@ -1,0 +1,37 @@
+<% content_for :title, "Sign Claude in" %>
+<div class="panel-app" data-claude-sign-in data-url="<%= system_claude_sign_in_path %>">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= system_claude_path %>" aria-label="Claude">‹</a>
+      <h1>Sign Claude in</h1>
+    </header>
+
+    <div class="panel-card">
+      <p class="panel-hint" data-sign-in-step="starting">Opening a sign-in on the Mini…</p>
+
+      <div data-sign-in-step="approve" hidden>
+        <a class="panel-btn panel-btn-primary panel-btn-block" data-sign-in-link target="_blank" rel="noopener">
+          Approve on claude.ai
+        </a>
+        <div class="panel-field">
+          <label class="panel-field-label" for="claude-sign-in-code">
+            Code<%= render "app_devices/info", label: "Code", text: "The code claude.ai shows once it's approved. Pasting it signs the Mini in." %>
+          </label>
+          <input id="claude-sign-in-code" type="text" data-sign-in-code autocomplete="off"
+            autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        </div>
+        <button type="button" class="panel-btn panel-btn-primary panel-btn-block" data-sign-in-finish>
+          Sign in
+        </button>
+      </div>
+
+      <p class="panel-hint" data-sign-in-step="finishing" hidden>Signing in…</p>
+      <p class="panel-hint" data-sign-in-step="done" hidden>
+        Signed in. Feature Builders and quick sessions are reopening on it.
+      </p>
+
+      <p class="panel-errors" data-sign-in-error hidden></p>
+      <button type="button" class="panel-btn panel-btn-block" data-sign-in-restart hidden>Start again</button>
+    </div>
+  </div>
+</div>
