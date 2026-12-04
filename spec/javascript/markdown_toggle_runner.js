@@ -24,21 +24,22 @@ function press(marked, marker) {
 }
 
 const cases = {
-  bold_word: ["a «word» here", "**"],
-  bold_again_inside: ["a **«word»** here", "**"],
-  bold_again_whole: ["a «**word**» here", "**"],
+  bold_word: ["a «word» here", "*"],
+  bold_again_inside: ["a *«word»* here", "*"],
+  bold_again_whole: ["a «*word*» here", "*"],
   italic_word: ["a «word» here", "_"],
   code_word: ["run «ls» now", "`"],
-  trailing_space_outside: ["«word »next", "**"],
-  caret_inserts_pair: ["a | b", "**"],
-  caret_in_empty_pair: ["a **|** b", "**"],
-  list_marker_outside: ["«- item»", "**"],
+  trailing_space_outside: ["«word »next", "*"],
+  caret_inserts_pair: ["a | b", "*"],
+  caret_in_empty_pair: ["a *|* b", "*"],
+  list_marker_outside: ["«- item»", "*"],
+  star_list_marker_outside: ["«* item»", "*"],
   heading_marker_outside: ["«## Title»", "_"],
-  mid_line_dash_kept: ["x «- y»", "**"],
-  lines_each_wrapped: ["«one\n- two\n\nthree»", "**"],
-  lines_all_wrapped_unwrap: ["«**one**\n- **two**»", "**"],
-  lines_some_wrapped_wrap_rest: ["«**one**\ntwo»", "**"],
-  only_space_selected: ["a« »b", "**"],
+  mid_line_dash_kept: ["x «- y»", "*"],
+  lines_each_wrapped: ["«one\n- two\n\nthree»", "*"],
+  lines_all_wrapped_unwrap: ["«*one*\n- *two*»", "*"],
+  lines_some_wrapped_wrap_rest: ["«*one*\ntwo»", "*"],
+  only_space_selected: ["a« »b", "*"],
 };
 
 const out = {};

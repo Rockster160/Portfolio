@@ -163,6 +163,10 @@ class BackgroundProcess < ApplicationRecord
 
   # How many runs of the same key a timed chip learns its length from.
   TIMED_FROM = 5
+  # A past run longer than this many times the caller's guess never finished
+  # on its own: it was left up and cleared by whatever came next, so its length
+  # says nothing about how long the work takes.
+  TIMED_OUTLIER = 2
 
   # Seconds a timed chip is expected to run, for a bar that fills over that
   # long: the slowest of this key's last few runs, and never less than the
@@ -173,9 +177,11 @@ class BackgroundProcess < ApplicationRecord
     return if metadata["expect"].blank?
 
     @expected_seconds ||= (
-      past = self.class.where(user_id: user_id, key: key).where.not(id: id).where.not(finished_at: nil)
-      took = past.order(id: :desc).limit(TIMED_FROM).map { |row| row.finished_at - row.started_at }
-      [metadata["expect"].to_i, *took.map(&:round)].max
+      guess = metadata["expect"].to_i
+      past = self.class.where(user_id: user_id, key: key).where.not(id: id)
+      past = past.where.not(finished_at: nil).order(id: :desc).limit(TIMED_FROM)
+      took = past.map { |row| (row.finished_at - row.started_at).round }
+      [guess, *took.select { |seconds| seconds <= guess * TIMED_OUTLIER }].max
     )
   end
 

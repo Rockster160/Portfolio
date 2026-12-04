@@ -243,5 +243,49 @@ RSpec.describe BackgroundProcess do
       expect(described_class.note(user: user, key: "not a key", name: "No")).to be_nil
     end
   end
+
+  describe "#expected_seconds" do
+    def past_run(seconds)
+      started = 1.day.ago
+      described_class.create!(
+        user:         user,
+        key:          "deploy",
+        name:         "Deploying…",
+        state:        :finished,
+        started_at:   started,
+        heartbeat_at: started + seconds,
+        finished_at:  started + seconds,
+      )
+    end
+
+    def timed(expect)
+      described_class.report!(
+        user:     user,
+        key:      "deploy",
+        name:     "Deploying…",
+        metadata: { expect: expect },
+      )
+    end
+
+    it "fills over the slowest recent run when that is longer than the guess" do
+      [130, 175, 150].each { |seconds| past_run(seconds) }
+
+      expect(timed(120).expected_seconds).to eq(175)
+    end
+
+    it "never fills faster than the guess" do
+      past_run(100)
+
+      expect(timed(180).expected_seconds).to eq(180)
+    end
+
+    # A run nobody finished stays up until the next one clears it, and timing
+    # the bar off it fills one deploy over a quarter of an hour.
+    it "leaves out a run that was left up and cleared much later" do
+      [126, 175, 885, 182].each { |seconds| past_run(seconds) }
+
+      expect(timed(180).expected_seconds).to eq(182)
+    end
+  end
 end
 # rubocop:enable Rails/SkipsModelValidations

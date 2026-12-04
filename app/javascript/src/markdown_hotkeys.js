@@ -6,7 +6,7 @@ import { toggleMarker } from "./markdown_toggle";
 //
 // Ctrl stands in for Cmd only off a Mac: on one, Ctrl+B and Ctrl+E are the
 // text box's own back-a-character and end-of-line.
-const MARKERS = { b: "**", i: "_", e: "`" };
+const MARKERS = { b: "*", i: "_", e: "`" };
 const MARKDOWN_INPUTS = "input.emoji-autocomplete, textarea.emoji-autocomplete";
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
