@@ -3,8 +3,8 @@
 # nothing about a task changes from this call.
 Buddy::Tools.register(
   name:        :change_jil_task,
-  summary:     "Create, change or delete one of their Jil tasks (automations): drafted, checked, " \
-               "and shown to them as a diff to approve.",
+  summary:     "Create, change or delete their Jil tasks (automations), one or several in one " \
+               "call: drafted, checked, and shown to them as a diff to approve.",
   description: <<~TXT,
     Make a new Jil task, change one they have, or delete one. A Jil task is one
     of their automations: what it listens for, when it runs, and its code.
@@ -34,7 +34,16 @@ Buddy::Tools.register(
     Light also turn the porch light off at 11pm. It replaces a nightly
     reminder to do it by hand, which is already cancelled."
 
-    `task` is the task they mean, by name or id, when they named one.
+    **One call for the whole request, however many tasks it touches.**
+    "When my phone is plugged in take Charge Phone off, and when it's
+    unplugged take Phone Battery Full off", "update every task that uses
+    christmas_tree": ONE call, its `request` covering all of it. The drafter
+    finds every task involved and posts a card for each, from one session
+    that knows how they fit together. Two calls are two drafters that can't
+    see each other, and each does half the other's job.
+
+    `task` is the task they mean, by name or id, when they named one. Leave
+    it out when the request is about several.
 
     `draft` is the id of a drafted change still on their screen, when what
     they said is more for that same change ("also on Sundays", "use 9pm

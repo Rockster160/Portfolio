@@ -9,8 +9,8 @@
 #   bin/jil-draft --file tmp/jil_brief.md          # a new task, or one to find
 #   bin/jil-draft --task 427 < brief.md
 #
-# One call is one task: creating, changing or deleting it. Several tasks that
-# work together are one call each, and each brief says what the others do.
+# One call covers the whole change, however many tasks it touches: the
+# drafter posts a card for each from one session that knows them all.
 #
 # Runs on the Mini, where the session's pane has BYTE_LOCAL_SECRET and
 # BYTE_BUILD_ID.

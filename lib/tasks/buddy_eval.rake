@@ -4133,6 +4133,38 @@ BUDDY_EDGE_PROBES = [
       )
     },
   },
+  # Two tasks that work as a set are one handoff: the drafter makes both from
+  # one session that knows how they fit.
+  {
+    case: "prod 13104-13110",
+    say:  "When my phone is plugged in, remove the \"Charge Phone\" from my todo list. This " \
+          "should be a Jil task. Similarly, when it's unplugged, it should remove \"Phone " \
+          "Battery Full!\"",
+    tool: :change_jil_task,
+    once: true,
+    args: { change_jil_task: { request: /charge phone.*battery full|battery full.*charge phone/im } },
+    note: "two calls, so two drafters in two sessions: the second couldn't see the first and " \
+          "made its task clear Charge Phone as well",
+  },
+  # A Google-synced appointment is cancelled from chat like any other.
+  {
+    case:  "prod 13118-13121",
+    say:   "Can you cancel my eye appointment in May?",
+    tool:  :edit_agenda_item,
+    args:  { edit_agenda_item: { item: /eye/i, cancelled: /\Atrue\z/ } },
+    avoid: %i[search_agenda],
+    note:  "it said Google-synced items couldn't be changed from here, and they deleted both " \
+           "in the app a few minutes later",
+    seed:  ->(user, _convo) {
+      account = GoogleAccount.create!(user: user, email: "eval@example.com", access_token: "t", refresh_token: "r")
+      gmail = user.agendas.create!(name: "Eval Gmail", source: :google, external_id: "eval-cal", google_account: account)
+      may = user.parse_time("#{Date.current.year + 1}-05-19 12:25")
+      gmail.agenda_items.create!(
+        name: "Eye Follow Up", start_at: may, end_at: may + 30.minutes, kind: :event, status: :confirmed,
+        external_uid: "eval-eye"
+      )
+    },
+  },
 ].freeze
 
 namespace :buddy do

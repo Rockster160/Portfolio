@@ -76,6 +76,30 @@ class ListBuilder < ApplicationRecord
     }.join("\n")
   end
 
+  # The builder of theirs with this name, any case.
+  def self.named(user, name)
+    words = name.to_s.squish
+    return nil if words.empty?
+
+    scope = where(user: user)
+    scope.find_by(parameterized_name: words.parameterize) || scope.find_by("LOWER(name) = ?", words.downcase)
+  end
+
+  def item_named(name)
+    words = name.to_s.squish.downcase
+    items.find { |item| item[:name].to_s.squish.downcase == words }
+  end
+
+  # Moves one item's stock by `by`, never below 0, and tells an open page.
+  # Returns the new stock, or nil when the builder has no such item.
+  def adjust_stock!(name, by)
+    change_stock!(name) { |stock| stock + by.to_i }
+  end
+
+  def set_stock!(name, stock)
+    change_stock!(name) { |_| stock.to_i }
+  end
+
   def broadcast!
     ActionCable.server.broadcast(
       "builder_#{id}_channel",
@@ -88,5 +112,22 @@ class ListBuilder < ApplicationRecord
   # than by arrival and drops one that an older write overtook.
   def snapshot_stamp
     (Time.current.to_f * 1000).round
+  end
+
+  private
+
+  # Under the same lock the page's own stock writes take, so a drink logged
+  # while the page is saving can't be lost to either write.
+  def change_stock!(name)
+    self.class.with_advisory_lock("list_builder_items_#{id}") {
+      reload
+      item = item_named(name)
+      next nil if item.nil?
+
+      item[:stock] = [yield(item[:stock].to_i), 0].max
+      save!
+      broadcast!
+      item[:stock]
+    }
   end
 end

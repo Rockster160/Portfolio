@@ -446,6 +446,10 @@
   #search(String:Query)::Array
 [MealBuilder]
   #add(String:Category String:Name Numeric:Calories)::Boolean // Puts it on the Meal Builder named for its category, else Food. One already there is left alone.
+[ListBuilder]
+  #stock(String:Builder String:Item)::Numeric // The item's stock on that List Builder, or -1 when the builder or item isn't there.
+  #adjust(String:Builder String:Item Numeric:By)::Numeric // Moves the stock by By (-1 takes one off), never below 0. Returns the new stock, or -1 when the builder or item isn't there.
+  #set_stock(String:Builder String:Item Numeric:Stock)::Numeric // Sets the stock outright. Returns it, or -1 when the builder or item isn't there.
 [TransactionCategory]
   #all::Array
   #colors::Hash

@@ -545,6 +545,59 @@ RSpec.describe "Buddy agenda tools" do
         expect(confirm[:resolved][:agenda_default]).to be(true)
       end
     end
+
+    describe "edit_agenda_item on a Google-synced calendar" do
+      let(:google_account) {
+        GoogleAccount.create!(user: user, email: "a@example.com", access_token: "t", refresh_token: "r")
+      }
+      let(:google) {
+        create(:agenda, user: user, name: "Gmail", source: :google, external_id: "cal-1", google_account: google_account)
+      }
+      let(:api) { instance_double(Oauth::GoogleApi, delete_event: nil, patch_event: nil) }
+      let!(:eye) {
+        google.agenda_items.create!(
+          name: "Eye Follow Up", start_at: at, end_at: at + 30.minutes, kind: :event, status: :confirmed,
+          external_uid: "evt-1"
+        )
+      }
+
+      before { allow(Oauth::GoogleApi).to receive(:for_account).with(google_account).and_return(api) }
+
+      it "cancels it on Google first, then here", :aggregate_failures do
+        run(:edit_agenda_item, { item: "Eye Follow Up", cancelled: "true" })
+
+        expect(api).to have_received(:delete_event).with("cal-1", "evt-1")
+        expect(eye.reload).to be_cancelled
+      end
+
+      it "cancels one date of a repeat on Google without touching the rest", :aggregate_failures do
+        schedule = create(:agenda_schedule, agenda: google, name: "Standup", external_uid: "series-1")
+        standup = google.agenda_items.create!(
+          name: "Standup", start_at: at, kind: :task, status: :confirmed, agenda_schedule: schedule,
+          external_uid: "series-1_20261205"
+        )
+
+        run(:edit_agenda_item, { item: "Standup", cancelled: "true" })
+
+        expect(api).to have_received(:patch_event).with("cal-1", "series-1_20261205", { status: "cancelled" })
+        expect(api).not_to have_received(:delete_event)
+        expect(standup.reload).to be_cancelled
+      end
+
+      it "leaves it alone on both sides when Google refuses", :aggregate_failures do
+        allow(api).to receive(:delete_event).and_raise(RestClient::Forbidden)
+
+        expect { run(:edit_agenda_item, { item: "Eye Follow Up", cancelled: "true" }) }.to raise_error(/delete the event on Google/)
+        expect(eye.reload).not_to be_cancelled
+      end
+
+      it "still sends any other change to it to the app" do
+        expect {
+          run(:edit_agenda_item, { item: "Eye Follow Up", at: (at + 1.hour).iso8601 })
+        }.to raise_error(/can be cancelled from here, but any other change/)
+        expect(api).not_to have_received(:patch_event)
+      end
+    end
   end
 
   # A task has no duration - it sits at one moment.
