@@ -6,7 +6,7 @@
       <h1><%= @device.name %></h1>
     </header>
 
-    <% detail = [@device.model, @device.os_version && "iOS #{@device.os_version}"] %>
+    <% detail = [@device.model, @device.os_version && "#{@device.platform_name} #{@device.os_version}"] %>
     <% detail << (@device.app_version && "v#{@device.app_version}") %>
     <% if @device.revoked? %>
       <% detail << "Signed out" %>
@@ -20,9 +20,21 @@
       <a class="panel-nav-row buddy-app-this-device-only" href="<%= app_commands_path %>">Queue</a>
     </nav>
 
+    <div class="panel-settings">
+      <div>
+        <div class="panel-setting-label">
+          <%= label_tag "preference-opens_to", "Opens to" %><%= render "app_devices/info", label: "Opens to", text: "What this device shows when the app opens, and when Home is tapped." %>
+        </div>
+        <% choices = AppDevices::OpensTo.choices(current_user).transform_values { |rows| rows.map(&:reverse) } %>
+        <%= select_tag "preferences[opens_to]", grouped_options_for_select(choices, @device.preference(:opens_to).to_s),
+          id: "preference-opens_to" %>
+      </div>
+    </div>
+
     <h2 class="panel-section-title">Features</h2>
 
     <% AppDevices::Features::ALL.each do |feature| %>
+      <% next unless @device.available?(feature.key) %>
       <% permitted = @device.permitted?(feature.key) %>
       <div class="panel-settings" id="feature-<%= feature.key %>">
         <label class="panel-setting">
@@ -30,7 +42,7 @@
             <span class="panel-setting-title"><%= feature.title %></span><%= render "app_devices/info", label: feature.title, text: feature.info %>
             <% unless permitted %>
               <% if @device.permission(feature.key) == :denied %>
-                <span class="panel-setting-sub" data-buddy-permission-note>Denied in iOS Settings</span>
+                <span class="panel-setting-sub" data-buddy-permission-note>Denied in Settings</span>
               <% else %>
                 <span class="panel-setting-sub buddy-app-elsewhere-device" data-buddy-permission-note>Allow in the app first</span>
               <% end %>

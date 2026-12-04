@@ -40,6 +40,23 @@ RSpec.describe "Buddy app device API", type: :request do
     expect(device.preference?(:push_badges)).to be(true)
   end
 
+  it "takes what kind of device it is and what it can't run at all", :aggregate_failures do
+    device, token = AppDevice.issue!(user, name: "Mac", permissions: { location: "granted" })
+    headers = { "Authorization" => "Bearer #{token}" }
+
+    patch "/api/ios/device", params: { platform: "macos", unavailable: ["live_activities", "teleport"] },
+      headers: headers, as: :json
+
+    device.reload
+    expect(device.platform).to eq("macos")
+    expect(device.permissions).to eq("location" => "granted", "live_activities" => "unavailable")
+    expect(device.features).not_to include("live_activities")
+    expect(device.features).to include("battery")
+
+    patch "/api/ios/device", params: { unavailable: [] }, headers: headers, as: :json
+    expect(device.reload).to be_available(:live_activities)
+  end
+
   it "switches a feature off when iOS stops allowing it" do
     device, token = AppDevice.issue!(user, name: "Phone", permissions: { location: "granted" })
     device.update!(features: device.features + ["location"])

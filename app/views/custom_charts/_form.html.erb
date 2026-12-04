@@ -83,6 +83,12 @@
         <%= label_tag "cc-break-outliers", "Break the axis around outliers — keep ordinary values readable" %>
       </div>
 
+      <div class="cc-field cc-field-inline">
+        <%= hidden_field_tag "custom_chart[config][zero_based]", "0" %>
+        <%= check_box_tag "custom_chart[config][zero_based]", "1", @chart.zero_based, id: "cc-zero-based" %>
+        <%= label_tag "cc-zero-based", "Start at zero — off fits the axis to the values" %>
+      </div>
+
       <div class="cc-field cc-form-row">
         <div>
           <%= label_tag nil, "Bucket" %>

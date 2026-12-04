@@ -1,4 +1,4 @@
-import { chartConfig as buildConfig, fmtValue, markerColor, markerPx } from "../support/chart_config.js"
+import { chartConfig as buildConfig, bandDuration, fmtValue, markerColor, markerPx } from "../support/chart_config.js"
 
 $(document).ready(function() {
   if ($(".ctr-custom_charts").length == 0) { return }
@@ -54,6 +54,7 @@ $(document).ready(function() {
   }
 
   function datasetTotal(ds) {
+    if (ds.band) { return (ds.spans || []).reduce(function(sum, span) { return sum + span[1] - span[0] }, 0) }
     return (ds.data || []).reduce(function(sum, pt) {
       if (pt === null || pt === undefined) { return sum }
       const v = typeof pt === "number" ? pt : pt.y
@@ -76,16 +77,22 @@ $(document).ready(function() {
 
     // Legend ordering is presentational only — highest total first. The dataset
     // order (and thus chart stacking) is untouched.
-    const rows = sets.length < 2 ? [] : sets.slice().sort(function(a, b) { return datasetTotal(b) - datasetTotal(a) })
+    // Bands follow the lines, since their total is time rather than a value.
+    const rows = sets.length < 2 ? [] : sets.slice().sort(function(a, b) {
+      if (!!a.band !== !!b.band) { return a.band ? 1 : -1 }
+      return datasetTotal(b) - datasetTotal(a)
+    })
     el.innerHTML = rows.map(function(ds) {
       return '<div class="cc-legend-row"><span class="cc-swatch" style="background-color:' +
         escapeHtml(ds.color) + '"></span><span class="cc-legend-label">' + escapeHtml(ds.label) +
-        '</span><span class="cc-legend-total">' + fmtValue(datasetTotal(ds), payload.unit) + "</span></div>"
+        '</span><span class="cc-legend-total">' +
+        (ds.band ? bandDuration(ds) : fmtValue(datasetTotal(ds), payload.unit)) + "</span></div>"
     }).concat(markRows).join("")
   }
 
   function totalPoints(payload) {
     return (payload.datasets || []).reduce(function(sum, ds) {
+      if (ds.band) { return sum + (ds.spans || []).length }
       return sum + (ds.data || []).filter(function(pt) {
         if (pt === null || pt === undefined) { return false }
         return typeof pt === "number" ? true : pt.y !== null && pt.y !== undefined

@@ -58,7 +58,6 @@ final class WatchStore: ObservableObject {
   private static let linksKey = "watch_links"
   private static let libraryKey = "watch_library"
   private static let pressesKey = "watch_presses"
-  private static let batteryKey = "watch_sends_battery"
   private static let loggedKey = "watch_logged"
 
   @Published private(set) var links: [HotLink]
@@ -90,7 +89,7 @@ final class WatchStore: ObservableObject {
   var sending: Bool { flushing || !enqueuing.isEmpty }
   @Published var failure: Failure?
 
-  static var sendsBattery: Bool { SharedStore.defaults.bool(forKey: batteryKey) }
+  static var sendsBattery: Bool { WatchBattery.sends }
 
   private init() {
     links = SharedStore.load([HotLink].self, key: Self.linksKey) ?? []
@@ -122,7 +121,7 @@ final class WatchStore: ObservableObject {
     library = signedIn ? context.library ?? context.links : []
     SharedStore.save(links, key: Self.linksKey)
     SharedStore.save(library, key: Self.libraryKey)
-    SharedStore.defaults.set(context.sendsBattery, forKey: Self.batteryKey)
+    SharedStore.defaults.set(context.sendsBattery, forKey: WatchBattery.sendsKey)
     shareFolders()
     fetchLogged()
   }
@@ -454,7 +453,7 @@ final class WatchStore: ObservableObject {
   }
 
   private static var pressesWaiting: Bool {
-    Outbox.items.contains { $0.state == .pending && $0.source != "battery" }
+    Outbox.items.contains { $0.state == .pending && !$0.isBackground }
   }
 
   /// Brings each queued press up to date with the queue: gone from it is sent, refused is failed.
@@ -462,7 +461,7 @@ final class WatchStore: ObservableObject {
   /// list it. The press is felt hard; the send landing is a light click, or the failure buzz.
   func settle() {
     let items = Outbox.items
-    queued = items.filter { $0.state == .pending && $0.source != "battery" }.count
+    queued = items.filter { $0.state == .pending && !$0.isBackground }.count
     var changed = presses
     var sent = false
     var refused = false
@@ -514,47 +513,5 @@ enum WatchHaptics {
       try? await Task.sleep(for: .milliseconds(200))
       WKInterfaceDevice.current().play(.start)
     }
-  }
-}
-
-/// The watch's own battery, sent the same way the phone's is, under the name "watch".
-@MainActor
-enum WatchBattery {
-  private static let lastKey = "watch_battery_last"
-
-  static var charging: Bool {
-    let device = WKInterfaceDevice.current()
-    device.isBatteryMonitoringEnabled = true
-    return device.batteryState == .charging || device.batteryState == .full
-  }
-
-  /// Queues a reading when it's moved five percent or the plug changed, or `always`, after a send.
-  /// Says whether one was queued.
-  @discardableResult
-  static func report(always: Bool = false) -> Bool {
-    guard WatchStore.sendsBattery, Session.isSignedIn else { return false }
-    let device = WKInterfaceDevice.current()
-    device.isBatteryMonitoringEnabled = true
-    guard device.batteryLevel >= 0 else { return false }
-    let level = Int((device.batteryLevel * 100).rounded())
-    let state: String
-    switch device.batteryState {
-    case .charging: state = "charging"
-    case .full: state = "full"
-    case .unplugged: state = "unplugged"
-    default: state = "unknown"
-    }
-    let reading = "\(level / 5 * 5) \(state)"
-    guard always || SharedStore.defaults.string(forKey: lastKey) != reading else { return false }
-    SharedStore.defaults.set(reading, forKey: lastKey)
-    Outbox.replace(with: OutboxItem(kind: .trigger, key: "ios_battery", data: .object([
-      "device": .string("watch"),
-      "name": .string(device.name),
-      "level": .number(Double(level)),
-      "charging": .bool(state == "charging" || state == "full"),
-      "state": .string(state),
-      "low_power": .bool(ProcessInfo.processInfo.isLowPowerModeEnabled),
-    ]), source: "battery")) { $0.source == "battery" }
-    return true
   }
 }

@@ -1,4 +1,6 @@
+#if !targetEnvironment(macCatalyst)
 import AlarmKit
+#endif
 import Foundation
 
 /// Server timer id → the AlarmKit alarm scheduled for it. Kept in the App Group, so the
@@ -22,7 +24,9 @@ enum AlarmIds {
   static func cancel(timerId: Int) {
     let key = String(timerId)
     guard let raw = all[key] else { return }
+    #if !targetEnvironment(macCatalyst)
     if let id = UUID(uuidString: raw) { try? AlarmManager.shared.cancel(id: id) }
+    #endif
     all[key] = nil
     ends[key] = nil
   }

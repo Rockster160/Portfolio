@@ -66,8 +66,12 @@ struct HotLinksComplicationEntry: TimelineEntry {
   var folder: WatchFolder?
 }
 
-/// Nothing on it changes until the folders do, and the watch app reloads it then.
+/// Nothing on it changes until the folders do, and the watch app reloads it then. It still asks to
+/// be redrawn now and then, only to look at the battery: the app can't hear the watch go on the
+/// charger, and the face's redraws come out of a different budget than the app's wakes.
 struct HotLinksComplicationProvider: AppIntentTimelineProvider {
+  private static let batteryCheck: TimeInterval = 15 * 60
+
   func placeholder(in context: Context) -> HotLinksComplicationEntry {
     HotLinksComplicationEntry(date: Date())
   }
@@ -77,7 +81,16 @@ struct HotLinksComplicationProvider: AppIntentTimelineProvider {
   }
 
   func timeline(for configuration: HotLinksComplicationIntent, in context: Context) async -> Timeline<HotLinksComplicationEntry> {
-    Timeline(entries: [entry(configuration)], policy: .never)
+    await sendPlugChange()
+    return Timeline(entries: [entry(configuration)], policy: .after(Date(timeIntervalSinceNow: Self.batteryCheck)))
+  }
+
+  /// Sends the reading itself, since nothing else is awake to. One that doesn't go stays queued
+  /// for the app's next send.
+  private func sendPlugChange() async {
+    guard let item = await MainActor.run(body: { WatchBattery.reportPlugChange() }) else { return }
+    guard let reply = try? await Outbox.send(item), reply.status != "failed" else { return }
+    Outbox.remove(item.id)
   }
 
   /// The watch face lists these to pick from: one for the hot links and one for each folder.

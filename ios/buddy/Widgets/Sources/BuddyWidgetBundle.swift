@@ -12,7 +12,9 @@ struct BuddyWidgetBundle: WidgetBundle {
     ButtonsWidget()
     BoardWidget()
     PanelWidget()
+    #if !targetEnvironment(macCatalyst)
     TimerLiveActivity()
+    #endif
     HotLinkControl()
     CommandControl()
   }

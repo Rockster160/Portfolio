@@ -1,3 +1,5 @@
+// Live Activities are iPhone and iPad only; the Mac gets timers as notifications.
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import AppIntents
 import SwiftUI
@@ -162,3 +164,4 @@ struct TimerButtons: View {
     }
   }
 }
+#endif

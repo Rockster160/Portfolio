@@ -444,6 +444,8 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
     let battery_icons = {
       phone: "[ico ti ti-fa-mobile_phone]",
       watch: "[ico ti ti-oct-watch]",
+      airpods: "[ico ti ti-mdi-headphones]",
+      mac: "[ico ti ti-mdi-laptop_mac]",
       ipad: "[ico ti ti-mdi-tablet_ipad]",
       pencil: "[ico ti ti-mdi-pencil]",
       trackpad: "[ico ti ti-mdi-mouse]",

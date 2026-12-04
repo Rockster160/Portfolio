@@ -616,8 +616,8 @@ RSpec.describe ChartBuilder do
 
       series = result[:datasets].to_h { |dataset| [dataset[:label], dataset[:data]] }
       expect(series).to eq(
-        "tesla.tire_pressure.front_left"  => [42.0, 42.0, 42.0],
-        "tesla.tire_pressure.front_right" => [nil, 40.0, nil],
+        "Front left"  => [42.0, 42.0, 42.0],
+        "Front right" => [nil, 40.0, nil],
       )
     end
 
@@ -633,6 +633,56 @@ RSpec.describe ChartBuilder do
         { x: tz.local(2026, 1, 1, 8).to_i * 1000, y: 80.0 },
         { x: tz.local(2026, 1, 1, 9).to_i * 1000, y: 80.0 },
       ])
+    end
+
+    describe "yes/no readings" do
+      def ms(hour) = tz.local(2026, 1, 1, hour).to_i * 1000
+
+      before do
+        reading("device.phone.battery", 30, at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 1, 9))
+        reading("device.phone.charging", false, at: tz.local(2026, 1, 1, 7))
+        reading("device.phone.charging", true, at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 1, 9))
+        reading("device.phone.charging", false, at: tz.local(2026, 1, 1, 11), until_at: tz.local(2026, 1, 1, 12))
+      end
+
+      def build(**config)
+        described_class.new(
+          chart(query: "device", source: :readings, series_by: :name, **config),
+          start_at: "2026-01-01", end_at: "2026-01-01",
+        ).call
+      end
+
+      it "draws as the spans it was true, held until the next row says otherwise" do
+        charging = build(bucket: :none)[:datasets].find { |dataset| dataset[:label] == "Phone charging" }
+
+        expect(charging).to include(band: true, data: [], spans: [[ms(8), ms(11)]])
+      end
+
+      it "leaves the numbers beside it as lines, and out of the average" do
+        result = build(bucket: :none, metric: :avg)
+        battery = result[:datasets].find { |dataset| dataset[:label] == "Phone battery" }
+
+        expect(battery).not_to have_key(:band)
+        expect(result[:stats][:average]).to eq(30.0)
+      end
+
+      it "goes by the key's own name when it has one" do
+        ReadingKey.find_by!(user: user, key: "device.phone.battery").update!(name: "iPhone")
+
+        expect(build(bucket: :none)[:datasets].map { |dataset| dataset[:label] }).to contain_exactly(
+          "iPhone",
+          "Phone charging",
+        )
+      end
+
+      it "stays a number when bucketed" do
+        charging = build(bucket: :day, metric: :max)[:datasets].find { |dataset|
+          dataset[:label] == "Phone charging"
+        }
+
+        expect(charging).not_to have_key(:band)
+        expect(charging[:data]).to eq([1.0])
+      end
     end
   end
 end

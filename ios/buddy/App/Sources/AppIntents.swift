@@ -17,9 +17,9 @@ struct TellBuddyIntent: AppIntent {
   func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
     guard Session.isSignedIn else { throw IntentFailure.signedOut }
     if !wait {
-      Outbox.enqueue(OutboxItem(kind: .buddy, text: message, source: "intent"))
-      await Outbox.flush()
-      return .result(value: "", dialog: "Sent to Buddy.")
+      let item = Outbox.enqueue(OutboxItem(kind: .buddy, text: message, source: "intent"))
+      let said = Confirmation.said(await Outbox.deliver(item.id), for: item)
+      return .result(value: "", dialog: IntentDialog(stringLiteral: said))
     }
     let reply = try await Outbox.sendInline(kind: .buddy, text: message, source: "intent")
     let text = reply.response ?? "Buddy's still thinking — the reply will land in the conversation."
@@ -39,7 +39,8 @@ struct RunCommandIntent: AppIntent {
   func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
     guard Session.isSignedIn else { throw IntentFailure.signedOut }
     let reply = try await Outbox.sendInline(kind: .command, text: command, source: "intent")
-    let text = reply.response ?? "Done."
+    let item = OutboxItem(kind: .command, text: command, source: "intent")
+    let text = Confirmation.delivered(item, reply: reply.response)
     return .result(value: text, dialog: IntentDialog(stringLiteral: text))
   }
 }
@@ -58,16 +59,11 @@ struct QueueCommandIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    Outbox.enqueue(OutboxItem(kind: toBuddy ? .buddy : .command, text: command, source: "intent_queue"))
-    // Try once now, briefly; a slow or absent network leaves it queued rather than failing.
-    await withTaskGroup(of: Void.self) { group in
-      group.addTask { await Outbox.flush() }
-      group.addTask { try? await Task.sleep(nanoseconds: 4_000_000_000) }
-      await group.next()
-      group.cancelAll()
-    }
-    let waiting = Outbox.pendingCount
-    return .result(dialog: waiting > 0 ? "Saved. \(waiting) waiting to send." : "Sent.")
+    let item = Outbox.enqueue(OutboxItem(kind: toBuddy ? .buddy : .command, text: command, source: "intent_queue"))
+    // Tries for a few seconds; a slow or absent network leaves it queued rather than failing. What
+    // it says is about this press alone, not whatever else is waiting.
+    let said = Confirmation.said(await Outbox.deliver(item.id), for: item)
+    return .result(dialog: IntentDialog(stringLiteral: said))
   }
 }
 
@@ -81,16 +77,14 @@ struct SendQueueIntent: AppIntent {
     for item in Outbox.items where item.state == .rejected {
       Outbox.retry(item.id)
     }
-    let sent = await Outbox.flush()
-    let items = Outbox.items
-    let waiting = items.filter { $0.state == .pending }.count
-    let refused = items.filter { $0.state == .rejected }.count
-    let parts = [
-      sent > 0 ? "Sent \(sent)." : nil,
-      waiting > 0 ? "\(waiting) still waiting." : nil,
-      refused > 0 ? "\(refused) turned down." : nil,
-    ].compactMap { $0 }
-    let text = parts.isEmpty ? "Nothing in the queue." : parts.joined(separator: " ")
+    // Only what was pressed is counted; the device's own reports go along without a mention.
+    let pressed = Set(Outbox.items.filter { !$0.isBackground && $0.state == .pending }.map(\.id))
+    await Outbox.flush()
+    let left = Outbox.items.filter { !$0.isBackground }
+    let sent = pressed.subtracting(left.map(\.id)).count
+    let waiting = left.filter { $0.state == .pending }.count
+    let refused = left.filter { $0.state == .rejected }.count
+    let text = Confirmation.queueReport(sent: sent, waiting: waiting, refused: refused)
     return .result(value: sent, dialog: IntentDialog(stringLiteral: text))
   }
 }
@@ -99,7 +93,7 @@ struct SendQueueIntent: AppIntent {
 /// or unplugged, but it runs this when the automation does.
 struct SendBatteryIntent: AppIntent {
   static let title: LocalizedStringResource = "Send Battery"
-  static let description = IntentDescription("Send this phone's battery level and whether it's charging.")
+  static let description = IntentDescription("Send this device's battery level and whether it's charging, and its accessories' levels.")
 
   @MainActor
   func perform() async throws -> some IntentResult {
@@ -118,7 +112,7 @@ struct RunTaskIntent: AppIntent {
   func perform() async throws -> some IntentResult & ProvidesDialog {
     Outbox.enqueue(OutboxItem(kind: .task, text: task.name, key: task.id, data: input.map(Self.parse), source: "intent"))
     await Outbox.flush()
-    return .result(dialog: "Running \(task.name).")
+    return .result(dialog: "On it, running \(task.name)!")
   }
 
   /// JSON when it's an object; anything else, a bare number or true included, arrives as text, since
@@ -139,7 +133,7 @@ struct RunRoutineIntent: AppIntent {
   func perform() async throws -> some IntentResult & ProvidesDialog {
     Outbox.enqueue(OutboxItem(kind: .routine, text: routine.name, key: routine.id, source: "intent"))
     await Outbox.flush()
-    return .result(dialog: "Running \(routine.name).")
+    return .result(dialog: "On it, starting \(routine.name)!")
   }
 }
 
@@ -250,8 +244,10 @@ struct AskAndSendIntent: AppIntent {
       return reply
     case .failed(let notSent):
       throw notSent
-    case .queued, .open:
-      return Outbox.pendingCount > 0 ? "Queued." : "Sent."
+    case .queued(let item):
+      return Confirmation.afterFlush(item)
+    case .open:
+      return ""
     }
   }
 }

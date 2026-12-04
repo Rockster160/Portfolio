@@ -105,6 +105,13 @@ RSpec.describe "Buddy app submissions", type: :request do
       expect(user.caches.dig(:battery, :phone)).to include(value: 42, charging: true)
     end
 
+    it "files a reading that doesn't name its device under the kind of device that sent it" do
+      device.update!(platform: :macos)
+      submit(kind: "trigger", key: "ios_battery", data: { level: 64, charging: false })
+
+      expect(user.caches.dig(:battery, :mac)).to include(value: 64)
+    end
+
     it "fires ios_charging when the plug changes, and only then" do
       changes = []
       allow(Jil).to receive(:trigger) { |_user, scope, payload, **|

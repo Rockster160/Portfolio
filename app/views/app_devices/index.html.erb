@@ -18,18 +18,18 @@
     <h2 class="panel-section-title">Devices</h2>
     <div class="panel-card">
       <% if @app_devices.none? %>
-        <p class="panel-empty">No phones yet</p>
+        <p class="panel-empty">No devices yet</p>
       <% end %>
       <div class="panel-rows">
         <% @app_devices.each do |device| %>
-          <% detail = [device.model, device.os_version && "iOS #{device.os_version}"] %>
+          <% detail = [device.model, device.os_version && "#{device.platform_name} #{device.os_version}"] %>
           <% if device.revoked? %>
             <% detail << "Signed out" %>
           <% elsif device.last_seen_at.present? %>
             <% detail << "Seen #{relative_time_in_words(device.last_seen_at)}" %>
           <% end %>
           <%= link_to app_device_path(device), class: "panel-row" do %>
-            <span class="panel-row-title"><%= device.name %><%= " (this iPhone)" if device.id == @this_device_id %></span>
+            <span class="panel-row-title"><%= device.name %><%= " (this device)" if device.id == @this_device_id %></span>
             <span class="panel-row-detail"><%= detail.compact.join(" · ") %></span>
           <% end %>
         <% end %>

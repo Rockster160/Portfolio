@@ -36,7 +36,8 @@ module AppDevices
     # The dashboard reads `{ phone: { value:, time: } }` and marks a reading
     # older than 12 hours as stale.
     def battery
-      slot = (data[:device].to_s.strip.downcase.presence || "phone").parameterize(separator: "_")
+      slot = (data[:device].to_s.strip.downcase.presence || device.battery_key.to_s)
+      slot = slot.parameterize(separator: "_")
       charging = ActiveModel::Type::Boolean.new.cast(data[:charging])
       plugged(slot, charging) unless charging.nil?
       return unless device.preference?(:battery_writes_dashboard)
@@ -65,7 +66,7 @@ module AppDevices
       return if was.nil?
 
       change = {
-        device:   data[:device].presence || :phone,
+        device:   data[:device].presence || device.battery_key,
         name:     data[:name].presence,
         charging: charging,
         level:    data[:level],

@@ -72,7 +72,11 @@ final class FeatureManager {
     case .push, .actionableNotifications:
       return await PushService.shared.enable()
     case .liveActivities:
+      #if targetEnvironment(macCatalyst)
+      return false
+      #else
       return ActivityAuthorizationInfo().areActivitiesEnabled
+      #endif
     case .alarms:
       return await AlarmBridge.requestAuthorization()
     case .location:
@@ -124,9 +128,11 @@ final class FeatureManager {
     case .push:
       UIApplication.shared.unregisterForRemoteNotifications()
     case .liveActivities:
+      #if !targetEnvironment(macCatalyst)
       Task {
         for activity in Activity<TimerActivityAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
       }
+      #endif
     case .alarms:
       Task { await AlarmBridge.cancelMissing(keeping: []) }
     case .hotLinks:
@@ -166,6 +172,7 @@ final class FeatureManager {
     guard Session.isSignedIn else { return }
     await Outbox.flush()
     if isOn(.battery) { BatteryMonitor.shared.report(force: reason == "refresh") }
+    if isOn(.bluetoothBattery) { BatteryMonitor.shared.readAccessories() }
     if isOn(.health) {
       await HealthService.shared.sendNewWorkouts()
       await HealthService.shared.sendDailyTotals()
@@ -226,6 +233,14 @@ enum Permissions {
     case .actionableNotifications, .liveActivities, .hotLinks, .widgets, .quickCommands, .battery, .share:
       return .granted
     }
+  }
+
+  /// What this kind of device can't run at all, so the site leaves it off this device's page.
+  static func unavailable() -> [Feature] {
+    var missing: [Feature] = []
+    if DeviceKind.current == .mac { missing += [.liveActivities, .alarms] }
+    if !HealthService.shared.isAvailable { missing.append(.health) }
+    return missing
   }
 
   static func all() async -> [String: String] {

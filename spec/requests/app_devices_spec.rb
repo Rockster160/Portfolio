@@ -84,6 +84,34 @@ RSpec.describe "Buddy app device settings", type: :request do
     expect(page.css("[data-buddy-allow]").to_a.pluck("data-buddy-allow")).to include("location", "health")
   end
 
+  it "leaves out what the device can't run at all" do
+    device.update!(permissions: { live_activities: "unavailable" })
+
+    get app_device_path(device), headers: headers
+
+    expect(Nokogiri::HTML(response.body).at("#feature-live_activities")).to be_nil
+  end
+
+  it "opens to a chat or a board this person has, and Buddy otherwise", :aggregate_failures do
+    chat = user.byte_conversations.create!(mode: :buddy, name: "Errands")
+    board = user.byte_conversations.create!(mode: :buddy, name: "Chores", metadata: { board: true })
+    theirs = create(:user).byte_conversations.create!(mode: :buddy, name: "Not yours")
+    json = headers.merge("Accept" => "application/json")
+
+    get app_device_path(device), headers: headers
+    picker = Nokogiri::HTML(response.body).at("select[name='preferences[opens_to]']")
+    choices = picker.css("option").pluck("value")
+    expect(choices).to include("", "chat:#{chat.id}", "board:#{board.id}")
+
+    opens_to = { preferences: { opens_to: "board:#{board.id}" } }
+    patch app_device_path(device), params: opens_to, headers: json, as: :json
+    expect(response.parsed_body.dig("preferences", "opens_to")).to eq("board:#{board.id}")
+
+    opens_to = { preferences: { opens_to: "chat:#{theirs.id}" } }
+    patch app_device_path(device), params: opens_to, headers: json, as: :json
+    expect(device.reload.preference(:opens_to)).to eq("")
+  end
+
   it "opens the only phone there is without the app's cookie" do
     get app_settings_path, headers: headers
 

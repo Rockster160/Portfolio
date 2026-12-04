@@ -54,7 +54,8 @@ export function chartConfig(payload) {
   const type = asLine ? "line" : "bar"
   const unit = payload.unit || ""
 
-  const datasets = (payload.datasets || []).map(function(ds) {
+  // Yes/no readings draw as lanes under the lines (bandPlugin), not as data.
+  const datasets = (payload.datasets || []).filter(function(ds) { return !ds.band }).map(function(ds) {
     const base = { label: ds.label, data: ds.data, backgroundColor: ds.color, borderColor: ds.color }
     if (asLine) {
       base.borderWidth = 2
@@ -83,7 +84,8 @@ export function chartConfig(payload) {
       // Payloads saved before the option existed have no key, and get the default.
       type: payload.break_outliers === false ? "linear" : "broken",
       stacked: stacked,
-      beginAtZero: true,
+      // Payloads saved before the option existed start at zero, as they always did.
+      beginAtZero: payload.zero_based !== false,
       ticks: { color: "#C9D1D9", callback: function(v) { return fmtValue(v, unit) } },
       grid: { color: "rgba(255,255,255,0.05)" },
     },
@@ -134,8 +136,48 @@ export function chartConfig(payload) {
         },
       },
     },
-    plugins: [markerPlugin(payload)],
+    plugins: [bandPlugin(payload), markerPlugin(payload)],
   }
+}
+
+const BAND_HEIGHT = 6
+const BAND_GAP = 3
+
+// Each yes/no series is a lane along the bottom of the plot, filled in its own
+// color wherever it was true, so a charger's sessions sit under the battery
+// line they explain. Drawn before the lines so they stay on top.
+function bandPlugin(payload) {
+  return {
+    id: "ccBands",
+    beforeDatasetsDraw: function(c) {
+      const bands = (payload.datasets || []).filter(function(ds) { return ds.band })
+      if (!bands.length || !payload.time_axis) { return }
+      const area = c.chartArea
+      const xScale = c.scales.x
+      const ctx = c.ctx
+      ctx.save()
+      bands.forEach(function(ds, lane) {
+        const top = area.bottom - (lane + 1) * (BAND_HEIGHT + BAND_GAP)
+        ctx.fillStyle = ds.color
+        ;(ds.spans || []).forEach(function(span) {
+          const left = Math.max(area.left, xScale.getPixelForValue(span[0]))
+          const right = Math.min(area.right, xScale.getPixelForValue(span[1]))
+          if (right <= left) { return }
+          ctx.fillRect(left, top, Math.max(right - left, 2), BAND_HEIGHT)
+        })
+      })
+      ctx.restore()
+    },
+  }
+}
+
+// How long a band was true, for a legend: "45m", "6.5h", "3.2d".
+export function bandDuration(ds) {
+  const ms = (ds.spans || []).reduce(function(sum, span) { return sum + span[1] - span[0] }, 0)
+  const hours = ms / 3600000
+  if (hours < 1) { return Math.round(hours * 60) + "m" }
+  if (hours < 48) { return (Math.round(hours * 10) / 10) + "h" }
+  return (Math.round(hours / 2.4) / 10) + "d"
 }
 
 // Draws a dashed vertical reference line for each marker-query event, in its

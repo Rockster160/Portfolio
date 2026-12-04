@@ -1,3 +1,4 @@
+#if !targetEnvironment(macCatalyst)
 import ActivityKit
 import AlarmKit
 import AppIntents
@@ -237,3 +238,22 @@ struct AlarmStopIntent: LiveActivityIntent {
     return .result()
   }
 }
+
+#else
+import Foundation
+
+/// The Mac has no Live Activities or AlarmKit: a timer reaches it as a notification, from the
+/// server's push, and these keep the shared code's calls meaning nothing here.
+enum TimerSync {
+  static func observeTokens() {}
+  static func reconcile() async {}
+  static func apply(_ timer: TimerData) async {}
+  static func startTest() async {}
+}
+
+enum AlarmBridge {
+  static func requestAuthorization() async -> Bool { false }
+  static var authorizationState: PermissionState { .denied }
+  static func cancelMissing(keeping live: Set<Int>) async {}
+}
+#endif

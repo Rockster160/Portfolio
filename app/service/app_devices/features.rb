@@ -231,7 +231,7 @@ module AppDevices
             "Level or charging changed",
             "ios_battery:device::phone charging:true",
           ),
-          trigger(:ios_charging, "Plugged in or unplugged", "ios_charging:device::watch charging:true"),
+          trigger(:ios_charging, "Plugged in or unplugged", "ios_charging:device::phone charging:true"),
         ],
         tasks:    [
           task(
@@ -243,12 +243,13 @@ module AppDevices
       ),
       Feature.new(
         key:        :bluetooth_battery,
-        title:      "Bluetooth batteries",
-        info:       "Sends the battery level of connected Bluetooth accessories that report one, " \
-                    "like headphones.",
+        title:      "Accessory batteries",
+        info:       "Sends the battery level of accessories this device can read: AirPods nearby, " \
+                    "a Pencil on an iPad, a Magic Trackpad, Keyboard or Mouse on a Mac, and " \
+                    "other Bluetooth accessories that report one.",
         permission: true,
         triggers:   [
-          trigger(:ios_battery, "An accessory's level changed", "ios_battery:name:AirPods"),
+          trigger(:ios_battery, "An accessory's level changed", "ios_battery:device::airpods"),
         ],
       ),
       Feature.new(
