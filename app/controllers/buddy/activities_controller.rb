@@ -22,6 +22,8 @@ module Buddy
       activity = current_user.buddy_activities.find(params[:id])
       summary = activity.undo!
       redirect_back fallback_location: buddy_activities_path, notice: "Undone: #{summary}"
+    rescue Undo::Blocked => e
+      redirect_back fallback_location: buddy_activities_path, alert: e.message
     rescue StandardError => e
       redirect_back fallback_location: buddy_activities_path, alert: "Couldn't undo that: #{e.message}"
     end

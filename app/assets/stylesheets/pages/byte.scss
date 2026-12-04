@@ -895,6 +895,32 @@ html.html-ctr-byte.html-act-board_index body {
     animation: byte-timer-flash 0.5s steps(1) 4;
   }
 
+  // How much of the countdown is gone, filling along the bottom edge like the
+  // timed bar on a process chip beside it. Moved on every tick, so the
+  // transition is the tick's length and the fill reads as continuous.
+  .byte-timer-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    border-radius: 0 0 7px 7px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+
+    &::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: var(--timer-progress, 0%);
+      background: var(--timer-accent);
+      transition: width 250ms linear;
+    }
+  }
+
   &[data-state="paused"] { opacity: 0.6; }
   &[data-state="fired"] {
     border-color: var(--bs-danger, #f26b6b);
@@ -3468,6 +3494,44 @@ dialog.byte-modal {
   color: var(--bs-muted);
 }
 
+// A column flex item of the dialog, beside the scrolling body, so it never
+// scrolls away and never shrinks.
+.byte-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--bs-border);
+}
+
+// Written with .ctr-byte .byte-modal, which the button reset at the top of
+// this sheet would otherwise outrank; that reset sets its color !important.
+.ctr-byte .byte-modal .byte-notes-close,
+dialog.byte-modal .byte-notes-close {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--bs-muted) !important;
+  font-size: 22px;
+  line-height: 1;
+  border-radius: 8px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--bs-text) !important;
+  }
+}
+
+// Outside the scrolling body like the header, so it stays in reach on hours of
+// notes while a line's time is tapped.
+.byte-notes-audio {
+  flex-shrink: 0;
+  width: calc(100% - 40px);
+  margin: 12px 20px 0;
+}
+
 // The notes a voice-notes summary came from, one line per pause, with the
 // time down the side so a stretch of hours can be found by when it was said.
 .byte-notes-lines {
@@ -3492,6 +3556,16 @@ dialog.byte-modal {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     padding-top: 2px;
+    text-align: left;
+  }
+
+  // A time with the recording behind it plays from there.
+  button.byte-notes-at {
+    color: var(--bs-accent) !important;
+    padding: 2px 0 0;
+    border: none;
+    text-decoration: underline dotted;
+    cursor: pointer;
   }
 
   .byte-notes-speaker {

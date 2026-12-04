@@ -121,6 +121,24 @@ class WebSource {
   }
 }
 
+// The app's own recognizer is here, so listening can start without a tap.
+export function nativeVoice() {
+  return !!nativeHandler();
+}
+
+// The app records the sound of notes beside their transcript (VoiceRecorder),
+// until told to stop, whatever happens to listening in between. Nothing in a
+// browser, or in an app build from before it could.
+export function recordNotes({ session, conversationId, style }) {
+  if (!nativeHandler()) return;
+  nativeCall("voiceRecord", { session, conversation_id: conversationId, style }).catch(() => {});
+}
+
+export function stopRecordingNotes() {
+  if (!nativeHandler()) return;
+  nativeCall("voiceRecordStop").catch(() => {});
+}
+
 export function voiceAvailable() {
   return !!(nativeHandler() || window.SpeechRecognition || window.webkitSpeechRecognition);
 }

@@ -32,7 +32,7 @@
 // dropped connection or a reload never loses what was said.
 
 import { compilePhrases, interpret, joinSaid, hintPhrase, listenFor } from "./commands";
-import { startSource } from "./sources";
+import { nativeVoice, recordNotes, startSource, stopRecordingNotes } from "./sources";
 import { keepLine, sendUnsent, takeBackLine } from "./unsent";
 
 // How many words of new speech take the last message back. One word is as
@@ -53,6 +53,28 @@ const OPEN_NOTES_KEY = "byte-voice-notes-open";
 const NOTES_LINE_LONG_MS = 20000;
 const NOTES_LINE_MAX_MS = 90000;
 const NOTES_SHORT_PAUSE_MS = 600;
+
+// How often a line of notes still being said is saved as it stands, so a
+// pause that never comes, a crash or a dead battery costs seconds at most.
+const NOTES_CHECKPOINT_MS = 5000;
+
+// A partial this much shorter than the one before it is the recognizer
+// starting over rather than revising a word, and the longer one is kept as
+// its own line before it's replaced.
+const NOTES_RESET_CHARS = 40;
+
+// Someone else this many words into a line of notes is a new speaker's line.
+// Fewer is as likely a label still settling, or an "mm-hm" over the top.
+const SPEAKER_TURN_WORDS = 3;
+
+// Waits between tries at listening again in notes when it stopped on its own.
+// The last one repeats for as long as the notes are open: the app records the
+// whole time, so a stretch nobody heard live is read off the recording later.
+const RECOVER_MS = [1000, 3000, 10000];
+
+// Notes left open by a reload or a crash this recently are picked up again
+// in the app instead of being finished.
+const RESUME_MS = 10 * 60 * 1000;
 
 // What the mode chip says, and what's said when the summary is on its way.
 const NOTE_STYLES = {
@@ -85,6 +107,38 @@ function wordCount(text) {
   return String(text || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
+function wordsIn(runs) {
+  return (runs || []).reduce((total, run) => total + wordCount(run.text), 0);
+}
+
+// `runs` without their first `count` words, which are already a line.
+function dropWords(runs, count) {
+  if (!runs) return null;
+
+  let left = count;
+  return runs.flatMap((run) => {
+    const words = String(run.text || "").trim().split(/\s+/).filter(Boolean);
+    if (left >= words.length) {
+      left -= words.length;
+      return [];
+    }
+    const rest = words.slice(left).join(" ");
+    left = 0;
+    return [{ ...run, text: rest }];
+  });
+}
+
+// The notes a reload left open, or null. Older pages kept the session alone,
+// which says nothing about when, so those are never picked up again.
+function openNotes(saved) {
+  if (!saved) return null;
+  try {
+    const open = JSON.parse(saved);
+    if (open && typeof open === "object" && open.session) return open;
+  } catch (e) {}
+  return { session: saved, at: 0 };
+}
+
 export function initVoice({
   composer,
   input,
@@ -111,8 +165,19 @@ export function initVoice({
   let partial = "";
   // The partial split by who said it, when speakers are being told apart.
   let partialRuns = null;
-  // When the words in `partial` started.
+  // When the words in `partial` started, the id they're saved under, and when
+  // they were last saved while still being said.
   let partialSince = 0;
+  let partialLine = null;
+  let checkpointAt = 0;
+  // Everything the source has heard since the last cut, and how many of its
+  // words are already lines: a new speaker ends a line without a cut, since a
+  // cut throws away what the recognizer hasn't finished with.
+  let heardText = "";
+  let consumed = 0;
+  let recovering = false;
+  let recoverTries = 0;
+  let recoverTimer = null;
   let cutting = false;
   let pending = [];
   let held = false;
@@ -165,7 +230,8 @@ export function initVoice({
     if (partial) textEl.append(...partialNodes());
     textEl.hidden = !waiting && !partial;
 
-    const hint = flashText || (held ? `Say "${hintPhrase(settings)}" to finish the message.` : "");
+    const holding = held ? `Say "${hintPhrase(settings)}" to finish the message.` : "";
+    const hint = flashText || (recovering ? "Reconnecting" : holding);
     hintEl.textContent = hint;
     hintEl.hidden = !hint;
 
@@ -237,6 +303,33 @@ export function initVoice({
     keepAwake();
     // A restart (the app back on screen) starts without speakers.
     if (notes && notes !== "notes") source.speakers().catch(() => {});
+    if (notes) record();
+  }
+
+  function record() {
+    recordNotes({ session: sessionId, conversationId: conversation()?.id ?? null, style: notes });
+  }
+
+  // Listening that stopped on its own in notes is started again, and again,
+  // for as long as the notes are open. False when it isn't notes, and the
+  // stop is the end of it.
+  function recover() {
+    if (!active || !notes) return false;
+
+    clearTimeout(recoverTimer);
+    const wait = RECOVER_MS[Math.min(recoverTries, RECOVER_MS.length - 1)];
+    recoverTries += 1;
+    recovering = true;
+    render();
+    recoverTimer = setTimeout(() => {
+      if (!active || source || document.hidden) return;
+      listen().then(() => {
+        recovering = false;
+        recoverTries = 0;
+        flash("Listening again");
+      }).catch(() => recover());
+    }, wait);
+    return true;
   }
 
   // The same words again are the phone relabeling who said them, not more
@@ -244,20 +337,73 @@ export function initVoice({
   function heard(text, runs = null) {
     if (!active || cutting) return;
 
-    const said = String(text || "").trim();
-    if (!said) return;
+    const full = String(text || "").trim();
+    if (!full) return;
 
+    if (notes && heardText.length >= NOTES_RESET_CHARS && full.length < heardText.length / 2) {
+      if (partial) saveLine(sessionId, partial, partialRuns, partialLine, { since: partialSince });
+      partial = "";
+      consumed = 0;
+    }
+    heardText = full;
+    const words = full.split(/\s+/);
+    if (consumed >= words.length) return;
+
+    const said = consumed ? words.slice(consumed).join(" ") : full;
+    const saidRuns = consumed ? dropWords(runs, consumed) : runs;
     const changed = said !== partial;
-    if (!partial) partialSince = Date.now();
+    if (!partial) beginLine();
     partial = said;
-    partialRuns = runs;
+    partialRuns = saidRuns;
+    if (notes && turnTaken(words.length)) return;
+
     render();
     if (!changed) return;
 
     if (!notes && wordCount(said) >= INTERRUPT_WORDS) interrupt();
     clearTimeout(pauseTimer);
     if (notes && Date.now() - partialSince >= NOTES_LINE_MAX_MS) return endUtterance();
+    if (notes && Date.now() - checkpointAt >= NOTES_CHECKPOINT_MS) checkpoint();
     pauseTimer = setTimeout(endUtterance, pauseFor());
+  }
+
+  // A new voice at the end of the line, past a word or two: what came before
+  // it is a line of its own, and the new speaker's words start the next.
+  // True when it split.
+  function turnTaken(total) {
+    const placed = partialRuns?.filter((run) => run.speaker) || [];
+    if (placed.length < 2 || placed.length !== partialRuns.length) return false;
+    if (wordsIn(partialRuns) !== total - consumed) return false;
+
+    const last = placed[placed.length - 1];
+    if (last.speaker === placed[placed.length - 2].speaker) return false;
+    if (wordsIn([last]) < SPEAKER_TURN_WORDS) return false;
+
+    const before = partialRuns.slice(0, -1);
+    const text = before.map((run) => run.text).join(" ");
+    saveLine(sessionId, text, before, partialLine, { since: partialSince });
+    consumed += wordsIn(before);
+    partial = "";
+    beginLine();
+    partial = last.text;
+    partialRuns = [last];
+    render();
+    clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(endUtterance, pauseFor());
+    return true;
+  }
+
+  function beginLine() {
+    partialSince = Date.now();
+    checkpointAt = partialSince;
+    partialLine = uuid();
+  }
+
+  // The line so far, saved under its own id: the server replaces it each time,
+  // and the line's end saves its last words over it.
+  function checkpoint() {
+    checkpointAt = Date.now();
+    saveLine(sessionId, partial, partialRuns, partialLine, { partial: true, since: partialSince });
   }
 
   // A long stretch of notes with no real pause in it is two people talking
@@ -285,6 +431,9 @@ export function initVoice({
       paused = true;
       return;
     }
+    heardText = "";
+    consumed = 0;
+    if (recover()) return;
     if (error) {
       flash(error);
       stop();
@@ -312,14 +461,18 @@ export function initVoice({
   function endUtterance() {
     const said = partial;
     const runs = partialRuns;
+    const line = partialLine;
+    const since = partialSince;
     partial = "";
     partialRuns = null;
+    heardText = "";
+    consumed = 0;
     if (!said || !active) return;
 
     cutting = true;
     Promise.resolve(source?.cut()).finally(() => { cutting = false; });
 
-    if (notes) return note(said, interpret(said, phrases, { notes: true }), runs);
+    if (notes) return note(said, interpret(said, phrases, { notes: true }), runs, { line, since });
 
     const decision = interpret(said, phrases, {
       held,
@@ -396,7 +549,8 @@ export function initVoice({
   function takeNotes(style = "notes") {
     if (pending.length) flush();
     notes = NOTE_STYLES[style] ? style : "notes";
-    remember(OPEN_NOTES_KEY, sessionId);
+    keepOpen();
+    record();
     if (notes === "notes") return flash("Taking notes");
 
     const label = NOTE_STYLES[notes].label;
@@ -407,16 +561,30 @@ export function initVoice({
       .catch(() => flash(`${label}, without speakers`));
   }
 
+  // Which notes are open, and when they last heard anything, so a reload can
+  // pick them up again.
+  function keepOpen() {
+    const open = {
+      session:         sessionId,
+      style:           notes,
+      conversation_id: conversation()?.id ?? null,
+      at:              Date.now(),
+    };
+    remember(OPEN_NOTES_KEY, JSON.stringify(open));
+  }
+
   // One pause in notes. A wait or send phrase is just words here: only the
   // name, a clear phrase and the stop phrase still mean something.
-  function note(said, decision, runs = null) {
+  // `line` is the id its words were saved under while being said, and `since`
+  // when it started.
+  function note(said, decision, runs = null, { line = uuid(), since = Date.now() } = {}) {
     switch (decision.action) {
       case "stop":
         stop();
         return;
       case "clear":
         if (notes !== "notes") {
-          saveLine(sessionId, said, runs);
+          saveLine(sessionId, said, runs, line, { since });
           return;
         }
         addressed = false;
@@ -439,21 +607,25 @@ export function initVoice({
       render();
       return;
     }
-    if (decision.text) saveLine(sessionId, said, runs);
+    if (decision.text) saveLine(sessionId, said, runs, line, { since });
   }
 
   // A pause's words exactly as heard, with who said which part when that's
-  // known. Kept on this device first, then sent.
-  function saveLine(id, said, runs) {
+  // known. Kept on this device first, then sent. `line` is its id: the same
+  // one again replaces its words, here and on the server. `since` is when it
+  // started being said.
+  function saveLine(id, said, runs, line = uuid(), { partial = false, since = Date.now() } = {}) {
     keepLine({
-      line:            uuid(),
+      line,
       session:         id,
       conversation_id: conversation()?.id ?? null,
       text:            said,
       runs:            runs?.some((run) => run.speaker) ? runs : undefined,
       style:           notes || "notes",
-      at:              new Date().toISOString(),
+      at:              new Date(since).toISOString(),
+      partial:         partial || undefined,
     });
+    if (notes) keepOpen();
     sendKept();
   }
 
@@ -475,11 +647,14 @@ export function initVoice({
     return saved.catch(() => null);
   }
 
-  function finishNotes(lastWords, runs) {
+  function finishNotes(lastWords, runs, line, since) {
     const id = sessionId;
     const { summarizing } = NOTE_STYLES[notes];
-    if (lastWords) saveLine(id, lastWords, runs);
+    if (lastWords) saveLine(id, lastWords, runs, line ?? undefined, { since });
     notes = false;
+    // Stopped on purpose: a reload before the summary is asked for still asks
+    // for it, and never starts listening again.
+    remember(OPEN_NOTES_KEY, JSON.stringify({ session: id, finishing: true }));
     saveNote(() => notesApi.finish(id)).then((answer) => {
       remember(OPEN_NOTES_KEY, null);
       if (answer?.summarizing) flash(summarizing);
@@ -561,14 +736,19 @@ export function initVoice({
 
   // ---- the session --------------------------------------------------------
 
-  async function start() {
+  // `resume` is notes a reload cut off: the same session, in the same style.
+  async function start(resume = null) {
     if (active) return;
 
     linger("");
     active = true;
-    sessionId = uuid();
+    sessionId = resume?.session || uuid();
     phrases = compilePhrases(settings, petName());
-    notes = false;
+    notes = resume ? (NOTE_STYLES[resume.style] ? resume.style : "notes") : false;
+    heardText = "";
+    consumed = 0;
+    recovering = false;
+    recoverTries = 0;
     pending = [];
     held = false;
     addressed = false;
@@ -578,7 +758,12 @@ export function initVoice({
     render();
     try {
       await listen();
+      if (resume) {
+        keepOpen();
+        flash(`${NOTE_STYLES[notes].label}, picked up again`);
+      }
     } catch (e) {
+      if (resume && recover()) return;
       flash(e?.message || "Voice isn't available here");
       stop();
     }
@@ -592,12 +777,15 @@ export function initVoice({
     active = false;
     paused = false;
     clearTimeout(pauseTimer);
+    clearTimeout(recoverTimer);
+    recovering = false;
+    if (notes) stopRecordingNotes();
     source?.stop();
     source = null;
     letSleep();
 
     if (notes) {
-      finishNotes(addressed ? "" : partial, partialRuns);
+      finishNotes(addressed ? "" : partial, partialRuns, partialLine, partialSince);
       if (addressed) keepInComposer(partial);
       partial = "";
       addressed = false;
@@ -633,16 +821,31 @@ export function initVoice({
 
   // Lines a reload or a closed app left unsent go now, and notes it left open
   // are finished after them, so their summary still comes.
+  // In the app, notes cut off a moment ago are picked up again, listening
+  // included, as if nothing happened; the app kept recording through it.
+  let resumeWhenShown = null;
   if (notesApi && !once) {
     sendKept();
-    const leftOpen = recall(OPEN_NOTES_KEY);
-    if (leftOpen) {
-      saveNote(() => notesApi.finish(leftOpen)).then(() => remember(OPEN_NOTES_KEY, null));
+    const leftOpen = openNotes(recall(OPEN_NOTES_KEY));
+    const age = Date.now() - Number(leftOpen?.at || 0);
+    const fresh = leftOpen && !leftOpen.finishing && age < RESUME_MS;
+    if (leftOpen && fresh && nativeVoice()) {
+      if (document.hidden) resumeWhenShown = leftOpen;
+      else start(leftOpen);
+    } else if (leftOpen) {
+      stopRecordingNotes();
+      saveNote(() => notesApi.finish(leftOpen.session)).then(() => remember(OPEN_NOTES_KEY, null));
     }
     window.addEventListener("online", () => sendKept());
   }
 
   document.addEventListener("visibilitychange", () => {
+    if (resumeWhenShown && !document.hidden) {
+      const open = resumeWhenShown;
+      resumeWhenShown = null;
+      start(open);
+      return;
+    }
     if (!active) return;
     if (document.hidden) {
       paused = true;
@@ -654,6 +857,7 @@ export function initVoice({
     }
     if (paused) {
       listen().catch((e) => {
+        if (recover()) return;
         flash(e?.message || "Voice stopped");
         stop();
       });

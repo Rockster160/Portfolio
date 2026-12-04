@@ -785,9 +785,20 @@ RSpec.describe Buddy::GPT::History do
       travel_to(zone.local(2026, 12, 1, 21, 0)) { said(forecast, direction: :inbound, kind: "buddy") }
 
       travel_to(zone.local(2026, 12, 2, 8, 30)) {
-        content = build.first[:content]
+        content = build.last[:content]
         expect(content).to start_with("[weather you gave on Tue 1 Dec at 9:00pm.")
         expect(content).to include("none of it is the weather now").and end_with(forecast)
+      }
+    end
+
+    it "dates the weather they described themselves on an earlier day", :aggregate_failures do
+      told = "ugh it's pouring, the whole yard is flooded"
+      travel_to(zone.local(2026, 12, 1, 18, 0)) { said(told) }
+
+      travel_to(zone.local(2026, 12, 2, 8, 30)) {
+        content = build.last[:content]
+        expect(content).to start_with("[weather they described on Tue 1 Dec at 6:00pm.")
+        expect(content).to end_with(told)
       }
     end
 
@@ -796,7 +807,53 @@ RSpec.describe Buddy::GPT::History do
       travel_to(zone.local(2026, 12, 2, 7, 0)) { said(forecast, direction: :inbound, kind: "buddy") }
 
       travel_to(zone.local(2026, 12, 2, 8, 30)) {
-        expect(build.pluck(:content)).to eq(["The garage is closing now.", forecast])
+        said = build.reject { |item| item[:role] == :developer }
+        expect(said.pluck(:content)).to eq(["The garage is closing now.", forecast])
+      }
+    end
+  end
+
+  describe "days" do
+    let(:zone) { Buddy::Day.zone(user) }
+
+    def answered(body)
+      said(body, direction: :inbound, kind: "buddy")
+    end
+
+    it "opens each day of a thread running over several with a line naming it" do
+      travel_to(zone.local(2026, 11, 30, 9, 0)) { said("Is the gate shut?") }
+      travel_to(zone.local(2026, 11, 30, 9, 1)) { answered("It's open.") }
+      travel_to(zone.local(2026, 12, 2, 1, 30)) { answered("Rain at all?") }
+      travel_to(zone.local(2026, 12, 2, 8, 0)) { said("Is the gate shut now?") }
+
+      travel_to(zone.local(2026, 12, 2, 8, 0, 5)) {
+        expect(build).to eq([
+          { role: :developer, content: "From Monday 30 November, 2 days ago:" },
+          { role: :user, content: "Is the gate shut?" },
+          { role: :assistant, content: "It's open." },
+          { role: :developer, content: "From Tuesday 1 December, yesterday:" },
+          { role: :assistant, content: "Rain at all?" },
+          { role: :developer, content: "From today, Wednesday 2 December:" },
+          { role: :user, content: "Is the gate shut now?" },
+        ])
+      }
+    end
+
+    it "names the day of a thread that is all from an earlier one" do
+      travel_to(zone.local(2026, 12, 1, 20, 0)) { said("night") }
+
+      travel_to(zone.local(2026, 12, 2, 9, 0)) {
+        expect(build.first).to eq(
+          { role: :developer, content: "From Tuesday 1 December, yesterday:" },
+        )
+      }
+    end
+
+    it "leaves a thread that is all today without one" do
+      travel_to(zone.local(2026, 12, 2, 8, 0)) { said("morning") }
+
+      travel_to(zone.local(2026, 12, 2, 9, 0)) {
+        expect(build.pluck(:role)).not_to include(:developer)
       }
     end
   end

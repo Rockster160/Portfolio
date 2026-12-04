@@ -64,6 +64,18 @@ enum AppBridge {
     case "voiceStop":
       VoiceListener.shared.stop()
       return nil
+    case "voiceRecord":
+      guard let session = args["session"] as? String else { throw WebShell.BridgeError.missing("session") }
+      let conversation = (args["conversation_id"] as? NSNumber)?.stringValue ?? args["conversation_id"] as? String
+      VoiceListener.shared.record(
+        session: session,
+        conversationId: conversation,
+        style: args["style"] as? String ?? "notes",
+      )
+      return nil
+    case "voiceRecordStop":
+      VoiceListener.shared.stopRecording()
+      return nil
     case "signOut":
       await AppModel.shared.signOut()
       return nil

@@ -31,12 +31,17 @@ module Undoable
     # the effect to those columns and to updates alone, for a model where just a
     # couple of columns are the person's (hot links on a User). `ignore` drops
     # columns that move by themselves - usage stamps, job ids - which would
-    # otherwise read as "changed since" on every undo.
-    def undoable(label:, only: nil, ignore: [])
+    # otherwise read as "changed since" on every undo. `owns` names the
+    # associations whose rows the record draws by itself (a series' dates, an
+    # item's reminders): they go with it on an undo instead of blocking it
+    # (Undo::Dependents). A lambda narrows one to the rows still its own.
+    def undoable(label:, only: nil, ignore: [], owns: [])
+      owns = owns.is_a?(Hash) ? owns : owns.index_with { nil }
       self.undo_options = {
         label:  label,
         only:   only&.map(&:to_s),
         ignore: ignore.map(&:to_s),
+        owns:   owns.transform_keys(&:to_sym),
       }
     end
 

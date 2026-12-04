@@ -47,7 +47,8 @@ class AgendaItem < ApplicationRecord
       :external_etag,
       :external_updated_at,
       :locally_modified_at,
-    ]
+    ],
+    owns:   [:derived_triggers]
 
   KINDS = AgendaSchedule::KINDS
   PHANTOM_ID_RE = /\Ap-(\d+)-(\d{4}-\d{2}-\d{2})\z/

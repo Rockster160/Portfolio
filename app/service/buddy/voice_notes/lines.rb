@@ -12,6 +12,7 @@ module Buddy
           runs = Array(line["runs"]).map { |run| { speaker: label(run), text: run["text"] } }
           {
             at:      VoiceNotes.clock(message.user, line["at"]),
+            said_at: line["at"],
             text:    line["text"],
             runs:    runs.presence,
             removed: line["removed_at"].present?,
@@ -64,6 +65,32 @@ module Buddy
 
       def label(run)
         "Speaker #{run["speaker"]}" if run["speaker"]
+      end
+
+      # `heard` with `said` kept in it, and :added for a new line, :replaced for
+      # new words on one kept already (when it started stays), or nil when
+      # nothing changed. A line taken back stays taken back.
+      #
+      # A new line goes in by when it was said, so a stretch read off the
+      # recording afterwards sits where it happened rather than at the end.
+      def keep(heard, said)
+        index = said["id"] && heard.index { |old| old["id"] == said["id"] }
+        return [insert(heard, said), :added] if index.nil?
+
+        old = heard[index]
+        same = old.values_at("text", "runs") == said.values_at("text", "runs")
+        return [heard, nil] if old["removed_at"] || same
+
+        kept = heard.dup
+        kept[index] = old.except("runs").merge(said.except("at"))
+        [kept, :replaced]
+      end
+
+      def insert(heard, said)
+        at = Time.zone.parse(said["at"].to_s)
+        before = heard.rindex { |old| Time.zone.parse(old["at"].to_s) <= at }
+        position = at && heard.any? ? (before || -1) + 1 : heard.length
+        heard.dup.insert(position, said)
       end
 
       # When a line was said: the page's word for it, within the last day,

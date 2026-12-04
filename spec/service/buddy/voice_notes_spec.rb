@@ -59,7 +59,7 @@ RSpec.describe Buddy::VoiceNotes do
   end
 
   it "keeps a line that arrives after the notes ended, and one sent twice only once" do
-    message = say("Buy eggs", id: "line-1")
+    message = say("Buy eggs", id: "line-1", at: 10.minutes.ago.iso8601)
     described_class.finish!(user: user, session: "notes-1")
     described_class.summarize!(message.reload)
 
@@ -71,6 +71,40 @@ RSpec.describe Buddy::VoiceNotes do
     expect(described_class::Lines.raw(message.reload).pluck(:text)).to eq(["Buy eggs", "and call the plumber"])
     expect(Time.zone.parse(message.metadata["lines"].last["at"])).to eq(late)
     expect(message.metadata["hidden"]).to be(true)
+  end
+
+  it "replaces a line saved while it was still being said with its later words" do
+    started = 2.minutes.ago.change(usec: 0)
+    message = say("Tell me about", id: "line-1", at: started.iso8601, partial: true, speaker: 1)
+    say("Tell me about the job runner you built", id: "line-1", at: Time.current.iso8601)
+    say("Next question", id: "line-2")
+
+    line = message.reload.metadata["lines"].first
+    expect(described_class::Lines.raw(message).pluck(:text)).to eq(
+      ["Tell me about the job runner you built", "Next question"],
+    )
+    expect(line).not_to have_key("runs")
+    expect(Time.zone.parse(line["at"])).to eq(started)
+  end
+
+  it "puts a line read off the recording afterwards where it was said" do
+    say("Welcome in", id: "line-1", at: 10.minutes.ago.iso8601)
+    say("Any questions for us?", id: "line-2", at: 2.minutes.ago.iso8601)
+    message = say("So tell me about yourself", id: "audio-1", at: 6.minutes.ago.iso8601)
+
+    expect(described_class::Lines.raw(message).pluck(:text)).to eq(
+      ["Welcome in", "So tell me about yourself", "Any questions for us?"],
+    )
+  end
+
+  it "never brings back a line taken back when its words arrive again" do
+    say("buy milk", id: "line-1", partial: true)
+    described_class.undo!(user: user, session: "notes-1")
+    message = say("buy milk and bread", id: "line-1")
+
+    expect(described_class::Lines.raw(message).map { |line| line.slice(:text, :removed) }).to eq(
+      [{ text: "buy milk", removed: true }],
+    )
   end
 
   it "takes back the last line, and hides notes with nothing left" do
@@ -291,6 +325,14 @@ RSpec.describe Buddy::VoiceNotes do
 
       expect(BuddyInterviewTipWorker).to have_received(:perform_async).with(message.id, 1)
       expect(BuddyInterviewTipWorker).to have_received(:perform_async).with(message.id, 2)
+    end
+
+    it "looks again once a line saved mid-sentence is finished, not at every save of it" do
+      message = say("Tell me about", id: "line-1", partial: true, speaker: 1, style: :interview)
+      say("Tell me about a system", id: "line-1", partial: true, speaker: 1)
+      say("Tell me about a system you scaled", id: "line-1", speaker: 1)
+
+      expect(BuddyInterviewTipWorker).to have_received(:perform_async).with(message.id, 1).twice
     end
 
     it "posts a tip quietly, knowing the interview and what it already said" do

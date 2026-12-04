@@ -60,32 +60,35 @@ module Buddy
       STYLES.include?(style) ? style : :notes
     end
 
-    # Appends one pause, as heard, with `runs` saying who said which part of
-    # it when that's known. Starts the notes on the first, in `conversation`,
-    # as `style`. `id` is the page's own for the line, so a save it retries
-    # after an answer that never arrived isn't kept twice; `at` is when it was
-    # said, which for a retry is a while ago.
-    def add!(user:, conversation:, session:, text:, runs: nil, style: nil, id: nil, at: nil)
-      line = text.to_s.squish
-      return nil if line.blank? || session.blank?
+    # Keeps one pause, as heard. Starts the notes on the first, in
+    # `conversation`, as `style`. `line` is the rest of it: `runs` saying who
+    # said which part when that's known, `id`, the page's own for the line, and
+    # `at`, when it was said, which for a retry is a while ago.
+    #
+    # The page saves a line while it's still being said too (`partial`), so
+    # nothing heard lives only on the phone for long. The same `id` again
+    # replaces that line's words; the same words again are a retry, kept once.
+    def add!(user:, conversation:, session:, text:, style: nil, partial: false, **line)
+      words = text.to_s.squish
+      return nil if words.blank? || session.blank?
 
       message = latest_for(user, session) || start!(user, conversation, session, style)
       said = {
-        "id"   => id.presence&.to_s,
-        "at"   => Lines.said_at(at).iso8601,
-        "text" => line,
-        "runs" => Lines.runs(runs),
+        "id"   => line[:id].presence&.to_s,
+        "at"   => Lines.said_at(line[:at]).iso8601,
+        "text" => words,
+        "runs" => Lines.runs(line[:runs]),
       }.compact
-      added = message.with_lock {
-        heard = heard_of(message)
-        next false if said["id"] && heard.any? { |old| old["id"] == said["id"] }
-
-        write!(message, heard + [said])
+      change = message.with_lock {
+        heard, result = Lines.keep(heard_of(message), said)
+        write!(message, heard) if result
+        result
       }
-      return message unless added
+      return message if change.nil?
 
       broadcast(message)
-      if style_of(message) == :interview && message.metadata["ended_at"].blank?
+      tip = change == :added || !partial
+      if tip && style_of(message) == :interview && message.metadata["ended_at"].blank?
         BuddyInterviewTipWorker.perform_async(message.id, lines_of(message).length)
       end
       message

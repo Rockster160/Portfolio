@@ -35,7 +35,15 @@
 class Chore < ApplicationRecord
   # GroupTaggable: the groups (tags) a chore belongs to, and so which boards show
   # it — `tagged`, `tag_names`, and write-time normalization of the `tags` array.
-  include Jilable, Orderable, GroupTaggable
+  include Jilable, Orderable, GroupTaggable, Undoable
+
+  # A hot pick is the daily draw's and a streak is counted from completions,
+  # so both go with the chore; anything else pointing at one (a completion, a
+  # credit button, a pin to the dailies) stops an undo from deleting it.
+  # Reordering renumbers its neighbors.
+  undoable label: ->(chore) { "#{chore.name} chore" },
+    ignore: [:sort_order],
+    owns:   [:chore_hot_picks, :chore_streaks]
 
   orderable_by(sort_order: :asc)
   orderable_scope ->(chore) { Chore.where(chore_household_id: chore.chore_household_id) }
@@ -184,10 +192,12 @@ class Chore < ApplicationRecord
 
   # Cascade archive: archiving a parent archives every live sub-chore in
   # one shot so the user doesn't see orphan sub-chores after archive.
-  # `update_columns` skips callbacks — sub-chores shouldn't fan out
+  # `update_all` skips callbacks — sub-chores shouldn't fan out
   # their own :archived Jil triggers as a side effect of the parent's
   # archive — but DOES bump updated_at so /chores/sync picks them up.
-  after_update_commit :cascade_archive_to_sub_chores, if: :saved_change_to_archived_at?
+  # Inside the save rather than after its commit, so an undo of the archive
+  # has the sub-chores written down too and brings them back with it.
+  after_update :cascade_archive_to_sub_chores, if: :saved_change_to_archived_at?
 
   def assigned? = assigned_to_user_id.present?
 
@@ -716,9 +726,10 @@ class Chore < ApplicationRecord
   def cascade_archive_to_sub_chores
     return unless archived?
     return if parent_chore_id.present? # sub-chores don't have sub-chores
+    return if undo_write # the walk puts each sub-chore back itself
 
-    Chore.where(parent_chore_id: id, archived_at: nil)
-      .update_all(archived_at: Time.current, updated_at: Time.current)
+    live = Chore.where(parent_chore_id: id, archived_at: nil)
+    ::Undoable.capture_update_all(live, archived_at: Time.current, updated_at: Time.current)
   end
 
   def threshold_seconds_is_valid_sentinel_or_positive

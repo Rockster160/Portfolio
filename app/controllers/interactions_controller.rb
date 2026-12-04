@@ -22,6 +22,8 @@ class InteractionsController < ApplicationController
     else
       redirect_back fallback_location: interactions_path, notice: Undo.revert!(interaction).reply
     end
+  rescue Undo::Blocked => e
+    redirect_back fallback_location: interactions_path, alert: e.message
   end
 
   def redo

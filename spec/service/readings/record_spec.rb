@@ -100,6 +100,7 @@ RSpec.describe Readings::Record do
   it "records nothing for a missing value but keeps a real false" do
     expect(record("phone.battery", nil, start)).to be_nil
     expect(record("phone.battery", " ", start)).to be_nil
+    expect(record("tesla.location", { action: :arrived, lat: nil, lng: nil }, start)).to be_nil
     record("phone.charging", false, start)
 
     expect(ReadingKey.pluck(:key)).to eq(["phone.charging"])

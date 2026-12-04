@@ -69,6 +69,8 @@ final class AppModel: ObservableObject {
   func didBecomeActive() {
     guard signedIn else { return }
     Outbox.holdByteCopies()
+    // Recorded notes left on the phone go up, and a stretch nobody heard live can be read now.
+    Task { await VoicePieceUploads.shared.flush() }
     // Opening the app clears the icon number, always; the server's next count repaints it.
     UNUserNotificationCenter.current().setBadgeCount(0)
     Task {

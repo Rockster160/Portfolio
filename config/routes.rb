@@ -200,6 +200,7 @@ Rails.application.routes.draw do
 
       resources :submissions, only: [:create, :show]
       post :uploads, to: "submissions#uploads"
+      post :voice_audio, to: "voice_audio#create"
 
       scope :widgets, controller: :widgets, as: :widgets do
         get "list/:id", action: :list

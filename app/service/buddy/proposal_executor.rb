@@ -201,6 +201,13 @@ module Buddy
       live = Array(action.buttons).find { |b| b["id"].to_i == button_id.to_i }
       interactions = (undoable_interactions(live) if live && live["status"].to_s == "executed")
       if interactions.present?
+        begin
+          interactions.each { |interaction| Undo.check!(interaction) }
+        rescue Undo::Blocked => e
+          # Still done: the row stays ticked and says what is in the way.
+          update_row!(action.id, button_id) { |btn| btn["error_message"] = e.message }
+          raise
+        end
         interactions.each { |interaction| Undo.revert!(interaction) }
         return action.reload
       end
@@ -230,12 +237,7 @@ module Buddy
     # Flips a row to undone, or back to done after a redo, without touching
     # what it did: the interaction's own walk already put that back.
     def mark_row!(byte_action_id, button_id, undone:, note: nil)
-      action = ByteAction.find(byte_action_id)
-      action.with_lock do
-        buttons = (action.buttons || []).map(&:deep_dup)
-        btn = buttons.find { |b| b["id"].to_i == button_id.to_i }
-        return action if btn.nil?
-
+      update_row!(byte_action_id, button_id) { |btn, action|
         if Buddy::ListChecklist.card?(action)
           # A list card's row mirrors its item: back on the list is a fresh
           # row to tick again, not a finished one.
@@ -243,6 +245,18 @@ module Buddy
         else
           mark_finished_row(btn, undone: undone, note: note)
         end
+      }
+    end
+
+    # Changes one row in place and redraws the checklist for every open chat.
+    def update_row!(byte_action_id, button_id)
+      action = ByteAction.find(byte_action_id)
+      action.with_lock do
+        buttons = (action.buttons || []).map(&:deep_dup)
+        btn = buttons.find { |b| b["id"].to_i == button_id.to_i }
+        return action if btn.nil?
+
+        yield(btn, action)
         action.buttons = buttons
         action.save!
       end
@@ -268,6 +282,7 @@ module Buddy
         result.delete("undone")
         btn.delete("undo_note")
       end
+      btn.delete("error_message")
       btn["result"] = result
     end
 

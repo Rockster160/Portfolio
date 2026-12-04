@@ -102,11 +102,15 @@ module Readings
     end
 
     # Nothing to record: a source that didn't report a field this time, or a
-    # section that came through empty. Not `blank?`, which would swallow a
-    # real `false`.
+    # section that came through empty, or a whole payload handed over as a
+    # point that carried no fix. Not `blank?`, which would swallow a real
+    # `false`.
     def missing?(value)
       return true if value.nil?
       return value.strip.empty? if value.is_a?(::String)
+      if value.is_a?(::Hash)
+        return value.with_indifferent_access.values_at(:lat, :lng).all?(&:blank?)
+      end
 
       value.respond_to?(:empty?) && value.empty?
     end

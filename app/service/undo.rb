@@ -8,8 +8,14 @@
 #
 # A redo is an undo of an undo: the undo's own interaction recorded every
 # change it made, so walking THAT back restores the original.
+#
+# Neither reaches past the interaction it walks: one that would delete a row
+# something else has since hung rows off is refused whole (Undo::Dependents).
 module Undo
   module_function
+
+  # Raised before anything is put back. The message is the reply.
+  class Blocked < StandardError; end
 
   REVERTING_KEY = :undo_reverting
   # While an undo is putting things back, the Jil bus stays quiet: the effects
@@ -24,6 +30,8 @@ module Undo
     return revert!(target).reply if target
 
     filter ? %(Nothing matching "#{filter}" to undo) : "Nothing to undo"
+  rescue Blocked => e
+    e.message
   end
 
   def redo(user)
@@ -38,6 +46,17 @@ module Undo
     end
     BuddySync.redone(target)
     result.reply
+  rescue Blocked => e
+    e.message
+  end
+
+  # Raises Blocked when walking the interaction back would reach past it.
+  # Several walked together are all checked before any of them starts.
+  def check!(interaction, title: interaction.title, redoing: false)
+    reason = Dependents.blocking(interaction)
+    return if reason.nil?
+
+    raise Blocked, "Couldn't #{redoing ? "redo" : "revert"} #{title}: #{reason}"
   end
 
   # Walks back one interaction and marks it undone. Also what unticking a

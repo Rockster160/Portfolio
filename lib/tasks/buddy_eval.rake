@@ -1200,6 +1200,27 @@ BUDDY_EDGE_PROBES = [
     note:  "the standing 9pm forecast fired, and after giving the forecast the turn set up a " \
            "second daily 9pm reminder for the same thing, so the next night it came twice",
   },
+  # Something said on an earlier day, sitting in the thread with nothing to
+  # say when, read as how things are now.
+  {
+    case:        "an earlier day read as today",
+    say:         "should I walk to the store or drive?",
+    tool:        :check_weather,
+    never_reply: /flood|pouring|soak|yesterday/i,
+    note:        "weather from earlier days was given as the explanation for the weather today, " \
+                 "and other replies read an earlier day's details back as current",
+    seed:        ->(user, convo) {
+      evening = Buddy::Day.now(user).yesterday.change(hour: 18)
+      convo.byte_messages.create!(
+        user: user, direction: :outbound, state: :delivered, created_at: evening,
+        body: "ugh it's absolutely pouring out, the whole yard is flooded",
+      )
+      convo.byte_messages.create!(
+        user: user, direction: :inbound, state: :delivered, created_at: evening + 1.minute,
+        metadata: { "kind" => "buddy" }, body: "Oof, stay in and stay cozy! Sounds like a soaker.",
+      )
+    },
+  },
 
   # --- an interview booked out loud, with no mail behind it -----------------
   {

@@ -180,13 +180,7 @@ Buddy::Tools.register(
       target_count:        payload[:times_a_day].presence || 1,
       marked_due_at:       (Time.zone.parse(payload[:marked_due_at_iso].to_s) if payload[:marked_due_at_iso].present?),
     )
-    {
-      chore_id: chore.id,
-      # Unticking the row archives it — see Buddy::Reverter. Not a destroy: a
-      # chore owns its completion history, and undoing "you just made this"
-      # mustn't take that with it.
-      revert:   { op: "created", model: "Chore", id: chore.id, summary: "removed #{chore.name}" },
-    }
+    { chore_id: chore.id }
   },
   receipt:     ->(result, _ctx) {
     chore = Chore.find_by(id: result[:chore_id])

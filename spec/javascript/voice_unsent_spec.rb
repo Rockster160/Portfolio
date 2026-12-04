@@ -56,4 +56,32 @@ RSpec.describe "Voice notes kept until saved (JS-side)" do
   it "takes back the last line said before it ever went" do
     expect(run(lines, [], take_back: "s")).to include(takenBack: "two", sent: ["one"])
   end
+
+  it "keeps only the latest words of a line saved again, in its first place" do
+    again = [*lines, { line: "a", session: "s", text: "one and more" }]
+
+    expect(run(again, [])).to include(sent: ["one and more", "two"], left: [])
+  end
+
+  it "still sends newer words for a line that arrived while its older words were on the way" do
+    result = JsRunner.eval_module(
+      <<~JS,
+        globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+        const { keepLine, sendUnsent, unsentLines } = await import(#{module_path.to_json});
+        keepLine({ line: "a", session: "s", text: "Tell me" });
+        const sent = [];
+        const add = async (entry) => {
+          if (entry.text === "Tell me") keepLine({ line: "a", session: "s", text: "Tell me more" });
+          sent.push(entry.text);
+        };
+        await sendUnsent(add, { retryMs: [] });
+        const left = unsentLines().map((entry) => entry.text);
+        await sendUnsent(add, { retryMs: [] });
+        console.log(JSON.stringify({ sent, left }));
+      JS
+      symbolize: true,
+    )
+
+    expect(result).to eq(sent: ["Tell me", "Tell me more"], left: ["Tell me more"])
+  end
 end

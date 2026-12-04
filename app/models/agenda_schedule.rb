@@ -29,8 +29,12 @@
 class AgendaSchedule < ApplicationRecord
   include Jilable, Undoable
 
-  # The calendar sync stamps these by itself.
-  undoable label: ->(schedule) { schedule.name }, ignore: [:external_etag, :external_updated_at]
+  # The calendar sync stamps the ignored columns by itself. The dates the rule
+  # drew are the series'; one somebody edited has been detached into a row of
+  # its own.
+  undoable label: ->(schedule) { schedule.name },
+    ignore: [:external_etag, :external_updated_at],
+    owns:   { agenda_items: ->(items) { items.where(detached_at: nil) } }
 
   # The `start_time` column is a wall-clock time-of-day, NOT a UTC
   # instant. Opt out of AR's `time_zone_aware_attributes` for it —

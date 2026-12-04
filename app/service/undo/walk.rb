@@ -5,7 +5,8 @@ module Undo
   # later walks back.
   #
   # An effect is only put back while it still holds what the interaction left
-  # there. Anything touched since is kept and named in the reply.
+  # there. Anything touched since is kept and named in the reply. A row with
+  # others hung off it since refuses the whole walk before it starts.
   class Walk
     Result = Struct.new(
       :title,
@@ -38,6 +39,7 @@ module Undo
     end
 
     def call
+      Undo.check!(@target, title: @title, redoing: @redo)
       result = Result.new(title: @title, redoing: @redo, applied: 0, kept: 0, notes: [])
       label = "#{@redo ? "redo" : "undo"} #{@title}"
       Interaction.start(@user, source: :undo, label: label) { |interaction|

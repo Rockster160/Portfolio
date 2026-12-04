@@ -1,0 +1,37 @@
+# == Schema Information
+#
+# Table name: voice_note_audios
+#
+#  id         :bigint           not null, primary key
+#  duration   :float            default(0.0), not null
+#  piece      :string           not null
+#  session    :string           not null
+#  started_at :datetime         not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  user_id    :bigint           not null
+#
+
+# The sound of notes taken out loud, a piece at a time, as the phone recorded
+# it beside the live transcript. Kept by the session's id rather than the notes
+# message: a piece can arrive before the first line has made the notes, or
+# after they were summarized, and it belongs to them either way.
+#
+# The transcript is a reading of this; this is what can be listened to, or
+# read again, when the reading was wrong or missed a stretch.
+class VoiceNoteAudio < ApplicationRecord
+  belongs_to :user
+
+  has_one_attached :file
+
+  validates :session, :piece, :started_at, presence: true
+
+  scope :ordered, -> { order(:started_at) }
+
+  def self.for_notes(message)
+    session = message.metadata.to_h["voice"]
+    return none if session.blank?
+
+    where(user_id: message.user_id, session: session).ordered
+  end
+end

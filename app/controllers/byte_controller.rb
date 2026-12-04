@@ -863,6 +863,7 @@ class ByteController < ApplicationController
         style:        params[:style],
         id:           params[:line],
         at:           params[:at],
+        partial:      params[:partial].to_s == "true",
       )
       render json: { id: message&.id }
     when :undo
@@ -879,7 +880,17 @@ class ByteController < ApplicationController
     message = current_user.byte_messages.find_by(id: params[:id])
     return head(:not_found) unless Buddy::VoiceNotes.notes?(message)
 
-    render json: { lines: Buddy::VoiceNotes::Lines.raw(message) }
+    audio = VoiceNoteAudio.for_notes(message).with_attached_file.select { |piece| piece.file.attached? }
+    render json: {
+      lines: Buddy::VoiceNotes::Lines.raw(message),
+      audio: audio.map { |piece|
+        {
+          url:        rails_blob_path(piece.file, disposition: :inline),
+          started_at: piece.started_at.iso8601(3),
+          duration:   piece.duration,
+        }
+      },
+    }
   end
 
   # A tapback on any message in your own thread — theirs, yours, Buddy's, a tool
@@ -1224,7 +1235,11 @@ class ByteController < ApplicationController
     # Uncheck-to-undo on a Level-2 (already-executed) row. Allowed even once the
     # action is decided — undoing a done row isn't gated on pending state.
     if params[:undo].present?
-      Buddy::ProposalExecutor.undo!(action.id, params[:undo].to_i)
+      begin
+        Buddy::ProposalExecutor.undo!(action.id, params[:undo].to_i)
+      rescue Undo::Blocked
+        # The row now carries the reason, and stays ticked.
+      end
       return render json: action.reload.as_wire
     end
 
@@ -2183,7 +2198,9 @@ class ByteController < ApplicationController
   def compact_conversation(conversation)
     return ack(conversation, "`/reset` is a Buddy thing - this conversation is in #{conversation.mode} mode.") unless conversation.buddy?
 
-    dropped = Buddy::GPT::History.build(conversation, upto: nil).length
+    # The day lines are the app's, not turns.
+    history = Buddy::GPT::History.build(conversation, upto: nil)
+    dropped = history.count { |item| item[:role] != :developer }
     metadata = (conversation.metadata || {}).merge(
       "buddy_recap"    => nil,
       "buddy_recap_at" => Time.current.iso8601(6),

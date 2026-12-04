@@ -36,9 +36,12 @@ export function unsentLines() {
 }
 
 // `entry` is what the save sends: { line, session, conversation_id, text,
-// runs, style, at }.
+// runs, style, at, partial }. A line saved again while it's still being said
+// takes its own place, so only its latest words go.
 export function keepLine(entry) {
-  write([...lines, entry]);
+  const index = lines.findIndex((kept) => kept.line === entry.line);
+  if (index < 0) write([...lines, entry]);
+  else write(lines.map((kept, at) => (at === index ? entry : kept)));
 }
 
 // "Scratch that" before the last line ever reached the server: it's dropped
@@ -72,7 +75,9 @@ export async function sendUnsent(add, { retryMs = RETRY_MS } = {}) {
     }
     if (!sent) return false;
 
-    write(lines.filter((kept) => kept.line !== entry.line));
+    // Only what was sent: newer words for the same line, kept while this was
+    // on its way, still have to go.
+    write(lines.filter((kept) => kept !== entry));
   }
   return true;
 }

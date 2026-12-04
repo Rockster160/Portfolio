@@ -334,8 +334,8 @@ class Jil::Methods::Buddy < Jil::Methods::Base
   #
   # `expect` is for work that ends on its own, like a deploy: about how many
   # seconds it takes. The chip runs rather than waits, and a bar along its
-  # bottom fills over as long as the same key really took the last few times,
-  # with `expect` as the guess until it has any.
+  # bottom fills over `expect`, or over the slowest of the same key's last few
+  # runs when one took longer.
   #
   # Returns false when it reached nobody with a Buddy hero to show it.
   def miniAlert(key, label, detail=nil, who=nil, options=nil)

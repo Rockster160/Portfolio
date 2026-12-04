@@ -119,11 +119,50 @@ module Buddy
         rows = without_routine_reminders(rows) if briefing
         described = descriptions_for(rows)
         today = today_start(conversation.user, upto)
-        items = rows.filter_map { |msg|
+        replayed = rows.filter_map { |msg|
           current = upto.present? && msg.id == upto.id
-          item_for(msg, replay_images: current, described: described, current: current, today: today)
+          item = item_for(
+            msg,
+            replay_images: current,
+            described:     described,
+            current:       current,
+            today:         today,
+          )
+          [msg, item] if item
         }
-        with_notes_so_far(items, upto)
+        with_notes_so_far(with_days(replayed, conversation.user, upto), upto)
+      end
+
+      # A thread running over several days reads, without these, as one long
+      # conversation happening now, and what was said on an earlier day comes
+      # back as how things are: that day's weather, what was due, how a thing
+      # stood. Each day opens with a line naming it, so everything under it is
+      # anchored to when it was said, and Buddy::Personality says how to read a
+      # day that isn't this one. A thread that is all today carries none.
+      def with_days(replayed, user, upto)
+        days = replayed.map { |msg, _item| said_on(msg, user) }
+        today = Buddy::Day.today(user, now: upto&.created_at)
+        return replayed.map(&:last) if days.uniq == [today]
+
+        replayed.each_with_index.flat_map { |(_msg, item), index|
+          next [item] if index.positive? && days[index - 1] == days[index]
+
+          [{ role: :developer, content: day_line(days[index], today) }, item]
+        }
+      end
+
+      def said_on(message, user)
+        Buddy::Day.perceived_date(Buddy::Day.now(user, at: message.created_at))
+      end
+
+      def day_line(day, today)
+        named = day.strftime("%A %-d %B")
+        return "From today, #{named}:" if day >= today
+
+        ago = (today - day).to_i
+        return "From #{named}, yesterday:" if ago == 1
+
+        "From #{named}, #{ago} days ago:"
       end
 
       # Weather Buddy gave on an earlier day, replayed as if it were said just
@@ -140,10 +179,15 @@ module Buddy
       # at, behind a bracket saying when it was said and that it's been
       # overtaken. Only what came before today: earlier the same day the
       # forecast in it is still the one there is.
+      #
+      # The person's own word for it gets the same bracket. "It's pouring, the
+      # yard is flooded" from last night, with the lookup failing today, was
+      # answered "drive - you told me it's pouring", the day after.
       WEATHER_RX = /
         \b(?:
           rain(?:y|s|ing)? | snow(?:y|s|ing)? | sleet | drizzle | showers? | storms? |
-          forecast | dri(?:er|est) | dry\s+(?:day|weather|spell) | sunny | overcast | cloudy
+          forecast | dri(?:er|est) | dry\s+(?:day|weather|spell) | sunny | overcast | cloudy |
+          pour(?:s|ing)? | flood(?:s|ed|ing)? | hail | fog(?:gy)? | windy
         )\b |
         \d\s*°
       /xi
@@ -159,10 +203,11 @@ module Buddy
         return body if today.nil? || message.created_at.nil? || message.created_at >= today
         return body unless body.match?(WEATHER_RX)
 
-        said = message.created_at.in_time_zone(today.time_zone)
-        "[weather you gave on #{said.strftime("%a %-d %b at %-l:%M%P")}. The forecast has moved on " \
-          "since, so none of it is the weather now: for that, use the forecast you're handed or " \
-          "look it up again.] #{body}"
+        said = message.created_at.in_time_zone(today.time_zone).strftime("%a %-d %b at %-l:%M%P")
+        who  = message.direction == "outbound" ? "weather they described" : "weather you gave"
+        "[#{who} on #{said}. The weather has moved on since, so none of it is the weather now: " \
+          "for that, use the forecast you're handed or look it up again, and if you can't, say " \
+          "you couldn't check.] #{body}"
       end
 
       # Something said by name in the middle of taking notes is often about
@@ -324,7 +369,8 @@ module Buddy
         body = (seed_standin(message.metadata, message.body) unless current) || message.body.to_s.strip
 
         if message.direction == "outbound"
-          return user_item(message, outbound_body(message, body), replay_images, described)
+          said = dated_weather(message, outbound_body(message, body), today)
+          return user_item(message, said, replay_images, described)
         end
 
         return nil if body.empty?

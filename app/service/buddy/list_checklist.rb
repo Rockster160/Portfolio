@@ -172,7 +172,13 @@ module Buddy
     def untick(action, btn)
       activity = ::BuddyActivity.where(id: Array(btn["activity_ids"])).find(&:walkable?)
       if activity
-        ::Undo.revert!(activity.interaction)
+        begin
+          ::Undo.revert!(activity.interaction)
+        rescue ::Undo::Blocked => e
+          # Still off the list: the row stays ticked and says what is in the way.
+          btn["error_message"] = e.message
+          return
+        end
       else
         list = ::List.find(action.tool_input["list_id"])
         list.list_items.add(btn["label"])

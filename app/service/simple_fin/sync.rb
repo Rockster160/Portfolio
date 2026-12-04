@@ -43,8 +43,6 @@ module SimpleFin
       # Kept in lockstep with the rows deliberately — a dashboard reading a
       # balance the tables no longer agree with is the failure worth avoiding.
       ::SimpleFin::DashboardCache.refresh!
-      # The same figure, kept per day for the balance line on the banking chart.
-      ::BankTotalSnapshot.capture!
       announce_total
       # And the spending bars, for the same reason: the rows this sync just
       # wrote are what they are summed from.
@@ -75,11 +73,9 @@ module SimpleFin
         last_synced_at:          ::Time.current,
       )
       account.save!
-      # Written here rather than on a cron: the balance is only knowable at the
-      # moment it arrives, and a separate schedule could miss a day outright.
-      # A day missed is a day lost — the Bridge will re-serve transactions but
-      # never a past balance.
-      ::BankBalanceSnapshot.capture!(account)
+      # Announced from the sync rather than read on a schedule: the balance is
+      # only knowable at the moment it arrives, and the Bridge will re-serve
+      # transactions but never a past balance.
       announce_balance(account)
 
       ::Array.wrap(data["transactions"]).each { |row| upsert_transaction(account, row) }

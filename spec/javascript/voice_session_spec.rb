@@ -21,8 +21,12 @@ RSpec.describe "Voice session notes (JS-side)" do
   }
 
   # `steps` is the JS run once interview mode is on: `say(text, runs)`,
-  # `wait(ms)`, `hide()`, and `cuts`, how many times the page ended a line.
-  def run(steps)
+  # `wait(ms)`, `hide()`, `stopped(error)` for the app's listener giving out,
+  # `voice` itself, and `cuts`, how many times the page ended a line.
+  #
+  # `stored` is the browser's storage as the page finds it on load, and
+  # `start: false` leaves starting to the page itself.
+  def run(steps, stored: {}, start: true)
     JsRunner.eval_module(
       <<~JS,
         const el = () => {
@@ -39,12 +43,14 @@ RSpec.describe "Voice session notes (JS-side)" do
         const listeners = {};
         const documentListeners = {};
         let cuts = 0;
+        const calls = [];
         globalThis.window = {
           BuddyNative: true,
           addEventListener(name, fn) { (listeners[name] ||= []).push(fn); },
           removeEventListener() {},
-          webkit: { messageHandlers: { buddy: { postMessage: ({ name }) => {
+          webkit: { messageHandlers: { buddy: { postMessage: ({ name, args }) => {
             if (name === "voiceCut") cuts += 1;
+            calls.push({ name, session: args?.session ?? null, style: args?.style ?? null });
             return Promise.resolve();
           } } } },
         };
@@ -54,11 +60,18 @@ RSpec.describe "Voice session notes (JS-side)" do
           createElement: () => el(),
           createTextNode: (text) => ({ text }),
         };
-        globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+        const store = #{stored.to_json};
+        globalThis.localStorage = {
+          getItem: (key) => store[key] ?? null,
+          setItem: (key, value) => { store[key] = value; },
+          removeItem: (key) => { delete store[key]; },
+        };
         globalThis.navigator = {};
 
         const { initVoice } = await import(#{bundle.to_json});
         const lines = [];
+        const saves = [];
+        const finished = [];
         const voice = initVoice({
           composer: el(), input: el(), avatar: el(), panel: el(),
           prefs: { interview: ["interview mode"], stop: ["stop listening"], pause_ms: 300 },
@@ -66,9 +79,13 @@ RSpec.describe "Voice session notes (JS-side)" do
           send: async () => ({ id: 1 }),
           withdraw: async () => ({ withdrawn: false }),
           notes: {
-            add: async (entry) => { lines.push(entry.text); return { id: 9 }; },
+            add: async (entry) => {
+              lines.push(entry.text);
+              saves.push({ line: entry.line, text: entry.text, partial: !!entry.partial });
+              return { id: 9 };
+            },
             undo: async () => ({}),
-            finish: async () => ({}),
+            finish: async (session) => { finished.push(session); return {}; },
           },
         });
         const say = (text, runs = null) => {
@@ -79,14 +96,23 @@ RSpec.describe "Voice session notes (JS-side)" do
           document.hidden = true;
           documentListeners.visibilitychange.forEach((fn) => fn());
         };
+        const stopped = (error) => {
+          (listeners["buddy:voice"] || []).forEach((fn) => fn({ detail: { type: "stopped", error } }));
+        };
 
-        await voice.toggle();
-        say("Interview mode");
-        await wait(400);
+        if (#{start}) {
+          await voice.toggle();
+          say("Interview mode");
+          await wait(400);
+        }
         #{steps}
         await wait(50);
         const beforeStop = lines.slice();
-        console.log(JSON.stringify({ beforeStop }));
+        const savesBeforeStop = saves.slice();
+        console.log(JSON.stringify({
+          beforeStop, saves: savesBeforeStop, calls, cuts, finished, active: voice.active,
+          cutsAtTurn: globalThis.cutsAtTurn ?? null,
+        }));
       JS
       symbolize: true,
     )
@@ -105,6 +131,143 @@ RSpec.describe "Voice session notes (JS-side)" do
     )
 
     expect(result[:beforeStop]).to eq(["Tell me about scaling."])
+  end
+
+  it "saves a line every few seconds while it's still being said, under one id" do
+    result = run(
+      <<~JS,
+        const words = [];
+        for (let i = 0; i < 28; i++) {
+          words.push(`word${i}`);
+          say(words.join(" "));
+          await wait(200);
+        }
+      JS
+    )
+
+    expect(result[:saves]).to be_present
+    expect(result[:saves]).to all(include(partial: true))
+    expect(result[:saves].pluck(:line).uniq.size).to eq(1)
+    expect(result[:saves].first[:text]).to start_with("word0 word1")
+  end
+
+  it "keeps a long line as it was when the recognizer starts over mid-line" do
+    result = run(
+      <<~JS,
+        say("So the job runner we built handled about forty thousand jobs a day");
+        await wait(100);
+        say("and then");
+        await wait(400);
+      JS
+    )
+
+    expect(result[:beforeStop]).to eq(
+      ["So the job runner we built handled about forty thousand jobs a day", "and then"],
+    )
+  end
+
+  it "ends a line when someone else starts talking, without cutting off the recognizer" do
+    result = run(
+      <<~JS,
+        const before = cuts;
+        say("Tell me about scaling", [{ speaker: 1, text: "Tell me about scaling" }]);
+        await wait(100);
+        say("Tell me about scaling Sure, the job runner", [
+          { speaker: 1, text: "Tell me about scaling" },
+          { speaker: 2, text: "Sure, the job runner" },
+        ]);
+        await wait(100);
+        globalThis.cutsAtTurn = cuts - before;
+        say("Tell me about scaling Sure, the job runner handled it", [
+          { speaker: 1, text: "Tell me about scaling" },
+          { speaker: 2, text: "Sure, the job runner handled it" },
+        ]);
+        await wait(400);
+      JS
+    )
+
+    expect(result[:beforeStop]).to eq(["Tell me about scaling", "Sure, the job runner handled it"])
+    expect(result[:saves].pluck(:line).uniq.size).to eq(2)
+    expect(result[:cutsAtTurn]).to eq(0)
+  end
+
+  it "doesn't end a line for a word or two from someone else" do
+    result = run(
+      <<~JS,
+        say("So we sharded it mm-hm", [
+          { speaker: 1, text: "So we sharded it" },
+          { speaker: 2, text: "mm-hm" },
+        ]);
+        await wait(400);
+      JS
+    )
+
+    expect(result[:beforeStop]).to eq(["So we sharded it mm-hm"])
+  end
+
+  it "records while taking notes and stops recording when they stop" do
+    result = run(
+      <<~JS,
+        voice.stop();
+      JS
+    )
+
+    names = result[:calls].pluck(:name)
+    record = result[:calls].find { |call| call[:name] == "voiceRecord" }
+    expect(record).to include(style: "interview", session: be_present)
+    expect(names.index("voiceRecordStop")).to be > names.index("voiceRecord")
+  end
+
+  it "listens again by itself when the app's listener gives out in notes" do
+    result = run(
+      <<~JS,
+        stopped("Speech recognition isn't available right now.");
+        await wait(1300);
+        say("Still here");
+        await wait(400);
+      JS
+    )
+
+    expect(result[:active]).to be(true)
+    expect(result[:calls].count { |call| call[:name] == "voiceStart" }).to eq(2)
+    expect(result[:beforeStop]).to eq(["Still here"])
+    expect(result[:calls].pluck(:name)).not_to include("voiceRecordStop")
+  end
+
+  it "picks notes a reload cut off back up, in the same session, without finishing them" do
+    open = { session: "s-left", style: "interview", at: (Time.current.to_f * 1000).to_i }
+    result = run(
+      <<~JS,
+        await wait(100);
+        say("And that's the team");
+        await wait(400);
+      JS
+      stored: { "byte-voice-notes-open" => open.to_json },
+      start:  false,
+    )
+
+    expect(result[:active]).to be(true)
+    expect(result[:finished]).to be_empty
+    expect(result[:calls]).to include(include(name: "voiceRecord", session: "s-left", style: "interview"))
+    expect(result[:beforeStop]).to eq(["And that's the team"])
+  end
+
+  it "finishes notes that were stopped, or left too long, instead of picking them up" do
+    stale = { session: "s-old", style: "meeting", at: 1.hour.ago.to_i * 1000 }
+    result = run(
+      "await wait(50);",
+      stored: { "byte-voice-notes-open" => stale.to_json },
+      start:  false,
+    )
+    stopped = run(
+      "await wait(50);",
+      stored: { "byte-voice-notes-open" => { session: "s-done", finishing: true }.to_json },
+      start:  false,
+    )
+
+    expect(result).to include(active: false, finished: ["s-old"])
+    expect(result[:calls].pluck(:name)).to include("voiceRecordStop")
+    expect(stopped).to include(active: false, finished: ["s-done"])
   end
 
   it "saves what was heard when the app leaves the screen mid-line" do

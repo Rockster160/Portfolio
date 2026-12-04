@@ -129,12 +129,26 @@ enum AlarmBridge {
     }
   }
 
+  /// One alarm change at a time. A push and a foreground reconcile can sync the same timer at
+  /// once; interleaved, each cancels the other's alarm before it exists and schedules its own, and
+  /// the one whose id is overwritten is left ringing with nothing to cancel it.
+  private static let queue = AlarmQueue()
+
   static func sync(_ timer: TimerData) async {
+    await queue.run { await apply(timer) }
+  }
+
+  private static func apply(_ timer: TimerData) async {
     let key = String(timer.id)
     let existing = AlarmIds.all[key].flatMap(UUID.init(uuidString:))
     switch timer.state {
     case "running":
       guard let end = timer.endsAt, end > Date() else { return }
+      // Each push and foreground syncs again; an alarm already set for this end stays as it is.
+      let scheduled = (try? AlarmManager.shared.alarms.map(\.id)) ?? []
+      if let existing, scheduled.contains(existing), AlarmIds.ends[key] == end.timeIntervalSince1970 {
+        return
+      }
       if let existing { try? AlarmManager.shared.cancel(id: existing) }
       let id = UUID()
       let tint = Color(css: timer.color) ?? .orange
@@ -166,23 +180,45 @@ enum AlarmBridge {
       do {
         _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
         AlarmIds.all[key] = id.uuidString
+        AlarmIds.ends[key] = end.timeIntervalSince1970
       } catch {
         ActivityLog.add("Couldn't schedule alarm for \(timer.name): \(error.localizedDescription)")
       }
     case "paused":
       if let existing { try? AlarmManager.shared.pause(id: existing) }
+      AlarmIds.ends[key] = nil
     default:
-      if let existing {
-        try? AlarmManager.shared.cancel(id: existing)
-        AlarmIds.all[key] = nil
-      }
+      AlarmIds.cancel(timerId: timer.id)
     }
   }
 
+  /// Cancels the alarms of timers that are over, and any alarm this phone isn't tracking: every
+  /// alarm the app sets is for a timer, so an untracked one can only ring with nothing to stop it.
   static func cancelMissing(keeping live: Set<Int>) async {
-    for key in AlarmIds.all.keys where !live.contains(Int(key) ?? -1) {
-      AlarmIds.cancel(timerId: Int(key) ?? -1)
+    await queue.run {
+      for key in AlarmIds.all.keys where !live.contains(Int(key) ?? -1) {
+        AlarmIds.cancel(timerId: Int(key) ?? -1)
+      }
+      let tracked = Set(AlarmIds.all.values.compactMap(UUID.init(uuidString:)))
+      for alarm in (try? AlarmManager.shared.alarms) ?? [] where !tracked.contains(alarm.id) {
+        try? AlarmManager.shared.cancel(id: alarm.id)
+      }
     }
+  }
+}
+
+/// Runs each piece of work after the one before it has finished, awaits included.
+actor AlarmQueue {
+  private var tail: Task<Void, Never>?
+
+  func run(_ work: @escaping @Sendable () async -> Void) async {
+    let previous = tail
+    let task = Task {
+      await previous?.value
+      await work()
+    }
+    tail = task
+    await task.value
   }
 }
 

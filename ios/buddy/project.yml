@@ -99,6 +99,7 @@ targets:
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
         UIBackgroundModes:
+          - audio
           - remote-notification
           - fetch
           - processing
@@ -121,7 +122,7 @@ targets:
         NSAlarmKitUsageDescription: Timers and alarms ring full screen, even on silent, like the Clock app.
         NSCameraUsageDescription: Take a photo to send in a message.
         NSPhotoLibraryUsageDescription: Attach a photo from your library to a message.
-        NSMicrophoneUsageDescription: Dictate a message.
+        NSMicrophoneUsageDescription: Dictate a message, and record notes, meetings and interviews.
         NSSpeechRecognitionUsageDescription: Turns what you say into a message.
         NSUserActivityTypes:
           - com.ardesian.buddy.command

@@ -68,7 +68,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lets your Jil tasks act on where you are, like when you get home.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Dictate a message.</string>
+	<string>Dictate a message, and record notes, meetings and interviews.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Attach a photo from your library to a message.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
@@ -94,6 +94,7 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 		<string>fetch</string>
 		<string>processing</string>

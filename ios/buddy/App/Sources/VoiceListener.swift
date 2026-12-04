@@ -83,18 +83,23 @@ final class VoiceListener {
     guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { throw VoiceError.unavailable }
 
     self.recognizer = recognizer
-    let session = AVAudioSession.sharedInstance()
-    // Mixed, so music or directions in the car keep playing while it listens.
-    try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
-    try session.setActive(true)
-    try startAudio()
+    // A recording kept the mic going while this was stopped; it carries on as it is.
+    if !engine.isRunning {
+      let session = AVAudioSession.sharedInstance()
+      // Mixed, so music or directions in the car keep playing while it listens.
+      try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
+      try session.setActive(true)
+      try startAudio()
+      observe()
+    }
     listening = true
     failures = 0
     carried = ""
+    carriedWords = []
     begin()
     // Hands-free means nobody is touching the screen to keep it awake.
     UIApplication.shared.isIdleTimerDisabled = true
-    observe()
+    VoiceRecorder.shared.heard(true)
   }
 
   /// The utterance the page had is over; whatever is heard next is a new one. Answers once the new
@@ -124,6 +129,8 @@ final class VoiceListener {
     feed.track(next)
   }
 
+  /// Stops transcribing. A recording keeps the mic going without it (the app in the background, a
+  /// recognizer that gave out), and what isn't heard live is read off the recording afterwards.
   func stop(reason: String? = nil, quietly: Bool = true) {
     guard listening else { return }
     listening = false
@@ -139,13 +146,34 @@ final class VoiceListener {
     spans = []
     words = []
     carriedWords = []
+    VoiceRecorder.shared.heard(false)
+    if !VoiceRecorder.shared.recording { stopAudio() }
+    if !quietly { send(["type": "stopped", "error": reason ?? NSNull()]) }
+  }
+
+  /// Records what's heard for notes in `session` until `stopRecording`, whatever happens to the
+  /// transcribing in between. Only while listening: this never turns the mic on by itself.
+  func record(session: String, conversationId: String?, style: String) {
+    guard listening else { return }
+    VoiceRecorder.shared.start(session: session, conversationId: conversationId, style: style)
+    VoiceRecorder.shared.heard(true)
+    feed.record(VoiceRecorder.shared)
+    Task { await VoicePieceUploads.shared.flush() }
+  }
+
+  func stopRecording() {
+    feed.record(nil)
+    VoiceRecorder.shared.stop()
+    if !listening { stopAudio() }
+  }
+
+  private func stopAudio() {
     engine.stop()
     engine.inputNode.removeTap(onBus: 0)
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     UIApplication.shared.isIdleTimerDisabled = false
     observers.forEach { NotificationCenter.default.removeObserver($0) }
     observers = []
-    if !quietly { send(["type": "stopped", "error": reason ?? NSNull()]) }
   }
 
   // MARK: Audio
@@ -160,10 +188,11 @@ final class VoiceListener {
 
   /// A new input (the car's mic, AirPods) arrives with its own format, so the tap is put back on it.
   private func restartAudio() {
-    guard listening else { return }
+    guard listening || VoiceRecorder.shared.recording else { return }
     engine.stop()
     do {
       try startAudio()
+      guard listening else { return }
       carryOver()
       begin()
     } catch {
@@ -172,6 +201,7 @@ final class VoiceListener {
   }
 
   private func observe() {
+    guard observers.isEmpty else { return }
     let center = NotificationCenter.default
     observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
       let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
@@ -191,7 +221,7 @@ final class VoiceListener {
     })
     // The page can't hear anything while the app is in the background, so listening stops with it,
     // without a word: the page saw itself hidden and starts it again when it's back on screen, and a
-    // late event could land after that restart.
+    // late event could land after that restart. A recording carries on in the background.
     observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
       Task { @MainActor in self?.stop() }
     })
@@ -376,6 +406,7 @@ private final class AudioFeed: @unchecked Sendable {
   private let lock = NSLock()
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var tracker: SpeakerTracker?
+  private var recorder: VoiceRecorder?
   private var heard = 0.0
 
   var now: Double { lock.withLock { heard } }
@@ -388,13 +419,19 @@ private final class AudioFeed: @unchecked Sendable {
     lock.withLock { tracker = next }
   }
 
+  func record(_ next: VoiceRecorder?) {
+    lock.withLock { recorder = next }
+  }
+
   func append(_ buffer: AVAudioPCMBuffer) {
-    let (current, tracker, at) = lock.withLock { () -> (SFSpeechAudioBufferRecognitionRequest?, SpeakerTracker?, Double) in
+    let (current, tracker, recorder, at) = lock.withLock {
+      () -> (SFSpeechAudioBufferRecognitionRequest?, SpeakerTracker?, VoiceRecorder?, Double) in
       let at = heard
       heard += Double(buffer.frameLength) / buffer.format.sampleRate
-      return (request, tracker, at)
+      return (request, tracker, recorder, at)
     }
     current?.append(buffer)
     tracker?.append(buffer, at: at)
+    recorder?.append(buffer)
   }
 }

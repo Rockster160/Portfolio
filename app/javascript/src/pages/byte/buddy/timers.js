@@ -63,6 +63,14 @@ function remainingMs(t) {
   return t.duration_ms ?? 0;
 }
 
+// How far through its length a countdown is, 0 to 1: full once it has rung,
+// held where it stopped while paused.
+function elapsedFraction(t) {
+  const remMs = remainingMs(t);
+  const totalMs = t.duration_ms || remMs || 1;
+  return Math.min(Math.max((totalMs - remMs) / totalMs, 0), 1);
+}
+
 function isFired(t) {
   return !!t.fired_at && !t.confirmed_at;
 }
@@ -194,6 +202,12 @@ export function initBuddyTimers({
         name.textContent = t.name;
         chip.appendChild(name);
       }
+
+      const bar = document.createElement("span");
+      bar.className = "byte-timer-bar";
+      bar.dataset.bar = t.id;
+      setBar(bar, ringing ? 1 : elapsedFraction(t));
+      chip.appendChild(bar);
 
       // A chip mid-cancel takes no taps: a second × would fire a second DELETE,
       // and a tap on the body would pause a timer that is on its way out. A
@@ -354,8 +368,7 @@ export function initBuddyTimers({
     if (!banner || !banner.firstChild) return;
     const ringing = isDue(t) && !isWait(t);
     const remMs = remainingMs(t);
-    const totalMs = t.duration_ms || remMs || 1;
-    const progress = Math.min(Math.max((totalMs - remMs) / totalMs, 0), 1);
+    const progress = elapsedFraction(t);
 
     const ringEl = banner.querySelector(".byte-board-timer-ring");
     const prog = banner.querySelector(".byte-board-timer-progress");
@@ -390,6 +403,8 @@ export function initBuddyTimers({
       anyRunning = true;
       const el = container.querySelector(`[data-readout="${t.id}"]`);
       if (el) el.textContent = fmt(remainingMs(t));
+      const bar = container.querySelector(`[data-bar="${t.id}"]`);
+      if (bar) setBar(bar, elapsedFraction(t));
     });
     // The banner's lead is not in the chip list, so move it here too — its ring
     // and readout have to advance every tick, not only when the stack changes.
@@ -411,6 +426,10 @@ export function initBuddyTimers({
       clearInterval(tickHandle);
       tickHandle = 0;
     }
+  }
+
+  function setBar(bar, fraction) {
+    bar.style.setProperty("--timer-progress", `${(fraction * 100).toFixed(2)}%`);
   }
 
   function ensureTicking() {

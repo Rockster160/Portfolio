@@ -33,6 +33,19 @@ RSpec.describe "Voice notes", type: :request do
     expect(BuddyVoiceNotesWorker).to have_received(:perform_async).once
   end
 
+  it "keeps a line's words as it's being said, and its last words once it's done" do
+    allow(BuddyInterviewTipWorker).to receive(:perform_async)
+    line = { conversation_id: convo.id, line: "l-1", style: :interview }
+    notes!(:add, **line, text: "Tell me about", partial: true)
+    notes!(:add, **line, text: "Tell me about a system", partial: true)
+    notes!(:add, **line, text: "Tell me about a system you scaled")
+
+    expect(convo.byte_messages.sole.metadata["lines"].pluck("text")).to eq(
+      ["Tell me about a system you scaled"],
+    )
+    expect(BuddyInterviewTipWorker).to have_received(:perform_async).twice
+  end
+
   it "hands back the notes as said, with who said them, for the summary's Raw notes" do
     notes!(
       :add,

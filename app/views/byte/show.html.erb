@@ -774,13 +774,16 @@
 
   <%# Per-conversation menu (rename/primary/pet/mute/archive). %>
   <%# The notes a voice-notes summary was written from, as they were said. %>
+  <%# The header sits outside the scrolling body, so × stays put on hours of notes. %>
   <dialog class="byte-modal byte-notes-modal" data-byte-notes-modal>
-    <div class="byte-modal-form basic">
+    <div class="byte-notes-head">
       <h3 class="byte-modal-title">Raw notes</h3>
+      <button type="button" class="byte-notes-close" data-byte-notes-close aria-label="Close">×</button>
+    </div>
+    <%# The recording, when the app made one. A line's time plays from there. %>
+    <audio class="byte-notes-audio" data-byte-notes-audio controls preload="none" hidden></audio>
+    <div class="byte-modal-form basic">
       <ol class="byte-notes-lines" data-byte-notes-lines></ol>
-      <div class="byte-modal-actions">
-        <button type="button" class="byte-modal-btn" data-byte-notes-close>Close</button>
-      </div>
     </div>
   </dialog>
 

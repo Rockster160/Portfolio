@@ -81,6 +81,18 @@ module Undo
       end
     end
 
+    # The row a walk would delete for this effect, if it would delete one:
+    # created, still as it was left, and not one that hides instead.
+    def removing(effect)
+      return unless effect.record? && effect.op_created?
+
+      klass = effect.record_class
+      record = klass&.unscoped&.find_by(klass.primary_key => effect.target_id)
+      return if record.nil? || fired?(record) || hide_for(record)
+
+      record if holds?(record, effect.after)
+    end
+
     def take_away(record, effect)
       return :done if record.nil?
       return [:skipped, fired_note(effect)] if fired?(record)

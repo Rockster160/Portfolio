@@ -827,7 +827,7 @@ RSpec.describe Jil::Methods::Buddy do
       )
     end
 
-    it "runs a timed chip for as long as the key took before, or its guess until then", :aggregate_failures do
+    it "runs a timed chip for its guess, or longer when a recent run was slower", :aggregate_failures do
       code = <<~'JIL'
         up = Buddy.miniAlert("deploy", "Deploying…", "", "", {
           e = Keyword.expect(180)::Numeric
@@ -838,6 +838,12 @@ RSpec.describe Jil::Methods::Buddy do
       run(code)
       chip = BackgroundProcess.live_find(owner, "deploy")
       expect(chip.state).to eq("running")
+      expect(chip.serialize[:expected]).to eq(180)
+
+      chip.update!(started_at: 2.minutes.ago)
+      chip.finish!
+      run(code)
+      chip = BackgroundProcess.live_find(owner, "deploy")
       expect(chip.serialize[:expected]).to eq(180)
 
       chip.update!(started_at: 4.minutes.ago)

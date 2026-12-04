@@ -185,6 +185,63 @@ RSpec.describe Undo do
     end
   end
 
+  describe "rows hung off it since" do
+    def game_on!(event)
+      GamePlay.create!(
+        user:         user,
+        name:         "Catan",
+        client_uuid:  SecureRandom.uuid,
+        action_event: event,
+      )
+    end
+
+    it "refuses the whole undo, names what is in the way, and takes nothing", :aggregate_failures do
+      event = log!("Game night")
+      game = game_on!(event)
+
+      reply = described_class.call(user)
+
+      expect(reply).to eq(
+        "Couldn't revert log Game night: the Game night log has a game play added since. " \
+        "Undo or delete it first",
+      )
+      expect(ActionEvent.exists?(event.id)).to be(true)
+      expect(game.reload.action_event_id).to eq(event.id)
+      expect(Interaction.where(user: user, source: :undo)).to be_empty
+
+      game.destroy!
+      expect(described_class.call(user)).to eq("Reverted log Game night")
+    end
+
+    it "refuses a redo that would delete it again" do
+      event = log!("Game night")
+      did("delete Game night") { event.destroy! }
+      described_class.call(user)
+      game_on!(ActionEvent.find(event.id))
+
+      expect(described_class.redo(user)).to start_with("Couldn't redo delete Game night")
+      expect(ActionEvent.exists?(event.id)).to be(true)
+    end
+
+    it "takes a repeating series with the dates its rule drew since", :aggregate_failures do
+      allow(AgendaTravelChainSyncWorker).to receive(:perform_async)
+      agenda = create(:agenda, user: user)
+      schedule = did("add dinner") {
+        AgendaSchedule.create!(
+          agenda: agenda, name: "Dinner", kind: :event, duration_minutes: 60,
+          starts_on: user.timezone { Date.current }, start_time: "23:59",
+          recurrence: { "freq" => "daily" }
+        )
+      }
+      drawn = schedule.agenda_items.count
+      schedule.materialize_upcoming!(through: 5.days.from_now)
+      expect(schedule.agenda_items.count).to be > drawn
+
+      expect(described_class.call(user)).to eq("Reverted add dinner")
+      expect(AgendaItem.where(agenda_schedule_id: schedule.id)).to be_empty
+    end
+  end
+
   describe ".redo" do
     it "puts back what the undo took away, with the same id" do
       event = log!("Shower")
@@ -209,7 +266,8 @@ RSpec.describe Undo do
       schedule = did("add dinner") {
         AgendaSchedule.create!(
           agenda: agenda, name: "Dinner", kind: :event, duration_minutes: 60,
-          starts_on: Date.current, start_time: "23:59", recurrence: { "freq" => "daily" }
+          starts_on: user.timezone { Date.current }, start_time: "23:59",
+          recurrence: { "freq" => "daily" }
         )
       }
       dates = schedule.agenda_items.pluck(:id)
@@ -333,6 +391,41 @@ RSpec.describe Undo do
 
       expect(ActionEvent.where(name: "Shower")).to be_empty
       expect(described_class.call(user)).to eq("Nothing to undo")
+    end
+
+    it "keeps a row ticked, saying why, while something hangs off it", :aggregate_failures do
+      outcome = Buddy::Tools.dispatch(Buddy::Tools[:log_event], { name: "Game night" }, ctx)
+      action = ByteAction.create!(
+        user: user, byte_conversation: convo, kind: :custom, tool_name: "buddy_proposals",
+        multi_select: true, tool_input: {},
+        buttons: [{
+          "id"           => 1,
+          "tool_name"    => "log_event",
+          "status"       => "executed",
+          "undoable"     => true,
+          "activity_ids" => [outcome[:activity_id]],
+          "result"       => outcome[:data].deep_stringify_keys,
+        }]
+      )
+      event = ActionEvent.find_by!(name: "Game night")
+      game = GamePlay.create!(
+        user:         user,
+        name:         "Catan",
+        client_uuid:  SecureRandom.uuid,
+        action_event: event,
+      )
+
+      expect { Buddy::ProposalExecutor.undo!(action.id, 1) }.to raise_error(Undo::Blocked)
+      row = action.reload.buttons.first
+      expect(row["status"]).to eq("executed")
+      expect(row["error_message"]).to include("has a game play added since")
+      expect(ActionEvent.exists?(event.id)).to be(true)
+
+      game.destroy!
+      Buddy::ProposalExecutor.undo!(action.id, 1)
+      row = action.reload.buttons.first
+      expect(row["status"]).to eq("undone")
+      expect(row).not_to have_key("error_message")
     end
   end
 end

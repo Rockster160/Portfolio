@@ -28,9 +28,9 @@ RSpec.describe "Buddy chore writes" do
     Buddy::ProposalExecutor.undo!(action.id, action.buttons.first["id"])
   end
 
-  # Unticking archives rather than destroys: a chore owns its completions and
-  # streak history, and the Chores app archives for "delete" too.
-  it "makes one without a tap, leaves an undoable ticked row, and archives it on untick" do
+  # Nothing has hung off it yet, so unticking takes it away entirely; one done
+  # since stays (Undo::Dependents).
+  it "makes one without a tap, leaves an undoable ticked row, and deletes it on untick" do
     result = nil
     expect { result = propose!({ tool_name: :create_chore, payload: { name: "Dust shelves" } }) }
       .to change { household.chores.where(name: "Dust shelves").count }.by(1)
@@ -41,7 +41,7 @@ RSpec.describe "Buddy chore writes" do
 
     untick!(result)
 
-    expect(household.chores.find_by(name: "Dust shelves")).to be_archived
+    expect(Chore.unscoped.where(name: "Dust shelves")).to be_empty
   end
 
   describe "changing one" do

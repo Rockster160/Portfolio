@@ -3178,9 +3178,53 @@ document.addEventListener("DOMContentLoaded", async () => {
   // each was said.
   const notesModal = document.querySelector("[data-byte-notes-modal]");
   const notesList = notesModal?.querySelector("[data-byte-notes-lines]");
+  const notesAudio = notesModal?.querySelector("[data-byte-notes-audio]");
+  // The recording's pieces, in order, and the one loaded in the player.
+  let notesPieces = [];
+  let notesPiece = -1;
   notesModal
     ?.querySelector("[data-byte-notes-close]")
     ?.addEventListener("click", () => notesModal.close());
+  notesModal?.addEventListener("close", () => notesAudio?.pause());
+
+  // Plays piece `index` from `offset` seconds in, and the pieces after it on
+  // from there, so the recording plays through as one.
+  const playPiece = (index, offset = 0) => {
+    const piece = notesPieces[index];
+    if (!piece || !notesAudio) return;
+
+    notesPiece = index;
+    const seek = () => {
+      notesAudio.currentTime = Math.max(0, offset);
+      notesAudio.play().catch(() => {});
+    };
+    if (notesAudio.dataset.src === piece.url) return seek();
+
+    notesAudio.dataset.src = piece.url;
+    notesAudio.src = piece.url;
+    notesAudio.addEventListener("loadedmetadata", seek, { once: true });
+    notesAudio.load();
+  };
+  notesAudio?.addEventListener("ended", () => playPiece(notesPiece + 1));
+
+  // The piece holding the moment `iso`, and how far into it, or null. A
+  // couple of seconds early, so a line is heard from its start.
+  const pieceAt = (iso) => {
+    const at = Date.parse(iso || "");
+    if (!at) return null;
+
+    for (let index = notesPieces.length - 1; index >= 0; index--) {
+      const start = Date.parse(notesPieces[index].started_at);
+      const end = start + (notesPieces[index].duration + 2) * 1000;
+      if (at >= start - 2000 && at <= end) return { index, offset: (at - start) / 1000 - 2 };
+    }
+    return null;
+  };
+  // The dialog has no padding of its own, so a click landing on it rather
+  // than inside it is on the backdrop.
+  notesModal?.addEventListener("click", (e) => {
+    if (e.target === notesModal) notesModal.close();
+  });
   thread.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-notes-open]");
     if (!btn?.dataset.notesId || !notesModal) return;
@@ -3194,13 +3238,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!response.ok) throw new Error(`raw notes: ${response.status}`);
         return response.json();
       })
-      .then(({ lines }) => {
+      .then(({ lines, audio }) => {
+        notesPieces = audio || [];
+        notesPiece = -1;
+        if (notesAudio) {
+          notesAudio.hidden = !notesPieces.length;
+          notesAudio.removeAttribute("src");
+          delete notesAudio.dataset.src;
+        }
         notesList.replaceChildren(
           ...(lines || []).map((line) => {
             const row = document.createElement("li");
-            const at = document.createElement("span");
+            const moment = pieceAt(line.said_at);
+            const at = document.createElement(moment ? "button" : "span");
             at.className = "byte-notes-at";
             at.textContent = line.at || "";
+            if (moment) {
+              at.type = "button";
+              at.addEventListener("click", () => playPiece(moment.index, moment.offset));
+            }
             const text = document.createElement("span");
             // Who said which part, when known; the words as heard otherwise.
             const parts = line.runs?.length ? line.runs : [{ speaker: null, text: line.text }];

@@ -165,15 +165,17 @@ class BackgroundProcess < ApplicationRecord
   TIMED_FROM = 5
 
   # Seconds a timed chip is expected to run, for a bar that fills over that
-  # long: the middle of how long this key's last few runs really took, and the
-  # caller's own guess until there are any. Nil for a chip that isn't timed.
+  # long: the slowest of this key's last few runs, and never less than the
+  # caller's own guess. A bar that runs out early sits nearly full and says
+  # nothing, so it is sized for a slow run rather than a typical one. Nil for a
+  # chip that isn't timed.
   def expected_seconds
     return if metadata["expect"].blank?
 
     @expected_seconds ||= (
       past = self.class.where(user_id: user_id, key: key).where.not(id: id).where.not(finished_at: nil)
       took = past.order(id: :desc).limit(TIMED_FROM).map { |row| row.finished_at - row.started_at }
-      took.any? ? took.sort[took.length / 2].round : metadata["expect"]
+      [metadata["expect"].to_i, *took.map(&:round)].max
     )
   end
 

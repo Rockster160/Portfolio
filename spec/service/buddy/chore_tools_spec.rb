@@ -360,9 +360,64 @@ RSpec.describe "Buddy chore tools" do
         expect(chore.priority).to eq("high")
       end
 
-      it "snapshots the prior priority so the edit can be reverted" do
-        result, = run(:edit_chore, { chore: "Litter Box", priority: "none" })
-        expect(result[:revert][:before]).to include(priority: "normal")
+      it "puts the prior priority back on undo" do
+        Interaction.start(user, source: :buddy) {
+          run(:edit_chore, { chore: "Litter Box", priority: "none" })
+        }
+
+        Undo.call(user)
+        expect(chore.reload.priority).to eq("normal")
+      end
+    end
+
+    describe "undo" do
+      let!(:chore) { create(:chore, created_by_user: user, name: "Litter Box", priority: :normal) }
+
+      def did(name, payload)
+        Interaction.start(user, source: :buddy) { run(name, payload).first }
+      end
+
+      it "deletes a chore it made, and a redo brings it back with its id", :aggregate_failures do
+        made = Chore.find(did(:create_chore, { name: "Fix the roof leak" })[:chore_id])
+
+        expect(Undo.call(user)).to start_with("Reverted")
+        expect(Chore.unscoped.exists?(made.id)).to be(false)
+
+        Undo.redo(user)
+        expect(made.reload.archived_at).to be_nil
+      end
+
+      it "won't delete one done since, until that is undone first", :aggregate_failures do
+        made = Chore.find(did(:create_chore, { name: "Fix the roof leak" })[:chore_id])
+        creating = Interaction.where(user: user).order(:id).last
+        Interaction.start(user, source: :app) { ChoreCompleter.new(made, user).call }
+
+        undo_the_add = -> { Undo.revert!(creating) }
+        expect(undo_the_add).to raise_error(Undo::Blocked, /has a chore completion added since/)
+        expect(made.reload.archived_at).to be_nil
+
+        Undo.call(user)
+        expect(Undo.call(user)).to start_with("Reverted")
+        expect(Chore.unscoped.exists?(made.id)).to be(false)
+      end
+
+      it "brings an archived chore's sub-chores back with it, and archives them again on redo",
+        :aggregate_failures do
+        sub = create(
+          :chore,
+          created_by_user: user,
+          name:            "Gutters",
+          one_off:         true,
+          parent_chore:    chore,
+        )
+        did(:edit_chore, { chore: "Litter Box", disabled: "true" })
+        expect(sub.reload.archived_at).to be_present
+
+        Undo.call(user)
+        expect([chore.reload.archived_at, sub.reload.archived_at]).to eq([nil, nil])
+
+        expect(Undo.redo(user)).not_to include("Kept")
+        expect([chore.reload, sub.reload].map(&:archived_at)).to all(be_present)
       end
     end
 

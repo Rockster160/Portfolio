@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_03_192540) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_04_005521) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -378,27 +378,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_03_192540) do
     t.string "last4"
     t.index ["last4"], name: "index_bank_accounts_on_last4"
     t.index ["simplefin_id"], name: "index_bank_accounts_on_simplefin_id", unique: true
-  end
-
-  create_table "bank_balance_snapshots", force: :cascade do |t|
-    t.bigint "bank_account_id", null: false
-    t.date "captured_on", null: false
-    t.bigint "balance_cents", null: false
-    t.bigint "available_balance_cents"
-    t.datetime "balance_date"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["bank_account_id", "captured_on"], name: "idx_on_bank_account_id_captured_on_bb86f1c747", unique: true
-    t.index ["captured_on"], name: "index_bank_balance_snapshots_on_captured_on"
-  end
-
-  create_table "bank_total_snapshots", force: :cascade do |t|
-    t.date "captured_on", null: false
-    t.bigint "total_cents", null: false
-    t.boolean "estimated", default: false, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["captured_on"], name: "index_bank_total_snapshots_on_captured_on", unique: true
   end
 
   create_table "bank_transactions", force: :cascade do |t|
@@ -2438,6 +2417,19 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_03_192540) do
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 
+  create_table "voice_note_audios", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "session", null: false
+    t.string "piece", null: false
+    t.datetime "started_at", null: false
+    t.float "duration", default: 0.0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["session", "piece"], name: "index_voice_note_audios_on_session_and_piece", unique: true
+    t.index ["session", "started_at"], name: "index_voice_note_audios_on_session_and_started_at"
+    t.index ["user_id"], name: "index_voice_note_audios_on_user_id"
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "agenda_items", "agenda_schedules"
@@ -2459,7 +2451,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_03_192540) do
   add_foreign_key "app_live_activities", "app_devices"
   add_foreign_key "app_panels", "users"
   add_foreign_key "background_processes", "users"
-  add_foreign_key "bank_balance_snapshots", "bank_accounts"
   add_foreign_key "bank_transactions", "action_events", on_delete: :nullify
   add_foreign_key "bank_transactions", "bank_accounts"
   add_foreign_key "bank_transactions", "bank_transactions", column: "transfer_counterpart_id", on_delete: :nullify
@@ -2610,4 +2601,5 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_03_192540) do
   add_foreign_key "timers", "users"
   add_foreign_key "user_secrets", "users"
   add_foreign_key "users", "chore_households"
+  add_foreign_key "voice_note_audios", "users"
 end
