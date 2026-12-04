@@ -243,7 +243,11 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
       : val == 100
         ? dash_colors.rocco
         : battery_color_scale(val).hex;
-    return icon + Text.color(battery_color, level);
+    // The device itself goes yellow while it's on the charger, leaving the
+    // level beside it to keep its own color. A stale reading can't say it's
+    // still plugged in, so it stays plain.
+    let device_icon = data.charging && !is_stale ? Text.yellow(icon) : icon;
+    return device_icon + Text.color(battery_color, level);
   };
 
   function shortAgo(timestamp) {
