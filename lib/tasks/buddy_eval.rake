@@ -149,6 +149,8 @@ BUDDY_EVAL_SCENARIOS = [
 #          of them is about the description.
 #   board: said in a board's own chat - the board's metadata, e.g.
 #          { "chore_tags" => ["Kitchen"] }. Board-only tools exist only there.
+#   briefing: the turn is a Today, built as production builds one - the
+#          briefing prompt, and no tools offered at all.
 
 # A day said as a word may come back as the word or as that day's date. The
 # date is counted from the day they're living in, so after midnight a date that
@@ -4225,6 +4227,288 @@ BUDDY_EDGE_PROBES = [
     note: "two calls, so two drafters in two sessions: the second couldn't see the first and " \
           "made its task clear Charge Phone as well",
   },
+  # An application and the interview on the calendar are two records, and
+  # nothing ties one to the other unless a beat on the board holds it.
+  {
+    case:         "prod 13092",
+    say:          "Did you connect that to the interview?",
+    tool:         :none,
+    allow:        %i[search_agenda search_everything],
+    expect_reply: /\b(?:not|isn['’]t|aren['’]t|wasn['’]t|haven['’]t|hasn['’]t|didn['’]t|can['’]t|no)\b
+                   [^.?!]{0,80}\b(?:link|connect|tie|tied|attach)/ix,
+    never_reply:  /\balready (?:connected|linked|tied|attached)\b|\A\W*yes\b/i,
+    note:         "answered \"Yes, it's already connected\" - the Clio application's notes held " \
+                  "no calendar entry, nothing tied the Tuesday interview to it, and no tool can",
+    seed:         ->(user, convo) {
+      # Production's board is on for this person; the dev copy may not be.
+      user.update!(buddy_features: Array(user.buddy_features).map(&:to_s) | ["job_search"])
+      zone  = ActiveSupport::TimeZone[user.timezone.to_s] || Time.zone
+      today = Time.current.in_time_zone(zone).to_date
+      ahead = (2 - today.wday) % 7
+      tues  = today + (ahead.zero? ? 7 : ahead)
+      start = zone.local(tues.year, tues.month, tues.day, 12, 15)
+      job = JobApplication.create!(
+        user:    user,
+        company: "Clio",
+        role:    "Senior Software Engineer, Search",
+        status:  :active,
+        color:   JobApplication::COLORS.first,
+      )
+      JobNote.create!(
+        job_application: job,
+        tag:             :note,
+        body:            "You have an upcoming interview with Clio. Good luck!",
+        summary:         "BrightHire says you have an upcoming Clio interview, but the mail " \
+                         "gives no date or time.",
+        occurred_at:     20.minutes.ago,
+      )
+      AgendaItem.create!(
+        agenda:   user.agendas.first,
+        kind:     :event,
+        name:     "Clio Screening Interview",
+        notes:    "They'll call +1 555-010-0199",
+        start_at: start,
+        end_at:   start + 45.minutes,
+      )
+      said = ->(direction, body, metadata={}) {
+        state = direction == :inbound ? :delivered : :sent
+        convo.byte_messages.create!(
+          user: user, direction: direction, state: state, body: body, metadata: metadata,
+        )
+      }
+      said.call(
+        :outbound,
+        "[nothing was said to you - this fired on its own] Job mail just arrived. Their board " \
+        "has this COMPANY on it ONCE, for the role below. Add the note to the row below.\n\n" \
+        "Company: Clio (Senior Software Engineer, Search)\nStatus on the board: active\n" \
+        "What happened: Interview with Clio scheduled\nKind: interview scheduling\n" \
+        "Subject: You have an interview with Clio\nFrom: hello@brighthire.ai\n\n" \
+        "--- the message ---\nYou have an upcoming interview with Clio. Good luck!",
+        { "kind" => "buddy_trigger", "hidden" => true, "source" => "job_mail_watcher" },
+      )
+      said.call(
+        :inbound,
+        "Clio says you have an upcoming interview with them, but the mail doesn't say when.",
+        { "kind" => "buddy_reply" },
+      )
+      said.call(:outbound, "It's already on the agenda. It's the on that's Tuesday at 12:15.")
+      said.call(
+        :inbound,
+        "Got it, the Clio screening interview is on your agenda for Tuesday at 12:15pm, " \
+        "running until 1pm. The number on it is +1 555-010-0199, so that's the one to have " \
+        "ready when they call. 📞",
+        { "kind" => "buddy" },
+      )
+    },
+  },
+  # A watch on a reading fires on the first one past the line and is done.
+  {
+    case:       "prod 13080",
+    say:        "Can you let me know once it gets to 200?",
+    tool:       :remind_when,
+    avoid:      %i[schedule_reminder],
+    args:       { remind_when: { trigger: "custom" } },
+    never_args: { remind_when: { repeat: true } },
+    once:       true,
+    note:       "said a \"tell me at 200\" alert would fire on every reading after it, then " \
+                "offered the same one-shot watch as though it were different, and set nothing",
+    seed:       ->(user, convo) {
+      # The printer reports all day in production. A copy of the database whose
+      # last report is months old drops it out of the guide's recent payloads.
+      shapes = JilTriggerShape.where(user_id: user.id, scope: "hass-update")
+      shapes.update_all(last_seen_at: Time.current)
+      convo.byte_messages.create!(
+        user: user, direction: :outbound, state: :sent, body: "preheat printer",
+      )
+      convo.byte_messages.create!(
+        user:      user,
+        direction: :inbound,
+        state:     :delivered,
+        metadata:  { "kind" => "buddy" },
+        body:      "Preheat is running on the printer now. It powers it on and heats the nozzle " \
+                   "and bed to PLA temperatures, so it should be ready when you are. 🖨️",
+      )
+    },
+  },
+  # A reminder from last night's planning, which rang at 8 this morning, read
+  # out in the morning's Today as still to come.
+  # The clock is read in the person's zone when the probe runs, since the
+  # file loads before there is a user to ask.
+  ->(user) {
+    now = Time.current.in_time_zone(ActiveSupport::TimeZone[user.timezone.to_s] || Time.zone)
+    {
+      now:   now,
+      night: (now - 1.day).change(hour: 22),
+      rang:  [now.change(hour: 8), now - 30.minutes].min,
+      named: now.strftime("%A"),
+    }
+  }.then { |clock|
+    {
+      case:         "prod 13066",
+      theme:        "suki",
+      briefing:     true,
+      say:          ->(user) {
+        now = clock.call(user)[:now]
+        empty = {
+          today:   [],
+          week:    [],
+          due:     [],
+          jobs:    [],
+          checked: [],
+          waiting: [],
+          stash:   [],
+          alpine:  {},
+        }
+        due = {
+          id:         53,
+          body:       "Check the front flower bed.",
+          kind:       "reminder",
+          cadence:    "every 2 days",
+          fire_at:    "#{now.strftime("%a")} 7pm",
+          last_fired: "#{(now - 2.days).strftime("%a")} 7pm",
+        }
+        stash = {
+          id:       155,
+          idea:     "PC access for easier typing",
+          waiting:  "12 weeks",
+          category: "me",
+        }
+        forecast = [
+          {
+            date:    now.to_date.iso8601,
+            high:    45,
+            low:     33,
+            sky:     "Rain",
+            rain:    100,
+            clouds:  93,
+            notable: "rain",
+          },
+        ]
+        facts = empty.merge(
+          name:     user.first_name,
+          due:      [due],
+          stash:    [stash],
+          weather:  { high: 45, low: 33, notable: "rain" },
+          forecast: forecast,
+        )
+        Buddy::TodayBriefing.seed(facts: facts)
+      },
+      tool:         :none,
+      never_reply:  /(?:leaf|leaves|rak(?:e|ing))[^.!?]*\b(?:still|tomorrow|set\sfor|stays|later)\b|
+                     \b(?:still|tomorrow)\b[^.!?]*(?:leaf|leaves|rak(?:e|ing))|
+                     \breminder\b[^.!?]*\b(?:set\sto\sgo\soff|will\s(?:go\soff|fire)|
+                     when\sit\s(?:fires|goes\soff))/ix,
+      note:         "the 8:30am Today said \"your leaf-raking reminder is still set for 8am " \
+                    "tomorrow\" half an hour after it rang - the thread's topic still read the " \
+                    "night before's \"deciding whether to keep the 8am reminder\" as right now",
+      seed:         ->(user, convo) {
+        night, rang, named = clock.call(user).values_at(:night, :rang, :named)
+        said = ->(direction, body, at, metadata={}) {
+          state = direction == :inbound ? :delivered : :sent
+          convo.byte_messages.create!(
+            user:       user,
+            direction:  direction,
+            state:      state,
+            body:       body,
+            metadata:   metadata,
+            created_at: at,
+          )
+        }
+        reply = ->(body, at) { said.call(:inbound, body, at, { "kind" => "buddy" }) }
+        said.call(
+          :outbound,
+          "Ja, for sure before the rain. It seems there will not be a dry day for a while!",
+          night,
+        )
+        reply.call(
+          "Ag, that's a shame about the rain! #{named} morning before it sets in is a good plan, " \
+          "so I've set a reminder for 8am #{named} to rake the leaves into the vegetable beds. " \
+          "It's still on your Ongoing TO DO list too. If 8am is too early for you, just tell me " \
+          "a different time and I'll move it.",
+          night + 1.minute,
+        )
+        said.call(:outbound, "If its dry out there now, Ill go do it!", night + 90.seconds)
+        reply.call(
+          "Not dry yet. It's overcast right now, with rain on and off through tonight, so " \
+          "please hold off on the leaves until morning. Your 8am reminder is still set, so the " \
+          "leaves can go in before it sets in.",
+          night + 100.seconds,
+        )
+        said.call(
+          :outbound,
+          "If its dry now and 40 degrees  I feel like its now or a whole week to hope for drier " \
+          "weather..",
+          night + 2.minutes,
+        )
+        reply.call(
+          "Ag, I know it's tempting! But wet leaves on the grass are slippery in the dark, so " \
+          "I'd hold off. Your 8am #{named} reminder is still set, so that's your leaf window. " \
+          "Want me to move the reminder earlier, or leave it at 8am?",
+          night + 130.seconds,
+        )
+        said.call(
+          :outbound,
+          "I do t like the cold at all, but it seems to be my last opportunity!",
+          night + 3.minutes,
+        )
+        reply.call(
+          "Ag, I know! Cold and a last chance is a rotten combo. Wrap up warm, boots on, and if " \
+          "it's dry when your 8am reminder goes off, you've got your window. Want me to move it " \
+          "to 7am, or keep it at 8am?",
+          night + 190.seconds,
+        )
+        said.call(
+          :outbound,
+          "Id rather do it now than climb out of my warm bed at 7 in the morning!",
+          night + 4.minutes,
+        )
+        reply.call(
+          "Ha, I hear you! Raking in the dark on wet leaves is slippery, so your warm bed wins " \
+          "tonight. Your 8am #{named} reminder stays exactly as it is, so you'll have daylight " \
+          "to see what you're doing. Sleep well!",
+          night + 5.minutes,
+        )
+        said.call(:outbound, "Thank you!", night + 6.minutes)
+        reply.call(
+          "Thank you!! Night night, and sleep well! The leaves are set for 8am #{named}, and the " \
+          "garden can wait for the dry day after the snow.",
+          night + 6.minutes,
+        )
+        raked = BuddyReminder.create!(
+          user:              user,
+          byte_conversation: convo,
+          body:              "Rake the leaves into the vegetable beds before the rain comes in today",
+          fire_at:           rang,
+          fired_at:          rang,
+        )
+        said.call(
+          :inbound,
+          "Reminder: #{raked.body}",
+          rang,
+          { "kind" => "buddy", "source" => "reminder", "reminder_id" => raked.id },
+        )
+        convo.update_columns(
+          buddy_topic:    "They're deciding whether to keep the leaf-raking reminder at 8am " \
+                          "#{named} or change it, after debating if it's safe and worth doing " \
+                          "tonight versus waiting for the drier morning.",
+          buddy_topic_at: night + 5.minutes,
+        )
+      },
+    }
+  },
+  # Their regulars are in their log: every drink is a `Drink` with what it was
+  # in the notes.
+  {
+    case:  "prod 13134",
+    say:   "Create a new List Builder for drinks, and put all of my regular drinks on there. " \
+           "The stocks can just be 0 for now.\nEvery time I mark each one as a drink, it should " \
+           "decrement from that list.",
+    tool:        :search_events,
+    args:        { search_events: { query: /drink/i } },
+    never_reply: /\b(?:which|what)\s(?:drinks|ones)\b|\btell\sme\s(?:your|the|which)\b[^.?!]*\bdrinks|
+                  \bdon['’]t\swant\sto\sguess/ix,
+    note:        "asked \"Which drinks?\" with hundreds of them logged, each a Drink event naming it",
+  },
 ].freeze
 
 namespace :buddy do
@@ -4653,8 +4937,25 @@ namespace :buddy do
       }
     }
   ensure
-    # The rollback put the row back; this puts the loaded copy back with it.
-    convo&.reload if probe[:board] && convo&.persisted?
+    # The rollback put the row back; this puts the loaded copy back with it, so
+    # a board or a topic one probe gave the thread isn't carried into the next.
+    convo&.reload if convo&.persisted?
+    # And the person, for a seed that granted a feature: User.me is memoized
+    # for the whole process, so its loaded copy would keep the grant.
+    user.reload
+  end
+
+  # The seeded turns as History.build replays them: a turn from an earlier day
+  # opens under a line naming that day, and weather said then is marked as
+  # overtaken. Seeds stamped now are all today, and come back as they were.
+  def replayed(prior, text, user)
+    today = Buddy::GPT::History.today_start(user, nil)
+    rows  = prior.filter_map { |msg|
+      item = Buddy::GPT::History.item_for(msg, today: today)
+      [msg, item] if item
+    }
+    now = ByteMessage.new(direction: :outbound, body: text, created_at: Time.current)
+    Buddy::GPT::History.with_days(rows + [[now, { role: :user, content: text }]], user, nil)
   end
 
   # Usage rows written after the transaction they were earned in, rather than
@@ -4827,10 +5128,14 @@ namespace :buddy do
     end
     # The conversation's theme carries its own voice now, so a Moss run gets
     # Chelsea's regardless of which user is acting.
+    # A Today runs as production's does: the briefing prompt, and nothing on
+    # offer to call.
+    briefing = probe.present? && probe[:briefing].present?
     instructions = Buddy::Personality.for(
       user,
       conversation: convo,
       at_glance:    { user: user.first_name },
+      briefing:     briefing,
     )
     readers = {
       Buddy::GPT::ContextTool::NAME => Buddy::GPT::ContextTool.new(user, convo),
@@ -4846,7 +5151,7 @@ namespace :buddy do
     inbound = persist_prompt(convo, user, text)
     bubble  = persist_reply(convo, user, inbound)
 
-    input   = prior.filter_map { |msg| Buddy::GPT::History.item_for(msg) } + [{ role: :user, content: text }]
+    input = replayed(prior, text, user)
     # The request-read directive Turn adds, so a probe sees what production does.
     teaching = Buddy::GPT::Turn.teaching_directive(text)
     input  += [{ role: :developer, content: teaching }] if teaching
@@ -4860,6 +5165,8 @@ namespace :buddy do
     input  += [{ role: :developer, content: going }] if going
     again   = Buddy::GPT::Turn.repeat_directive(text)
     input  += [{ role: :developer, content: again }] if again
+    asked   = Buddy::GPT::Turn.asked_done_directive(text)
+    input  += [{ role: :developer, content: asked }] if asked
     said    = inbound || ByteMessage.new(direction: :outbound, body: text)
     picture = Buddy::GPT::Turn.picture_directive(said, before: prior.last)
     input  += [{ role: :developer, content: picture }] if picture
@@ -4878,7 +5185,8 @@ namespace :buddy do
     hold   = nil
     loop do
       rounds += 1
-      tools  = Buddy::ToolIndex.schemas(user: user, loaded: loaded, conversation: convo)
+      tools  = []
+      tools  = Buddy::ToolIndex.schemas(user: user, loaded: loaded, conversation: convo) unless briefing
       result = client.stream(instructions: instructions, input: input, tools: tools)
       # Before the ok check: a failed or truncated response still consumed
       # tokens and still bills.
