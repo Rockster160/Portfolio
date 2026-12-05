@@ -27,7 +27,9 @@ class JilDraftWorker
     started = Time.current
     said    = JilDrafts::Drafter.run!(draft, message)
     draft.reload
-    return if draft.status_proposed? && draft.proposed_at && draft.proposed_at >= started
+    # Proposing for any task in the session counts: a follow-up can end on a
+    # card for one of the other tasks it drafted.
+    return if draft.family.status_proposed.exists?(["proposed_at >= ?", started])
 
     JilDrafts.ask!(draft, said.presence || "I didn't get as far as a change. Tell me more about what you want?")
   rescue JilDrafts::Session::Failed => e

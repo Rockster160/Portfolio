@@ -3,7 +3,9 @@
 #
 # The session that drafted it is kept on the Mini under `session_id`, so a
 # reply to its card carries on with everything that session already worked
-# out. It's forgotten at `close_at`, a day after the change was settled.
+# out. One session can propose changes to several tasks, each its own draft
+# under the same `session_id`. It's forgotten at `close_at`, a day after the
+# last of them was settled.
 # == Schema Information
 #
 # Table name: jil_drafts
@@ -56,6 +58,12 @@ class JilDraft < ApplicationRecord
 
   def settled?
     status_applied? || status_rejected? || status_undone?
+  end
+
+  # Every change one drafting session proposed, this one included: a request
+  # that touches several tasks is one session and a card for each.
+  def family
+    JilDraft.where(user_id: user_id, session_id: session_id)
   end
 
   def closed?

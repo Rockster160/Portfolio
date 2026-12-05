@@ -71,8 +71,13 @@ module JilDrafts
   def follow_up!(draft, text)
     draft.with_lock {
       # A forgotten session is started again under a new id; the worker hands
-      # it what came before (Drafter#recap).
-      draft.session_id = SecureRandom.uuid if draft.closed?
+      # it what came before (Drafter#recap). Its other drafts move with it, so
+      # the new session can still revise them.
+      if draft.closed?
+        fresh = SecureRandom.uuid
+        draft.family.where.not(id: draft.id).update_all(session_id: fresh) # rubocop:disable Rails/SkipsModelValidations
+        draft.session_id = fresh
+      end
       draft.update!(status: :drafting, close_at: nil, closed_at: nil, error: nil)
     }
     JilDraftWorker.perform_async(draft.id, text.to_s)
@@ -101,7 +106,12 @@ module JilDrafts
   end
 
   # The session's proposal, checked and posted as a card. `{ok:, errors:,
-  # warnings:}` for the session to read back.
+  # warnings:, draft_id:}` for the session to read back.
+  #
+  # `draft` is the one the session was opened for. A proposal about another
+  # task becomes a draft of its own in the same session, with its own card,
+  # so a request that touches several tasks is drafted once by a session that
+  # knows every part of it.
   def propose!(draft, args)
     args   = args.to_h.stringify_keys
     action = args["action"].to_s
@@ -112,6 +122,9 @@ module JilDrafts
       task = draft.user.tasks.where(archived_at: nil).find_by(id: args["task_id"])
       return problem("no active task of theirs has id #{args["task_id"].inspect}") if task.nil?
     end
+
+    draft = target_draft(draft, args, task)
+    return problem("no draft #{args["draft_id"].inspect} in this session") if draft.nil?
 
     attrs  = fields(args)
     before = task ? snapshot(task) : {}
@@ -142,7 +155,35 @@ module JilDrafts
       proposed_at: Time.current,
     )
     Card.post!(draft)
-    { ok: true, errors: [], warnings: found[:warnings] }
+    { ok: true, errors: [], warnings: found[:warnings], draft_id: draft.id }
+  end
+
+  # Which draft in the session a proposal belongs to: the one it names, the
+  # one already open for the same task (or the same new task's name), the
+  # session's own draft while it has proposed nothing, or a new one beside it.
+  def target_draft(draft, args, task)
+    family = draft.family.order(:id).to_a
+    return family.find { |each| each.id == args["draft_id"].to_i } if args["draft_id"].present?
+
+    open = family.reject { |each| each.settled? && each != draft }
+    match = (
+      if task
+        open.find { |each| each.task_id == task.id }
+      else
+        name = args["name"].to_s.squish.downcase
+        open.find { |each| each.action_create? && each.title.squish.downcase == name }
+      end
+    )
+    return match if match
+    return draft if draft.proposed_at.nil?
+
+    JilDraft.create!(
+      user:              draft.user,
+      byte_conversation: draft.byte_conversation,
+      request:           draft.request,
+      session_id:        draft.session_id,
+      status:            :drafting,
+    )
   end
 
   # A question the session ended on instead of a proposal.
@@ -246,6 +287,9 @@ module JilDrafts
   # reached is tried again in an hour.
   def close!(draft)
     return if draft.closed? || draft.close_at.nil? || draft.close_at > Time.current
+    # Another change from the same session is still waiting on them, and its
+    # own settling schedules the close.
+    return if draft.family.any? { |each| !(each.settled? || each.status_failed?) }
 
     begin
       Session.new(draft.session_id).forget!
@@ -253,7 +297,7 @@ module JilDrafts
       Rails.logger.warn("[JilDrafts] couldn't forget draft #{draft.id}'s session: #{e.message}")
       return JilDraftCloseWorker.perform_in(1.hour, draft.id)
     end
-    draft.update!(closed_at: Time.current)
+    draft.family.where(closed_at: nil).update_all(closed_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
   end
 
   # The draft a message is the card or a note for, or a reply was sent to.

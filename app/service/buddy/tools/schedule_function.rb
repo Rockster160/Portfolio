@@ -36,11 +36,11 @@ Buddy::Tools.register(
     function that's since been renamed or switched off degrades honestly
     instead of running the nearest thing to it.
 
-    A function's arguments go beside `name`, as keys of their own, spelled as
-    its signature spells them - "play the nap sound at 3" is
-    `name: "Whisper Sound", sound: "nap", at: ...`. Left out, the function runs
-    on its defaults, which is a different sound, a different temperature, a
-    different door.
+    A function's own arguments sit right beside `name`, as keys of their own,
+    and every one they named goes in: "play the Whisper nap sound in 20
+    minutes" is `name: "Whisper Sound", sound: "nap", at: <20 minutes from
+    now>`. Left out, the function runs on its defaults when it fires, which
+    is a different sound from the one they asked for.
 
       at      - when to run it (ISO datetime). Required unless `repeat` is set.
       repeat  - a recurrence, same spellings `schedule_reminder` takes

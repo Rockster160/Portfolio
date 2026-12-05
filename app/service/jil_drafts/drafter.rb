@@ -71,15 +71,21 @@ module JilDrafts
       },
       {
         name:        :propose,
-        description: "Puts the change in front of them to approve, as a card with the diff. For " \
-                     "an update send only the columns that change. Checked first; comes back with " \
-                     "the problems instead when there are any.",
+        description: "Puts one task's change in front of them to approve, as a card with the diff. " \
+                     "Call it once per task when the brief touches several. For an update send " \
+                     "only the columns that change. Checked first; comes back with the problems " \
+                     "instead when there are any, and with the change's draft_id when it's posted.",
         parameters:  {
           type:       :object,
           properties: {
-            action:  { type: :string, enum: %w[create update delete] },
-            task_id: { type: :integer, description: "The task to update or delete" },
-            summary: {
+            action:   { type: :string, enum: %w[create update delete] },
+            task_id:  { type: :integer, description: "The task to update or delete" },
+            draft_id: {
+              type:        :integer,
+              description: "To revise a change you already proposed, its draft_id. A change to the " \
+                           "same task, or a new task under the same name, finds its own without it.",
+            },
+            summary:  {
               type:        :string,
               description: "Two or three plain sentences for them: what the change does and " \
                            "anything they should know. No code.",
