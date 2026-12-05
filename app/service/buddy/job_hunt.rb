@@ -299,7 +299,11 @@ module Buddy
         about:        "Their job applications and the mail that has arrived about them. " \
                       "`status` says where each one stands - a settled one (rejected, " \
                       "closed, offer) is still here to be talked about and can still take " \
-                      "a note. `url` takes an application's `id`. Log a beat with add_job_note.",
+                      "a note. `on_calendar` is each upcoming calendar entry a beat on that " \
+                      "application booked, which is the whole of what ties an application " \
+                      "to its calendar: a row without it has nothing there tied to it, even " \
+                      "when the calendar holds an event with the company's name. `url` takes " \
+                      "an application's `id`. Log a beat with add_job_note.",
         applications: board,
         recent_mail:  mail,
       }
@@ -314,25 +318,49 @@ module Buddy
     # and a cap here would silently drop the oldest - which is exactly the class
     # of row that has just been settled.
     def applications(user)
-      scope = JobApplication.where(user: user).includes(:notes).ordered
-      scope.map { |job| slim_application(job) }
+      jobs = JobApplication.where(user: user).includes(:notes).ordered.to_a
+      held = calendar_for(user, jobs)
+      jobs.map { |job| slim_application(job, held[job.id]) }
     end
 
-    def slim_application(job)
+    def slim_application(job, calendar=nil)
       latest = job.latest_beat
       owed   = job.notes.filter_map(&:follow_up_at).min
 
       {
-        id:        job.id,
-        company:   job.company,
-        role:      job.role.presence,
-        status:    job.status,
-        last_beat: (latest && "#{latest.tag_label} on #{latest.occurred_at.to_date.iso8601}"),
-        notes:     job.notes.size,
+        id:          job.id,
+        company:     job.company,
+        role:        job.role.presence,
+        status:      job.status,
+        last_beat:   (latest && "#{latest.tag_label} on #{latest.occurred_at.to_date.iso8601}"),
+        notes:       job.notes.size,
         # The one field that is a question rather than a fact: a follow-up in
         # the past is something they owe somebody NOW.
-        follow_up: owed&.to_date&.iso8601,
+        follow_up:   owed&.to_date&.iso8601,
+        on_calendar: calendar.presence,
       }.compact
+    end
+
+    # The upcoming calendar rows each application's notes booked, by
+    # application id. A note's `agenda_item_id` is the only link between the
+    # two: an invite that synced in under the company's name is a separate row
+    # that no application points at, so asked whether an interview is tied to
+    # its application, this is the answer and the calendar is not.
+    #
+    # One query for the whole board rather than one per row.
+    def calendar_for(user, jobs)
+      notes = jobs.flat_map(&:notes).select(&:agenda_item_id)
+      return {} if notes.empty?
+
+      items = AgendaItem.where(id: notes.map(&:agenda_item_id), start_at: Time.current..)
+      items = items.where(cancelled_at: nil).index_by(&:id)
+      notes.each_with_object({}) { |note, held|
+        item = items[note.agenda_item_id]
+        next if item.nil?
+
+        at = Buddy::Day.now(user, at: item.start_at).strftime("%a %b %-d %-l:%M%P")
+        (held[note.job_application_id] ||= []) << "#{item.name}, #{at}"
+      }
     end
 
     # Job mail from the last month, newest first. `logged` is what makes this

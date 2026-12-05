@@ -157,7 +157,9 @@ Buddy::Tools.register(
     **`follow_up_at` means two different things, and the tag decides which.**
 
     On a `scheduled` note it IS the interview, it is what puts the appointment
-    on their calendar as a timed event, tied to the application - mail or not:
+    on their calendar as a timed event, tied to the application - mail or not.
+    It books a calendar row of its own, so an event already on their calendar
+    for that interview stays where it is and the new row sits beside it:
     a screenshot of an invite, or "add an interview with Tyler tomorrow at
     noon", is this tool with `scheduled` - and it is REQUIRED - a Scheduled note
     with no time says an interview exists and cannot say when, which is the one
