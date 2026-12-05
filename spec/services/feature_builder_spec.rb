@@ -635,6 +635,54 @@ RSpec.describe FeatureBuilder do
     end
   end
 
+  describe "a PR the Mini's report never reached" do
+    let(:landed) { [] }
+
+    before {
+      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(ByteLocal).to receive(:builder) { |action, build_id:, **|
+        landed << build_id if action == :land
+        true
+      }
+      build.update!(status: :running)
+    }
+
+    it "is recorded from GitHub's approval of it, which then hands it the merge" do
+      described_class.github!(:pull_request_review, {
+        "action"       => "submitted",
+        "pull_request" => pull_request.merge("html_url" => "https://github.com/x/pull/42"),
+        "review"       => { "user" => { "login" => "Rockster160" }, "state" => "approved", "body" => "" },
+      })
+
+      expect(build.reload).to have_attributes(pr_number: 42, pr_url: "https://github.com/x/pull/42")
+      expect(MergeQueue.builds(user)).to eq([build])
+      expect(landed).to eq([build.id])
+    end
+
+    it "is recorded from any later event on it, and lands an approval already given" do
+      build.update!(approved_at: Time.current)
+
+      described_class.github!(:pull_request, {
+        "action"       => "synchronize",
+        "pull_request" => pull_request.merge("html_url" => "https://github.com/x/pull/42"),
+      })
+
+      expect(build.reload.pr_url).to eq("https://github.com/x/pull/42")
+      expect(landed).to eq([build.id])
+    end
+
+    it "is left to the Mini once it has been recorded" do
+      described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/x/pull/42" })
+
+      described_class.github!(:pull_request, {
+        "action"       => "synchronize",
+        "pull_request" => pull_request(number: 99).merge("html_url" => "https://github.com/x/pull/99"),
+      })
+
+      expect(build.reload).to have_attributes(pr_number: 42, pr_url: "https://github.com/x/pull/42")
+    end
+  end
+
   describe "a build in another repo" do
     let(:hass) { "Rockster160/hass-config" }
     let(:repository) { { "full_name" => hass } }

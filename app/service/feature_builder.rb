@@ -597,6 +597,7 @@ module FeatureBuilder
   # build can be for sends here (Repos), and says which it is.
   def github!(event, payload)
     repo = payload.dig("repository", "full_name").presence || Repos::PORTFOLIO
+    record_pr!(payload, repo)
     case event.to_s
     when "pull_request"                then pull_request!(payload, repo)
     when "pull_request_review"         then review!(payload, repo)
@@ -605,6 +606,23 @@ module FeatureBuilder
     when "push"                        then push!(payload, repo)
     else :ignored
     end
+  end
+
+  # The Mini says a build's PR is open, and GitHub says so again with every
+  # event on it. Either is enough, so a report lost to a restart is made up by
+  # the next thing that happens on the PR, and an approval arriving first
+  # still has a place in the merge queue to land from.
+  def record_pr!(payload, repo)
+    pull_request = payload["pull_request"].to_h
+    return if pull_request["html_url"].blank? || payload["action"] == "closed"
+
+    build = FeatureBuild.for_pull_request(pull_request, repo: repo)
+    return if build.nil? || build.pr_url.present? || build.status_finished?
+
+    update_from_mini!(build, {
+      "pr_number" => pull_request["number"],
+      "pr_url"    => pull_request["html_url"],
+    })
   end
 
   # Master moved: the Mini checks every open PR against it and brings the
