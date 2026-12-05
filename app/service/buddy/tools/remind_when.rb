@@ -1,8 +1,8 @@
 Buddy::Tools.register(
   name:         :remind_when,
   summary:      "When something HAPPENS - arriving, leaving, a chore done, an item added, a " \
-                "sensor, a charge - nudge or DO things then: \"when I get home, porch light " \
-                "on\", \"once I leave, navigate to X\", \"<their function> next time an " \
+                "sensor, a reading at 200 - nudge or DO things then: \"when I get home, porch " \
+                "light on\", \"once I leave, navigate to X\", \"<their function> next time an " \
                 "item's added\".",
   description:  <<~TXT,
     Set a reminder that fires when a real-world CONDITION happens, not at a
@@ -140,7 +140,12 @@ Buddy::Tools.register(
     past tense; a custom listener only has the words you give it.
 
     `text` is what to remind them of. It fires ONCE by default (the next time
-    the condition happens). Set `repeat` true only if they clearly want it
+    the condition happens) and is then gone, however often the thing keeps
+    reporting. So a reading crossing a number is one watch as it stands: "let
+    me know once the nozzle gets to 200" is a listener matching a reading of
+    200 or more, and it fires on the first one and stops. It waits for the
+    next report, so how old the last reading you can see is has no bearing on
+    it. Set `repeat` true only if they clearly want it
     every time ("every time I get home...", "whenever X comes up") - a
     standing rule about a thing that recurs is every time, not the next one.
 

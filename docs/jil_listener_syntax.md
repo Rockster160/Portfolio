@@ -126,6 +126,14 @@ chore_completion:chore_name:/^8oz Water$/
 
 Captures from the first matching term are available to a Jil task's code. A Buddy watch ignores them.
 
+A reading crossing a number is a regex on that key, since there is no `>`. Two hundred or more, decimals allowed:
+
+```
+<scope>:<key>:/^(2\d\d|[3-9]\d\d|\d{4,})(\.\d+)?$/
+```
+
+A Buddy watch on it fires on the first report at or past the line and is then done, however many reports follow, unless it was set to repeat.
+
 ## Functions
 
 A term written `name(args)` computes its answer instead of comparing text. Put a key path in front to point it at part of the payload (`phone:near(...)`); with none it reads the payload's top level. A function that can't answer from the payload - no coordinates, say - never matches, excluded or not: "can't tell" is not "somewhere else".
