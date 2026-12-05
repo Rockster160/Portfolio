@@ -234,7 +234,7 @@ class Task < ApplicationRecord
   # `[Custom]` was always per-user — it's built from this person's own function
   # tasks. `keep:` passes classes straight through Jil::Schema's access gates;
   # see the note there for why the task on screen gets to name them.
-  def self.schema(user=nil, keep: [])
+  def self.schema(user=nil, keep: [], source: nil)
     tasks = user.present? ? user.tasks.active.enabled.functions : none
     funcs = "[Custom]\n" + tasks.filter_map { |task|
       match = task.listener.match(func_regex)
@@ -249,7 +249,7 @@ class Task < ApplicationRecord
       ].join
     }.join("\n")
 
-    (funcs + "\n" + ::Jil::Schema.for(user, keep: keep)).html_safe
+    (funcs + "\n" + ::Jil::Schema.for(user, keep: keep, source: source)).html_safe
   end
 
   # Classes this task's code actually calls — the `Tesla` in

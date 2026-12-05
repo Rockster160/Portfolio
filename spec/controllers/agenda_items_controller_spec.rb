@@ -768,7 +768,7 @@ RSpec.describe AgendaItemsController, type: :controller do
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
         }, format: :json
 
-        tail = agenda.agenda_schedules.where.not(id: monthly.id).order(:created_at).last
+        tail = agenda.agenda_schedules.where.not(id: monthly.id).order(:id).last
         expect(tail.starts_on).to eq(target_22nd)
         expect(tail.recurrence_data[:by_month_day].map(&:to_i)).to eq([22])
       end
@@ -899,63 +899,67 @@ RSpec.describe AgendaItemsController, type: :controller do
       end
 
       it "splits a monthly Nth-weekday series via a detached row drag (Game Night scenario)" do
-        # User's exact recurrence shape from the screenshots: "the first
-        # Friday of every month at 9:30pm." First detach Fri → Sat (just
-        # this event), then drag the detached Sat → Thu (this and
-        # following). Both rules need to be rewritten so future first-
-        # Fridays stop and future first-Thursdays start.
-        first_friday_of_month = (Date.current.beginning_of_month..Date.current.end_of_month).find { |d| d.wday == 5 } || Date.current.next_occurring(:friday)
-        monthly = create(
-          :agenda_schedule, agenda: agenda, name: "Game Night", kind: :event,
-          start_time: "21:30", duration_minutes: 180,
-          recurrence: { "freq" => "monthly", "by_set_pos" => 1, "by_day" => ["fri"] },
-          starts_on: first_friday_of_month,
-        )
+        # Pinned to a month whose next first Friday isn't the 1st, so the Thursday
+        # before it is still that month's first Thursday.
+        travel_to(Time.zone.local(2026, 11, 2, 12)) do
+          # User's exact recurrence shape from the screenshots: "the first
+          # Friday of every month at 9:30pm." First detach Fri → Sat (just
+          # this event), then drag the detached Sat → Thu (this and
+          # following). Both rules need to be rewritten so future first-
+          # Fridays stop and future first-Thursdays start.
+          first_friday_of_month = (Date.current.beginning_of_month..Date.current.end_of_month).find { |d| d.wday == 5 } || Date.current.next_occurring(:friday)
+          monthly = create(
+            :agenda_schedule, agenda: agenda, name: "Game Night", kind: :event,
+            start_time: "21:30", duration_minutes: 180,
+            recurrence: { "freq" => "monthly", "by_set_pos" => 1, "by_day" => ["fri"] },
+            starts_on: first_friday_of_month,
+          )
 
-        # Detach next month's first Friday → next-day Saturday.
-        target_friday = (first_friday_of_month >> 1).beginning_of_month
-        target_friday += ((5 - target_friday.wday) % 7) # roll to that month's first Friday
-        target_saturday = target_friday + 1
-        detached = monthly.agenda_items.create!(
-          agenda: agenda, kind: :event, name: "Game Night",
-          start_at: zone.local(target_saturday.year, target_saturday.month, target_saturday.day, 21, 30),
-          end_at:   zone.local(target_saturday.year, target_saturday.month, target_saturday.day, 21, 30) + 180.minutes,
-          detached_at: Time.current,
-          original_start_at: zone.local(target_friday.year, target_friday.month, target_friday.day, 21, 30),
-        )
-        monthly.add_excluded_date!(target_friday)
+          # Detach next month's first Friday → next-day Saturday.
+          target_friday = (first_friday_of_month >> 1).beginning_of_month
+          target_friday += ((5 - target_friday.wday) % 7) # roll to that month's first Friday
+          target_saturday = target_friday + 1
+          detached = monthly.agenda_items.create!(
+            agenda: agenda, kind: :event, name: "Game Night",
+            start_at: zone.local(target_saturday.year, target_saturday.month, target_saturday.day, 21, 30),
+            end_at:   zone.local(target_saturday.year, target_saturday.month, target_saturday.day, 21, 30) + 180.minutes,
+            detached_at: Time.current,
+            original_start_at: zone.local(target_friday.year, target_friday.month, target_friday.day, 21, 30),
+          )
+          monthly.add_excluded_date!(target_friday)
 
-        # Drag detached Sat → Thu (= target_friday - 1, which is in the SAME
-        # week so still the first Thursday of that month).
-        target_thursday = target_friday - 1
-        thu_start = zone.local(target_thursday.year, target_thursday.month, target_thursday.day, 16, 15)
-        patch :update, params: {
-          id:    detached.id,
-          scope: :future,
-          agenda_item: { start_at: thu_start.to_i, end_at: (thu_start + 180.minutes).to_i },
-        }, format: :json
+          # Drag detached Sat → Thu (= target_friday - 1, which is in the SAME
+          # week so still the first Thursday of that month).
+          target_thursday = target_friday - 1
+          thu_start = zone.local(target_thursday.year, target_thursday.month, target_thursday.day, 16, 15)
+          patch :update, params: {
+            id:    detached.id,
+            scope: :future,
+            agenda_item: { start_at: thu_start.to_i, end_at: (thu_start + 180.minutes).to_i },
+          }, format: :json
 
-        # Parent truncated, detached destroyed.
-        monthly.reload
-        expect(monthly.until_on).to eq(target_friday - 1)
-        expect(AgendaItem.exists?(detached.id)).to be false
+          # Parent truncated, detached destroyed.
+          monthly.reload
+          expect(monthly.until_on).to eq(target_friday - 1)
+          expect(AgendaItem.exists?(detached.id)).to be false
 
-        # Tail is "first Thursday of every month" at the new wall-clock.
-        tail = agenda.agenda_schedules.where.not(id: monthly.id).order(:created_at).last
-        expect(tail.recurrence_data[:freq].to_s).to eq("monthly")
-        expect(tail.recurrence_data[:by_day]).to eq(["thu"])
-        expect(tail.recurrence_data[:by_set_pos].to_i).to eq(1)
-        expect(tail.starts_on).to eq(target_thursday)
-        expect(tail.start_time.strftime("%H:%M")).to eq("16:15")
+          # Tail is "first Thursday of every month" at the new wall-clock.
+          tail = agenda.agenda_schedules.where.not(id: monthly.id).order(:id).last
+          expect(tail.recurrence_data[:freq].to_s).to eq("monthly")
+          expect(tail.recurrence_data[:by_day]).to eq(["thu"])
+          expect(tail.recurrence_data[:by_set_pos].to_i).to eq(1)
+          expect(tail.starts_on).to eq(target_thursday)
+          expect(tail.start_time.strftime("%H:%M")).to eq("16:15")
 
-        # Sanity: tail matches the NEXT first Thursday, not first Friday.
-        next_month_first = (target_friday >> 1).beginning_of_month
-        next_first_thu = next_month_first + ((4 - next_month_first.wday) % 7)
-        next_first_fri = next_month_first + ((5 - next_month_first.wday) % 7)
-        expect(tail.matches?(next_first_thu)).to be true
-        expect(tail.matches?(next_first_fri)).to be false
-        # Parent does NOT match anything future.
-        expect(monthly.matches?(next_first_fri)).to be false
+          # Sanity: tail matches the NEXT first Thursday, not first Friday.
+          next_month_first = (target_friday >> 1).beginning_of_month
+          next_first_thu = next_month_first + ((4 - next_month_first.wday) % 7)
+          next_first_fri = next_month_first + ((5 - next_month_first.wday) % 7)
+          expect(tail.matches?(next_first_thu)).to be true
+          expect(tail.matches?(next_first_fri)).to be false
+          # Parent does NOT match anything future.
+          expect(monthly.matches?(next_first_fri)).to be false
+        end
       end
 
       it "supports a second future-scope split AFTER an earlier detach+future-split (real user flow)" do

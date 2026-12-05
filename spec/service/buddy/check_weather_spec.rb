@@ -46,6 +46,35 @@ RSpec.describe "check_weather tool" do
     expect(days.first).to include(high: 36, low: 27, rain: 60, sky: "Snow")
   end
 
+  # Read off the list, a reply offered "Friday morning before the rain" for a
+  # Friday it had just called 100% rain, and a Sunday that was snow.
+  it "names the first day from today that is dry" do
+    travel_to(Time.zone.parse("2026-12-03 18:00")) do
+      allow(WeatherService).to receive(:summary).and_return("currently 40°F, rain.")
+      allow(WeatherService).to receive(:week_days).and_return([
+        { date: Date.new(2026, 12, 3), high: 45, low: 33, rain: 90, sky: "Rain" },
+        { date: Date.new(2026, 12, 4), high: 45, low: 33, rain: 100, sky: "Rain" },
+        { date: Date.new(2026, 12, 5), high: 35, low: 31, rain: 20, sky: "Snow" },
+        { date: Date.new(2026, 12, 6), high: 32, low: 20, rain: 40, sky: "Clouds" },
+        { date: Date.new(2026, 12, 7), high: 30, low: 23, rain: 10, sky: "Clouds" },
+      ])
+
+      result = read({})
+
+      expect(result[:today]).to start_with("Thursday")
+      expect(result[:next_dry]).to eq("Monday 2026-12-07")
+    end
+  end
+
+  it "says there is no dry day rather than picking the least wet" do
+    allow(WeatherService).to receive(:summary).and_return("currently 40°F, rain.")
+    allow(WeatherService).to receive(:week_days).and_return([
+      { date: Date.current, high: 45, low: 33, rain: 100, sky: "Rain" },
+    ])
+
+    expect(read({})[:next_dry]).to eq("none this week")
+  end
+
   it "resolves a named saved place and reads it there" do
     contact = user.contacts.create!(name: "The Gym")
     contact.addresses.create!(user: user, street: "1 Fit Way", lat: 40.6, lng: -111.8, primary: true)

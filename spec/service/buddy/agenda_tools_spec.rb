@@ -473,14 +473,134 @@ RSpec.describe "Buddy agenda tools" do
         expect(item.reload.agenda_id).to eq(ours.id)
       end
 
-      # Ending a series is a different ask, and answering it here would take
-      # every future occurrence off the calendar under an "updated" receipt.
-      it "refuses to cancel a whole series" do
-        dinner!
+      # Calling off a series ends it at the occurrence they named, the way
+      # deleting "this and following" does in the app, and the receipt says so
+      # rather than "updated".
+      it "ends a series at the occurrence it names", :aggregate_failures do
+        schedule = dinner!
+        tonight  = schedule.reload.agenda_items.order(:start_at).first
+
+        result, = run(:edit_agenda_item, { item: "Kevin's meal", cancelled: "true", series: "true" })
+
+        expect(schedule.reload.until_on).to eq(tonight.start_at.in_time_zone(user.timezone).to_date - 1)
+        expect(AgendaItem.not_cancelled.exists?(tonight.id)).to be(false)
+        expect(Buddy::Tools[:edit_agenda_item][:receipt].call(result, ctx)).to match(/cancelled from/)
+      end
+    end
+
+    describe "on a calendar that syncs with Google" do
+      let(:google_account) {
+        GoogleAccount.create!(user: user, email: "eyes@example.com", access_token: "t", refresh_token: "r")
+      }
+      let(:synced) {
+        create(
+          :agenda,
+          user:           user,
+          name:           "Appointments",
+          source:         :google,
+          external_id:    "cal-g",
+          google_account: google_account,
+        )
+      }
+      let(:api) { instance_double(Oauth::GoogleApi) }
+
+      before {
+        allow(Oauth::GoogleApi).to receive(:for_account).and_return(api)
+      }
+
+      def eye_appointment
+        synced.agenda_items.create!(
+          name:         "Eye appointment",
+          kind:         :event,
+          start_at:     at,
+          end_at:       at + 1.hour,
+          external_uid: "evt-eye",
+        )
+      end
+
+      # Weekly, from three days out, so the occurrence asked about has no row and
+      # no Google id of its own yet.
+      def eye_drops_series
+        on = Date.current + 3
+        synced.agenda_schedules.create!(
+          name:             "Eye drops check",
+          kind:             :event,
+          duration_minutes: 30,
+          starts_on:        on,
+          start_time:       "10:00",
+          external_uid:     "evt-series",
+          recurrence:       { "freq" => "weekly", "by_day" => [AgendaSchedule::WEEKDAY_KEYS[on.wday].to_s] },
+        )
+      end
+
+      def google_error(code)
+        response = instance_double(RestClient::Response, code: code, body: "{}", request: nil)
+        { 403 => RestClient::Forbidden }.fetch(code).new(response)
+      end
+
+      it "cancels a one-off by deleting it from Google, then on the calendar", :aggregate_failures do
+        item = eye_appointment
+        expect(api).to receive(:delete_event).with("cal-g", "evt-eye")
+
+        result, = run(:edit_agenda_item, { item: "Eye appointment", cancelled: "true" })
+
+        expect(item.reload).to be_cancelled
+        expect(Buddy::Tools[:edit_agenda_item][:receipt].call(result, ctx)).to eq("Cancelled Eye appointment ✓")
+      end
+
+      it "cancels one date of a Google series through the instance Google holds for it", :aggregate_failures do
+        schedule = eye_drops_series
+        on       = schedule.starts_on
+        instance = { id: "evt-series_inst", originalStartTime: { dateTime: schedule.occurrence_start_at(on).iso8601 } }
+        allow(api).to receive(:list_event_instances).and_return({ items: [instance] })
+        expect(api).to receive(:patch_event).with("cal-g", "evt-series_inst", { status: "cancelled" })
+
+        run(:edit_agenda_item, { item: "Eye drops", cancelled: "true" })
+
+        expect(schedule.reload.excluded_dates).to include(on)
+      end
+
+      it "leaves the row as it was when Google refuses" do
+        item = eye_appointment
+        allow(api).to receive(:delete_event).and_raise(google_error(403))
 
         expect {
-          run(:edit_agenda_item, { item: "Kevin's meal", cancelled: "true", series: "true" })
-        }.to raise_error(/cancelling a whole series/)
+          run(:edit_agenda_item, { item: "Eye appointment", cancelled: "true" })
+        }.to raise_error(GoogleCalendar::ItemMirror::Failed, /permission/)
+        expect(item.reload).not_to be_cancelled
+      end
+
+      it "changes it on Google first and keeps Google's etag" do
+        item = eye_appointment
+        expect(api).to receive(:patch_event).with("cal-g", "evt-eye", { summary: "Eye exam" }).and_return(
+          { etag: %("e2") },
+        )
+
+        run(:edit_agenda_item, { item: "Eye appointment", title: "Eye exam" })
+
+        expect(item.reload).to have_attributes(name: "Eye exam", external_etag: %("e2"))
+      end
+
+      it "ends a Google series by cutting the master's rule upstream" do
+        schedule = eye_drops_series
+        expect(api).to receive(:patch_event).with("cal-g", "evt-series", hash_including(:recurrence))
+
+        run(:edit_agenda_item, { item: "Eye drops", cancelled: "true", series: "true" })
+
+        expect(schedule.reload.until_on).to eq(schedule.starts_on - 1)
+      end
+
+      # The instance_double answers nothing it wasn't told to, so reaching Google
+      # at all would fail these.
+      it "refuses to move it off Google or make it a task", :aggregate_failures do
+        eye_appointment
+
+        expect {
+          run(:edit_agenda_item, { item: "Eye appointment", calendar: "Ours" })
+        }.to raise_error(/can't move it to another calendar/)
+        expect {
+          run(:edit_agenda_item, { item: "Eye appointment", kind: :task })
+        }.to raise_error(/only holds events/)
       end
     end
 
@@ -589,13 +709,6 @@ RSpec.describe "Buddy agenda tools" do
 
         expect { run(:edit_agenda_item, { item: "Eye Follow Up", cancelled: "true" }) }.to raise_error(/delete the event on Google/)
         expect(eye.reload).not_to be_cancelled
-      end
-
-      it "still sends any other change to it to the app" do
-        expect {
-          run(:edit_agenda_item, { item: "Eye Follow Up", at: (at + 1.hour).iso8601 })
-        }.to raise_error(/can be cancelled from here, but any other change/)
-        expect(api).not_to have_received(:patch_event)
       end
     end
   end

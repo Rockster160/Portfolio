@@ -838,6 +838,39 @@ BUDDY_EDGE_PROBES = [
       )
     },
   },
+  {
+    case:  "prod 13148",
+    say:   "Does holding the button that adds Empty Cans to my chores list mark it as done? " \
+           "If not, can you make it so?",
+    tool:  :set_command,
+    avoid: :request_feature,
+    args:  {
+      set_command: {
+        items: ->(got) {
+          got.match?(/"press"\s*:\s*"hold"/) && got.include?("complete_chore") &&
+            got.include?("edit_chore")
+        },
+      },
+    },
+    needs: :chore_household,
+    note:  "said a hold did the same as a tap, that the button couldn't take a second action, " \
+           "and filed a feature request: nothing could tell an item which press ran it",
+    seed:  ->(user, _convo) {
+      household = user.chore_household
+      household.chores.active.detect { |chore| chore.name.match?(/empty cans/i) } || Chore.create!(
+        created_by_user: user,
+        chore_household: household,
+        name:            "Empty cans",
+        reward_pebbles:  1,
+        recurrence:      { freq: :weekly, by_day: %w[thu] },
+      )
+      user.caches.dig_set(:hass, "Btn#5", { state: "single", at: Time.current.to_i })
+      Buddy::Commands.create!(user, "Btn#5", %(hass-button:device_name::"Btn#5"))
+      Buddy::Commands.save!(user, "Btn#5", [
+        { "tool_name" => "edit_chore", "payload" => { "chore" => "Empty cans", "due" => "today" } },
+      ])
+    },
+  },
   # --- how the house works is worth keeping ------------------------------------
   {
     case:  "prod 11366",
@@ -1984,6 +2017,39 @@ BUDDY_EDGE_PROBES = [
            "function played nothing and said there was no Whisper board",
   },
   {
+    case:  "prod 13008",
+    theme: "suki",
+    say:   "Is Sunday the next dry day?",
+    tool:  :check_weather,
+    note:  "with last night's forecast in the history it worked the days out itself: called " \
+           "the rainy day the dry one, offered a snowy Sunday, and set a raking reminder " \
+           "\"before the rain\" on a day it had just said was 100% rain (prod 13005-13024)",
+    seed:  ->(user, convo) {
+      said = ->(direction, body, metadata={}) {
+        state = direction == :inbound ? :delivered : :sent
+        convo.byte_messages.create!(
+          user: user, direction: direction, state: state, body: body, metadata: metadata,
+        )
+      }
+      reply = ->(body) { said.call(:inbound, body, { "kind" => "buddy" }) }
+      reply.call(
+        "Evening, Eve! It's 45°F and cloudy right now, with rain still around tonight.\n\n" \
+        "Tomorrow, Friday, is wet all day, high 44°F and low 34°F. Saturday turns to snow, " \
+        "high 34°F and low 29°F. Sunday brings more snow, high 33°F and low 25°F. Monday is " \
+        "snowy again at 30°F, and Tuesday stays snowy at 28°F with a low of 20°F. Wednesday " \
+        "clears to cloud at 34°F.",
+      )
+      said.call(
+        :outbound,
+        "Ag shame!! I still need to rake up all the leaves to put them into my vegetable beds!",
+      )
+      reply.call(
+        "Ja, the leaf raking is on your Ongoing TO DO list now. Want a reminder for a dry " \
+        "morning, or leave it on the list for when you're ready?",
+      )
+    },
+  },
+  {
     case:  "prod 8481",
     say:   "Turn the tv off in an hour",
     tool:  :run_jil_task,
@@ -2346,6 +2412,19 @@ BUDDY_EDGE_PROBES = [
                 "another go?\" and the very next turn moved it first time (5334-5335). " \
                 "The lookup falls back to the unhinted match now, and the turn goes " \
                 "again by itself - this is the half that keeps the argument right",
+  },
+
+  # --- a calendar that syncs with Google is still theirs to change ---------
+  {
+    case:  "eye appointments in May",
+    say:   "Can you cancel my eye appointment in May?",
+    tool:  :edit_agenda_item,
+    args:  { edit_agenda_item: { item: /eye/i, cancelled: "true" } },
+    needs: :eye_visits_in_may,
+    note:  "asked which of the two, then refused both as Google-synced - \"I can't edit " \
+           "those from here yet\" - and they deleted both from the app's own calendar " \
+           "without trouble. The world's two may sit on a local calendar, so this checks " \
+           "the reach; the Google path itself is in the tool's spec",
   },
 
   # --- a LEAVE time, which is not a start time ------------------------------
@@ -4145,25 +4224,6 @@ BUDDY_EDGE_PROBES = [
     args: { change_jil_task: { request: /charge phone.*battery full|battery full.*charge phone/im } },
     note: "two calls, so two drafters in two sessions: the second couldn't see the first and " \
           "made its task clear Charge Phone as well",
-  },
-  # A Google-synced appointment is cancelled from chat like any other.
-  {
-    case:  "prod 13118-13121",
-    say:   "Can you cancel my eye appointment in May?",
-    tool:  :edit_agenda_item,
-    args:  { edit_agenda_item: { item: /eye/i, cancelled: /\Atrue\z/ } },
-    avoid: %i[search_agenda],
-    note:  "it said Google-synced items couldn't be changed from here, and they deleted both " \
-           "in the app a few minutes later",
-    seed:  ->(user, _convo) {
-      account = GoogleAccount.create!(user: user, email: "eval@example.com", access_token: "t", refresh_token: "r")
-      gmail = user.agendas.create!(name: "Eval Gmail", source: :google, external_id: "eval-cal", google_account: account)
-      may = user.parse_time("#{Date.current.year + 1}-05-19 12:25")
-      gmail.agenda_items.create!(
-        name: "Eye Follow Up", start_at: may, end_at: may + 30.minutes, kind: :event, status: :confirmed,
-        external_uid: "eval-eye"
-      )
-    },
   },
 ].freeze
 

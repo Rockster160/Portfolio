@@ -15,23 +15,41 @@ class ChartBuilder
     def flag? = kind == :boolean
   end
 
-  def initialize(chart, start_at: nil, end_at: nil, bucket: nil, range: nil)
+  # A bucket of an hour over more than this many days is too many to draw, and
+  # falls back to days.
+  HOURLY_LIMIT = 31.days
+
+  def initialize(
+    chart,
+    start_at: nil,
+    end_at: nil,
+    from_ms: nil,
+    to_ms: nil,
+    bucket: nil,
+    range: nil
+  )
     @chart = chart
     @override_start = start_at
     @override_end = end_at
+    @override_from = from_ms
+    @override_to = to_ms
     @override_bucket = bucket.presence&.to_sym
     @override_range = range.presence
   end
 
   def call
     @chart.user.timezone {
-      datasets = series_defs.map.with_index { |sdef, idx|
+      defs = series_defs
+      edges = shade_edges(defs)
+      datasets = defs.map.with_index { |sdef, idx|
         band = band?(sdef)
         {
-          label: sdef[:label],
-          data:  series_data(sdef, band),
-          band:  (true if band),
-          spans: (band_spans(sdef) if band),
+          label:  sdef[:label],
+          data:   series_data(sdef, band),
+          band:   (true if band),
+          spans:  (band_spans(sdef) if band),
+          edge:   (true if edges.include?(sdef)),
+          latest: (latest(sdef) unless band),
           # User-defined color for this series wins, then a semantic color (sign),
           # then the validated categorical palette.
           color: @chart.color_for(sdef[:label]).presence || sdef[:color] || PALETTE[idx % PALETTE.size],
@@ -49,13 +67,17 @@ class ChartBuilder
         unit:           @chart.unit,
         break_outliers: @chart.break_outliers,
         zero_based:     @chart.zero_based,
+        y_min:          @chart.y_min,
+        y_max:          @chart.y_max,
+        readings:       @chart.readings?,
+        areas:          areas(defs, datasets),
         metric:         @chart.metric,
         bucket:         bucket,
         range_label:    range_label,
         window:         window_bounds,
         markers:        markers,
         buckets_ms:     buckets_ms,
-        stats:          stats,
+        stats:          stats(defs, edges),
       }
     }
   rescue ActiveRecord::StatementInvalid
@@ -73,7 +95,15 @@ class ChartBuilder
   private
 
   def bucket
-    @bucket ||= (@override_bucket || @chart.bucket)
+    @bucket ||= (
+      chosen = @override_bucket || @chart.bucket
+      chosen == :hour && too_long_for_hours? ? :day : chosen
+    )
+  end
+
+  def too_long_for_hours?
+    span = range || full_span
+    span.nil? || span.last - span.first > HOURLY_LIMIT
   end
 
   def load(query)
@@ -301,9 +331,10 @@ class ChartBuilder
   # --- Bands: a yes/no reading on a time axis ---
 
   # A series made only of yes/no readings (charging, a door open) draws as the
-  # spans it was true rather than a line hopping between 0 and 1, which would
-  # flatten against anything else on the chart. Bucketed charts keep the number,
-  # where an average is the share of the bucket it was true.
+  # stretches it was true, shaded behind the lines, rather than a line hopping
+  # between 0 and 1 that would flatten against anything else on the chart.
+  # Bucketed charts keep the number, where an average is the share of the
+  # bucket it was true.
   def band?(sdef)
     return false unless @chart.readings? && bucket == :none
 
@@ -324,6 +355,77 @@ class ChartBuilder
 
       [from.to_i * 1000, to.to_i * 1000]
     }
+  end
+
+  # --- Shades: the area between two series, like a thermostat's low and high ---
+
+  def shade_pairs(defs)
+    @shade_pairs ||= (
+      by_label = defs.index_by { |sdef| ::CustomChart.normalize_label(sdef[:label]) }
+      @chart.shades.filter_map { |shade|
+        low = by_label[::CustomChart.normalize_label(shade[:low])]
+        high = by_label[::CustomChart.normalize_label(shade[:high])]
+        [shade, low, high] if low && high
+      }
+    )
+  end
+
+  # The series a shade is drawn between, which draw as its edges.
+  def shade_edges(defs)
+    shade_pairs(defs).flat_map { |_shade, low, high| [low, high] }
+  end
+
+  def areas(defs, datasets)
+    shade_pairs(defs).map { |shade, low, high|
+      edge = datasets.find { |dataset| dataset[:label] == low[:label] }
+      {
+        label:  shade[:label],
+        low:    low[:label],
+        high:   high[:label],
+        color:  @chart.color_for(shade[:label]).presence || edge[:color],
+        latest: [latest(low), latest(high)],
+        # On a time axis the client fills these; bucketed lines share their
+        # buckets, so the client fills between the two lines themselves.
+        steps:  (area_steps(low, high) if @chart.readings? && bucket == :none),
+      }.compact
+    }
+  end
+
+  # Epoch-ms [from, to, low, high] for every stretch both edges held a value,
+  # clipped to the range.
+  def area_steps(low, high)
+    held(low).flat_map { |bottom_from, bottom_to, bottom|
+      held(high).filter_map { |top_from, top_to, top|
+        from = [bottom_from, top_from, range&.first].compact.max
+        to = [bottom_to, top_to, range&.last].compact.min
+        next if to <= from
+
+        [from.to_i * 1000, to.to_i * 1000, bottom, top]
+      }
+    }
+  end
+
+  # [from, to, value] for each row of a series. Like a band, a value holds
+  # until the row after it, since a report only comes when something changes;
+  # the last one holds until it was last confirmed.
+  def held(sdef)
+    points = sdef[:events].sort_by(&:timestamp)
+    points.each_with_index.map { |point, idx|
+      to = points[idx + 1]&.timestamp || point.until
+      [point.timestamp, to, signed(value_for(point), sdef)]
+    }
+  end
+
+  # A reading's value now, or at the end of the range, for the legend.
+  def latest(sdef)
+    return unless @chart.readings?
+
+    point = shown(sdef[:events]).max_by(&:timestamp)
+    point && signed(value_for(point), sdef)
+  end
+
+  def shown(events)
+    events.select { |evt| in_range?(evt.timestamp) || spans_range?(evt) }
   end
 
   # --- Point mode (bucket == :none): one mark per event, time x-axis ---
@@ -413,6 +515,7 @@ class ChartBuilder
 
   def days_in_bucket(start)
     case bucket
+    when :hour  then 1 / 24.0
     when :day   then 1
     when :week  then 7
     when :month then Time.days_in_month(start.month, start.year)
@@ -504,6 +607,7 @@ class ChartBuilder
 
   def advance(time)
     case bucket
+    when :hour then time + 1.hour
     when :day  then time + 1.day
     when :week then time + 1.week
     when :month then time.next_month
@@ -513,6 +617,7 @@ class ChartBuilder
 
   def label_for(time)
     case bucket
+    when :hour then time.strftime(hours_only? ? "%-l%P" : "%-m/%-d %-l%P")
     when :day, :week then time.strftime("%-m/%-d/%y")
     when :month then time.strftime("%b %Y")
     when :year  then time.strftime("%Y")
@@ -523,7 +628,15 @@ class ChartBuilder
     @range ||= resolve_range
   end
 
+  def hours_only?
+    span = range || full_span
+    span.present? && span.last - span.first <= 1.day
+  end
+
   def resolve_range
+    if @override_from.present? && @override_to.present?
+      return (Time.zone.at(@override_from.to_i / 1000)..Time.zone.at(@override_to.to_i / 1000))
+    end
     if @override_start.present? && @override_end.present?
       return (parse_time(@override_start).beginning_of_day..parse_time(@override_end).end_of_day)
     end
@@ -532,6 +645,8 @@ class ChartBuilder
     case (@override_range || @chart.range).to_s
     when "all" then nil
     when "ytd" then now.beginning_of_year..now.end_of_day
+    # Rolling, so a day's view at 2am still shows the day before it.
+    when /\A(\d+)day\z/ then (now - Regexp.last_match(1).to_i.days)..now
     when /\A(\d+)mo\z/ then ((now - Regexp.last_match(1).to_i.months).beginning_of_day..now.end_of_day)
     when /\A(\d+)w(?:k)?\z/ then ((now - Regexp.last_match(1).to_i.weeks).beginning_of_day..now.end_of_day)
     when /\A(\d+)d\z/ then ((now - Regexp.last_match(1).to_i.days).beginning_of_day..now.end_of_day)
@@ -581,12 +696,10 @@ class ChartBuilder
   end
 
   # Header tiles. `total`/`average` use the primary configured value; `count` is
-  # always the number of matched events in range.
-  def stats
-    events = in_range_events
-    # Charging beside a battery level would pull the average toward 0 and 1.
-    measured = events.reject { |evt| evt.is_a?(ReadingPoint) && evt.flag? }
-    events = measured if measured.any?
+  # always the number of matched events in range. Readings add their low and
+  # high, since a total of held values means nothing.
+  def stats(defs, edges)
+    events = (@chart.readings? ? measured_points(defs, edges) : in_range_events)
     return { count: 0, total: 0, average: 0 } if events.empty?
 
     values = events.map { |evt| value_for(evt) }
@@ -594,6 +707,17 @@ class ChartBuilder
       count:   events.length,
       total:   values.sum.round(2),
       average: (values.sum / values.length.to_f).round(2),
-    }
+      low:     (values.min if @chart.readings?),
+      high:    (values.max if @chart.readings?),
+    }.compact
+  end
+
+  # The readings a person would call the measurement: not a charging flag
+  # beside a battery level, which would pull it toward 0 and 1, and not the
+  # targets a shade is drawn between, unless there is nothing else.
+  def measured_points(defs, edges)
+    points = shown(defs.flat_map { |sdef| sdef[:events] }).uniq(&:id).reject(&:flag?)
+    plain = shown((defs - edges).flat_map { |sdef| sdef[:events] }).uniq(&:id).reject(&:flag?)
+    plain.presence || points.presence || in_range_events
   end
 end

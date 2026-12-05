@@ -140,9 +140,11 @@ module BuddyEvalNeeds
     grocery_section:      { label: "a section on the grocery list", check: ->(u) { u.lists.reload.select { |l| l.name.to_s.match?(/grocer/i) }.any? { |l| l.sections.any? { |s| s.name.to_s.match?(/costco/i) } } } },
     greenhouse_idea:      { label: "a stashed greenhouse idea",    check: ->(u) { stash(u, /greenhouse/i) } },
     command_slot:         { label: "an automation that calls Buddy.command", check: ->(u) { Buddy::Commands.keys(u).any? } },
+    chore_household:      { label: "a chore household",            check: ->(u) { u.chore_household.present? } },
     wind_down_routine:    { label: "a wind-down routine",          check: ->(u) { BuddyRoutine.where(user: u).any? { |r| r.name.to_s.match?(/wind.?down/i) } } },
     bakkie_defined:       { label: "bakkie in the glossary",       check: ->(u) { u.chore_household && HouseholdGlossaryTerm.where(chore_household: u.chore_household).any? { |t| t.term.to_s.casecmp?("bakkie") } } },
     dentist_on_calendar:  { label: "a dentist item on the calendar", check: ->(u) { AgendaItem.where(agenda_id: u.agendas.map(&:id), start_at: Time.current..1.month.from_now).any? { |i| i.name.to_s.match?(/dentist/i) } } },
+    eye_visits_in_may:    { label: "two eye appointments in the coming May", check: ->(u) { AgendaItem.where(agenda_id: u.agendas.map(&:id), start_at: Time.current..13.months.from_now).count { |i| i.name.to_s.match?(/eye/i) && i.start_at.in_time_zone(u.timezone).month == 5 } >= 2 } },
     pilaf_series:         { label: "a repeating pilaf dinner on the calendar", check: ->(u) { AgendaSchedule.where(agenda_id: u.agendas.map(&:id)).any? { |sc| sc.name.to_s.match?(/pilaf/i) } } },
     family_party:         { label: "a family party on the calendar with a location to correct", check: ->(u) { AgendaItem.where(agenda_id: u.agendas.map(&:id), start_at: Time.current..1.month.from_now).any? { |i| i.name.to_s.match?(/family party/i) } } },
     # The drive time is the precondition, not the event — `leave_at` refuses

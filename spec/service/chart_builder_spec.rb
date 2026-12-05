@@ -367,6 +367,50 @@ RSpec.describe ChartBuilder do
         expect(month_days).to be_within(2).of(30)
       end
     end
+
+    it "resolves 1day as the last 24 hours, not two calendar days" do
+      travel_to(tz.local(2026, 3, 15, 2)) do
+        day = described_class.new(chart(query: "name::X", bucket: :none), range: "1day").call
+
+        expect(day[:window]).to eq(
+          start: tz.local(2026, 3, 14, 2).to_i * 1000,
+          end:   tz.local(2026, 3, 15, 2).to_i * 1000,
+        )
+      end
+    end
+
+    it "takes an exact window in epoch ms, for stepping a rolling day back" do
+      from = tz.local(2026, 3, 13, 2).to_i * 1000
+      to = tz.local(2026, 3, 14, 2).to_i * 1000
+      result = described_class.new(chart(query: "name::X"), from_ms: from.to_s, to_ms: to.to_s).call
+
+      expect(result[:window]).to eq(start: from, end: to)
+    end
+  end
+
+  describe "hour buckets" do
+    it "counts into each hour of a short range" do
+      event("X", at: tz.local(2026, 3, 14, 9, 10))
+      event("X", at: tz.local(2026, 3, 14, 9, 40))
+      event("X", at: tz.local(2026, 3, 14, 11, 5))
+
+      result = described_class.new(
+        chart(query: "name::X", bucket: :hour, metric: :count),
+        from_ms: (tz.local(2026, 3, 14, 9).to_i * 1000).to_s,
+        to_ms:   (tz.local(2026, 3, 14, 11, 59).to_i * 1000).to_s,
+      ).call
+
+      expect(result[:bucket]).to eq(:hour)
+      expect(result[:labels]).to eq(%w[9am 10am 11am])
+      expect(result[:datasets].first[:data]).to eq([2, 0, 1])
+    end
+
+    it "falls back to days over a range with too many hours to draw" do
+      event("X", at: tz.local(2026, 3, 14, 9))
+      result = described_class.new(chart(query: "name::X", bucket: :hour), range: "3mo").call
+
+      expect(result[:bucket]).to eq(:day)
+    end
   end
 
   describe "guarding" do
@@ -675,6 +719,15 @@ RSpec.describe ChartBuilder do
         )
       end
 
+      it "gives each line its latest value for the legend, and the low and high for the header" do
+        reading("device.phone.battery", 60, at: tz.local(2026, 1, 1, 10))
+        result = build(bucket: :none)
+        battery = result[:datasets].find { |dataset| dataset[:label] == "Phone battery" }
+
+        expect(battery[:latest]).to eq(60.0)
+        expect(result[:stats]).to include(low: 30.0, high: 60.0, average: 45.0)
+      end
+
       it "stays a number when bucketed" do
         charging = build(bucket: :day, metric: :max)[:datasets].find { |dataset|
           dataset[:label] == "Phone charging"
@@ -682,6 +735,82 @@ RSpec.describe ChartBuilder do
 
         expect(charging).not_to have_key(:band)
         expect(charging[:data]).to eq([1.0])
+      end
+    end
+
+    describe "shades" do
+      def at(hour) = tz.local(2026, 1, 1, hour)
+      def ms(hour) = at(hour).to_i * 1000
+
+      let(:queries) {
+        <<~TXT
+          Main temperature = thermostat.main.temperature
+          Main low = thermostat.main.target_low
+          Main high = thermostat.main.target_high
+        TXT
+      }
+
+      before do
+        reading("thermostat.main.target_low", 64, at: at(8), until_at: at(12))
+        reading("thermostat.main.target_high", 70, at: at(6), until_at: at(10))
+        reading("thermostat.main.temperature", 66, at: at(9))
+      end
+
+      def build(**config)
+        described_class.new(
+          chart(
+            query:      "",
+            source:     :readings,
+            queries:    queries,
+            shades:     "Main = main low .. Main high",
+            y_min:      "60",
+            y_max:      "",
+            **config,
+          ),
+          start_at: "2026-01-01", end_at: "2026-01-01",
+        ).call
+      end
+
+      it "fills between the two series wherever both held a value" do
+        area = build(bucket: :none)[:areas].sole
+
+        expect(area).to include(
+          label:  "Main",
+          low:    "Main low",
+          high:   "Main high",
+          latest: [64.0, 70.0],
+        )
+        expect(area[:steps]).to eq([[ms(8), ms(10), 64.0, 70.0]])
+      end
+
+      it "holds each side until its next reading, as a target stays set until it changes" do
+        reading("thermostat.main.target_low", 62, at: at(11), until_at: at(12))
+        reading("thermostat.main.target_high", 72, at: at(11), until_at: at(12))
+
+        expect(build(bucket: :none)[:areas].sole[:steps]).to eq([
+          [ms(8), ms(11), 64.0, 70.0],
+          [ms(11), ms(12), 62.0, 72.0],
+        ])
+      end
+
+      it "marks the two series as its edges and leaves them out of the header" do
+        result = build(bucket: :none)
+        edges = result[:datasets].select { |dataset| dataset[:edge] }.pluck(:label)
+
+        expect(edges).to contain_exactly("Main low", "Main high")
+        expect(result[:stats]).to include(low: 66.0, high: 66.0)
+      end
+
+      it "leaves a bucketed chart to fill between its lines" do
+        area = build(bucket: :day)[:areas].sole
+
+        expect(area).not_to have_key(:steps)
+      end
+
+      it "sends the axis span it was given, and nothing for a blank end" do
+        result = build(bucket: :none)
+
+        expect(result).to include(y_min: 60.0, y_max: nil)
       end
     end
   end

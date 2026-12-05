@@ -46,19 +46,24 @@ class Jil::Schema
   # task opens read-only for the person it's shared with (Jil::TasksController
   # #show), and that person is exactly who fails the gate. They are already
   # looking at the code; keeping the class it names is what lets them see it.
-  def self.for(user, keep: [])
-    new(user, keep: keep).text
+  #
+  # `source:` is schema.txt's text to read instead of the deployed file, such
+  # as a branch's copy.
+  def self.for(user, keep: [], source: nil)
+    new(user, keep: keep, source: source).text
   end
 
-  def initialize(user, keep: [])
+  def initialize(user, keep: [], source: nil)
     @user = user
     @keep = Array.wrap(keep).to_set(&:to_s)
+    @source = source
   end
 
   def text
     in_visible_class = true
 
-    File.readlines(PATH).map { |line| fill(line) }.filter_map { |line|
+    lines = @source.nil? ? File.readlines(PATH) : @source.lines
+    lines.map { |line| fill(line) }.filter_map { |line|
       classname = line[CLASS_LINE, 1]
 
       if classname.present?

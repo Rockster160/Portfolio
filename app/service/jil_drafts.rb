@@ -19,12 +19,21 @@ module JilDrafts
   CLOSE_HOUR = 4
   CLOSE_AFTER_DAYS = 2
 
-  def start!(user:, conversation:, request:, task: nil, task_hint: nil)
+  # Said in the brief of a task written for a change that isn't deployed yet.
+  UNSHIPPED = "This goes with a change that isn't deployed yet. The schema you were given is " \
+              "that change's own, so use what it adds where the brief needs it. They can " \
+              "approve it once the change is live.".freeze
+
+  # `branch_schema` is a feature build's own schema.txt, when the task is
+  # written for a change on its branch: the session drafts and checks against
+  # it, so the task can use the Jil that change adds.
+  def start!(user:, conversation:, request:, task: nil, task_hint: nil, branch_schema: nil)
     draft = JilDraft.create!(
       user:              user,
       byte_conversation: conversation,
       task:              task,
       request:           request,
+      branch_schema:     branch_schema,
       status:            :drafting,
     )
     JilDraftWorker.perform_async(draft.id, brief(draft, task_hint))
@@ -35,14 +44,15 @@ module JilDrafts
   # change_jil_task, or a Claude session on the Mini (`bin/jil-draft`). A name
   # that matches nothing exactly still goes along as the hint, and the drafter
   # looks through their tasks itself.
-  def hand_over!(user:, conversation:, request:, task_words: nil)
+  def hand_over!(user:, conversation:, request:, task_words: nil, branch_schema: nil)
     words = task_words.to_s.strip.presence
     start!(
-      user:         user,
-      conversation: conversation,
-      request:      request,
-      task:         find_task(user, words),
-      task_hint:    words,
+      user:          user,
+      conversation:  conversation,
+      request:       request,
+      task:          find_task(user, words),
+      task_hint:     words,
+      branch_schema: branch_schema,
     )
   end
 
@@ -88,7 +98,11 @@ module JilDrafts
         "No task was named: find the one they mean, or make a new one."
       end
     )
-    "The brief:\n#{draft.request}\n\n#{about}"
+    [
+      "The brief:\n#{draft.request}",
+      about,
+      (UNSHIPPED if draft.branch_schema.present?),
+    ].compact.join("\n\n")
   end
 
   # The session's proposal, checked and posted as a card. `{ok:, errors:,
@@ -125,7 +139,7 @@ module JilDrafts
       attrs = {}
     end
 
-    found = action == "delete" ? { errors: [], warnings: [] } : check(draft.user, after)
+    found = action == "delete" ? { errors: [], warnings: [] } : check(draft, after)
     return { ok: false, errors: found[:errors], warnings: found[:warnings] } if found[:errors].any?
 
     Card.supersede!(draft) if draft.status_proposed?
@@ -192,6 +206,8 @@ module JilDrafts
         raise ArgumentError, "The task changed since this was drafted. Reply here to have it redrafted."
       end
 
+      require_live!(draft)
+
       ctx     = Buddy::ToolContext.new(draft.user, conversation: draft.byte_conversation)
       outcome = Buddy::Tools.dispatch(Buddy::Tools[:apply_jil_draft], { draft_id: draft.id }, ctx)
       raise ArgumentError, outcome[:error].to_s unless outcome[:ok]
@@ -204,6 +220,23 @@ module JilDrafts
       )
     }
     settled!(draft)
+  end
+
+  # Nothing reaches a task that the deployed Jil can't run: a task written
+  # against a branch's schema waits for that branch to be deployed.
+  def require_live!(draft)
+    return if draft.action_delete?
+
+    errors = check(draft, draft.after, live: true)[:errors]
+    return if errors.empty?
+
+    if draft.session_schema.present?
+      raise ArgumentError, "It uses Jil its change adds, which isn't deployed yet. Approve it " \
+                           "once that's live. (#{errors.first})"
+    end
+
+    raise ArgumentError, "It doesn't pass the check any more: #{errors.first} Reply here to have " \
+                         "it redrafted."
   end
 
   def reject!(draft)
@@ -292,8 +325,16 @@ module JilDrafts
     }.to_h
   end
 
-  def check(user, after)
-    Check.call(user, code: after["code"], listener: after["listener"], cron: after["cron"])
+  # Checked against the schema its session drafts with, or against the
+  # deployed one when `live` is set.
+  def check(draft, after, live: false)
+    Check.call(
+      draft.user,
+      code:     after["code"],
+      listener: after["listener"],
+      cron:     after["cron"],
+      schema:   (draft.session_schema unless live),
+    )
   end
 
   def name_taken?(user, name)

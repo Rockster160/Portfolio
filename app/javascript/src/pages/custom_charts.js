@@ -1,4 +1,4 @@
-import { chartConfig as buildConfig, bandDuration, fmtValue, markerColor, markerPx } from "../support/chart_config.js"
+import { chartConfig as buildConfig, bandDuration, fmtValue, markerColor, markerPx, withAlpha } from "../support/chart_config.js"
 
 $(document).ready(function() {
   if ($(".ctr-custom_charts").length == 0) { return }
@@ -18,6 +18,8 @@ $(document).ready(function() {
     bucket: root.dataset.ccBucket || "month",
     start:  null,
     end:    null,
+    from:   null,
+    to:     null,
     window: null,
   }
 
@@ -42,7 +44,12 @@ $(document).ready(function() {
     const el = root.querySelector("[data-cc-stats]")
     if (!el) { return }
     const s = payload.stats || {}
-    const tiles = [
+    // A total of held values (a tire at 38 all week) means nothing.
+    const tiles = payload.readings ? [
+      ["Low", fmtValue(s.low, payload.unit)],
+      ["Average", fmtValue(s.average, payload.unit)],
+      ["High", fmtValue(s.high, payload.unit)],
+    ] : [
       ["Total", fmtValue(s.total, payload.unit)],
       ["Average", fmtValue(s.average, payload.unit)],
       ["Count", (s.count || 0).toLocaleString()],
@@ -62,10 +69,34 @@ $(document).ready(function() {
     }, 0)
   }
 
+  // What a legend row says: how long a yes/no was true, a reading's latest
+  // value, or everything else's total.
+  function legendValue(ds) {
+    if (ds.band) { return datasetTotal(ds) }
+    if (ds.latest !== undefined && ds.latest !== null) { return ds.latest }
+    return datasetTotal(ds)
+  }
+
+  function legendText(ds, unit) {
+    if (ds.band) { return bandDuration(ds) }
+    return fmtValue(legendValue(ds), unit)
+  }
+
+  function areaRow(area, unit) {
+    const latest = area.latest || []
+    const range = latest[0] == null || latest[1] == null ? "" :
+      fmtValue(latest[0], unit) + "–" + fmtValue(latest[1], unit)
+    return '<div class="cc-legend-row"><span class="cc-swatch" style="background-color:' +
+      escapeHtml(withAlpha(area.color, 0.45)) + '"></span><span class="cc-legend-label">' +
+      escapeHtml(area.label) + '</span><span class="cc-legend-total">' + range + "</span></div>"
+  }
+
   function renderLegend(payload) {
     const el = root.querySelector("[data-cc-legend]")
     if (!el) { return }
-    const sets = payload.datasets || []
+    // A shade's low and high show as the shade's own row.
+    const sets = (payload.datasets || []).filter(function(ds) { return !ds.edge })
+    const areaRows = (payload.areas || []).map(function(area) { return areaRow(area, payload.unit) })
     // One row per marker name, so lines of different colors say what they are.
     const marks = {}
     ;(payload.markers || []).forEach(function(m) { marks[m.name] = markerColor(m) })
@@ -73,21 +104,20 @@ $(document).ready(function() {
       return '<div class="cc-legend-row"><span class="cc-swatch cc-swatch-marker" style="border-color:' +
         escapeHtml(marks[name]) + '"></span><span class="cc-legend-label">' + escapeHtml(name) + "</span></div>"
     })
-    if (sets.length < 2 && !markRows.length) { el.innerHTML = ""; return }
+    if (sets.length + areaRows.length < 2 && !markRows.length) { el.innerHTML = ""; return }
 
     // Legend ordering is presentational only — highest total first. The dataset
     // order (and thus chart stacking) is untouched.
     // Bands follow the lines, since their total is time rather than a value.
-    const rows = sets.length < 2 ? [] : sets.slice().sort(function(a, b) {
+    const rows = sets.length + areaRows.length < 2 ? [] : sets.slice().sort(function(a, b) {
       if (!!a.band !== !!b.band) { return a.band ? 1 : -1 }
-      return datasetTotal(b) - datasetTotal(a)
+      return legendValue(b) - legendValue(a)
     })
     el.innerHTML = rows.map(function(ds) {
       return '<div class="cc-legend-row"><span class="cc-swatch" style="background-color:' +
         escapeHtml(ds.color) + '"></span><span class="cc-legend-label">' + escapeHtml(ds.label) +
-        '</span><span class="cc-legend-total">' +
-        (ds.band ? bandDuration(ds) : fmtValue(datasetTotal(ds), payload.unit)) + "</span></div>"
-    }).concat(markRows).join("")
+        '</span><span class="cc-legend-total">' + legendText(ds, payload.unit) + "</span></div>"
+    }).concat(areaRows, markRows).join("")
   }
 
   function totalPoints(payload) {
@@ -172,7 +202,10 @@ $(document).ready(function() {
 
   function overrideParams() {
     const p = new URLSearchParams()
-    if (state.start && state.end) {
+    if (state.from && state.to) {
+      p.set("from_ms", state.from)
+      p.set("to_ms", state.to)
+    } else if (state.start && state.end) {
       p.set("start_date", state.start)
       p.set("end_date", state.end)
     } else if (state.range) {
@@ -222,7 +255,8 @@ $(document).ready(function() {
 
     function markActiveRange() {
       root.querySelectorAll("[data-cc-range-btn]").forEach(function(btn) {
-        btn.classList.toggle("active", !state.start && btn.dataset.ccRangeBtn === state.range)
+        const custom = state.start || state.from
+        btn.classList.toggle("active", !custom && btn.dataset.ccRangeBtn === state.range)
       })
     }
 
@@ -248,6 +282,8 @@ $(document).ready(function() {
         state.range = btn.dataset.ccRangeBtn
         state.start = null
         state.end = null
+        state.from = null
+        state.to = null
         markActiveRange()
         fetchShow()
       })
@@ -266,6 +302,8 @@ $(document).ready(function() {
       if (dateStart.value > dateEnd.value) { return }
       state.start = dateStart.value
       state.end = dateEnd.value
+      state.from = null
+      state.to = null
       markActiveRange()
       fetchShow()
     }
@@ -275,10 +313,26 @@ $(document).ready(function() {
     root.querySelectorAll("[data-cc-nav]").forEach(function(btn) {
       btn.addEventListener("click", function() {
         if (!state.window) { return }
-        const span = state.window.end - state.window.start + 86400000
         const dir = btn.dataset.ccNav === "prev" ? -1 : 1
-        state.start = isoDate(new Date(state.window.start + dir * span))
-        state.end = isoDate(new Date(state.window.end + dir * span))
+        const from = new Date(state.window.start)
+        const to = new Date(state.window.end)
+        if (from.getHours() || from.getMinutes()) {
+          // A rolling window (the last day) moves by exactly its own length.
+          const span = state.window.end - state.window.start
+          state.from = state.window.start + dir * span
+          state.to = state.window.end + dir * span
+          state.start = null
+          state.end = null
+        } else {
+          // Whole days, counted on the calendar so a clock change can't slip a day.
+          const days = Math.round((state.window.end - state.window.start) / 86400000)
+          from.setDate(from.getDate() + dir * days)
+          to.setDate(to.getDate() + dir * days)
+          state.start = isoDate(from)
+          state.end = isoDate(to)
+          state.from = null
+          state.to = null
+        }
         markActiveRange()
         fetchShow()
       })

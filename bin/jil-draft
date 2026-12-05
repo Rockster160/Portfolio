@@ -13,7 +13,9 @@
 # drafter posts a card for each from one session that knows them all.
 #
 # Runs on the Mini, where the session's pane has BYTE_LOCAL_SECRET and
-# BYTE_BUILD_ID.
+# BYTE_BUILD_ID. On a build it sends the branch's own Jil schema along, so a
+# task can use a Jil method or class the branch adds before it's deployed;
+# the card can be approved once it is.
 
 require "json"
 require "net/http"
@@ -47,8 +49,21 @@ http.use_ssl = uri.scheme == "https"
 http.open_timeout = 5
 http.read_timeout = 30
 
+# The checkout this runs in, which is the build's branch. Found through git
+# rather than this file, which may be master's copy piped into ruby.
+root = `git rev-parse --show-toplevel 2>/dev/null`.strip
+schema_path = File.join(root.empty? ? Dir.pwd : root, "app/service/jil/schema.txt")
+schema = File.read(schema_path) if File.exist?(schema_path)
+
 post = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "X-Byte-Secret" => secret)
-post.body = JSON.generate({ request: brief, task: task, build_id: ENV.fetch("BYTE_BUILD_ID", nil) }.compact)
+post.body = JSON.generate(
+  {
+    request:  brief,
+    task:     task,
+    build_id: ENV.fetch("BYTE_BUILD_ID", nil),
+    schema:   schema,
+  }.compact,
+)
 response = (
   begin
     http.request(post)

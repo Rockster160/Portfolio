@@ -28,7 +28,9 @@ class CustomChart < ApplicationRecord
   # VALUE of one key (series_key), so a jsonb field that holds a label —
   # category, source, status — becomes one series per distinct label.
   SERIES_BYS    = [:none, :name, :notes, :data_keys, :data_value, :sign].freeze
-  BUCKETS       = [:none, :day, :week, :month, :year].freeze
+  BUCKETS       = [:none, :hour, :day, :week, :month, :year].freeze
+  # The default-range choices, shortest first. `1day` is the last 24 hours.
+  RANGES        = %w[1day 1wk 1mo 3mo 6mo 12mo 24mo ytd all].freeze
   CHART_TYPES   = [:bar, :line, :stacked_bar].freeze
   # Readings plot a key, or every key under a prefix, named where an events
   # chart takes a search.
@@ -52,6 +54,9 @@ class CustomChart < ApplicationRecord
     invert_sign:    false,
     break_outliers: true,
     zero_based:     true,
+    y_min:          nil,
+    y_max:          nil,
+    shades:         "",
   }.freeze
 
   # A symbolized, default-filled view of the jsonb config.
@@ -93,6 +98,24 @@ class CustomChart < ApplicationRecord
   # A temperature or a tire pressure moves a few units far from zero, so an axis
   # that starts there draws it as a flat line along the top.
   def zero_based = ::ActiveModel::Type::Boolean.new.cast(settings[:zero_based])
+
+  # The span the axis always shows, so a few readings close together don't
+  # stretch a two-degree wobble across the whole height. Values past either end
+  # still widen it.
+  def y_min = Float(settings[:y_min].presence, exception: false)
+  def y_max = Float(settings[:y_max].presence, exception: false)
+
+  # Areas filled between two series, one per line: "Label = Low series .. High
+  # series", each side naming a series by its label.
+  def shades
+    settings[:shades].to_s.lines.filter_map { |line|
+      label, pair = line.split("=", 2).map(&:strip)
+      low, high = pair.to_s.split("..", 2).map(&:strip)
+      next if label.blank? || low.blank? || high.blank?
+
+      { label: label, low: low, high: high }
+    }
+  end
 
   # Name of a Jil `function()::Hash` task returning { "Series label" => "#hex" }.
   # Lets a chart whose series come from a maintained vocabulary follow that

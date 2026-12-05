@@ -12,8 +12,18 @@ class Jil::Validator
     @lines = []
   end
 
-  def self.validate(code, **opts)
-    new(code, **opts).tap(&:validate)
+  # `schema:` is schema.txt's text to check against instead of the deployed
+  # file, such as a branch's copy that has methods only that branch adds.
+  def self.validate(code, schema: nil, **opts)
+    validator = schema.nil? ? self : against(schema)
+    validator.new(code, **opts).tap(&:validate)
+  end
+
+  # A validator class reading its schema from `text`. Every introspection
+  # method memoizes on the class it's called on, so a subclass parses and
+  # keeps its own copy and never touches the deployed schema's.
+  def self.against(text)
+    Class.new(self) { define_singleton_method(:schema_lines) { text.to_s.lines } }
   end
 
   def self.validate!(code, **opts)
@@ -68,7 +78,7 @@ class Jil::Validator
       result = Set.new
       current_class = nil
 
-      File.readlines(schema_path).each do |line|
+      schema_lines.each do |line|
         if (m = line.match(/^\*?\[(\w+)\]/))
           current_class = m[1].to_sym
           next
@@ -93,7 +103,7 @@ class Jil::Validator
       result = Set.new
       current_class = nil
 
-      File.readlines(schema_path).each do |line|
+      schema_lines.each do |line|
         if (m = line.match(/^\*?\[(\w+)\]/))
           current_class = m[1].to_sym
           next
@@ -114,12 +124,16 @@ class Jil::Validator
     Rails.root.join("app/service/jil/schema.txt")
   end
 
+  def self.schema_lines
+    File.readlines(schema_path)
+  end
+
   # Returns { ClassSym => { class_methods: { method => [arg_types] }, instance_methods: { method => [arg_types] } } }
   def self.schema_methods
     @schema_methods ||= begin
       classes = {}
       current_class = nil
-      File.readlines(schema_path).each do |line|
+      schema_lines.each do |line|
         if (m = line.match(/^\*?\[(\w+)\]/))
           current_class = m[1].to_sym
           classes[current_class] ||= { class_methods: {}, instance_methods: {} }
@@ -188,7 +202,7 @@ class Jil::Validator
   def self.parse_schema_classes(starred_only: false)
     classes = Set.new
     pattern = starred_only ? /^\*\[(\w+)\]/ : /^\*?\[(\w+)\]/
-    File.readlines(schema_path).each do |line|
+    schema_lines.each do |line|
       match = line.match(pattern)
       classes << match[1].to_sym if match
     end

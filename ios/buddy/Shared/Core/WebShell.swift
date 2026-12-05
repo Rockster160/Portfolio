@@ -75,8 +75,11 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     let setInputDelegate = NSSelectorFromString("_setInputDelegate:")
     if webView.responds(to: setInputDelegate) { webView.perform(setInputDelegate, with: focusPolicy) }
     webView.isOpaque = false
+    // Pull to refresh throws on the Mac, where there's no pulling a page down.
+    #if !targetEnvironment(macCatalyst)
     webView.scrollView.refreshControl = UIRefreshControl()
     webView.scrollView.refreshControl?.addTarget(self, action: #selector(refresh(_:)), for: .valueChanged)
+    #endif
   }
 
   /// What a page can read about the app before its own scripts run: which phone this is and which

@@ -14,6 +14,15 @@ export function fmtValue(v, unit) {
   return n.toLocaleString()
 }
 
+// A color at some opacity, for a fill behind the lines. Anything that isn't a
+// six-digit hex is left as it is.
+export function withAlpha(color, alpha) {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color || "")
+  if (!hex) { return color }
+  const n = parseInt(hex[1], 16)
+  return "rgba(" + (n >> 16) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + alpha + ")"
+}
+
 export function markerColor(marker) {
   return (marker && marker.color) || MARKER_COLOR
 }
@@ -54,10 +63,19 @@ export function chartConfig(payload) {
   const type = asLine ? "line" : "bar"
   const unit = payload.unit || ""
 
-  // Yes/no readings draw as lanes under the lines (bandPlugin), not as data.
-  const datasets = (payload.datasets || []).filter(function(ds) { return !ds.band }).map(function(ds) {
+  // Yes/no readings draw as shading behind the lines (bandPlugin), not as data.
+  const shown = (payload.datasets || []).filter(function(ds) { return !ds.band })
+  const datasets = shown.map(function(ds) {
     const base = { label: ds.label, data: ds.data, backgroundColor: ds.color, borderColor: ds.color }
-    if (asLine) {
+    if (asLine && ds.edge) {
+      // The low and high a shade fills between: a faint outline, still in the tooltip.
+      base.borderWidth = 1
+      base.borderColor = withAlpha(ds.color, 0.6)
+      base.pointRadius = 0
+      base.tension = 0
+      base.fill = false
+      base.spanGaps = false
+    } else if (asLine) {
       base.borderWidth = 2
       // Drop the dots on dense series so the line itself stays readable.
       base.pointRadius = (ds.data && ds.data.length > 80) ? 0 : 3
@@ -79,6 +97,17 @@ export function chartConfig(payload) {
     return base
   })
 
+  // Bucketed lines share their x positions, so Chart.js fills between them.
+  if (asLine && !payload.time_axis) {
+    ;(payload.areas || []).forEach(function(area) {
+      const low = shown.findIndex(function(ds) { return ds.label === area.low })
+      const high = shown.findIndex(function(ds) { return ds.label === area.high })
+      if (low < 0 || high < 0) { return }
+      datasets[high].fill = { target: low }
+      datasets[high].backgroundColor = withAlpha(area.color, 0.22)
+    })
+  }
+
   const scales = {
     y: {
       // Payloads saved before the option existed have no key, and get the default.
@@ -86,6 +115,8 @@ export function chartConfig(payload) {
       stacked: stacked,
       // Payloads saved before the option existed start at zero, as they always did.
       beginAtZero: payload.zero_based !== false,
+      suggestedMin: payload.y_min == null ? undefined : payload.y_min,
+      suggestedMax: payload.y_max == null ? undefined : payload.y_max,
       ticks: { color: "#C9D1D9", callback: function(v) { return fmtValue(v, unit) } },
       grid: { color: "rgba(255,255,255,0.05)" },
     },
@@ -97,7 +128,7 @@ export function chartConfig(payload) {
   }
   if (payload.time_axis) {
     scales.x.type = "time"
-    scales.x.time = { tooltipFormat: "PP" }
+    scales.x.time = { tooltipFormat: "PP p" }
     // Pin the axis to the selected range so data and markers span the full
     // window, not just where events happen to fall (else edge markers clip).
     if (payload.window) {
@@ -136,16 +167,13 @@ export function chartConfig(payload) {
         },
       },
     },
-    plugins: [bandPlugin(payload), markerPlugin(payload)],
+    plugins: [bandPlugin(payload), areaPlugin(payload), markerPlugin(payload)],
   }
 }
 
-const BAND_HEIGHT = 6
-const BAND_GAP = 3
-
-// Each yes/no series is a lane along the bottom of the plot, filled in its own
-// color wherever it was true, so a charger's sessions sit under the battery
-// line they explain. Drawn before the lines so they stay on top.
+// Each yes/no series shades the full height of the chart in its own color
+// wherever it was true, so a charger's sessions sit behind the battery line
+// they explain. Drawn before the lines so they stay on top.
 function bandPlugin(payload) {
   return {
     id: "ccBands",
@@ -156,14 +184,44 @@ function bandPlugin(payload) {
       const xScale = c.scales.x
       const ctx = c.ctx
       ctx.save()
-      bands.forEach(function(ds, lane) {
-        const top = area.bottom - (lane + 1) * (BAND_HEIGHT + BAND_GAP)
-        ctx.fillStyle = ds.color
+      bands.forEach(function(ds) {
+        ctx.fillStyle = withAlpha(ds.color, 0.16)
         ;(ds.spans || []).forEach(function(span) {
           const left = Math.max(area.left, xScale.getPixelForValue(span[0]))
           const right = Math.min(area.right, xScale.getPixelForValue(span[1]))
           if (right <= left) { return }
-          ctx.fillRect(left, top, Math.max(right - left, 2), BAND_HEIGHT)
+          ctx.fillRect(left, area.top, Math.max(right - left, 2), area.bottom - area.top)
+        })
+      })
+      ctx.restore()
+    },
+  }
+}
+
+// A shade between two held series on a time axis: one block per stretch both
+// were known, from the low value up to the high one.
+function areaPlugin(payload) {
+  return {
+    id: "ccAreas",
+    beforeDatasetsDraw: function(c) {
+      const areas = (payload.areas || []).filter(function(area) { return area.steps })
+      if (!areas.length || !payload.time_axis) { return }
+      const box = c.chartArea
+      const xScale = c.scales.x
+      const yScale = c.scales.y
+      const ctx = c.ctx
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(box.left, box.top, box.right - box.left, box.bottom - box.top)
+      ctx.clip()
+      areas.forEach(function(area) {
+        ctx.fillStyle = withAlpha(area.color, 0.22)
+        area.steps.forEach(function(step) {
+          const left = xScale.getPixelForValue(step[0])
+          const right = xScale.getPixelForValue(step[1])
+          const top = yScale.getPixelForValue(Math.max(step[2], step[3]))
+          const bottom = yScale.getPixelForValue(Math.min(step[2], step[3]))
+          ctx.fillRect(left, top, Math.max(right - left, 1), Math.max(bottom - top, 1))
         })
       })
       ctx.restore()

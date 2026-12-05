@@ -157,6 +157,24 @@ RSpec.describe Jil::Validator do
     end
   end
 
+  describe "against a schema given as text" do
+    let(:branch) {
+      "#{File.read(described_class.schema_path)}[Shelf]\n  #count(String:Item)::Numeric\n"
+    }
+    let(:code) { "left = Shelf.count(\"Sprite\")::Numeric" }
+
+    it "knows the classes and methods that text adds" do
+      expect_valid(code, schema: branch)
+      expect_error("left = Shelf.restock(\"Sprite\")::Numeric", /Unable to call `restock`/, schema: branch)
+    end
+
+    it "leaves the deployed schema as it was" do
+      validate(code, schema: branch)
+
+      expect_error(code, /Unknown class 'Shelf'/)
+    end
+  end
+
   describe "content block vs positional arg detection" do
     it "rejects raw Keyval content block as Prompt.create data arg" do
       expect_error(<<~'JIL'.strip, /Raw Keyval content block/)

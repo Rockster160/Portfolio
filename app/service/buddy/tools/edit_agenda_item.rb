@@ -64,10 +64,9 @@ Buddy::Tools.register(
     isn't in front of you; asking a person for a time the app already knows is
     the failure here.
 
-A Google-synced item can be CANCELLED here, one date of a repeat or a
-one-off, and it's cancelled on Google too: "cancel my eye appointment in
-May" is `cancelled=true`. Any other change to a Google-synced item is
-made in the app.
+    Items on a calendar that syncs with Google change and cancel the same way,
+    and the change reaches Google too. Google only holds events, so one there
+    can't be turned into a task, and it stays on its own calendar.
   TXT
   feature:     :agenda,
   args:        {
@@ -108,7 +107,11 @@ made in the app.
     item = ctx.resolve_agenda_item(payload[:item], hint_date: payload[:hint_date])
     raise "no agenda item matching #{payload[:item].inspect}" if item.nil?
 
-    Buddy::AgendaGoogleCancel.check!(payload, item) if item.agenda.managed_externally?
+    google = item.agenda.managed_externally?
+    if google && payload[:kind].present? && payload[:kind].to_s != "event"
+      raise "#{item.name} is on #{item.agenda.name}, which syncs with Google, and Google only " \
+            "holds events - it can't become a task there"
+    end
 
     # A trigger row fires an automation off the calendar. Converting one to a
     # task would leave the automation attached to something that no longer runs
@@ -139,6 +142,9 @@ made in the app.
     # which is the same thing unless they asked to convert it.
     resolved = { agenda_item_id: item.id, was_kind: item.kind, kind: payload[:kind].presence || item.kind }
     resolved[:agenda_schedule_id] = item.agenda_schedule_id if series
+    # Calling off a series ends it at the occurrence they named: that one and
+    # every one after it go, and the ones already past stay as history.
+    resolved[:cancel_from] = item.start_at if series && payload[:cancelled].to_s == "true"
     # An occurrence with no row yet, named by the pair that identifies it. The
     # row is made at EXECUTE, not here — `confirm` draws a card the person may
     # never tap, and materializing behind an unanswered question would leave a
@@ -193,6 +199,14 @@ made in the app.
       # Everything that would still be an edit if the move came to nothing.
       rest = %i[title at leave_at duration location arrive_early kind cancelled]
 
+      # Taking an event off Google means deleting it there, and undoing the
+      # move would then put back a row whose Google event no longer exists,
+      # which the next sync removes for good.
+      if google && target.id != item.agenda_id
+        raise "#{item.name} is on #{item.agenda.name}, which syncs with Google - I can change " \
+              "or cancel it there, but I can't move it to another calendar"
+      end
+
       if target.id != item.agenda_id
         resolved[:agenda_id]   = target.id
         resolved[:agenda_name] = target.name
@@ -232,7 +246,9 @@ made in the app.
     diffs << "arrive #{payload[:arrive_early].to_i}m early" if payload[:arrive_early].present?
     diffs << "📅 #{payload[:agenda_from]} → #{payload[:agenda_name]}" if payload[:agenda_name].present?
     diffs << "#{payload[:was_kind]} → #{payload[:kind]}" if payload[:kind].to_s != payload[:was_kind].to_s
-    diffs << "cancel" if payload[:cancelled] == "true"
+    if payload[:cancelled] == "true"
+      diffs << (payload[:cancel_from].present? ? "cancel this and every one after" : "cancel")
+    end
     { title: base, sub: diffs.join("\n").presence }
   },
   # Level 2, like the add: the change lands as a pre-checked row that unticks
@@ -292,15 +308,28 @@ made in the app.
       attrs[:end_at] = nil
     end
     attrs[:status] = :cancelled if payload[:cancelled] == "true"
-    # Google first, so a rejection there leaves it on both calendars.
-    Buddy::AgendaGoogleCancel.mirror!(item) if item.agenda.managed_externally?
     # One date of a repeat becomes an exception to its rule — stamped, written
     # down, and the original date excluded so the rule stops drawing an
     # occurrence the row has moved off. Exactly what dragging it in the app
     # does; see AgendaOccurrence.
     was_phantom = item.phantom?
     unless attrs.empty?
-      AgendaOccurrence.apply!(item, attrs.merge(AgendaOccurrence.detach_stamps(item)))
+      attrs  = attrs.merge(AgendaOccurrence.detach_stamps(item))
+      mirror = ::GoogleCalendar::ItemMirror
+      # A Google-synced row is written to Google FIRST, through the same path
+      # the calendar's own edit and delete take, so a rejection raises before
+      # anything local changes. A local calendar takes no lock and no mirror.
+      locked = mirror.with_write_lock(item.agenda) {
+        if item.agenda.managed_externally?
+          if attrs[:status] == :cancelled
+            mirror.remove!(item)
+          else
+            attrs = mirror.occurrence_attrs!(item, attrs)
+          end
+        end
+        AgendaOccurrence.apply!(item, attrs)
+      }
+      raise "#{item.agenda.name} is busy syncing with Google - try again in a moment" unless locked
     end
     {
       agenda_item_id: item.id,
@@ -319,6 +348,8 @@ made in the app.
     item   = AgendaItem.find_by(id: result[:agenda_item_id])
     name   = item&.name || "that item"
     fields = Array(result[:updated_fields]).map(&:to_s)
+    # `status` is only ever written to cancel.
+    return "Cancelled #{name} ✓" if fields.include?("status")
     return "Moved #{name} to #{item&.agenda&.name} ✓" if fields.include?("agenda_id")
     # The conversion IS the change worth reporting, and for an event the length
     # is the half of it they'll want to see.

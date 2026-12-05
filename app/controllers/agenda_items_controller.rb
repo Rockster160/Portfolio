@@ -4,7 +4,7 @@ class AgendaItemsController < ApplicationController
   # resolvable, etc.). Caught at the top of every action; the local row
   # is left untouched and the user sees the message instead of a silent
   # divergence between our view and Google's.
-  GoogleSyncFailed = ::GoogleCalendar::Mirror::Failed
+  GoogleSyncFailed = ::GoogleCalendar::ItemMirror::Failed
 
   skip_before_action :verify_authenticity_token
   before_action :authorize_user_or_guest
@@ -61,7 +61,7 @@ class AgendaItemsController < ApplicationController
         # Mirror to Google FIRST. If it fails, we never touch the local
         # table — the user sees the error and nothing has diverged.
         _local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(base_attrs.except(:client_mutation_id))
-        response = google_insert!(target, google_attrs)
+        response = ::GoogleCalendar::ItemMirror.insert!(target, google_attrs)
         external_attrs = {
           external_uid:        response[:id],
           external_etag:       response[:etag],
@@ -139,14 +139,14 @@ class AgendaItemsController < ApplicationController
     destroyed_ids = []
     with_agenda_write_lock(owning_agenda) {
       if scope == :series && @item.recurring?
-        destroy_series!(owning_agenda)
+        destroy_series!
       elsif @item.phantom?
         # Cancel upstream FIRST so a Google rejection doesn't leave the
         # local excluded_dates ahead of Google.
-        mirror_occurrence_cancel_to_google!(@item) if owning_agenda.managed_externally?
+        ::GoogleCalendar::ItemMirror.cancel_occurrence!(@item) if owning_agenda.managed_externally?
         @item.agenda_schedule.add_excluded_date!(@item.occurrence_date)
       elsif @item.recurring?
-        mirror_occurrence_cancel_to_google!(@item) if owning_agenda.managed_externally?
+        ::GoogleCalendar::ItemMirror.cancel_occurrence!(@item) if owning_agenda.managed_externally?
         @item.cancel_occurrence!
       else
         # Non-recurring: propagate the deletion upstream first, then
@@ -154,7 +154,7 @@ class AgendaItemsController < ApplicationController
         # Capture the display_id BEFORE destroy so the broadcast can carry
         # it — the FE delta endpoint is upsert-only and can't tell the
         # store the row is gone otherwise.
-        mirror_destroy_to_google!(@item) if owning_agenda.managed_externally? && @item.external_uid.present?
+        ::GoogleCalendar::ItemMirror.destroy!(@item) if owning_agenda.managed_externally? && @item.external_uid.present?
         destroyed_ids << @item.display_id
         @item.destroy
       end
@@ -235,7 +235,7 @@ class AgendaItemsController < ApplicationController
       original_date = @item.original_start_at.in_time_zone(@item.user.timezone).to_date
       schedule.remove_excluded_date!(original_date)
     end
-    mirror_destroy_to_google!(@item) if @item.agenda.managed_externally? && @item.external_uid.present?
+    ::GoogleCalendar::ItemMirror.destroy!(@item) if @item.agenda.managed_externally? && @item.external_uid.present?
 
     owning_agenda = @item.agenda
     destroyed_id = @item.display_id
@@ -300,7 +300,7 @@ class AgendaItemsController < ApplicationController
     ActiveRecord::Base.transaction do
       sched.update!(schedule_attrs)
       sched.regenerate_future!
-      mirror_series_update_to_google!(@item, schedule_attrs) if @item.agenda.managed_externally?
+      ::GoogleCalendar::ItemMirror.series_update!(sched, schedule_attrs) if @item.agenda.managed_externally?
     end
     # `regenerate_future!` may have destroyed @item itself — re-resolve so
     # the action's trailing render has a row (real or phantom) to serialize.
@@ -371,7 +371,12 @@ class AgendaItemsController < ApplicationController
 
     tail_sched = nil
     ActiveRecord::Base.transaction do
-      truncate_schedule_at!(old_sched, owning_agenda, old_date)
+      # Not soft-cancelled the way deleting the series is: the rows past the
+      # cutoff weren't completed work, they were placeholders the new tail
+      # schedule is about to re-materialize at the new time. The after_save
+      # materialize prunes them; detached rows are skipped by that scan, so
+      # customized exceptions survive.
+      old_sched.truncate_before!(old_date)
       @item.destroy! if drag_was_detached
       tail_sched = build_tail_schedule!(
         old_sched: old_sched, landing_agenda: landing_agenda,
@@ -388,22 +393,6 @@ class AgendaItemsController < ApplicationController
         destroyed_item_ids: Array(@destroyed_item_ids),
       )
     end
-  end
-
-  # Truncate the original schedule's window so it ends the day BEFORE the
-  # dragged occurrence's original date. The upstream PATCH happens first
-  # so a Google rejection rolls back the local until_on change. The
-  # after_save :materialize_upcoming! hook prunes any auto-materialized
-  # rows whose dates no longer match (i.e. past until_on); detached rows
-  # are excluded from that scan so user-customized exceptions survive.
-  # Unlike destroy_series! we don't soft-cancel rows — those future rows
-  # weren't completed work, they were stale placeholders the new tail
-  # schedule is about to re-materialize at the new time.
-  def truncate_schedule_at!(sched, agenda, cutoff_date)
-    if agenda.managed_externally? && sched.external_uid.present?
-      mirror_series_truncate_to_google!(agenda, sched, cutoff_date)
-    end
-    sched.update!(occurrence_count: nil, until_on: cutoff_date - 1)
   end
 
   # Clones the schedule's recurrence rule + descriptive fields onto a new
@@ -516,7 +505,7 @@ class AgendaItemsController < ApplicationController
 
   # INSERT a new recurring event upstream for the freshly-created tail
   # schedule. Captures the response uid/etag so subsequent edits can route
-  # through the existing mirror_to_google! / mirror_series_* helpers.
+  # through GoogleCalendar::ItemMirror.
   def mirror_tail_schedule_insert_to_google!(agenda, sched, local_start, duration_minutes)
     rrule_lines = ::GoogleCalendar::RRule.serialize(sched)
     body = {
@@ -538,7 +527,7 @@ class AgendaItemsController < ApplicationController
     )
   rescue ::RestClient::Exception => e
     ::Rails.logger.warn("[GoogleCalendar] tail series insert failed agenda=#{agenda.id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "create the new series")
+    raise GoogleSyncFailed, ::GoogleCalendar::ItemMirror.error_message(e, "create the new series")
   end
 
   # Series move within the same source kind:
@@ -609,7 +598,7 @@ class AgendaItemsController < ApplicationController
     )
   rescue ::RestClient::Exception => e
     ::Rails.logger.warn("[GoogleCalendar] series move failed src=#{source_agenda.id} dst=#{target_agenda.id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "move the series")
+    raise GoogleSyncFailed, ::GoogleCalendar::ItemMirror.error_message(e, "move the series")
   end
 
   # ---- occurrence update -----------------------------------------------
@@ -656,7 +645,7 @@ class AgendaItemsController < ApplicationController
     if @item.recurring?
       source_schedule = @item.agenda_schedule
       occurrence_date = @item.occurrence_date
-      mirror_occurrence_cancel_to_google!(@item)
+      ::GoogleCalendar::ItemMirror.cancel_occurrence!(@item)
       ActiveRecord::Base.transaction do
         @item.materialize!({}) if @item.phantom?
         # Cut the row loose from the series BEFORE excluding the date. Writing
@@ -677,7 +666,7 @@ class AgendaItemsController < ApplicationController
         source_schedule&.add_excluded_date!(occurrence_date)
       end
     else
-      mirror_destroy_to_google!(@item) if @item.external_uid.present?
+      ::GoogleCalendar::ItemMirror.destroy!(@item) if @item.external_uid.present?
       @item.update!(
         agenda_id:           target.id,
         external_uid:        nil,
@@ -707,7 +696,7 @@ class AgendaItemsController < ApplicationController
       # Default to start_at + 30min so the insert always succeeds.
       attrs_for_google[:end_at] ||= (attrs_for_google[:start_at] + 30.minutes if attrs_for_google[:start_at])
       _local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(attrs_for_google)
-      response = google_insert!(target, google_attrs)
+      response = ::GoogleCalendar::ItemMirror.insert!(target, google_attrs)
       @item.update!(
         agenda_id:           target.id,
         kind:                :event,
@@ -739,125 +728,31 @@ class AgendaItemsController < ApplicationController
     # parent schedule's phantom on the row's current date.
     attrs.merge!(AgendaOccurrence.detach_stamps(@item))
 
-    # Externally-synced item: send name/time/location/etc to Google via
-    # patch_event AND apply them locally so the UI reflects the change
-    # immediately. We capture the response etag so the next sync skips
-    # cleanly via the etag fast path.
-    #
-    # Color is the one exception: it's a local-only override stored in
-    # `local_color`. We translate `color` → `local_color` and drop the
-    # original key so we don't try to overwrite Google's colorId.
-    if @item.agenda.managed_externally?
-      local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(attrs)
-      patched = mirror_to_google!(google_attrs) if google_attrs.any?
-      attrs = attrs.except(:color).merge(local_attrs)
-      # Stamp the local-edit time so the sync compares against this when
-      # deciding whether to overwrite — see GoogleCalendar::Sync#fast_skip?.
-      attrs[:locally_modified_at] = ::Time.current
-      # Carry Google's authoritative etag/updated forward — without this
-      # the next sync sees a stale etag and falls through to the timestamp
-      # comparison every time.
-      if patched.is_a?(::Hash)
-        attrs[:external_etag] = patched[:etag] if patched[:etag].present?
-        attrs[:external_updated_at] = Time.zone.parse(patched[:updated].to_s) if patched[:updated].present?
-      end
-    end
+    # Externally-synced item: the same change goes to Google first, and the
+    # local attributes come back carrying Google's etag. See
+    # GoogleCalendar::ItemMirror#occurrence_attrs!.
+    attrs = ::GoogleCalendar::ItemMirror.occurrence_attrs!(@item, attrs) if @item.agenda.managed_externally?
     attrs
   end
 
   # ---- destroy helpers -------------------------------------------------
 
-  def destroy_series!(owning_agenda)
-    sched = @item.agenda_schedule
-    cutoff_date = @item.occurrence_date
-    cutoff_time = @item.start_at
-
-    if owning_agenda.managed_externally? && sched.external_uid.present?
-      # Truncate the upstream series FIRST so a Google rejection doesn't
-      # leave our copy already truncated while Google still generates the
-      # series forever. RRULE `UNTIL` is exclusive — we send cutoff-1.
-      mirror_series_truncate_to_google!(owning_agenda, sched, cutoff_date)
-    end
-
-    sched.update!(occurrence_count: nil, until_on: cutoff_date - 1)
-    # Cascade-cancel future materialized rows instead of destroying —
-    # keeps history; views filter via `not_cancelled`.
-    sched.agenda_items.where(start_at: cutoff_time..).update_all( # rubocop:disable Rails/SkipsModelValidations
-      status:       AgendaItem.statuses[:cancelled],
-      cancelled_at: Time.current,
-    )
+  # The series ends at this occurrence; see AgendaSchedule#cancel_from!.
+  def destroy_series!
+    @item.agenda_schedule.cancel_from!(@item.start_at)
   end
 
-  # Wraps the controller mutation path in the same advisory lock that
-  # GoogleCalendar::Sync uses, serializing user-driven writes against an
-  # in-flight sync of the same Google agenda. For local-only agendas the
-  # lock is a no-op (we just yield).
-  # Handles up to two distinct Google agendas (e.g. cross-source move where
-  # both source + target are Google). Always acquires in id-order to avoid
-  # the deadlock window two simultaneous opposite-direction moves would
-  # otherwise carve out.
-  #
-  # On timeout (sync genuinely taking longer than 30s) the gem returns a
-  # `WithAdvisoryLock::Result` with `lock_was_acquired? == false`. We
-  # surface a 503 with a retry hint instead of an empty 500.
-  # We use the `_result` variant rather than the bare `with_advisory_lock`
-  # because the latter conflates "block returned falsy" with "timeout."
-  def with_agenda_write_lock(*agendas, &block)
-    keys = agendas.compact.select(&:managed_externally?).map(&:id).uniq.sort.map { |id| "gcal_sync:agenda:#{id}" }
-    return block.call if keys.empty?
+  # Serializes a write against an in-flight sync of the same Google agenda
+  # (see GoogleCalendar::ItemMirror.with_write_lock). A lock that couldn't be
+  # had in time is a 503 with a retry hint rather than an empty 500.
+  def with_agenda_write_lock(*agendas, &)
+    return if ::GoogleCalendar::ItemMirror.with_write_lock(*agendas, &)
 
-    acquired = acquire_locks(keys, block)
-    return render_lock_timeout! unless acquired
-
-    nil
-  end
-
-  def acquire_locks(remaining, blk)
-    return (blk.call || true) if remaining.empty?
-
-    inner_acquired = nil
-    result = Agenda.with_advisory_lock_result(remaining.first, 30) {
-      inner_acquired = acquire_locks(remaining[1..], blk)
-    }
-    return false unless result.lock_was_acquired?
-
-    inner_acquired
+    render_lock_timeout!
   end
 
   def render_lock_timeout!
     render json: { errors: ["Calendar is busy syncing right now — please retry in a moment."] }, status: :service_unavailable
-  end
-
-  def assert_google_account!(agenda)
-    ::GoogleCalendar::Mirror.assert_account!(agenda)
-  end
-
-  def google_insert!(target, google_attrs)
-    assert_google_account!(target)
-    target.google_account.api.insert_event(target.external_id, google_attrs)
-  rescue ::RestClient::Exception => e
-    ::Rails.logger.warn("[GoogleCalendar] insert failed agenda=#{target.id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "create the event")
-  end
-
-  def mirror_to_google!(google_attrs)
-    assert_google_account!(@item.agenda)
-    @item.agenda.google_account.api.patch_event(
-      @item.agenda.external_id,
-      @item.external_uid,
-      google_attrs,
-    )
-  rescue ::RestClient::Exception => e
-    ::Rails.logger.warn("[GoogleCalendar] patch failed agenda=#{@item.agenda.id} uid=#{@item.external_uid} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "save your changes")
-  end
-
-  def mirror_destroy_to_google!(item)
-    ::GoogleCalendar::Mirror.destroy!(item)
-  end
-
-  def google_error_message(error, verb)
-    ::GoogleCalendar::Mirror.error_message(error, verb)
   end
 
   def render_google_sync_failed(exception)
@@ -921,7 +816,7 @@ class AgendaItemsController < ApplicationController
   def mirror_rsvp_to_google!(item, attendees)
     instance_id = item.external_uid.presence
     if instance_id.blank?
-      instance_id = resolve_google_instance_id(item, item.agenda_schedule) if item.agenda_schedule&.external_uid.present?
+      instance_id = ::GoogleCalendar::ItemMirror.instance_id(item, item.agenda_schedule) if item.agenda_schedule&.external_uid.present?
       raise GoogleSyncFailed, "Couldn't find the matching event on Google Calendar." if instance_id.blank?
     end
 
@@ -934,7 +829,7 @@ class AgendaItemsController < ApplicationController
     instance_id
   rescue ::RestClient::Exception => e
     ::Rails.logger.warn("[GoogleCalendar] rsvp failed agenda=#{item.agenda.id} uid=#{instance_id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "send your response")
+    raise GoogleSyncFailed, ::GoogleCalendar::ItemMirror.error_message(e, "send your response")
   end
 
   def google_attendee_payload(attendee)
@@ -986,79 +881,6 @@ class AgendaItemsController < ApplicationController
       attrs[:external_uid] = instance_id if item.external_uid.blank?
       item.update!(attrs)
     end
-  end
-
-  def mirror_occurrence_cancel_to_google!(item)
-    ::GoogleCalendar::Mirror.cancel_occurrence!(item)
-  end
-
-  def resolve_google_instance_id(item, sched)
-    ::GoogleCalendar::Mirror.find_instance_id(item, sched)
-  end
-
-  # PATCH the Google master event with everything we can map from the
-  # local schedule: summary / location / description / start+end / RRULE.
-  # Called when the user edits a series ("this and all future"); raises
-  # GoogleSyncFailed on a Google rejection so the local update can be
-  # skipped at the call site.
-  def mirror_series_update_to_google!(item, schedule_attrs)
-    sched = item.agenda_schedule
-    return if sched.external_uid.blank?
-
-    body = {}
-    body[:summary]     = schedule_attrs[:name]     if schedule_attrs.key?(:name)
-    body[:location]    = schedule_attrs[:location] if schedule_attrs.key?(:location)
-    body[:description] = schedule_attrs[:notes]    if schedule_attrs.key?(:notes)
-    if schedule_attrs[:start_time].present? && sched.starts_on.present?
-      zone = ::ActiveSupport::TimeZone[item.user.timezone] || Time.zone
-      hour, min = schedule_attrs[:start_time].to_s.split(":").map(&:to_i)
-      start_at = zone.local(sched.starts_on.year, sched.starts_on.month, sched.starts_on.day, hour || 0, min || 0)
-      end_at   = start_at + (schedule_attrs[:duration_minutes] || sched.duration_minutes || 60).minutes
-      body[:start] = { dateTime: start_at.iso8601 }
-      body[:end]   = { dateTime: end_at.iso8601 }
-    end
-    # Push RRULE too whenever the explicit schedule payload is present —
-    # otherwise a user-driven recurrence change would land locally and
-    # get clobbered by the next sync pull.
-    if schedule_attrs[:recurrence].present? || schedule_attrs[:until_on].present? || schedule_attrs[:occurrence_count].present?
-      rrule_lines = ::GoogleCalendar::RRule.serialize(sched)
-      body[:recurrence] = rrule_lines if rrule_lines.present?
-    end
-    return if body.empty?
-
-    response = item.agenda.google_account.api.patch_event(
-      item.agenda.external_id,
-      sched.external_uid,
-      body,
-    )
-    if response.is_a?(::Hash)
-      sched.update!(
-        external_etag:       response[:etag] || sched.external_etag,
-        external_updated_at: response[:updated].present? ? Time.zone.parse(response[:updated].to_s) : sched.external_updated_at,
-      )
-    end
-    response
-  rescue ::RestClient::Exception => e
-    ::Rails.logger.warn("[GoogleCalendar] series PATCH failed agenda=#{item.agenda.id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "save the series")
-  end
-
-  def mirror_series_truncate_to_google!(agenda, sched, cutoff_date)
-    # PATCH the master event with a new RRULE ending at cutoff_date - 1.
-    # We rebuild from the locally-known recurrence rather than try to read
-    # back from Google — our local schedule is the source of truth once
-    # the user has hit "delete future."
-    rrule_lines = ::GoogleCalendar::RRule.serialize(sched, until_on: cutoff_date - 1)
-    return if rrule_lines.blank?
-
-    agenda.google_account.api.patch_event(
-      agenda.external_id,
-      sched.external_uid,
-      { recurrence: rrule_lines },
-    )
-  rescue ::RestClient::Exception => e
-    ::Rails.logger.warn("[GoogleCalendar] series truncate failed agenda=#{agenda.id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, google_error_message(e, "truncate the series")
   end
 
   # Fan a Buddy heads-up out to the other people on a shared agenda when the

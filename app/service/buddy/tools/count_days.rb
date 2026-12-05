@@ -4,7 +4,8 @@
 # number is exact, and the result says it is today's.
 Buddy::Tools.register(
   name:        :count_days,
-  summary:     "How many days until a date, or since one, counted from today.",
+  summary:     "How many days until or since a date. Every day count they hear comes from " \
+               "this, never from arithmetic.",
   description: <<~TXT,
     Count the days between today and a date - "how many days until the
     trip", "how long since I started", a daily countdown to a holiday. Pass

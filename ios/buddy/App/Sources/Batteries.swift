@@ -1,13 +1,16 @@
+import AVFoundation
 import CoreBluetooth
 import UIKit
 #if targetEnvironment(macCatalyst)
+import CoreAudio
 import IOKit
 import IOKit.ps
 #endif
 
 /// Reports this device's battery and charging state, and (as a feature of its own, since it needs
 /// the Bluetooth permission) the accessories it can see. Sends on change, never on a timer: a level
-/// step, plug in, unplug, Low Power Mode, an accessory connecting, or the app coming to the front.
+/// step, plug in, unplug, Low Power Mode, an accessory connecting, headphones becoming the sound
+/// output, or the app coming to the front.
 ///
 /// Each reading is filed under a fixed name the dashboard knows (`phone`, `ipad`, `mac`,
 /// `airpods`, `pencil`, `trackpad`, ...), so the same accessory read on the Mac one day and the
@@ -29,9 +32,10 @@ final class BatteryMonitor: NSObject {
       self?.report()
     })
     #if targetEnvironment(macCatalyst)
+    // macOS also announces new time-remaining estimates, every minute or so on battery; only a
+    // reading that actually moved is worth listening for accessories.
     MacPower.shared.start { [weak self] in
-      self?.report()
-      self?.readAccessories()
+      if self?.report() == true { self?.readAccessories() }
     }
     #else
     UIDevice.current.isBatteryMonitoringEnabled = true
@@ -57,6 +61,7 @@ final class BatteryMonitor: NSObject {
   func startAccessories() {
     guard central == nil else { return }
     central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
+    HeadphonesOutput.shared.start { [weak self] in self?.readAccessories() }
     #if targetEnvironment(macCatalyst)
     MacAccessories.shared.start { [weak self] in self?.readAccessories() }
     #endif
@@ -67,6 +72,7 @@ final class BatteryMonitor: NSObject {
     central = nil
     peripherals = [:]
     airPods.stop()
+    HeadphonesOutput.shared.stop()
     #if targetEnvironment(macCatalyst)
     MacAccessories.shared.stop()
     #endif
@@ -92,10 +98,12 @@ final class BatteryMonitor: NSObject {
     readAccessories()
   }
 
-  func report(force: Bool = false) {
-    guard let reading = ownReading() else { return }
+  /// True when a reading went out.
+  @discardableResult
+  func report(force: Bool = false) -> Bool {
+    guard let reading = ownReading() else { return false }
     // Level changes in 1% steps; only a whole-percent change or a plug event is worth a send.
-    if !force, let lastSent, lastSent.level == reading.level, lastSent.state == reading.state { return }
+    if !force, let lastSent, lastSent.level == reading.level, lastSent.state == reading.state { return false }
     lastSent = (reading.level, reading.state)
     Task { @MainActor in
       let kind = DeviceKind.current
@@ -103,6 +111,7 @@ final class BatteryMonitor: NSObject {
         "low_power": .bool(ProcessInfo.processInfo.isLowPowerModeEnabled),
       ])
     }
+    return true
   }
 
   /// Everything this device can read of its accessories, now. Each sends only when its level moved.
@@ -304,6 +313,83 @@ final class AirPodsListener {
     if let value = percent(caseLevel) { detail["case"] = .number(Double(value)) }
     detail["case_charging"] = .bool(charging & 0x04 != 0)
     return Reading(level: level, charging: charging & 0x03 != 0, detail: detail)
+  }
+}
+
+/// The sound output switching to Bluetooth headphones: the moment AirPods go in, when they're out
+/// of the case and broadcasting their levels. The system announces the switch either way, so
+/// hearing about it costs nothing; only the few seconds of listening that follow do.
+final class HeadphonesOutput {
+  static let shared = HeadphonesOutput()
+
+  private var changed: (() -> Void)?
+  #if targetEnvironment(macCatalyst)
+  private static let defaultOutput = AudioObjectPropertyAddress(
+    mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+    mScope: kAudioObjectPropertyScopeGlobal,
+    mElement: kAudioObjectPropertyElementMain
+  )
+  private var listener: AudioObjectPropertyListenerBlock?
+  #else
+  private var observer: NSObjectProtocol?
+  #endif
+
+  func start(_ changed: @escaping () -> Void) {
+    self.changed = changed
+    #if targetEnvironment(macCatalyst)
+    guard listener == nil else { return }
+    let listener: AudioObjectPropertyListenerBlock = { _, _ in
+      if HeadphonesOutput.bluetooth() { HeadphonesOutput.shared.changed?() }
+    }
+    var address = Self.defaultOutput
+    AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+    self.listener = listener
+    #else
+    guard observer == nil else { return }
+    let name = AVAudioSession.routeChangeNotification
+    observer = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+      guard let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+            AVAudioSession.RouteChangeReason(rawValue: raw) == .newDeviceAvailable,
+            HeadphonesOutput.bluetooth() else { return }
+      HeadphonesOutput.shared.changed?()
+    }
+    #endif
+  }
+
+  func stop() {
+    #if targetEnvironment(macCatalyst)
+    if let listener {
+      var address = Self.defaultOutput
+      AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+    }
+    listener = nil
+    #else
+    if let observer { NotificationCenter.default.removeObserver(observer) }
+    observer = nil
+    #endif
+    changed = nil
+  }
+
+  private static func bluetooth() -> Bool {
+    #if targetEnvironment(macCatalyst)
+    var address = defaultOutput
+    var device = AudioObjectID(0)
+    var size = UInt32(MemoryLayout<AudioObjectID>.size)
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &device) == noErr else { return false }
+    var transport = AudioObjectPropertyAddress(
+      mSelector: kAudioDevicePropertyTransportType,
+      mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain
+    )
+    var type: UInt32 = 0
+    size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(device, &transport, 0, nil, &size, &type) == noErr else { return false }
+    return type == kAudioDeviceTransportTypeBluetooth || type == kAudioDeviceTransportTypeBluetoothLE
+    #else
+    let wireless: [AVAudioSession.Port] = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
+    return AVAudioSession.sharedInstance().currentRoute.outputs.contains { wireless.contains($0.portType) }
+    #endif
   }
 }
 

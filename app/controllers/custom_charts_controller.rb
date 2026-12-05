@@ -69,6 +69,8 @@ class CustomChartsController < ApplicationController
     {
       start_at: params[:start_date],
       end_at:   params[:end_date],
+      from_ms:  params[:from_ms],
+      to_ms:    params[:to_ms],
       bucket:   params[:bucket],
       range:    params[:range],
     }.compact_blank
@@ -96,6 +98,9 @@ class CustomChartsController < ApplicationController
         :invert_sign,
         :break_outliers,
         :zero_based,
+        :y_min,
+        :y_max,
+        :shades,
       ],
     )
     permitted[:config] = permitted[:config].to_h if permitted[:config].present?

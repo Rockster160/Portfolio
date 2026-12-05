@@ -643,10 +643,11 @@ class WebhooksController < ApplicationController
     build = FeatureBuild.find_by(id: params[:build_id]) if params[:build_id].present?
     user = build&.user || User.me
     draft = JilDrafts.hand_over!(
-      user:         user,
-      conversation: build&.byte_conversation || ByteConversation.for_self_initiated(user),
-      request:      request_text,
-      task_words:   params[:task],
+      user:          user,
+      conversation:  build&.byte_conversation || ByteConversation.for_self_initiated(user),
+      request:       request_text,
+      task_words:    params[:task],
+      branch_schema: (branch_jil_schema if build),
     )
     render json: { ok: true, id: draft.id, title: draft.title, task_id: draft.task_id }
   end
@@ -1243,6 +1244,17 @@ class WebhooksController < ApplicationController
       status: script.status,
       url:    system_production_script_url(script),
     }
+  end
+
+  # The build branch's schema.txt that `bin/jil-draft` sends along, kept only
+  # when it differs from the deployed one: that's when the task can use
+  # something the branch adds.
+  def branch_jil_schema
+    text = params[:schema].to_s
+    return nil if text.strip.empty?
+    return nil if text == File.read(Jil::Validator.schema_path)
+
+    text
   end
 
   def byte_authorized?

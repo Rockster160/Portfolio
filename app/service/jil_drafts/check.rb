@@ -8,7 +8,9 @@ module JilDrafts
     module_function
 
     # `{errors: [...], warnings: [...]}` for a task with these columns.
-    def call(user, code:, listener: nil, cron: nil)
+    # `schema:` is a branch's schema.txt to check the code against, for a task
+    # that uses what the branch adds; the deployed one when it's nil.
+    def call(user, code:, listener: nil, cron: nil, schema: nil)
       errors   = []
       warnings = []
       code     = code.to_s
@@ -16,7 +18,7 @@ module JilDrafts
       if code.strip.empty?
         errors << "There's no code."
       else
-        found = Jil::Validator.validate(code)
+        found = Jil::Validator.validate(code, schema: schema)
         errors.concat(found.errors.map { |error| line(error) })
         warnings.concat(found.warnings.map { |error| line(error) })
         errors << "None of the code could be read as Jil statements." if parsed_nothing?(code)
