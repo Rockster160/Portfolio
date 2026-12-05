@@ -4969,6 +4969,29 @@ RSpec.describe Buddy::GPT::Turn do
     end
   end
 
+  describe ".asked_done_directive" do
+    it "points a question about something already done at what happened" do
+      [
+        "Did you connect that to the interview?",
+        "did you turn the lights off",
+        "So have you set the reminder yet?",
+      ].each { |text|
+        expected = described_class::ASKED_DONE_DIRECTIVE
+        expect(described_class.asked_done_directive(text)).to eq(expected), text
+      }
+    end
+
+    it "leaves requests and other questions alone" do
+      [
+        "connect that to the interview",
+        "can you set a reminder for 8",
+        "what did you think of the movie plan",
+      ].each { |text|
+        expect(described_class.asked_done_directive(text)).to be_nil, text
+      }
+    end
+  end
+
   describe "a reply to Buddy's own question" do
     def buddy_asked(text, metadata={})
       convo.byte_messages.create!(

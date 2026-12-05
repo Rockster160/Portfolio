@@ -151,6 +151,12 @@ RSpec.describe Buddy::TopicState do
       expect(described_class.block_for(convo)).to be_nil
     end
 
+    it "leaves out a topic settled on an earlier day, which is not what they're on now" do
+      convo.update_columns(buddy_topic: "whether to keep the 8am reminder", buddy_topic_at: 1.day.ago)
+
+      expect(described_class.block_for(convo)).to be_nil
+    end
+
     it "carries the topic into the real system prompt" do
       convo.update_columns(buddy_topic: "planning the greenhouse refit")
 

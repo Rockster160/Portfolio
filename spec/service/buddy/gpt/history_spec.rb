@@ -743,7 +743,27 @@ RSpec.describe Buddy::GPT::History do
     it "keeps them on an ordinary turn, where the bubble is the answer" do
       rang(fish, "Feed the fish.")
 
-      expect(build.dig(0, :content)).to eq("Reminder: Feed the fish.")
+      expect(build.dig(0, :content)).to end_with("Reminder: Feed the fish.")
+    end
+
+    # The replies that set a reminder say it is still set, and they replay
+    # above the bubble of it going off; the bracket says it already has.
+    it "says when the reminder went off", :aggregate_failures do
+      at = Buddy::Day.zone(user).local(2026, 12, 4, 8, 0)
+      travel_to(at) { rang(fish, "Feed the fish.") }
+
+      content = build.last[:content]
+      expect(content).to start_with("[this reminder went off at 8:00am on Fri 4 Dec]")
+      expect(content).to end_with("Reminder: Feed the fish.")
+    end
+
+    it "says a reminder that was only ever going off once is no longer set" do
+      once = BuddyReminder.create!(
+        user: user, byte_conversation: convo, body: "Rake the leaves.", fire_at: 1.hour.ago,
+      )
+      rang(once, "Rake the leaves.")
+
+      expect(build.last[:content]).to include("its only time, so it is not set any more")
     end
 
     # Same split `without_routine_reminders` makes: a weekly rhythm is exactly
@@ -751,7 +771,7 @@ RSpec.describe Buddy::GPT::History do
     it "keeps a cadence a person would not know cold" do
       rang(weeds, "Pull the weeds.")
 
-      expect(build(briefing: true).dig(0, :content)).to eq("Reminder: Pull the weeds.")
+      expect(build(briefing: true).dig(0, :content)).to end_with("Reminder: Pull the weeds.")
     end
 
     it "leaves everything else in the thread alone" do

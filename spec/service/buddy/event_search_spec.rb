@@ -132,6 +132,15 @@ RSpec.describe Buddy::EventSearch do
         expect(found[:sums]).to eq("Caffeine" => 419, "Calories" => 20)
       end
 
+      it "counts every match by what it was, most often first, past the rows shown" do
+        3.times { event!("Drink", notes: "Sunkist Zero") }
+        2.times { event!("Drink", notes: "Celsius Kiwi Guava") }
+        event!("Drink")
+
+        found = described_class.call(user: user, query: "name::Drink", limit: 1)
+        expect(found[:usual].to_a).to eq([["Sunkist Zero", 3], ["Celsius Kiwi Guava", 2], ["Drink", 1]])
+      end
+
       it "narrows to specific event names when the caller already knows them" do
         start = event!("PrintStart", notes: "vase")
         event!("Coffee")

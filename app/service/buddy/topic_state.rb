@@ -77,9 +77,10 @@ module Buddy
     # The line that rides in the prompt, or nil when there's nothing worth
     # saying. Deliberately tiny — it's one or two sentences against a fixed
     # block of tens of thousands of tokens.
-    def block_for(conversation)
+    def block_for(conversation, now: Time.current)
       topic = conversation&.buddy_topic.to_s.strip
       return nil if topic.empty?
+      return nil if settled_before_today?(conversation, now)
 
       <<~TXT
         ## What you're on right now
@@ -88,6 +89,19 @@ module Buddy
 
         This is the thread you're currently in, not a record of it. If they've moved on, follow them - don't steer back to it.
       TXT
+    end
+
+    # The block says what they are on RIGHT NOW, and a topic settled on an
+    # earlier day is not that. Nothing refreshes it overnight - a refresh needs
+    # them to have said something - so the first turns of the morning, a Today
+    # among them, would read the night before's open question as still open
+    # after events have settled it. The messages it came from still replay
+    # under their own day's line; only the claim that it is current goes.
+    def settled_before_today?(conversation, now)
+      at = conversation.buddy_topic_at
+      return false if at.nil? || conversation.user.nil?
+
+      Buddy::Day.today(conversation.user, now: at) < Buddy::Day.today(conversation.user, now: now)
     end
 
     # Refresh the topic if it has changed, and hand the outgoing one to the

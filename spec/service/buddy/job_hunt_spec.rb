@@ -80,6 +80,22 @@ RSpec.describe "Buddy job hunt tools" do
       expect(payload[:url]).to end_with("/interviews/{id}")
     end
 
+    # The note's own calendar row is the only tie between an application and
+    # its interview; the same interview sitting on the calendar by itself is not.
+    it "names the calendar rows an application's notes booked, and nothing else", :aggregate_failures do
+      agenda = create(:agenda, user: user)
+      booked = create(:agenda_item, agenda: agenda, name: "Interview: Samsara", start_at: 2.days.from_now)
+      samsara = application!("Samsara")
+      note = samsara.notes.create!(tag: :note, occurred_at: 1.day.ago, body: "Booked")
+      note.update_column(:agenda_item_id, booked.id)
+      application!("Clio").notes.create!(tag: :note, occurred_at: 1.hour.ago, body: "Interview soon")
+      create(:agenda_item, agenda: agenda, name: "Clio Screening Interview", start_at: 3.days.from_now)
+
+      rows = described_class.context_for(user)[:applications]
+      expect(rows.find { |a| a[:company] == "Samsara" }[:on_calendar]).to contain_exactly(/Interview: Samsara/)
+      expect(rows.find { |a| a[:company] == "Clio" }).not_to have_key(:on_calendar)
+    end
+
     it "is reachable through get_context only once the feature is held", :aggregate_failures do
       user.update!(buddy_features: Array(user.buddy_features).map(&:to_s) - ["job_search"])
       expect(Buddy::Features.hidden_sections(user)).to include(:job_search)

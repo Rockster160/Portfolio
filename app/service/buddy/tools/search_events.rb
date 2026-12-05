@@ -1,7 +1,8 @@
 Buddy::Tools.register(
   name:        :search_events,
   summary:     "Search logged events over any span - when did I last, how many, how MUCH (sums " \
-               "logged numbers like caffeine). Also finds one to edit or delete.",
+               "logged numbers like caffeine), which ones they usually have (\"my regular " \
+               "drinks\"). Also finds one to edit or delete.",
   description: <<~TXT,
     Search the person's LOGGED events (ActionEvents) - the whole record, going
     back years, including what they logged elsewhere. `recent_events` in your
@@ -28,6 +29,14 @@ Buddy::Tools.register(
     read the key they asked about; only events that logged it count toward
     it, so there's nothing to filter out first. Never add the rows up
     yourself.
+
+    WHAT THEY USUALLY HAVE - "my regular drinks", "the snacks I always get",
+    "put all my usual drinks on a list" - is in the log already: search the
+    event over a long span (`name::Drink`, `days: 365`) and read `usual`, which
+    counts every match by its notes, most often first. A drink, a snack or a
+    supplement is the event's name with what it was in the notes, so the
+    regulars are the top of that count. Look before asking them to list
+    things they have logged hundreds of times.
 
     Matches come back to you with their ids, in this same turn, so act on them
     right away rather than saying you'll go looking: `delete_event` with that id
@@ -59,6 +68,8 @@ Buddy::Tools.register(
       # Across every match, not the rows above: "how much caffeine today" is
       # `sums["Caffeine"]` on a search of today.
       sums:     found[:sums].presence,
+      # Every match counted by what it was, for "what do I usually have".
+      usual:    found[:usual].presence,
       how:      (
         if rows.any?
           "Most recent first#{" - #{rows.length} of #{found[:total]} shown" if found[:total] > rows.length}. " \

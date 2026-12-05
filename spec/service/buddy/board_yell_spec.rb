@@ -1,7 +1,9 @@
 require "rails_helper"
 
 RSpec.describe Buddy::BoardYell do
-  let(:user) { User.me }
+  # Its own copy: an example here moves them into a household, and User.me is
+  # memoized for the whole process, so changing it would outlast the rollback.
+  let(:user) { User.find(User.me.id) }
   let(:housemate) { FactoryBot.create(:user) }
   let!(:kitchen) { board!(user, "Kitchen") }
   let!(:office) { board!(user, "Office") }

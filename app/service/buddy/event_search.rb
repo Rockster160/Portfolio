@@ -26,7 +26,21 @@ module Buddy
         events: scope.order(timestamp: :desc).limit(limit).to_a,
         total:  scope.count,
         sums:   sums(scope),
+        usual:  usual(scope),
       }
+    end
+
+    # What the matches WERE, counted, most often first: each event by its
+    # notes, or by its name when it has none. Every drink is a `Drink` with
+    # the drink in the notes, so the rows - the newest fifteen - are one
+    # afternoon's worth, and the drinks somebody has every week are only
+    # visible as a count across all of them.
+    USUAL_LIMIT = 20
+
+    def usual(scope)
+      label = Arel.sql("COALESCE(NULLIF(TRIM(action_events.notes), ''), action_events.name)")
+      counts = ::ActionEvent.where(id: scope.select(:id)).group(label).count
+      counts.sort_by { |what, count| [-count, what.to_s] }.first(USUAL_LIMIT).to_h
     end
 
     # Every number logged on the matches, added up across ALL of them rather
