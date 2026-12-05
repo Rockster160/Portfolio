@@ -384,7 +384,31 @@ module Buddy
         # model's own words it teaches the next briefing to write tables.
         return nil unless prose_reply?(message) || fast_path?(message)
 
+        body = rang_at(message, body)
         { role: :assistant, content: dated_weather(message, Buddy::ForecastTable.strip(body), today) }
+      end
+
+      # A reminder going off is posted in Buddy's voice as a bare "Reminder:"
+      # line, which says nothing about having gone off. The replies that set it
+      # replay above it, usually several to its one, each saying it is still
+      # set, and a later turn takes them as how things stand. The bracket is
+      # the fact the bubble leaves out: this is it going off, and when - and,
+      # for one that was only ever going to go off once, that it is done.
+      def rang_at(message, body)
+        id = fired_reminder_id(message)
+        return body if id.nil? || message.created_at.nil?
+
+        at = message.created_at
+        at = Buddy::Day.now(message.user, at: at) if message.user
+        said = "this reminder went off at #{at.strftime("%-l:%M%P on %a %-d %b")}"
+        said += ", its only time, so it is not set any more" if one_off_reminder?(id)
+        "[#{said}] #{body}"
+      end
+
+      # A reminder that has been deleted is not coming round again either.
+      def one_off_reminder?(id)
+        reminder = BuddyReminder.find_by(id: id)
+        reminder.nil? || !reminder.recurring?
       end
 
       # Notes taken out loud replay as one line saying so (Buddy::VoiceNotes):

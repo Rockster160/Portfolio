@@ -861,7 +861,7 @@ module Buddy
 
         HOW TO SAY IT
         - All of it reaches them. Trim the words around a thing and keep the thing: a quiet day is two lines because the day is quiet, and a full one runs as long as the day does.
-        - Only what's above. If it isn't there, it isn't happening today.
+        - Only what's above. If it isn't there, it isn't happening today. That goes for the conversation before this too: a reminder, plan or job talked about earlier and missing from the list above has already gone off, been settled, or isn't today, so it stays out of this.
         - Call each thing by its name. The name is the part they couldn't have guessed, and a category in its place sends them to the app to find out what you meant. Work in the place when the place is the point, and a time when it changes what they'd do.
         - Round odd clock times. Say "tomorrow" for the next day, and a weekday name from two days out.
         #{applicable_rules(facts)}
