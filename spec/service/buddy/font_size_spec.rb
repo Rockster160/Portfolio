@@ -1,10 +1,10 @@
 require "rails_helper"
 
-# How big the thread's text renders, per person.
+# How big the thread's text renders, per device.
 #
-# Stored on the user rather than in localStorage because the ask was explicitly
-# that Buddy can change it too ("make the text bigger"), and a preference that
-# only exists in one browser is not reachable from a tool.
+# Stored on the user rather than in localStorage because Buddy can change it
+# too ("make the text bigger"), and a preference that only exists in one
+# browser is not reachable from a tool.
 RSpec.describe "Byte text size" do
   let(:user)   { create(:user) }
   let!(:convo) { ByteConversation.create!(user: user, mode: :buddy, name: "Buddy", last_message_at: Time.current) }
@@ -60,6 +60,23 @@ RSpec.describe "Byte text size" do
       run(direction: :bigger)
 
       expect(user.reload.byte_font_scale).to eq(User::FONT_SCALE_RANGE.max)
+    end
+
+    # Said on the Mac, so it's the Mac's text that changes and nothing else.
+    it "changes the size of the device the message came from", :aggregate_failures do
+      user.update!(byte_font_scale: 90)
+      convo.byte_messages.create!(
+        user: user, direction: :outbound, body: "smaller text", metadata: { device: "mac" },
+      )
+
+      run(direction: :smaller)
+
+      user.reload
+      expect(user.byte_font_scale("mac")).to eq(80)
+      expect(user.byte_font_scale("phone")).to eq(90)
+      expect(MonitorChannel).to have_received(:broadcast_to).with(
+        user, hash_including(data: hash_including(kind: :font_scale, scale: 80, device: "mac"))
+      )
     end
 
     # The page is already open; a preference change they have to reload to see

@@ -11,7 +11,7 @@ Buddy::Tools.register(
     wherever they are, "reset" returns to the default. Use `percent` only when
     they name a size outright ("set it to 150%").
 
-    It applies immediately, everywhere they open Byte, and it sticks. The floor
+    It applies immediately to the screen they asked from, and it sticks. The floor
     is 60 and the ceiling is 200; asking past either just lands on it, so say
     where it ended up rather than promising more.
   TXT
@@ -33,7 +33,11 @@ Buddy::Tools.register(
   # thing they can already see the result of.
   level:       1,
   confirm:     ->(payload, ctx) {
-    current = ctx.user.byte_font_scale
+    # The size is per device, so it's the one the asking message came from.
+    # Nil (a message from somewhere with no device) sets the account's size.
+    asked   = ctx.conversation && ctx.conversation.byte_messages.outbound.order(:created_at).last
+    device  = asked&.metadata.to_h["device"]
+    current = ctx.user.byte_font_scale(device)
     step    = User::FONT_SCALE_STEP
 
     wanted = if payload[:percent].present?
@@ -53,19 +57,24 @@ Buddy::Tools.register(
     # discover by squinting at unchanged text.
     pinned = scale == current && wanted != current
 
-    { summary: "Set the text size to #{scale}%?", resolved: { scale: scale, pinned: pinned } }
+    {
+      summary:  "Set the text size to #{scale}%?",
+      resolved: { scale: scale, pinned: pinned, device: device },
+    }
   },
   label:       ->(payload, _ctx) {
     { title: "Text size #{payload[:scale]}%", sub: nil }
   },
   execute:     ->(payload, ctx) {
-    scale = payload[:scale].to_i
-    ctx.user.update!(byte_font_scale: scale)
+    device = payload[:device].presence
+    scale = ctx.user.set_byte_size(:font_scale, payload[:scale], device: device)
+    ctx.user.save!
     # The page is already open, so push it rather than waiting for a reload.
+    # Each open page applies it only if it's the device it was meant for.
     MonitorChannel.broadcast_to(ctx.user, {
       id:      :byte,
       channel: :byte,
-      data:    { kind: :font_scale, scale: scale },
+      data:    { kind: :font_scale, scale: scale, device: device },
     })
     { scale: scale, pinned: payload[:pinned] }
   },

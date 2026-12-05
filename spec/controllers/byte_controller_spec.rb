@@ -790,11 +790,27 @@ RSpec.describe ByteController, type: :controller do
         sign_in rocco
 
         post :font_scale, params: { scale: 140 }
+        device = cookies[:byte_device]
         expect(response.parsed_body["scale"]).to eq(140)
-        expect(rocco.reload.byte_font_scale).to eq(140)
+        expect(rocco.reload.byte_font_scale(device)).to eq(140)
 
         post :font_scale, params: { scale: 9000 }
-        expect(rocco.reload.byte_font_scale).to eq(User::FONT_SCALE_RANGE.max)
+        expect(rocco.reload.byte_font_scale(device)).to eq(User::FONT_SCALE_RANGE.max)
+      end
+
+      # A phone and a Mac want different sizes: each browser keeps its own,
+      # and one that hasn't picked follows the account's.
+      it "keeps the size to the device it was set on" do
+        sign_in rocco
+        rocco.update!(byte_font_scale: 90)
+        cookies[:byte_device] = "mac"
+
+        post :font_scale, params: { scale: 60 }
+
+        rocco.reload
+        expect(rocco.byte_font_scale("mac")).to eq(60)
+        expect(rocco.byte_font_scale("phone")).to eq(90)
+        expect(rocco.byte_font_scale).to eq(90)
       end
 
       it "refuses someone who can't open Byte" do
