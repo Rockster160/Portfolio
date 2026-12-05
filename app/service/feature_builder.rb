@@ -597,21 +597,27 @@ module FeatureBuilder
   # build can be for sends here (Repos), and says which it is.
   def github!(event, payload)
     repo = payload.dig("repository", "full_name").presence || Repos::PORTFOLIO
-    record_pr!(payload, repo)
-    case event.to_s
-    when "pull_request"                then pull_request!(payload, repo)
-    when "pull_request_review"         then review!(payload, repo)
-    when "pull_request_review_comment" then line_comment!(payload, repo)
-    when "issue_comment"               then pr_comment!(payload, repo)
-    when "push"                        then push!(payload, repo)
-    else :ignored
-    end
+    recorded = record_pr!(payload, repo)
+    said = (
+      case event.to_s
+      when "pull_request"                then pull_request!(payload, repo)
+      when "pull_request_review"         then review!(payload, repo)
+      when "pull_request_review_comment" then line_comment!(payload, repo)
+      when "issue_comment"               then pr_comment!(payload, repo)
+      when "push"                        then push!(payload, repo)
+      else :ignored
+      end
+    )
+    # Only once the event itself is in: changes asked for in the review that
+    # brought the PR in take its approval away before the line can move.
+    MergeQueue.advance!(recorded.user) if recorded
+    said
   end
 
   # The Mini says a build's PR is open, and GitHub says so again with every
-  # event on it. Either is enough, so a report lost to a restart is made up by
-  # the next thing that happens on the PR, and an approval arriving first
-  # still has a place in the merge queue to land from.
+  # event on it except a conversation comment, which carries no branch.
+  # Either is enough, so a report lost to a restart is made up by the next
+  # thing that happens on the PR. Returns the build when it was missing it.
   def record_pr!(payload, repo)
     pull_request = payload["pull_request"].to_h
     return if pull_request["html_url"].blank? || payload["action"] == "closed"
@@ -619,10 +625,12 @@ module FeatureBuilder
     build = FeatureBuild.for_pull_request(pull_request, repo: repo)
     return if build.nil? || build.pr_url.present? || build.status_finished?
 
-    update_from_mini!(build, {
-      "pr_number" => pull_request["number"],
-      "pr_url"    => pull_request["html_url"],
-    })
+    build.update!(pr_number: pull_request["number"], pr_url: pull_request["html_url"])
+    repaint!(build)
+    announce_pr!(build)
+    MergeQueue.enqueue!(build)
+    refresh_needs_you!(build.user)
+    build
   end
 
   # Master moved: the Mini checks every open PR against it and brings the

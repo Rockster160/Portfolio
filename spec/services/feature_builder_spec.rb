@@ -671,6 +671,25 @@ RSpec.describe FeatureBuilder do
       expect(landed).to eq([build.id])
     end
 
+    it "takes back an approval already given when it's recorded from a review asking for changes" do
+      build.update!(approved_at: Time.current)
+
+      said = described_class.github!(:pull_request_review, {
+        "action"       => "submitted",
+        "pull_request" => pull_request.merge("html_url" => "https://github.com/x/pull/42"),
+        "review"       => {
+          "user"  => { "login" => "Rockster160" },
+          "state" => "changes_requested",
+          "body"  => "Keep the text size per device.",
+        },
+      })
+
+      expect(said).to eq(:queued)
+      expect(build.reload).to have_attributes(pr_number: 42, approved_at: nil, landing_at: nil)
+      expect(build.feedback.last["text"]).to eq("Changes requested: Keep the text size per device.")
+      expect(landed).to be_empty
+    end
+
     it "is left to the Mini once it has been recorded" do
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/x/pull/42" })
 
