@@ -1089,6 +1089,8 @@ module Buddy
         input    += [{ role: :developer, content: going }] if going
         repeating = self.class.repeat_directive(@inbound.body)
         input    += [{ role: :developer, content: repeating }] if repeating
+        asked     = self.class.asked_done_directive(@inbound.body)
+        input    += [{ role: :developer, content: asked }] if asked
         pictured  = self.class.picture_directive(@inbound, before: message_before_inbound)
         input    += [{ role: :developer, content: pictured }] if pictured
         if previous
@@ -1372,6 +1374,23 @@ module Buddy
         return if Buddy::CompanionDelivery.seed?(body)
 
         REPEAT_DIRECTIVE if body.to_s.match?(REPEAT_RX)
+      end
+
+      # A question about whether something was already done. Answered by doing
+      # it there and then, the "yes" is only true from that reply on - and for
+      # a call that waits for a tap, not even then - while what they asked
+      # about stays as it was. What happened is in `recent_actions` and in the
+      # records, so that is where the answer comes from.
+      ASKED_DONE_RX = /\A\s*(?:so\s+|and\s+|but\s+)?(?:did|have|had)\s+you\b/i
+
+      ASKED_DONE_DIRECTIVE = <<~TXT.freeze
+        They're asking whether you already did something. Answer from what actually happened - `recent_actions` and the records themselves - and if it wasn't done, say so plainly first. Doing it now is a separate thing you can offer.
+      TXT
+
+      def self.asked_done_directive(body)
+        return if Buddy::CompanionDelivery.seed?(body)
+
+        ASKED_DONE_DIRECTIVE if body.to_s.match?(ASKED_DONE_RX)
       end
 
       # A bare "this" said with a picture. The prompt's own rule about it lost
