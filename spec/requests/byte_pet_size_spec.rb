@@ -36,7 +36,9 @@ RSpec.describe "Byte pet size", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body["scale"]).to eq(80)
-    expect(user.reload.byte_pet_scale).to eq(80)
+    expect(user.reload.byte_prefs["devices"].values).to eq([{ "pet_scale" => 80 }])
+    # Only this browser's: the account's size, which others follow, is untouched.
+    expect(user.byte_pet_scale).to eq(100)
 
     post byte_pet_scale_path, params: { scale: 9_000 }, as: :json
 

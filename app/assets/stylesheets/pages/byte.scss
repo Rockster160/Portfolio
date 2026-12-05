@@ -8573,6 +8573,8 @@ $board-cell-max: 200px;
 }
 
 .ctr-byte .byte-app .byte-msg-form {
+  // Sized in em off the bubble's text so the whole form follows Text size
+  // (--byte-font-scale). At 100% every em here lands on the px it replaced.
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -8592,8 +8594,10 @@ $board-cell-max: 200px;
   }
 
   .byte-msg-form-refresh {
-    width: 28px;
-    height: 28px;
+    // A button doesn't inherit font-size, and the ems below need it to.
+    font-size: 1em;
+    width: 2em;
+    height: 2em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -8620,14 +8624,14 @@ $board-cell-max: 200px;
     position: absolute;
     top: 1px;
     right: 1px;
-    min-width: 12px;
-    height: 12px;
-    border-radius: 6px;
+    min-width: 1.333em;
+    height: 1.333em;
+    border-radius: 0.667em;
     background: var(--bs-warning, #f5b544);
     color: #000;
-    font-size: 9px;
+    font-size: 0.643em;
     font-weight: 700;
-    line-height: 12px;
+    line-height: 1.333;
     text-align: center;
     pointer-events: none;
   }
@@ -8640,7 +8644,7 @@ $board-cell-max: 200px;
   }
 
   .byte-msg-form-label {
-    font-size: 11.5px;
+    font-size: 0.82em;
     letter-spacing: 0.02em;
     opacity: 0.65;
   }
@@ -8651,7 +8655,7 @@ $board-cell-max: 200px;
   }
 
   .byte-msg-form-hint {
-    font-size: 11px;
+    font-size: 0.786em;
     opacity: 0.5;
   }
 
@@ -8683,11 +8687,9 @@ $board-cell-max: 200px;
     min-width: 0;
     -webkit-min-logical-width: 0;
     box-sizing: border-box;
-    padding: 10px 12px;
+    padding: 0.625em 0.75em;
     font: inherit;
-    // 16px minimum, same as the composer and the drawer selects: iOS Safari
-    // zooms the whole layout viewport when a focused field is smaller.
-    font-size: 16px;
+    font-size: 1.143em;
     // `font: inherit` pulls in the bubble's numeric line-height (1.35), and a
     // numeric line-height makes iOS Safari's native <select> clip its text at
     // the top - the option renders half-height with the caps cut off. `normal`
@@ -8698,7 +8700,7 @@ $board-cell-max: 200px;
     // survived the line-height fix because nothing here set a height at all.
     // min-height locks the box so iOS can't shrink it under the text bounds.
     height: auto;
-    min-height: 44px;
+    min-height: 2.75em;
     color: inherit;
     // Colour only: the same global rule paints a white background with a blue
     // caret image on it, and a `background` shorthand here would have to
@@ -8719,6 +8721,16 @@ $board-cell-max: 200px;
       opacity: 0.7;
       border-style: dashed;
     }
+
+    // 16px minimum on a touch screen, same as the composer and the drawer
+    // selects: iOS Safari zooms the whole layout viewport when a focused field
+    // is smaller. A mouse has no such zoom, so there they follow Text size down.
+    @media (pointer: coarse) {
+      --byte-form-floor-font: max(16px, 1.143em);
+      font-size: var(--byte-form-floor-font);
+      --byte-form-floor-height: max(44px, 2.75em);
+      min-height: var(--byte-form-floor-height);
+    }
   }
 
   // Dropping the global background-image also drops the only caret a select
@@ -8727,27 +8739,37 @@ $board-cell-max: 200px;
   select.byte-msg-form-input {
     appearance: none;
     -webkit-appearance: none;
-    padding-right: 34px;
+    padding-right: 2.125em;
     background-image:
       linear-gradient(45deg, transparent 50%, var(--bs-muted) 50%),
       linear-gradient(135deg, var(--bs-muted) 50%, transparent 50%);
     background-position:
-      calc(100% - 18px) center,
-      calc(100% - 13px) center;
+      calc(100% - 1.125em) center,
+      calc(100% - 0.8125em) center;
     background-size:
-      5px 5px,
-      5px 5px;
+      0.3125em 0.3125em,
+      0.3125em 0.3125em;
     background-repeat: no-repeat;
   }
 
   textarea.byte-msg-form-input {
     resize: vertical;
-    min-height: 60px;
+    min-height: 3.75em;
+
+    @media (pointer: coarse) {
+      --byte-form-floor-height: max(60px, 3.75em);
+      min-height: var(--byte-form-floor-height);
+    }
   }
 
   input.byte-msg-form-input[type="color"] {
     padding: 2px;
-    min-height: 40px;
+    min-height: 2.5em;
+
+    @media (pointer: coarse) {
+      --byte-form-floor-height: max(40px, 2.5em);
+      min-height: var(--byte-form-floor-height);
+    }
   }
 
   // Temporal inputs, which are the ones that keep escaping the bubble.
@@ -8760,8 +8782,9 @@ $board-cell-max: 200px;
   // is the only thing that makes those sub-fields subject to the host's width,
   // and `overflow: hidden` is the backstop for the ones that still won't be.
   //
-  // The font-size floor has to stay 16px (iOS zooms the layout viewport for
-  // anything smaller on focus), so shrinking the text is not the way out.
+  // On a touch screen the font-size floor has to stay 16px (iOS zooms the
+  // layout viewport for anything smaller on focus), so shrinking the text is
+  // not the way out.
   input.byte-msg-form-input[type="date"],
   input.byte-msg-form-input[type="datetime-local"],
   input.byte-msg-form-input[type="time"] {
@@ -8770,7 +8793,12 @@ $board-cell-max: 200px;
     display: block;
     overflow: hidden;
     // Removing the appearance also removes the intrinsic height it carried.
-    min-height: 44px;
+    min-height: 2.75em;
+
+    @media (pointer: coarse) {
+      --byte-form-floor-height: max(44px, 2.75em);
+      min-height: var(--byte-form-floor-height);
+    }
 
     // Left-aligned rather than WebKit's default centring, which reserves room
     // on both sides and makes a narrow field overflow sooner.
@@ -8797,7 +8825,7 @@ $board-cell-max: 200px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 13.5px;
+    font-size: 0.964em;
     cursor: pointer;
   }
 
@@ -8807,10 +8835,12 @@ $board-cell-max: 200px;
     -webkit-appearance: none;
     appearance: none;
     flex-shrink: 0;
-    width: 18px;
-    height: 18px;
+    // A form control doesn't inherit font-size, and the ems below need it to.
+    font-size: inherit;
+    width: 1.333em;
+    height: 1.333em;
     margin: 0;
-    border-radius: 5px;
+    border-radius: 0.37em;
     border: 1px solid rgba(255, 255, 255, 0.28);
     background: rgba(255, 255, 255, 0.06);
     cursor: pointer;
@@ -8827,7 +8857,7 @@ $board-cell-max: 200px;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 12px;
+        font-size: 0.889em;
         color: #fff;
       }
     }
@@ -8857,9 +8887,9 @@ $board-cell-max: 200px;
 
     span {
       display: inline-block;
-      padding: 5px 12px;
+      padding: 0.37em 0.889em;
       border-radius: 999px;
-      font-size: 13.5px;
+      font-size: 0.964em;
       background: rgba(255, 255, 255, 0.08);
       border: 1px solid rgba(255, 255, 255, 0.16);
       color: rgba(255, 255, 255, 0.75);
@@ -8899,7 +8929,7 @@ $board-cell-max: 200px;
     flex-shrink: 0;
     min-width: 2.5ch;
     text-align: right;
-    font-size: 13px;
+    font-size: 0.929em;
     opacity: 0.8;
     font-variant-numeric: tabular-nums;
   }
@@ -8934,9 +8964,9 @@ $board-cell-max: 200px;
 
     span {
       display: inline-block;
-      padding: 3px 10px;
+      padding: 0.24em 0.8em;
       border-radius: 999px;
-      font-size: 12.5px;
+      font-size: 0.893em;
       background: transparent;
       border: 1px solid rgba(255, 255, 255, 0.16);
       color: rgba(255, 255, 255, 0.6);
@@ -8961,7 +8991,7 @@ $board-cell-max: 200px;
   }
 
   .byte-msg-form-errors {
-    font-size: 12.5px;
+    font-size: 0.893em;
     color: #f26b6b;
   }
 
@@ -8977,16 +9007,16 @@ $board-cell-max: 200px;
   }
 
   .byte-msg-form-receipt {
-    font-size: 12.5px;
+    font-size: 0.893em;
     opacity: 0.7;
   }
 
   // The global button cascade in forms.scss still lands gradient + bold on a
   // bare <button>, so this restates the panel aesthetic outright.
   button.byte-msg-form-btn {
-    padding: 7px 16px !important;
+    padding: 0.52em 1.185em !important;
     border-radius: 8px !important;
-    font-size: 13.5px !important;
+    font-size: 0.964em !important;
     font-weight: 600 !important;
     box-shadow: none !important;
     text-shadow: none !important;

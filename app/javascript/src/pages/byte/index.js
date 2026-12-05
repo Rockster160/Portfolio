@@ -3591,7 +3591,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // One multiplier, bound to `.byte-msg` in CSS. The server renders the saved
   // value inline so the first paint is already right; this is for changes made
   // after that, from the stepper or from Buddy.
-  const FONT_MIN = 80;
+  const FONT_MIN = 60;
   const FONT_MAX = 200;
   const FONT_STEP = 10;
 
@@ -4049,7 +4049,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (data.kind === "font_scale") {
         // Buddy changed it ("make the text bigger"). Apply here rather than
         // waiting for a reload — the whole point is that they see it happen.
-        applyFontScale(data.scale);
+        // The size is per device, so only the device that asked takes it.
+        if (data.device && data.device === app.dataset.device) {
+          applyFontScale(data.scale);
+        }
         return;
       }
       if (data.kind === "message_deleted") {

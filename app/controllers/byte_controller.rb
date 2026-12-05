@@ -8,6 +8,7 @@ class ByteController < ApplicationController
 
   before_action :authorize_user, except: [:csrf, :manifest, :board_manifest]
   before_action :authorize_owner, except: [:csrf, :manifest, :board_manifest]
+  helper_method :byte_device
 
   MONITOR_CHANNEL = :byte
   # Page size for both the initial render and paginated back-scroll.
@@ -666,7 +667,10 @@ class ByteController < ApplicationController
     metadata[:local_id] = local_id if local_id
 
     incoming_meta = (params[:metadata] || {}).to_unsafe_h rescue {}
-    metadata.merge!(incoming_meta.symbolize_keys.except(:source, :local_id, :reply_to))
+    metadata.merge!(incoming_meta.symbolize_keys.except(:source, :local_id, :reply_to, :device))
+    # Which device sent it, so a tool acting on "make the text smaller" changes
+    # the screen they said it on (see Buddy::Tools set_font_size).
+    metadata[:device] = byte_device
 
     # Which message this is a reply to, if they long-pressed one. It rides in
     # `metadata` so the offline queue carries it through a reload for free, but
@@ -1318,27 +1322,24 @@ class ByteController < ApplicationController
     render json: action.as_wire
   end
 
-  # How big the thread's text renders, for this person, everywhere they open
-  # Byte. Deliberately server-side rather than localStorage: the whole point of
-  # the request was that Buddy can change it too ("make the text bigger"), and
-  # a preference living only in one browser can't be reached from a tool.
+  # How big the thread's text renders on THIS device (see #byte_device). Kept
+  # on the server rather than in localStorage so Buddy can change it too
+  # ("make the text bigger"), for the device that asked.
   def font_scale
     return head(:forbidden) unless current_user&.byte_access?
 
-    current_user.byte_font_scale = params[:scale]
+    current_user.set_byte_size(:font_scale, params[:scale], device: byte_device)
     current_user.save!
-    render json: { scale: current_user.byte_font_scale }
+    render json: { scale: current_user.byte_font_scale(byte_device) }
   end
 
-  # How big the pet is drawn. Same shape and the same reasoning as font_scale:
-  # the setting follows the person to whatever they open Byte on, and it is
-  # reachable from a tool rather than buried in one browser's storage.
+  # How big the pet is drawn on this device. Same shape as font_scale.
   def pet_scale
     return head(:forbidden) unless current_user&.byte_access?
 
-    current_user.byte_pet_scale = params[:scale]
+    current_user.set_byte_size(:pet_scale, params[:scale], device: byte_device)
     current_user.save!
-    render json: { scale: current_user.byte_pet_scale }
+    render json: { scale: current_user.byte_pet_scale(byte_device) }
   end
 
   # Whether Affirmation is one of the rows in the actions list. Same shape as
@@ -1409,6 +1410,17 @@ class ByteController < ApplicationController
   end
 
   private
+
+  # Which browser or app this is, for the settings that differ per device (the
+  # text and Buddy sizes). Every browser, and the web view inside each install
+  # of the app, keeps its own cookie jar, so one long-lived cookie names it.
+  def byte_device
+    @byte_device ||= (
+      cookies.permanent[:byte_device].presence || SecureRandom.hex(8).tap { |key|
+        cookies.permanent[:byte_device] = key
+      }
+    )
+  end
 
   # A press on a board is its own source, so "undo" can say where it came from.
   def interaction_source

@@ -183,19 +183,17 @@ class User < ApplicationRecord
   # How big Byte's thread text renders, as a percentage. Clamped rather than
   # validated: this is set from a stepper AND from a Buddy tool acting on
   # "make the text bigger", and neither is a place to hand back an error.
-  # 100 is the design size; the floor keeps the composer above iOS's zoom
-  # threshold and the ceiling keeps a bubble from being one word wide.
-  FONT_SCALE_RANGE = (80..200)
+  # 100 is the design size; the floor keeps the smallest text readable and
+  # the ceiling keeps a bubble from being one word wide.
+  FONT_SCALE_RANGE = (60..200)
   FONT_SCALE_STEP  = 10
 
-  def byte_font_scale
-    raw = byte_prefs.to_h["font_scale"]
-    raw.presence ? raw.to_i.clamp(FONT_SCALE_RANGE.min, FONT_SCALE_RANGE.max) : 100
+  def byte_font_scale(device=nil)
+    byte_size(:font_scale, device)
   end
 
   def byte_font_scale=(value)
-    scale = value.to_i.clamp(FONT_SCALE_RANGE.min, FONT_SCALE_RANGE.max)
-    self.byte_prefs = byte_prefs.to_h.merge("font_scale" => scale)
+    set_byte_size(:font_scale, value)
   end
 
   # How big the pet is drawn, as a percentage of its design size. The hero band
@@ -206,14 +204,42 @@ class User < ApplicationRecord
   PET_SCALE_RANGE = (60..160)
   PET_SCALE_STEP  = 10
 
-  def byte_pet_scale
-    raw = byte_prefs.to_h["pet_scale"]
-    raw.presence ? raw.to_i.clamp(PET_SCALE_RANGE.min, PET_SCALE_RANGE.max) : 100
+  def byte_pet_scale(device=nil)
+    byte_size(:pet_scale, device)
   end
 
   def byte_pet_scale=(value)
-    scale = value.to_i.clamp(PET_SCALE_RANGE.min, PET_SCALE_RANGE.max)
-    self.byte_prefs = byte_prefs.to_h.merge("pet_scale" => scale)
+    set_byte_size(:pet_scale, value)
+  end
+
+  BYTE_SIZE_RANGES = { font_scale: FONT_SCALE_RANGE, pet_scale: PET_SCALE_RANGE }.freeze
+
+  # Both sizes are kept per device (the browser or app Byte is open in, see
+  # ByteController#byte_device), because a phone and a Mac want different
+  # ones. A device that hasn't picked a size uses the account's, which is what
+  # the setting was before it was per device.
+  def byte_size(key, device=nil)
+    range = BYTE_SIZE_RANGES.fetch(key.to_sym)
+    prefs = byte_prefs.to_h
+    raw = device.presence && prefs.dig("devices", device.to_s, key.to_s)
+    raw = prefs[key.to_s] if raw.blank?
+    raw.presence ? raw.to_i.clamp(range.min, range.max) : 100
+  end
+
+  # Without a device it sets the account's size, which every device that
+  # hasn't picked its own follows.
+  def set_byte_size(key, value, device: nil)
+    range = BYTE_SIZE_RANGES.fetch(key.to_sym)
+    scale = value.to_i.clamp(range.min, range.max)
+    prefs = byte_prefs.to_h
+    if device.present?
+      devices = prefs["devices"].to_h
+      devices[device.to_s] = devices[device.to_s].to_h.merge(key.to_s => scale)
+      self.byte_prefs = prefs.merge("devices" => devices)
+    else
+      self.byte_prefs = prefs.merge(key.to_s => scale)
+    end
+    scale
   end
 
   # Whether Affirmation sits in the actions list. It is the one built-in there
