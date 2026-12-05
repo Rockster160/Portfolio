@@ -112,6 +112,19 @@ RSpec.describe "Buddy app submissions", type: :request do
       expect(user.caches.dig(:battery, :mac)).to include(value: 64)
     end
 
+    it "fires ios_battery naming the device the reading is for, not the app that sent it" do
+      device.update!(name: "Roccos MBP", platform: :macos)
+      submit(kind: "trigger", key: "ios_battery", data: { device: "watch", name: "Apple Watch", level: 90 })
+      submit(kind: "trigger", key: "ios_battery", data: { level: 64 })
+
+      expect(Jil).to have_received(:trigger).with(
+        user, "ios_battery", hash_including(device: "watch", level: 90, device_id: device.id), anything
+      )
+      expect(Jil).to have_received(:trigger).with(
+        user, "ios_battery", hash_including(device: "mac", level: 64), anything
+      )
+    end
+
     it "fires ios_charging when the plug changes, and only then" do
       changes = []
       allow(Jil).to receive(:trigger) { |_user, scope, payload, **|

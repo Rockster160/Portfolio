@@ -199,7 +199,7 @@ module AppDevices
       changes.each { |change|
         change = from_key.deep_symbolize_keys.deep_merge(change)
         payload = DeviceData.call(device: device, key: scope, data: change, pressed_at: pressed_at)
-        trigger!(scope, payload.merge(base_data))
+        trigger!(scope, base_data.merge(payload))
       }
       batch? ? "Sent #{changes.length} #{scope}" : "Sent #{scope}"
     end

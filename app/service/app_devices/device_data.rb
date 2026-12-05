@@ -34,10 +34,12 @@ module AppDevices
     attr_reader :device, :user, :data, :pressed_at
 
     # The dashboard reads `{ phone: { value:, time: } }` and marks a reading
-    # older than 12 hours as stale.
+    # older than 12 hours as stale. The trigger names the same slot, so a
+    # listener can build a key from `device` whatever the app record is called.
     def battery
       slot = (data[:device].to_s.strip.downcase.presence || device.battery_key.to_s)
       slot = slot.parameterize(separator: "_")
+      data[:device] = slot
       charging = ActiveModel::Type::Boolean.new.cast(data[:charging])
       plugged(slot, charging) unless charging.nil?
       return unless device.preference?(:battery_writes_dashboard)
