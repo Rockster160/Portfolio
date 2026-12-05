@@ -12,7 +12,7 @@ Buddy::Tools.register(
     they name a size outright ("set it to 150%").
 
     It applies immediately, everywhere they open Byte, and it sticks. The floor
-    is 80 and the ceiling is 200; asking past either just lands on it, so say
+    is 60 and the ceiling is 200; asking past either just lands on it, so say
     where it ended up rather than promising more.
   TXT
   args:        {
@@ -25,7 +25,7 @@ Buddy::Tools.register(
     percent:   {
       type:        :integer,
       required:    false,
-      description: "Exact size as a percentage of default (80-200). Only when they name a number.",
+      description: "Exact size as a percentage of default (60-200). Only when they name a number.",
     },
   },
   # Level 1: a display preference is instant, visible the moment it lands, and

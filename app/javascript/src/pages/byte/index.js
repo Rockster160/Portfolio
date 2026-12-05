@@ -3591,7 +3591,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // One multiplier, bound to `.byte-msg` in CSS. The server renders the saved
   // value inline so the first paint is already right; this is for changes made
   // after that, from the stepper or from Buddy.
-  const FONT_MIN = 80;
+  const FONT_MIN = 60;
   const FONT_MAX = 200;
   const FONT_STEP = 10;
 

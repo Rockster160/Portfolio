@@ -183,9 +183,9 @@ class User < ApplicationRecord
   # How big Byte's thread text renders, as a percentage. Clamped rather than
   # validated: this is set from a stepper AND from a Buddy tool acting on
   # "make the text bigger", and neither is a place to hand back an error.
-  # 100 is the design size; the floor keeps the composer above iOS's zoom
-  # threshold and the ceiling keeps a bubble from being one word wide.
-  FONT_SCALE_RANGE = (80..200)
+  # 100 is the design size; the floor keeps the smallest text readable and
+  # the ceiling keeps a bubble from being one word wide.
+  FONT_SCALE_RANGE = (60..200)
   FONT_SCALE_STEP  = 10
 
   def byte_font_scale

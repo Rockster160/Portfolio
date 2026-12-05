@@ -45,6 +45,8 @@ RSpec.describe "Byte text size" do
         [120, { direction: :smaller }, 120 - User::FONT_SCALE_STEP],
         [170, { direction: :reset }, 100],
         [100, { percent: 150 }, 150],
+        [70, { direction: :smaller }, 60],
+        [100, { percent: 60 }, 60],
       ].each do |from, payload, expected|
         user.update!(byte_font_scale: from)
         run(payload)
