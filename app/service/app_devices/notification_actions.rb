@@ -40,7 +40,7 @@ module AppDevices
     def for_prompt(prompt)
       options = Array.wrap(prompt.options).map { |option| option.to_h.stringify_keys }
       questions = options.reject { |option| %w[hidden hint].include?(option["type"].to_s) }
-      return {} unless questions.one?
+      return shortcuts_for(prompt, questions) unless questions.one?
 
       question = questions.first
       answer = { kind: :prompt, prompt_id: prompt.id, question: question["question"].to_s }
@@ -69,6 +69,25 @@ module AppDevices
         },
         answer:  answer,
       }
+    end
+
+    # A form of several questions can still be settled from the lock screen by
+    # a shortcut on one of them, which answers that question alone.
+    def shortcuts_for(prompt, questions)
+      question = questions.find { |option| Array(option["shortcuts"]).any? }
+      return {} if question.nil?
+
+      actions = Array(question["shortcuts"]).first(MAX).filter_map { |shortcut|
+        shortcut = shortcut.to_h.stringify_keys
+        value = shortcut["value"].to_s
+        next if value.empty?
+
+        { id: "choice-#{value}", title: shortcut["label"].to_s.presence || value, value: value }
+      }
+      return {} if actions.empty?
+
+      answer = { kind: :prompt, prompt_id: prompt.id, question: question["question"].to_s }
+      { actions: actions, answer: answer }
     end
 
     # A checkbox's answers are true and false, which read as Yes and No.

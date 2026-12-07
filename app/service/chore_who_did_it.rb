@@ -14,10 +14,15 @@
 #   ask:       "household" asks everyone in the household, a list of user ids
 #              asks those of them who are in it. Each gets their own copy; the
 #              first answer settles it and the other copies go.
-#   questions: [{ key:, question:, prefill: }] free-text questions asked
-#              alongside. A non-empty answer is stored in the event's data
-#              under `key`. `prefill: "last"` starts it on the last answer
+#   questions: [{ key:, question:, prefill:, type:, choices:, selected: }]
+#              questions asked alongside. Free text unless `type: "choices"`,
+#              a row of checkboxes over `choices` with `selected` ticked to
+#              start. A non-empty answer is stored in the event's data under
+#              `key`. `prefill: "last"` starts a text one on the last answer
 #              anyone gave it for this chore.
+#   shortcuts: household first names, each a button that answers with that
+#              person and leaves every other question empty, for a doing
+#              whose details don't matter.
 module ChoreWhoDidIt
   module_function
 
@@ -71,17 +76,42 @@ module ChoreWhoDidIt
   def options_for(person, chore, names, at)
     [
       {
-        type:     :chips,
-        question: WHO_QUESTION,
-        choices:  names,
-        default:  likely_doer(chore, names),
-        colors:   ::PromptChips.colors(names),
-      },
+        type:      :chips,
+        question:  WHO_QUESTION,
+        choices:   names,
+        default:   likely_doer(chore, names),
+        colors:    ::PromptChips.colors(names),
+        shortcuts: shortcuts(chore, names).presence,
+      }.compact,
       { type: :datetime, question: WHEN_QUESTION, default: local_datetime(person, at) },
-      *extra_questions(chore).map { |extra|
-        { type: :text, question: extra[:question], default: prefill(chore, extra) }.compact
-      },
+      *extra_questions(chore).map { |extra| extra_option(chore, extra) },
     ]
+  end
+
+  def extra_option(chore, extra)
+    if extra[:type].to_s != "choices"
+      return { type: :text, question: extra[:question], default: prefill(chore, extra) }.compact
+    end
+
+    {
+      type:     :choices,
+      question: extra[:question],
+      choices:  Array(extra[:choices]).map(&:to_s),
+      selected: Array(extra[:selected]).map(&:to_s),
+    }
+  end
+
+  # The chore's shortcut names as buttons on the who question: the person's
+  # first name to read, their username to answer with. A name that isn't one
+  # of the people on offer is left off.
+  def shortcuts(chore, names)
+    people = ::User.where(username: names).to_a
+    Array(settings(chore)[:shortcuts]).filter_map { |name|
+      wanted = name.to_s.downcase.strip
+      member = people.find { |p| p.first_name.to_s.downcase == wanted }
+      member ||= people.find { |p| p.username.to_s.downcase == wanted }
+      { label: member.first_name, value: member.username } if member
+    }
   end
 
   def prefill(chore, extra)
@@ -93,8 +123,12 @@ module ChoreWhoDidIt
     answered.order(updated_at: :desc).first&.response&.dig(extra[:question])
   end
 
+  # A person's half of a split chore with nothing of its own asks what the
+  # whole chore asks.
   def settings(chore)
-    chore.try(:who_did_it).to_h.with_indifferent_access
+    own = chore.try(:who_did_it).to_h
+    own = chore.parent_chore.try(:who_did_it).to_h if own.empty? && chore.try(:sub_chore?)
+    own.with_indifferent_access
   end
 
   # Only ever people in the household, and `user` first, so their copy is the
@@ -119,10 +153,12 @@ module ChoreWhoDidIt
   end
 
   # The answers to the chore's own questions, keyed for the event's data. One
-  # left empty isn't an answer.
+  # left empty isn't an answer; a row of checkboxes answers with the ones
+  # ticked.
   def extra_answers(chore, response)
     extra_questions(chore).each_with_object({}) { |extra, answers|
-      value = response[extra[:question]].to_s.strip
+      raw = response[extra[:question]]
+      value = raw.is_a?(Array) ? raw.map { |item| item.to_s.strip }.compact_blank : raw.to_s.strip
       answers[extra[:key].to_s] = value if value.present?
     }
   end
@@ -188,7 +224,10 @@ module ChoreWhoDidIt
     # that takes a logged event with it.
     close_other_copies!(prompt, by: user, at: at)
     ::ChoreCompletionUndoer.call(user, stand_in) if stand_in
-    leaf = chore.completion_leaf_for(who)
+    # A question can be about one person's half of a split chore, and naming
+    # someone else means their half.
+    whole = (chore.parent_chore if chore.sub_chore?) || chore
+    leaf = whole.completion_leaf_for(who)
     unless done_already?(leaf, at)
       ::ChoreCompleter.new(leaf, who, at: at, recorded_by: user).call
     end

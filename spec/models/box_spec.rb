@@ -47,6 +47,31 @@ RSpec.describe Box do
     expect(tote.hierarchy_ids).to be_empty
   end
 
+  it "carries a rename down the whole trail" do
+    room  = create(:box, user: user, name: "Basement")
+    cubes = create(:box, user: user, name: "Tool Cubes", parent: room)
+    bin   = create(:box, user: user, name: "Batteries", parent: cubes)
+
+    room.reload.update!(name: "Twin Room")
+
+    expect(room.reload.hierarchy).to eq("Twin Room")
+    expect(cubes.reload.hierarchy).to eq("Twin Room > Tool Cubes")
+    expect(bin.reload.hierarchy).to eq("Twin Room > Tool Cubes > Batteries")
+    expect(bin.hierarchy_data.pluck(:name)).to eq(["Twin Room", "Tool Cubes"])
+  end
+
+  it "carries a move down the whole trail" do
+    garage = create(:box, user: user, name: "Garage")
+    shelf  = create(:box, user: user, name: "Shelf")
+    bin    = create(:box, user: user, name: "Bin", parent: shelf)
+    lid    = create(:box, user: user, name: "Lid", parent: bin)
+
+    shelf.reload.update!(parent_key: garage.param_key)
+
+    expect(lid.reload.hierarchy).to eq("Garage > Shelf > Bin > Lid")
+    expect(lid.hierarchy_ids).to eq([garage.param_key, shelf.param_key, bin.param_key])
+  end
+
   it "lists descendants parents-first" do
     garage = create(:box, user: user, name: "Garage")
     shelf  = create(:box, user: user, name: "Shelf", parent: garage)

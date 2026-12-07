@@ -37,7 +37,9 @@ class Box < ApplicationRecord
 
   before_save :set_param_key, if: :new_record?
   before_save :set_hierarchy, if: :reset_hierarchy?
-  before_save :cascade_hierarchy, if: :hierarchy_ids_changed?
+  # `hierarchy` as well as the ids: a rename leaves every id where it was but
+  # changes the trail spelled out on everything underneath.
+  before_save :cascade_hierarchy, if: -> { hierarchy_ids_changed? || hierarchy_changed? }
   before_save -> { self.parent_key = parent_key.presence }, if: :parent_key_changed?
 
   # `empty` is what makes a row read as an item rather than a container, and
@@ -207,6 +209,7 @@ class Box < ApplicationRecord
   def reset_hierarchy?
     return true if @reset_hierarchy
     return true if parent_key_changed?
+    return true if name_changed?
     return true if new_record?
 
     false

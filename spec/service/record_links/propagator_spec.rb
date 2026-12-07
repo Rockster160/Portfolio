@@ -913,6 +913,107 @@ RSpec.describe RecordLinks::Propagator do
       end
     end
 
+    describe "a split chore that asks what went in, with a button for a housemate" do
+      let!(:laundry) {
+        chore!("Laundry").tap { |c|
+          c.update!(who_did_it: {
+            questions: [
+              {
+                key:      :washed,
+                question: "What was washed?",
+                type:     :choices,
+                choices:  %w[Clothes Rags Towel Robe Sheets],
+                selected: %w[Clothes],
+              },
+              { key: :washed_other, question: "Other" },
+            ],
+            shortcuts: [partner.first_name],
+          })
+        }
+      }
+      # Each person's half carries the chore's name too, and the event can
+      # land on either one.
+      let!(:mine) { half!(user) }
+      let!(:theirs) { half!(partner) }
+
+      def half!(person)
+        Chore.create!(
+          chore_household:  household,
+          created_by_user:  user,
+          name:             "Laundry",
+          parent_chore:     laundry,
+          assigned_to_user: person,
+        )
+      end
+
+      before { link!(:event, "Laundry", :chore, "Laundry", ask_who: true) }
+
+      def done
+        ChoreCompletion.where(chore_id: [laundry.id, mine.id, theirs.id], anonymous: false)
+      end
+
+      it "asks with Clothes ticked, a box for anything else, and a housemate button",
+        :aggregate_failures do
+        log_event!("Laundry")
+
+        options = user.prompts.sole.options.index_by { |option| option["question"] }
+        expect(options["What was washed?"]).to include(
+          "type"     => "choices",
+          "choices"  => %w[Clothes Rags Towel Robe Sheets],
+          "selected" => %w[Clothes],
+        )
+        expect(options["Other"]["type"]).to eq("text")
+        expect(options["Who did it?"]["shortcuts"]).to eq(
+          [{ "label" => partner.first_name, "value" => partner.username }],
+        )
+      end
+
+      it "keeps what was ticked and written on the event", :aggregate_failures do
+        event = log_event!("Laundry")
+
+        prompt = user.prompts.sole
+        RecordLinks::Guard.reset!
+        prompt.update!(response: {
+          "Who did it?"      => user.username,
+          "When?"            => 5.minutes.ago.iso8601,
+          "What was washed?" => %w[Clothes Sheets],
+          "Other"            => " Rug ",
+        })
+        Jil::Executor.trigger(user, :prompt, prompt.with_jil_attrs(status: :complete))
+
+        expect(event.reload.data).to eq("washed" => %w[Clothes Sheets], "washed_other" => "Rug")
+        expect(done.sole).to have_attributes(user_id: user.id, chore_id: mine.id)
+      end
+
+      it "credits the housemate's own half when they're named" do
+        log_event!("Laundry")
+
+        answer!(user.prompts.sole, partner.username, 5.minutes.ago.change(usec: 0))
+
+        expect(done.sole).to have_attributes(user_id: partner.id, chore_id: theirs.id)
+      end
+
+      it "settles it from the Byte form's housemate button, recording nothing else",
+        :aggregate_failures do
+        allow(WebPushNotifications).to receive(:send_to_byte)
+        user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
+        event = log_event!("Laundry")
+        halves = [laundry.id, mine.id, theirs.id]
+        stand_in = ChoreCompletion.find_by!(anonymous: true, chore_id: halves)
+        action = Buddy::PromptDelivery.open_forms(user, user.prompts.sole.id).sole
+        buttons = action.byte_message.metadata.dig("form", "actions")
+        button = buttons.find { |b| b["label"] == partner.first_name }
+        RecordLinks::Guard.reset!
+
+        result = Buddy::FormAction.submit!(action, values: button["values"], key: button["key"])
+
+        expect(result[:ok]).to be(true)
+        expect(done.sole).to have_attributes(user_id: partner.id, chore_id: theirs.id)
+        expect(done.sole.completed_at).to eq(stand_in.completed_at)
+        expect(event.reload.data).to be_nil
+      end
+    end
+
     describe "a board press for a chore that asks the whole household" do
       let!(:fed) { chore!("Puppy Fed").tap { |c| c.update!(who_did_it: { ask: :household }) } }
 

@@ -14,7 +14,10 @@ module Buddy
   #
   # Descriptor:
   #   { key:, label:, type:, value:, choices:, min:, max:, step:, required:, hint:,
-  #     style:, labels:, placeholder: }
+  #     style:, labels:, placeholder:, shortcuts: }
+  #
+  # `shortcuts` are `[{ label:, value: }]` on a pick: each is a footer button
+  # that sends that value for this field and nothing for the rest.
   #
   # `style` draws a type differently without changing what it answers: a
   # `choices` in :toggles is a row of small buttons. `labels` is what a choice
@@ -64,7 +67,7 @@ module Buddy
     # A form asking one checkbox is a yes/no, so it goes out as two buttons
     # that each send their answer. No stands in for Skip: it is the decline,
     # and a third way out would only make them pick between two.
-    def buttons(spec, yes_no: nil)
+    def buttons(spec, yes_no: nil, fields: [])
       if yes_no
         return [
           answer_button(yes_no, "No", :plain, false),
@@ -84,12 +87,22 @@ module Buddy
       }
       return alternates if spec[:submit] == false
 
-      alternates + [{
+      alternates + shortcut_buttons(fields) + [{
         "key"   => Buddy::FormAction::SUBMIT_KEY,
         "label" => spec[:submit].to_s.presence || "Send",
         "style" => "primary",
         "sends" => true,
       }]
+    end
+
+    # A shortcut sends its own answer and nothing else, so every other field
+    # arrives empty whatever the boxes on screen hold.
+    def shortcut_buttons(fields)
+      normalize(fields).flat_map { |field|
+        Array(field[:shortcuts]).map { |shortcut|
+          answer_button(field[:key], shortcut[:label], :plain, shortcut[:value])
+        }
+      }
     end
 
     # The key of the one question a form asks when that question is a lone
@@ -137,8 +150,17 @@ module Buddy
           required:    field.fetch(:required, true) ? true : false,
           hint:        field[:hint].to_s.presence,
           search:      (PromptSearch.config(field[:search]) if type == SEARCH && field[:search].respond_to?(:to_h)),
+          shortcuts:   shortcuts(field),
         }.compact
       }
+    end
+
+    def shortcuts(field)
+      Array(field[:shortcuts]).filter_map { |shortcut|
+        shortcut = shortcut.to_h.symbolize_keys
+        value = shortcut[:value].to_s
+        { label: shortcut[:label].to_s.presence || value, value: value } if value.present?
+      }.presence
     end
 
     # Turn what the browser posted into the values a tool's payload wants.

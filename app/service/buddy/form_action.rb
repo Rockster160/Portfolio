@@ -430,7 +430,7 @@ module Buddy
           "action_expires_at" => action.expires_at&.iso8601,
           "form"              => {
             "fields"  => fields.map { |f| f.transform_keys(&:to_s) },
-            "actions" => Buddy::FormFields.buttons(spec, yes_no: yes_no),
+            "actions" => Buddy::FormFields.buttons(spec, yes_no: yes_no, fields: fields),
             # The question the buttons answer, which is then not drawn as a box.
             "yes_no"  => yes_no,
             "status"  => "pending",

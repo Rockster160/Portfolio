@@ -177,6 +177,7 @@ module Buddy
           max:         field[:max],
           step:        field[:step],
           hint:        field[:hint],
+          shortcuts:   field[:shortcuts],
           required:    REQUIRED_TYPES.include?(field[:type]) && !field[:optional],
         }.compact
       }
@@ -269,7 +270,21 @@ module Buddy
         max:         option[:max],
         step:        option[:step],
         hint:        hint_for(option),
+        shortcuts:   shortcuts_of(option),
       }.compact
+    end
+
+    # Buttons that answer this one question and send the form, leaving every
+    # other question empty. Only a pick the question actually offers.
+    def shortcuts_of(option)
+      choices = Array(option[:choices]).map(&:to_s)
+      Array(option[:shortcuts]).filter_map { |shortcut|
+        shortcut = shortcut.to_h.symbolize_keys
+        value = shortcut[:value].to_s
+        next unless choices.include?(value)
+
+        { label: shortcut[:label].to_s.presence || value, value: value }
+      }.presence
     end
 
     def prefill(option)
