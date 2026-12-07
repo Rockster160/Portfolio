@@ -263,6 +263,7 @@ module Buddy
       title = "#{item[:owner]}'s #{title}" if item[:mine] == false && item[:owner].present?
 
       bits = [item[:time], title]
+      bits << "with #{item[:with]}" if item[:with].present?
       bits << item[:where] if item[:where].present?
       # NOT the calendar. It sits where a place sits and gets read as one:
       # "a hair trim at 10:00 AM at Alchemibluum" names the calendar the trim
@@ -337,6 +338,7 @@ module Buddy
 
     def week_line(item)
       bits = [item[:day], item[:time], item[:title]]
+      bits << "with #{item[:with]}" if item[:with].present?
       bits << item[:where] if item[:where].present?
       bits << "cancelled" if item[:cancelled]
       bits.compact_blank.join(" · ")

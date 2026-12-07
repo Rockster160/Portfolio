@@ -10,10 +10,26 @@ module Shipments
     DAY_NAMES = Date::DAYNAMES.compact
     WDAY_REGEX = Regexp.new("\\b(?:#{DAY_NAMES.flat_map { |d| [d, d.first(3)] }.join("|")})\\b")
 
-    # A bare weekday/month-day has no year; roll it forward so a date that has
-    # already passed this week/year resolves to the next occurrence.
-    def future(date)
-      loop { date.past? ? date += 1.week : (break date) }
+    # A month and day this far gone is next year's: "January 3" read in late
+    # December. Anything nearer is the day as written, so a package that's
+    # running late still shows the day it was promised.
+    NEXT_YEAR_AFTER = 2.months
+
+    # The next one from today in the person's zone, today included.
+    # `Date.parse` fills in the week from the server's clock instead.
+    def next_weekday(text)
+      today = Time.zone.today
+      today + ((Date._parse(text)[:wday] - today.wday) % 7)
+    end
+
+    # This year's, unless it's long past. `Date.parse` takes the year from the
+    # server's clock, and a past date stepped forward a week at a time lands on
+    # the wrong day of the month.
+    def month_day(text)
+      today = Time.zone.today
+      parts = Date._parse(text)
+      date = Date.new(today.year, parts[:mon], parts[:mday])
+      date < today - NEXT_YEAR_AFTER ? date.next_year : date
     end
 
     def arrival_date_from(text)
@@ -32,22 +48,22 @@ module Shipments
 
       # "Arriving <Weekday>" - parse to next occurrence
       if (match = text.match(/Arriving\s+(#{WDAY_REGEX})/))
-        return future(Date.parse(match[1]))
+        return next_weekday(match[1])
       end
 
       # "Arriving <Month> <day>" / "Estimated to arrive by <Month> <day>" - explicit date
       if (match = text.match(/(?:Arriving|Estimated\s+to\s+arrive)\s+(?:by\s+)?(#{MONTH_REGEX}\s+\d{1,2})/i))
-        return future(Date.parse(match[1]))
+        return month_day(match[1])
       end
 
       # "Arriving between <Month> <day>" - take the lower bound
       if (match = text.match(/Arriving\s+between\s+(#{MONTH_REGEX}\s+\d{1,2})/))
-        return future(Date.parse(match[1]))
+        return month_day(match[1])
       end
 
       # Fallback - bare "Month Day" anywhere in the text
       if (date_str = text[/(#{MONTH_REGEX})\s+\d{1,2}/])
-        return future(Date.parse(date_str))
+        return month_day(date_str)
       end
 
       nil

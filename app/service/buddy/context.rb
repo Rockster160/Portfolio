@@ -383,6 +383,7 @@ module Buddy
               time:           (i.all_day ? "today" : Buddy::Clock.at(i.start_at, zone: user.timezone)),
               all_day:        (true if i.all_day),
               title:          i.name,
+              with:           invite_with(i),
               # The BASIC form, which is what gets said: "Horsetail Falls",
               # not "Horsetail Falls, Alpine, UT". The full address is a
               # deliberate question and goes through `search_agenda`.
@@ -447,6 +448,7 @@ module Buddy
               day:           day_label(local, user, now),
               time:          (i.all_day ? "all day" : Buddy::Clock.at(local)),
               title:         i.name,
+              with:          invite_with(i),
               # Often the difference between a mention that means something
               # and one that doesn't: "a pickup Saturday" was `Pickup B and
               # Saya`, 4pm, at the airport.
@@ -502,6 +504,16 @@ module Buddy
 
         cadence = item[:cadence]
         cadence.blank? || ROUTINE_CADENCES.exclude?(cadence)
+      end
+
+      # Who else is on an invite, by name. An invite's title is often written
+      # for the person invited ("Rocco Nicholls - Clio Screening Interview"),
+      # and read without this it names them as the one they're meeting. A
+      # name that is only an email address says nothing worth saying.
+      def invite_with(item)
+        people = [item.organizer, *item.attendees].compact.reject { |person| person["self"] }
+        names = people.filter_map { |person| person["display_name"].to_s.strip.presence }
+        names.reject { |name| name.include?("@") }.uniq.first(3).to_sentence.presence
       end
 
       def schedule_cadence(item)

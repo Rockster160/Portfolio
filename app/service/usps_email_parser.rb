@@ -149,7 +149,7 @@ class UspsEmailParser
   end
 
   # USPS prints an explicit "Month Day, Year" — parse it directly (with the year)
-  # rather than the year-less future() fallback so it stays accurate.
+  # rather than the year-less month_day fallback, which has to guess the year.
   def delivery_date
     combined = "#{subject} #{body_text}"
     if (m = combined.match(/(#{MONTH_REGEX}\s+\d{1,2},?\s+\d{4})/i))

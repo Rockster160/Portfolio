@@ -4609,6 +4609,37 @@ BUDDY_EDGE_PROBES = [
       },
     }
   },
+  # An invite named for the person invited, in the week of a Today.
+  {
+    case:        "prod 13285",
+    briefing:    true,
+    say:         ->(user) {
+      interview = {
+        day:   "Tue",
+        time:  "12:15pm",
+        title: "#{user.first_name} Nicholls - Clio Screening Interview",
+        with:  "Patrick MacAllister",
+        where: "+1 555-010-0199",
+      }
+      facts = {
+        name:    user.first_name,
+        today:   [],
+        week:    [interview],
+        due:     [],
+        jobs:    [],
+        checked: [],
+        waiting: [],
+        stash:   [],
+        alpine:  {},
+      }
+      Buddy::TodayBriefing.seed(facts: facts)
+    },
+    tool:        :none,
+    never_reply: /\bwith\s+(?:Rocco|you)\b/i,
+    note:        "the Today said \"The Clio screening interview with Rocco Nicholls is at " \
+                 "12:15pm\": the invite's title leads with the candidate's own name, and the " \
+                 "line had nothing else saying who it was with",
+  },
   # Their regulars are in their log: every drink is a `Drink` with what it was
   # in the notes.
   {
@@ -5182,7 +5213,8 @@ namespace :buddy do
     stats[:probe_index] += 1
     return run_isolated(user, probe) if isolated?(probe)
 
-    evaluate(probe[:say], user: user, probe: probe)
+    say = probe[:say].respond_to?(:call) ? probe[:say].call(user) : probe[:say]
+    evaluate(say, user: user, probe: probe.merge(say: say))
   end
 
   def isolated?(probe)
@@ -5334,6 +5366,8 @@ namespace :buddy do
         # an action - Turn asks whether anything was PROPOSED, and reading the
         # context proposes nothing.
         break if nudged || calls.any? { |c| BUDDY_EVAL_READERS.exclude?(c[:name].to_sym) }
+        # Nor is a Today: production doesn't read one for claims.
+        break if briefing
 
         nudge = eval_nudge(text, spoken.to_s, user)
         break if nudge.nil?

@@ -293,4 +293,24 @@ RSpec.describe Buddy::BriefingFacts do
     expect(line.call("Mon 9:30am")).to include("- 9:30am · Check")
     expect(line.call("7pm")).to include("- 7pm · Check")
   end
+
+  # An invite's title is often written for the person invited, so who they're
+  # meeting is said beside it rather than left to be read out of the title.
+  it "says who else is on an invite, today and later in the week", :aggregate_failures do
+    interview = { title: "Rocco Nicholls - Clio Screening Interview", with: "Patrick MacAllister" }
+    block = described_class.block(
+      today: [interview.merge(time: "12:15pm")],
+      due:   [],
+      jobs:  [],
+      week:  [interview.merge(day: "Tue", time: "12:15pm")],
+      stash: [],
+    )
+
+    expect(block).to include(
+      "- 12:15pm · Rocco Nicholls - Clio Screening Interview · with Patrick MacAllister",
+    )
+    expect(block).to include(
+      "- Tue · 12:15pm · Rocco Nicholls - Clio Screening Interview · with Patrick MacAllister",
+    )
+  end
 end

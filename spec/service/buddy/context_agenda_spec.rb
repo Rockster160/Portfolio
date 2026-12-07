@@ -60,6 +60,30 @@ RSpec.describe Buddy::Context, ".build agenda" do
     expect(today["Marcos Jones's birthday"]).not_to have_key(:passed)
   end
 
+  # The other people on an invite, by name: never the person themselves, and
+  # never a bare address.
+  it "names who else is on an invite", :aggregate_failures do
+    pat = { "email" => "pat@clio.com", "display_name" => "Patrick MacAllister" }
+    item(
+      name:     "Rocco Nicholls - Clio Screening Interview",
+      start_at: 2.days.from_now,
+      metadata: {
+        "organizer" => pat,
+        "attendees" => [
+          pat,
+          { "email" => "me@example.com", "display_name" => "Rocco Nicholls", "self" => true },
+          { "email" => "recruiting@clio.com", "display_name" => "recruiting@clio.com" },
+        ],
+      },
+    )
+    item(name: "Dentist", start_at: 2.days.from_now)
+
+    upcoming = built[:upcoming_agenda].index_by { |i| i[:title] }
+
+    expect(upcoming["Rocco Nicholls - Clio Screening Interview"][:with]).to eq("Patrick MacAllister")
+    expect(upcoming["Dentist"]).not_to have_key(:with)
+  end
+
   # An all-day event is stored at the LOCAL midnight of its date, so a today
   # window of `now .. now+24h` would pull tomorrow's into today. A cancelled
   # routine is a heads-up; a cancelled one-off is noise.
