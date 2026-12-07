@@ -3500,6 +3500,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     autosize();
   });
 
+  // A space typed into a field on a Mac goes in by hand. In the Mac app a field
+  // focused from script (Reply, or typing before clicking into it) is focused
+  // as far as the page knows but not as far as the web view does: letters
+  // still land, and Space is kept back to scroll the page. Only where there is
+  // no touch screen, since a phone's keyboard autocorrects on Space.
+  const macKeyboard = navigator.maxTouchPoints === 0 || window.BuddyNative?.mac === true;
+  document.addEventListener("keydown", (e) => {
+    if (!macKeyboard || e.key !== " " || e.defaultPrevented || e.isComposing) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const field = e.target;
+    const typed =
+      field instanceof HTMLTextAreaElement ||
+      (field instanceof HTMLInputElement && /^(text|search|url|email)$/.test(field.type));
+    if (!typed || field.readOnly || field.disabled) return;
+    e.preventDefault();
+    // execCommand keeps the space on the field's undo stack; setRangeText is
+    // the fallback where it isn't supported.
+    if (!document.execCommand("insertText", false, " ")) {
+      field.setRangeText(" ", field.selectionStart, field.selectionEnd, "end");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+
   // Click-to-focus (mouse only — a mobile TAP shouldn't pop the keyboard
   // unexpectedly). Clicking empty space in the thread focuses the composer;
   // messages, interactive elements and active text selections are left alone.
@@ -3593,7 +3616,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // ---- reader font size ----
   //
-  // One multiplier, bound to `.byte-msg` in CSS. The server renders the saved
+  // One multiplier, bound to every pixel font size. The server renders the saved
   // value inline so the first paint is already right; this is for changes made
   // after that, from the stepper or from Buddy.
   const FONT_MIN = 60;
@@ -3602,7 +3625,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   function applyFontScale(scale) {
     const pct = Math.min(FONT_MAX, Math.max(FONT_MIN, Number(scale) || 100));
-    app.style.setProperty("--byte-font-scale", String(pct / 100));
+    // On the root as well as the app: the drawer, modals and notices sit
+    // beside `.byte-app`, and every pixel font size reads this (TextSizeCss).
+    [document.documentElement, app].forEach((el) =>
+      el.style.setProperty("--byte-font-scale", String(pct / 100)),
+    );
     app.dataset.fontScale = String(pct);
     const out = document.querySelector("[data-byte-font-value]");
     if (out) out.textContent = `${pct}%`;

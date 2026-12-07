@@ -91,6 +91,7 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
   func refreshNativeInfo() {
     let info: [String: Any] = [
       "platform": "ios",
+      "mac": ProcessInfo.processInfo.isMacCatalystApp,
       "deviceId": Session.current?.deviceId ?? NSNull(),
       "features": Feature.enabled.map(\.rawValue).sorted(),
     ]

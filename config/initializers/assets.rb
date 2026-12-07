@@ -25,3 +25,9 @@ Rails.application.config.assets.precompile += %w[icon_field.js]
 # application.js, application.css, and all non-JS/CSS in the app/assets
 # folder are already added.
 # Rails.application.config.assets.precompile += %w( admin.js admin.css )
+
+# Every pixel font size follows Text size on the pages that set it.
+require Rails.root.join("lib/text_size_css").to_s
+Rails.application.config.assets.configure { |env|
+  env.register_postprocessor("text/css", TextSizeCss)
+}

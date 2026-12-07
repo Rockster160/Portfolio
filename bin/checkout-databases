@@ -1,0 +1,63 @@
+#!/usr/bin/env ruby
+# Makes this checkout's own databases (config/checkout_database.rb) where it has none. `wt` runs
+# it on a new worktree; run it by hand in one made before. Each database that exists is left
+# alone, so running it again changes nothing.
+#
+#   test         created empty, since booting the app already reads from it, then the schema
+#                loaded.
+#   development  a copy of the main checkout's, so the worktree starts with real data. The
+#                request log's rows are left out (the rest of the table comes over), since they
+#                are most of its size and nothing reads them back in development.
+require_relative "../config/checkout_database"
+
+MAIN_DEVELOPMENT = CheckoutDatabase::DEVELOPMENT
+SKIPPED_ROWS = %w[log_trackers].freeze
+
+def exists?(name)
+  sql = "SELECT 1 FROM pg_database WHERE datname = '#{name}'"
+  IO.popen(["psql", "-d", "postgres", "-Atc", sql], &:read).strip == "1"
+end
+
+def copy_development(name)
+  system("createdb", name, exception: true)
+  skipped = SKIPPED_ROWS.map { |table| "--exclude-table-data=#{table}" }
+  dump = ["pg_dump", "--format=custom", "--no-owner", *skipped, MAIN_DEVELOPMENT]
+  restore = ["pg_restore", "--no-owner", "--exit-on-error", "-d", name]
+  dumped, restored = IO.pipe.then { |reader, writer|
+    dumper = Process.spawn(*dump, out: writer)
+    restorer = Process.spawn(*restore, in: reader)
+    writer.close
+    reader.close
+    [dumper, restorer].map { |pid| Process.wait2(pid).last.success? }
+  }
+  return if dumped && restored
+
+  # Half a copy would pass for a whole one on the next run.
+  system("dropdb", "--if-exists", "--force", name)
+  raise "couldn't copy #{MAIN_DEVELOPMENT} into #{name}"
+end
+
+Dir.chdir(File.expand_path("..", __dir__))
+
+test = CheckoutDatabase.test
+development = CheckoutDatabase.development
+
+if development == MAIN_DEVELOPMENT
+  puts("#{development}: the main checkout's, already there")
+elsif exists?(development)
+  puts("#{development}: already there")
+else
+  puts("Copying #{MAIN_DEVELOPMENT} into #{development}")
+  copy_development(development)
+  system("bin/rails", "db:migrate", exception: true)
+  puts("WROTE #{development}")
+end
+
+if exists?(test)
+  puts("#{test}: already there")
+else
+  puts("Creating #{test}")
+  system("createdb", test, exception: true)
+  system({ "RAILS_ENV" => "test" }, "bin/rails", "db:schema:load", exception: true)
+  puts("WROTE #{test}")
+end

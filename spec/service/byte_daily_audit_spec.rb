@@ -185,6 +185,77 @@ RSpec.describe ByteDailyAudit do
       end
     end
 
+    # Task speed against each task's own history, rendered into the prompt so a
+    # slow climb is in front of the run without it having to think to look.
+    describe "the task speed it carries" do
+      let(:now)  { Time.zone.parse("2026-08-12 14:32:00") }
+      let(:task) { create(:task, user: user, name: "Garage Check") }
+
+      def ran(ms, at:)
+        Execution.create!(
+          user:        user,
+          task:        task,
+          status:      :success,
+          started_at:  at,
+          finished_at: at + (ms / 1000.0).seconds,
+        )
+      end
+
+      it "names a task that ran slow, with its weekly medians" do
+        (1..3).each { |week| 3.times { |i| ran(200, at: now - 1.day - week.weeks + i.hours) } }
+        3.times { |i| ran(1_500, at: now - (i + 1).hours) }
+
+        body = described_class.prompt(user, now: now)
+
+        expect(body).to include(
+          "**Garage Check** (task #{task.id})",
+          "spike, most runs: median 1.5s against a usual 200ms",
+        )
+        expect(body).to include("weekly medians, oldest first: 200ms, 200ms, 200ms, 1.5s")
+      end
+
+      it "says so when nothing moved" do
+        body = described_class.prompt(user, now: now)
+
+        expect(body).to include("No task ran slower than its own history.")
+      end
+    end
+
+    describe "the feature requests it carries" do
+      let(:now) { Time.zone.parse("2026-08-12 14:32:00") }
+
+      def requested(title, at:, status: :open)
+        FeatureRequest.create!(
+          user:       user,
+          title:      title,
+          body:       "#{title}, please",
+          status:     status,
+          created_at: at,
+        )
+      end
+
+      it "lists the open ones and marks the one written in this window" do
+        requested("Flash the light when the garage opens", at: now - 2.hours)
+        requested("Repeating timer", at: now - 20.days)
+
+        body = described_class.prompt(user, now: now)
+
+        expect(body).to include("**Flash the light when the garage opens** (request")
+        expect(body).to match(/Flash the light when the garage opens\*\* \([^)]*NEW in this window/)
+        expect(body).to include("**Repeating timer**")
+        expect(body).not_to match(/Repeating timer\*\* \([^)]*NEW/)
+      end
+
+      it "leaves out the ones already shipped or declined" do
+        requested("Already built", at: now - 2.hours, status: :shipped)
+        requested("Turned down", at: now - 2.hours, status: :declined)
+
+        body = described_class.prompt(user, now: now)
+
+        expect(body).not_to include("Already built", "Turned down")
+      end
+    end
+
     describe ".span_length" do
       let(:tz) { ActiveSupport::TimeZone["America/Denver"] }
 

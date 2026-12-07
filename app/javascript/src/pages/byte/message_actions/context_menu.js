@@ -187,8 +187,13 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
     root.appendChild(el);
 
     // Taps inside the menu must not bubble out to the document handler that
-    // closes it.
-    el.addEventListener("pointerdown", (e) => e.stopPropagation());
+    // closes it. A press on one of its buttons also leaves focus where it was,
+    // so Reply finds the composer still being typed in rather than handing
+    // focus back to it from a button that has just disappeared.
+    el.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (e.target.closest("button")) e.preventDefault();
+    });
     el.addEventListener("click", (e) => e.stopPropagation());
 
     el.querySelector("[data-menu-copy-id]").addEventListener("click", (e) => {
