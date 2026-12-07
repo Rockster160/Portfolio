@@ -1,6 +1,6 @@
 // Long-press (touch) / right-click (desktop) context menu on a message
-// bubble. Four actions — Reply, Copy ID, Copy full message, Report a problem —
-// plus a header showing the message's id (verbatim + hand-selectable if the
+// bubble. Its actions — Reply, Copy ID, Copy full message, Select text, Report a
+// problem — plus a header showing the message's id (verbatim + hand-selectable if the
 // clipboard write is blocked in a non-secure context or on denied permission)
 // and its send time.
 //
@@ -20,10 +20,25 @@
 import { reactionRecents, toggleReaction, pickReaction } from "./reactions";
 import { renderIconValue } from "../../../icon_picker";
 
+function nativeBridge() {
+  return window.BuddyNative && window.webkit?.messageHandlers?.buddy;
+}
+
 // Write to the clipboard with a graceful fallback for browsers / contexts
 // where the async Clipboard API is unavailable or rejected (e.g. http, or
-// permission denied). Returns true on success.
+// permission denied). Returns true on success. Inside the app the app writes
+// it: the web view's Clipboard API can report success without the text ever
+// reaching the pasteboard.
 async function writeClipboard(text) {
+  const bridge = nativeBridge();
+  if (bridge) {
+    try {
+      await bridge.postMessage({ name: "copy", args: { text } });
+      return true;
+    } catch (_e) {
+      // fall through to the browser's own paths
+    }
+  }
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -125,6 +140,15 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
   // cancelled every selection on the page until you happened to tap a message
   // again. That is the "can't select anything, anywhere" bug.
   let guardUntil = 0;
+  // The bubble under a touch that might become a long-press. It can't be
+  // selected for as long as the finger is down, so iOS never starts its own
+  // selection (and magnifier) under the menu.
+  let pressedNode = null;
+  // The bubble "Select text" opened up. A hold inside it is left to iOS, so the
+  // selection can be dragged out, until a press lands anywhere else.
+  let selectingNode = null;
+  // The bubble the open menu belongs to.
+  let menuNode = null;
 
   const LONG_PRESS_MS = 480;
   const MOVE_CANCEL_PX = 10;
@@ -157,6 +181,7 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
       <button type="button" class="byte-msg-menu-item" data-menu-reply hidden>Reply</button>
       <button type="button" class="byte-msg-menu-item" data-menu-retry hidden>Send it again</button>
       <button type="button" class="byte-msg-menu-item" data-menu-copy-full>Copy full message</button>
+      <button type="button" class="byte-msg-menu-item" data-menu-select>Select text</button>
       <button type="button" class="byte-msg-menu-item is-report" data-menu-report>Report a problem</button>
     `;
     root.appendChild(el);
@@ -171,6 +196,11 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
     });
     el.querySelector("[data-menu-copy-full]").addEventListener("click", (e) => {
       runCopy(e.currentTarget, menu.dataset.msgFull || "");
+    });
+    el.querySelector("[data-menu-select]").addEventListener("click", () => {
+      const node = menuNode;
+      closeMenu();
+      if (node) selectText(node);
     });
     el.querySelector("[data-menu-report]").addEventListener("click", (e) => {
       runReport(e.currentTarget, menu.dataset.msgId || "");
@@ -350,6 +380,7 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
 
   function openMenu(node, x, y) {
     if (!menu) menu = buildMenu();
+    menuNode = node;
     const id = node.dataset.messageId || "";
     const full =
       node.dataset.fullBody ??
@@ -397,6 +428,9 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
     retryBtn.disabled = false;
 
     menu.hidden = false;
+    // Its width is in em so it follows Text size, which at the larger sizes is
+    // wider than a phone; capped here because SassC can't mix units in min().
+    menu.style.maxWidth = `min(20em, ${window.innerWidth - 16}px)`;
     positionMenu(x, y);
     bindDismiss();
   }
@@ -446,6 +480,37 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
     }
   }
 
+  function releasePress() {
+    cancelPress();
+    pressedNode?.classList.remove("is-pressing");
+    pressedNode = null;
+  }
+
+  function selectText(node) {
+    stopSelecting();
+    selectingNode = node;
+    node.classList.add("is-selecting");
+    guardUntil = 0;
+    const range = document.createRange();
+    range.selectNodeContents(node.querySelector("[data-body]") || node);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function stopSelecting() {
+    selectingNode?.classList.remove("is-selecting");
+    selectingNode = null;
+  }
+
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (selectingNode && !selectingNode.contains(e.target)) stopSelecting();
+    },
+    { passive: true },
+  );
+
   // Touch / pen: hold to open. Mouse is handled by `contextmenu` (right-click)
   // so desktop text-selection drags are never interrupted by a press timer.
   thread.addEventListener("pointerdown", (e) => {
@@ -454,10 +519,12 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
     // button inside a bubble still ends the previous gesture.
     longFired = false;
     const node = pressableMessage(e.target);
-    if (!node) return;
+    if (!node || node === selectingNode) return;
     startX = e.clientX;
     startY = e.clientY;
-    cancelPress();
+    releasePress();
+    pressedNode = node;
+    node.classList.add("is-pressing");
     pressTimer = setTimeout(() => {
       pressTimer = null;
       longFired = true;
@@ -472,11 +539,11 @@ export function initMessageContextMenu(thread, root, { onNotice, onReply } = {})
       Math.abs(e.clientX - startX) > MOVE_CANCEL_PX ||
       Math.abs(e.clientY - startY) > MOVE_CANCEL_PX
     ) {
-      cancelPress();
+      releasePress();
     }
   });
   ["pointerup", "pointercancel", "pointerleave"].forEach((ev) =>
-    thread.addEventListener(ev, cancelPress),
+    thread.addEventListener(ev, releasePress),
   );
 
   // Stop the OS-synthesised click that follows a long-press from activating

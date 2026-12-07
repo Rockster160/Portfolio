@@ -2254,13 +2254,24 @@ html.html-ctr-byte.html-act-board_index body {
 .byte-app .byte-msg {
   -webkit-touch-callout: none;
 }
+// Held by a finger that may be opening the menu. Nothing in it can be selected
+// until the finger lifts, or iOS starts a selection under the menu and drags
+// its magnifier around behind it. Beats the text zones that opt back in.
+.byte-app .byte-msg.is-pressing,
+.byte-app .byte-msg.is-pressing * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+// Sized in em off Text size (--byte-font-scale), so it reads like the messages
+// it opens over. At 100% every em lands on the px it replaced.
 .byte-app .byte-msg-menu {
   position: fixed;
   z-index: 50;
-  min-width: 190px;
-  // Single value on purpose — SassC can't evaluate mixed-unit min(); the JS
-  // clamps the menu inside the viewport, and 280px fits every real phone.
-  max-width: 280px;
+  font-size: calc(14px * var(--byte-font-scale, 1));
+  min-width: 13.5em;
+  // The JS caps this at the viewport too: SassC can't evaluate mixed-unit
+  // min(), and at the larger Text sizes 20em is wider than a phone.
+  max-width: 20em;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -2289,8 +2300,8 @@ html.html-ctr-byte.html-act-board_index body {
       flex: 1 1 0;
       display: grid;
       place-items: center;
-      padding: 5px 0 !important;
-      font-size: 19px;
+      padding: 0.26em 0 !important;
+      font-size: 1.357em;
       line-height: 1.1;
       text-align: center !important;
       background: none !important;
@@ -2300,11 +2311,11 @@ html.html-ctr-byte.html-act-board_index body {
       cursor: pointer;
 
       .ti {
-        font-size: 20px;
+        font-size: 1.05em;
       }
       .icon-img {
-        width: 20px;
-        height: 20px;
+        width: 1.05em;
+        height: 1.05em;
         object-fit: contain;
         display: block;
       }
@@ -2312,7 +2323,7 @@ html.html-ctr-byte.html-act-board_index body {
       // them rather than a seventh reaction.
       &.is-more {
         color: var(--bs-muted) !important;
-        font-size: 21px;
+        font-size: 1.5em;
       }
 
       &:hover,
@@ -2340,7 +2351,7 @@ html.html-ctr-byte.html-act-board_index body {
     border-bottom: 1px solid var(--bs-border);
   }
   .byte-msg-menu-id-label {
-    font-size: 10px;
+    font-size: 0.714em;
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--bs-muted);
@@ -2363,7 +2374,7 @@ html.html-ctr-byte.html-act-board_index body {
     border-radius: 6px;
     background: var(--bs-panel-soft) !important;
     font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-    font-size: 12px;
+    font-size: 0.857em;
     color: var(--bs-text);
     white-space: normal; // beat global `code { white-space: nowrap }`
     word-break: break-all;
@@ -2379,8 +2390,8 @@ html.html-ctr-byte.html-act-board_index body {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 1.857em;
+    height: 1.857em;
     padding: 0 !important;
     background: none !important;
     border: 1px solid var(--bs-border) !important;
@@ -2389,6 +2400,8 @@ html.html-ctr-byte.html-act-board_index body {
     cursor: pointer;
     svg {
       display: block;
+      width: 1.07em;
+      height: 1.07em;
     }
     .icon-check {
       display: none;
@@ -2415,7 +2428,7 @@ html.html-ctr-byte.html-act-board_index body {
   }
   // Send time of the right-clicked message — muted, secondary to the id.
   .byte-msg-menu-sent {
-    font-size: 11px;
+    font-size: 0.786em;
     color: var(--bs-muted);
     &[hidden] {
       display: none;
@@ -2428,10 +2441,10 @@ html.html-ctr-byte.html-act-board_index body {
   .byte-msg-menu-item {
     appearance: none;
     width: 100%;
-    padding: 10px 10px !important;
+    padding: 0.714em !important;
     text-align: left !important;
     font-family: inherit;
-    font-size: 14px !important;
+    font-size: 1em !important;
     font-weight: 400 !important;
     color: var(--bs-text) !important;
     background: none !important;

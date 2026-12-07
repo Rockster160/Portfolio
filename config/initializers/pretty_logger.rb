@@ -118,18 +118,37 @@ module PrettyLoggerSlices
     tesla: :tesla_telemetry,
   }.freeze
 
-  # A server's stats, one server to a report, every few seconds from each.
-  # Memory is the only pair worth reading as a fraction; anything else the
-  # reporter starts sending shows up as it is, and the reporter's clock is noise.
+  # The uptime board's columns, in its order and to its precision. Memory is a
+  # percentage of the box; the rest are already percentages or small numbers.
+  SERVER_STATS = {
+    lat: ->(stats) { stats[:latency]&.to_f&.round },
+    cpu: ->(stats) { stats[:cpu]&.to_f&.round },
+    mem: ->(stats) {
+      used, total = stats.values_at(:memory_used_mb, :memory_total_mb)
+      (used.to_f * 100 / total).round if used && total.to_f.positive?
+    },
+    ld:  ->(stats) { stats[:load]&.to_f&.round(1) },
+    dsk: ->(stats) { stats[:disk]&.to_f&.round },
+  }.freeze
+  SERVER_STAT_KEYS = [:latency, :cpu, :memory_used_mb, :memory_total_mb, :load, :disk, :timestamp].freeze
+
+  # A server's stats, one server to a report, every few seconds from each. The
+  # label's color sets it off from its value, so they sit together unspaced.
+  # Sites sharing a box report the box's numbers under each name, so a server
+  # whose numbers match one already shown is left out; latency is the site's
+  # own and doesn't count. Anything the reporter starts sending shows as it is.
   SERVER_REPORT = ->(payload) {
     servers = payload[:report].is_a?(Hash) ? payload[:report] : payload
-    servers.map { |name, stats|
-      stats = stats.to_h.symbolize_keys.except(:timestamp)
-      used, total = stats.delete(:memory_used_mb), stats.delete(:memory_total_mb)
-      parts = []
-      parts << "mem \e[0m#{used}/#{total}MB" if used || total
-      parts += stats.map { |key, value| "#{key} \e[0m#{value}" }
-      "\e[36m#{name} \e[90m#{parts.join("\e[90m  ")}\e[0m"
+    seen = []
+    servers.filter_map { |name, stats|
+      stats = stats.to_h.symbolize_keys
+      box = stats.except(:latency, :timestamp)
+      next if seen.include?(box)
+
+      seen << box
+      shown = SERVER_STATS.transform_values { |stat| stat.call(stats) }.compact
+      shown.merge!(stats.except(*SERVER_STAT_KEYS))
+      "\e[36m#{name}\e[0m " + shown.map { |label, value| "\e[90m#{label}\e[0m#{value}" }.join(" ")
     }.join("\e[90m · \e[0m")
   }
 

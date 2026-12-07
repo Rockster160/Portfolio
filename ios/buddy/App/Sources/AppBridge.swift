@@ -81,6 +81,9 @@ enum AppBridge {
     case "signOut":
       await AppModel.shared.signOut()
       return nil
+    case "copy":
+      UIPasteboard.general.string = args["text"] as? String ?? ""
+      return nil
     default:
       throw WebShell.BridgeError.unknown(name)
     }

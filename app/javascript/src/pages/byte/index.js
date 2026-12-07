@@ -3500,20 +3500,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     autosize();
   });
 
-  // Click-anywhere-to-focus (mouse only — a mobile TAP shouldn't pop the
-  // keyboard unexpectedly). Clicking empty space in the thread focuses the
-  // composer; interactive elements and active text selections are left alone.
+  // Click-to-focus (mouse only — a mobile TAP shouldn't pop the keyboard
+  // unexpectedly). Clicking empty space in the thread focuses the composer;
+  // messages, interactive elements and active text selections are left alone.
   thread.addEventListener("click", (e) => {
-    if (!hasFinePointer()) return;
+    // By what made the click where the browser says: an iPad with a trackpad
+    // matches `pointer: fine`, and a finger on its screen is still a tap.
+    if (!(e.pointerType ? e.pointerType === "mouse" : hasFinePointer())) return;
     // `select` belongs here for the same reason every other control does, and
     // its absence was invisible until forms in the thread started carrying
     // dropdowns. On desktop the click bubbled up, the composer took focus, and
     // the native popup closed in the same frame it opened — so a "Who did it?"
     // could be opened and never picked from. isEditableTarget above has always
     // counted SELECT; this list simply didn't.
+    // A message is never empty space. A click there is the first half of a
+    // double-click, the anchor of a shift-click or a drag that ended where it
+    // began, and moving focus to the composer takes the selection with it.
     if (
       e.target.closest(
-        "button, a, input, select, textarea, label, [role='button']",
+        ".byte-msg, button, a, input, select, textarea, label, [role='button']",
       )
     )
       return;

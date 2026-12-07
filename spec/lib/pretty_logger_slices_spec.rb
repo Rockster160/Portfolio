@@ -167,7 +167,24 @@ RSpec.describe PrettyLoggerSlices do
     it "logs as one line, with nothing from the tasks or the monitor it refreshes" do
       Jil::Executor.trigger(user, :report, report)
 
-      expect(lines).to eq(["[report] PKUT mem 1463/1967MB  cpu 2.0  load 0.01  disk 17  latency 0"])
+      expect(lines).to eq(["[report] PKUT lat0 cpu2 mem74 ld0.0 dsk17"])
+    end
+
+    it "shows a box once when two sites on it report the same numbers" do
+      box = { memory_used_mb: 2435, memory_total_mb: 3915, cpu: 11.0, load: 0.01, disk: 24 }
+      Jil::Executor.trigger(
+        user,
+        :report,
+        {
+          report: {
+            Portfolio: box.merge(latency: 0, timestamp: 1),
+            HelpQA:    box.merge(latency: 3, timestamp: 1),
+            Broker:    box.merge(disk: 72, latency: 0, timestamp: 1),
+          },
+        },
+      )
+
+      expect(lines).to eq(["[report] Portfolio lat0 cpu11 mem62 ld0.0 dsk24 · Broker lat0 cpu11 mem62 ld0.0 dsk72"])
     end
 
     it "leaves the next trigger logging as before" do
