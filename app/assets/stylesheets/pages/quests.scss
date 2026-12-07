@@ -528,6 +528,107 @@ html.html-ctr-quests {
   .qm-input.sending {
     opacity: 0.5;
   }
+  .qm-row-side {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+  }
+  .qm-select {
+    width: auto;
+    min-width: 64px;
+    padding: 0 8px;
+    text-align: left;
+  }
+  // A switch: the box itself is invisible, the track and knob are drawn.
+  .qm-toggle {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 26px;
+    cursor: pointer;
+  }
+  .qm-toggle input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+  .qm-toggle-track {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    transition: background 0.15s;
+  }
+  .qm-toggle-track::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    transition: transform 0.15s;
+  }
+  .qm-toggle input:checked + .qm-toggle-track {
+    background: var(--chores-accent, #2563EB);
+  }
+  .qm-toggle input:checked + .qm-toggle-track::after {
+    transform: translateX(18px);
+  }
+  .qm-toggle input:focus-visible + .qm-toggle-track {
+    outline: 2px solid #D2A679;
+  }
+  .qm-toggle.sending {
+    opacity: 0.5;
+  }
+  .qm-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .qm-top-buttons:not(:empty),
+  .qm-section > .qm-buttons {
+    margin-top: 10px;
+  }
+  .qm-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 12px !important;
+    border: 1px solid var(--chores-card-border) !important;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--chores-text);
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .qm-button.on {
+    border-color: var(--chores-accent, #2563EB) !important;
+    background: rgba(37, 99, 235, 0.25);
+  }
+  .qm-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .qm-button.sending {
+    opacity: 0.5;
+  }
+  .qm-button-icon {
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+  }
+  .qm-button-icon img,
+  .qm-button-icon > svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
   .qr-empty {
     grid-column: 1 / -1;
     margin: 0;

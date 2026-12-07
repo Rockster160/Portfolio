@@ -1258,9 +1258,9 @@ html.html-ctr-byte.html-act-board_index body {
   // The one anchor for thread text size. Everything inside a bubble either
   // inherits this or is expressed as a percentage of it, so the reader's
   // font-size preference is this single multiplier (see User#byte_font_scale).
-  // Deliberately NOT applied to the composer or the modals: iOS Safari zooms
-  // the whole layout viewport for any focused field under 16px, so those have
-  // a hard floor and can't ride a scale that goes below 100.
+  // Deliberately NOT applied to the modals, or to the composer on a touch
+  // screen: iOS Safari zooms the whole layout viewport for any focused field
+  // under 16px, so those have a hard floor and can't ride a scale below 100.
   font-size: calc(14px * var(--byte-font-scale, 1));
   padding: 8px 12px 6px;
   border-radius: 16px;
@@ -2895,6 +2895,12 @@ html.html-ctr-byte.html-act-board_index body {
     // iOS Safari zooms the whole page in when any focused input has a
     // font-size < 16px. 16px is the minimum to prevent that zoom.
     font-size: 16px;
+    // Only a touch screen zooms, so with a mouse or trackpad the field
+    // follows Text size like the thread does.
+    @media (pointer: fine) {
+      font-size: calc(16px * var(--byte-font-scale, 1));
+      min-height: calc(42px * var(--byte-font-scale, 1));
+    }
     line-height: 1.35;
     box-shadow: none;
     transition:

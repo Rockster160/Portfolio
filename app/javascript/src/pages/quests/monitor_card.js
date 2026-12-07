@@ -8,13 +8,21 @@
 //   nav       { title, prev: {…}, next: {…} }: arrows either side of the
 //             title, each sending its hash back to the task
 //   chart     see support/panel_chart.js
-//   sections  [{ title, rows: [{ label, detail, value, inputs }] }], grouped
-//             rows; an input is { key, value, placeholder } and sends
-//             { input: key, value } back when it's changed
+//   buttons   a row of buttons under the chart
+//   sections  grouped rows with boxes, switches and buttons; see
+//             monitor_controls.js
 //   state     a hash sent back with everything the card sends, so the task
 //             knows what the card was showing (which week, which page)
 // What the card sends goes to the task as a monitor execute, the same as a
 // dashboard button press.
+//
+// Each card is its own view of the channel. It sends a `view` id with every
+// ask, and Monitor.broadcast hands that id back on the answer, so flipping
+// to last week here leaves every other screen where it was: a card takes an
+// answer addressed to it, and lets one addressed to another card go by. A
+// broadcast addressed to no one (the task woken by something else) is still
+// news: a card already on the state it carries draws it, and a card somewhere
+// else asks again from where it is, so it stays there with fresh numbers.
 //
 // The item: { kind: "monitor", name, icon, section, channel }
 
@@ -22,6 +30,7 @@ import { Monitor } from "../dashboard/cells/monitor";
 import { renderMarkdown } from "../byte/markdown";
 import { renderIconValue } from "../../icon_picker";
 import { drawPanelChart } from "../../support/panel_chart";
+import { bindControls, buttonsFor, renderSections } from "./monitor_controls";
 
 const STORE_PREFIX = "quests-monitor:";
 
@@ -56,14 +65,22 @@ function remember(channel, frame) {
   }
 }
 
-const present = value => value !== null && value !== undefined && value !== "";
-const isHash = value => value && typeof value === "object" && !Array.isArray(value);
+const isHash = value => !!value && typeof value === "object" && !Array.isArray(value);
+const sameState = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+function newView() {
+  return window.crypto?.randomUUID?.() || `v${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`;
+}
 
 export function createMonitorCard({ item, onEdit }) {
+  const view = newView();
   let current = item;
   let channel = null;
   let monitor = null;
   let frame = null;
+  // The state of the last answer addressed to this card: where it is. Null
+  // until the task has answered it, which leaves it on the task's own default.
+  let state = null;
 
   const card = el("section", "quests-rotation quests-monitor");
   card.dataset.monitorId = item.id;
@@ -75,34 +92,29 @@ export function createMonitorCard({ item, onEdit }) {
   const nav = el("div", "qm-nav hidden");
   const body = el("div", "qm-text");
   const chart = el("div", "qm-chart hidden");
+  const buttons = el("div", "qm-top-buttons");
   const sections = el("div", "qm-sections");
-  card.append(head, nav, body, chart, sections);
+  card.append(head, nav, body, chart, buttons, sections);
 
   head.addEventListener("click", () => onEdit(current));
+
+  // `target` is for the subscription's own first ask, which comes before
+  // `monitor` is assigned when the socket is already open.
+  function ask(data = {}, target = monitor) {
+    target?.refresh({ ...(state || {}), ...data, view });
+  }
 
   function send(data) {
     if (!monitor) return;
     card.classList.add("loading");
-    monitor.execute({ ...(isHash(frame?.data?.state) ? frame.data.state : {}), ...data });
+    monitor.execute({ ...(state || {}), ...data, view });
   }
 
+  bindControls(card, send);
   nav.addEventListener("click", (e) => {
     const arrow = e.target.closest("[data-nav]");
     const target = arrow && frame?.data?.nav?.[arrow.dataset.nav];
     if (isHash(target)) send(target);
-  });
-
-  // A box sends once it's left or Enter is pressed, and only when it changed.
-  // It greys until the task's answer repaints the card.
-  sections.addEventListener("change", (e) => {
-    const input = e.target.closest("[data-input]");
-    if (!input || input.value === input.dataset.sent) return;
-    input.dataset.sent = input.value;
-    input.classList.add("sending");
-    send({ input: input.dataset.input, value: input.value.trim() });
-  });
-  sections.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && e.target.matches("[data-input]")) e.target.blur();
   });
 
   function paintNav(data) {
@@ -120,59 +132,6 @@ export function createMonitorCard({ item, onEdit }) {
     nav.replaceChildren(arrow("prev", "‹"), el("span", "qm-nav-title", shown.title || ""), arrow("next", "›"));
   }
 
-  function inputFor(spec) {
-    // `basic` keeps the site-wide input look (full width, bordered) off it.
-    const input = el("input", "qm-input basic");
-    input.type = spec.type === "text" ? "text" : "number";
-    input.inputMode = spec.type === "text" ? "text" : "numeric";
-    input.placeholder = spec.placeholder || "";
-    input.value = present(spec.value) ? String(spec.value) : "";
-    input.dataset.input = spec.key;
-    input.dataset.sent = input.value;
-    input.autocomplete = "off";
-    input.setAttribute("aria-label", spec.placeholder || spec.key);
-    return input;
-  }
-
-  function rowFor(row) {
-    const node = el("div", "qm-row");
-    const text = el("div", "qm-row-text");
-    text.appendChild(el("div", "qm-row-label", row.label ?? ""));
-    if (present(row.detail)) text.appendChild(el("div", "qm-row-detail", row.detail));
-    node.appendChild(text);
-    if (Array.isArray(row.inputs) && row.inputs.length) {
-      const inputs = el("div", "qm-row-inputs");
-      row.inputs.forEach(spec => inputs.appendChild(inputFor(spec)));
-      node.appendChild(inputs);
-    } else if (present(row.value)) {
-      node.appendChild(el("div", "qm-row-value", row.value));
-    }
-    return node;
-  }
-
-  // A box being typed in keeps what's typed and its focus through a repaint,
-  // so an answer to the box before it doesn't take the next one away.
-  function paintSections(data) {
-    const focused = sections.contains(document.activeElement) ? document.activeElement : null;
-    const typing = focused?.dataset.input;
-    const typed = focused?.value;
-    const list = Array.isArray(data?.sections) ? data.sections : [];
-    sections.replaceChildren(...list.map((section) => {
-      const node = el("div", "qm-section");
-      if (present(section.title)) node.appendChild(el("div", "qm-section-title", section.title));
-      const rows = el("div", "qm-rows");
-      (section.rows || []).forEach(row => rows.appendChild(rowFor(row)));
-      node.appendChild(rows);
-      if (present(section.note)) node.appendChild(el("div", "qm-section-note", section.note));
-      return node;
-    }));
-    if (!typing) return;
-    const again = [...sections.querySelectorAll("[data-input]")].find(input => input.dataset.input === typing);
-    if (!again) return;
-    if (typed !== again.dataset.sent) again.value = typed;
-    again.focus();
-  }
-
   function paint() {
     card.classList.toggle("loading", !!frame?.loading);
     const data = isHash(frame?.data) ? frame.data : null;
@@ -185,15 +144,24 @@ export function createMonitorCard({ item, onEdit }) {
     }
     body.classList.toggle("hidden", !!frame && !text.trim());
     drawPanelChart(chart, data?.chart);
-    paintSections(data);
+    const top = buttonsFor(data?.buttons);
+    buttons.replaceChildren(...(top ? [top] : []));
+    renderSections(sections, data?.sections);
   }
 
   function received(data) {
+    if (data.view && data.view !== view) return;
     // A loading frame only says the task is working; the last result stays up.
     if (data.loading) {
       card.classList.add("loading");
       return;
     }
+    const nextState = isHash(data.data?.state) ? data.data.state : null;
+    if (!data.view && state && !sameState(state, nextState)) {
+      ask();
+      return;
+    }
+    if (data.view) state = nextState;
     frame = { result: data.result, data: data.data };
     remember(channel, frame);
     paint();
@@ -204,11 +172,12 @@ export function createMonitorCard({ item, onEdit }) {
     monitor?.unsubscribe();
     monitor = null;
     channel = next;
+    state = null;
     frame = channel ? remembered(channel) : null;
     paint();
     if (!channel) return;
     monitor = Monitor.subscribe(channel, {
-      connected() { this.refresh(); },
+      connected() { ask({}, this); },
       received,
     });
   }
@@ -224,7 +193,7 @@ export function createMonitorCard({ item, onEdit }) {
   return {
     node: card,
     render,
-    refresh: () => monitor?.refresh(),
+    refresh: () => ask(),
     destroy() {
       monitor?.unsubscribe();
       monitor = null;

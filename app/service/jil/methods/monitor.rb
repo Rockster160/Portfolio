@@ -17,7 +17,7 @@ class Jil::Methods::Monitor < Jil::Methods::Base
   #   #data(Hash)
 
   def loading(name, bool)
-    broadcast_to_all_users(id: name, channel: name, loading: bool)
+    broadcast_to_all_users(addressed(name, { id: name, channel: name, loading: bool }))
     { id: name, channel: name }
   end
 
@@ -34,7 +34,7 @@ class Jil::Methods::Monitor < Jil::Methods::Base
     )
     data[:loading] = loading
 
-    broadcast_to_all_users(data)
+    broadcast_to_all_users(addressed(name, data))
     { id: name, channel: name }
   end
 
@@ -71,10 +71,26 @@ class Jil::Methods::Monitor < Jil::Methods::Base
 
   private
 
+  # A card that asked for its own view of a channel (a week back, a page in)
+  # sends a `view` id with the ask; the answer on that same channel carries it
+  # back, so only that card takes it and every other screen keeps what it was
+  # showing. A broadcast on any other channel isn't the answer, and goes out
+  # unaddressed.
+  def addressed(name, data)
+    input = @jil.input_data
+    return data unless input.is_a?(::Hash)
+
+    view = input[:view].presence
+    return data if view.nil? || input[:channel].to_s != name.to_s
+
+    data.merge(view: view.to_s)
+  end
+
   # A socket only reaches screens that are open. A phone widget asks later, so
   # the last frame of each feed is kept for it to read, and the widget is told.
   def remember_for_widgets(users, data)
-    return if data[:loading]
+    # One card's own view isn't what the channel shows everywhere else.
+    return if data[:loading] || data[:view]
 
     users.each { |user|
       ::Rails.cache.write(self.class.widget_key(user, data[:channel]), data, expires_in: 30.days)

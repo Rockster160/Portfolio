@@ -553,7 +553,7 @@
   #button(String:"Label" String:"Trigger" BR Hash?:"Data" Boolean?(false):"Ask for text") // Pressing it fires Trigger with Data, plus "text" when it asks for some
 [Monitor]
   #loading(String:Name Boolean(true))
-  #broadcast(String:Name content(MonitorData) "Loading?" Boolean(false))
+  #broadcast(String:Name content(MonitorData) "Loading?" Boolean(false)) // An answer to a quest card that asked with its own view (a week back, a page in) goes to that card alone.
   #refresh(String:Name Hash?:Data)
 *[MonitorData]
   #content(Text)
