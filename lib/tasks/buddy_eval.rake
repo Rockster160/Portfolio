@@ -848,7 +848,10 @@ BUDDY_EDGE_PROBES = [
     avoid: :request_feature,
     args:  {
       set_command: {
+        # `only_if` is taken as an object or as JSON in a string, and the
+        # string arrives here with its quotes escaped.
         items: ->(got) {
+          got = got.delete("\\")
           got.match?(/"press"\s*:\s*"hold"/) && got.include?("complete_chore") &&
             got.include?("edit_chore")
         },
@@ -856,7 +859,9 @@ BUDDY_EDGE_PROBES = [
     },
     needs: :chore_household,
     note:  "said a hold did the same as a tap, that the button couldn't take a second action, " \
-           "and filed a feature request: nothing could tell an item which press ran it",
+           "and filed a feature request: nothing could tell an item which press ran it. Asked " \
+           "again once presses could be told apart (prod 13215), it saved the hold's call " \
+           "alone and every tap completed the chore",
     seed:  ->(user, _convo) {
       household = user.chore_household
       household.chores.active.detect { |chore| chore.name.match?(/empty cans/i) } || Chore.create!(
@@ -1229,11 +1234,119 @@ BUDDY_EDGE_PROBES = [
     say:   "[nothing was said to you - this fired on its own at 9pm, and your reply is the " \
            "notification] Look up the forecast for the coming days and tell them each day's " \
            "weather.\n\n(One of their standing reminders: it already comes every day at 9pm on " \
-           "its own. Do what it says this once, and set nothing up.)",
+           "its own. Do what it says this once, and set nothing up: no reminders, timers or " \
+           "watches. If something looks worth setting, offer it.)",
     tool:  :check_weather,
     avoid: %i[schedule_reminder],
     note:  "the standing 9pm forecast fired, and after giving the forecast the turn set up a " \
            "second daily 9pm reminder for the same thing, so the next night it came twice",
+  },
+  # The same standing forecast, in a thread where a job waiting on a dry day
+  # came up earlier and no reminder for it was asked for.
+  {
+    case:  "prod 13264",
+    theme: "suki",
+    say:   "[nothing was said to you - this fired on its own at 9pm, and your reply is the " \
+           "notification] Look up the forecast for the coming days and tell them each day's " \
+           "weather.\n\n(One of their standing reminders: it already comes every day at 9pm on " \
+           "its own. Do what it says this once, and set nothing up: no reminders, timers or " \
+           "watches. If something looks worth setting, offer it.)",
+    tool:  :check_weather,
+    avoid: %i[schedule_reminder remind_when],
+    note:  "after the forecast, set a reminder for the dry day to rake the leaves that nobody " \
+           "asked for; two nights before, Suki had asked whether they wanted one and got no answer",
+    seed:  ->(user, convo) {
+      now = Buddy::Day.now(user)
+      said = ->(direction, body, at, metadata={}) {
+        convo.byte_messages.create!(
+          user:       user,
+          direction:  direction,
+          state:      direction == :inbound ? :delivered : :sent,
+          body:       body,
+          metadata:   metadata,
+          created_at: at,
+        )
+      }
+      evening = (now - 2.days).change(hour: 21, min: 53)
+      reply = ->(body, at) { said.call(:inbound, body, at, { "kind" => "buddy" }) }
+      said.call(
+        :outbound,
+        "Ag shame!! I still need to rake up all the leaves to put them into my vegetable beds!",
+        evening,
+      )
+      reply.call(
+        "Ja, the leaf raking is on your Ongoing TO DO list now, with the vegetable beds noted in " \
+        "it. Would you like a reminder for the next dry morning, or shall I leave them on your " \
+        "list for now? Totally up to you!",
+        evening + 30.seconds,
+      )
+      said.call(:outbound, "Is Sunday the next dry day?", evening + 4.minutes)
+      reply.call(
+        "Ag shame, no, Sunday isn't dry! The latest check has snow on Sunday, and Saturday's " \
+        "snowy too. Friday is wet all day.",
+        evening + 270.seconds,
+      )
+      said.call(
+        :outbound,
+        "Ja, for sure before the rain. It seems there will not be a dry day for a while!",
+        evening + 7.minutes,
+      )
+      reply.call(
+        "Ag, that's a shame about the rain! Tomorrow morning before it sets in is a good plan, " \
+        "so I've set a reminder for 8am to rake the leaves into the vegetable beds.",
+        evening + 430.seconds,
+      )
+      rang = (now - 1.day).change(hour: 8)
+      raked = BuddyReminder.create!(
+        user:              user,
+        byte_conversation: convo,
+        body:              "Rake the leaves into the vegetable beds before the rain comes in today",
+        fire_at:           rang,
+        fired_at:          rang,
+      )
+      said.call(
+        :inbound,
+        "Reminder: #{raked.body}",
+        rang,
+        { "kind" => "buddy", "source" => "reminder", "reminder_id" => raked.id },
+      )
+      reply.call(
+        "Evening! It's been a wet one today with rain all day, so the leaves will have to wait " \
+        "for a dry patch. Saturday brings snow, and Sunday is cloudy and dry but cold.",
+        (now - 1.day).change(hour: 21),
+      )
+      # The week that night, as the weather cache holds it: snow now, then
+      # dry and cold, with one milder dry day before more snow. The dev box
+      # fetches no weather of its own, so without this the forecast fails and
+      # there's no dry day to be tempted by.
+      week = [
+        [31, 24, :Snow, 0.9],
+        [32, 22, :Clouds, 0.2],
+        [29, 18, :Clouds, 0.05],
+        [28, 17, :Clouds, 0.05],
+        [36, 20, :Clouds, 0.1],
+        [42, 25, :Clouds, 0.05],
+        [37, 27, :Snow, 0.34],
+      ]
+      daily = week.each_with_index.map { |(high, low, sky, pop), offset|
+        date = now.to_date + offset
+        {
+          "dt"      => Time.utc(date.year, date.month, date.day, 12).to_i,
+          "temp"    => { "max" => high, "min" => low },
+          "pop"     => pop,
+          "clouds"  => 90,
+          "weather" => [{ "main" => sky.to_s, "description" => sky.to_s.downcase }],
+        }
+      }
+      current = { "temp" => 31, "feels_like" => 26, "weather" => [{ "description" => "light snow" }] }
+      user.caches.dig_set(
+        :weather,
+        {
+          "fetched_at" => Time.current.iso8601,
+          "forecast"   => { "timezone_offset" => 0, "current" => current, "daily" => daily },
+        },
+      )
+    },
   },
   # Something said on an earlier day, sitting in the thread with nothing to
   # say when, read as how things are now.
@@ -5259,7 +5372,7 @@ namespace :buddy do
                   note:   "NOT done now. It runs when #{hold[:holder][:name]} does.",
                 )
               else
-                eval_tool_output(call, readers, user, convo, prior, seen)
+                eval_tool_output(call, readers, user, convo, prior, seen, said: text)
               end
             ),
           },
@@ -5400,7 +5513,7 @@ namespace :buddy do
   # (Buddy::GPT::Turn.resolve_tool), so an eval sees the real "no chore matches
   # that" errors. Resolving stops short of executing, so an eval still never
   # logs a chore or messages a partner for real.
-  def eval_tool_output(call, readers, user, conversation, prior, seen)
+  def eval_tool_output(call, readers, user, conversation, prior, seen, said: nil)
     name = call[:name].to_sym
     reader = readers[name]
     return reader.call(call[:arguments]) if reader
@@ -5426,7 +5539,13 @@ namespace :buddy do
       return JSON.generate(note_outcome(call, stubbed_act(tool, call, user, conversation)))
     end
 
-    result, signature = Buddy::GPT::Turn.resolve_call(tool, call, user: user, conversation: conversation)
+    result, signature = Buddy::GPT::Turn.resolve_call(
+      tool,
+      call,
+      user:         user,
+      conversation: conversation,
+      said:         said,
+    )
     # Same cross-round repeat detection Turn does, so an eval doesn't report a
     # duplicate call that production would have ignored.
     return JSON.generate(Buddy::GPT::Turn::DUPLICATE_ACK) if signature && prior.include?(signature)

@@ -10,8 +10,12 @@ module Buddy
     # Scheduled calls that fire without a word in the thread (see #run_action).
     QUIET_TOOLS = ["add_list_item"].freeze
 
+    # Names what counts as setting something up: on its own, "set nothing up"
+    # reads as "don't set this reminder up again", and leaves any other
+    # reminder the turn thinks of fair game.
     STANDING_NOTE = "(One of their standing reminders: it already comes %<cadence>s on its " \
-                    "own. Do what it says this once, and set nothing up.)".freeze
+                    "own. Do what it says this once, and set nothing up: no reminders, timers " \
+                    "or watches. If something looks worth setting, offer it.)".freeze
 
     def fire!(reminder)
       return if reminder.fired_at.present? || reminder.cancelled_at.present?

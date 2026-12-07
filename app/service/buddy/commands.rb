@@ -155,6 +155,43 @@ module Buddy
       user.caches.dig_set(CACHE_KEY, key, list.presence)
     end
 
+    # Words about holding a button, and the ones that say the tap should stop
+    # doing what it does.
+    HOLD_RX = /\b(?:hold|holds|holding|held|long[- ]?press)/i
+    DROP_TAP_RX = /\b(?:instead|any ?more|no longer|stop)\b/i
+
+    # Asked to make a hold do something, a save that loses what the key does
+    # now: the new call ungated, so every press runs it, or a call the key has
+    # left out. Asked with no word about holding, a replace goes through as
+    # given.
+    def check_hold!(user, key, list, said:)
+      return unless said.to_s.match?(HOLD_RX)
+      return if said.to_s.match?(DROP_TAP_RX)
+
+      before = items(user, key)
+      return if before.empty?
+
+      list = list.map { |item| item.to_h.deep_stringify_keys }
+      kept = list.map { |item| item["tool_name"].to_s }
+      dropped = before.reject { |item| kept.include?(item["tool_name"].to_s) }
+      return if dropped.empty? && list.any? { |item| press?(item[ONLY_IF]) }
+
+      now = before.map { |item| phrase(item) }.to_sentence
+      lost = dropped.any? ? "drop that" : "run the new call on every press"
+      raise "#{key} now does #{now} on any press, and this save would #{lost}. " \
+            "To keep the tap and add a hold, save both: what it does now, with every argument " \
+            "shown after the summary, gated {\"press\": \"single\"}, and the new call gated " \
+            "{\"press\": \"hold\"}"
+    end
+
+    def press?(condition)
+      case condition
+      when Hash then condition["kind"].to_s == "press" || press?(condition["of"])
+      when Array then condition.any? { |part| press?(part) }
+      else false
+      end
+    end
+
     # The condition an item was saved with, from the rows `set_command` takes
     # beside its call (`only_if`, and `only_if_any` for any one of them).
     # Checked against the house as it is now, so a device or function that

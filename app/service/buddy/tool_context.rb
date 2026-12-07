@@ -6,12 +6,15 @@ module Buddy
   # Resolvers return the top candidate silently; ambiguity is the persona's
   # problem (it should ask the user via a follow-up message).
   class ToolContext
-    attr_reader :user, :proposal, :conversation
+    # `said` is the message being answered, for a guard whose question depends
+    # on how the person put it. Empty outside a turn.
+    attr_reader :user, :proposal, :conversation, :said
 
-    def initialize(user, proposal: nil, conversation: nil)
+    def initialize(user, proposal: nil, conversation: nil, said: nil)
       @user         = user
       @proposal     = proposal
       @conversation = conversation
+      @said         = said.to_s
     end
 
     # The pet's display name for the thread this tool ran in ("Byte"/"Moss"/

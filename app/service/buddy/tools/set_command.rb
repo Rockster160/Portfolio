@@ -135,6 +135,16 @@ Buddy::Tools.register(
       },
     }
   },
+  # `items` is resolved by now, with what `add` keeps already in front. See
+  # Buddy::Commands.check_hold!.
+  guard:       ->(payload, ctx) {
+    Buddy::Commands.check_hold!(
+      ctx.user,
+      payload[:key].to_s,
+      Array(payload[:items]),
+      said: ctx.said,
+    )
+  },
   label:       ->(payload, _ctx) {
     lines = Array(payload[:items]).map { |item| Buddy::Commands.phrase(item.to_h.deep_stringify_keys) }
     on = Buddy::Commands.trigger_phrase(payload[:new_listener].to_s) if payload[:new_listener].present?

@@ -117,6 +117,51 @@ RSpec.describe Buddy::Commands do
       expect { tool[:confirm].call({ key: "Hall Button", items: bad }, ctx) }.to raise_error(/Porch Lights/)
     end
 
+    describe "asked to make a hold do something" do
+      def guard!(items, said:, add: false)
+        hold_ctx = Buddy::ToolContext.new(user, said: said)
+        payload = { key: "Hall Button", items: JSON.generate(items), add: add }
+        resolved = payload.merge(tool[:confirm].call(payload, hold_ctx)[:resolved])
+        tool[:guard].call(resolved, hold_ctx)
+      end
+
+      let(:asked) { "Does holding the hall button close the garage? If not, can you make it so?" }
+
+      before { set!("Hall Button", [chill_item]) }
+
+      it "refuses the new call saved alone, naming what the tap does now" do
+        expect {
+          guard!([ask_item], said: asked)
+        }.to raise_error(/Hall Button now does run jil task: Chill Mode.*would drop that/)
+      end
+
+      it "refuses the new call added ungated, which every tap would also run" do
+        expect {
+          guard!([ask_item], said: asked, add: true)
+        }.to raise_error(/run the new call on every press/)
+      end
+
+      it "refuses a hold that leaves out what the tap does" do
+        expect {
+          guard!([ask_item.merge(only_if: [{ press: "hold" }])], said: asked)
+        }.to raise_error(/would drop that/)
+      end
+
+      it "lets both through, each gated to its own press" do
+        both = [
+          chill_item.merge(only_if: [{ press: "single" }]),
+          ask_item.merge(only_if: [{ press: "hold" }]),
+        ]
+
+        expect { guard!(both, said: asked) }.not_to raise_error
+      end
+
+      it "lets a replace through when holding never came up, or the tap is meant to stop" do
+        expect { guard!([ask_item], said: "set the hall button to close the garage") }.not_to raise_error
+        expect { guard!([ask_item], said: "make holding it close the garage instead") }.not_to raise_error
+      end
+    end
+
     it "refuses an ask_buddy with nothing to ask" do
       empty = JSON.generate([{ tool_name: :ask_buddy, payload: {} }])
 

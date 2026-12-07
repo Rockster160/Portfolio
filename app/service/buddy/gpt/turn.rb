@@ -386,7 +386,7 @@ module Buddy
       # signature is what the call RESOLVED to with the volatile bits dropped, so
       # the same chore asked for twice in one turn is recognisable as a repeat
       # even when the model varies the wording or the timestamp between attempts.
-      def self.resolve_call(tool, call, user:, conversation:, gate: nil)
+      def self.resolve_call(tool, call, user:, conversation:, gate: nil, said: nil)
         # The schema was never offered, so getting here means the model invented
         # the name. Reads as "doesn't exist" rather than "you're not allowed",
         # because for this person it doesn't.
@@ -408,7 +408,7 @@ module Buddy
           return [resolve_failure("#{tool[:name]} can't watch for #{gated.first} #{payload[gated.first]} - that isn't part of this person's setup"), nil, nil]
         end
 
-        ctx = Buddy::ToolContext.new(user, conversation: conversation)
+        ctx = Buddy::ToolContext.new(user, conversation: conversation, said: said)
         opens = gate_kind_for(tool, payload, user: user)
         # A form tool's confirm is its PRE-SUBMIT gate and runs when they send,
         # so running it here would reject a form for being incomplete — which is
@@ -1627,7 +1627,12 @@ module Buddy
         # An acting answering tool does its work inside resolve_call.
         commit_inbound if Buddy::Tools.acts?(tool)
         result, signature, opens = self.class.resolve_call(
-          tool, call, user: @user, conversation: @conversation, gate: @gate_kind
+          tool,
+          call,
+          user:         @user,
+          conversation: @conversation,
+          gate:         @gate_kind,
+          said:         @inbound.body,
         )
 
         if signature && @prior.include?(signature)
