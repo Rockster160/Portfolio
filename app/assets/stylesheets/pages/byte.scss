@@ -416,12 +416,15 @@ html.html-ctr-byte.html-act-board_index body {
   // stacks the inset twice, leaving a big dark strip under the composer.
 }
 
+// Sized in em off Text size (--byte-font-scale), the Actions list hanging from
+// it included. At 100% every em lands on the px it replaced.
 .byte-header {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+  font-size: calc(14px * var(--byte-font-scale, 1));
+  gap: 0.857em;
+  padding: calc(env(safe-area-inset-top) + 0.857em) 1.143em 0.857em;
   border-bottom: 1px solid var(--bs-border);
   background: linear-gradient(
     180deg,
@@ -434,8 +437,8 @@ html.html-ctr-byte.html-act-board_index body {
   z-index: 2;
 
   .byte-avatar {
-    width: 36px;
-    height: 36px;
+    width: 2.571em;
+    height: 2.571em;
     border-radius: 50%;
     overflow: hidden;
     background: radial-gradient(circle at 30% 20%, #62B3FF, #1E3B7A);
@@ -462,11 +465,11 @@ html.html-ctr-byte.html-act-board_index body {
 
   .byte-name {
     font-weight: 600;
-    font-size: 16px;
+    font-size: 1.143em;
   }
 
   .byte-status {
-    font-size: 12px;
+    font-size: 0.857em;
     color: var(--bs-muted);
 
     &.connected {
@@ -480,9 +483,9 @@ html.html-ctr-byte.html-act-board_index body {
   // Small quiet chip in the header for sync/offline signalling. Empty
   // (no text) hides it entirely — see :empty rule below.
   .byte-sync-badge {
-    font-size: 11px;
+    font-size: 0.786em;
     color: var(--bs-muted);
-    padding: 3px 8px;
+    padding: 0.27em 0.73em;
     border-radius: 999px;
     border: 1px solid rgba(255, 255, 255, 0.08);
     background: rgba(255, 255, 255, 0.04);
@@ -508,9 +511,19 @@ html.html-ctr-byte.html-act-board_index body {
   // in the corner. Tapping always triggers a hard reload regardless of
   // whether an update is queued (so the user can also self-refresh at
   // will).
+  // The icons carry a 20px width and height in the markup; these win over it.
+  .byte-reload-btn,
+  .byte-actions-toggle,
+  .byte-search-toggle {
+    svg {
+      width: 1.429em;
+      height: 1.429em;
+    }
+  }
+
   .byte-reload-btn {
-    width: 36px;
-    height: 36px;
+    width: 2.571em;
+    height: 2.571em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -553,7 +566,7 @@ html.html-ctr-byte.html-act-board_index body {
         position: absolute;
         top: 2px;
         right: 6px;
-        font-size: 11px;
+        font-size: 0.786em;
         font-weight: 800;
         line-height: 1;
         color: var(--bs-danger);
@@ -571,8 +584,8 @@ html.html-ctr-byte.html-act-board_index body {
   // the accent while its list is open so the header says which button the
   // panel below belongs to.
   .byte-actions-toggle {
-    width: 36px;
-    height: 36px;
+    width: 2.571em;
+    height: 2.571em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -595,8 +608,8 @@ html.html-ctr-byte.html-act-board_index body {
 
   // Opens the search-everything overlay. Same footprint as its neighbours.
   .byte-search-toggle {
-    width: 36px;
-    height: 36px;
+    width: 2.571em;
+    height: 2.571em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -625,11 +638,11 @@ html.html-ctr-byte.html-act-board_index body {
 .byte-actions-menu {
   position: absolute;
   top: calc(100% + 6px);
-  // 16px is the header's own horizontal padding, so the panel's right edge
-  // lines up with the last button in the row rather than floating off it.
-  right: 16px;
+  // The header's own horizontal padding, so the panel's right edge lines up
+  // with the last button in the row rather than floating off it.
+  right: 1.143em;
   z-index: 3;
-  width: 220px;
+  width: 15.714em;
   max-width: calc(100vw - 32px);
   padding: 6px;
   border-radius: 12px;
@@ -664,12 +677,12 @@ html.html-ctr-byte.html-act-board_index body {
     justify-content: space-between;
     gap: 8px;
     width: 100%;
-    padding: 9px 10px !important;
+    padding: 0.667em 0.741em !important;
     background: transparent !important;
     color: var(--bs-text) !important;
     border: 1px solid transparent !important;
     border-radius: 9px !important;
-    font-size: 13.5px !important;
+    font-size: 0.964em !important;
     font-weight: 600 !important;
     text-align: left;
     text-decoration: none;
@@ -693,7 +706,7 @@ html.html-ctr-byte.html-act-board_index body {
 // at (0,1,0) loses every one of them and the row renders as an ordinary option.
 .byte-actions-panel .byte-actions-back {
   color: var(--bs-muted) !important;
-  font-size: 12px !important;
+  font-size: 0.857em !important;
   font-weight: 600 !important;
   border-bottom: 1px solid var(--bs-border) !important;
   border-radius: 9px 9px 0 0 !important;
@@ -702,7 +715,7 @@ html.html-ctr-byte.html-act-board_index body {
 
   span {
     color: var(--bs-accent);
-    font-size: 15px;
+    font-size: 1.25em;
     line-height: 1;
   }
 }
@@ -710,7 +723,7 @@ html.html-ctr-byte.html-act-board_index body {
 // The "this one has its own options" mark.
 .byte-actions-more {
   color: var(--bs-muted);
-  font-size: 15px;
+  font-size: 1.111em;
   line-height: 1;
 }
 
@@ -721,7 +734,7 @@ html.html-ctr-byte.html-act-board_index body {
   flex-direction: column;
   gap: 2px;
   padding: 4px 6px;
-  font-size: 12px;
+  font-size: 0.857em;
   color: var(--bs-muted);
 
   // A rule under the routines, so the person's own buttons and the built-in
@@ -734,9 +747,9 @@ html.html-ctr-byte.html-act-board_index body {
   }
 
   button {
-    padding: 8px 10px !important;
+    padding: 0.615em 0.769em !important;
     color: var(--bs-text) !important;
-    font-size: 13px !important;
+    font-size: 1.083em !important;
     font-weight: 600 !important;
     text-align: left;
     overflow: hidden;
@@ -3077,8 +3090,8 @@ html.html-ctr-byte.html-act-board_index body {
 // Small hamburger button leading the header. Keeps to the left; the drawer
 // slides in from the same side.
 .ctr-byte .byte-app .byte-drawer-toggle {
-  width: 34px;
-  height: 34px;
+  width: 2.429em;
+  height: 2.429em;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3098,6 +3111,12 @@ html.html-ctr-byte.html-act-board_index body {
     background: rgba(255, 255, 255, 0.05);
     color: var(--bs-text);
   }
+
+  // 22px in the markup; this follows Text size instead.
+  svg {
+    width: 1.571em;
+    height: 1.571em;
+  }
 }
 
 // Count of unread messages across every conversation that isn't open. Rides the
@@ -3107,15 +3126,15 @@ html.html-ctr-byte.html-act-board_index body {
   position: absolute;
   top: 1px;
   right: 0;
-  min-width: 16px;
-  height: 15px;
-  padding: 0 4px;
+  font-size: 0.643em;
+  min-width: 1.78em;
+  height: 1.667em;
+  padding: 0 0.444em;
   border-radius: 999px;
   background: var(--bs-accent);
   color: #FFF;
-  font-size: 9px;
   font-weight: 700;
-  line-height: 15px;
+  line-height: 1.667em;
   text-align: center;
   pointer-events: none;
   // Author `display` beats `[hidden]`, so the attribute has to be handled
@@ -3129,16 +3148,16 @@ html.html-ctr-byte.html-act-board_index body {
 .byte-header .byte-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 0.571em;
   min-width: 0;
 }
 
 .byte-header .byte-mode-chip {
-  font-size: 10px;
+  font-size: 0.714em;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 2px 6px;
+  padding: 0.2em 0.6em;
   border-radius: 4px;
   background: rgba(63, 160, 255, 0.15);
   color: var(--bs-accent-strong);
