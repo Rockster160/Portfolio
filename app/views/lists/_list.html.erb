@@ -1,0 +1,57 @@
+<% tasks = local_assigns[:tasks] %>
+<div class="skinny-container list-container" data-list-id="<%= list.id %>" data-list-name="<%= list.name %>"
+     data-shell-path="<%= list_path(list) %>" data-list-version="<%= list.version %>"
+     data-title="<%= list.name %>">
+  <% if tasks.present? %>
+    <div class="task-trigger-btns">
+      <% tasks.each do |task| %>
+        <% if params[:t].to_s.match?(/\|#{task.id}\b/) %>
+          <div class="flex-break"></div>
+        <% end %>
+        <%= render partial: "jil/tasks/trigger", locals: { task: task } %>
+      <% end %>
+    </div>
+  <% end %>
+  <div class="<%= "hidden" if params[:mode] == "kiosk" %>">
+    <div class="btn-container">
+      <a href="<%= lists_path %>" class="btn">&larr; All Lists</a>
+      <a href="<%= edit_list_path(list) %>" class="btn pull-right">Edit</a>
+    </div>
+    <div class="list-title"><%= list.name.titleize %></div>
+    <div class="list-sync-status hidden" aria-live="polite"></div>
+    <div class="list-description"><%= auto_link list.description %></div>
+    <% if list.collaborators.any? %>
+      <div class="collaborators pull-left text-left">
+        <% if (owner = list.owner) %>
+          <p>Owned by: <%= owner == current_user ? "You" : owner.username %></p>
+        <% end %>
+        <p>
+          Collaborators:
+          <% last_idx = list.collaborators.length-1 %>
+          <% list.collaborators.each_with_index do |collab, idx| %>
+            <span class="<%= :invited if collab.invited? %>" title="<%= collab.invited? ? "Invited" : "" %>">
+              <%= fa(:plus) if collab.invited? %> <%= collab.display_name
+            %></span><%= ", " unless idx == last_idx %>
+          <% end %>
+        </p>
+      </div>
+    <% end %>
+    <a class="btn pull-right list-sort-btn">Sort</a>
+    <%= form_for [list, list.list_items.new], html: { class: "basic new-list-item-form" } do |f| %>
+      <div class="list-field">
+        <%= f.text_field :name, class: "new-list-item filterable emoji-autocomplete", placeholder: "Add new item", autofocus: true %>
+      </div>
+    <% end %>
+    <div class="active-section-indicator hidden">
+      <span class="active-section-name"></span>
+      <span class="active-section-dismiss">&times;</span>
+    </div>
+  </div>
+  <div class="important-list-items"></div>
+  <template id="list-item-template">
+    <%= render template: "list_items/show", locals: { list: list, template: true }, layout: false %>
+  </template>
+  <div class="list-items" data-update-url="<%= receive_update_list_path(list) %>">
+    <%= render template: "list_items/index", locals: { list: list } %>
+  </div>
+</div>

@@ -1,0 +1,9 @@
+<%# Marks a response as a lists page the offline worker may keep, and names
+  the worker. Kiosk, clear and task-button views are their own pages with
+  their own query, so they're never kept or switched in place. %>
+<% content_for :head do %>
+  <% if lists_shell? %>
+    <meta name="lists-shell" content="ok">
+    <meta name="lists-worker" content="<%= lists_worker_path %>">
+  <% end %>
+<% end %>
