@@ -46,7 +46,6 @@ class AppDevice < ApplicationRecord
   DEFAULT_PREFERENCES = {
     push_badges:                   true,
     native_push_replaces_web_push: false,
-    open_links_in_app:             false,
     push_channels:                 [:byte, :timers, :agenda, :chores, :whisper, :jarvis],
     live_activities_for_timers:    true,
     live_activities_for_alarms:    true,

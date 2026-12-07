@@ -238,28 +238,40 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     return host == serverHost || host.hasSuffix(".\(serverHost)")
   }
 
-  /// Buddy itself: the chat at the root of its subdomain, or `/byte`, which redirects there. Board,
-  /// Kiosk and every other path on that subdomain are apps of their own.
-  nonisolated static func isBuddy(_ url: URL) -> Bool {
-    guard isSite(url), let host = url.host else { return false }
-    if host == "byte.\(BuddyConfig.serverURL.host ?? "")", url.path.isEmpty || url.path == "/" { return true }
-    return url.path == "/byte"
+  /// The kind of Buddy page a link is: the chat at the root of Buddy's subdomain (or `/byte`, which
+  /// redirects there), a board, or the kiosk. Nil for every other page.
+  nonisolated static func buddyPage(_ url: URL) -> String? {
+    guard isSite(url), let host = url.host else { return nil }
+    let onBuddy = host == "byte.\(BuddyConfig.serverURL.host ?? "")"
+    let path = url.path
+    if (onBuddy && (path.isEmpty || path == "/")) || path == "/byte" { return "chat" }
+    if (onBuddy && path.hasPrefix("/board")) || path == "/byte/board" { return path }
+    if (onBuddy && path.hasPrefix("/kiosk")) || path == "/byte/kiosk" { return "kiosk" }
+    return nil
   }
 
-  /// The app's own screens: Buddy, and the app's login, settings, hot links and queue. They're
-  /// served on either host, since a link on the Buddy page resolves against its subdomain.
+  /// The Buddy page this device opens to (Opens to): the chat, any thread of it, or one board.
+  nonisolated static var homePage: String {
+    let opensTo = Preferences.current.opensTo
+    guard opensTo.hasPrefix("board:") else { return "chat" }
+    return "/board/\(opensTo.dropFirst("board:".count))"
+  }
+
+  /// The app's own screens: the Buddy page it opens to, and the app's login, settings, hot links
+  /// and queue. They're served on either host, since a link on a Buddy page resolves against its
+  /// subdomain.
   nonisolated static func isAppPage(_ url: URL) -> Bool {
     guard isSite(url) else { return false }
-    if isBuddy(url) { return true }
+    if buddyPage(url) == homePage { return true }
     let path = url.path
     return path.hasPrefix("/app/") || path == "/account/app_devices" || path.hasPrefix("/account/app_devices/")
       || path.hasPrefix("/api/ios/")
   }
 
-  /// Whether a page loads in this web view: an app page always, the rest of the site only when the
-  /// phone is set to open links in the app. Every other page opens in its own app, or Safari.
+  /// Whether a page loads in this web view: only the app's own pages do. Everything else, the
+  /// rest of the site and every other Buddy page included, opens in its own app or Safari.
   nonisolated static func opensInApp(_ url: URL) -> Bool {
-    isAppPage(url) || (isSite(url) && Preferences.current.openLinksInApp)
+    isAppPage(url)
   }
 
   nonisolated static func isSiteLogin(_ url: URL) -> Bool {

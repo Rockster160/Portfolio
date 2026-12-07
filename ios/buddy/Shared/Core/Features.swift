@@ -56,8 +56,6 @@ struct Preferences: Codable, Equatable {
   var pushChannels: [String] = ["byte", "timers", "agenda", "chores", "whisper", "jarvis"]
   /// Show the server's unread count on the app icon.
   var pushBadges = true
-  /// Open links from notifications in the app rather than Safari.
-  var openLinksInApp = false
 
   var liveActivitiesForTimers = true
   var liveActivitiesForAlarms = true
@@ -125,7 +123,6 @@ struct Preferences: Codable, Equatable {
     nativePushReplacesWebPush = value(.nativePushReplacesWebPush, defaults.nativePushReplacesWebPush)
     pushChannels = value(.pushChannels, defaults.pushChannels)
     pushBadges = value(.pushBadges, defaults.pushBadges)
-    openLinksInApp = value(.openLinksInApp, defaults.openLinksInApp)
     liveActivitiesForTimers = value(.liveActivitiesForTimers, defaults.liveActivitiesForTimers)
     liveActivitiesForAlarms = value(.liveActivitiesForAlarms, defaults.liveActivitiesForAlarms)
     liveActivitiesPushToStart = value(.liveActivitiesPushToStart, defaults.liveActivitiesPushToStart)

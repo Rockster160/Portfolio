@@ -88,13 +88,6 @@ module AppDevices
             "each notification arrives once, here.",
           ),
           option(
-            :open_links_in_app,
-            :boolean,
-            "Open links in the app",
-            "Pages a widget, hot link or notification opens, like a list or the agenda, open " \
-            "inside this app. Off, they open in Safari or their own home-screen app.",
-          ),
-          option(
             :push_channels,
             :channels,
             "Notify for",

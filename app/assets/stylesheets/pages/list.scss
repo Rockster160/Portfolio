@@ -103,6 +103,20 @@ html:has(.ctr-tasks.act-index) {
       z-index: 2;
       color: $text-color;
       font-size: 12px;
+      // It sits over the row's link, so taps go through it to the row, except on its own links.
+      pointer-events: none;
+
+      a {
+        pointer-events: auto;
+      }
+
+      // One line, so a long brief can't grow up over the row's name.
+      .left-brief {
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
     }
 
     .list-item-access {
@@ -507,6 +521,14 @@ html:has(.ctr-tasks.act-index) {
 }
 
 .lists-index-container {
+  .list-sharing {
+    margin-left: 6px;
+    font-size: 12px;
+    font-weight: normal;
+    white-space: nowrap;
+    opacity: 0.7;
+  }
+
   .folder-search-detail {
     display: block;
     overflow: hidden;

@@ -8,6 +8,7 @@ class ListsController < ApplicationController
 
   def index
     @lists = current_user.ordered_lists
+    @sharing = sharing_for(@lists)
 
     respond_to do |format|
       format.js { render json: @lists.serialize }
@@ -119,6 +120,18 @@ class ListsController < ApplicationController
   end
 
   private
+
+  # A list only counts as shared while someone else is on it too. Whoever owns it
+  # shared it; anyone else on it was given it.
+  def sharing_for(lists)
+    memberships = UserList.where(list_id: lists.map(&:id)).group_by(&:list_id)
+    memberships.filter_map { |list_id, rows|
+      next unless rows.many?
+
+      mine = rows.find { |row| row.user_id == current_user.id }
+      [list_id, mine&.is_owner? ? :shared : :shared_with_you]
+    }.to_h
+  end
 
   def trigger(action, list)
     # added | changed | removed

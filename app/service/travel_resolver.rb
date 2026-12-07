@@ -102,8 +102,9 @@ class TravelResolver
       late = at < LATE_AFTER.ago
       return nil if late && overtaken?(user, at)
 
-      name = place_name(coord) || data[:location].presence
-      name = left_from(user, coord, name) if action == :departed
+      region = region_name(user, data[:place_id])
+      name = region || place_name(coord) || data[:location].presence
+      name = left_from(user, coord, name) if action == :departed && region.nil?
 
       # Asked BEFORE the merge, and about the leg rather than the row. The
       # test can't be "did this create the row" — the car crosses the home
@@ -112,7 +113,7 @@ class TravelResolver
       # would hand the leg to the one source that must never announce, and
       # silence the one that must.
       spoken_for = announced_already?(user, action, source, coord, at: at)
-      event = merge_or_create(user, action, source, coord, name, at: at)
+      event = merge_or_create(user, action, source, coord, name, at: at, certain: region.present?)
 
       {
         event_id: event.id,
@@ -256,20 +257,34 @@ class TravelResolver
       ::LocationCache.current_location_name(coord, establishments: true)
     end
 
+    # A geofence crossing says which saved place it belongs to, so the place is
+    # known rather than guessed from where it tripped. The fence is wide, and a
+    # neighbor's house inside it can sit nearer the crossing than the house
+    # does. Named the way every other leg is, by the contact, since the app's
+    # own label for a place ("Herriman") is often not that name ("Storage").
+    def region_name(user, place_id)
+      return nil if place_id.blank?
+
+      address = ::Address.joins(:contact).where(contacts: { user_id: user.id }).find_by(id: place_id)
+      address&.contact&.name.presence
+    end
+
     # The reporters that saw the same leg write into one row rather than one
     # each. `notes` stays the phone's — it is the name a person reads on the
     # event, and the car's reverse-geocode is the coarser of the two. The first
     # phone report names it: a copy landing after they've arrived next door
-    # would otherwise rename "left B's" for where they are now.
-    def merge_or_create(user, action, source, coord, name, at: ::Time.current)
+    # would otherwise rename "left B's" for where they are now. A `certain`
+    # name, from a geofence that says which place it is, renames it anyway.
+    def merge_or_create(user, action, source, coord, name, at: ::Time.current, certain: false)
       details = { lat: coord&.first, lng: coord&.last, name: name }.compact
       existing = recent_event(user, action, source, coord, at: at)
 
       if existing
         named = existing.data.to_h.keys.any? { |key| ANNOUNCING_SOURCES.include?(key.to_sym) }
+        phone = ANNOUNCING_SOURCES.include?(source)
         existing.update!(
           data:  existing.data.merge(source.to_s => details),
-          notes: ANNOUNCING_SOURCES.include?(source) && !named ? name : existing.notes,
+          notes: phone && (certain || !named) ? name : existing.notes,
         )
         existing
       else

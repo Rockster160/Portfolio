@@ -97,6 +97,7 @@ module AppDevices
           source:    :phone,
           via:       :geofence,
           place:     data[:place].presence,
+          place_id:  data[:place_id].presence,
           timestamp: pressed_at.iso8601,
         }.compact, auth: :trigger, auth_id: user.id
       )

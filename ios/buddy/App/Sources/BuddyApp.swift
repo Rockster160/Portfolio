@@ -42,7 +42,7 @@ final class AppModel: ObservableObject {
   }
 
   var isShowingBuddy: Bool {
-    shell.webView.url.map(WebShell.isBuddy) ?? false
+    shell.webView.url.map { WebShell.buddyPage($0) == "chat" } ?? false
   }
 
   init() {

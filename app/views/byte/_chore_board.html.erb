@@ -217,6 +217,8 @@
         behind at a glance. %>
     <div class="byte-board-foot">
       <a class="byte-board-leave" href="<%= byte_board_path %>">← All boards</a>
+      <%# Inside the app, a board it opens to is its home screen, so the app's settings are here. %>
+      <a class="byte-board-leave buddy-app-only" href="<%= app_settings_url(subdomain: false) %>">App Settings</a>
       <span class="byte-board-version" title="Board id # build this screen is running"><%= @conversation.id %>#<%= BUILD_NUMBER %></span>
     </div>
   </div>

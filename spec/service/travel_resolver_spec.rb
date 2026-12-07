@@ -161,6 +161,46 @@ RSpec.describe TravelResolver do
     end
   end
 
+  # Home's fence is 150 m out, and B's sits inside it, nearer the point where a
+  # car coming up the street crosses it than the house is.
+  describe "a geofence that names its place" do
+    let(:crossing) { [40.47980, -111.99958] }
+    let(:storage) { user.contacts.create!(name: "Storage") }
+    let(:place) { storage.addresses.create!(user: user, label: "Herriman", lat: 40.4887, lng: -112.0107) }
+
+    before { allow(::LocationCache).to receive(:current_location_name).and_return("B's") }
+
+    def cross(action, **payload)
+      record(action: action, lat: crossing.first, lng: crossing.last, place_id: place.id.to_s, **payload)
+    end
+
+    it "is named for that place, not for whatever is nearest where it tripped" do
+      expect(cross(:arrived)[:location]).to eq("Storage")
+    end
+
+    it "renames a leg an earlier report named for a house down the street", :aggregate_failures do
+      first = record(action: :arrived, lat: crossing.first, lng: crossing.last)
+      cross(:arrived)
+
+      event = ActionEvent.find(first[:event_id])
+      expect(event.notes).not_to eq("B's")
+      expect(event.notes).to eq("Storage")
+    end
+
+    it "is where it says they left, over a last arrival named for a house down the street" do
+      user.action_events.create!(name: :arrived, notes: "B's", data: { phone: { lat: home.first, lng: home.last } })
+
+      expect(cross(:departed)[:location]).to eq("Storage")
+    end
+
+    it "is never another person's saved place" do
+      elsewhere = create(:user).contacts.create!(name: "Theirs")
+      address = elsewhere.addresses.create!(user: elsewhere.user, lat: 40.4887, lng: -112.0107)
+
+      expect(cross(:arrived, place_id: address.id.to_s)[:location]).to eq("B's")
+    end
+  end
+
   describe "who is allowed to announce it" do
     it "lets the phone, which is where the person is" do
       expect(record(source: :phone)[:announce]).to be(true)

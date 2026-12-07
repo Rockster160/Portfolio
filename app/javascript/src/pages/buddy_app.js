@@ -129,7 +129,8 @@ $(document).ready(function() {
       const site = location.hostname.replace(/^byte\./, "")
       if (from.hostname !== site && from.hostname !== "byte." + site) return false
 
-      if (from.hostname === "byte." + site && from.pathname === "/") return true
+      // Buddy, or the board the app opens to: the only Buddy pages the app keeps.
+      if (from.hostname === "byte." + site && (from.pathname === "/" || from.pathname.startsWith("/board/"))) return true
 
       return /^\/(app\/|account\/app_devices)/.test(from.pathname)
     } catch (error) {

@@ -125,6 +125,15 @@ RSpec.describe "Buddy app submissions", type: :request do
       )
     end
 
+    it "tells travel which saved place a geofence crossing belongs to" do
+      data = { kind: "region", action: "arrived", place: "Herriman", place_id: "105", lat: 40.48, lng: -112.0 }
+      submit(kind: "trigger", key: "ios_location", data: data)
+
+      expect(Jil).to have_received(:trigger).with(
+        user, :trytravel, hash_including(action: "arrived", via: :geofence, place_id: "105"), anything
+      )
+    end
+
     it "fires ios_charging when the plug changes, and only then" do
       changes = []
       allow(Jil).to receive(:trigger) { |_user, scope, payload, **|
