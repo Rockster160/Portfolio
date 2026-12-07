@@ -7,4 +7,13 @@ BUDDY_APP_GROUP = group.com.ardesian.buddy
 BUDDY_SLASH = /
 BUDDY_SERVER_URL = https:$(BUDDY_SLASH)/ardesian.com
 
+// Read through AppIdentity by the code shared with other apps (Shared/Core).
+APP_NAME = Buddy
+APP_SCHEME = buddy
+// The server files a sign-in under the app its user agent names.
+APP_USER_AGENT = BuddyiOS
+APP_BRIDGE_NAME = buddy
+APP_KEYCHAIN_SERVICE = $(BUDDY_BUNDLE_ID)
+APP_BACKGROUND_SESSION_PREFIX = $(BUDDY_BUNDLE_ID).outbox
+
 #include? "Local.xcconfig"

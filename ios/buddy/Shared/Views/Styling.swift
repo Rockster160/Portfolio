@@ -142,7 +142,7 @@ enum ImageCache {
 
   static func absoluteURL(_ raw: String) -> URL? {
     if raw.hasPrefix("http") { return URL(string: raw) }
-    if raw.hasPrefix("/") { return URL(string: raw, relativeTo: BuddyConfig.serverURL)?.absoluteURL }
+    if raw.hasPrefix("/") { return URL(string: raw, relativeTo: AppIdentity.serverURL)?.absoluteURL }
     return URL(string: raw)
   }
 
@@ -177,7 +177,7 @@ enum ImageCache {
         group.addTask {
           var request = URLRequest(url: url)
           // Server-rendered images (panel SVGs, pet faces) sit behind the device token.
-          if url.host == BuddyConfig.serverURL.host, let token = Session.token {
+          if url.host == AppIdentity.serverURL.host, let token = Session.token {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
           }
           guard let (data, response) = try? await URLSession.shared.data(for: request),

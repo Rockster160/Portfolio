@@ -1,0 +1,45 @@
+#!/bin/bash
+# Regenerates one iOS app's Xcode project from ios/<app>/project.yml. The
+# project is generated, so a pull or a change that adds, moves or renames a
+# file, or edits project.yml, needs this before Xcode sees it.
+#
+#   bin/ios buddy          # and open it; Xcode already open reloads it by itself
+#   bin/ios lists build    # and compile for the simulator, printing errors and warnings
+set -euo pipefail
+
+name="${1:-}"
+root="$(cd "$(dirname "$0")/../ios" && pwd)"
+if [[ -z "$name" || ! -f "$root/$name/project.yml" ]]; then
+  apps="$(cd "$root" && ls -d */project.yml 2>/dev/null | cut -d/ -f1 | tr '\n' ' ')"
+  echo "Usage: bin/ios <app> [build]   (apps: ${apps% })"
+  exit 1
+fi
+app="$root/$name"
+
+if ! command -v xcodegen >/dev/null; then
+  echo "xcodegen isn't installed: brew install xcodegen"
+  exit 1
+fi
+
+# The project and its main scheme are named for the app (`name:` in project.yml).
+project="$(sed -n 's/^name: *//p' "$app/project.yml" | head -1)"
+
+xcodegen generate --quiet --spec "$app/project.yml" --project "$app"
+echo "Generated $app/$project.xcodeproj"
+
+if [[ "${2:-}" == "build" ]]; then
+  set +e
+  output="$(xcodebuild -project "$app/$project.xcodeproj" -scheme "$project" \
+    -destination 'generic/platform=iOS Simulator' -quiet build 2>&1)"
+  status=$?
+  set -e
+  grep -E "error:|warning:" <<<"$output" | grep -v appintentsmetadataprocessor | sort -u || true
+  if [[ $status -eq 0 ]]; then
+    echo "Build succeeded"
+  else
+    echo "Build failed"
+  fi
+  exit $status
+fi
+
+pgrep -xq Xcode || open "$app/$project.xcodeproj"

@@ -11,7 +11,7 @@ enum APIError: LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .signedOut: return "Not signed in to Buddy."
+    case .signedOut: return "Not signed in to \(AppIdentity.name)."
     case .offline(let reason): return "Couldn't reach the server: \(reason)"
     case .noAnswer(let reason): return "No answer from the server: \(reason)"
     case .http(let status, let message): return message.isEmpty ? "Server said \(status)." : message
@@ -66,7 +66,7 @@ struct APIClient {
   func url(_ path: String, query: [String: String?] = [:]) -> URL {
     let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
     var components = URLComponents(
-      url: BuddyConfig.serverURL.appendingPathComponent(trimmed),
+      url: AppIdentity.serverURL.appendingPathComponent(trimmed),
       resolvingAgainstBaseURL: false,
     )!
     let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
@@ -111,7 +111,7 @@ struct APIClient {
     }
     guard let http = response as? HTTPURLResponse else { throw APIError.offline("No response") }
     guard (200..<300).contains(http.statusCode) else {
-      if http.statusCode == 401 { NotificationCenter.default.post(name: .buddyUnauthorized, object: nil) }
+      if http.statusCode == 401 { NotificationCenter.default.post(name: .appUnauthorized, object: nil) }
       throw APIError.http(http.statusCode, Self.errorMessage(data))
     }
     return data
@@ -182,8 +182,8 @@ struct APIClient {
   static let userAgent: String = {
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-    let process = Bundle.main.bundleIdentifier ?? "buddy"
-    return "BuddyiOS/\(version) (\(build); \(process))"
+    let process = Bundle.main.bundleIdentifier ?? AppIdentity.urlScheme
+    return "\(AppIdentity.userAgent)/\(version) (\(build); \(process))"
   }()
 
   private static func errorMessage(_ data: Data) -> String {
@@ -207,7 +207,6 @@ extension Data {
 }
 
 extension Notification.Name {
-  static let buddyUnauthorized = Notification.Name("buddyUnauthorized")
-  static let buddyOutboxChanged = Notification.Name("buddyOutboxChanged")
-  static let buddyOpenURL = Notification.Name("buddyOpenURL")
+  static let appUnauthorized = Notification.Name("appUnauthorized")
+  static let outboxChanged = Notification.Name("outboxChanged")
 }

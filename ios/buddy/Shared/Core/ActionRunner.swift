@@ -101,7 +101,7 @@ enum DeepLink {
 
   static func url(host: String, query: [String: String?]) -> URL {
     var components = URLComponents()
-    components.scheme = BuddyConfig.urlScheme
+    components.scheme = AppIdentity.urlScheme
     components.host = host
     let items = query.compactMap { key, value in value.map { URLQueryItem(name: key, value: $0) } }
     if !items.isEmpty { components.queryItems = items }
@@ -128,7 +128,7 @@ enum DeepLink {
       return .web(path: url.absoluteString)
     }
 
-    guard url.scheme == BuddyConfig.urlScheme else { return nil }
+    guard url.scheme == AppIdentity.urlScheme else { return nil }
     switch url.host {
     case "buddy", "chat":
       return .buddy(conversationId: query("conversation").flatMap(Int.init))

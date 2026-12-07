@@ -17,13 +17,14 @@ module AppStore
     DIFF_LIMIT = 300_000
     # How long Haiku gets to write the note before the commit list stands in for it.
     NOTE_TIMEOUT = 120
+    # %s is what the app is (Config#note_subject).
     NOTE_PROMPT = <<~TEXT.tr("\n", " ").strip
-      You write the What to Test note for a TestFlight build of Buddy, an iPhone and Apple
-      Watch app. You get the commits since the last tested build, each with what it changed in
-      the app's code. Write what a tester would notice, one short line per change, each starting
-      with "• ", related commits folded into one line, the most noticeable first, ten lines at
-      most. Plain words: no file, class or function names, no markdown, no heading, no intro or
-      sign-off. Leave out what a tester can't see. Reply with the lines and nothing else.
+      You write the What to Test note for a TestFlight build of %s. You get the commits since
+      the last tested build, each with what it changed in the app's code. Write what a tester
+      would notice, one short line per change, each starting with "• ", related commits folded
+      into one line, the most noticeable first, ten lines at most. Plain words: no file, class
+      or function names, no markdown, no heading, no intro or sign-off. Leave out what a tester
+      can't see. Reply with the lines and nothing else.
     TEXT
 
     def run
@@ -125,7 +126,7 @@ module AppStore
       end
       count = git("rev-list", "--count", range, "--", ".")
       say("Asking Claude Haiku to write the note from #{count} commits…")
-      note = haiku(NOTE_PROMPT, changes)
+      note = haiku(format(NOTE_PROMPT, config.note_subject), changes)
       return note if note && note.length <= NOTE_LIMIT
 
       warn("Haiku didn't write one; the commit subjects stand in")

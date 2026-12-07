@@ -10,6 +10,7 @@ module AppStore
     sku:               "buddy-ios",
     xcconfigs:         ["Config/Shared.xcconfig", "Config/Local.xcconfig"],
     new_app_name:      "Buddy by Ardesian",
+    note_subject:      "Buddy, an iPhone and Apple Watch app",
     first_note:        <<~TEXT.tr("\n", " ").strip,
       First build: log in, allow push on the device's page, add a hot link, put a
       list or panel widget on the home screen, and say "Tell Buddy" to Siri.

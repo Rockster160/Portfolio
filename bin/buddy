@@ -1,35 +1,6 @@
 #!/bin/bash
-# Regenerates the Buddy iOS app's Xcode project from ios/buddy/project.yml.
-# The project is generated, so a pull or a change that adds, moves or renames
-# a file, or edits project.yml, needs this before Xcode sees it.
+# The Buddy iOS app's project: bin/ios with the app already named.
 #
-#   bin/buddy        # and open it; Xcode already open reloads it by itself
+#   bin/buddy        # regenerate and open it
 #   bin/buddy build  # and compile for the simulator, printing errors and warnings
-set -euo pipefail
-
-app="$(cd "$(dirname "$0")/../ios/buddy" && pwd)"
-
-if ! command -v xcodegen >/dev/null; then
-  echo "xcodegen isn't installed: brew install xcodegen"
-  exit 1
-fi
-
-xcodegen generate --quiet --spec "$app/project.yml" --project "$app"
-echo "Generated $app/Buddy.xcodeproj"
-
-if [[ "${1:-}" == "build" ]]; then
-  set +e
-  output="$(xcodebuild -project "$app/Buddy.xcodeproj" -scheme Buddy \
-    -destination 'generic/platform=iOS Simulator' -quiet build 2>&1)"
-  status=$?
-  set -e
-  grep -E "error:|warning:" <<<"$output" | grep -v appintentsmetadataprocessor | sort -u || true
-  if [[ $status -eq 0 ]]; then
-    echo "Build succeeded"
-  else
-    echo "Build failed"
-  fi
-  exit $status
-fi
-
-pgrep -xq Xcode || open "$app/Buddy.xcodeproj"
+exec "$(dirname "$0")/ios" buddy "$@"

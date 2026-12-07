@@ -42,7 +42,7 @@ final class AppModel: ObservableObject {
   }
 
   var isShowingBuddy: Bool {
-    shell.webView.url.map { WebShell.buddyPage($0) == "chat" } ?? false
+    shell.webView.url.map { AppPages.buddyPage($0) == "chat" } ?? false
   }
 
   init() {
@@ -53,10 +53,10 @@ final class AppModel: ObservableObject {
     shell.sessionExpired = { AppModel.shared.reloadPage() }
     shell.loadFailed = { AppModel.shared.pageFailed($0) }
     shell.confirmPanel = { await SiteDialog.confirm($0) }
-    NotificationCenter.default.addObserver(forName: .buddyUnauthorized, object: nil, queue: .main) { _ in
+    NotificationCenter.default.addObserver(forName: .appUnauthorized, object: nil, queue: .main) { _ in
       Task { @MainActor in AppModel.shared.handleUnauthorized() }
     }
-    NotificationCenter.default.addObserver(forName: .buddyOutboxChanged, object: nil, queue: .main) { _ in
+    NotificationCenter.default.addObserver(forName: .outboxChanged, object: nil, queue: .main) { _ in
       Task { @MainActor in AppModel.shared.shell.emit("buddy:outbox") }
     }
     if signedIn {
@@ -68,7 +68,7 @@ final class AppModel: ObservableObject {
 
   func didBecomeActive() {
     guard signedIn else { return }
-    Outbox.holdByteCopies()
+    Outbox.holdPageCopies()
     // Recorded notes left on the phone go up, and a stretch nobody heard live can be read now.
     Task { await VoicePieceUploads.shared.flush() }
     // Opening the app clears the icon number, always; the server's next count repaints it.
@@ -161,7 +161,7 @@ final class AppModel: ObservableObject {
       shell.load(Self.buddyPath(conversationId: id))
     case .web(let path):
       // Another page opens where it lives, unless this phone is set to keep pages in the app.
-      if let url = URL(string: path, relativeTo: BuddyConfig.serverURL)?.absoluteURL, !WebShell.opensInApp(url) {
+      if let url = URL(string: path, relativeTo: AppIdentity.serverURL)?.absoluteURL, !WebShell.opensInApp(url) {
         UIApplication.shared.open(url)
       } else {
         shell.load(path)
@@ -203,7 +203,7 @@ final class AppModel: ObservableObject {
   }
 
   private static func bytePath(_ path: String, fallback: String) -> String {
-    let server = BuddyConfig.serverURL
+    let server = AppIdentity.serverURL
     guard let host = server.host, host.rangeOfCharacter(from: .letters) != nil,
           var components = URLComponents(url: server, resolvingAgainstBaseURL: false) else { return fallback }
     components.host = "byte.\(host)"

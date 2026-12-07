@@ -26,12 +26,16 @@ struct OutboxItem: Codable, Identifiable, Equatable {
     case answer
     /// A Live Activity's button (timer id in `key`, the button in `text`), pressed with no signal.
     case timer
+    /// One change from the lists page's queue (list id in `key`, the change itself in `data`),
+    /// under the change's own uuid so the page's copy and this one land once between them.
+    case listChange = "list_change"
   }
 
   enum State: String, Codable {
     case pending
-    /// A copy of a message still waiting in the Buddy page's own queue. The page sends it while
-    /// it's open; this copy is released to send once the app is backgrounded.
+    /// A copy of something still waiting in a page's own queue (Buddy's messages, a list's
+    /// changes). The page sends it while it's open; this copy is released to send once the app is
+    /// backgrounded.
     case held
     /// The server answered but refused it. Kept so nothing is ever silently dropped.
     case rejected
@@ -64,6 +68,7 @@ struct OutboxItem: Codable, Identifiable, Equatable {
     case .unlog: return "Take back \(key ?? "")"
     case .answer: return "Answer \(text ?? "")"
     case .timer: return "\((text ?? "").capitalized) timer"
+    case .listChange: return "\((data?["kind"]?.string ?? "Change").capitalized) \(text ?? data?["name"]?.string ?? "item")"
     }
   }
 
@@ -241,21 +246,61 @@ enum Outbox {
     notifyChanged()
   }
 
+  static let listsSource = "lists"
+
+  /// Keeps a held copy of exactly what's in the lists page's queue, the same way as Buddy's:
+  /// each change under its own uuid, and copies of changes the page has sent or dropped go.
+  /// `changes` are the page's own objects (`uuid`, `list_id`, `kind`, `name`, `pressed_at`, …),
+  /// carried as they are for the server to apply.
+  static func mirror(listQueue changes: [JSONValue]) {
+    let wanted = changes.compactMap { change in
+      change["uuid"]?.string.flatMap(UUID.init(uuidString:)).map { ($0, change) }
+    }
+    let ids = Set(wanted.map(\.0))
+    SharedStore.mutateFile([OutboxItem].self, name: fileName, empty: []) { items in
+      items.removeAll { $0.source == listsSource && $0.state != .rejected && !ids.contains($0.id) }
+      let present = Set(items.map(\.id))
+      for (id, change) in wanted where !present.contains(id) {
+        var item = OutboxItem(
+          kind: .listChange,
+          text: change["name"]?.string,
+          key: change["list_id"]?.string,
+          data: change,
+          source: listsSource,
+        )
+        item.id = id
+        item.state = .held
+        if let pressedAt = change["pressed_at"].flatMap(pressDate) { item.pressedAt = pressedAt }
+        items.append(item)
+      }
+    }
+    notifyChanged()
+  }
+
+  /// A page's press time: an ISO 8601 string, or milliseconds since 1970.
+  private static func pressDate(_ value: JSONValue) -> Date? {
+    if case .number(let milliseconds) = value { return Date(timeIntervalSince1970: milliseconds / 1000) }
+    return value.string.flatMap(ISO8601.parse)
+  }
+
+  /// The sources whose items are held copies of a page's own queue while the app is open.
+  private static let pageSources: Set<String> = [byteSource, listsSource]
+
   /// The app went to the background: the page can't send any more, so its held copies go out,
   /// through the system's background session so they keep trying after the app is suspended.
   static func releaseHeld() {
     setHeld(false)
-    items.filter { $0.source == byteSource && $0.state == .pending }.forEach(BackgroundUploader.shared.schedule)
+    items.filter { pageSources.contains($0.source) && $0.state == .pending }.forEach(BackgroundUploader.shared.schedule)
   }
 
   /// The app is back: the page sends what's left of its queue itself.
-  static func holdByteCopies() {
+  static func holdPageCopies() {
     setHeld(true)
   }
 
   private static func setHeld(_ held: Bool) {
     SharedStore.mutateFile([OutboxItem].self, name: fileName, empty: []) { items in
-      for index in items.indices where items[index].source == byteSource {
+      for index in items.indices where pageSources.contains(items[index].source) {
         if held, items[index].state == .pending { items[index].state = .held }
         if !held, items[index].state == .held { items[index].state = .pending }
       }
@@ -504,7 +549,7 @@ enum Outbox {
   }
 
   private static func notifyChanged() {
-    NotificationCenter.default.post(name: .buddyOutboxChanged, object: nil)
+    NotificationCenter.default.post(name: .outboxChanged, object: nil)
   }
 }
 
@@ -576,12 +621,12 @@ final class BackgroundUploader: NSObject, URLSessionDataDelegate {
   /// app can pick their sessions back up.
   static var identifier: String {
     let process = Bundle.main.bundleIdentifier ?? "app"
-    return "\(BuddyConfig.backgroundSessionPrefix).\(process)"
+    return "\(AppIdentity.backgroundSessionPrefix).\(process)"
   }
 
   func makeSession(identifier: String) -> URLSession {
     let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
-    configuration.sharedContainerIdentifier = BuddyConfig.appGroup
+    configuration.sharedContainerIdentifier = AppIdentity.appGroup
     configuration.sessionSendsLaunchEvents = true
     configuration.isDiscretionary = false
     return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)

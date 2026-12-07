@@ -16,6 +16,7 @@ module AppStore
       :new_app_name,
       :group,
       :first_note,
+      :note_subject,
       :site,
       :description,
       :keywords,
@@ -44,6 +45,8 @@ module AppStore
       @new_app_name = options.fetch(:new_app_name, name)
       @group = options.fetch(:group, "#{name} team")
       @first_note = options.fetch(:first_note)
+      # What the app is, as the What to Test note's writer is told.
+      @note_subject = options.fetch(:note_subject, "#{name}, an iPhone app")
       @site = options.fetch(:site)
       @description = options.fetch(:description)
       @keywords = options.fetch(:keywords)

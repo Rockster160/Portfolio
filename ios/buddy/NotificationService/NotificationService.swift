@@ -37,9 +37,9 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   private static func attachment(_ raw: String) async -> UNNotificationAttachment? {
-    guard let url = URL(string: raw, relativeTo: BuddyConfig.serverURL)?.absoluteURL else { return nil }
+    guard let url = URL(string: raw, relativeTo: AppIdentity.serverURL)?.absoluteURL else { return nil }
     var request = URLRequest(url: url)
-    if url.host == BuddyConfig.serverURL.host, let token = Session.token {
+    if url.host == AppIdentity.serverURL.host, let token = Session.token {
       request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     }
     guard let (data, response) = try? await URLSession.shared.data(for: request) else { return nil }
