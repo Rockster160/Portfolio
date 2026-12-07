@@ -135,6 +135,15 @@ class GamePlay < ApplicationRecord
     end
   end
 
+  # Gone entirely, history and stats alike, and its Game event with it.
+  def discard!
+    transaction do
+      event = action_event
+      destroy!
+      event&.destroy!
+    end
+  end
+
   def duration
     return duration_minutes if duration_minutes.present?
     return nil unless started_at && ended_at
@@ -143,14 +152,6 @@ class GamePlay < ApplicationRecord
   end
 
   private
-
-  def discard!
-    transaction do
-      event = action_event
-      destroy!
-      event&.destroy!
-    end
-  end
 
   def blank_players_data
     player_names.index_with { nil }

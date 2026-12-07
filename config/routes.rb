@@ -442,6 +442,7 @@ Rails.application.routes.draw do
   get  "/games"                            => "games#index",            as: :games
   get  "/games/new"                        => "games#new",              as: :new_game
   get  "/games/plays/:id"                  => "games#show",             as: :game_play
+  delete "/games/plays/:id"                => "games#destroy_play"
   get  "/games/plays/:id/finish"           => "games#edit_finish",      as: :edit_finish_game_play
   post "/games/plays/:id/replay"           => "games#replay",           as: :replay_game_play
   post "/games/plays/:client_uuid/sync"    => "games/sync#create",      as: :game_play_sync

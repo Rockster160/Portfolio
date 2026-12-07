@@ -469,6 +469,9 @@ html.html-ctr-games body {
   .games-setup-tabs { flex: none; }
   // The order notes above the roster, ruled off from it.
   .games-setup-notes { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--g-line); }
+  // How many are playing, for notes that change with it - above them, so a tap
+  // redraws what's below.
+  .games-player-count { margin-bottom: 14px; .games-segmented button { min-height: 36px; padding: 0; } }
   .games-setup-edit {
     display: flex; padding: 0;
     textarea {

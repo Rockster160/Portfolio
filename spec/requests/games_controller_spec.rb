@@ -87,6 +87,26 @@ RSpec.describe GamesController do
       expect(bootstrap["setup_html"]).to include("<h2>Each player</h2>")
     end
 
+    it "draws notes that change with the player count for every count, the table's own count first" do
+      template.update!(setup_notes: "Draw {{ players > 2 ? 5 : 4 }} cards")
+      play = build_play(game_template_id: template.id, started_at: nil, setup_started_at: 2.minutes.ago)
+
+      get game_play_path(play.id)
+
+      bootstrap = JSON.parse(Nokogiri::HTML(response.body).at_css("#play-bootstrap").text)
+      expect(bootstrap["setup_html"]).to include("Draw 4 cards")
+      expect(bootstrap["setup_html_by_players"]["2"]).to include("Draw 4 cards")
+      expect(bootstrap["setup_html_by_players"]["3"]).to include("Draw 5 cards")
+      expect(bootstrap["order_html_by_players"]).to be_nil
+    end
+
+    it "hands back every count's notes when they're edited to depend on it" do
+      patch game_template_setup_path(template), params: { setup_notes: "{% if players == 2 %}Two{% endif %}" }, as: :json
+
+      expect(response.parsed_body["setup_html_by_players"]["2"]).to include("Two")
+      expect(response.parsed_body["setup_html_by_players"]["3"]).not_to include("Two")
+    end
+
     it "saves notes edited mid-game and hands back the rendered page" do
       patch game_template_setup_path(template), params: { setup_notes: "**Ten** slimes" }, as: :json
 
@@ -278,6 +298,32 @@ RSpec.describe GamesController do
     it "is not shown to anyone else" do
       get game_template_path(catan)
       expect(response.body).not_to include("QR label")
+    end
+  end
+
+  describe "DELETE /games/plays/:id" do
+    it "takes the play out of the history, its Game event with it" do
+      play = build_play(status: :finished)
+      event = play.ensure_action_event!
+
+      delete game_play_path(play.id)
+
+      expect(GamePlay.exists?(play.id)).to be(false)
+      expect(ActionEvent.exists?(event.id)).to be(false)
+      expect(response).to redirect_to(games_path)
+    end
+
+    it "leaves a play someone else in the household recorded" do
+      partner = create(:user)
+      household = create(:chore_household, owner_user: partner)
+      create(:chore_household_membership, chore_household: household, user: user)
+      play = partner.game_plays.create!(name: "Catan", client_uuid: SecureRandom.uuid, status: :finished)
+
+      get game_play_path(play.id)
+      expect(response.body).not_to include("Delete this play")
+
+      delete game_play_path(play.id)
+      expect(GamePlay.exists?(play.id)).to be(true)
     end
   end
 

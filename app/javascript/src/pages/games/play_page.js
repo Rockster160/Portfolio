@@ -53,9 +53,10 @@ function boot() {
   // The device's copy of the play wins, since it can hold moves not yet synced.
   // The notes belong to the game and can change on its own page, so those
   // always come from the server.
-  const { setup_notes, setup_html, order_notes, order_html } = bootstrap;
+  const noteKeys = ["setup_notes", "setup_html", "setup_html_by_players", "order_notes", "order_html", "order_html_by_players"];
+  const notes = Object.fromEntries(noteKeys.map((key) => [key, bootstrap[key]]));
   store.activePlay = (cached?.active_play?.client_uuid === bootstrap.client_uuid)
-    ? { ...cached.active_play, setup_notes, setup_html, order_notes, order_html }
+    ? { ...cached.active_play, ...notes }
     : bootstrap;
   store.activePlay.rolls = store.activePlay.rolls || [];
   store.activePlay.scores = store.activePlay.scores || [];
@@ -192,9 +193,39 @@ function boot() {
   // out the table can change who sits where. The game clock starts from "Start
   // first turn", so neither counts as playing.
   const NOTES = {
-    order_notes: { html: "order_html", placeholder: "How turn order goes and who starts" },
-    setup_notes: { html: "setup_html", placeholder: "Setup notes" },
+    order_notes: { html: "order_html", byPlayers: "order_html_by_players", placeholder: "How turn order goes and who starts" },
+    setup_notes: { html: "setup_html", byPlayers: "setup_html_by_players", placeholder: "Setup notes" },
   };
+
+  // Notes that change with how many are playing come drawn for every count.
+  // The one shown is whatever was tapped, else how many are seated.
+  function playerCountShown() {
+    if (ui.playerCount) return ui.playerCount;
+    const counts = Object.keys(play().setup_html_by_players || play().order_html_by_players || {}).map(Number);
+    if (!counts.length) return players().length;
+    return Math.min(Math.max(players().length, Math.min(...counts)), Math.max(...counts));
+  }
+
+  function notesHtml(field) {
+    const byPlayers = play()[NOTES[field].byPlayers];
+    return byPlayers?.[playerCountShown()] ?? play()[NOTES[field].html];
+  }
+
+  function playerCountHtml(field) {
+    const byPlayers = play()[NOTES[field].byPlayers];
+    if (!byPlayers) return "";
+    const shown = playerCountShown();
+    return `
+      <div class="games-player-count">
+        <div class="games-field-label">Players</div>
+        <div class="games-segmented" role="group" aria-label="Players">
+          ${Object.keys(byPlayers).map((count) => `
+            <button type="button" data-player-count="${count}" aria-pressed="${Number(count) === shown}">${count}</button>
+          `).join("")}
+        </div>
+      </div>
+    `;
+  }
 
   function renderSetup() {
     const unsynced = stuckCount();
@@ -236,7 +267,8 @@ function boot() {
         </div>
       ` : tab === "players" ? `
         <div class="games-setup-doc">
-          ${play().order_html ? `<div class="games-setup-notes">${play().order_html}</div>` : ""}
+          ${playerCountHtml("order_notes")}
+          ${play().order_html ? `<div class="games-setup-notes">${notesHtml("order_notes")}</div>` : ""}
           <div class="games-field-label">Players in turn order</div>
           <div data-setup-editor></div>
         </div>
@@ -246,7 +278,8 @@ function boot() {
         </div>
       ` : `
         <div class="games-setup-doc">
-          ${play().setup_html || '<p class="games-setup-empty">No setup notes yet.</p>'}
+          ${playerCountHtml("setup_notes")}
+          ${notesHtml("setup_notes") || '<p class="games-setup-empty">No setup notes yet.</p>'}
         </div>
         <div class="games-play-foot">
           ${template ? '<button type="button" class="games-btn" data-notes-edit="setup_notes">Edit</button>' : ""}
@@ -265,6 +298,12 @@ function boot() {
     });
     root.querySelector("[data-notes-done]")?.addEventListener("click", () => goToSetupTab(tab));
     root.querySelector("[data-setup-start]")?.addEventListener("click", startFirstTurn);
+    root.querySelectorAll("[data-player-count]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ui.playerCount = Number(btn.dataset.playerCount);
+        render();
+      });
+    });
     if (editing) { wireNotesEditor(); return; }
     if (tab !== "players") return;
 
@@ -329,7 +368,8 @@ function boot() {
       try {
         const saved = await api.saveNotes(play().game_template_id, field, notes);
         savedNotes = notes;
-        store.patchActivePlay({ [field]: saved[field], [NOTES[field].html]: saved[NOTES[field].html] });
+        const { html, byPlayers } = NOTES[field];
+        store.patchActivePlay({ [field]: saved[field], [html]: saved[html], [byPlayers]: saved[byPlayers] });
         saveStoreSnapshot(store);
         return true;
       } catch (e) {
@@ -352,7 +392,7 @@ function boot() {
   function openSetupNotesSheet() {
     openSheet({
       title: "Setup notes",
-      body: [play().order_html, play().setup_html].filter(Boolean).map((html) => `
+      body: [notesHtml("order_notes"), notesHtml("setup_notes")].filter(Boolean).map((html) => `
         <div class="games-sheet-section games-setup-doc">${html}</div>
       `).join(""),
     });

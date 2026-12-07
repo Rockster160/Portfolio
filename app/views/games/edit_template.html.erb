@@ -111,7 +111,8 @@
               placeholder="## Each player&#10;- 3 slimes in their color&#10;- 2 AP tokens"><%= t.setup_notes %></textarea>
             <div class="games-setup-tools">
               <button type="button" class="games-btn" data-games-setup-photo data-template-id="<%= t.id %>">Add photo</button>
-              <span class="games-hint">Markdown. Paste or drop a photo in to place it at the cursor. With notes, Start opens them first and times setup on its own.</span>
+              <span class="games-hint">Markdown. Paste or drop a photo in to place it at the cursor. With notes, Start opens them first and times setup on its own.
+                <code>{{ players > 2 ? 5 : 4 }}</code> or <code>{% if players == 2 %}…{% endif %}</code> changes with how many are playing.</span>
             </div>
           </div>
         </details>

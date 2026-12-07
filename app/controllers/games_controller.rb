@@ -4,7 +4,7 @@ class GamesController < ApplicationController
   # html.dark-mode class drags in `.dark-mode button:hover` (0,2,1), which
   # outranks every games button rule and leaves a tapped key painted blue.
   before_action { @skip_dark_mode = true }
-  before_action :set_play, only: [:edit_finish, :finish, :abandon]
+  before_action :set_play, only: [:edit_finish, :finish, :abandon, :destroy_play]
   before_action :set_household_play, only: [:show, :replay]
   before_action :set_template, only: [
     :edit_template,
@@ -97,6 +97,12 @@ class GamesController < ApplicationController
     end
   end
 
+  # DELETE /games/plays/:id - only whoever recorded it.
+  def destroy_play
+    @play.discard!
+    redirect_to games_path
+  end
+
   # GET /g/:key - the short link a game's QR label points at, stuck on its box.
   # A game of it already going opens where it was left; otherwise New Game
   # opens with it picked.
@@ -175,10 +181,12 @@ class GamesController < ApplicationController
     notes = params.permit(:setup_notes, :order_notes).to_h
     @template.update!(notes.transform_values { |text| text.to_s.strip.presence })
     render json: {
-      setup_notes: @template.setup_notes,
-      setup_html:  @template.setup_html,
-      order_notes: @template.order_notes,
-      order_html:  @template.order_html,
+      setup_notes:           @template.setup_notes,
+      setup_html:            @template.setup_html,
+      setup_html_by_players: @template.setup_html_by_players,
+      order_notes:           @template.order_notes,
+      order_html:            @template.order_html,
+      order_html_by_players: @template.order_html_by_players,
     }
   end
 
@@ -381,29 +389,31 @@ class GamesController < ApplicationController
 
   def serialize_play(play)
     {
-      id:                   play.id,
-      client_uuid:          play.client_uuid,
-      name:                 play.name,
-      game_template_id:     play.game_template_id,
-      settings:             play.settings,
-      players:              play.players,
-      started_at:           play.started_at&.iso8601(3),
-      ended_at:             play.ended_at&.iso8601(3),
-      duration_minutes:     play.duration,
-      dice_mode:            play.dice_mode,
-      status:               play.status,
-      current_player_index: play.current_player_index,
-      phase_state:          play.phase_state,
-      setup_started_at:     play.setup_started_at&.iso8601(3),
-      setup_notes:          play.game_template&.setup_notes,
-      setup_html:           play.game_template&.setup_html,
-      order_notes:          play.game_template&.order_notes,
-      order_html:           play.game_template&.order_html,
-      final_scores:         play.final_scores,
-      winner_names:         play.winner_names,
-      action_event_id:      play.action_event_id,
-      rolls:                play.game_rolls.live.ordered.map { |r| serialize_roll(r) },
-      scores:               play.game_score_entries.live.ordered.map { |s| serialize_score(s) },
+      id:                    play.id,
+      client_uuid:           play.client_uuid,
+      name:                  play.name,
+      game_template_id:      play.game_template_id,
+      settings:              play.settings,
+      players:               play.players,
+      started_at:            play.started_at&.iso8601(3),
+      ended_at:              play.ended_at&.iso8601(3),
+      duration_minutes:      play.duration,
+      dice_mode:             play.dice_mode,
+      status:                play.status,
+      current_player_index:  play.current_player_index,
+      phase_state:           play.phase_state,
+      setup_started_at:      play.setup_started_at&.iso8601(3),
+      setup_notes:           play.game_template&.setup_notes,
+      setup_html:            play.game_template&.setup_html(players: Array(play.players).size),
+      setup_html_by_players: play.game_template&.setup_html_by_players,
+      order_notes:           play.game_template&.order_notes,
+      order_html:            play.game_template&.order_html(players: Array(play.players).size),
+      order_html_by_players: play.game_template&.order_html_by_players,
+      final_scores:          play.final_scores,
+      winner_names:          play.winner_names,
+      action_event_id:       play.action_event_id,
+      rolls:                 play.game_rolls.live.ordered.map { |r| serialize_roll(r) },
+      scores:                play.game_score_entries.live.ordered.map { |s| serialize_score(s) },
     }
   end
 

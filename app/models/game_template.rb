@@ -171,14 +171,24 @@ class GameTemplate < ApplicationRecord
     setup_notes.present?
   end
 
-  def setup_html
-    Markdown.new(setup_notes.to_s, user: user).to_html if setup?
+  def setup_html(players: nil)
+    notes_html(setup_notes, players) if setup?
   end
 
   # How turn order and the first player are decided, read while seating
   # everyone, before the table is set out.
-  def order_html
-    Markdown.new(order_notes.to_s, user: user).to_html if order_notes.present?
+  def order_html(players: nil)
+    notes_html(order_notes, players) if order_notes.present?
+  end
+
+  # Notes that change with how many are playing, drawn for every count so the
+  # setup screen can switch between them. Nil for notes that don't.
+  def setup_html_by_players
+    notes_html_by_players(setup_notes)
+  end
+
+  def order_html_by_players
+    notes_html_by_players(order_notes)
   end
 
   # "3 Assimilate, 5 Bloom, 1" - the + Score sheet's buttons, each an amount
@@ -216,6 +226,16 @@ class GameTemplate < ApplicationRecord
   end
 
   private
+
+  def notes_html(notes, players)
+    Markdown.new(GameNotes.render(notes, players: players), user: user).to_html
+  end
+
+  def notes_html_by_players(notes)
+    return nil unless GameNotes.dynamic?(notes)
+
+    GameNotes::PLAYER_COUNTS.index_with { |count| notes_html(notes, count) }
+  end
 
   def set_short_key
     self.short_key ||= self.class.short_key_for(name)

@@ -106,5 +106,13 @@
         <a class="games-btn games-actions-wide" href="<%= game_template_path(@play.game_template) %>"><%= @play.game_template.name %> settings &amp; stats</a>
       <% end %>
     </div>
+
+    <% if recorded_here %>
+      <div class="games-danger-zone">
+        <%= button_to "Delete this play", game_play_path(@play.id), method: :delete,
+          class: "games-btn games-btn-danger games-btn-block",
+          form: { class: "basic", onsubmit: "return confirm('Delete this play of #{j @play.name}? The game stays; only this session leaves the history and stats.')" } %>
+      </div>
+    <% end %>
   </div>
 </div>
