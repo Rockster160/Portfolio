@@ -203,12 +203,14 @@ RSpec.describe AppPush do
     it "offers a multi-question prompt's shortcuts, which answer their own question alone" do
       prompt = user.prompts.create!(question: "Who did: Laundry?", options: [
         {
-          type:      "chips",
+          type:      "hidden",
           question:  "Who did it?",
+          default:   "Rockster160",
           choices:   ["Rockster160", "Alchemibluum"],
           shortcuts: [{ label: "Chelsea", value: "Alchemibluum" }],
         },
         { type: "datetime", question: "When?" },
+        { type: "text", question: "Other" },
       ])
 
       expect(described_class.for_prompt(prompt)).to eq(

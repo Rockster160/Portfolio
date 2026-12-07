@@ -40,7 +40,7 @@ module AppDevices
     def for_prompt(prompt)
       options = Array.wrap(prompt.options).map { |option| option.to_h.stringify_keys }
       questions = options.reject { |option| %w[hidden hint].include?(option["type"].to_s) }
-      return shortcuts_for(prompt, questions) unless questions.one?
+      return shortcuts_for(prompt, options) unless questions.one?
 
       question = questions.first
       answer = { kind: :prompt, prompt_id: prompt.id, question: question["question"].to_s }
@@ -72,9 +72,9 @@ module AppDevices
     end
 
     # A form of several questions can still be settled from the lock screen by
-    # a shortcut on one of them, which answers that question alone.
-    def shortcuts_for(prompt, questions)
-      question = questions.find { |option| Array(option["shortcuts"]).any? }
+    # a shortcut on one of them, shown or hidden, which answers it alone.
+    def shortcuts_for(prompt, options)
+      question = options.find { |option| Array(option["shortcuts"]).any? }
       return {} if question.nil?
 
       actions = Array(question["shortcuts"]).first(MAX).filter_map { |shortcut|

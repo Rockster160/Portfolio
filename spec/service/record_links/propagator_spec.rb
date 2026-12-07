@@ -913,7 +913,7 @@ RSpec.describe RecordLinks::Propagator do
       end
     end
 
-    describe "a split chore that asks what went in, with a button for a housemate" do
+    describe "a split chore that takes the asker as the doer, asking only what went in" do
       let!(:laundry) {
         chore!("Laundry").tap { |c|
           c.update!(who_did_it: {
@@ -928,6 +928,7 @@ RSpec.describe RecordLinks::Propagator do
               { key: :washed_other, question: "Other" },
             ],
             shortcuts: [partner.first_name],
+            assume:    true,
           })
         }
       }
@@ -952,17 +953,40 @@ RSpec.describe RecordLinks::Propagator do
         ChoreCompletion.where(chore_id: [laundry.id, mine.id, theirs.id], anonymous: false)
       end
 
-      it "asks with Clothes ticked, a box for anything else, and a housemate button",
-        :aggregate_failures do
+      def stand_in
+        ChoreCompletion.find_by(chore_id: [laundry.id, mine.id, theirs.id], anonymous: true)
+      end
+
+      def laundry_event
+        user.action_events.find_by!(name: "Laundry")
+      end
+
+      # The question as Byte posts it, once the load has been logged.
+      def form
+        allow(WebPushNotifications).to receive(:send_to_byte)
+        user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
+        log_event!("Laundry")
+        RecordLinks::Guard.reset!
+        Buddy::PromptDelivery.open_forms(user, user.prompts.sole.id).sole
+      end
+
+      def button(action, label)
+        action.byte_message.metadata.dig("form", "actions").find { |b| b["label"] == label }
+      end
+
+      it "asks what went in, with Clothes ticked, and a housemate button", :aggregate_failures do
         log_event!("Laundry")
 
-        options = user.prompts.sole.options.index_by { |option| option["question"] }
+        prompt = user.prompts.sole
+        options = prompt.options.index_by { |option| option["question"] }
+        expect(prompt.question).to eq("Laundry")
         expect(options["What was washed?"]).to include(
           "type"     => "choices",
           "choices"  => %w[Clothes Rags Towel Robe Sheets],
           "selected" => %w[Clothes],
         )
         expect(options["Other"]["type"]).to eq("text")
+        expect(options["Who did it?"]).to include("type" => "hidden", "default" => user.username)
         expect(options["Who did it?"]["shortcuts"]).to eq(
           [{ "label" => partner.first_name, "value" => partner.username }],
         )
@@ -993,24 +1017,54 @@ RSpec.describe RecordLinks::Propagator do
         expect(done.sole).to have_attributes(user_id: partner.id, chore_id: theirs.id)
       end
 
-      it "settles it from the Byte form's housemate button, recording nothing else",
-        :aggregate_failures do
-        allow(WebPushNotifications).to receive(:send_to_byte)
-        user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
-        event = log_event!("Laundry")
-        halves = [laundry.id, mine.id, theirs.id]
-        stand_in = ChoreCompletion.find_by!(anonymous: true, chore_id: halves)
-        action = Buddy::PromptDelivery.open_forms(user, user.prompts.sole.id).sole
-        buttons = action.byte_message.metadata.dig("form", "actions")
-        button = buttons.find { |b| b["label"] == partner.first_name }
-        RecordLinks::Guard.reset!
+      it "credits the asker when the Byte form is sent with what went in", :aggregate_failures do
+        action = form
 
-        result = Buddy::FormAction.submit!(action, values: button["values"], key: button["key"])
+        result = Buddy::FormAction.submit!(
+          action,
+          values: { "What was washed?" => %w[Clothes Towel], "Other" => "" },
+          key:    button(action, "Send it")["key"],
+        )
 
         expect(result[:ok]).to be(true)
-        expect(done.sole).to have_attributes(user_id: partner.id, chore_id: theirs.id)
-        expect(done.sole.completed_at).to eq(stand_in.completed_at)
-        expect(event.reload.data).to be_nil
+        expect(done.sole).to have_attributes(user_id: user.id, chore_id: mine.id)
+        expect(laundry_event.data).to eq("washed" => %w[Clothes Towel])
+      end
+
+      it "credits the housemate from their button, recording nothing else", :aggregate_failures do
+        action = form
+        chelsea = button(action, partner.first_name)
+        at = stand_in.completed_at
+
+        result = Buddy::FormAction.submit!(action, values: chelsea["values"], key: chelsea["key"])
+
+        expect(result[:ok]).to be(true)
+        expect(done.sole).to have_attributes(
+          user_id:      partner.id,
+          chore_id:     theirs.id,
+          completed_at: at,
+        )
+        expect(laundry_event.data).to be_nil
+      end
+
+      it "credits nobody a shortcut doesn't offer" do
+        action = form
+        third = create(:user)
+        ChoreHouseholdMembership.create!(chore_household: household, user: third)
+
+        Buddy::FormAction.submit!(action, values: { "Who did it?" => third.username }, key: :submit)
+
+        expect(done.sole.user_id).to eq(user.id)
+      end
+
+      it "leaves it done by nobody when skipped", :aggregate_failures do
+        action = form
+
+        result = Buddy::FormAction.submit!(action, values: {}, key: button(action, "Skip")["key"])
+
+        expect(result[:ok]).to be(true)
+        expect(done).to be_empty
+        expect(stand_in).to be_present
       end
     end
 

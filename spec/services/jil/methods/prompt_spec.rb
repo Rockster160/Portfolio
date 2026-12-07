@@ -187,6 +187,32 @@ RSpec.describe Jil::Methods::Prompt do
     end
   end
 
+  describe "#choices" do
+    let(:code) {
+      <<-JIL
+        picked = Array.new({
+          p1 = String.new("C?")::String
+        })::Array
+        q = PromptQuestion.choices("actions", {
+          a = String.new("C?")::String
+          b = String.new("X C?")::String
+        }, picked)::PromptQuestion
+        bare = PromptQuestion.choices("actions", {
+          c = String.new("C?")::String
+        })::PromptQuestion
+      JIL
+    }
+
+    it "starts with the given choices ticked, and none when it's given none", :aggregate_failures do
+      expect_successful_jil
+      expect(ctx.dig(:vars, :q, :value).to_h.symbolize_keys).to include(
+        choices:  ["C?", "X C?"],
+        selected: ["C?"],
+      )
+      expect(ctx.dig(:vars, :bare, :value).to_h.symbolize_keys[:selected]).to eq([])
+    end
+  end
+
   describe "#search" do
     let(:code) {
       <<-JIL

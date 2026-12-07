@@ -159,7 +159,7 @@ module Buddy
     # `values` are answers to open the form holding in place of what it loads
     # with. A search pick goes out drawn the way its dropdown draws it.
     def form_fields(values={})
-      fields.map { |field|
+      switchable_fields + fields.map { |field|
         value = values[field[:question]] || field[:value]
         option = visible.find { |o| question_of(o) == field[:question] }
         {
@@ -180,6 +180,22 @@ module Buddy
           shortcuts:   field[:shortcuts],
           required:    REQUIRED_TYPES.include?(field[:type]) && !field[:optional],
         }.compact
+      }
+    end
+
+    # A hidden answer that shortcuts can change goes out as a hidden field, so a
+    # shortcut button has something to answer and the form's own submit still
+    # sends what it was given.
+    def switchable_fields
+      switchable.map { |option|
+        {
+          key:       question_of(option),
+          label:     question_of(option),
+          type:      :hidden,
+          value:     option[:default].to_s,
+          shortcuts: shortcuts_of(option),
+          required:  false,
+        }
       }
     end
 
@@ -220,6 +236,12 @@ module Buddy
 
     def hidden
       @hidden ||= options.select { |o| type_of(o) == :hidden }
+    end
+
+    # Hidden answers a shortcut can change. Answering one takes its own value or
+    # a shortcut's, nothing else.
+    def switchable
+      @switchable ||= hidden.select { |o| shortcuts_of(o).present? }
     end
 
     def blank_answer?(answer)
@@ -336,7 +358,7 @@ module Buddy
       raise "answers must be a set of question/value pairs" unless answers.is_a?(Hash)
 
       answers.each_with_object({}) { |(key, value), out|
-        option = visible.find { |o| normalize(question_of(o)) == normalize(key) }
+        option = (visible + switchable).find { |o| normalize(question_of(o)) == normalize(key) }
         raise "no field named #{key.to_s.inspect} - it has #{visible.map { |o| question_of(o) }.inspect}" if option.nil?
 
         out[option] = value
@@ -361,8 +383,17 @@ module Buddy
       # A pick from the form is checked against the search; words Buddy heard
       # are searched for and the best match taken.
       when SEARCH_TYPE then search(option, answer)
+      when :hidden then switched(option, answer)
       else answer.to_s.strip
       end
+    end
+
+    def switched(option, answer)
+      wanted = answer.to_s.strip
+      allowed = [option[:default].to_s, *shortcuts_of(option).pluck(:value)]
+      return wanted if allowed.include?(wanted)
+
+      raise "#{question_of(option).inspect} only takes #{allowed.inspect}, not #{wanted.inspect}"
     end
 
     def match_all(option, answer)

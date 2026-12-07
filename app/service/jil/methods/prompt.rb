@@ -127,7 +127,7 @@ class Jil::Methods::Prompt < Jil::Methods::Base
     {
       type:     :choices,
       question: text,
-      selected: selected,
+      selected: Array(selected),
       choices:  options,
     }
   end

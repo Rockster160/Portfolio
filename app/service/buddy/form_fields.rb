@@ -155,6 +155,13 @@ module Buddy
       }
     end
 
+    # What a hidden field was posted with stays its own, unless a shortcut on it
+    # sent one of the values it offers.
+    def hidden_value(field, posted)
+      offered = Array(field[:shortcuts]).pluck(:value)
+      offered.include?(posted.to_s) ? posted.to_s : field[:value]
+    end
+
     def shortcuts(field)
       Array(field[:shortcuts]).filter_map { |shortcut|
         shortcut = shortcut.to_h.symbolize_keys
@@ -181,7 +188,7 @@ module Buddy
 
       normalize(fields).each { |field|
         if field[:type] == HIDDEN
-          collected[field[:key]] = field[:value]
+          collected[field[:key]] = hidden_value(field, posted[field[:key]])
           next
         end
 

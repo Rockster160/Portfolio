@@ -159,8 +159,8 @@
       <span class="byte-title-row">
         <span class="byte-name" data-byte-convo-name><%= @conversation.display_name %></span>
         <span class="byte-mode-chip" data-byte-mode-chip data-mode="<%= @conversation.mode %>"><%= @conversation.mode %></span>
+        <span class="byte-status" data-byte-status>connecting…</span>
       </span>
-      <span class="byte-status" data-byte-status>connecting…</span>
     </span>
     <%# Quiet syncing / offline badge. Empty when idle; the service %>
     <%# worker fills it via shell_synced / shell_sync_failed messages. %>

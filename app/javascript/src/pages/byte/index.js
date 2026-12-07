@@ -3850,10 +3850,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // ---------- realtime + drain triggers ----------
 
-  function setStatus(text, cls) {
+  // `label` names a state drawn without words, so it can still be read out
+  // and hovered.
+  function setStatus(text, cls, label = text) {
     if (!status) return;
     status.textContent = text;
     status.className = "byte-status" + (cls ? ` ${cls}` : "");
+    status.title = label;
+    status.setAttribute("aria-label", label);
   }
 
   function drainHooks() {
@@ -3905,7 +3909,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   Monitor.subscribe(monitorChannel, {
     connected() {
-      setStatus("connected", "connected");
+      // A dot rather than a word: being connected is the normal state.
+      setStatus("", "connected", "Connected");
       app.dataset.connection = "up";
       channelConnected = true;
       buddyWake();

@@ -23,6 +23,8 @@
 #   shortcuts: household first names, each a button that answers with that
 #              person and leaves every other question empty, for a doing
 #              whose details don't matter.
+#   assume:    true takes whoever is asked to be the one who did it. The who
+#              question isn't shown, and only a shortcut names someone else.
 module ChoreWhoDidIt
   module_function
 
@@ -50,7 +52,8 @@ module ChoreWhoDidIt
     stand_in = stand_in!(user, stand_in_on, at)
     prompts = recipients(user, chore).map { |person|
       person.prompts.create!(
-        question: "Who did: #{chore.name}?",
+        # With nobody to ask about, the question is only what else to record.
+        question: assumed?(chore) ? chore.name.to_s : "Who did: #{chore.name}?",
         params:   extra.merge(
           source:        SOURCE,
           chore_name:    chore.name,
@@ -73,19 +76,29 @@ module ChoreWhoDidIt
     prompts.first
   end
 
+  def assumed?(chore)
+    ::ActiveModel::Type::Boolean.new.cast(settings(chore)[:assume]) == true
+  end
+
   def options_for(person, chore, names, at)
     [
-      {
-        type:      :chips,
-        question:  WHO_QUESTION,
-        choices:   names,
-        default:   likely_doer(chore, names),
-        colors:    ::PromptChips.colors(names),
-        shortcuts: shortcuts(chore, names).presence,
-      }.compact,
+      who_option(person, chore, names),
       { type: :datetime, question: WHEN_QUESTION, default: local_datetime(person, at) },
       *extra_questions(chore).map { |extra| extra_option(chore, extra) },
     ]
+  end
+
+  # Assumed, the answer rides along unseen as the person asked, and a shortcut
+  # is the only way to change it.
+  def who_option(person, chore, names)
+    {
+      type:      assumed?(chore) ? :hidden : :chips,
+      question:  WHO_QUESTION,
+      choices:   names,
+      default:   assumed?(chore) ? person.username : likely_doer(chore, names),
+      colors:    (::PromptChips.colors(names) unless assumed?(chore)),
+      shortcuts: shortcuts(chore, names).presence,
+    }.compact
   end
 
   def extra_option(chore, extra)

@@ -473,7 +473,11 @@ html.html-ctr-byte.html-act-board_index body {
     color: var(--bs-muted);
 
     &.connected {
-      color: #86EFAC;
+      flex: none;
+      width: 0.5rem;
+      height: 0.5rem;
+      border-radius: 50%;
+      background: #86EFAC;
     }
     &.disconnected {
       color: var(--bs-danger);
@@ -3190,10 +3194,9 @@ html.html-ctr-byte.html-act-board_index body {
     color: #FBBF24;
     border-color: rgba(251, 191, 36, 0.3);
   }
+  // A Buddy thread is the default kind and says nothing worth a chip.
   &[data-mode="buddy"] {
-    background: rgba(196, 141, 255, 0.12);
-    color: #C48DFF;
-    border-color: rgba(196, 141, 255, 0.3);
+    display: none;
   }
 }
 
