@@ -2,6 +2,7 @@
 // channel of the Jil task it shows.
 
 import { bindIconStack } from "../../icon_stack";
+import { bindShownPills } from "./shown_pills";
 
 function option(value) {
   const node = document.createElement("option");
@@ -17,6 +18,7 @@ export function setupMonitorModal({ getBoard, onSave, onDelete }) {
   const deleteBtn = form.querySelector("[data-monitor-delete]");
   const iconStack = form.querySelector("[data-monitor-icon] [data-icon-stack]");
   bindIconStack(iconStack);
+  const shown = bindShownPills(form.querySelector("[data-monitor-shown]"));
   let editing = null;
   let isNew = false;
 
@@ -29,6 +31,7 @@ export function setupMonitorModal({ getBoard, onSave, onDelete }) {
     field("section").value = item.section || "";
     field("channel").value = item.channel || "";
     iconStack.__setIconValue(item.icon || "", { silent: true });
+    shown.set(!!item.hidden);
     const sections = [...new Set(getBoard().items.map(i => i.section).filter(Boolean))];
     modal.querySelector("[data-monitor-sections]").replaceChildren(...sections.map(option));
     modal.classList.remove("hidden");
@@ -49,6 +52,7 @@ export function setupMonitorModal({ getBoard, onSave, onDelete }) {
       name:    field("name").value.trim(),
       icon:    iconStack.__iconValue().trim(),
       section: field("section").value.trim(),
+      hidden:  shown.hidden(),
       channel,
     }, { isNew });
     close();

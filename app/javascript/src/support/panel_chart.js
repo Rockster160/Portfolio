@@ -1,7 +1,13 @@
 // A chart a Jil task hands over, in the shape the phone's panel widget takes
 // (Widget.set, Monitor data): { kind, points: [{ x, y, series }], min, max,
-// color, unit }, plus two keys only a page draws: `colors` ({ series: color })
-// and `areas` ([{ low, high, color }], shading between two line series).
+// color, unit }. A page draws a few more keys the phone leaves alone:
+//   colors  { series: color }
+//   styles  { series: { dots: false, width: 0 } }, a series drawn without
+//           its dots or its line (the edges of a shaded band)
+//   areas   [{ low, high, color }], shading between two line series
+//   lines   [{ y, color, label }], a level marked across the chart
+//   ticks   { x: label }, the only x values named on the axis, and how
+//   legend  false to leave the key off
 // Drawn with the same Chart.js config as the Charts page.
 
 import { chartConfig, loadChartJs } from "./chart_config.js";
@@ -74,10 +80,68 @@ export async function drawPanelChart(container, chart) {
   const canvas = document.createElement("canvas");
   box.appendChild(canvas);
   container.replaceChildren(box);
-  if (payload.datasets.length > 1) container.appendChild(legend(payload.datasets));
+  if (payload.datasets.length > 1 && chart.legend !== false) container.appendChild(legend(payload.datasets));
   await loadChartJs();
   if (!canvas.isConnected) return;
-  DRAWN.set(container, new window.Chart(canvas, chartConfig(payload)));
+  DRAWN.set(container, new window.Chart(canvas, pageConfig(chart, payload)));
+}
+
+// The Charts page's config with what only a page draws laid over it.
+function pageConfig(chart, payload) {
+  const config = chartConfig(payload);
+  config.data.datasets.forEach((set) => {
+    const style = chart.styles?.[set.label];
+    if (!style) return;
+    if (style.dots === false) {
+      set.pointRadius = 0;
+      set.pointHoverRadius = 0;
+    }
+    if (style.width != null) set.borderWidth = Number(style.width);
+  });
+
+  const ticks = chart.ticks;
+  if (ticks && typeof ticks === "object") {
+    const x = config.options.scales.x;
+    x.ticks.autoSkip = false;
+    x.ticks.callback = function (value) {
+      const label = this.getLabelForValue(value);
+      return Object.prototype.hasOwnProperty.call(ticks, label) ? ticks[label] : "";
+    };
+  }
+
+  const lines = (Array.isArray(chart.lines) ? chart.lines : []).filter(line => numberOrNull(line.y) !== null);
+  if (lines.length) {
+    config.plugins.push(levelPlugin(lines));
+    // A level above or below every point would otherwise sit off the chart.
+    const ys = lines.map(line => Number(line.y));
+    const y = config.options.scales.y;
+    y.suggestedMin = Math.min(y.suggestedMin ?? Infinity, ...ys);
+    y.suggestedMax = Math.max(y.suggestedMax ?? -Infinity, ...ys);
+  }
+  return config;
+}
+
+// Each level as a line across the plot, under the data.
+function levelPlugin(lines) {
+  return {
+    id: "panelLevels",
+    beforeDatasetsDraw(c) {
+      const area = c.chartArea;
+      const ctx = c.ctx;
+      ctx.save();
+      lines.forEach((line) => {
+        const y = c.scales.y.getPixelForValue(Number(line.y));
+        if (y < area.top || y > area.bottom) return;
+        ctx.strokeStyle = line.color || "#D2A679";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(area.left, y);
+        ctx.lineTo(area.right, y);
+        ctx.stroke();
+      });
+      ctx.restore();
+    },
+  };
 }
 
 function legend(datasets) {

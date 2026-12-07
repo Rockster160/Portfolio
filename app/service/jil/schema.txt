@@ -445,7 +445,7 @@
   #suggest(String:Title)::String
   #search(String:Query)::Array
 [TurnipProphet]
-  #predict(Numeric?:"Buy price" BR Hash|Array:"Prices" BR String?:"Last week" Boolean?(false):"First week buying")::Hash // Animal Crossing turnip predictions. Prices are Mon AM to Sat PM, as an Array or a Hash keyed "Mon AM"; a blank is not known yet. Last week is its pattern: Fluctuating, Large spike, Decreasing or Small spike. Answers patterns (name, chance), pattern (once only one fits), low, high, days (label, low, high, price), summary (markdown) and chart (for Monitor data or Widget.set).
+  #predict(Numeric?:"Buy price" BR Hash|Array:"Prices" BR String?:"Last week" Boolean?(false):"First week buying" BR Date?:"Sunday")::Hash // Animal Crossing turnip predictions. Prices are Mon AM to Sat PM, as an Array or a Hash keyed "Mon AM"; a blank is not known yet. Last week is its pattern: Fluctuating, Large spike, Decreasing or Small spike. Sunday names the days by date. Answers patterns (name, chance, low, high), pattern (once only one fits), previous, low, high, days (label, low, high, price), and for Monitor data: title, summary, chart and sections (the prices as inputs keyed Buy and Mon AM to Sat PM).
   #pattern(Numeric?:"Buy price" BR Hash|Array:"Prices")::String // The pattern a week of prices settled on, or blank while more than one still fits.
 [MealBuilder]
   #add(String:Category String:Name Numeric:Calories)::Boolean // Puts it on the Meal Builder named for its category, else Food. One already there is left alone.

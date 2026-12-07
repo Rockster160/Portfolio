@@ -82,4 +82,31 @@ RSpec.describe TurnipProphet do
     expect(series["Price"].first).to eq({ "x" => "Mon AM", "y" => 138, "series" => "Price" })
     expect(series["Price"].drop(1).pluck("y").uniq).to eq([nil])
   end
+
+  it "gives each pattern the range it still allows" do
+    result = described_class.new(buy: 110, prices: [138], previous: "Large spike").predict
+    small = result["patterns"].find { |row| row["name"] == "Small spike" }
+
+    expect([small["low"], small["high"]]).to eq([153, 220])
+    expect(result["previous"]).to eq("Large spike")
+  end
+
+  it "lays the week out for a card, days named by date" do
+    sunday = Date.new(2026, 12, 6)
+    result = described_class.new(buy: 110, prices: [138], previous: "Large spike", week: sunday).predict
+    prices, predictions, pattern = result["sections"]
+
+    expect(result["title"]).to eq("Week 50, 2026")
+    expect(prices["rows"].first).to eq(
+      "label"  => "Sunday, 6 Dec",
+      "inputs" => [{ "key" => "Buy", "value" => 110, "placeholder" => "Buy" }],
+    )
+    expect(prices["rows"][1]["inputs"].pluck("key", "value")).to eq([["Mon AM", 138], ["Mon PM", nil]])
+    expect(predictions["rows"].first).to eq(
+      "label" => "Fluctuating", "detail" => "Min: 99 – Max: 154", "value" => "93.2%",
+    )
+    expect(pattern["rows"].pluck("value")).to eq(["Unknown", "Large spike"])
+    expect(result["chart"]["lines"]).to eq([{ "y" => 110, "color" => "#D2A679", "label" => "Bought at 110" }])
+    expect(result["chart"]["ticks"]).to include("Mon AM" => "Mon")
+  end
 end

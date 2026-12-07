@@ -4,8 +4,8 @@
 #
 # A line-for-line port of predictions.js from mikebryant/ac-nh-turnip-prices
 # (Turnip Prophet), Apache License 2.0. The order of every floating point
-# operation is kept, so the probabilities match the site's to the last digit
-# or so; spec/services/turnip_prophet_spec.rb holds answers taken from it.
+# operation is kept, so the probabilities come out as the site's do.
+# TurnipProphet::Panel lays the answer out for a page.
 #
 # Prices are the game's 14 half-days: Sunday AM and PM are both the buy price,
 # then Monday AM through Saturday PM. A nil is a half-day not known yet.
@@ -25,11 +25,6 @@ class TurnipProphet
   STEADY_STATE = [4530 / 13_082.0, 3236 / 13_082.0, 1931 / 13_082.0, 3385 / 13_082.0].freeze
 
   RATE_MULTIPLIER = 10_000.0
-  COLORS = {
-    "Price" => "#FACC15",
-    "High"  => "#3FB950",
-    "Low"   => "#F85149",
-  }.freeze
 
   # Sums floats with Neumaier's compensation, so the many tiny probabilities
   # a decay adds up don't lose their low bits.
@@ -186,11 +181,15 @@ class TurnipProphet
     end
   end
 
+  attr_reader :buy, :sells, :week
+
   # `prices` is the 12 sell prices, Monday AM first, as an Array or as a Hash
   # keyed "Mon AM" (any case, spacing or full day name). `previous` is last
-  # week's pattern name, blank when it isn't known.
-  def initialize(buy: nil, prices: [], previous: nil, first_buy: false)
+  # week's pattern name, blank when it isn't known. `week` is the Sunday it
+  # starts on, for the panel to name the days by date.
+  def initialize(buy: nil, prices: [], previous: nil, first_buy: false, week: nil)
     @buy = positive(buy)
+    @week = week&.to_date
     @sells = self.class.normalize_prices(prices)
     @previous = PATTERNS.index { |name| name.casecmp?(previous.to_s.strip) }
     @first_buy = first_buy
@@ -280,30 +279,35 @@ class TurnipProphet
     ]
   end
 
-  # What a page or a Jil task shows: the chance of each pattern, the range of
-  # every half-day, a summary line and a chart in the shape a Jil panel takes.
+  # The chance of each pattern with the lowest price it still guarantees and
+  # the highest it can reach, the same for the week as a whole, and the range
+  # of every half-day; then TurnipProphet::Panel's title, summary, chart and
+  # sections for a page.
   def predict
     rows = analyze
-    return no_match if rows.empty?
-
-    overall = rows.first
+    overall = rows.first || { prices: [], week_guaranteed_minimum: nil, week_max: nil }
     chances = rows.drop(1).group_by { |row| row[:pattern] }.map { |pattern, group|
-      { "name" => PATTERNS[pattern], "chance" => group.first[:category_total_probability] }
+      {
+        "name"   => PATTERNS[pattern],
+        "chance" => group.first[:category_total_probability],
+        "low"    => group.pluck(:week_guaranteed_minimum).min,
+        "high"   => group.pluck(:week_max).max,
+      }
     }
     days = LABELS.each_with_index.map { |label, i|
-      day = overall[:prices][i + 2]
+      day = overall[:prices][i + 2] || {}
       { "label" => label, "low" => day[:min], "high" => day[:max], "price" => @sells[i] }
     }
-    {
+    result = {
       "buy"      => @buy,
+      "previous" => previous_name.to_s,
       "patterns" => chances,
-      "pattern"  => settled(chances),
+      "pattern"  => chances.find { |row| row["chance"] > 0.999 }&.dig("name").to_s,
       "low"      => overall[:week_guaranteed_minimum],
       "high"     => overall[:week_max],
       "days"     => days,
-      "summary"  => summary(chances, overall),
-      "chart"    => chart(days),
     }
+    result.merge(Panel.new(self, result).to_h)
   end
 
   # The pattern the prices pin down, or "" while more than one still fits.
@@ -311,55 +315,14 @@ class TurnipProphet
     predict["pattern"]
   end
 
+  def previous_name
+    PATTERNS[@previous] if @previous
+  end
+
   private
 
   def positive(value)
     self.class.positive_price(value)
-  end
-
-  def settled(chances)
-    chances.find { |row| row["chance"] > 0.999 }&.dig("name").to_s
-  end
-
-  def no_match
-    {
-      "buy"      => @buy,
-      "patterns" => [],
-      "pattern"  => "",
-      "low"      => nil,
-      "high"     => nil,
-      "days"     => LABELS.each_with_index.map { |label, i|
-        { "label" => label, "low" => nil, "high" => nil, "price" => @sells[i] }
-      },
-      "summary"  => "These prices don't fit any pattern. One of them may be mistyped.",
-      "chart"    => chart([]),
-    }
-  end
-
-  def summary(chances, overall)
-    shown = chances.select { |row| row["chance"] >= 0.005 }
-    odds = shown.each_with_index.map { |row, i|
-      text = "#{row["name"]} #{(row["chance"] * 100).round}%"
-      i.zero? ? "**#{text}**" : text
-    }
-    range = "At least #{overall[:week_guaranteed_minimum]}, up to #{overall[:week_max]}"
-    range += " · bought at #{@buy}" if @buy
-    range += " · last week #{PATTERNS[@previous].downcase}" if @previous
-    "#{odds.join(" · ")}\n#{range}"
-  end
-
-  def chart(days)
-    # Prices first, so the line is drawn over the range, with a gap for each
-    # half-day not known yet.
-    points = { "Price" => "price", "High" => "high", "Low" => "low" }.flat_map { |series, key|
-      days.map { |day| { "x" => day["label"], "y" => day[key], "series" => series } }
-    }
-    {
-      "kind"   => "line",
-      "points" => points,
-      "colors" => COLORS,
-      "areas"  => [{ "low" => "Low", "high" => "High", "color" => COLORS["High"] }],
-    }
   end
 
   def intceil(value)

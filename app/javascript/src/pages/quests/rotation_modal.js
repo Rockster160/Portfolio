@@ -5,6 +5,7 @@
 import QuestRules from "./rules";
 import QuestRotation from "./rotation";
 import { bindIconStack } from "../../icon_stack";
+import { bindShownPills } from "./shown_pills";
 import { loadIconPool } from "../../icon_picker";
 
 const DAYS = [["", "Any day"], ["1", "Mon"], ["2", "Tue"], ["3", "Wed"], ["4", "Thu"], ["5", "Fri"], ["6", "Sat"], ["0", "Sun"]];
@@ -36,6 +37,7 @@ export function setupRotationModal({ getBoard, onSave, onDelete }) {
   const iconStack = form.querySelector("[data-rotation-icon] [data-icon-stack]");
   const rowTemplate = modal.querySelector('[data-template="rotation-option"]');
   bindIconStack(iconStack);
+  const shown = bindShownPills(form.querySelector("[data-rotation-shown]"));
   let editing = null;
   let isNew = false;
 
@@ -82,6 +84,7 @@ export function setupRotationModal({ getBoard, onSave, onDelete }) {
     nameInput.value = item.name || "";
     sectionInput.value = item.section || "";
     iconStack.__setIconValue(item.icon || "", { silent: true });
+    shown.set(!!item.hidden);
     rowsEl.replaceChildren();
     (item.options || []).forEach(addRow);
     if (!item.options?.length) addRow(QuestRotation.newOption());
@@ -114,6 +117,7 @@ export function setupRotationModal({ getBoard, onSave, onDelete }) {
       name,
       icon:    iconStack.__iconValue().trim(),
       section: sectionInput.value.trim(),
+      hidden:  shown.hidden(),
       options: readOptions(),
     }, { isNew });
     close();

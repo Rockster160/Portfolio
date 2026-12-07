@@ -34,6 +34,10 @@ html.html-ctr-quests {
     border-style: dashed;
     box-shadow: none;
   }
+  &.edit-mode .quests-rotation.secret {
+    border-style: dashed;
+    opacity: 0.6;
+  }
   // A locked quest: a small padlock on its circle, and no pointer, since a
   // tap only shakes it.
   .chore-circle .circle-inner > .quests-lock {
@@ -248,6 +252,14 @@ html.html-ctr-quests {
   .qr-head-icon:empty {
     display: none;
   }
+  // An uploaded icon or a character face is an image the size of its own
+  // file until it's held to the square.
+  .qr-head-icon img,
+  .qr-head-icon > svg {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
   .qr-week {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -400,6 +412,121 @@ html.html-ctr-quests {
   }
   .qm-chart {
     margin-top: 10px;
+  }
+  .qm-nav {
+    display: grid;
+    grid-template-columns: 32px 1fr 32px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .qm-nav-title {
+    text-align: center;
+    font-size: 20px;
+    font-weight: 700;
+    color: #D2A679;
+  }
+  .qm-arrow {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50%;
+    background: #D2A679 !important;
+    color: #1A1A1A !important;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .qm-arrow:disabled {
+    opacity: 0.25;
+    cursor: default;
+  }
+  // The task's grouped rows: a small heading, then a rounded list.
+  .qm-section {
+    margin-top: 14px;
+  }
+  .qm-section-title {
+    margin: 0 0 6px 4px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--chores-muted);
+  }
+  .qm-section-note {
+    margin: 6px 4px 0;
+    font-size: 12px;
+    color: var(--chores-muted);
+  }
+  .qm-rows {
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--chores-card-border);
+    overflow: hidden;
+  }
+  .qm-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 44px;
+    padding: 6px 12px;
+  }
+  .qm-row + .qm-row {
+    border-top: 1px solid var(--chores-card-border);
+  }
+  .qm-row-text {
+    min-width: 0;
+  }
+  .qm-row-label {
+    color: var(--chores-text);
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .qm-row-detail {
+    color: var(--chores-muted);
+    font-size: 12px;
+  }
+  .qm-row-value {
+    flex-shrink: 0;
+    color: var(--chores-muted);
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+  }
+  .qm-row-inputs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+  .qm-input {
+    width: 64px;
+    height: 32px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(210, 166, 121, 0.16);
+    color: var(--chores-text);
+    font-size: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+  }
+  .qm-input::placeholder {
+    color: rgba(210, 166, 121, 0.55);
+  }
+  .qm-input::-webkit-outer-spin-button,
+  .qm-input::-webkit-inner-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+  }
+  .qm-input:focus {
+    outline: 2px solid #D2A679;
+  }
+  .qm-input.sending {
+    opacity: 0.5;
   }
   .qr-empty {
     grid-column: 1 / -1;

@@ -5,11 +5,11 @@ class Jil::Methods::TurnipProphet < Jil::Methods::Base
     @jil.cast(value, :Hash)
   end
 
-  # TurnipProphet.predict(98, { "Mon AM" => 87 }, "Small spike", false) -> the
-  # chance of each pattern, every half-day's range, a markdown summary and a
-  # chart in the shape Monitor data and Widget.set take.
-  def predict(buy, prices, previous=nil, first_buy=nil)
-    prophet(buy, prices, previous: previous, first_buy: first_buy).predict
+  # TurnipProphet.predict(98, { "Mon AM" => 87 }, "Small spike", false, sunday)
+  # -> the chance of each pattern, every half-day's range, and the week laid
+  # out for a monitor card: title, summary, chart and sections.
+  def predict(buy, prices, previous=nil, first_buy=nil, week=nil)
+    prophet(buy, prices, previous: previous, first_buy: first_buy, week: week).predict
   end
 
   # The pattern a week's prices pin down, or "" while more than one still
@@ -20,8 +20,9 @@ class Jil::Methods::TurnipProphet < Jil::Methods::Base
 
   private
 
-  def prophet(buy, prices, previous: nil, first_buy: false)
+  def prophet(buy, prices, previous: nil, first_buy: false, week: nil)
     ::TurnipProphet.new(
+      week:      week.presence && @jil.cast(week, :Date),
       buy:       buy,
       prices:    prices.is_a?(::Hash) ? prices : Array(prices),
       previous:  previous,

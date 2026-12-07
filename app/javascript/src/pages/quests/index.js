@@ -5,7 +5,7 @@
 // count several at once. Edit mode shows every quest, on the board right now
 // or not, to tap into the editor or drag into a new order or section. A
 // rotation or a monitor is drawn as a card below its section's circles instead
-// of as one.
+// of as one, and a hidden card, like a hidden quest, only while editing.
 // Sections are drawn in the board's order (set in settings), with quests in no
 // section above them all.
 
@@ -223,9 +223,10 @@ function bootQuests(root) {
     b.items.forEach(item => {
       const rotation = QuestRotation.isRotation(item);
       const monitor = QuestMonitor.isMonitor(item);
-      const visible = rotation || monitor || QuestRules.isVisible(b, item, now);
+      const card = rotation || monitor;
+      const visible = card ? !item.hidden : QuestRules.isVisible(b, item, now);
       if (!visible && !editMode) return;
-      sections.get(item.section || "").push({ item, visible, card: rotation || monitor, monitor });
+      sections.get(item.section || "").push({ item, visible, card, monitor });
     });
     sections.forEach((entries, name) => {
       if (!entries.length && !name) sections.delete(name);
@@ -238,6 +239,7 @@ function bootQuests(root) {
       placeInOrder(rotations, entries.filter(e => e.card).map(({ item, monitor }) => {
         const card = monitor ? monitorCardFor(item) : rotationCardFor(item);
         card.render(item);
+        card.node.classList.toggle("secret", !!item.hidden);
         seen.add(item.id);
         return card.node;
       }));
