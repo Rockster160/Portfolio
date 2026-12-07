@@ -125,4 +125,73 @@ RSpec.describe "Buddy app device settings", type: :request do
 
     expect(response).not_to have_http_status(:ok)
   end
+
+  describe "a Lists device" do
+    let(:lists_device) { AppDevice.issue!(user, app: :lists, name: "Lists phone").first }
+
+    it "shows only what Lists has, and its long-press menu in order", :aggregate_failures do
+      user.lists.create!(name: "Groceries")
+      hardware = user.lists.create!(name: "Hardware")
+      user.user_lists.find_by(list: hardware).update!(menu_position: 0)
+
+      get app_device_path(lists_device), headers: headers
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.css("[id^='feature-toggle-']").pluck("value")).to eq(["push", "widgets"])
+      expect(page.css("[name='preferences[push_channels][]']")).to be_empty
+      expect(response.body).not_to include("Hot links", "Test unread count")
+      menu = page.at("[data-lists-menu]")
+      expect(menu["data-lists-menu"]).to eq("/lists/menu")
+      expect(JSON.parse(menu["data-ids"])).to eq([hardware.id])
+      expect(JSON.parse(menu["data-lists"]).pluck("name")).to include("Groceries", "Hardware")
+    end
+
+    it "can't switch on a feature Lists doesn't have", :aggregate_failures do
+      lists_device.update!(permissions: { location: "granted" })
+      json = headers.merge("Accept" => "application/json")
+
+      patch app_device_path(lists_device), params: { feature: :location, on: true }, headers: json, as: :json
+      patch app_device_path(lists_device), params: { feature: :battery, on: true }, headers: json, as: :json
+
+      expect(lists_device.reload.features).to eq(["widgets"])
+    end
+
+    it "opens to a list this person has, all lists, or where it was left", :aggregate_failures do
+      groceries = user.lists.create!(name: "Groceries")
+      theirs = List.create!(name: "Not Theirs")
+      json = headers.merge("Accept" => "application/json")
+
+      get app_device_path(lists_device), headers: headers
+      picker = Nokogiri::HTML(response.body).at("select[name='preferences[opens_to]']")
+      expect(picker.css("option").pluck("value")).to include("", "lists", "list:#{groceries.id}")
+
+      opens_to = { preferences: { opens_to: "list:#{groceries.id}" } }
+      patch app_device_path(lists_device), params: opens_to, headers: json, as: :json
+      expect(response.parsed_body.dig("preferences", "opens_to")).to eq("list:#{groceries.id}")
+
+      opens_to = { preferences: { opens_to: "list:#{theirs.id}" } }
+      patch app_device_path(lists_device), params: opens_to, headers: json, as: :json
+      expect(lists_device.reload.preference(:opens_to)).to eq("")
+    end
+
+    it "shows each list's count switch, off for the ones turned off" do
+      groceries = user.lists.create!(name: "Groceries")
+      chores = user.lists.create!(name: "Chores")
+      user.user_lists.find_by(list: chores).update!(show_count: false)
+
+      get app_device_path(lists_device), headers: headers
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.at("#list-count-#{groceries.id}")["checked"]).to eq("checked")
+      expect(page.at("#list-count-#{chores.id}")["checked"]).to be_nil
+    end
+
+    it "leaves a Buddy device's page as it was", :aggregate_failures do
+      get app_device_path(device), headers: headers
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.at("[data-lists-menu]")).to be_nil
+      expect(page.at("[data-lists-counts]")).to be_nil
+    end
+  end
 end

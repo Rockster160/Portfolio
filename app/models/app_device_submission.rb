@@ -28,6 +28,7 @@ class AppDeviceSubmission < ApplicationRecord
     :task,
     :routine,
     :list_toggle,
+    :list_change,
     :log,
     :unlog,
     :answer,

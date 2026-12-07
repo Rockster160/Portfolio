@@ -93,6 +93,48 @@ RSpec.describe AppPush do
     expect(sent.last[:payload]).not_to have_key(:actions)
   end
 
+  describe "a Lists device" do
+    let(:lists_device) {
+      AppDevice.issue!(user, app: :lists, name: "Lists", apns_token: "beef", features: ["push", "widgets"]).first
+    }
+
+    before { lists_device }
+
+    # Every channel is Buddy's, so a Lists phone with push on hears none of them.
+    it "gets none of Buddy's notifications" do
+      described_class.deliver(user, { title: "Hi", data: { count: 2 } }, channel: :byte)
+
+      expect(sent.pluck(:token)).to eq(["abc"])
+    end
+
+    it "is woken to redraw its widgets when it has no widget token, under its own topic", :aggregate_failures do
+      described_class.reload_widgets(user)
+
+      expect(sent.sole).to include(
+        token:     "beef",
+        push_type: :background,
+        app:       :lists,
+        payload:   hash_including(reload_widgets: true),
+      )
+    end
+
+    it "has its widgets redrawn directly once it has a widget token" do
+      lists_device.update!(widget_push_token: "w1")
+      described_class.reload_widgets(user)
+
+      expect(sent.sole).to include(token: "w1", push_type: :widgets, app: :lists)
+    end
+
+    it "is reached by a list's widget reload" do
+      allow(AppWidgetReloadWorker).to receive(:perform_in)
+      Rails.cache.delete("app_push:widgets:#{user.id}")
+
+      described_class.reload_widgets_later([user])
+
+      expect(AppWidgetReloadWorker).to have_received(:perform_in).with(5.seconds, user.id)
+    end
+  end
+
   it "forgets a token Apple says is gone" do
     allow(Apns).to receive(:deliver).and_return(Apns::Result.new(status: 410, reason: :Unregistered))
     described_class.deliver(user, { title: "Hi" }, channel: :byte)

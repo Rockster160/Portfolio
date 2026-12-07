@@ -24,6 +24,11 @@ class Apns
   # app, and a stored silent one would take the place of a waiting alert.
   KEEP_FOR = { alert: 1.day, liveactivity: 1.hour, widgets: 1.hour }.freeze
   TIMEOUT = 10
+  # Each app's env var and default topic.
+  TOPICS = {
+    buddy: ["PORTFOLIO_APNS_TOPIC", "com.ardesian.buddy"],
+    lists: ["PORTFOLIO_APNS_LISTS_TOPIC", "com.ardesian.lists"],
+  }.freeze
   # Statuses that mean the device token will never work again.
   DEAD_REASONS = [:BadDeviceToken, :Unregistered, :DeviceTokenNotForTopic, :ExpiredToken].freeze
 
@@ -39,11 +44,16 @@ class Apns
       key_pem(env).present? && key_id(env).present? && team_id.present?
     end
 
-    def topic
-      ENV.fetch("PORTFOLIO_APNS_TOPIC", "com.ardesian.buddy")
+    # An app's topic is its bundle id (AppDevice::APPS), each movable by env.
+    def topic(app=:buddy)
+      name, default = TOPICS.fetch(app.to_s.to_sym) { TOPICS[:buddy] }
+      ENV.fetch(name, default)
     end
 
+    def topics = TOPICS.keys.map { |app| topic(app) }
+
     # push_type: :alert, :background, :liveactivity, :widgets
+    # app: which app's devices the token belongs to (AppDevice#app_key)
     def deliver(
       token:,
       payload:,
@@ -52,7 +62,8 @@ class Apns
       priority: nil,
       collapse_id: nil,
       expiration: nil,
-      topic_suffix: nil)
+      topic_suffix: nil,
+      app: :buddy)
       return Result.new(status: 0, reason: :NoToken) if token.blank?
 
       env = environment.to_s == "development" ? :development : :production
@@ -66,7 +77,7 @@ class Apns
 
       headers = {
         "authorization"   => "bearer #{provider_token(env)}",
-        "apns-topic"      => [topic, topic_suffix].compact.join("."),
+        "apns-topic"      => [topic(app), topic_suffix].compact.join("."),
         "apns-push-type"  => push_type.to_s,
         "apns-priority"   => (priority || default_priority(push_type)).to_s,
         "apns-expiration" => (expiration || default_expiration(push_type)).to_i.to_s,

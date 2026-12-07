@@ -322,6 +322,23 @@ RSpec.describe "Buddy app submissions", type: :request do
     end
   end
 
+  describe "a Lists app change" do
+    let(:list) { user.lists.create!(name: "Groceries") }
+
+    it "adds once though the page already sent the same change", :aggregate_failures do
+      change_id = SecureRandom.uuid
+      change = { uuid: change_id, list_id: list.id, kind: "add", name: "Milk" }
+      ListChanges.apply!(user, change)
+
+      post "/api/ios/submissions", params: {
+        id: change_id, kind: "list_change", key: list.id.to_s, data: change
+      }, headers: headers, as: :json
+
+      expect(response.parsed_body).to include("status" => "processed")
+      expect(ListItem.where(list_id: list.id, name: "Milk").count).to eq(1)
+    end
+  end
+
   describe "a log" do
     let(:pressed) { 1.hour.ago.change(usec: 0) }
 

@@ -69,6 +69,33 @@ RSpec.describe Apns do
     )
   end
 
+  # Apple refuses a push whose topic isn't the bundle id of the app the token
+  # belongs to, so a Lists phone sent Buddy's topic would never hear anything.
+  it "sends each app's pushes under that app's own topic", :aggregate_failures do
+    topics = []
+    ["PORTFOLIO_APNS_TOPIC", "PORTFOLIO_APNS_LISTS_TOPIC"].each { |name|
+      allow(ENV).to receive(:fetch).with(name, anything) { |_name, default| default }
+    }
+    allow(Rails.env).to receive(:local?).and_return(false)
+    allow(described_class).to receive(:call) { |_env, _path, headers, _body|
+      topics << headers["apns-topic"]
+      Apns::Result.new(status: 200)
+    }
+
+    described_class.deliver(token: "cafe", payload: { aps: {} })
+    described_class.deliver(token: "cafe", payload: { aps: {} }, app: :lists)
+    described_class.deliver(
+      token:        "cafe",
+      payload:      { aps: {} },
+      push_type:    :widgets,
+      topic_suffix: "push-type.widgets",
+      app:          :lists,
+    )
+
+    expect(topics).to eq(["com.ardesian.buddy", "com.ardesian.lists", "com.ardesian.lists.push-type.widgets"])
+    expect(described_class.topics).to eq(["com.ardesian.buddy", "com.ardesian.lists"])
+  end
+
   describe "how long Apple keeps trying an unreachable phone" do
     def expiration_for(push_type, **options)
       captured = nil

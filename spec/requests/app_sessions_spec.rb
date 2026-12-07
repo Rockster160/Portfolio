@@ -55,6 +55,21 @@ RSpec.describe "Buddy app login page", type: :request do
     expect(AppDevice.order(:id).pluck(:platform)).to eq(["macos", "ios"])
   end
 
+  it "files a sign-in from the Lists app under Lists, with only what Lists has", :aggregate_failures do
+    lists_app = { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 ListsiOS" }
+    get app_login_path, params: { device: device }, headers: lists_app
+    expect(Nokogiri::HTML(response.body).at("h1").text).to eq("Lists")
+
+    post app_login_path,
+      params:  { user: { username: user.username, password: "password123" }, device: device },
+      headers: lists_app
+
+    app_device = AppDevice.last
+    expect(app_device.app).to eq("lists")
+    expect(app_device.features).to eq(["widgets"])
+    expect(response.body).to include("data-buddy-signed-in")
+  end
+
   it "refuses a wrong password", :aggregate_failures do
     log_in!(password: "nope")
 

@@ -1,4 +1,4 @@
-<% content_for :title, "Buddy" %>
+<% content_for :title, @app_name %>
 <div class="panel-app" data-buddy-signed-in="<%= {
   token:                   @token,
   device:                  { id: @device.id, name: @device.name },

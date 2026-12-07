@@ -1,7 +1,7 @@
-<% content_for :title, "Buddy" %>
+<% content_for :title, @app_name %>
 <div class="panel-app">
   <div class="panel-page">
-    <h1 class="panel-title">Buddy</h1>
+    <h1 class="panel-title"><%= @app_name %></h1>
 
     <%= form_with model: @user, url: app_login_path, method: :post do |f| %>
       <% @device_params.each do |key, value| %>

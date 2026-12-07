@@ -1,16 +1,28 @@
 import Sortable from "../../jil/Sortable.min.js"
 
-// The Buddy app's pages. Inside the app, `window.BuddyNative` is set before the
-// page loads and `buddy` is a message handler whose replies come back as
-// promises; that's how a page reaches what lives only on the phone (the send
-// queue, permissions, what's being shared). Elsewhere the same pages say to
-// open them in the app.
+// The apps' pages. Inside Buddy, `window.BuddyNative` is set before the page
+// loads and `buddy` is a message handler whose replies come back as promises;
+// inside Lists the same are `window.ListsNative` and `lists`. That's how a page
+// reaches what lives only on the phone (the send queue, permissions, what's
+// being shared). Elsewhere the same pages say to open them in the app.
 BuddyApp = {
+  apps: [["BuddyNative", "buddy"], ["ListsNative", "lists"]],
+  handler: function() {
+    const handlers = window.webkit && window.webkit.messageHandlers
+    if (!handlers) return null
+
+    const app = BuddyApp.apps.find(function(pair) { return window[pair[0]] && handlers[pair[1]] })
+    return app ? handlers[app[1]] : null
+  },
+  // What the app set before the page loaded: which device this is.
+  info: function() {
+    return window.BuddyNative || window.ListsNative || {}
+  },
   native: function() {
-    return !!(window.BuddyNative && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.buddy)
+    return !!BuddyApp.handler()
   },
   call: function(name, args) {
-    return window.webkit.messageHandlers.buddy.postMessage({ name: name, args: args || {} })
+    return BuddyApp.handler().postMessage({ name: name, args: args || {} })
   },
   // The site's modal holding a panel dialog, answering true or false;
   // closing it any other way is a no.
@@ -72,7 +84,7 @@ $(document).ready(function() {
   if (BuddyApp.native()) html.classList.add("buddy-native")
 
   const page = document.querySelector("[data-buddy-device]")
-  if (page && BuddyApp.native() && String(window.BuddyNative.deviceId) === page.dataset.buddyDevice) {
+  if (page && BuddyApp.native() && String(BuddyApp.info().deviceId) === page.dataset.buddyDevice) {
     html.classList.add("buddy-this-device")
   }
 
@@ -287,6 +299,161 @@ $(document).ready(function() {
         : request(button.dataset.buddyPost, "POST")
       sent.then(function(reply) { addFlashNotice(reply.message) }).catch(failed).finally(function() {
         button.disabled = false
+      })
+    })
+  }
+
+  // The Lists app's long-press menu: up to `max` lists in order, picked from
+  // every list the person has. The whole order saves on each change; one made
+  // while a save is out goes in the next, and only the last reply is drawn, so
+  // a slow save can't undo a later pick. A save that fails puts back the last
+  // order the server took.
+  const listsMenu = document.querySelector("[data-lists-menu]")
+  if (listsMenu) {
+    const lists = JSON.parse(listsMenu.dataset.lists)
+    const max = Number(listsMenu.dataset.max)
+    const rows = listsMenu.querySelector("[data-hot-link-place-rows]")
+    const results = listsMenu.querySelector("[data-place-results]")
+    const search = listsMenu.querySelector("[data-menu-search]")
+    let ids = JSON.parse(listsMenu.dataset.ids)
+    let savedIds = ids
+    let saving = false
+    let again = false
+
+    function listRow(list, action, text, label) {
+      const row = element("div", "buddy-app-hot-link-place")
+      row.dataset.id = list.id
+      row.appendChild(element("span", "panel-setting-title", list.name))
+      const button = element("button", "panel-icon-btn", text)
+      button.type = "button"
+      button.dataset[action] = ""
+      button.setAttribute("aria-label", label)
+      row.appendChild(button)
+      return row
+    }
+
+    function drawMenu() {
+      const picked = ids.map(function(id) {
+        return lists.find(function(list) { return list.id === id })
+      }).filter(Boolean)
+      rows.replaceChildren(...picked.map(function(list) {
+        const row = listRow(list, "menuRemove", "×", "Remove")
+        const grip = element("span", "buddy-app-hot-link-grip", "⠿")
+        grip.setAttribute("aria-hidden", "true")
+        row.prepend(grip)
+        return row
+      }))
+      rows.classList.toggle("hidden", picked.length === 0)
+      listsMenu.querySelector("[data-place-count]").textContent = picked.length + " of " + max
+
+      const query = search.value.trim().toLowerCase()
+      const left = lists.filter(function(list) { return !ids.includes(list.id) })
+      const found = left.filter(function(list) { return list.name.toLowerCase().includes(query) })
+      results.replaceChildren(...found.map(function(list) { return listRow(list, "menuPick", "+", "Add") }))
+      results.classList.toggle("hidden", found.length === 0)
+      listsMenu.querySelector("[data-place-add]").classList.toggle("hidden", left.length === 0 || ids.length >= max)
+    }
+
+    function saveMenu() {
+      if (saving) {
+        again = true
+        return
+      }
+      saving = true
+      request(listsMenu.dataset.listsMenu, "PATCH", { list_ids: ids }).then(function(reply) {
+        savedIds = reply.menu || ids
+        // The phone this page is open on takes it now; any other gets a push.
+        if (html.classList.contains("buddy-this-device")) BuddyApp.call("syncSettings").catch(function() {})
+        if (again) return
+
+        ids = savedIds
+        drawMenu()
+      }).catch(function(error) {
+        failed(error)
+        if (again) return
+
+        ids = savedIds
+        drawMenu()
+      }).finally(function() {
+        saving = false
+        if (again) {
+          again = false
+          saveMenu()
+        }
+      })
+    }
+
+    function pickMenu(next) {
+      ids = next.slice(0, max)
+      drawMenu()
+      saveMenu()
+    }
+
+    // The native HTML5 drag is unreliable in a scrolling web view on iOS, as
+    // on the hot links page.
+    Sortable.create(rows, {
+      animation:         150,
+      handle:            ".buddy-app-hot-link-grip",
+      ghostClass:        "buddy-app-hot-link-ghost",
+      forceFallback:     true,
+      fallbackOnBody:    false,
+      fallbackTolerance: 0,
+      onEnd:             function() {
+        pickMenu(Array.from(rows.children, function(row) { return Number(row.dataset.id) }))
+      },
+    })
+
+    listsMenu.querySelector("[data-menu-toggle]").addEventListener("click", function() {
+      const open = this.getAttribute("aria-expanded") !== "true"
+      this.setAttribute("aria-expanded", String(open))
+      listsMenu.querySelector("[data-place-editor]").hidden = !open
+    })
+    search.addEventListener("input", drawMenu)
+    search.addEventListener("keydown", function(evt) {
+      if (evt.key === "Enter") evt.preventDefault()
+    })
+    $(listsMenu).on("click", "[data-menu-pick]", function() {
+      pickMenu([Number(this.closest("[data-id]").dataset.id)].concat(ids))
+    })
+    $(listsMenu).on("click", "[data-menu-remove]", function() {
+      const id = Number(this.closest("[data-id]").dataset.id)
+      pickMenu(ids.filter(function(picked) { return picked !== id }))
+    })
+    drawMenu()
+  }
+
+  // Whether each list's widget buttons show a count: one switch per list,
+  // greyed while it saves and put back if the save fails.
+  const listsCounts = document.querySelector("[data-lists-counts]")
+  if (listsCounts) {
+    const summary = listsCounts.querySelector("[data-counts-summary]")
+
+    function drawSummary() {
+      const hidden = listsCounts.querySelectorAll("[data-list-count]:not(:checked)").length
+      summary.textContent = hidden > 0 ? hidden + " hidden" : "All shown"
+    }
+
+    listsCounts.querySelector("[data-counts-toggle]").addEventListener("click", function() {
+      const open = this.getAttribute("aria-expanded") !== "true"
+      this.setAttribute("aria-expanded", String(open))
+      listsCounts.querySelector("[data-counts-editor]").hidden = !open
+    })
+    listsCounts.addEventListener("change", function(evt) {
+      const input = evt.target.closest("[data-list-count]")
+      if (!input) return
+
+      const before = !input.checked
+      input.disabled = true
+      drawSummary()
+      request(listsCounts.dataset.listsCounts, "PATCH", { list_id: Number(input.dataset.listCount), show: input.checked }).then(function(reply) {
+        input.checked = reply.show
+        if (html.classList.contains("buddy-this-device")) BuddyApp.call("syncSettings").catch(function() {})
+      }).catch(function(error) {
+        input.checked = before
+        failed(error)
+      }).finally(function() {
+        input.disabled = false
+        drawSummary()
       })
     })
   }
