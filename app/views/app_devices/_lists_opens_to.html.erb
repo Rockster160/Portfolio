@@ -13,7 +13,7 @@
     <div class="buddy-app-hot-link-places" data-opens-results hidden></div>
   </div>
   <label class="panel-setting" data-list-badge-row <%= "hidden" unless value.start_with?("list:") %>>
-    <span class="panel-setting-text">Icon count<%= render "app_devices/info", label: "Icon count", text: "The app icon shows how many items are left on the list it opens to. Needs push notifications allowed." %></span>
+    <span class="panel-setting-text">Icon badge<%= render "app_devices/info", label: "Icon badge", text: "The app icon's badge shows how many items are left on the list it opens to. Needs push notifications allowed." %></span>
     <%= check_box_tag "preferences[list_badge]", true, device.preference(:list_badge).to_s == "true",
       id: "preference-list_badge", class: "panel-switch" %>
   </label>
