@@ -2,12 +2,24 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>BuddyAppGroup</key>
+	<key>AppBackgroundSessionPrefix</key>
+	<string>$(APP_BACKGROUND_SESSION_PREFIX)</string>
+	<key>AppBridgeName</key>
+	<string>$(APP_BRIDGE_NAME)</string>
+	<key>AppGroup</key>
 	<string>$(BUDDY_APP_GROUP)</string>
-	<key>BuddyKeychainGroup</key>
+	<key>AppKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)</string>
-	<key>BuddyServerURL</key>
+	<key>AppKeychainService</key>
+	<string>$(APP_KEYCHAIN_SERVICE)</string>
+	<key>AppName</key>
+	<string>$(APP_NAME)</string>
+	<key>AppScheme</key>
+	<string>$(APP_SCHEME)</string>
+	<key>AppServerURL</key>
 	<string>$(BUDDY_SERVER_URL)</string>
+	<key>AppUserAgent</key>
+	<string>$(APP_USER_AGENT)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

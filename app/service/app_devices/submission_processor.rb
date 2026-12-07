@@ -116,6 +116,7 @@ module AppDevices
         when :task then run_task
         when :routine then run_routine
         when :list_toggle then toggle_list
+        when :list_change then change_list
         when :log then EventLog.log!(user, name: key, notes: text, at: pressed_at)
         when :unlog then EventLog.take_back!(user, name: key, at: pressed_at)
         when :answer then answer
@@ -259,6 +260,18 @@ module AppDevices
 
       list.list_items.add(adding)
       "Added #{adding} to #{list.name}"
+    end
+
+    # The Lists app's held copy of a change made on a list page, sent once the
+    # app has gone to the background. The page may well have sent it already,
+    # so it carries the page's own uuid and ListChanges does nothing the
+    # second time.
+    def change_list
+      answer = ListChanges.apply!(user, data.merge(uuid: uuid, list_id: data[:list_id] || key))
+      status = answer[:status]
+      raise ArgumentError, "#{status} list change" if status.in?([:invalid, :missing])
+
+      "#{answer[:duplicate] ? "Already" : status.to_s.capitalize} #{data[:kind]}"
     end
 
     def toggle_item(item)

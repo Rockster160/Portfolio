@@ -5,6 +5,7 @@
 #  id             :integer          not null, primary key
 #  amount         :integer
 #  category       :string
+#  checked_at     :datetime
 #  deleted_at     :datetime
 #  formatted_name :text
 #  important      :boolean          default(FALSE)
@@ -13,6 +14,7 @@
 #  sort_order     :integer
 #  created_at     :datetime
 #  updated_at     :datetime
+#  client_id      :uuid
 #  list_id        :integer
 #  section_id     :bigint
 #
@@ -33,7 +35,7 @@ class ListItem < ApplicationRecord
   belongs_to :list
   belongs_to :section, optional: true
 
-  before_save :set_sort_order, :normalize_values
+  before_save :set_sort_order, :normalize_values, :stamp_checked_at
   after_commit :broadcast_commit
   after_update_commit :ack_pet, if: -> { saved_change_to_deleted_at? && deleted? }
   after_commit :sync_buddy_checklists, if: -> { previously_new_record? || saved_change_to_deleted_at? }
@@ -228,6 +230,15 @@ class ListItem < ApplicationRecord
 
   def set_sort_order
     self.sort_order ||= list.max_sort_order + 1
+  end
+
+  # When the item last went on or came off the list, from anywhere. A tick
+  # that carries its own press time (ListChanges) sets it itself.
+  def stamp_checked_at
+    return unless will_save_change_to_deleted_at?
+    return if will_save_change_to_checked_at?
+
+    self.checked_at = Time.current
   end
 
   def normalize_values

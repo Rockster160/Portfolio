@@ -1,0 +1,13 @@
+<%# One modal for whichever list is on screen: the lists pages switch lists in
+  place, so the buttons name no list and sort the one open when pressed. %>
+<%= render_modal "sort-list", "Sort" do %>
+  <div class="text-center">
+    <p>Selecting the buttons below will organize the current items on your list by the item name, the category name (Items without a category are last), or you may choose to shuffle the items randomly.</p>
+    <a class="btn" data-list-sort="name" data-list-order="asc">Name A-Z</a>
+    <a class="btn" data-list-sort="name" data-list-order="desc">Name Z-A</a> <br>
+    <a class="btn" data-list-sort="category" data-list-order="asc">Category A-Z</a>
+    <a class="btn" data-list-sort="category" data-list-order="desc">Category Z-A</a> <br>
+    <a class="btn" data-list-sort="reverse">Reverse</a>
+    <a class="btn" data-list-sort="shuffle">Shuffle (Random)</a>
+  </div>
+<% end %>

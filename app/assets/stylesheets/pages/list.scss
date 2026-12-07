@@ -440,11 +440,21 @@ html:has(.ctr-tasks.act-index) {
   opacity: 0.6;
 }
 
-.list-queue-count {
+.list-sync-status {
   text-align: center;
   font-size: 13px;
   color: $grey-blue;
-  padding: 4px 0;
+  padding: 2px 0 6px;
+
+  &.offline {
+    color: $text-color;
+    opacity: 0.7;
+  }
+}
+
+// A row whose change hasn't reached the server yet.
+.list-container .list-items .list-item-container.item-pending .list-item {
+  border-left: 3px dashed rgba($grey-blue, 0.7);
 }
 
 @keyframes pulse {

@@ -1,3 +1,5 @@
+import { enqueue, pending, onChange, flushSoon } from "./changes_queue";
+
 var heldListItem, heldListItemTimer, clearListItemTimer, clearListActive;
 
 function isUrl(str) {
@@ -78,202 +80,106 @@ function parseDuration(str, fallback = 0) {
   return total || fallback;
 }
 
-// --- Offline queue helpers ---
-function getQueue(listId) {
-  try {
-    var raw = JSON.parse(localStorage.getItem("list_queue_" + listId)) || [];
-    // Migrate old string-only format to typed objects
-    return raw.map(function (entry) {
-      if (typeof entry === "string") {
-        return { type: "create", name: entry };
-      }
-      return entry;
-    });
-  } catch (e) {
-    return [];
+function currentListId() {
+  return $(".list-container").attr("data-list-id");
+}
+
+function rowFor(ref) {
+  var client = /^client:(.+)$/.exec(ref || "");
+  if (client) {
+    return $(".list-items .list-item-container[data-client-id='" + client[1] + "']");
   }
+  return $(".list-items .list-item-container[data-item-id='" + ref + "']");
 }
 
-function saveQueue(listId, queue) {
-  localStorage.setItem("list_queue_" + listId, JSON.stringify(queue));
+// How a change names its item: the server's id, or, for a row added here that
+// the server hasn't numbered yet, the uuid of the add that made it.
+function itemRef($container) {
+  var id = $container.attr("data-item-id");
+  if (id && /^\d+$/.test(id)) return id;
+  var clientId = $container.attr("data-client-id");
+  return clientId ? "client:" + clientId : null;
 }
 
-function addToQueue(listId, entry) {
-  var queue = getQueue(listId);
+function placeholderFor(change) {
+  var template = document.getElementById("list-item-template");
+  if (!template) return null;
 
-  if (entry.type === "check") {
-    // Coalesce: replace existing check for same item
-    var replaced = false;
-    for (var i = 0; i < queue.length; i++) {
-      if (queue[i].type === "check" && queue[i].id === entry.id) {
-        queue[i] = entry;
-        replaced = true;
-        break;
-      }
-    }
-    if (!replaced) queue.push(entry);
-  } else if (entry.type === "edit") {
-    // Coalesce: replace existing edit for same item+field
-    var replaced = false;
-    for (var i = 0; i < queue.length; i++) {
-      if (
-        queue[i].type === "edit" &&
-        queue[i].id === entry.id &&
-        queue[i].field === entry.field
-      ) {
-        queue[i] = entry;
-        replaced = true;
-        break;
-      }
-    }
-    if (!replaced) queue.push(entry);
-  } else if (entry.type === "reorder") {
-    // Coalesce: only keep one reorder marker
-    var hasReorder = queue.some(function (e) {
-      return e.type === "reorder";
-    });
-    if (!hasReorder) queue.push(entry);
+  var clone = template.content.firstElementChild.cloneNode(true);
+  var $name = $(clone).find(".item-name");
+  $name.text(change.name);
+  $name.attr("data-raw", change.name).data("raw", change.name);
+  clone.classList.add("item-placeholder", "item-queued");
+  clone.setAttribute("data-client-id", change.uuid);
+
+  var $section = change.section_id
+    ? $(".list-section-tab[data-section-id='" + change.section_id + "'] .section-items")
+    : $();
+  if ($section.length) {
+    $section.prepend(clone);
   } else {
-    queue.push(entry);
+    $(".list-items").prepend(clone);
   }
-
-  saveQueue(listId, queue);
-  updateQueueIndicator(listId);
+  return clone;
 }
 
-function processQueue(listId, actionUrl) {
-  var queue = getQueue(listId);
-  if (queue.length === 0) return;
+// Lays the changes still waiting to be sent over what's drawn, so a copy from
+// before them (a kept copy, or a snapshot that crossed the change in flight)
+// never shows a tick undone or an added item missing. Rows a waiting change
+// touches are marked until the server has it.
+function overlayQueue() {
+  var listId = currentListId();
+  if (!listId) return;
 
-  var csrfMeta = document.querySelector("meta[name=csrf-token]");
-  var token = csrfMeta ? csrfMeta.getAttribute("content") : "";
-  var entry = queue[0];
+  $(".list-items .item-pending").removeClass("item-pending");
+  var waiting = pending(listId);
 
-  function onSuccess() {
-    queue.shift();
-    saveQueue(listId, queue);
-    updateQueueIndicator(listId);
-    // Remove queued placeholder for create entries
-    if (entry.type === "create") {
-      $(".item-queued").each(function () {
-        if ($(this).find(".item-name").text() === entry.name) {
-          $(this).remove();
-          return false;
-        }
-      });
-    }
-    processQueue(listId, actionUrl);
-  }
-
-  if (entry.type === "create") {
-    var createData = {
-      "list_item[name]": entry.name,
-      authenticity_token: token,
-    };
-    if (entry.sectionId) createData["list_item[section_id]"] = entry.sectionId;
-    $.post(actionUrl, createData)
-      .done(onSuccess)
-      .fail(function () {
-        // Still offline -  stop processing
-      });
-  } else if (entry.type === "check") {
-    listWS.perform("receive", {
-      list_item: { id: entry.id, checked: entry.checked },
-    });
-    // Fire-and-forget for WS -  proceed immediately
-    onSuccess();
-  } else if (entry.type === "edit") {
-    var data = { list_item: {} };
-    data.list_item[entry.field] = entry.value;
-    $.ajax({ url: entry.url, type: "PUT", data: data })
-      .done(onSuccess)
-      .fail(function () {
-        // Still offline -  stop processing
-      });
-  } else if (entry.type === "reorder") {
-    var reorderUrl = $(".list-items").data("updateUrl");
-    if (!reorderUrl) {
-      onSuccess();
+  waiting.forEach(function (change) {
+    if (change.kind === "add") {
+      var $row = $(".list-items .list-item-container[data-client-id='" + change.uuid + "']");
+      if ($row.length === 0) $row = $(placeholderFor(change));
+      $row.addClass("item-pending");
       return;
     }
-    $.ajax({
-      url: reorderUrl,
-      type: "POST",
-      data: JSON.stringify({ ordered: buildFullOrder() }),
-      contentType: "application/json; charset=UTF-8",
-      dataType: "json",
-    })
-      .done(function () {
-        window.__listReorderPending = false;
-        onSuccess();
-      })
-      .fail(function () {
-        // Still offline -  stop processing
-      });
-  } else {
-    // Unknown type, skip
-    onSuccess();
-  }
-}
 
-function updateQueueIndicator(listId) {
-  var queue = getQueue(listId);
-  var badge = document.querySelector(".list-queue-count");
-  if (!badge) return;
+    var $item = rowFor(change.item);
+    if ($item.length === 0) return;
+    $item.addClass("item-pending");
 
-  if (queue.length > 0) {
-    badge.textContent = queue.length + " queued";
-    badge.classList.remove("hidden");
-  } else {
-    badge.classList.add("hidden");
-  }
-}
-
-function renderQueuedPlaceholders(listId) {
-  var queue = getQueue(listId);
-  if (queue.length === 0) return;
-
-  var template = document.getElementById("list-item-template");
-
-  queue.forEach(function (entry) {
-    if (entry.type === "create") {
-      if (!template) return;
-      var clone = template.content.firstElementChild.cloneNode(true);
-      clone.querySelector(".item-name").innerText = entry.name;
-      clone.classList.add("item-placeholder", "item-queued");
-      if (entry.sectionId) {
-        var $section = $(
-          ".list-section-tab[data-section-id='" +
-            entry.sectionId +
-            "'] .section-items",
-        );
-        if ($section.length) {
-          $section.prepend(clone);
-        } else {
-          $(".list-items").prepend(clone);
-        }
-      } else {
-        $(".list-items").prepend(clone);
-      }
-    } else if (entry.type === "check") {
-      var $item = $(".list-item-container[data-item-id='" + entry.id + "']");
-      if ($item.length) {
-        $item.find("input[type=checkbox]").prop("checked", entry.checked);
-      }
-    } else if (entry.type === "edit") {
-      var $item = $(".list-item-container[data-item-id='" + entry.id + "']");
-      if ($item.length) {
-        if (entry.field === "name") {
-          $item.find(".item-name").text(entry.value);
-        } else if (entry.field === "category") {
-          $item.find(".list-item-config .category").text(entry.value);
-        }
-      }
+    if (change.kind === "check" || change.kind === "remove") {
+      $item.find("input[type=checkbox]").prop("checked", true);
+    } else if (change.kind === "uncheck") {
+      $item.find("input[type=checkbox]").prop("checked", false);
+    } else if (change.kind === "edit" && change.field === "name") {
+      $item.find(".item-name").text(change.value).attr("data-raw", change.value).data("raw", change.value);
+    } else if (change.kind === "edit" && change.field === "category") {
+      $item.find(".list-item-config .category").text(change.value);
     }
   });
 
-  updateQueueIndicator(listId);
+  // A queued add the server has answered stays drawn until its row arrives.
+  $(".list-items .item-queued").each(function () {
+    var clientId = this.getAttribute("data-client-id");
+    var stillWaiting = waiting.some(function (change) {
+      return change.uuid === clientId;
+    });
+    if (!stillWaiting) this.classList.remove("item-queued");
+  });
 }
+
+// An add the server couldn't take (its list is gone, the name was empty) is
+// never coming back as a row, so its placeholder goes.
+document.addEventListener("lists:changes-answered", function (evt) {
+  Object.values(evt.detail || {}).forEach(function (answer) {
+    if (answer.status !== "invalid" && answer.status !== "missing") return;
+    $(".list-items .item-placeholder[data-client-id='" + answer.uuid + "']").remove();
+  });
+  overlayQueue();
+});
+
+onChange(function () {
+  overlayQueue();
+});
 
 // Check for data attributes on the list container (allows page-specific overrides)
 function getListSettings() {
@@ -345,7 +251,6 @@ clearRemovedItems = function () {
 
 window.__listDragging = false;
 window.__activeSection = null; // { id, name, color }
-let __pendingWsData = null;
 
 function setActiveSection(id, name, color) {
   window.__activeSection = { id: id, name: name, color: color };
@@ -471,14 +376,30 @@ const persistLater = debounce(function () {
     data: JSON.stringify({ ordered: buildFullOrder() }),
     contentType: "application/json; charset=UTF-8",
     dataType: "json",
-  }).fail(function () {
-    var listId = $(".list-container").attr("data-list-id");
-    if (listId) {
-      addToQueue(listId, { type: "reorder" });
+  })
+    .done(function () {
+      reorderWaiting = null;
+      window.__listReorderPending = false;
+    })
+    .fail(function () {
+      reorderWaiting = currentListId();
       window.__listReorderPending = true;
-    }
-  });
+    });
 }, 60);
+
+// An order dragged with no signal is the order on screen, so it is sent again
+// from the screen when the list reconnects, as long as it's still the list
+// open. Opening another list first lets it go: the next snapshot redraws the
+// server's order.
+var reorderWaiting = null;
+document.addEventListener("lists:process-queue", function () {
+  if (!reorderWaiting || reorderWaiting !== currentListId()) {
+    reorderWaiting = null;
+    window.__listReorderPending = false;
+    return;
+  }
+  persistLater();
+});
 
 function initSortables() {
   $(".list-items, .section-items").each(function () {
@@ -590,13 +511,8 @@ function initSortables() {
       draggingSection = false;
       removeAnchors();
       document.dispatchEvent(new Event("lists:persist-order"));
-      if (__pendingWsData) {
-        let data = __pendingWsData;
-        __pendingWsData = null;
-        document.dispatchEvent(
-          new CustomEvent("lists:ws-replay", { detail: data }),
-        );
-      }
+      // A snapshot that arrived mid-drag was held back (list_channel.js).
+      document.dispatchEvent(new Event("lists:ws-replay"));
     },
   });
 
@@ -642,13 +558,7 @@ function initSortables() {
       toggleEmptyHints(false);
       removeAnchors();
       document.dispatchEvent(new Event("lists:persist-order"));
-      if (__pendingWsData) {
-        let data = __pendingWsData;
-        __pendingWsData = null;
-        document.dispatchEvent(
-          new CustomEvent("lists:ws-replay", { detail: data }),
-        );
-      }
+      document.dispatchEvent(new Event("lists:ws-replay"));
     },
   });
 }
@@ -666,24 +576,6 @@ $(document).ready(function () {
         return $(".important-list-items").append($(this).clone());
       });
   };
-
-  $(".lists").sortable({
-    handle: ".list-item-handle",
-    start: function () {
-      $(".list-item-container .list-item-field:not(.hidden)").blur();
-    },
-    update: function (evt, ui) {
-      var list_order = $(this)
-        .children()
-        .map(function () {
-          return $(this).attr("data-list-id");
-        });
-      var url = $(this).attr("data-reorder-url");
-      var args = { list_ids: list_order.toArray() };
-      $.post(url, args);
-    },
-  });
-  initSortables();
 
   // Active section: tap section header to select
   $(document).on("click", ".section-header", function (e) {
@@ -707,7 +599,8 @@ $(document).ready(function () {
     clearActiveSection();
   });
 
-  $(".new-list-item-form").submit(function (e) {
+  // Delegated, because switching lists in place swaps the form for another.
+  $(document).on("submit", ".new-list-item-form", function (e) {
     e.preventDefault();
     let input = $(".new-list-item").val();
 
@@ -726,36 +619,14 @@ $(document).ready(function () {
     }
     $(window).animate({ scrollTop: window.scrollHeight }, 300);
 
-    // Add a placeholder
-    let template = document.getElementById("list-item-template");
-    let clone = template.content.firstElementChild.cloneNode(true);
-    clone.querySelector(".item-name").innerText = input;
-    clone.classList.add("item-placeholder");
-
+    // Saved before it's drawn: the placeholder comes from the queue, so it's
+    // already safe by the time it shows.
     var activeSection = window.__activeSection;
-    if (activeSection) {
-      var $sectionItems = $(
-        ".list-section-tab[data-section-id='" +
-          activeSection.id +
-          "'] .section-items",
-      );
-      $sectionItems.prepend(clone);
-    } else {
-      $(".list-items").prepend(clone);
-    }
-
-    var formAction = this.action;
-    var listId = $(".list-container").attr("data-list-id");
-    var formData = $(this).serialize();
-    if (activeSection) {
-      formData +=
-        "&list_item%5Bsection_id%5D=" + encodeURIComponent(activeSection.id);
-    }
-    $.post(formAction, formData).fail(function () {
-      var queueEntry = { type: "create", name: input };
-      if (activeSection) queueEntry.sectionId = activeSection.id;
-      addToQueue(listId, queueEntry);
-      clone.classList.add("item-queued");
+    enqueue({
+      list_id: currentListId(),
+      kind: "add",
+      name: input,
+      section_id: activeSection ? activeSection.id : null,
     });
 
     $(".new-list-item").val("");
@@ -772,26 +643,23 @@ $(document).ready(function () {
         evt.preventDefault();
         return false;
       }
-      var item_id = $(this).closest("[data-item-id]").attr("data-item-id");
-      if (item_id) {
+      var $row = $(this).closest(".list-item-container");
+      var ref = itemRef($row);
+      if (!ref) return;
+
+      var item_id = $row.attr("data-item-id");
+      if (item_id && /^\d+$/.test(item_id)) {
         $(
           ".list-item-container[data-item-id='" +
             item_id +
             "'] input[type=checkbox]",
         ).prop("checked", this.checked);
       }
-      if (window.__listWsConnected) {
-        listWS.perform("receive", {
-          list_item: { id: item_id, checked: this.checked },
-        });
-      } else {
-        var listId = $(".list-container").attr("data-list-id");
-        addToQueue(listId, {
-          type: "check",
-          id: item_id,
-          checked: this.checked,
-        });
-      }
+      enqueue({
+        list_id: currentListId(),
+        kind: this.checked ? "check" : "uncheck",
+        item: ref,
+      });
       clearRemovedItems();
     })
     .on("change", ".list-item-options .list-item-checkbox", function (evt) {
@@ -835,40 +703,30 @@ $(document).ready(function () {
     })
     .on("blur", ".list-item-field, .list-item-category-field", function () {
       var $container = $(this).closest(".list-item-container"),
-        submitUrl = $container.attr("data-item-url"),
         updatedName = $(this).val(),
         $itemName = $container.find(".item-name"),
         $itemField = $(this),
-        args = {};
-
-      if ($(this).hasClass("list-item-field")) {
-        $itemName.data().raw = updatedName;
-        $itemName.val(updatedName);
-      } else {
-        // category edit
-      }
+        fieldName = $(this).attr("name");
 
       $itemName.removeClass("hidden");
       $itemField.addClass("hidden");
 
-      var fieldName = $(this).attr("name");
-      args.list_item = {};
-      args.list_item[fieldName] = updatedName;
+      var previous = (
+        fieldName === "name"
+          ? $itemName.data("raw")
+          : $container.find(".list-item-config .category").text()
+      );
+      if (String(previous || "") === String(updatedName)) return;
 
-      var itemId = $container.attr("data-item-id");
-      $.ajax({
-        url: submitUrl,
-        type: "PUT",
-        data: args,
-      }).fail(function () {
-        var listId = $(".list-container").attr("data-list-id");
-        addToQueue(listId, {
-          type: "edit",
-          id: itemId,
-          url: submitUrl,
-          field: fieldName,
-          value: updatedName,
-        });
+      var ref = itemRef($container);
+      if (!ref) return;
+
+      enqueue({
+        list_id: currentListId(),
+        kind: "edit",
+        item: ref,
+        field: fieldName,
+        value: updatedName,
       });
     });
 
@@ -916,19 +774,63 @@ $(document).ready(function () {
       clearTimeout(heldListItemTimer);
     });
 
-  setImportantItems();
   document.addEventListener("lists:rebind", function () {
     initSortables();
   });
 
-  // Offline queue: render any queued items from previous session
-  var listId = $(".list-container").attr("data-list-id");
-  if (listId) {
-    renderQueuedPlaceholders(listId);
+  $(document).on("click", ".list-sort-btn", function (evt) {
+    evt.preventDefault();
+    showModal("#sort-list");
+    return false;
+  });
 
-    document.addEventListener("lists:process-queue", function () {
-      var formAction = $(".new-list-item-form").attr("action");
-      if (formAction) processQueue(listId, formAction);
-    });
-  }
+  $(document).on("click", "[data-list-sort]", function (evt) {
+    evt.preventDefault();
+    var listId = currentListId();
+    if (!listId) return false;
+
+    var query = { sort: this.getAttribute("data-list-sort") };
+    var order = this.getAttribute("data-list-order");
+    if (order) query.order = order;
+    $.ajax({ url: "/lists/" + listId + "?" + $.param(query), type: "PATCH" });
+    hideModal("#sort-list");
+    return false;
+  });
 });
+
+document.addEventListener("lists:process-queue", function () {
+  flushSoon();
+});
+
+// What a lists page needs each time one is drawn, whether by the server or in
+// place from the device's copy (shell.js).
+function mountList() {
+  clearActiveSection();
+  const settings = getListSettings();
+  listMode = settings.mode;
+  resetTime = settings.reset;
+  initSortables();
+  overlayQueue();
+  if (typeof setImportantItems === "function") setImportantItems();
+}
+
+function mountIndex() {
+  $(".lists").sortable({
+    handle: ".list-item-handle",
+    start: function () {
+      $(".list-item-container .list-item-field:not(.hidden)").blur();
+    },
+    update: function (evt, ui) {
+      var list_order = $(this)
+        .children()
+        .map(function () {
+          return $(this).attr("data-list-id");
+        });
+      var url = $(this).attr("data-reorder-url");
+      var args = { list_ids: list_order.toArray() };
+      $.post(url, args);
+    },
+  });
+}
+
+window.ListsPage = { mountList, mountIndex, overlayQueue };

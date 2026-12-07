@@ -42,10 +42,12 @@ bundle exec cap production deploy
 # Buddy iOS app: regenerate the Xcode project from ios/buddy/project.yml
 bin/buddy           # and open it in Xcode, unless Xcode is already running
 bin/buddy build     # and compile for the simulator, printing only errors and warnings
+bin/ios lists build # the same for the Lists app (ios/lists), which shares ios/buddy/Shared/Core
 ```
 
-After any Swift change, or adding, moving or renaming a file under `ios/buddy`, run
-`bin/buddy build` and fix what it prints before handing the work back.
+After any Swift change, or adding, moving or renaming a file under `ios/buddy` or `ios/lists`,
+run `bin/buddy build` and `bin/ios lists build` and fix what they print before handing the work
+back.
 
 ## Architecture
 

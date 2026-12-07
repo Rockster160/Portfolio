@@ -102,7 +102,7 @@ final class WatchStore: ObservableObject {
     for (linkId, press) in presses where press.status == .sending {
       presses[linkId]?.status = .noAnswer
     }
-    NotificationCenter.default.addObserver(forName: .buddyOutboxChanged, object: nil, queue: .main) { _ in
+    NotificationCenter.default.addObserver(forName: .outboxChanged, object: nil, queue: .main) { _ in
       Task { @MainActor in WatchStore.shared.settle() }
     }
     settle()

@@ -1,0 +1,198 @@
+name: Lists
+options:
+  bundleIdPrefix: com.ardesian
+  deploymentTarget:
+    # Control Center controls (18) and widget reload pushes (26) are behind availability checks.
+    iOS: "17.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  # Marks the project as checked against this Xcode, so it stops offering the
+  # settings below as an upgrade. Raise it with Xcode and take what it offers here.
+  xcodeVersion: "27.2"
+
+configFiles:
+  Debug: Config/Shared.xcconfig
+  Release: Config/Shared.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  # A scheme here survives regenerating; one Xcode makes for itself is wiped by it.
+  Lists:
+    type: application
+    scheme: {}
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      # Buddy's app-independent core, which reads which app it's in from Info.plist (AppIdentity).
+      - path: ../buddy/Shared/Core
+        name: BuddyCore
+        includes:
+          - AppIdentity.swift
+          - APIClient.swift
+          - Confirmation.swift
+          - DeviceKind.swift
+          - JSONValue.swift
+          - Keychain.swift
+          - Models.swift
+          - Outbox.swift
+          - SharedStore.swift
+          - WebShell.swift
+      - path: ../buddy/Shared/Views
+        name: BuddyViews
+        includes:
+          - SiteStyle.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(LISTS_BUNDLE_ID)
+        PRODUCT_NAME: Lists
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: App/Lists.entitlements
+        INFOPLIST_FILE: App/Info.plist
+    entitlements:
+      path: App/Lists.entitlements
+      properties:
+        aps-environment: development
+        com.apple.security.application-groups:
+          - $(LISTS_APP_GROUP)
+        # Its own keychain group, so signing in to Lists doesn't sign in to Buddy or back.
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(LISTS_BUNDLE_ID)
+        # Passwords saved for the site are offered on the app's login page; the
+        # site's /.well-known/apple-app-site-association names this app back.
+        com.apple.developer.associated-domains:
+          - webcredentials:ardesian.com
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Lists
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(LISTS_APP_GROUP)
+        AppServerURL: $(LISTS_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(LISTS_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        # Lets a Local.xcconfig point at a dev server on http (localhost, a LAN IP or
+        # .local name); anything public still needs HTTPS.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Answers export compliance for every build: HTTPS only, nothing of its own.
+        ITSAppUsesNonExemptEncryption: false
+        # The site's own domains. Only on these does the app's web view run service workers, which
+        # is what keeps a copy of the lists page on the phone to open with no signal.
+        WKAppBoundDomains:
+          - ardesian.com
+          - localhost
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - remote-notification
+          - processing
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.ardesian.lists.flush
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ardesian.lists
+            CFBundleURLSchemes:
+              - lists
+    dependencies:
+      - target: ListsWidgets
+      - sdk: WidgetKit.framework
+      - sdk: AppIntents.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: UserNotifications.framework
+      - sdk: WebKit.framework
+
+  ListsWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - Shared
+      - path: ../buddy/Shared/Core
+        name: BuddyCore
+        includes:
+          - AppIdentity.swift
+          - APIClient.swift
+          - Confirmation.swift
+          - JSONValue.swift
+          - Keychain.swift
+          - Models.swift
+          - Outbox.swift
+          - SharedStore.swift
+      - path: ../buddy/Shared/Views
+        name: BuddyViews
+        includes:
+          - SiteStyle.swift
+          - Styling.swift
+      # The site's palette and button shapes for widgets, shared with Buddy's.
+      - path: ../buddy/Widgets/Sources
+        name: BuddyWidgetSupport
+        includes:
+          - WidgetSupport.swift
+      # The site's icon font, so a list's `ti-*` icon draws in its button.
+      - path: ../buddy/Shared/Resources
+        name: BuddyResources
+        includes:
+          - terminess-reg.ttf
+          - ti_icons.json
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(LISTS_BUNDLE_ID).widgets
+        PRODUCT_NAME: ListsWidgets
+        CODE_SIGN_ENTITLEMENTS: Widgets/ListsWidgets.entitlements
+        INFOPLIST_FILE: Widgets/Info.plist
+        SKIP_INSTALL: YES
+    entitlements:
+      path: Widgets/ListsWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(LISTS_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(LISTS_BUNDLE_ID)
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Lists
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(LISTS_APP_GROUP)
+        AppServerURL: $(LISTS_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(LISTS_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIAppFonts:
+          - terminess-reg.ttf
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework

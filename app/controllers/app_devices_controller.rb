@@ -1,7 +1,7 @@
-# The phones signed in to the Buddy app, and each one's settings: which
-# features are on and their options, all set here so nothing has to be
-# configured on the phone. Revoking one locks it out of every
-# /api/ios endpoint at once.
+# The phones signed in to the apps, and each one's settings: which features
+# are on and their options, all set here so nothing has to be configured on
+# the phone. A device only shows what its own app has. Revoking one locks it
+# out of every /api/ios endpoint at once.
 class AppDevicesController < ApplicationController
   before_action :authorize_user
   before_action :authorize_admin, only: :install_link
@@ -15,6 +15,7 @@ class AppDevicesController < ApplicationController
 
   def show
     @this_device = @device.id == cookies.signed[:app_device_id]
+    load_lists_menu if @device.lists?
   end
 
   # The settings page saves each switch as it's flipped: one feature, or the
@@ -70,6 +71,16 @@ class AppDevicesController < ApplicationController
 
   def set_device
     @device = current_user.app_devices.find(params[:id])
+  end
+
+  # The Lists app's long-press menu: every list the person has, in their own
+  # order, and the ones picked for the menu, in the menu's. Also the lists
+  # whose widget buttons show no count.
+  def load_lists_menu
+    @menu_lists = current_user.ordered_lists.map { |list| { id: list.id, name: list.name } }
+    picked = current_user.user_lists.where.not(menu_position: nil).order(:menu_position)
+    @menu_ids = picked.pluck(:list_id)
+    @hidden_counts = current_user.user_lists.where(show_count: false).pluck(:list_id)
   end
 
   def reply(message, ok: true)

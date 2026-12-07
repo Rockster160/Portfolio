@@ -4,7 +4,7 @@ import Security
 /// The device token lives in a keychain group shared by the app and every extension, so a widget
 /// button or the share sheet can talk to the server without the app running.
 enum Keychain {
-  private static let service = "com.ardesian.buddy"
+  private static var service: String { AppIdentity.keychainService }
 
   static func get(_ account: String) -> String? {
     var query = baseQuery(account)
@@ -33,8 +33,8 @@ enum Keychain {
       kSecAttrService as String: service,
       kSecAttrAccount as String: account,
     ]
-    if !BuddyConfig.keychainGroup.isEmpty {
-      query[kSecAttrAccessGroup as String] = BuddyConfig.keychainGroup
+    if !AppIdentity.keychainGroup.isEmpty {
+      query[kSecAttrAccessGroup as String] = AppIdentity.keychainGroup
     }
     return query
   }

@@ -195,6 +195,7 @@ Rails.application.routes.draw do
       post "device/test_push", to: "devices#test_push"
 
       get :catalog, to: "catalog#show"
+      get :lists, to: "lists#index"
       get :check_ins, to: "check_ins#index"
       get :logs, to: "logs#index"
 
@@ -649,7 +650,13 @@ Rails.application.routes.draw do
   resources :api_keys, except: :show
   resources :users, only: [:new, :create, :update]
   resources :lists do
-    post :reorder, on: :collection
+    collection {
+      post :reorder
+      post :changes
+      post :sync
+      patch :menu
+      patch :counts
+    }
     member do
       get :manifest
       get "icon.png", action: :icon, as: :icon

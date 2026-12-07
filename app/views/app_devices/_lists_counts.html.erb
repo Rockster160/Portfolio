@@ -1,0 +1,22 @@
+<%# Which lists' widget buttons show how many items are left, one switch per
+  list, each saved as it's flipped (PATCH /lists/counts) by buddy_app.js. %>
+<div class="panel-settings buddy-app-hot-links">
+  <div class="buddy-app-hot-link" data-lists-counts="<%= counts_lists_path %>">
+    <button type="button" class="buddy-app-hot-link-summary" data-counts-toggle aria-expanded="false">
+      <span class="panel-setting-text">
+        <span class="panel-setting-title">Counts</span>
+        <span class="panel-setting-sub" data-counts-summary><%= hidden.any? ? "#{hidden.size} hidden" : "All shown" %></span>
+      </span>
+    </button>
+    <div class="buddy-app-hot-link-editor" data-counts-editor hidden>
+      <div class="panel-setting-label">Show count<%= render "app_devices/info", label: "Counts", text: "The number of items left, on a list's widget button and Lock Screen widget. Off for lists that are never empty. Edit Widget can also turn counts off for one widget." %></div>
+      <% lists.each do |list| %>
+        <label class="panel-setting">
+          <span class="panel-setting-text"><span class="panel-setting-title"><%= list[:name] %></span></span>
+          <%= check_box_tag "list_counts[]", list[:id], hidden.exclude?(list[:id]),
+            id: "list-count-#{list[:id]}", class: "panel-switch", data: { list_count: list[:id] } %>
+        </label>
+      <% end %>
+    </div>
+  </div>
+</div>

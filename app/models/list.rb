@@ -11,6 +11,7 @@
 #  name               :string(255)
 #  parameterized_name :text
 #  show_deleted       :boolean
+#  version            :bigint           default(0), not null
 #  created_at         :datetime
 #  updated_at         :datetime
 #
@@ -84,6 +85,7 @@ class List < ApplicationRecord
         :important,
         :parameterized_name,
         :show_deleted,
+        :version,
       ],
       include: {
         sections:   {
@@ -188,6 +190,24 @@ class List < ApplicationRecord
 
   def max_order
     list_items.with_deleted.maximum(:sort_order).to_i + 1
+  end
+
+  # What a typed line becomes. "[Produce] apples" files the item under the
+  # Produce section when the list has exactly one by that name, and otherwise
+  # reads the brackets as its category.
+  def new_item_attributes(name, section_id: nil, category: nil)
+    attrs = { name: name.to_s, section_id: section_id.presence, category: category.presence }
+    attrs = attrs.compact
+    return attrs if category.present?
+
+    match = name.to_s.match(/\A\s*\[(.+)\]\s*([^(\[]+)\s*\z/m)
+    return attrs if match.nil? || match[2].blank?
+
+    bracket, rest = match[1], match[2]
+    found = sections.where_soft_name(bracket)
+    return attrs.merge(section_id: found.first.id, name: rest) if found.one?
+
+    attrs.merge(category: bracket, name: rest)
   end
 
   delegate :add, to: :list_items
@@ -339,18 +359,28 @@ class List < ApplicationRecord
   # it has already drawn. It is MILLISECONDS: the whole point is telling apart
   # broadcasts that fall inside the same second, which the seconds it used to
   # carry could not do.
-  def broadcast!
+  #
+  # `changed: false` is a page asking for the list as it stands (a page that
+  # just connected), which moves no version and wakes no widget.
+  def broadcast!(changed: true)
     return if do_not_broadcast
 
     reset_snapshot_associations
+    bump_version! if changed
     json = serialize
-    ActionCable.server.broadcast "list_#{id}_json_channel", { list_data: json, timestamp: broadcast_stamp }
+    ActionCable.server.broadcast(
+      "list_#{id}_json_channel",
+      { list_data: json, timestamp: broadcast_stamp, version: version },
+    )
 
     rendered_message = ListsController.render template: "list_items/index", locals: { list: self }, layout: false
-    ActionCable.server.broadcast "list_#{id}_html_channel", { list_html: rendered_message, timestamp: broadcast_stamp }
+    ActionCable.server.broadcast(
+      "list_#{id}_html_channel",
+      { list_html: rendered_message, timestamp: broadcast_stamp, version: version },
+    )
     ::Buddy::BoardList.broadcast!(self)
     # A list widget on a phone isn't on the socket; it is told to ask again.
-    ::AppPush.reload_widgets_later(users.to_a)
+    ::AppPush.reload_widgets_later(users.to_a) if changed
   end
 
   # Stamped AFTER the read that produced the snapshot, never before. The stamp
@@ -359,6 +389,15 @@ class List < ApplicationRecord
   # again with extra steps.
   def broadcast_stamp
     (Time.current.to_f * 1000).round
+  end
+
+  # Every change that reaches a page goes out through #broadcast!, so moving
+  # the version here is what lets a device holding a copy ask "has it moved
+  # since?" without being sent the list. Milliseconds, and never backwards: two
+  # broadcasts inside the same millisecond still step it on.
+  def bump_version!
+    self.version = [broadcast_stamp, version.to_i + 1].max
+    update_column(:version, version) if persisted?
   end
 
   # A snapshot describes the DATABASE, never whatever this object happened to

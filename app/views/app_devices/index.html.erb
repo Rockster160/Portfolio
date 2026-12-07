@@ -1,4 +1,4 @@
-<% content_for :title, "Buddy App Devices" %>
+<% content_for :title, "App Devices" %>
 <div class="panel-app">
   <div class="panel-page">
     <header class="panel-topbar">
@@ -22,7 +22,7 @@
       <% end %>
       <div class="panel-rows">
         <% @app_devices.each do |device| %>
-          <% detail = [device.model, device.os_version && "#{device.platform_name} #{device.os_version}"] %>
+          <% detail = [device.app_name, device.model, device.os_version && "#{device.platform_name} #{device.os_version}"] %>
           <% if device.revoked? %>
             <% detail << "Signed out" %>
           <% elsif device.last_seen_at.present? %>

@@ -20,11 +20,11 @@ enum SharedStore {
     static let composePage = "compose_page"
   }
 
-  static let defaults: UserDefaults = UserDefaults(suiteName: BuddyConfig.appGroup) ?? .standard
+  static let defaults: UserDefaults = UserDefaults(suiteName: AppIdentity.appGroup) ?? .standard
 
   static var containerURL: URL {
     let url = FileManager.default.containerURL(
-      forSecurityApplicationGroupIdentifier: BuddyConfig.appGroup,
+      forSecurityApplicationGroupIdentifier: AppIdentity.appGroup,
     ) ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url

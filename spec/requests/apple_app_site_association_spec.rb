@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Apple app site association", type: :request do
-  it "names the Buddy app for the site's saved passwords", :aggregate_failures do
+  it "names each app for the site's saved passwords", :aggregate_failures do
     allow(ENV).to receive(:fetch).and_call_original
     allow(ENV).to receive(:fetch).with("PORTFOLIO_APNS_TEAM_ID", nil).and_return("TEAM123456")
 
@@ -9,6 +9,8 @@ RSpec.describe "Apple app site association", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq("application/json")
-    expect(response.parsed_body).to eq("webcredentials" => { "apps" => ["TEAM123456.com.ardesian.buddy"] })
+    expect(response.parsed_body).to eq(
+      "webcredentials" => { "apps" => ["TEAM123456.com.ardesian.buddy", "TEAM123456.com.ardesian.lists"] },
+    )
   end
 end

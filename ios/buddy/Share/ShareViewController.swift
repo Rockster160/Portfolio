@@ -25,7 +25,7 @@ final class ShareViewController: UIViewController {
       if Session.isSignedIn {
         shell.load("/app/share")
       } else {
-        shell.webView.loadHTMLString(ShareModel.signedOutPage, baseURL: BuddyConfig.serverURL)
+        shell.webView.loadHTMLString(ShareModel.signedOutPage, baseURL: AppIdentity.serverURL)
       }
     }
   }

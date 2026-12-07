@@ -33,6 +33,13 @@ class AppDevice < ApplicationRecord
   FEATURES = AppDevices::Features::KEYS
   PERMISSION_FEATURES = AppDevices::Features::PERMISSION_KEYS
   PERMISSION_STATES = [:granted, :denied, :undetermined].freeze
+  # The apps a device can be signed in to, each known by the name its web view
+  # adds to the user agent (AppIdentity on the phone). Every feature names the
+  # apps that have it (AppDevices::Features).
+  APPS = {
+    buddy: { name: "Buddy", user_agent: "BuddyiOS" },
+    lists: { name: "Lists", user_agent: "ListsiOS" },
+  }.freeze
   # What each kind of device calls itself, by the `platform` it signs in with.
   # The Mac runs the same app through Mac Catalyst.
   PLATFORMS = {
@@ -40,9 +47,6 @@ class AppDevice < ApplicationRecord
     ipados: { name: "iPadOS", battery: :ipad },
     macos:  { name: "macOS", battery: :mac },
   }.freeze
-  # What a device does before anyone changes anything. A feature that needs a
-  # permission from iOS starts off and stays off until the phone is allowed it.
-  DEFAULT_FEATURES = (FEATURES - PERMISSION_FEATURES).freeze
   DEFAULT_PREFERENCES = {
     push_badges:                   true,
     native_push_replaces_web_push: false,
@@ -75,13 +79,31 @@ class AppDevice < ApplicationRecord
 
   scope :active, -> { where(revoked_at: nil) }
   scope :pushable, -> { active.where.not(apns_token: [nil, ""]) }
+  # Devices whose widgets the server can redraw: through the widget push token
+  # (iOS 26 on), or, for Lists, a silent push that has the app redraw them.
+  scope :widget_reachable, -> {
+    active.where.not(widget_push_token: [nil, ""]).or(
+      active.where(app: :lists).where.not(apns_token: [nil, ""]),
+    )
+  }
 
   # Returns the device and the raw token. Only the digest is stored, so the raw
   # token exists in exactly one place afterwards: the phone's keychain.
   def self.issue!(user, **attrs)
     raw = "#{TOKEN_PREFIX}#{SecureRandom.urlsafe_base64(32)}"
-    device = create!(user: user, token_digest: digest(raw), features: DEFAULT_FEATURES, **attrs)
+    defaults = AppDevices::Features.defaults_for(app_named(attrs[:app]))
+    device = create!(user: user, token_digest: digest(raw), features: defaults, **attrs)
     [device, raw]
+  end
+
+  # The app a web view's user agent names, or nil for anything else.
+  def self.app_from_user_agent(user_agent)
+    APPS.find { |_app, about| user_agent.to_s.include?(about[:user_agent]) }&.first
+  end
+
+  # An app from before there was more than one never said which it was.
+  def self.app_named(app)
+    APPS.key?(app.to_s.to_sym) ? app.to_s.to_sym : :buddy
   end
 
   def self.install_url = DataStorage[INSTALL_LINK].presence
@@ -115,9 +137,19 @@ class AppDevice < ApplicationRecord
     Array(features).map(&:to_s).include?(key.to_s)
   end
 
-  # A feature this kind of device can't run at all, like Live Activities on a
-  # Mac. The app says which; the page leaves them out.
+  # Which of APPS the device is signed in to.
+  def app_key = self.class.app_named(app)
+
+  def app_name = APPS.dig(app_key, :name)
+
+  def lists? = app_key == :lists
+
+  # A feature this device can't run at all: one its app doesn't have, or one
+  # this kind of device can't, like Live Activities on a Mac (the app says
+  # which). The page leaves them out, and one can never be switched on.
   def available?(key)
+    return false unless AppDevices::Features.keys_for(app_key).include?(key.to_s.to_sym)
+
     permission(key) != :unavailable
   end
 
@@ -147,7 +179,10 @@ class AppDevice < ApplicationRecord
     DEFAULT_PREFERENCES.to_h { |key, _| [key, preference(key)] }
   end
 
+  # The channels are Buddy's, so an app without the choice hears none of them.
   def push_channel?(channel)
+    return false unless AppDevices::Features.option?(app_key, :push_channels)
+
     Array(preference(:push_channels)).map(&:to_s).include?(channel.to_s)
   end
 
@@ -198,7 +233,7 @@ class AppDevice < ApplicationRecord
     when "badge"
       AppPush.deliver_to(self, { aps: { badge: 1 } })
     else
-      test = { title: "Buddy", body: "Native push is working.", tag: "test-push" }
+      test = { title: app_name, body: "Native push is working.", tag: "test-push" }
       AppPush.deliver_to(self, AppPush.alert_payload(self, test, channel: :jarvis))
     end
   end
@@ -248,7 +283,7 @@ class AppDevice < ApplicationRecord
       hot_link_folders:     folders,
       hot_link_places:      AppDevices::HotLinkPlaces.call(user),
       dark_mode:            !!user.dark_mode?,
-      app_icon:             AppDevices::OpensTo.pet(user, preference(:opens_to)),
+      app_icon:             (AppDevices::OpensTo.pet(user, preference(:opens_to)) unless lists?),
       last_seen_at:         last_seen_at,
       created_at:           created_at,
     }
@@ -263,13 +298,19 @@ class AppDevice < ApplicationRecord
 
   def cast_preferences(raw)
     raw.to_h.each_with_object({}) { |(key, value), cast|
-      next cast["opens_to"] = AppDevices::OpensTo.cast(user, value) if key.to_s == "opens_to"
+      next cast["opens_to"] = opens_to_module.cast(user, value) if key.to_s == "opens_to"
 
       option = AppDevices::Features::OPTIONS[key.to_s.to_sym]
       next if option.nil?
 
       cast[option.key.to_s] = cast_option(option, value)
     }.compact
+  end
+
+  # Each app opens to its own kind of page: Buddy to a chat or board, Lists
+  # to a list.
+  def opens_to_module
+    lists? ? AppDevices::ListOpensTo : AppDevices::OpensTo
   end
 
   def cast_option(option, value)

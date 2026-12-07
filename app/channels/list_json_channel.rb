@@ -1,6 +1,8 @@
 class ListJsonChannel < ApplicationCable::Channel
+  include ListStream
+
   def subscribed
-    stream_from "#{params[:channel_id]}_json_channel"
+    stream_list(:json_channel)
   end
 
   def unsubscribed
@@ -9,11 +11,12 @@ class ListJsonChannel < ApplicationCable::Channel
 
   def receive(data)
     data = data.deep_symbolize_keys!
-    list = List.find(params[:channel_id].gsub(/^list_/, ""))
+    list = subscribed_list
+    return if list.nil?
 
     # TODO: Support updating order
     if data[:get].present?
-      list.broadcast!
+      list.broadcast!(changed: false)
     elsif data[:swap].present?
       idx1, idx2 = data[:message].split("-").map { |n| n.to_i - 1 }
       ordered = list.list_items.order(sort_order: :desc).ids

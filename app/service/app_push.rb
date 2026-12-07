@@ -136,6 +136,7 @@ module AppPush
       environment: device.apns_environment,
       push_type:   push_type,
       expiration:  expiration,
+      app:         device.app_key,
     )
     device.update(apns_token: nil) if result.dead_token?
     result
@@ -148,7 +149,7 @@ module AppPush
   # times in a second reloads its widget once, a few seconds later.
   def reload_widgets_later(users)
     Array(users).compact.each { |user|
-      next if AppDevice.active.where(user_id: user.id).where.not(widget_push_token: [nil, ""]).none?
+      next if AppDevice.widget_reachable.where(user_id: user.id).none?
 
       key = "app_push:widgets:#{user.id}"
       next unless Rails.cache.write(key, true, expires_in: 5.seconds, unless_exist: true)
@@ -157,9 +158,14 @@ module AppPush
     }
   end
 
+  # A device with a widget push token (iOS 26 on) has its widgets redrawn
+  # directly. A Lists device without one is woken with a silent push instead,
+  # since its widgets and long-press menu are all lists, and lists are what
+  # changed.
   def reload_widgets(user)
-    AppDevice.active.where(user_id: user.id).where.not(widget_push_token: [nil, ""]).map { |device|
+    AppDevice.widget_reachable.where(user_id: user.id).map { |device|
       next unless device.feature?(:widgets)
+      next wake_to_reload(device) if device.widget_push_token.blank?
 
       result = Apns.deliver(
         token:        device.widget_push_token,
@@ -167,10 +173,15 @@ module AppPush
         environment:  device.apns_environment,
         push_type:    :widgets,
         topic_suffix: "push-type.widgets",
+        app:          device.app_key,
       )
       device.update(widget_push_token: nil) if result.dead_token?
       result
     }.compact
+  end
+
+  def wake_to_reload(device)
+    deliver_to(device, background(reload_widgets: true), push_type: :background)
   end
 
   def absolute(url)

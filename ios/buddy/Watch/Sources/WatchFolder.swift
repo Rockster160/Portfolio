@@ -18,12 +18,12 @@ struct WatchFolder: Codable, Hashable, Identifiable {
     set { defaults.set(try? JSONEncoder().encode(newValue), forKey: key) }
   }
 
-  private static var defaults: UserDefaults { UserDefaults(suiteName: BuddyConfig.appGroup) ?? .standard }
+  private static var defaults: UserDefaults { UserDefaults(suiteName: AppIdentity.appGroup) ?? .standard }
 
   /// Opens the watch app at this folder, or at the top of its hot links for nil.
   static func url(_ folder: WatchFolder?) -> URL {
     var parts = URLComponents()
-    parts.scheme = BuddyConfig.urlScheme
+    parts.scheme = AppIdentity.urlScheme
     parts.host = host
     parts.queryItems = folder.map { [URLQueryItem(name: "folder", value: $0.id)] }
     return parts.url!

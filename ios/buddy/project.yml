@@ -82,9 +82,15 @@ targets:
         CFBundleDisplayName: Buddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BuddyAppGroup: $(BUDDY_APP_GROUP)
-        BuddyServerURL: $(BUDDY_SERVER_URL)
-        BuddyKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppName: $(APP_NAME)
+        AppGroup: $(BUDDY_APP_GROUP)
+        AppServerURL: $(BUDDY_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
         # Lets a Local.xcconfig point at a dev server on http (localhost, a LAN IP or
         # .local name); anything public still needs HTTPS.
         NSAppTransportSecurity:
@@ -193,9 +199,15 @@ targets:
         CFBundleDisplayName: Buddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BuddyAppGroup: $(BUDDY_APP_GROUP)
-        BuddyServerURL: $(BUDDY_SERVER_URL)
-        BuddyKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppName: $(APP_NAME)
+        AppGroup: $(BUDDY_APP_GROUP)
+        AppServerURL: $(BUDDY_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSSupportsLiveActivities: true
@@ -219,7 +231,7 @@ targets:
     sources:
       - Watch
       - Shared/Core/APIClient.swift
-      - Shared/Core/BuddyConfig.swift
+      - Shared/Core/AppIdentity.swift
       - Shared/Core/Confirmation.swift
       - Shared/Core/JSONValue.swift
       - Shared/Core/Keychain.swift
@@ -250,9 +262,15 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(BUDDY_BUNDLE_ID)
-        BuddyAppGroup: $(BUDDY_APP_GROUP)
-        BuddyServerURL: $(BUDDY_SERVER_URL)
-        BuddyKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppName: $(APP_NAME)
+        AppGroup: $(BUDDY_APP_GROUP)
+        AppServerURL: $(BUDDY_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     dependencies:
@@ -268,7 +286,7 @@ targets:
     sources:
       - WatchWidgets
       - Shared/Core/APIClient.swift
-      - Shared/Core/BuddyConfig.swift
+      - Shared/Core/AppIdentity.swift
       - Shared/Core/Confirmation.swift
       - Shared/Core/JSONValue.swift
       - Shared/Core/Keychain.swift
@@ -299,7 +317,15 @@ targets:
         CFBundleDisplayName: Buddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BuddyAppGroup: $(BUDDY_APP_GROUP)
+        AppName: $(APP_NAME)
+        AppGroup: $(BUDDY_APP_GROUP)
+        AppServerURL: $(BUDDY_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     dependencies:
@@ -339,9 +365,15 @@ targets:
         CFBundleDisplayName: Buddy Notifications
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BuddyAppGroup: $(BUDDY_APP_GROUP)
-        BuddyServerURL: $(BUDDY_SERVER_URL)
-        BuddyKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppName: $(APP_NAME)
+        AppGroup: $(BUDDY_APP_GROUP)
+        AppServerURL: $(BUDDY_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSExtension:
@@ -380,9 +412,15 @@ targets:
         CFBundleDisplayName: Buddy
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        BuddyAppGroup: $(BUDDY_APP_GROUP)
-        BuddyServerURL: $(BUDDY_SERVER_URL)
-        BuddyKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppName: $(APP_NAME)
+        AppGroup: $(BUDDY_APP_GROUP)
+        AppServerURL: $(BUDDY_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(BUDDY_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSExtension:

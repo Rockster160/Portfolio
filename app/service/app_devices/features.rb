@@ -6,6 +6,10 @@ module AppDevices
   # A `permission` feature needs iOS to allow it first. It can only be switched
   # on once the phone has asked and been allowed; after that it is configured
   # here like any other.
+  #
+  # Each feature names the `apps` it's in (AppDevice::APPS), Buddy alone unless
+  # it says otherwise, and a device only ever offers its own app's. An option or
+  # a check can narrow that further. `info` is a string, or one per app.
   module Features
     Feature = Struct.new(
       :key,
@@ -16,8 +20,18 @@ module AppDevices
       :triggers,
       :tasks,
       :tests,
+      :apps,
       keyword_init: true,
-    )
+    ) {
+      def in?(app) = apps.include?(app.to_s.to_sym)
+
+      def info_for(app)
+        info.is_a?(Hash) ? info.fetch(app.to_s.to_sym) { info.values.first } : info
+      end
+
+      def options_for(app) = options.select { |option| option.in?(app) }
+      def tests_for(app) = tests.select { |check| check.in?(app) }
+    }
     Option = Struct.new(
       :key,
       :type,
@@ -28,12 +42,17 @@ module AppDevices
       :maximum,
       :step,
       :source,
+      :apps,
       keyword_init: true,
-    )
+    ) {
+      def in?(app) = apps.nil? || apps.include?(app.to_s.to_sym)
+    }
     Trigger = Struct.new(:key, :summary, :example, keyword_init: true)
     Task = Struct.new(:key, :label, :info, keyword_init: true)
     # A push sent from the page to show that part works on the phone.
-    Check = Struct.new(:key, :label, :info, keyword_init: true)
+    Check = Struct.new(:key, :label, :info, :apps, keyword_init: true) {
+      def in?(app) = apps.nil? || apps.include?(app.to_s.to_sym)
+    }
 
     # What each server channel sends to the phone as a notification.
     PUSH_CHANNELS = {
@@ -62,16 +81,20 @@ module AppDevices
       Task.new(key: key, label: label, info: info)
     end
 
-    def self.check(key, label, info)
-      Check.new(key: key, label: label, info: info)
+    def self.check(key, label, info, **)
+      Check.new(key: key, label: label, info: info, **)
     end
 
     ALL = [
       Feature.new(
         key:        :push,
         title:      "Push notifications",
-        info:       "The server can send notifications to this phone, for the kinds picked below.",
+        info:       {
+          buddy: "The server can send notifications to this phone, for the kinds picked below.",
+          lists: "The server can send notifications to this phone.",
+        },
         permission: true,
+        apps:       [:buddy, :lists],
         options:    [
           option(
             :push_badges,
@@ -79,6 +102,7 @@ module AppDevices
             "Unread count",
             "The app icon shows how many Buddy messages are unread, and their notifications " \
             "clear once they're read anywhere.",
+            apps: [:buddy],
           ),
           option(
             :native_push_replaces_web_push,
@@ -86,6 +110,7 @@ module AppDevices
             "Turn off web push",
             "The kinds picked below stop going to the home-screen web app and browsers, so " \
             "each notification arrives once, here.",
+            apps: [:buddy],
           ),
           option(
             :push_channels,
@@ -94,6 +119,7 @@ module AppDevices
             "The kinds of notifications this phone gets. One left off still goes to the web " \
             "app and browsers.",
             choices: PUSH_CHANNELS,
+            apps:    [:buddy],
           ),
         ],
         tests:      [
@@ -102,6 +128,7 @@ module AppDevices
             :badge,
             "Test unread count",
             "Puts a 1 on the app icon. Opening the app clears it.",
+            apps: [:buddy],
           ),
         ],
       ),
@@ -182,8 +209,13 @@ module AppDevices
       Feature.new(
         key:   :widgets,
         title: "Widgets",
-        info:  "Home Screen and Lock Screen widgets for lists, the agenda, chore boards, " \
-               "buttons, charts and hot links. Refresh redraws them now.",
+        info:  {
+          buddy: "Home Screen and Lock Screen widgets for lists, the agenda, chore boards, " \
+                 "buttons, charts and hot links. Refresh redraws them now.",
+          lists: "Home Screen and Lock Screen buttons that each open a list, and a Control " \
+                 "Center button. Refresh redraws them now.",
+        },
+        apps:  [:buddy, :lists],
         tasks: [task(:refresh_widgets, "Refresh", "Redraws every widget on this phone now.")],
       ),
       Feature.new(
@@ -431,6 +463,7 @@ module AppDevices
       feature.tasks ||= []
       feature.tests ||= []
       feature.permission = !!feature.permission
+      feature.apps ||= [:buddy]
       feature.freeze
     }.freeze
 
@@ -442,6 +475,23 @@ module AppDevices
 
     def self.find(key)
       ALL.find { |feature| feature.key == key.to_s.to_sym }
+    end
+
+    # The features one app has, in the order the device page shows them.
+    def self.for_app(app)
+      ALL.select { |feature| feature.in?(app) }
+    end
+
+    def self.keys_for(app) = for_app(app).map(&:key)
+
+    # What a newly signed-in device of this app has on: everything it has that
+    # needs no permission from iOS. One that does starts off and stays off until
+    # the phone is allowed it.
+    def self.defaults_for(app) = keys_for(app) - PERMISSION_KEYS
+
+    def self.option?(app, key)
+      options = for_app(app).flat_map { |feature| feature.options_for(app) }
+      options.any? { |option| option.key == key.to_sym }
     end
   end
 end

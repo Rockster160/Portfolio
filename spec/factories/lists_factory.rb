@@ -11,6 +11,7 @@
 #  name               :string(255)
 #  parameterized_name :text
 #  show_deleted       :boolean
+#  version            :bigint           default(0), not null
 #  created_at         :datetime
 #  updated_at         :datetime
 #

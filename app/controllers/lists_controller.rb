@@ -1,6 +1,10 @@
 class ListsController < ApplicationController
   include HomeScreenInstall
 
+  # How many moved lists one sync renders. More than that waits for the next
+  # sync, or for the list to be opened.
+  SYNC_PAGES = 20
+
   skip_before_action :verify_authenticity_token
   before_action :authorize_user_or_guest, :color_scheme, except: [:manifest, :icon]
   before_action :set_list, only: [:edit, :update, :show, :destroy, :users, :modify_from_message]
@@ -12,7 +16,9 @@ class ListsController < ApplicationController
 
     respond_to do |format|
       format.js { render json: @lists.serialize }
-      format.html
+      format.html {
+        next render(partial: "lists/index", locals: { lists: @lists, sharing: @sharing }) if shell?
+      }
     end
   end
 
@@ -23,8 +29,76 @@ class ListsController < ApplicationController
 
     respond_to do |format|
       format.js { render json: @list.serialize }
-      format.html
+      format.html {
+        next render(partial: "lists/list", locals: { list: @list }) if shell?
+      }
     end
+  end
+
+  # Changes made on a list page or in the Lists app, in the order they were
+  # made. Each is answered on its own, so one that no longer applies (its list
+  # or item is gone) is dropped by the device without holding up the rest.
+  def changes
+    entries = Array(params[:changes]).map { |change|
+      change.respond_to?(:permit!) ? change.permit!.to_h : change.to_h
+    }
+    render json: { results: ListChanges.apply_all!(current_user, entries) }
+  end
+
+  # `held` maps each list a device keeps a copy of to the version it holds.
+  # The answer is every list's summary, and the page for each held list that
+  # has moved since, plus any in `want` the device has no copy of yet, so
+  # switching to one of them is already current.
+  def sync
+    summaries = ListSummaries.for(current_user, base_url: request.base_url)
+    held = params[:held].respond_to?(:to_unsafe_h) ? params[:held].to_unsafe_h : {}
+    wanted = Array(params[:want]).map(&:to_i)
+    moved = summaries.select { |summary|
+      version = held[summary[:id].to_s]
+      version.nil? ? wanted.include?(summary[:id]) : version.to_i != summary[:version]
+    }
+    moved_ids = moved.first(SYNC_PAGES).pluck(:id)
+
+    pages = current_user.lists.where(id: moved_ids).to_h { |list|
+      [
+        list.id,
+        {
+          version: list.version.to_i,
+          title:   list.name,
+          html:    render_to_string(partial: "lists/list", locals: { list: list }, formats: [:html]),
+        },
+      ]
+    }
+    render json: { lists: summaries, pages: pages }
+  end
+
+  # The lists on the Lists app's long-press menu, in order. Every Lists app
+  # signed in as this person is told at once, so the menu changes without the
+  # app being opened.
+  def menu
+    ids = Array(params[:list_ids]).map(&:to_i).uniq.first(ListSummaries::MENU_SIZE)
+    memberships = current_user.user_lists
+    UserList.transaction {
+      memberships.where.not(menu_position: nil).update_all(menu_position: nil)
+      ids.each_with_index do |list_id, position|
+        memberships.where(list_id: list_id).update_all(menu_position: position)
+      end
+    }
+    nudge_lists_devices
+
+    menu = memberships.where.not(menu_position: nil).order(:menu_position).pluck(:list_id)
+    render json: { menu: menu }
+  end
+
+  # Whether the Lists app's widgets show how many items are left on one list.
+  # It's the person's own choice, so it goes on their membership, not the list.
+  def counts
+    membership = current_user.user_lists.find_by!(list_id: params[:list_id])
+    show = ActiveModel::Type::Boolean.new.cast(params[:show]) || false
+    membership.update_columns(show_count: show) # rubocop:disable Rails/SkipsModelValidations
+    nudge_lists_devices
+
+    render json: { list_id: membership.list_id, show: membership.show_count }
   end
 
   # The list's own install manifest, so one added to a home screen opens on
@@ -78,7 +152,7 @@ class ListsController < ApplicationController
 
   def update
     if params[:get]
-      @list.broadcast!
+      @list.broadcast!(changed: false)
       trigger(:changed, @list)
       return head :ok
     end
@@ -116,10 +190,23 @@ class ListsController < ApplicationController
     @list = List.find(params[:id])
 
     reorder_list
-    @list.broadcast!
+    @list.broadcast!(changed: params[:ordered].present?)
   end
 
   private
+
+  # The Lists app on each of the person's devices takes its settings again.
+  def nudge_lists_devices
+    current_user.app_devices.active.where(app: :lists).find_each do |device|
+      device.nudge!(settings: true)
+    end
+  end
+
+  # A lists page asking for one list or the index without the layout around
+  # it, to draw in place of the one on screen.
+  def shell?
+    params[:shell].present?
+  end
 
   # A list only counts as shared while someone else is on it too. Whoever owns it
   # shared it; anyone else on it was given it.

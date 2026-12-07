@@ -15,31 +15,50 @@
     <% end %>
     <p class="panel-hint"><%= detail.compact.join(" · ") %></p>
 
-    <nav class="panel-settings panel-nav">
-      <a class="panel-nav-row" href="<%= app_hot_links_path %>">Hot links</a>
-      <a class="panel-nav-row buddy-app-this-device-only" href="<%= app_commands_path %>">Queue</a>
-    </nav>
+    <% app = @device.app_key %>
+    <% if app == :buddy %>
+      <nav class="panel-settings panel-nav">
+        <a class="panel-nav-row" href="<%= app_hot_links_path %>">Hot links</a>
+        <a class="panel-nav-row buddy-app-this-device-only" href="<%= app_commands_path %>">Queue</a>
+      </nav>
 
-    <div class="panel-settings">
-      <div>
-        <div class="panel-setting-label">
-          <%= label_tag "preference-opens_to", "Opens to" %><%= render "app_devices/info", label: "Opens to", text: "What this device shows when the app opens, and when Home is tapped." %>
+      <div class="panel-settings">
+        <div>
+          <div class="panel-setting-label">
+            <%= label_tag "preference-opens_to", "Opens to" %><%= render "app_devices/info", label: "Opens to", text: "What this device shows when the app opens, and when Home is tapped." %>
+          </div>
+          <% choices = AppDevices::OpensTo.choices(current_user).transform_values { |rows| rows.map(&:reverse) } %>
+          <%= select_tag "preferences[opens_to]", grouped_options_for_select(choices, @device.preference(:opens_to).to_s),
+            id: "preference-opens_to" %>
         </div>
-        <% choices = AppDevices::OpensTo.choices(current_user).transform_values { |rows| rows.map(&:reverse) } %>
-        <%= select_tag "preferences[opens_to]", grouped_options_for_select(choices, @device.preference(:opens_to).to_s),
-          id: "preference-opens_to" %>
       </div>
-    </div>
+    <% end %>
+
+    <% if app == :lists %>
+      <div class="panel-settings">
+        <div>
+          <div class="panel-setting-label">
+            <%= label_tag "preference-opens_to", "Opens to" %><%= render "app_devices/info", label: "Opens to", text: "What the app shows when opened from its icon, and when it comes back after 5 minutes away. A widget or long-press link opens its own list." %>
+          </div>
+          <% choices = AppDevices::ListOpensTo.choices(current_user).transform_values { |rows| rows.map(&:reverse) } %>
+          <%= select_tag "preferences[opens_to]", grouped_options_for_select(choices, @device.preference(:opens_to).to_s),
+            id: "preference-opens_to" %>
+        </div>
+      </div>
+
+      <%= render "app_devices/lists_menu", lists: @menu_lists, ids: @menu_ids %>
+      <%= render "app_devices/lists_counts", lists: @menu_lists, hidden: @hidden_counts %>
+    <% end %>
 
     <h2 class="panel-section-title">Features</h2>
 
-    <% AppDevices::Features::ALL.each do |feature| %>
+    <% AppDevices::Features.for_app(app).each do |feature| %>
       <% next unless @device.available?(feature.key) %>
       <% permitted = @device.permitted?(feature.key) %>
       <div class="panel-settings" id="feature-<%= feature.key %>">
         <label class="panel-setting">
           <span class="panel-setting-text">
-            <span class="panel-setting-title"><%= feature.title %></span><%= render "app_devices/info", label: feature.title, text: feature.info %>
+            <span class="panel-setting-title"><%= feature.title %></span><%= render "app_devices/info", label: feature.title, text: feature.info_for(app) %>
             <% unless permitted %>
               <% if @device.permission(feature.key) == :denied %>
                 <span class="panel-setting-sub" data-buddy-permission-note>Denied in Settings</span>
@@ -59,7 +78,7 @@
 
         <%# Shown before iOS answers, so Allow opens the options straight away. %>
         <div class="buddy-app-feature-options" data-buddy-options <%= "hidden" unless permitted %>>
-          <% feature.options.each do |option| %>
+          <% feature.options_for(app).each do |option| %>
             <% value = @device.preference(option.key) %>
             <% name = "preferences[#{option.key}]" %>
             <% case option.type %>
@@ -113,7 +132,7 @@
             <% end %>
           <% end %>
 
-          <% if feature.tasks.any? || feature.tests.any? %>
+          <% if feature.tasks.any? || feature.tests_for(app).any? %>
             <div class="panel-buttons">
               <% feature.tasks.each do |task| %>
                 <span class="panel-info-anchor">
@@ -121,7 +140,7 @@
                     data-buddy-task="<%= task.key %>"><%= task.label %></button><%= render "app_devices/info", label: task.label, text: task.info %>
                 </span>
               <% end %>
-              <% feature.tests.each do |check| %>
+              <% feature.tests_for(app).each do |check| %>
                 <span class="panel-info-anchor">
                   <button type="button" class="panel-btn" data-buddy-post="<%= test_push_app_device_path(@device, kind: check.key) %>"><%= check.label %></button><%= render "app_devices/info", label: check.label, text: check.info %>
                 </span>
@@ -148,7 +167,7 @@
       <%= link_to "Sign #{@device.name} out", app_device_path(@device),
         method: :delete,
         class:  "panel-btn panel-btn-danger panel-btn-block",
-        data:   { confirm: "Sign #{@device.name} out of Buddy?" } %>
+        data:   { confirm: "Sign #{@device.name} out of #{@device.app_name}?" } %>
     <% end %>
   </div>
 </div>

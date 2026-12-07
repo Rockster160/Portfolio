@@ -1,0 +1,19 @@
+// The one place to change identity. DEVELOPMENT_TEAM is the team that signs every
+// com.ardesian app (developer.apple.com → Membership); bin/testflight asks for it when blank.
+DEVELOPMENT_TEAM = 9FB25883J5
+LISTS_BUNDLE_ID = com.ardesian.lists
+LISTS_APP_GROUP = group.com.ardesian.lists
+// xcconfig treats "//" as a comment, so the scheme and host are joined through an empty variable.
+LISTS_SLASH = /
+LISTS_SERVER_URL = https:$(LISTS_SLASH)/ardesian.com
+
+// Read through AppIdentity by the code shared with Buddy (ios/buddy/Shared/Core).
+APP_NAME = Lists
+APP_SCHEME = lists
+// The server files a sign-in under the app its user agent names.
+APP_USER_AGENT = ListsiOS
+APP_BRIDGE_NAME = lists
+APP_KEYCHAIN_SERVICE = $(LISTS_BUNDLE_ID)
+APP_BACKGROUND_SESSION_PREFIX = $(LISTS_BUNDLE_ID).outbox
+
+#include? "Local.xcconfig"
