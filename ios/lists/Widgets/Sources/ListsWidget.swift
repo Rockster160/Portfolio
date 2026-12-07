@@ -59,8 +59,8 @@ struct ListsWidgetView: View {
 }
 
 /// One list as the board draws a button: a dark disc washed with the list's color, its icon in the
-/// middle, its name under it, and how many items are left on it, unless the widget or the list has
-/// counts turned off.
+/// middle, its name under it, and how many items are left on it, unless the widget has counts
+/// turned off.
 struct ListButton: View {
   var list: ListSummary
   var counted = true
@@ -78,7 +78,7 @@ struct ListButton: View {
       }
       .frame(width: size, height: size)
       .overlay(alignment: .topTrailing) {
-        if counted, let count = list.shownCount { ListCount(count: count).offset(x: 5, y: -3) }
+        if counted { ListCount(count: list.unchecked ?? 0).offset(x: 5, y: -3) }
       }
       Text(list.name)
         .font(SiteFont.arial(10, bold: true))

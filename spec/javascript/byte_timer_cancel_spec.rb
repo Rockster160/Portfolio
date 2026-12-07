@@ -149,6 +149,25 @@ RSpec.describe "Buddy timer cancel" do
   # Buddy::Timers.stop! broadcasts `archived`, and the cancel_timer TOOL goes
   # through the same call — so a cancel Byte does itself has to clear the chip
   # exactly as the × does.
+  # The laundry rotated with time still on the clock: a tap on its countdown
+  # offers the card's answers rather than pausing it.
+  describe "tapping a rotation that is still counting" do
+    it "opens its answers instead of pausing it", :aggregate_failures do
+      expect(result["rotation_tap_requests"]).to eq([])
+      expect(result["rotation_menu"]).to eq([
+        ["Rotated", nil],
+        ["Done", "Puts Fold Laundry on TODO"],
+        ["Skip", nil],
+        ["Pause", nil],
+      ])
+    end
+
+    it "sends the answer picked and closes the menu", :aggregate_failures do
+      expect(result["rotation_answer_requests"]).to eq(["POST /buddy/timers/94/answer"])
+      expect(result["rotation_menu_after_answer"]).to eq(0)
+    end
+  end
+
   it "drops a chip the server says is archived" do
     expect(result["after_archived_broadcast"]).to be_empty
   end

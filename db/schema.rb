@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_07_213015) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_07_223722) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2370,7 +2370,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_213015) do
     t.integer "sort_order"
     t.boolean "default", default: false
     t.integer "menu_position"
-    t.boolean "show_count", default: true, null: false
     t.index ["list_id"], name: "index_user_lists_on_list_id"
     t.index ["user_id"], name: "index_user_lists_on_user_id"
   end

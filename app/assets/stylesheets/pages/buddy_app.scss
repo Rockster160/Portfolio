@@ -129,6 +129,30 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   }
 }
 
+// A row picked by tapping anywhere on it, like an Opens to choice: drawn as
+// the other rows are, not as a button.
+.panel-app button.buddy-app-hot-link-place {
+  width: 100%;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  & + & {
+    border-top: 1px solid var(--panel-line);
+  }
+}
+
+.panel-app [data-opens-results] {
+  margin-top: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
 .buddy-app-hot-link-grip {
   padding: 8px 4px;
   color: var(--panel-text-3);

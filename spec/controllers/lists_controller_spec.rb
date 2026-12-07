@@ -24,18 +24,19 @@ RSpec.describe ListsController, type: :controller do
         FactoryBot.create(:list, name: "Private", user: user)
       end
 
-      def row_for(name)
-        Nokogiri::HTML(response.body).css(".list-item").find { |row|
-          row.at_css(".item-name").text == name
+      def sharing_for(name)
+        row = Nokogiri::HTML(response.body).css(".list-item-container").find { |container|
+          container.at_css(".item-name").text == name
         }
+        row.at_css(".sharing")&.[]("title")
       end
 
       it "marks each list by whether it is shared, and which way" do
         get :index
 
-        expect(row_for(list.name.titleize).at_css(".list-sharing").text.strip).to eq("Shared")
-        expect(row_for("Given").at_css(".list-sharing").text.strip).to eq("Shared with you")
-        expect(row_for("Private").at_css(".list-sharing")).to be_nil
+        expect(sharing_for(list.name.titleize)).to eq("Shared")
+        expect(sharing_for("Given")).to eq("Shared with you")
+        expect(sharing_for("Private")).to be_nil
       end
     end
   end

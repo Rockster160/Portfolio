@@ -162,8 +162,10 @@ RSpec.describe "Buddy app device settings", type: :request do
       json = headers.merge("Accept" => "application/json")
 
       get app_device_path(lists_device), headers: headers
-      picker = Nokogiri::HTML(response.body).at("select[name='preferences[opens_to]']")
-      expect(picker.css("option").pluck("value")).to include("", "lists", "list:#{groceries.id}")
+      picker = Nokogiri::HTML(response.body).at("[data-lists-opens-to]")
+      expect(JSON.parse(picker["data-fixed"]).pluck("value")).to eq(["", "lists"])
+      expect(JSON.parse(picker["data-lists"]).pluck("id")).to include(groceries.id)
+      expect(picker.at("[data-opens-search]")["value"]).to eq("Where it was left")
 
       opens_to = { preferences: { opens_to: "list:#{groceries.id}" } }
       patch app_device_path(lists_device), params: opens_to, headers: json, as: :json
@@ -174,24 +176,25 @@ RSpec.describe "Buddy app device settings", type: :request do
       expect(lists_device.reload.preference(:opens_to)).to eq("")
     end
 
-    it "shows each list's count switch, off for the ones turned off" do
+    it "offers the icon count only while it opens to a list", :aggregate_failures do
       groceries = user.lists.create!(name: "Groceries")
-      chores = user.lists.create!(name: "Chores")
-      user.user_lists.find_by(list: chores).update!(show_count: false)
 
+      get app_device_path(lists_device), headers: headers
+      expect(Nokogiri::HTML(response.body).at("[data-list-badge-row]")["hidden"]).not_to be_nil
+
+      lists_device.configure!(preferences: { opens_to: "list:#{groceries.id}", list_badge: "1" })
       get app_device_path(lists_device), headers: headers
 
       page = Nokogiri::HTML(response.body)
-      expect(page.at("#list-count-#{groceries.id}")["checked"]).to eq("checked")
-      expect(page.at("#list-count-#{chores.id}")["checked"]).to be_nil
+      expect(page.at("[data-list-badge-row]")["hidden"]).to be_nil
+      expect(page.at("#preference-list_badge")["checked"]).to eq("checked")
+      expect(page.at("[data-opens-search]")["value"]).to eq("Groceries")
     end
 
-    it "leaves a Buddy device's page as it was", :aggregate_failures do
+    it "leaves a Buddy device's page as it was" do
       get app_device_path(device), headers: headers
 
-      page = Nokogiri::HTML(response.body)
-      expect(page.at("[data-lists-menu]")).to be_nil
-      expect(page.at("[data-lists-counts]")).to be_nil
+      expect(Nokogiri::HTML(response.body).at("[data-lists-menu], [data-lists-opens-to]")).to be_nil
     end
   end
 end

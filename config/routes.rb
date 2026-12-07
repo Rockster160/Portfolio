@@ -158,6 +158,7 @@ Rails.application.routes.draw do
   post   "/buddy/timers/:id/pause"  => "buddy/timers#pause",   as: :buddy_timer_pause
   post   "/buddy/timers/:id/resume" => "buddy/timers#resume",  as: :buddy_timer_resume
   post   "/buddy/timers/:id/confirm" => "buddy/timers#confirm", as: :buddy_timer_confirm
+  post   "/buddy/timers/:id/answer" => "buddy/timers#answer",  as: :buddy_timer_answer
   delete "/buddy/timers/:id" => "buddy/timers#destroy", as: :buddy_timer
   get    "/buddy/routines"         => "buddy/routines#index", as: :buddy_routines
   post   "/buddy/routines"         => "buddy/routines#create"
@@ -655,7 +656,6 @@ Rails.application.routes.draw do
       post :changes
       post :sync
       patch :menu
-      patch :counts
     }
     member do
       get :manifest

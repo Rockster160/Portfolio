@@ -133,6 +133,21 @@ RSpec.describe AppPush do
 
       expect(AppWidgetReloadWorker).to have_received(:perform_in).with(5.seconds, user.id)
     end
+
+    it "wears the count of the list it opens to on its icon, sent when it moves", :aggregate_failures do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      groceries = user.lists.create!(name: "Groceries Badge Spec")
+      groceries.list_items.create!(name: "Milk")
+      groceries.list_items.create!(name: "Eggs").update!(deleted_at: Time.current)
+      lists_device.update!(preferences: { opens_to: "list:#{groceries.id}", list_badge: true })
+
+      2.times { described_class.list_badges(user) }
+      expect(sent.sole).to include(token: "beef", push_type: :alert, payload: { aps: { badge: 1 } })
+
+      lists_device.update!(preferences: { opens_to: "lists", list_badge: true })
+      described_class.list_badges(user)
+      expect(sent.last[:payload]).to eq(aps: { badge: 0 })
+    end
   end
 
   it "forgets a token Apple says is gone" do

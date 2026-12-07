@@ -1,0 +1,20 @@
+<%# The Lists app's Opens to: a search over every list, saved as one is picked,
+  drawn by buddy_app.js from `fixed` and `lists`. The icon count is the picked
+  list's, so it shows only while a list is picked. %>
+<% value = device.preference(:opens_to).to_s %>
+<div class="panel-settings" data-lists-opens-to="<%= app_device_path(device) %>" data-value="<%= value %>"
+  data-fixed="<%= AppDevices::ListOpensTo.fixed_choices.to_json %>" data-lists="<%= lists.to_json %>">
+  <div>
+    <div class="panel-setting-label">
+      <%= label_tag "lists-opens-to", "Opens to" %><%= render "app_devices/info", label: "Opens to", text: "What the app shows when opened from its icon, and when it comes back after 5 minutes away. A widget or long-press link opens its own list." %>
+    </div>
+    <input type="search" id="lists-opens-to" autocomplete="off" placeholder="Search lists"
+      value="<%= AppDevices::ListOpensTo.name_for(current_user, value) %>" data-opens-search>
+    <div class="buddy-app-hot-link-places" data-opens-results hidden></div>
+  </div>
+  <label class="panel-setting" data-list-badge-row <%= "hidden" unless value.start_with?("list:") %>>
+    <span class="panel-setting-text">Icon count<%= render "app_devices/info", label: "Icon count", text: "The app icon shows how many items are left on the list it opens to. Needs push notifications allowed." %></span>
+    <%= check_box_tag "preferences[list_badge]", true, device.preference(:list_badge).to_s == "true",
+      id: "preference-list_badge", class: "panel-switch" %>
+  </label>
+</div>

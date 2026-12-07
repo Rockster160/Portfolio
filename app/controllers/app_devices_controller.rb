@@ -74,13 +74,12 @@ class AppDevicesController < ApplicationController
   end
 
   # The Lists app's long-press menu: every list the person has, in their own
-  # order, and the ones picked for the menu, in the menu's. Also the lists
-  # whose widget buttons show no count.
+  # order, and the ones picked for the menu, in the menu's. The same lists are
+  # what Opens to searches.
   def load_lists_menu
     @menu_lists = current_user.ordered_lists.map { |list| { id: list.id, name: list.name } }
     picked = current_user.user_lists.where.not(menu_position: nil).order(:menu_position)
     @menu_ids = picked.pluck(:list_id)
-    @hidden_counts = current_user.user_lists.where(show_count: false).pluck(:list_id)
   end
 
   def reply(message, ok: true)

@@ -40,6 +40,8 @@ globalThis.window = {
   },
   addEventListener: () => {},
   removeEventListener: () => {},
+  innerWidth:  400,
+  innerHeight: 800,
 };
 
 function fakeElement(tag) {
@@ -51,9 +53,16 @@ function fakeElement(tag) {
     listeners:   {},
     children:    [],
     style:       { setProperty() {} },
-    appendChild(child) { this.children.push(child); },
+    appendChild(child) {
+      child.parent = this;
+      this.children.push(child);
+    },
     addEventListener(name, fn) { this.listeners[name] = fn; },
     setAttribute(name, value) { this[name] = value; },
+    getBoundingClientRect() { return { left: 0, top: 0, bottom: 20, width: 100, height: 80 }; },
+    remove() {
+      if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this);
+    },
   };
 }
 
@@ -75,6 +84,8 @@ globalThis.document = {
   addEventListener: (name, fn) => { docListeners[name] = fn; },
   removeEventListener: (name) => { delete docListeners[name]; },
 };
+// Where a menu opened off a chip is mounted, off the page root.
+const appRoot = fakeElement("div");
 
 const container = {
   hidden:   false,
@@ -83,6 +94,7 @@ const container = {
   get innerHTML() { return ""; },
   appendChild(child) { this.children.push(child); },
   querySelector: () => null,
+  closest: () => appRoot,
 };
 
 // Bundled rather than imported directly: `timers.js` reaches for "./alarm"
@@ -282,6 +294,28 @@ tap(container.children[0]);
 await new Promise((r) => setTimeout(r, 0));
 out.running_tap_requests = [...requests];
 out.after_running_tap = view();
+
+// ---- tapping a rotation that is still COUNTING ----------------------------
+// The laundry got rotated before the clock said so. The tap asks how it went
+// instead of pausing, and each answer goes to the server as the card's would.
+const rotationPayload = () => timerPayload({
+  name:     "Rotate Laundry",
+  rotation: { again: "Rotated", item: "Fold Laundry", list: "TODO" },
+});
+const menuLabels = () => (appRoot.children[0]?.children || []).map((b) => [
+  b.textContent,
+  b.children[0]?.textContent ?? null,
+]);
+await reset(rotationPayload());
+tap(container.children[0]);
+await new Promise((r) => setTimeout(r, 0));
+out.rotation_tap_requests = [...requests];
+out.rotation_menu = menuLabels();
+const rotated = appRoot.children[0].children[0];
+rotated.listeners.click();
+await new Promise((r) => setTimeout(r, 0));
+out.rotation_answer_requests = [...requests];
+out.rotation_menu_after_answer = appRoot.children.length;
 
 // ---- the server says it went, by broadcast --------------------------------
 await reset();

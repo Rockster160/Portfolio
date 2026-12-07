@@ -39,9 +39,22 @@ module Buddy
 
     # Swipe-away = archive. Cancels the pending fire + mid-countdown jobs, then
     # broadcasts a removal so the chip disappears everywhere.
+    #
+    # A rotation's card is left standing. Tapping a ringing chip is how the
+    # noise gets stopped, and taking the question away with it answered "did
+    # you rotate it" with Skip three seconds after it was asked.
     def destroy
-      Buddy::Timers.stop!(timer)
+      Buddy::Timers.stop!(timer, keep_question: true)
       head :no_content
+    end
+
+    # A rotation answered from its countdown, before it rings: Again, Done or
+    # Skip, the same three its card offers. 422 for anything else.
+    def answer
+      choice = Buddy::RotationTimer.answer_early!(timer, params[:choice])
+      return head(:unprocessable_entity) if choice.nil?
+
+      render json: { choice: choice }
     end
 
     private

@@ -5,6 +5,9 @@ class AppWidgetReloadWorker
 
   def perform(user_id)
     user = User.find_by(id: user_id)
-    AppPush.reload_widgets(user) if user
+    return if user.nil?
+
+    AppPush.reload_widgets(user)
+    AppPush.list_badges(user)
   end
 end

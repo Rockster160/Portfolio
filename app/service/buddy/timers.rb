@@ -453,12 +453,14 @@ module Buddy
     # Anything still riding it never will, and that gets said too. `released`
     # is the one path that stops a timer AFTER it has gone off - a wait clearing
     # its own chip - where the queue is about to run rather than be dropped.
-    def stop!(timer, released: false)
+    # `keep_question` leaves a rotation's card open: the chip was dismissed,
+    # which says nothing about whether the laundry was rotated.
+    def stop!(timer, released: false, keep_question: false)
       timer.cancel_fire!
       timer.cancel_countdown_callbacks!
       timer.update!(archived_at: Time.current)
       timer.broadcast(reason: :archived)
-      Buddy::RotationTimer.abandoned!(timer)
+      Buddy::RotationTimer.abandoned!(timer) unless keep_question
       Buddy::ProposalBuilder.abandon_after_stop!(timer) unless released
       timer
     end

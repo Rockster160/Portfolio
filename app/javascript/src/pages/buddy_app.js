@@ -422,40 +422,90 @@ $(document).ready(function() {
     drawMenu()
   }
 
-  // Whether each list's widget buttons show a count: one switch per list,
-  // greyed while it saves and put back if the save fails.
-  const listsCounts = document.querySelector("[data-lists-counts]")
-  if (listsCounts) {
-    const summary = listsCounts.querySelector("[data-counts-summary]")
+  // The Lists app's Opens to: a search over every list, with the choices that
+  // aren't a list always first. A pick saves at once. The field shows what's
+  // saved, and goes back to it when nothing is picked or the save fails. The
+  // icon count belongs to a picked list, so it shows only while one is.
+  const opensTo = document.querySelector("[data-lists-opens-to]")
+  if (opensTo) {
+    // Enough to scroll through on a phone; typing narrows the rest.
+    const shown = 30
+    const fixed = JSON.parse(opensTo.dataset.fixed)
+    const choices = fixed.concat(JSON.parse(opensTo.dataset.lists).map(function(list) {
+      return { value: "list:" + list.id, name: list.name }
+    }))
+    const search = opensTo.querySelector("[data-opens-search]")
+    const results = opensTo.querySelector("[data-opens-results]")
+    const badgeRow = opensTo.querySelector("[data-list-badge-row]")
+    let value = opensTo.dataset.value
 
-    function drawSummary() {
-      const hidden = listsCounts.querySelectorAll("[data-list-count]:not(:checked)").length
-      summary.textContent = hidden > 0 ? hidden + " hidden" : "All shown"
+    function nameOf(choice) {
+      const found = choices.find(function(each) { return each.value === choice })
+      return found ? found.name : fixed[0].name
     }
 
-    listsCounts.querySelector("[data-counts-toggle]").addEventListener("click", function() {
-      const open = this.getAttribute("aria-expanded") !== "true"
-      this.setAttribute("aria-expanded", String(open))
-      listsCounts.querySelector("[data-counts-editor]").hidden = !open
-    })
-    listsCounts.addEventListener("change", function(evt) {
-      const input = evt.target.closest("[data-list-count]")
-      if (!input) return
+    function drawResults() {
+      const query = search.value.trim().toLowerCase()
+      // Untouched, the field still holds the saved name, which isn't a search.
+      const searching = query !== "" && query !== nameOf(value).toLowerCase()
+      const found = choices.filter(function(choice) {
+        return !searching || choice.name.toLowerCase().includes(query)
+      }).slice(0, shown)
+      results.replaceChildren(...found.map(function(choice) {
+        const row = element("button", "buddy-app-hot-link-place")
+        row.type = "button"
+        row.dataset.value = choice.value
+        row.appendChild(element("span", "panel-setting-title", choice.name))
+        if (choice.value === value) {
+          row.setAttribute("aria-current", "true")
+          row.appendChild(element("span", "panel-setting-sub", "✓"))
+        }
+        return row
+      }))
+      results.hidden = found.length === 0
+    }
 
-      const before = !input.checked
-      input.disabled = true
-      drawSummary()
-      request(listsCounts.dataset.listsCounts, "PATCH", { list_id: Number(input.dataset.listCount), show: input.checked }).then(function(reply) {
-        input.checked = reply.show
-        if (html.classList.contains("buddy-this-device")) BuddyApp.call("syncSettings").catch(function() {})
+    function settle() {
+      search.value = nameOf(value)
+      results.hidden = true
+      badgeRow.hidden = !value.startsWith("list:")
+    }
+
+    function pick(choice) {
+      const before = value
+      value = choice
+      search.blur()
+      settle()
+      search.disabled = true
+      request(opensTo.dataset.listsOpensTo, "PATCH", { preferences: { opens_to: choice } }).then(function(reply) {
+        value = reply.preferences.opens_to
       }).catch(function(error) {
-        input.checked = before
+        value = before
         failed(error)
       }).finally(function() {
-        input.disabled = false
-        drawSummary()
+        search.disabled = false
+        settle()
       })
+    }
+
+    search.addEventListener("focus", function() {
+      search.select()
+      drawResults()
     })
+    search.addEventListener("input", drawResults)
+    search.addEventListener("blur", settle)
+    search.addEventListener("keydown", function(evt) {
+      if (evt.key === "Escape") search.blur()
+      if (evt.key !== "Enter") return
+
+      evt.preventDefault()
+      const first = results.querySelector("[data-value]")
+      if (first && !results.hidden) pick(first.dataset.value)
+    })
+    // Keeps the field focused through a tap on a result, so the blur doesn't
+    // close the results before the tap lands.
+    results.addEventListener("mousedown", function(evt) { evt.preventDefault() })
+    $(results).on("click", "[data-value]", function() { pick(this.dataset.value) })
   }
 
   function exchange(list, kind, text, reply) {

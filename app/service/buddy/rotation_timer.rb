@@ -150,13 +150,35 @@ module Buddy
     # client reads to draw one as spent, so this is the same thing a tap does —
     # and because it only touches PENDING actions, the card whose own tap led
     # here is already decided and passes straight through.
+    #
+    # The repaint is sent from here because nothing else sends it: only a tap
+    # on the card itself goes through the controller that broadcasts. Without
+    # it, every screen already showing the card keeps its buttons, and the next
+    # tap on one is a 409 for a question that was settled minutes earlier.
     def retire_cards!(user, key, value:)
-      cards_for(user, key).each { |card| card.apply_decision!(value: value, source: :user) }
+      cards_for(user, key).each do |card|
+        next unless card.apply_decision!(value: value, source: :user)
+
+        repaint!(card)
+      end
     end
 
-    # The countdown was taken away rather than answered - a swipe on the chip,
-    # `cancel_timer`, or the tool. Called from Buddy::Timers.stop!, which every
-    # one of those goes through.
+    def repaint!(card)
+      message = card.byte_message
+      return if message.nil?
+
+      ::MonitorChannel.broadcast_to(card.user, {
+        id:      :byte,
+        channel: :byte,
+        data:    { kind: :message, message: message.reload.as_wire, update: true },
+      })
+    end
+
+    # The countdown was taken away rather than answered - `cancel_timer`, or
+    # the tool. Called from Buddy::Timers.stop!, which every one of those goes
+    # through. A tap on the chip itself does NOT come here (see
+    # Buddy::TimersController#destroy): on a ringing chip that tap is silencing
+    # the noise, and the card is still the question.
     #
     # A rotation rings and WAITS, so a cancel most often arrives with the card
     # already up; leaving it there is a loop somebody thinks they switched off,
@@ -237,6 +259,8 @@ module Buddy
 
     # ---- the tap ------------------------------------------------------------
 
+    CHOICES = [AGAIN, DONE, SKIP].freeze
+
     # Called from ByteController#respond_action once the decision is recorded, so
     # a second tap can't reach here — the action has stopped being pending and
     # the request 409s before this runs.
@@ -244,10 +268,31 @@ module Buddy
       spec = action.tool_input.to_h[KEY]
       return nil unless spec.is_a?(::Hash)
 
-      user         = action.user
-      conversation = action.byte_conversation
-      choice       = action.decision.to_h["value"].to_s
-      key          = spec["key"].to_s
+      answer!(action.user, action.byte_conversation, spec, action.decision.to_h["value"].to_s)
+    rescue StandardError => e
+      Buddy::Errors.report(section: "rotation_timer.tapped", exception: e, user: action&.user)
+      nil
+    end
+
+    # The same three answers, given from the countdown before it rings - the
+    # laundry got rotated with twenty minutes still on the clock. Returns the
+    # choice, or nil for a timer that isn't a rotation or a choice that isn't
+    # one of the three.
+    def answer_early!(timer, choice)
+      spec   = spec_for(timer)
+      choice = choice.to_s
+      return nil if spec.nil? || CHOICES.exclude?(choice)
+
+      user         = timer.user
+      conversation = Buddy::CompanionRelay.conversation_for(user)
+      return nil if conversation.nil?
+
+      retire_cards!(user, spec["key"], value: choice)
+      answer!(user, conversation, spec, choice)
+    end
+
+    def answer!(user, conversation, spec, choice)
+      key = spec["key"].to_s
 
       if choice == AGAIN
         start!(
@@ -260,9 +305,10 @@ module Buddy
           conversation: conversation,
         )
       else
-        # The chip is still ringing at 0:00 — answering the question IS the
-        # acknowledgement, and leaving it there would mean dismissing the same
-        # thing twice. Already gone if they tapped the ringing chip first.
+        # Whatever is still on the hero for this key goes: ringing at 0:00, where
+        # answering the question IS the acknowledgement and leaving it would
+        # mean dismissing the same thing twice, or still counting when it was
+        # answered early. Already gone if they tapped the ringing chip first.
         ringing = live_timer(user, key)
         Buddy::Timers.stop!(ringing) if ringing
         finish!(user, conversation, spec) if choice == DONE
@@ -270,9 +316,6 @@ module Buddy
 
       fire_trigger(user, spec, choice)
       choice
-    rescue StandardError => e
-      Buddy::Errors.report(section: "rotation_timer.tapped", exception: e, user: action&.user)
-      nil
     end
 
     # The follow-up the loop was holding: whatever comes AFTER the rotating is

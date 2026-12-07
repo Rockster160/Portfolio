@@ -19,9 +19,9 @@ struct ListAccessoryEntry: TimelineEntry {
     snapshot.picked(configuration.list.map { [$0] }, count: 1).first
   }
 
-  /// How many items are left, unless the widget or the list has counts turned off.
+  /// How many items are left, unless the widget has its count turned off.
   var count: Int? {
-    configuration.counts ? list?.shownCount : nil
+    configuration.counts ? list?.unchecked ?? 0 : nil
   }
 }
 

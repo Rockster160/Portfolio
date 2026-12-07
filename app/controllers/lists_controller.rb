@@ -90,17 +90,6 @@ class ListsController < ApplicationController
     render json: { menu: menu }
   end
 
-  # Whether the Lists app's widgets show how many items are left on one list.
-  # It's the person's own choice, so it goes on their membership, not the list.
-  def counts
-    membership = current_user.user_lists.find_by!(list_id: params[:list_id])
-    show = ActiveModel::Type::Boolean.new.cast(params[:show]) || false
-    membership.update_columns(show_count: show) # rubocop:disable Rails/SkipsModelValidations
-    nudge_lists_devices
-
-    render json: { list_id: membership.list_id, show: membership.show_count }
-  end
-
   # The list's own install manifest, so one added to a home screen opens on
   # itself (keeping the view it was installed from), named after itself,
   # wearing the icon picked on its edit page. The install token is `key`,

@@ -4,8 +4,10 @@
 //   * hydrates the live list on load / reconnect (GET /buddy/timers)
 //   * applies :timers MonitorChannel broadcasts (create/pause/resume/fire/archive)
 //   * ticks every 250ms to update the remaining-time readout off end_at
-//   * tap a chip → pause/resume, or cancel if it's the one ringing;
-//     its × → cancel. Either way the SERVER decides when it goes.
+//   * tap a chip → pause/resume, or cancel if it's the one ringing; a
+//     rotation that is still counting opens its answers instead (see
+//     openRotationMenu). Its × → cancel. Either way the SERVER decides when
+//     it goes.
 //
 //     The × replaced a SWIPE, which depended on pointer capture: when that
 //     did not take, the chip was left sitting wherever it had been dragged
@@ -20,13 +22,16 @@
 import { startAlarm, stopAlarm, alarmRunning, isBuddyMuted } from "./alarm";
 import { onChipTap } from "./chip_taps";
 
-async function apiCall(url, method) {
+async function apiCall(url, method, body = null) {
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
   const csrf = csrfMeta ? csrfMeta.getAttribute("content") : "";
+  const headers = { "Accept": "application/json", "X-CSRF-Token": csrf };
+  if (body) headers["Content-Type"] = "application/json";
   const res = await fetch(url, {
     method,
     credentials: "same-origin",
-    headers: { "Accept": "application/json", "X-CSRF-Token": csrf },
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json().catch(() => ({}));
@@ -322,8 +327,7 @@ export function initBuddyTimers({
 
       const current = timers.get(id);
       if (!current) return;
-      if (isDue(current)) cancelTimer(id);
-      else toggleTimer(current);
+      tapped(current, chip);
     });
     const close = chip.querySelector("[data-mini-close]");
     if (close) {
@@ -338,7 +342,8 @@ export function initBuddyTimers({
   // The banner is the board's only timer control — the corner chip stack is
   // hidden there (CSS), so the lead timer is reached through the ring and its ×.
   // A tap on a ringing banner ends it (the same "make it stop means gone" as a
-  // ringing chip); a tap on a running one pauses/resumes; the × always cancels.
+  // ringing chip); a tap on a running one pauses/resumes, or opens a
+  // rotation's answers; the × always cancels.
   // Everything else on the overlay stays pointer-events:none so a tap on the pet
   // still acknowledges the alarm (armAck's document-level listener). The handler
   // reads `bannerId` live, so it always acts on whatever timer the banner shows.
@@ -351,8 +356,7 @@ export function initBuddyTimers({
 
         const current = bannerId != null ? timers.get(bannerId) : null;
         if (!current) return;
-        if (isDue(current)) cancelTimer(current.id);
-        else toggleTimer(current);
+        tapped(current, ringEl);
       });
     }
     if (closeEl) {
@@ -472,9 +476,110 @@ export function initBuddyTimers({
       // tap does — `armAck` silences on a pointerdown anywhere on the page. It
       // is only a tap on the ringing chip itself that means this one is done.
       const current = timers.get(t.id) || t;
-      if (isDue(current)) cancelTimer(current.id);
-      else toggleTimer(current);
+      tapped(current, chip);
     });
+  }
+
+  // What a tap on any face of a timer does - the corner chip, the board's ring
+  // or one of its minis. Ringing ends it; a rotation still counting asks how it
+  // went, so the laundry can be rotated before the clock says so; anything
+  // else pauses or resumes.
+  function tapped(t, anchor) {
+    if (isDue(t)) cancelTimer(t.id);
+    else if (t.rotation) openRotationMenu(t, anchor);
+    else toggleTimer(t);
+  }
+
+  // ---- answering a rotation early -----------------------------------------
+
+  // The card a rotation posts when it rings, offered from the countdown: the
+  // same three answers, plus pause, which is what a tap did before. Built on
+  // the message menu's look (.byte-msg-menu) so it reads as one of Byte's own.
+  let rotationMenu = null;
+
+  function openRotationMenu(t, anchor) {
+    closeRotationMenu();
+    const root = container.closest(".byte-app") || document.body;
+    const rotation = t.rotation || {};
+    const menu = document.createElement("div");
+    menu.className = "byte-msg-menu byte-timer-menu";
+
+    const item = (label, onPick, { desc = "", primary = false } = {}) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `byte-msg-menu-item${primary ? " is-primary" : ""}`;
+      btn.textContent = label;
+      if (desc) {
+        const sub = document.createElement("span");
+        sub.className = "byte-timer-menu-desc";
+        sub.textContent = desc;
+        btn.appendChild(sub);
+      }
+      btn.addEventListener("click", () => {
+        closeRotationMenu();
+        onPick();
+      });
+      menu.appendChild(btn);
+    };
+
+    const leaves =
+      rotation.item && rotation.list ? `Puts ${rotation.item} on ${rotation.list}` : "";
+    item(rotation.again || "Again", () => answerRotation(t.id, "again"), { primary: true });
+    item("Done", () => answerRotation(t.id, "done"), { desc: leaves });
+    item("Skip", () => answerRotation(t.id, "skip"));
+    item(isPaused(t) ? "Resume" : "Pause", () => toggleTimer(timers.get(t.id) || t));
+
+    // A press inside is the menu's own; anywhere else closes it.
+    menu.addEventListener("pointerdown", (e) => e.stopPropagation());
+    root.appendChild(menu);
+    placeMenu(menu, anchor);
+    rotationMenu = menu;
+    window.setTimeout(() => {
+      document.addEventListener("pointerdown", closeRotationMenu);
+      document.addEventListener("keydown", closeOnEscape);
+    }, 0);
+  }
+
+  // Under the timer, kept inside the viewport with an 8px gutter.
+  function placeMenu(menu, anchor) {
+    const gutter = 8;
+    const at = anchor.getBoundingClientRect();
+    const size = menu.getBoundingClientRect();
+    let left = at.left;
+    let top = at.bottom + 6;
+    if (left + size.width + gutter > window.innerWidth) left = window.innerWidth - size.width - gutter;
+    if (top + size.height + gutter > window.innerHeight) top = at.top - size.height - 6;
+    menu.style.left = `${Math.max(gutter, left)}px`;
+    menu.style.top = `${Math.max(gutter, top)}px`;
+  }
+
+  function closeOnEscape(e) {
+    if (e.key === "Escape") closeRotationMenu();
+  }
+
+  function closeRotationMenu() {
+    document.removeEventListener("pointerdown", closeRotationMenu);
+    document.removeEventListener("keydown", closeOnEscape);
+    rotationMenu?.remove();
+    rotationMenu = null;
+  }
+
+  // The chip changes by broadcast: Again archives this timer and starts the
+  // next round, Done and Skip archive it. A failure leaves it as it was, which
+  // is the truth, and flashes the chip the way a failed cancel does.
+  async function answerRotation(id, choice) {
+    try {
+      await apiCall(`/buddy/timers/${id}/answer`, "POST", { choice });
+    } catch (e) {
+      console.warn("[buddy] rotation answer failed", e);
+      cancelFailed.add(id);
+      render();
+      window.setTimeout(() => {
+        if (!cancelFailed.delete(id)) return;
+
+        render();
+      }, 2000);
+    }
   }
 
   async function toggleTimer(t) {

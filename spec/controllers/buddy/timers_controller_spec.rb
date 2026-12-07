@@ -64,6 +64,62 @@ RSpec.describe Buddy::TimersController, type: :controller do
     end
   end
 
+  describe "a rotation" do
+    let(:convo) {
+      user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
+    }
+
+    before { allow(WebPushNotifications).to receive(:send_to_byte) }
+
+    def rotation
+      Buddy::RotationTimer.start!(
+        user:         user,
+        key:          "laundry",
+        label:        "Rotate Laundry",
+        seconds:      4500,
+        again:        "Rotated",
+        follow_up:    { item: "Fold Laundry", list: "TODO" },
+        conversation: convo,
+      )
+    end
+
+    it "carries what its card would offer, so the chip can offer it early" do
+      get :index
+
+      expect(response.parsed_body["timers"]).to be_empty
+      rotation
+      get :index
+
+      expect(response.parsed_body["timers"].sole["rotation"]).to eq(
+        "again" => "Rotated", "item" => "Fold Laundry", "list" => "TODO",
+      )
+    end
+
+    it "is answered from the countdown" do
+      timer = rotation
+
+      post :answer, params: { id: timer.id, choice: "skip" }
+
+      expect(response.parsed_body["choice"]).to eq("skip")
+      expect(timer.reload.archived_at).to be_present
+    end
+
+    it "refuses an answer it doesn't offer" do
+      post :answer, params: { id: rotation.id, choice: "maybe" }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it "leaves the card up when the ringing chip is dismissed" do
+      timer = rotation
+      Buddy::RotationTimer.on_fired(timer, convo)
+
+      delete :destroy, params: { id: timer.id }
+
+      expect(ByteAction.where(tool_name: Buddy::RotationTimer::TOOL_NAME).sole).to be_pending
+    end
+  end
+
   describe "scoping" do
     it "404s for a timer that isn't on the Buddy page" do
       other_page = user.timer_pages.create!(slug: "work", name: "Work")

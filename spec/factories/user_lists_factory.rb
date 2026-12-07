@@ -6,7 +6,6 @@
 #  default       :boolean          default(FALSE)
 #  is_owner      :boolean
 #  menu_position :integer
-#  show_count    :boolean          default(TRUE), not null
 #  sort_order    :integer
 #  list_id       :integer
 #  user_id       :integer

@@ -105,6 +105,17 @@ class TimerSerializer
       base[:board_groups] = Buddy::Timers.groups(@t)
     end
 
+    # A rotation can be answered before it rings, so the chip has to know what
+    # its card would have offered.
+    rotation = Buddy::RotationTimer.spec_for(@t) if @t.countdown?
+    if rotation
+      base[:rotation] = {
+        again: rotation["again"].presence || Buddy::RotationTimer::DEFAULT_AGAIN,
+        item:  rotation["item"],
+        list:  rotation["list"],
+      }
+    end
+
     base[:callbacks] = @t.callbacks unless @share&.view_only?
     base
   end

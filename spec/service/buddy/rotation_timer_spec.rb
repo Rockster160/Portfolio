@@ -172,6 +172,81 @@ RSpec.describe Buddy::RotationTimer do
       expect(asked.reload).to be_decided
       expect(asked.decision["value"]).to eq(described_class::SKIP)
     end
+
+    # Tapping the ringing chip is how the noise gets stopped. It answered "did
+    # you rotate it" with Skip three seconds after the card went up, and the
+    # Rotated tap on the card then came back a 409.
+    it "keeps the question when only the chip was dismissed" do
+      timer = start!
+      described_class.on_fired(timer, convo)
+      asked = card
+
+      Buddy::Timers.stop!(timer, keep_question: true)
+
+      expect(asked.reload).to be_pending
+    end
+
+    # A card settled anywhere but by a tap on it was never redrawn, so every
+    # screen showing it kept offering buttons that could only 409.
+    it "repaints a card it settles on every screen showing it" do
+      timer = start!
+      described_class.on_fired(timer, convo)
+      asked = card
+
+      Buddy::Timers.stop!(timer)
+
+      repaint = hash_including(
+        kind:    :message,
+        update:  true,
+        message: hash_including(id: asked.byte_message_id),
+      )
+      expect(MonitorChannel).to have_received(:broadcast_to).with(user, hash_including(data: repaint))
+    end
+  end
+
+  # The laundry got rotated with time still on the clock: the same three
+  # answers, from the countdown.
+  describe "answering before it rings" do
+    it "Rotated starts the next round from now", :aggregate_failures do
+      first = start!
+
+      answered = described_class.answer_early!(first, described_class::AGAIN)
+
+      expect(answered).to eq(described_class::AGAIN)
+
+      next_one = described_class.live_timer(user, "laundry")
+      expect(first.reload.archived_at).to be_present
+      expect(next_one).to be_running
+      expect(described_class.spec_for(next_one)["round"]).to eq(2)
+    end
+
+    it "Done stops the countdown and leaves the follow-up", :aggregate_failures do
+      FactoryBot.create(:list, name: "TODO", user: user)
+      start!
+
+      timer = described_class.live_timer(user, "laundry")
+      described_class.answer_early!(timer, described_class::DONE)
+
+      expect(described_class.live_timer(user, "laundry")).to be_nil
+      expect(List.by_name_for_user("TODO", user).list_items.map(&:name)).to include("Fold Laundry")
+    end
+
+    it "Skip stops the countdown and leaves nothing" do
+      timer = start!
+
+      expect {
+        described_class.answer_early!(timer, described_class::SKIP)
+      }.not_to(change(ListItem, :count))
+      expect(described_class.live_timer(user, "laundry")).to be_nil
+    end
+
+    it "refuses an answer that isn't one of the three, and a timer that isn't a rotation" do
+      plain = Buddy::Timers.create!(user: user, seconds: 60, label: "Tea", conversation: convo)
+
+      expect(described_class.answer_early!(start!, "maybe")).to be_nil
+      expect(described_class.answer_early!(plain, described_class::DONE)).to be_nil
+      expect(described_class.live_timer(user, "laundry")).to be_running
+    end
   end
 
   describe "answering it" do

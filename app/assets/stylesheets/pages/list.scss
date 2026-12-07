@@ -142,6 +142,12 @@ html:has(.ctr-tasks.act-index) {
         color: gold;
       }
 
+      .sharing {
+        width: 14px;
+        font-size: 10px;
+        opacity: 0.4;
+      }
+
       .details {
         position: relative;
         width: 14px;
@@ -531,14 +537,6 @@ html:has(.ctr-tasks.act-index) {
 }
 
 .lists-index-container {
-  .list-sharing {
-    margin-left: 6px;
-    font-size: 12px;
-    font-weight: normal;
-    white-space: nowrap;
-    opacity: 0.7;
-  }
-
   .folder-search-detail {
     display: block;
     overflow: hidden;

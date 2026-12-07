@@ -98,23 +98,4 @@ RSpec.describe "Lists shell", type: :request do
       expect(device).to be_persisted
     end
   end
-
-  describe "a list's count" do
-    it "turns off for this person only, and tells their Lists app", :aggregate_failures do
-      other = create(:user)
-      list.user_lists.create!(user: other)
-      device = AppDevice.issue!(user, name: "Phone", app: "lists").first
-      allow(AppDevicePushWorker).to receive(:perform_async)
-
-      patch "/lists/counts", params: { list_id: list.id, show: false }.to_json, headers: {
-        "CONTENT_TYPE" => "application/json",
-        "ACCEPT"       => "application/json",
-      }
-
-      expect(response.parsed_body).to eq("list_id" => list.id, "show" => false)
-      expect(user.user_lists.find_by(list: list).show_count).to be(false)
-      expect(other.user_lists.find_by(list: list).show_count).to be(true)
-      expect(AppDevicePushWorker).to have_received(:perform_async).with(device.id, { "settings" => true })
-    end
-  end
 end

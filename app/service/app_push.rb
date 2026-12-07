@@ -180,6 +180,32 @@ module AppPush
     }.compact
   end
 
+  # The Lists app's icon count: how many items are left on the list the app
+  # opens to, for each device with it on. A device that turned it off, or
+  # opens to something other than a list, is sent 0 once, which clears it.
+  def list_badges(user)
+    AppDevice.pushable.where(user_id: user.id, app: :lists).find_each { |device|
+      list_badge(device)
+    }
+  end
+
+  # Sent only when the number moved, since every change to any list lands here.
+  def list_badge(device)
+    count = list_badge_count(device)
+    key = "app_push:list_badge:#{device.id}"
+    return if Rails.cache.read(key) == count
+
+    Rails.cache.write(key, count, expires_in: 1.day)
+    deliver_to(device, { aps: { badge: count } }, expiration: 0)
+  end
+
+  def list_badge_count(device)
+    return 0 unless device.feature?(:push) && device.preference?(:list_badge)
+
+    list = AppDevices::ListOpensTo.list(device.user, device.preference(:opens_to))
+    list ? ListItem.where(list_id: list.id).count : 0
+  end
+
   def wake_to_reload(device)
     deliver_to(device, background(reload_widgets: true), push_type: :background)
   end

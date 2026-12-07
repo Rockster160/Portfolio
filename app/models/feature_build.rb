@@ -172,10 +172,12 @@ class FeatureBuild < ApplicationRecord
     return card("Waiting on you") if idle
 
     doing = "Planning" if kind_feature? && live && planned_at.nil?
+    doing = "Testing" if live&.dig("testing")
     card("#{doing}#{" in #{repo_name}" unless portfolio?} on the Mini")
   end
 
   def pr_step(live)
+    return "Testing on the Mini" if live&.dig("testing") && !MergeQueue.landing?(self)
     return "Working on it again on the Mini" if live&.dig("working") && !MergeQueue.landing?(self)
 
     {

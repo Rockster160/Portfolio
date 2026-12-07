@@ -9,7 +9,7 @@ RSpec.describe "Lists app lists", type: :request do
     list = user.lists.create!(name: "Groceries Widget Spec")
     list.list_items.create!(name: "Milk")
     list.list_items.create!(name: "Eggs").update!(deleted_at: Time.current)
-    user.user_lists.find_by(list: list).update!(menu_position: 0, show_count: false)
+    user.user_lists.find_by(list: list).update!(menu_position: 0)
 
     get "/api/ios/lists", headers: headers
 
@@ -18,7 +18,6 @@ RSpec.describe "Lists app lists", type: :request do
       "name"          => "Groceries Widget Spec",
       "unchecked"     => 1,
       "menu_position" => 0,
-      "show_count"    => false,
     )
     expect(summary["url"]).to end_with("/lists/#{list.id}")
   end

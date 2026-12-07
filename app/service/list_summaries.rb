@@ -31,7 +31,6 @@ class ListSummaries
         unchecked:     counts[list.id].to_i,
         important:     list.important?,
         menu_position: memberships[list.id]&.menu_position,
-        show_count:    memberships[list.id]&.show_count != false,
         version:       list.version.to_i,
       }
     }

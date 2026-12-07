@@ -2275,6 +2275,22 @@ html.html-ctr-byte.html-act-board_index body {
   -webkit-user-select: none !important;
   user-select: none !important;
 }
+// A rotation timer's answers, opened from its chip before it rings
+// (buddy/timers.js openRotationMenu). The message menu, with the round's own
+// answer leading and Done saying what it leaves behind.
+.byte-app .byte-timer-menu {
+  .byte-msg-menu-item.is-primary {
+    color: var(--bs-accent-strong) !important;
+    font-weight: 600 !important;
+  }
+  .byte-timer-menu-desc {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8em;
+    color: var(--bs-muted);
+  }
+}
+
 // Sized in em off Text size (--byte-font-scale), so it reads like the messages
 // it opens over. At 100% every em lands on the px it replaced.
 .byte-app .byte-msg-menu {

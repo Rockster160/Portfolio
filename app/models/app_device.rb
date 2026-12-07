@@ -71,6 +71,7 @@ class AppDevice < ApplicationRecord
     reminders_include_completed:   false,
     reminder_list_identifiers:     [],
     opens_to:                      "",
+    list_badge:                    false,
   }.freeze
 
   belongs_to :user
@@ -194,6 +195,8 @@ class AppDevice < ApplicationRecord
     attrs[:preferences] = self.preferences.to_h.merge(cast_preferences(preferences)) unless preferences.nil?
     update!(attrs)
     nudge!(settings: true)
+    # The Lists icon count follows Opens to and its own switch.
+    AppPush.reload_widgets_later(user) if lists?
   end
 
   # What the phone says about itself: what iOS allows, and which calendars and
@@ -298,7 +301,10 @@ class AppDevice < ApplicationRecord
 
   def cast_preferences(raw)
     raw.to_h.each_with_object({}) { |(key, value), cast|
-      next cast["opens_to"] = opens_to_module.cast(user, value) if key.to_s == "opens_to"
+      case key.to_s
+      when "opens_to" then next cast["opens_to"] = opens_to_module.cast(user, value)
+      when "list_badge" then next cast["list_badge"] = boolean(value)
+      end
 
       option = AppDevices::Features::OPTIONS[key.to_s.to_sym]
       next if option.nil?
@@ -306,6 +312,8 @@ class AppDevice < ApplicationRecord
       cast[option.key.to_s] = cast_option(option, value)
     }.compact
   end
+
+  def boolean(value) = ActiveModel::Type::Boolean.new.cast(value) || false
 
   # Each app opens to its own kind of page: Buddy to a chat or board, Lists
   # to a list.

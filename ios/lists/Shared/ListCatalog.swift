@@ -12,16 +12,9 @@ struct ListSummary: Codable, Equatable, Hashable, Identifiable {
   var unchecked: Int?
   /// Its place in the app icon's long-press menu (0 to 3), or nil when it isn't in it.
   var menuPosition: Int?
-  /// Off when the person turned this list's count off on the device page.
-  var showCount: Bool?
   var version: Int?
 
   var link: URL { ListLink.list(id) }
-
-  /// How many items are left, for a widget to show, or nil when this list's count is turned off.
-  var shownCount: Int? {
-    showCount == false ? nil : unchecked ?? 0
-  }
 }
 
 /// The person's lists, in their own order, as the server last said. Kept as a file in the App

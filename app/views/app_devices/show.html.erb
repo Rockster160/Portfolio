@@ -35,19 +35,8 @@
     <% end %>
 
     <% if app == :lists %>
-      <div class="panel-settings">
-        <div>
-          <div class="panel-setting-label">
-            <%= label_tag "preference-opens_to", "Opens to" %><%= render "app_devices/info", label: "Opens to", text: "What the app shows when opened from its icon, and when it comes back after 5 minutes away. A widget or long-press link opens its own list." %>
-          </div>
-          <% choices = AppDevices::ListOpensTo.choices(current_user).transform_values { |rows| rows.map(&:reverse) } %>
-          <%= select_tag "preferences[opens_to]", grouped_options_for_select(choices, @device.preference(:opens_to).to_s),
-            id: "preference-opens_to" %>
-        </div>
-      </div>
-
+      <%= render "app_devices/lists_opens_to", device: @device, lists: @menu_lists %>
       <%= render "app_devices/lists_menu", lists: @menu_lists, ids: @menu_ids %>
-      <%= render "app_devices/lists_counts", lists: @menu_lists, hidden: @hidden_counts %>
     <% end %>
 
     <h2 class="panel-section-title">Features</h2>

@@ -1133,6 +1133,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     const stateClass = `byte-action-state-${actionState}`;
     const useQuestions = questions.length > 0;
 
+    // Trimmed, because the bubble body is `white-space: pre-wrap`: the newline
+    // and indent either side of the card render as a blank line above and
+    // below it.
     container.innerHTML = `
       <div class="byte-action ${kindClass} ${stateClass}" data-request-id="${escapeAttr(requestId)}">
         <div class="byte-action-head">
@@ -1162,7 +1165,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             : ""
         }
       </div>
-    `;
+    `.trim();
 
     if (useQuestions) {
       wireQuestionHandlers(container, requestId, questions, actionState);
@@ -1465,6 +1468,14 @@ document.addEventListener("DOMContentLoaded", async () => {
           body: JSON.stringify({ value: value }),
         },
       );
+      // Already answered somewhere else - another screen, or the server
+      // settling it. Trying again can only 409 again, so say so and leave the
+      // buttons off; the repaint that settled it brings the real answer.
+      if (res.status === 409) {
+        container.querySelectorAll(".chosen").forEach((b) => b.classList.remove("chosen"));
+        showActionError(container, "Already answered.");
+        return;
+      }
       if (!res.ok) throw new Error(`http_${res.status}`);
       // The broadcast that follows will repaint the bubble with
       // action_state=decided — nothing to do here.
@@ -1481,11 +1492,17 @@ document.addEventListener("DOMContentLoaded", async () => {
         sub.disabled = false;
         sub.textContent = "Submit";
       }
-      const err = document.createElement("div");
-      err.className = "byte-action-error";
-      err.textContent = `Couldn't send: ${e.message}. Tap again.`;
-      container.appendChild(err);
+      showActionError(container, `Couldn't send: ${e.message}. Tap again.`);
     }
+  }
+
+  // One line under the card, replacing any earlier one rather than stacking.
+  function showActionError(container, text) {
+    container.querySelector(".byte-action-error")?.remove();
+    const err = document.createElement("div");
+    err.className = "byte-action-error";
+    err.textContent = text;
+    container.appendChild(err);
   }
 
   // A row that exists so something else has an anchor, and is never drawn:

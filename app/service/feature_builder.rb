@@ -46,7 +46,7 @@ module FeatureBuilder
 
   # The steps a feature build goes through, which several at once count as
   # builders running.
-  BUILD_STEPS = %i[planning auditing builder reviewing landing shipping].freeze
+  BUILD_STEPS = %i[planning auditing builder testing reviewing landing shipping].freeze
 
   # What the chip's link says it opens: the kind of work, since every one of
   # them opens the Mini's page.
@@ -775,7 +775,7 @@ module FeatureBuilder
     :"claude_sessions_#{machine}"
   end
 
-  SESSION_FIELDS = %w[conversation_id build_id kind working started_at].freeze
+  SESSION_FIELDS = %w[conversation_id build_id kind working testing started_at].freeze
 
   def report_sessions!(machine:, sessions:)
     listed = Array(sessions).map { |session| session.to_h.stringify_keys.slice(*SESSION_FIELDS) }
@@ -818,12 +818,15 @@ module FeatureBuilder
 
   # A builder's step, read off its build: planning (or auditing, for an audit)
   # until its ticket is posted, then building, then reviewing once its PR is
-  # open, catching up while it lands, and shipping once it has merged.
+  # open, catching up while it lands, and shipping once it has merged. Whatever
+  # the step, a build the Mini sees running its tests is testing for as long as
+  # they run.
   def kind_of(session, conversations, builds={})
     if session["kind"].to_s == "builder"
       build = builds[session["build_id"].to_i]
+      return :quick if build&.kind_quick?
+      return :testing if session["testing"]
       return :builder if build.nil?
-      return :quick if build.kind_quick?
 
       return step_of(build)
     end
@@ -863,6 +866,7 @@ module FeatureBuilder
         quick:     "Looking into it…",
         planning:  "Planning…",
         builder:   "Building…",
+        testing:   "Testing…",
         reviewing: "Reviewing the PR…",
         landing:   "Catching up…",
         shipping:  "Shipping…",
