@@ -5,6 +5,7 @@
 #  id             :integer          not null, primary key
 #  amount         :integer
 #  category       :string
+#  checked_at     :datetime
 #  deleted_at     :datetime
 #  formatted_name :text
 #  important      :boolean          default(FALSE)
@@ -13,6 +14,7 @@
 #  sort_order     :integer
 #  created_at     :datetime
 #  updated_at     :datetime
+#  client_id      :uuid
 #  list_id        :integer
 #  section_id     :bigint
 #

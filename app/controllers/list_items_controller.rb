@@ -16,19 +16,9 @@ class ListItemsController < ApplicationController
     current_list = List.find(params[:list_id])
     create_params = list_item_params
     if create_params[:category].blank?
-      create_params[:name].match(/\A\s*\[(.+)\]\s*([^(\[]+)\s*\z/m) { |m|
-        category, name = m[1], m[2]
-        next if name.blank?
-
-        section = current_list.sections.where_soft_name(category)
-        if section.one?
-          create_params[:section_id] = section.first.id
-          create_params[:name] = name
-        elsif category.present?
-          create_params[:category] = category
-          create_params[:name] = name
-        end
-      }
+      create_params.merge!(
+        current_list.new_item_attributes(create_params[:name], section_id: create_params[:section_id]),
+      )
     end
 
     new_item = current_item(:soft) || current_list_items.new

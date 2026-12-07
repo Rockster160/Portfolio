@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_07_213015) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1694,6 +1694,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
     t.index ["user_id", "parameterized_name"], name: "index_list_builders_on_user_id_and_parameterized_name", unique: true
   end
 
+  create_table "list_changes", force: :cascade do |t|
+    t.uuid "uuid", null: false
+    t.bigint "user_id", null: false
+    t.integer "list_id", null: false
+    t.integer "list_item_id"
+    t.text "kind", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "pressed_at"
+    t.text "result", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["list_id"], name: "index_list_changes_on_list_id"
+    t.index ["list_item_id"], name: "index_list_changes_on_list_item_id"
+    t.index ["user_id"], name: "index_list_changes_on_user_id"
+    t.index ["uuid"], name: "index_list_changes_on_uuid", unique: true
+  end
+
   create_table "list_items", id: :serial, force: :cascade do |t|
     t.text "name"
     t.integer "list_id"
@@ -1707,7 +1724,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
     t.string "category"
     t.integer "amount"
     t.bigint "section_id"
+    t.uuid "client_id"
+    t.datetime "checked_at"
     t.index ["deleted_at"], name: "index_list_items_on_deleted_at"
+    t.index ["list_id", "client_id"], name: "index_list_items_on_list_id_and_client_id", unique: true, where: "(client_id IS NOT NULL)"
     t.index ["list_id"], name: "index_list_items_on_list_id"
     t.index ["section_id"], name: "index_list_items_on_section_id"
   end
@@ -1723,6 +1743,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
     t.string "icon"
     t.string "icon_color"
     t.binary "icon_png"
+    t.bigint "version", default: 0, null: false
   end
 
   create_table "locations", id: :serial, force: :cascade do |t|
@@ -2348,6 +2369,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
     t.boolean "is_owner"
     t.integer "sort_order"
     t.boolean "default", default: false
+    t.integer "menu_position"
+    t.boolean "show_count", default: true, null: false
     t.index ["list_id"], name: "index_user_lists_on_list_id"
     t.index ["user_id"], name: "index_user_lists_on_user_id"
   end
@@ -2566,6 +2589,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_04_215221) do
   add_foreign_key "job_transcripts", "users"
   add_foreign_key "list_builders", "lists"
   add_foreign_key "list_builders", "users"
+  add_foreign_key "list_changes", "list_items"
+  add_foreign_key "list_changes", "lists"
+  add_foreign_key "list_changes", "users"
   add_foreign_key "list_items", "sections"
   add_foreign_key "meal_builders", "users"
   add_foreign_key "oauth_access_grants", "oauth_applications", column: "application_id"
