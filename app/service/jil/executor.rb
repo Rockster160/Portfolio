@@ -67,10 +67,12 @@ class Jil::Executor
       return
     end
 
-    ::Jarvis.log("\e[35m[#{trigger}] \e[0m" + PrettyLogger.truncate(
-      PrettyLogger.pretty_message({ trigger => PrettyLoggerSlices.for_trigger(trigger, raw_trigger_data) }), 1000
-    ))
+    PrettyLoggerSlices.log_trigger(trigger, raw_trigger_data) {
+      dispatch_trigger(user, trigger, raw_trigger_data, auth: auth, auth_id: auth_id)
+    }
+  end
 
+  def self.dispatch_trigger(user, trigger, raw_trigger_data, auth:, auth_id:)
     trigger_data = ::Tokenizing::TriggerData.parse(raw_trigger_data, as: user)
 
     # Buddy conditional reminders ride the same event bus as Jil tasks.

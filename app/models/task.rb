@@ -377,7 +377,7 @@ class Task < ApplicationRecord
     did_match, first_match = ::Jil::ListenerMatch.match_with_captures(listener, trigger, trigger_data)
     return if !did_match && !force
 
-    ::Jarvis.log("[#{id}]\e[35m#{listener}")
+    ::Jarvis.log("[#{id}]\e[35m#{listener}") unless PrettyLoggerSlices.quiet?
 
     # pretty_log(trigger, trigger_data) if Rails.env.development?
     execute(

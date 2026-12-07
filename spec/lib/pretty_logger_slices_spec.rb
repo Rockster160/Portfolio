@@ -132,4 +132,74 @@ RSpec.describe PrettyLoggerSlices do
   it "leaves every other request whole" do
     expect(logged("/webhooks/battery", { level: 80, charging: true })).to eq(level: 80, charging: true)
   end
+
+  describe "a server report" do
+    let(:user) { User.me }
+    let(:report) {
+      {
+        report: {
+          PKUT: {
+            memory_used_mb:  1463,
+            memory_total_mb: 1967,
+            cpu:             2.0,
+            load:            0.01,
+            disk:            17,
+            latency:         0,
+            timestamp:       1_796_673_422,
+          },
+        },
+      }
+    }
+    let(:lines) { [] }
+
+    before do
+      allow(Jarvis).to receive(:log) { |*messages| lines << messages.join.gsub(/\e\[[\d;]*m/, "") }
+      Task.create!(
+        user:     user,
+        name:     "Report Server stats",
+        listener: "report",
+        code:     'forward = Monitor.refresh("uptime", Global.input_data())::Hash',
+        enabled:  true,
+      )
+      Task.create!(user: user, name: "Uptime", listener: "monitor:uptime", code: "// noop", enabled: true)
+    end
+
+    it "logs as one line, with nothing from the tasks or the monitor it refreshes" do
+      Jil::Executor.trigger(user, :report, report)
+
+      expect(lines).to eq(["[report] PKUT mem 1463/1967MB  cpu 2.0  load 0.01  disk 17  latency 0"])
+    end
+
+    it "leaves the next trigger logging as before" do
+      Jil::Executor.trigger(user, :report, report)
+      Jil::Executor.trigger(user, :monitor, { channel: "uptime" })
+
+      expect(lines.drop(1).first).to start_with("[monitor] ")
+      expect(lines.drop(1)).to include(a_string_matching(/\A\[\d+\]monitor:uptime\z/))
+    end
+
+    it "skips the request's own block for a report, and keeps it for anything else" do
+      written = []
+      logger = ->(path, trigger) {
+        request = instance_double(
+          ActionDispatch::Request,
+          path:                path,
+          method:              "POST",
+          ip:                  "10.0.0.1",
+          params:              { trigger: trigger }.with_indifferent_access,
+          request_parameters:  {},
+          filtered_parameters: {},
+        )
+        PrettyLogger::RequestLogger.new(request: request).tap { |request_logger|
+          allow(request_logger).to receive(:info) { |text| written << text }
+        }
+      }
+
+      logger.call("/jil/trigger/report", "report").log_request
+      logger.call("/jil/trigger/hass-sensor", "hass-sensor").log_request
+
+      expect(written.join).not_to include("/jil/trigger/report")
+      expect(written.join).to include("/jil/trigger/hass-sensor")
+    end
+  end
 end

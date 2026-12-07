@@ -118,6 +118,60 @@ module PrettyLoggerSlices
     tesla: :tesla_telemetry,
   }.freeze
 
+  # A server's stats, one server to a report, every few seconds from each.
+  # Memory is the only pair worth reading as a fraction; anything else the
+  # reporter starts sending shows up as it is, and the reporter's clock is noise.
+  SERVER_REPORT = ->(payload) {
+    servers = payload[:report].is_a?(Hash) ? payload[:report] : payload
+    servers.map { |name, stats|
+      stats = stats.to_h.symbolize_keys.except(:timestamp)
+      used, total = stats.delete(:memory_used_mb), stats.delete(:memory_total_mb)
+      parts = []
+      parts << "mem \e[0m#{used}/#{total}MB" if used || total
+      parts += stats.map { |key, value| "#{key} \e[0m#{value}" }
+      "\e[36m#{name} \e[90m#{parts.join("\e[90m  ")}\e[0m"
+    }.join("\e[90m · \e[0m")
+  }
+
+  # A trigger that arrives all day in the same shape logs as one line built by
+  # its lambda. The request that carried it, the tasks it runs and the triggers
+  # those set off all stay out of the log while it runs, so the line is the
+  # whole of it. Errors still log: they don't go through these lines.
+  INLINE = {
+    report: SERVER_REPORT,
+  }.freeze
+
+  QUIET = :pretty_logger_quiet
+
+  def self.inline?(trigger)
+    INLINE.key?(trigger.to_s.to_sym)
+  end
+
+  def self.quiet?
+    Thread.current[QUIET].present?
+  end
+
+  # Logs the trigger and runs it. Inside an inline trigger nothing is logged.
+  def self.log_trigger(trigger, payload)
+    return yield if quiet?
+
+    inline = INLINE[trigger.to_s.to_sym]
+    if inline.nil?
+      ::Jarvis.log("\e[35m[#{trigger}] \e[0m" + PrettyLogger.truncate(
+        PrettyLogger.pretty_message({ trigger => for_trigger(trigger, payload) }), 1000
+      ))
+      return yield
+    end
+
+    ::Jarvis.log("\e[35m[#{trigger}] \e[0m" + inline.call(payload.to_h.as_json.with_indifferent_access))
+    begin
+      Thread.current[QUIET] = true
+      yield
+    ensure
+      Thread.current[QUIET] = nil
+    end
+  end
+
   # What the executor logs for a trigger: the slice for its scope, or the
   # payload as it came.
   def self.for_trigger(trigger, payload)
@@ -139,6 +193,13 @@ module PrettyLoggerSlices
       *parents, last = keys
       parents.inject(kept) { |level, key| level[key] ||= {} }[last] = value
     }
+  end
+
+  # The trigger's own line says all of it; see INLINE.
+  def log_request(extra_text=nil)
+    return if request&.path&.start_with?("/jil/trigger") && PrettyLoggerSlices.inline?(request.params[:trigger])
+
+    super
   end
 
   # Read from the body rather than `params`: Rails puts the route's own
