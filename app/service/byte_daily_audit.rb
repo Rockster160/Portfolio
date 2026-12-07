@@ -175,6 +175,16 @@ module ByteDailyAudit
       #{errors_block(user, span)}
 
       Say which of them matter: what is new, what is repeating, and for anything that ran up a real count, where it is coming from. `error_reports` holds every occurrence, so one query opens any row up and the `backtrace` says who called it. A failure marked `never announced` is one nothing has EVER said out loud, which makes it the kind nobody has seen; a single row with a null `channel` is usually just a repeat held back on purpose while the same failure was still going. Where one of these IS a problem from the sections above, say so there and don't write it up twice. If it's a short list, a short section is the right answer.
+      7. **Task speed.** Its own section, after the errors. Every Jil task's runs in the window are measured against that same task's last #{Jil::Speed::WEEKS} weeks, and these are the ones that moved. A spike is the window running slow next to the weeks just before it; a creep is a weekly median that has gone up week after week, slowly enough that no single day looks wrong:
+
+      #{speed_block(user, span)}
+
+      For each one, say whether it matters and why it happened. A task that waits on a timer is slow on purpose; a creep in something that runs every minute adds up. Find the cause in what changed: a deploy, the task's own code (`tasks.updated_at`), what it is handed or reads growing (a list, a cache, a history it walks), or a slow outside call - its `execution_payloads` show what a run was handed and what each line did. Take a creep seriously even when it is still fast: nothing fails while it grows, so no other section of this report will ever show it. If nothing moved, one line saying so.
+      8. **Feature requests worth building.** Its own section, last. These are the gaps people asked for and a companion wrote down, still open:
+
+      #{feature_requests_block(span, user.timezone)}
+
+      Name the ones worth building, best first, each in two or three lines: what it would let them do, how often the gap has actually been hit (search `byte_messages` for the same ask in other words, not only the message it came from), and where it would live - many are a Jil task rather than code, and say so when one is. Check that it doesn't already exist, since a request is sometimes for something that shipped after it was written. One new in this window always gets a verdict either way; the older ones not worth building are left out without discussion.
 
       #{standing_rules}
     TXT
@@ -191,6 +201,7 @@ module ByteDailyAudit
       - **A record is what it is NOW, not what it was when a message was written, and almost nothing here keeps its own history.** There is no versions table, and `updated_at` is routinely overwritten by an unrelated later write - an agenda item's is stamped again when its notification fires that evening, which buries any edit made that morning. So before you write up a companion for naming a thing that "doesn't exist", check whether it was RENAMED after it spoke: `log_trackers` holds every write as `http_method` + `url` + `params`, and a `PATCH /agenda_items/<id>` carries the new name and the minute it landed. Compare a sibling row's `updated_at` too - one row in a series stamped hours after the rest is an edit.
       - `error_reports` is every failure the app reported in its own right, one row per occurrence: `section` (where it was reported from), `error_class`, `message`, `backtrace`, `extra`, `user_id`, and `channel` - which is null when nothing was ever announced. Each row has a page of its own at `/system/errors/<id>`, which is what its Slack alert links to. `fingerprint` is the same for repeats of the same failure, so `GROUP BY fingerprint` is how you count one. `channel` is PER OCCURRENCE and repeats are deliberately held back so one incident can't fill the channel - a failure nobody was ever told about is `COUNT(channel) = 0` across the fingerprint, never a single row with a null in it.
       - A job-mail seed's `What happened:` and `Kind:` lines are a triage model's reading of the mail, written before the companion saw it, and two different ones write them. `metadata->>'source' = 'job_mail_watcher'` is the personal Gmail, triaged on the Mac by `~/code/Byte/job_mail_watcher.rb` (`PROMPT_RULES`, or `SENT_PROMPT_RULES` for mail they sent). `job_mail_triage` is mail to the registered domains, triaged by `app/service/emails/job_triage.rb`. A misreading that starts in that line belongs to whichever of the two wrote it.
+      - `executions` is every Jil task run: `task_id`, `status` (0 started, 1 cancelled, 2 success, 3 failed), `started_at` and `finished_at`, the difference being how long it took. It keeps #{ExecutionArchiveWorker::RETENTION.inspect}; older runs are in `execution_archives`, the same columns without the payload. `payload_id` opens `execution_payloads`: `code`, `input_data` and `ctx`, which is what a run was handed and what each line returned.
       - Deploys are the runs of the "Deploy after merge" workflow: `gh run list --workflow "Deploy after merge" --limit 30` gives each one's commit title, result and time (UTC), and `--json headSha,conclusion,createdAt,displayTitle` adds the sha. `git log` and `git show --stat` in this repo fill in what each one actually contained - read those rather than guessing from the commit title, which is usually too terse to tell you whether a specific bug was addressed.
     TXT
   end
@@ -231,6 +242,63 @@ module ByteDailyAudit
         "· #{spoken_span(row, user.timezone)} · row #{row[:sample_id]}",
         ("· never announced" unless row[:announced]),
       ].compact.join(" ")
+    }.join("\n")
+  end
+
+  # The tasks that ran slower than their own history, spikes then creeps, each
+  # with its weekly medians so the curve is there to read without a query.
+  # Capped, because a slow database slows every task at once and the list
+  # would only say the same thing many times.
+  SPEED_LIMIT = 10
+
+  def speed_block(user, span)
+    speed = Jil::Speed.call(user, span)
+    found = speed.spikes.first(SPEED_LIMIT) + speed.creeping.first(SPEED_LIMIT)
+    return "No task ran slower than its own history." if found.empty?
+
+    found.map { |one| speed_line(one) }.join("\n")
+  end
+
+  def speed_line(found)
+    task  = found.name.presence || "task #{found.task_id}"
+    now   = duration(found.window)
+    usual = duration(found.usual)
+    weeks = found.weeks.map { |ms| duration(ms) }.join(", ")
+    said  = (
+      case found.kind
+      when :median  then "spike, most runs: median #{now} against a usual #{usual}"
+      when :outlier then "spike, one run: #{now} against a usual worst of #{usual}"
+      else "creeping: #{now} now against #{usual} at the start"
+      end
+    )
+
+    "- **#{task}** (task #{found.task_id}) · #{said} · weekly medians, oldest first: #{weeks}"
+  end
+
+  def duration(ms)
+    return "#{ms.round}ms" if ms < 1_000
+    return "#{(ms / 1_000.0).round(1)}s" if ms < 60_000
+
+    "#{(ms / 60_000.0).round(1)}m"
+  end
+
+  # Every request still open or planned, oldest first, the ones written in this
+  # window marked so they get a verdict whatever it is.
+  def feature_requests_block(span, zone)
+    rows = FeatureRequest.live.includes(:user, :feature_builds).order(:created_at).to_a
+    return "None are open." if rows.empty?
+
+    rows.map { |row|
+      about = [
+        "request #{row.id}",
+        row.status,
+        "asked by #{row.user.first_name} #{row.created_at.in_time_zone(zone).strftime("%b %-d")}",
+        ("NEW in this window" if span.cover?(row.created_at)),
+        ("a build has it" if row.latest_build && !row.buildable?),
+        ("from message #{row.byte_message_id}" if row.byte_message_id),
+      ].compact.join(", ")
+
+      "- **#{row.title}** (#{about}) #{row.body.to_s.squish.truncate(300).inspect}"
     }.join("\n")
   end
 
