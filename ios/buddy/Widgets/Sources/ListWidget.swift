@@ -184,7 +184,7 @@ struct ListWidget: Widget {
     .configurationDisplayName("List")
     .description("A list, checkable in place, with its buttons.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
-    .pushHandler(BuddyWidgetPushHandler.self)
+    .reloadsOnPush()
   }
 }
 

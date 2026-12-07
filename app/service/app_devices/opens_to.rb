@@ -20,8 +20,22 @@ module AppDevices
 
     # Only a chat or board this person can open is kept.
     def cast(user, value)
+      conversation(user, value) ? value.to_s : ""
+    end
+
+    # The pet the app's icon wears: the one in the chat or board it opens to,
+    # otherwise the person's own Buddy. A chat with no pet in it is Buddy's.
+    def pet(user, value)
+      opened = conversation(user, value)
+      opened = nil unless opened&.buddy?
+      opened ||= ::ByteConversation.primary_for(user)
+      theme = opened&.buddy_theme || ::ByteConversation.default_theme_for(user)
+      Buddy::Companion.find(theme).theme
+    end
+
+    def conversation(user, value)
       kind, id = value.to_s.match(PATTERN)&.captures
-      return "" if kind.nil?
+      return if kind.nil?
 
       scope = (
         if kind == "board"
@@ -30,7 +44,7 @@ module AppDevices
           user.byte_conversations.active.not_board
         end
       )
-      scope.exists?(id: id) ? value.to_s : ""
+      scope.find_by(id: id)
     end
   end
 end

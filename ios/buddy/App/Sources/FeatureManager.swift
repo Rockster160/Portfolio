@@ -238,7 +238,11 @@ enum Permissions {
   /// What this kind of device can't run at all, so the site leaves it off this device's page.
   static func unavailable() -> [Feature] {
     var missing: [Feature] = []
-    if DeviceKind.current == .mac { missing += [.liveActivities, .alarms] }
+    if DeviceKind.current == .mac {
+      missing += [.liveActivities, .alarms]
+    } else if #unavailable(iOS 26) {
+      missing.append(.alarms)
+    }
     if !HealthService.shared.isAvailable { missing.append(.health) }
     return missing
   }

@@ -127,6 +127,6 @@ struct ButtonsWidget: Widget {
     .configurationDisplayName("Task Buttons")
     .description("Jil task buttons; each shows its task's state and runs it when pressed.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryCircular, .accessoryRectangular])
-    .pushHandler(BuddyWidgetPushHandler.self)
+    .reloadsOnPush()
   }
 }

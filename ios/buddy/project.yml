@@ -2,7 +2,9 @@ name: Buddy
 options:
   bundleIdPrefix: com.ardesian
   deploymentTarget:
-    iOS: "26.0"
+    # 17 for iPads that stop there. Alarms (26), Control Center buttons (18) and widget reload
+    # pushes (26) are behind availability checks, so an older device runs without them.
+    iOS: "17.0"
     watchOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
@@ -46,6 +48,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUDDY_BUNDLE_ID)
         PRODUCT_NAME: Buddy
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Each pet's icon (AppIcon-<theme>), so the app can wear the one it opens to (AppIcon.swift).
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: App/Buddy.entitlements
         INFOPLIST_FILE: App/Info.plist

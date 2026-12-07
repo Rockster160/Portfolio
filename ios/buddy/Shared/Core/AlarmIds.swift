@@ -25,7 +25,7 @@ enum AlarmIds {
     let key = String(timerId)
     guard let raw = all[key] else { return }
     #if !targetEnvironment(macCatalyst)
-    if let id = UUID(uuidString: raw) { try? AlarmManager.shared.cancel(id: id) }
+    if #available(iOS 26, *), let id = UUID(uuidString: raw) { try? AlarmManager.shared.cancel(id: id) }
     #endif
     all[key] = nil
     ends[key] = nil

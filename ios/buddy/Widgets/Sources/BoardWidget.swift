@@ -185,7 +185,7 @@ struct BoardWidget: Widget {
     .configurationDisplayName("Board Pet")
     .description("The pet on a board, its face, and what it's thinking about.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
-    .pushHandler(BuddyWidgetPushHandler.self)
+    .reloadsOnPush()
   }
 }
 

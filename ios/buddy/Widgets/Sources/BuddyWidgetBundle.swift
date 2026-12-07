@@ -15,13 +15,18 @@ struct BuddyWidgetBundle: WidgetBundle {
     #if !targetEnvironment(macCatalyst)
     TimerLiveActivity()
     #endif
-    HotLinkControl()
-    CommandControl()
+    // Control Center buttons came with iOS 18, and opening a page from one with 18.2.
+    if #available(iOS 18.2, *) {
+      HotLinkControl()
+      CommandControl()
+    }
   }
 }
 
 /// Lets the server reload widgets the moment their data changes, instead of each widget waiting
-/// for its next timeline refresh. The token goes to the server on the device record.
+/// for its next timeline refresh. The token goes to the server on the device record. Before iOS 26
+/// widgets only refresh on their timelines.
+@available(iOS 26, *)
 struct BuddyWidgetPushHandler: WidgetPushHandler {
   init() {}
 
@@ -34,14 +39,24 @@ struct BuddyWidgetPushHandler: WidgetPushHandler {
   }
 }
 
+extension WidgetConfiguration {
+  /// Reloads when the server pushes, where iOS can (26 on).
+  func reloadsOnPush() -> some WidgetConfiguration {
+    if #available(iOS 26, *) { return pushHandler(BuddyWidgetPushHandler.self) }
+    return self
+  }
+}
+
 // MARK: - Control Center / Lock Screen / Action button
 
+@available(iOS 18.2, *)
 struct RunHotLinkControlIntent: ControlConfigurationIntent {
   static let title: LocalizedStringResource = "Hot Link"
   @Parameter(title: "Hot link") var link: HotLinkEntity?
 }
 
 /// Runs a hot link from Control Center, the Lock Screen or the Action button.
+@available(iOS 18.2, *)
 struct PerformHotLinkIntent: AppIntent {
   static let title: LocalizedStringResource = "Run Hot Link"
   static let isDiscoverable = false
@@ -73,6 +88,7 @@ struct PerformHotLinkIntent: AppIntent {
   }
 }
 
+@available(iOS 18.2, *)
 struct HotLinkControl: ControlWidget {
   var body: some ControlWidgetConfiguration {
     AppIntentControlConfiguration(kind: "BuddyHotLinkControl", intent: RunHotLinkControlIntent.self) { configuration in
@@ -86,6 +102,7 @@ struct HotLinkControl: ControlWidget {
 }
 
 /// "Tell Buddy" from Control Center, the Lock Screen or the Action button, asked in place.
+@available(iOS 18.2, *)
 struct CommandControl: ControlWidget {
   static let tell = ButtonAction(kind: .prompt, sendAs: .buddy, placeholder: "Tell Buddy", inline: true)
 

@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import UIKit
 
 /// "Tell Buddy …" — goes into the primary conversation and waits for the reply, which Siri reads
 /// back or Shortcuts shows.
@@ -184,25 +185,33 @@ struct RunHotLinkIntent: AppIntent {
   ) var answer: String?
 
   func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & OpensIntent {
-    guard let hotLink = link.link else { return .result(value: "", dialog: "") }
+    let (reply, page) = try await run()
+    let dialog = IntentDialog(stringLiteral: reply)
+    if #available(iOS 18.0, *) {
+      if let page { return .result(value: reply, opensIntent: OpenURLIntent(page), dialog: dialog) }
+      return .result(value: reply, dialog: dialog)
+    }
+    // Before 18 an intent can't hand back a page to open, so the app opens it itself.
+    if let page { await UIApplication.shared.open(page) }
+    return .result(value: reply, dialog: dialog)
+  }
+
+  /// What running it said, and the page it opens instead, if it's one that opens.
+  private func run() async throws -> (reply: String, page: URL?) {
+    guard let hotLink = link.link else { return ("", nil) }
     var action = hotLink.action
     if action.kind == .prompt {
       guard let answer, !answer.isEmpty else {
         throw $answer.needsValueError(IntentDialog(stringLiteral: action.placeholder ?? hotLink.title))
       }
       action = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
-      let reply = try await AskAndSendIntent.send(action, answer: answer)
-      return .result(value: reply, dialog: IntentDialog(stringLiteral: reply))
+      return (try await AskAndSendIntent.send(action, answer: answer), nil)
     }
     switch await ActionRunner.run(action, source: "intent") {
-    case .open(let url):
-      return .result(value: "", opensIntent: OpenURLIntent(url), dialog: "")
-    case .replied(let reply):
-      return .result(value: reply, dialog: IntentDialog(stringLiteral: reply))
-    case .failed(let notSent):
-      throw notSent
-    case .queued:
-      return .result(value: "", dialog: "")
+    case .open(let url): return ("", url)
+    case .replied(let reply): return (reply, nil)
+    case .failed(let notSent): throw notSent
+    case .queued: return ("", nil)
     }
   }
 }

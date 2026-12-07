@@ -38,11 +38,48 @@ RSpec.describe Jil::Methods::Monitor do
         .with(user, hash_including(owner_id: user.id)).at_least(:once)
     end
 
+    # A card that asked for its own view of a channel gets the answer to
+    # itself; every other screen on the channel keeps what it was showing.
+    context "when a card asked with a view" do
+      let(:code) {
+        <<~JIL
+          a = Monitor.broadcast("turnips", {
+            b = MonitorData.content("Week 49")::MonitorData
+          }, false)::Monitor
+          c = Monitor.broadcast("other", {
+            d = MonitorData.content("Elsewhere")::MonitorData
+          }, false)::Monitor
+        JIL
+      }
+      let(:input_data) { { channel: "turnips", view: "card-1", refresh: true } }
+
+      it "addresses the answer on that channel to the card, and nothing else" do
+        sent = []
+        allow(MonitorChannel).to receive(:broadcast_to) { |_user, data| sent << data }
+
+        execute
+
+        expect(sent.find { |data| data[:channel] == "turnips" }).to include(view: "card-1")
+        expect(sent.find { |data| data[:channel] == "other" }).not_to have_key(:view)
+      end
+
+      it "keeps one card's view out of what a phone widget reads next" do
+        allow(MonitorChannel).to receive(:broadcast_to)
+        allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+
+        execute
+
+        expect(Rails.cache.read(described_class.widget_key(user, "turnips"))).to be_nil
+        expect(Rails.cache.read(described_class.widget_key(user, "other"))).to include(result: "Elsewhere")
+      end
+    end
+
     # A group nothing is tagged with exists for a board only because something
     # was sent to it, so the picker can offer it.
     it "remembers the groups it's aimed at as ones a board can watch" do
       allow(MonitorChannel).to receive(:broadcast_to)
-      Jil::Executor.call(user,
+      Jil::Executor.call(
+        user,
         <<~JIL,
           h = Hash.new({
             c = Keyval.new("sound", "wake")::Keyval

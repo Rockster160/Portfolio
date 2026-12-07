@@ -55,14 +55,19 @@ struct AskIntent: AppIntent {
   }
 
   func perform() async throws -> some IntentResult & OpensIntent {
-    guard let data = payload.data(using: .utf8),
-          let action = try? SharedStore.decoder.decode(ButtonAction.self, from: data) else {
+    let page = await pageToOpen()
+    if #available(iOS 18.0, *) {
+      if let page { return .result(opensIntent: OpenURLIntent(page)) }
       return .result()
     }
-    if let fallback = await Self.ask(action, source: source, answer: $answer) {
-      return .result(opensIntent: OpenURLIntent(fallback))
-    }
+    // Before 18 an intent can't open a page, so a question the system couldn't ask goes unasked.
     return .result()
+  }
+
+  private func pageToOpen() async -> URL? {
+    guard let data = payload.data(using: .utf8),
+          let action = try? SharedStore.decoder.decode(ButtonAction.self, from: data) else { return nil }
+    return await Self.ask(action, source: source, answer: $answer)
   }
 
   /// Asks, then sends what was typed; a reply that was waited for comes as a notification. Returns

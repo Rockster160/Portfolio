@@ -125,6 +125,7 @@ enum DeviceSync {
     var hotLinkPlaces: HotLink.Places?
     var hotLinkFolders: [HotLink]?
     var darkMode: Bool?
+    var appIcon: String?
   }
 
   static func push(turnOn: [Feature] = []) async {
@@ -169,6 +170,7 @@ enum DeviceSync {
       places: settings.hotLinkPlaces ?? HotLink.Places(links: settings.hotLinks),
     )
     AppModel.shared.shell.refreshNativeInfo()
+    AppIcon.wear(settings.appIcon)
   }
 
   /// The calendars and reminder lists on the phone, so the site can offer them by name.

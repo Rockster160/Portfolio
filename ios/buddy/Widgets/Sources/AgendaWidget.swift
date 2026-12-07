@@ -236,7 +236,7 @@ struct AgendaWidget: Widget {
     .configurationDisplayName("Agenda")
     .description("What's coming up, from one agenda or all of them.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
-    .pushHandler(BuddyWidgetPushHandler.self)
+    .reloadsOnPush()
   }
 }
 

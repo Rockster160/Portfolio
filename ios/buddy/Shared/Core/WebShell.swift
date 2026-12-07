@@ -75,6 +75,10 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     let setInputDelegate = NSSelectorFromString("_setInputDelegate:")
     if webView.responds(to: setInputDelegate) { webView.perform(setInputDelegate, with: focusPolicy) }
     webView.isOpaque = false
+    // With a keyboard attached the scroll view takes space and the arrow keys for scrolling, which
+    // can win over the field being typed in: dropped spaces and a cursor that won't move. The page
+    // scrolls itself with those keys anyway when nothing is being typed.
+    webView.scrollView.allowsKeyboardScrolling = false
     // Pull to refresh throws on the Mac, where there's no pulling a page down.
     #if !targetEnvironment(macCatalyst)
     webView.scrollView.refreshControl = UIRefreshControl()

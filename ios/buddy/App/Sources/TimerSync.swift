@@ -12,6 +12,8 @@ enum TimerSync {
   /// the app is closed, and for each activity's own update token.
   static func observeTokens() {
     Task {
+      // Before 17.2 a Live Activity can only start from the app, never from a push.
+      guard #available(iOS 17.2, *) else { return }
       for await token in Activity<TimerActivityAttributes>.pushToStartTokenUpdates {
         let hex = token.map { String(format: "%02x", $0) }.joined()
         var tokens = SharedStore.load([String: String].self, key: "push_to_start_tokens") ?? [:]
@@ -111,18 +113,22 @@ enum TimerSync {
   }
 }
 
-/// AlarmKit, so a timer can ring through silent mode and Focus with a full-screen alert.
+/// AlarmKit, so a timer can ring through silent mode and Focus with a full-screen alert. AlarmKit
+/// came with iOS 26; before that a timer only reaches the device as a notification.
 enum AlarmBridge {
+  @available(iOS 26, *)
   struct Metadata: AlarmMetadata {
     var timerId: Int
   }
 
   static func requestAuthorization() async -> Bool {
+    guard #available(iOS 26, *) else { return false }
     let state = (try? await AlarmManager.shared.requestAuthorization()) ?? .denied
     return state == .authorized
   }
 
   static var authorizationState: PermissionState {
+    guard #available(iOS 26, *) else { return .denied }
     switch AlarmManager.shared.authorizationState {
     case .authorized: return .granted
     case .denied: return .denied
@@ -136,9 +142,11 @@ enum AlarmBridge {
   private static let queue = AlarmQueue()
 
   static func sync(_ timer: TimerData) async {
+    guard #available(iOS 26, *) else { return }
     await queue.run { await apply(timer) }
   }
 
+  @available(iOS 26, *)
   private static func apply(_ timer: TimerData) async {
     let key = String(timer.id)
     let existing = AlarmIds.all[key].flatMap(UUID.init(uuidString:))
@@ -196,6 +204,7 @@ enum AlarmBridge {
   /// Cancels the alarms of timers that are over, and any alarm this phone isn't tracking: every
   /// alarm the app sets is for a timer, so an untracked one can only ring with nothing to stop it.
   static func cancelMissing(keeping live: Set<Int>) async {
+    guard #available(iOS 26, *) else { return }
     await queue.run {
       for key in AlarmIds.all.keys where !live.contains(Int(key) ?? -1) {
         AlarmIds.cancel(timerId: Int(key) ?? -1)

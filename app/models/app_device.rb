@@ -249,6 +249,7 @@ class AppDevice < ApplicationRecord
       hot_link_folders:     folders,
       hot_link_places:      AppDevices::HotLinkPlaces.call(user),
       dark_mode:            !!user.dark_mode?,
+      app_icon:             AppDevices::OpensTo.pet(user, preference(:opens_to)),
       last_seen_at:         last_seen_at,
       created_at:           created_at,
     }

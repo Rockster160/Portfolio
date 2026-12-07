@@ -57,6 +57,26 @@ RSpec.describe "Buddy app device API", type: :request do
     expect(device.reload).to be_available(:live_activities)
   end
 
+  it "wears the pet it opens to, and their own Buddy's otherwise", :aggregate_failures do
+    own = user.byte_conversations.create!(mode: :buddy, buddy_theme: "kumoko", theme_chosen: true)
+    ByteConversation.pin_primary!(own)
+    board = user.byte_conversations.create!(
+      mode:         :buddy,
+      buddy_theme:  "cobalt",
+      theme_chosen: true,
+      metadata:     { board: true },
+    )
+    device, token = AppDevice.issue!(user, name: "iPad")
+    headers = { "Authorization" => "Bearer #{token}" }
+
+    get "/api/ios/device", headers: headers
+    expect(response.parsed_body["app_icon"]).to eq("kumoko")
+
+    device.update!(preferences: { opens_to: "board:#{board.id}" })
+    get "/api/ios/device", headers: headers
+    expect(response.parsed_body["app_icon"]).to eq("cobalt")
+  end
+
   it "switches a feature off when iOS stops allowing it" do
     device, token = AppDevice.issue!(user, name: "Phone", permissions: { location: "granted" })
     device.update!(features: device.features + ["location"])

@@ -275,7 +275,7 @@ struct PanelWidget: Widget {
     .configurationDisplayName("Panel")
     .description("Anything a Jil task puts in a panel: values, rows, charts, images, buttons.")
     .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
-    .pushHandler(BuddyWidgetPushHandler.self)
+    .reloadsOnPush()
   }
 }
 
