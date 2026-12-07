@@ -38,6 +38,23 @@ RSpec.describe ListHtmlChannel, type: :channel do
     )
   end
 
+  it "refuses a subscription to a list the person isn't on" do
+    other = List.create!(name: "Someone Else's Spec")
+
+    subscribe(channel_id: "list_#{other.id}")
+
+    expect(subscription).to be_rejected
+  end
+
+  it "changes nothing on an item from another list" do
+    other = List.create!(name: "Someone Else's Spec")
+    theirs = other.list_items.create!(name: "Not yours")
+
+    perform :receive, { "list_item" => { "id" => theirs.id, "checked" => true } }
+
+    expect(theirs.reload.deleted?).to be(false)
+  end
+
   it "fires :changed when nothing left or joined the list" do
     perform :receive, { "list_item" => { "id" => item.id, "name" => "Renamed" } }
 

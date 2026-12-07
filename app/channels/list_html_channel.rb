@@ -1,6 +1,12 @@
 class ListHtmlChannel < ApplicationCable::Channel
+  include ListStream
+
+  # What a socket message may change on an item. Ticks from the lists pages go
+  # through ListChanges now; this serves pages still open on an older copy.
+  RECEIVABLE = [:checked, :name, :category].freeze
+
   def subscribed
-    stream_from "#{params[:channel_id]}_html_channel"
+    stream_list(:html_channel)
   end
 
   def unsubscribed
@@ -8,11 +14,12 @@ class ListHtmlChannel < ApplicationCable::Channel
   end
 
   def receive(data)
-    # Todo - use strong params and validate id and user
-    data = data.deep_symbolize_keys!
-    item = ListItem.with_deleted.find(data[:list_item].delete(:id))
+    attrs = data.deep_symbolize_keys[:list_item].to_h
+    item = subscribed_list&.list_items&.with_deleted&.find_by(id: attrs[:id])
+    return if item.nil?
+
     was_deleted = item.deleted?
-    item.update(data[:list_item])
+    item.update(attrs.slice(*RECEIVABLE))
 
     item.notify_jil(transition(was_deleted, item))
   end
