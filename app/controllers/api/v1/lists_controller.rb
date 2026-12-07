@@ -24,9 +24,12 @@ class Api::V1::ListsController < Api::V1::BaseController
   def order_items
     @list = current_list
 
-    params[:item_ids].each_with_index do |id, index|
-      @list.list_items.find(id).update(position: index)
+    # Items sort highest first, so the first id given gets the highest order.
+    ids = Array(params[:item_ids])
+    ids.each_with_index do |id, index|
+      @list.list_items.find(id).update(sort_order: ids.length - index, do_not_broadcast: true)
     end
+    @list.broadcast!
 
     serialize @list
   end
