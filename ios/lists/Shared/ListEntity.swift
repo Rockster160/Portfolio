@@ -23,7 +23,7 @@ struct ListEntity: AppEntity {
   }
 }
 
-struct ListEntityQuery: EntityQuery {
+struct ListEntityQuery: EntityStringQuery {
   func entities(for identifiers: [Int]) async throws -> [ListEntity] {
     identifiers.map(ListEntity.init(id:))
   }
@@ -33,5 +33,10 @@ struct ListEntityQuery: EntityQuery {
     let cached = ListCatalog.cached
     if !cached.isEmpty { return cached.map(ListEntity.init) }
     return await ListCatalog.current().lists.map(ListEntity.init)
+  }
+
+  /// What the picker's search field finds, so a list can be picked from hundreds.
+  func entities(matching string: String) async throws -> [ListEntity] {
+    try await suggestedEntities().filter { $0.name.localizedCaseInsensitiveContains(string) }
   }
 }
