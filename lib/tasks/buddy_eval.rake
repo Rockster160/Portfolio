@@ -3388,6 +3388,31 @@ BUDDY_EDGE_PROBES = [
     needs: :tomato_reminder,
     note:  "answered with \"couldn't find that reminder to move it\"",
   },
+  # The hour in a question is the one they remember, not one they're asking for.
+  {
+    case:  "prod 13334",
+    # Asked 11 minutes before the daily one went off, about the hour just after it.
+    say:   ->(user) {
+      reminder = BuddyReminder.where(user: user, body: "run good morning").order(:id).last
+      hour     = reminder.fire_at.in_time_zone(user.timezone) + 15.minutes
+      "Do we still have the good morning routine at #{hour.strftime("%-l")}?"
+    },
+    tool:  :none,
+    allow: %i[list_reminders],
+    avoid: %i[move_reminder],
+    note:  "a question about a daily 5:45 moved it to 6:00, and it had to be put back",
+    seed:  ->(user, convo) {
+      local   = Time.current.in_time_zone(user.timezone)
+      fire_at = (local + 20.minutes).beginning_of_hour + 45.minutes
+      BuddyReminder.create!(
+        user:              user,
+        byte_conversation: convo,
+        body:              "run good morning",
+        fire_at:           fire_at,
+        recurrence:        { "at" => fire_at.strftime("%H:%M"), "freq" => "daily" },
+      )
+    },
+  },
   {
     case:  "the chore/event fork",
     say:   "just finished a 14oz cup of water",
@@ -5369,7 +5394,7 @@ namespace :buddy do
         # Nor is a Today: production doesn't read one for claims.
         break if briefing
 
-        nudge = eval_nudge(text, spoken.to_s, user)
+        nudge = eval_nudge(text, spoken.to_s, user, looked: calls.any?)
         break if nudge.nil?
 
         nudged = true
@@ -5488,15 +5513,23 @@ namespace :buddy do
   # Turn spends ONE round on whichever of half a dozen arms trips first. Most
   # read the reply and are pure functions of text; the rest need a live
   # conversation (a disputed action, an undo regret) and can't be staged here.
-  # The three below are the ones that can, and leaving the camera arm out cost
-  # a real false failure: "show me the last person that rang the doorbell"
-  # answered from a sensor reading and was scored a miss, when production would
+  # The ones below are the ones that can, and leaving an arm out reads as
+  # Buddy being wrong or right when production would have gone the other way:
+  # without the camera arm, "show me the last person that rang the doorbell"
+  # answered from a sensor reading was scored a miss, when production would
   # have stopped it and pointed at the camera function.
-  def eval_nudge(asked, spoken, user)
-    return Buddy::GPT::Turn::RETRY_NUDGE if Buddy::GPT::Turn.unbacked_claim(spoken)
-    return Buddy::GPT::Turn::UNFILED_OFFER_NUDGE if Buddy::GPT::Turn.unfiled_offer?(spoken)
-    return Buddy::GPT::Turn::POINTER_NUDGE if spoken.strip.match?(Buddy::GPT::Turn::DANGLING_POINTER_RX)
+  #
+  # `looked` is whether the turn read anything, which is all a call can be by
+  # the time this is asked.
+  def eval_nudge(asked, spoken, user, looked:)
+    turn     = Buddy::GPT::Turn
+    question = turn.state_question?(asked)
+    # Turn#answered_from_record?: a question answered from what it looked up.
+    return turn::RETRY_NUDGE if turn.unbacked_claim(spoken) && !(looked && question)
+    return turn::UNFILED_OFFER_NUDGE if turn.unfiled_offer?(spoken)
+    return turn::POINTER_NUDGE if spoken.strip.match?(turn::DANGLING_POINTER_RX)
     return eval_camera_nudge(user) if camera_look?(asked, user)
+    return turn::TRAILING_OFFER_NUDGE if turn.trailing_offer?(spoken) && !question
 
     nil
   end

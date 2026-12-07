@@ -352,6 +352,14 @@ module Buddy
         !asked && body.match?(SILENT_TURN_STATE_RX)
       end
 
+      # A question about how things stand, as opposed to an order phrased as
+      # one. "Can you add milk?" is a command with a question mark on it and
+      # gets no carve-out; "is that on the Stash pile?" is asking.
+      def self.state_question?(said)
+        said = said.to_s
+        said.match?(QUESTION_RX) && !said.match?(COMMAND_REQUEST_RX)
+      end
+
       def self.unbacked_claim(body)
         return nil if body.blank?
         return :call if body.match?(TRIED_CLAIM_RX)
@@ -3233,6 +3241,11 @@ module Buddy
         # reads position rather than intent, so it is the one most likely to
         # spend a round and change nothing - and it is above nothing, so it only
         # ever runs when every arm with real evidence has passed.
+        #
+        # Not on an answer to a question. There the offer is to change what they
+        # only asked about, and told to "do it", the model does: "is the TV on?"
+        # turns it off, and "do we still have the 5:45 at 6?" moves it to 6.
+        return nil if asked_about_state?
         return TRAILING_OFFER_NUDGE if self.class.trailing_offer?(spoken.to_s)
 
         nil
@@ -4890,14 +4903,10 @@ module Buddy
         (?:me|us)\b
       /xi
 
-      # A question about how things stand, as opposed to an order phrased as
-      # one. "Can you add milk?" is a command with a question mark on it and
-      # gets no carve-out; "is that on the Stash pile?" is asking.
       def asked_about_state?
         return false if self_initiated?
 
-        said = @inbound.body.to_s
-        said.match?(QUESTION_RX) && !said.match?(COMMAND_REQUEST_RX)
+        self.class.state_question?(@inbound.body)
       end
 
       # They asked how things stand, and the turn went and looked. The reply is

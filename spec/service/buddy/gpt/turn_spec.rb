@@ -674,6 +674,36 @@ RSpec.describe Buddy::GPT::Turn do
     end
   end
 
+  describe "the trailing offer round" do
+    def nudged?(client)
+      nudge = described_class::TRAILING_OFFER_NUDGE
+      client.calls.any? { |call| call.input.pluck(:content).include?(nudge) }
+    end
+
+    it "sends the offer back to be done" do
+      offer  = "Sunscreen, towels and snacks are the big three. Want me to make a checklist?"
+      client = run(
+        [
+          { text: offer },
+          { text: "Here's the checklist." },
+        ],
+        text: "Thinking about packing for the beach.",
+      )
+
+      expect(nudged?(client)).to be(true)
+    end
+
+    # The offer there is to change what they only asked about, and "do it"
+    # moved a daily 5:45 to 6.
+    it "leaves an offer alone on an answer to a question" do
+      offer  = "Yep, it fires at 5:45 every day, not 6. Want me to move it to 6?"
+      client = run([{ text: offer }], text: "Do we still have the good morning routine at 6?")
+
+      expect(nudged?(client)).to be(false)
+      expect(reply.body).to eq(offer)
+    end
+  end
+
   # A fired reminder is `deliver_plain`'s own message, carrying
   # `source: reminder` metadata, and it is never part of a reply. So the wire
   # format inside one is always written rather than delivered.
