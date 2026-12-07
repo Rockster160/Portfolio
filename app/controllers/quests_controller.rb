@@ -16,7 +16,10 @@ class QuestsController < ApplicationController
   end
 
   def show
-    render(@board.trainer? ? :trainer : :show)
+    return render(:trainer) if @board.trainer?
+
+    @monitor_channels = monitor_channels
+    render(:show)
   end
 
   # `kind` picks a trainer board; anything else is a quests board.
@@ -140,6 +143,13 @@ class QuestsController < ApplicationController
   end
 
   private
+
+  # Every channel a Jil task the person can run answers on, offered when a
+  # monitor card is set up.
+  def monitor_channels
+    tasks = current_user.accessible_tasks.active.enabled.where("listener ILIKE 'monitor:%'")
+    tasks.filter_map { |task| task.monitor.to_s.split.first }.uniq.sort
+  end
 
   def set_board
     @board = current_user.quest_boards.find(params[:id])

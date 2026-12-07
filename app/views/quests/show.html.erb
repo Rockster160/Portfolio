@@ -83,6 +83,7 @@
         </div>
         <div class="form-actions">
           <button type="button" class="ghost" data-quick-rotation title="Track which of a set turns up each day">Rotation…</button>
+          <button type="button" class="ghost" data-quick-monitor title="Show what a Jil task sends on a monitor channel">Monitor…</button>
           <button type="button" class="ghost" data-quick-advanced>Advanced…</button>
           <button type="submit" class="primary">Add</button>
         </div>
@@ -346,6 +347,52 @@
         <button type="button" class="quests-row-remove" data-remove-option aria-label="Remove">×</button>
       </div>
     </template>
+  </div>
+
+  <%# ---------- Monitor: what a Jil task broadcasts, as a card ---------- %>
+  <div class="chores-modal-backdrop hidden" data-monitor-modal>
+    <div class="chores-modal chore-edit-modal">
+      <div class="modal-head">
+        <h3 data-monitor-title>Add Monitor</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <form class="chore-form basic" data-monitor-form autocomplete="off" novalidate data-form-type="other">
+        <div class="form-section identity-row" data-monitor-icon>
+          <%= render "shared/icon_stack", name: "monitor_icon", value: nil, label: "Monitor icon" %>
+          <div class="identity-names">
+            <label class="field-label">Name</label>
+            <input type="text" data-monitor-field="name" placeholder="Turnips"
+                   autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                   data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+            <input type="text" data-monitor-field="section" list="quests-monitor-sections" placeholder="Section (none)"
+                   autocomplete="off" data-1p-ignore="true" data-lpignore="true">
+            <datalist id="quests-monitor-sections" data-monitor-sections></datalist>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Channel</label>
+          <span class="field-hint">
+            The Jil task listening on <code>monitor::channel</code> runs when the board opens.
+            Its content shows as text, and a <code>chart</code> in its data is drawn under it.
+          </span>
+          <input type="text" data-monitor-field="channel" list="quests-monitor-channels" placeholder="turnips" required
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+          <datalist id="quests-monitor-channels">
+            <% @monitor_channels.each do |channel| %>
+              <option value="<%= channel %>"></option>
+            <% end %>
+          </datalist>
+        </div>
+
+        <div class="form-actions">
+          <button type="button" class="danger" data-monitor-delete>Delete</button>
+          <button type="button" class="ghost" data-action="cancel">Cancel</button>
+          <button type="submit" class="primary">Save</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <%# ---------- ×N: how many at once ---------- %>

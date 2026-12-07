@@ -55,7 +55,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
   function itemOptions() {
     const board = getBoard();
     const date = QuestRules.gameDate(new Date(), QuestRules.resetHourOf(board));
-    return board.items.filter(i => i.id !== editing?.id && i.kind !== "rotation").map(i => {
+    return board.items.filter(i => i.id !== editing?.id && i.kind !== "rotation" && i.kind !== "monitor").map(i => {
       const title = QuestRules.displayName(i, QuestRules.resolveTarget(board, i, date)) || "(unnamed)";
       return { id: i.id, title, icon: i.icon };
     });

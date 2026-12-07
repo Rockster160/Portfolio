@@ -4,7 +4,8 @@
 // Tap a circle to count it, hold to undo the last thing done to it, ×N to
 // count several at once. Edit mode shows every quest, on the board right now
 // or not, to tap into the editor or drag into a new order or section. A
-// rotation is drawn as a card below its section's circles instead of as one.
+// rotation or a monitor is drawn as a card below its section's circles instead
+// of as one.
 // Sections are drawn in the board's order (set in settings), with quests in no
 // section above them all.
 
@@ -14,6 +15,8 @@ import { setupEditModal } from "./edit_modal";
 import QuestRotation from "./rotation";
 import { createRotationCard } from "./rotation_card";
 import { setupRotationModal } from "./rotation_modal";
+import QuestMonitor, { createMonitorCard } from "./monitor_card";
+import { setupMonitorModal } from "./monitor_modal";
 import QuestAsk from "./ask";
 import { setupAskModal } from "./ask_modal";
 import { renderIconValue, loadIconPool, onIconPoolChanged } from "../../icon_picker";
@@ -38,6 +41,7 @@ function bootQuests(root) {
 
   const cards = new Map();
   const rotationCards = new Map();
+  const monitorCards = new Map();
   let editMode = false;
   let multiMode = false;
   let dragging = false;
@@ -218,9 +222,10 @@ function bootQuests(root) {
     const sections = new Map([["", []], ...QuestRules.sectionNames(b).map(n => [n, []])]);
     b.items.forEach(item => {
       const rotation = QuestRotation.isRotation(item);
-      const visible = rotation || QuestRules.isVisible(b, item, now);
+      const monitor = QuestMonitor.isMonitor(item);
+      const visible = rotation || monitor || QuestRules.isVisible(b, item, now);
       if (!visible && !editMode) return;
-      sections.get(item.section || "").push({ item, visible, rotation });
+      sections.get(item.section || "").push({ item, visible, card: rotation || monitor, monitor });
     });
     sections.forEach((entries, name) => {
       if (!entries.length && !name) sections.delete(name);
@@ -230,17 +235,13 @@ function bootQuests(root) {
     const sectionNodes = [];
     sections.forEach((entries, name) => {
       const { section, grid, rotations } = sectionFor(name);
-      placeInOrder(rotations, entries.filter(e => e.rotation).map(({ item }) => {
-        let card = rotationCards.get(item.id);
-        if (!card) {
-          card = createRotationCard({ item, getBoard: board, getToday: today, onToggle: pickOption, onEdit: rotationEditor.open });
-          rotationCards.set(item.id, card);
-        }
+      placeInOrder(rotations, entries.filter(e => e.card).map(({ item, monitor }) => {
+        const card = monitor ? monitorCardFor(item) : rotationCardFor(item);
         card.render(item);
         seen.add(item.id);
         return card.node;
       }));
-      const nodes = entries.filter(e => !e.rotation).map(({ item, visible }) => {
+      const nodes = entries.filter(e => !e.card).map(({ item, visible }) => {
         let node = cards.get(item.id);
         const firstPaint = !node;
         if (!node) { node = buildCard(item); cards.set(item.id, node); }
@@ -260,6 +261,11 @@ function bootQuests(root) {
     });
     [...cards.keys()].forEach(id => { if (!seen.has(id)) cards.delete(id); });
     [...rotationCards.keys()].forEach(id => { if (!seen.has(id)) rotationCards.delete(id); });
+    [...monitorCards.keys()].forEach(id => {
+      if (seen.has(id)) return;
+      monitorCards.get(id).destroy();
+      monitorCards.delete(id);
+    });
     emptyEl.classList.toggle("hidden", [...sections.values()].some(entries => entries.length));
 
     const day = today().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
@@ -268,6 +274,24 @@ function bootQuests(root) {
     pendingEl.classList.toggle("hidden", !pending);
     pendingEl.textContent = `${pending} pending`;
     if (editMode) bindSortables();
+  }
+
+  function rotationCardFor(item) {
+    let card = rotationCards.get(item.id);
+    if (!card) {
+      card = createRotationCard({ item, getBoard: board, getToday: today, onToggle: pickOption, onEdit: rotationEditor.open });
+      rotationCards.set(item.id, card);
+    }
+    return card;
+  }
+
+  function monitorCardFor(item) {
+    let card = monitorCards.get(item.id);
+    if (!card) {
+      card = createMonitorCard({ item, onEdit: monitorEditor.open });
+      monitorCards.set(item.id, card);
+    }
+    return card;
   }
 
   // ------------------------------------------------------------ actions
@@ -444,6 +468,15 @@ function bootQuests(root) {
     },
   });
 
+  const monitorEditor = setupMonitorModal({
+    getBoard: board,
+    onSave:   saveItem,
+    onDelete(item) {
+      board().items = board().items.filter(i => i.id !== item.id);
+      commit();
+    },
+  });
+
   const editor = setupEditModal({
     getBoard: board,
     onSave:   saveItem,
@@ -556,6 +589,13 @@ function bootQuests(root) {
     const icon = quickStack.__iconValue().trim();
     closeQuick();
     rotationEditor.open(QuestRotation.newRotation({ name, icon }), { isNew: true });
+  });
+
+  quickModal.querySelector("[data-quick-monitor]").addEventListener("click", () => {
+    const name = quickName.value.trim();
+    const icon = quickStack.__iconValue().trim();
+    closeQuick();
+    monitorEditor.open(QuestMonitor.newMonitor(QuestRules.newId("q"), { name, icon }), { isNew: true });
   });
 
   const askModal = setupAskModal(root.querySelector("[data-ask-modal]"));
@@ -750,6 +790,7 @@ function bootQuests(root) {
     store.flush();
     commit({ always: false });
     render();
+    monitorCards.forEach(card => card.refresh());
   });
   // Time windows open and close, and the day rolls over, with nobody tapping
   // (a batch quest reading yesterday can finish on its own).

@@ -204,8 +204,8 @@ html.html-ctr-quests {
     font-size: 13px !important;
     border-radius: 999px;
   }
-  // A rotation card, under its section's circles: its name, the week across
-  // the top, every option below.
+  // A rotation or monitor card, under its section's circles. A rotation's has
+  // its name, the week across the top, every option below.
   .quests-rotations {
     display: grid;
     gap: 12px;
@@ -216,6 +216,9 @@ html.html-ctr-quests {
   .quests-rotation {
     margin: 0 auto;
     width: 100%;
+    // A grid item is as wide as its content by default, and a chart's canvas
+    // would hold the card open past the screen.
+    min-width: 0;
     max-width: 560px;
     padding: 12px;
     border-radius: 16px;
@@ -373,6 +376,30 @@ html.html-ctr-quests {
   }
   .qr-badge.due {
     color: #FACC15;
+  }
+  // A monitor card: the task's text, then its chart. Faded while the task
+  // works on a new one.
+  .quests-monitor {
+    transition: opacity 0.2s;
+  }
+  .quests-monitor.loading .qm-text {
+    opacity: 0.6;
+  }
+  .qm-text {
+    color: var(--chores-text);
+    font-size: 15px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+  .qm-text p {
+    margin: 0 0 4px;
+  }
+  .qm-empty {
+    color: var(--chores-muted) !important;
+    font-size: 13px;
+  }
+  .qm-chart {
+    margin-top: 10px;
   }
   .qr-empty {
     grid-column: 1 / -1;

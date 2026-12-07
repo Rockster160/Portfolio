@@ -1,0 +1,25 @@
+// A chart a Jil task hands a page (support/panel_chart.js): a fixed-height
+// canvas box, since Chart.js fills its parent, then a key when there's more
+// than one series.
+.panel-chart-canvas {
+  position: relative;
+  height: 180px;
+}
+
+.panel-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.panel-chart-key i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
