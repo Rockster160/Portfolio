@@ -703,8 +703,8 @@ RSpec.describe FeatureBuilder do
   end
 
   describe "a build in another repo" do
-    let(:hass) { "Rockster160/hass-config" }
-    let(:repository) { { "full_name" => hass } }
+    let(:parkour) { "Rockster160/ParkourUtah" }
+    let(:repository) { { "full_name" => parkour } }
     let(:portfolio_build) {
       FeatureBuild.create!(
         user:      user,
@@ -718,16 +718,16 @@ RSpec.describe FeatureBuilder do
 
     before {
       allow(ByteLocal).to receive(:builder).and_return(true)
-      build.update!(status: :running, repo: hass)
-      described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/#{hass}/pull/42" })
+      build.update!(status: :running, repo: parkour)
+      described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/#{parkour}/pull/42" })
       MergeQueue.enqueue!(portfolio_build)
     }
 
     it "stays out of the merge queue, and shows the repo on its card and its PR" do
       expect(build.reload.queue_position).to be_nil
       expect(MergeQueue.builds(user)).to eq([portfolio_build])
-      expect(build.status_line).to include("Ready for review", "[hass-config PR #42]")
-      expect(build.pr_markdown).to eq("[hass-config PR #42](https://github.com/#{hass}/pull/42)")
+      expect(build.status_line).to include("Ready for review", "[ParkourUtah PR #42]")
+      expect(build.pr_markdown).to eq("[ParkourUtah PR #42](https://github.com/#{parkour}/pull/42)")
     end
 
     it "finds its PR by repo, though Portfolio has one with the same number" do
@@ -767,7 +767,7 @@ RSpec.describe FeatureBuilder do
       expect(MergeQueue.deploying(user)).to be_empty
       expect(described_class.stage(build, nil)).to eq("merged, to pull")
 
-      expect { described_class.pulled!(hass, ["abc1234"]) }.to change {
+      expect { described_class.pulled!(parkour, ["abc1234"]) }.to change {
         described_class.pending_count(user)
       }.by(-1)
 
@@ -777,7 +777,7 @@ RSpec.describe FeatureBuilder do
 
     # The steps live in the PR; the card is what gets read.
     it "says it still needs setting up when its PR lists steps for after the merge" do
-      body = "Follows the Discord mute.\n\n## After merging\n\n1. Create the Discord app\n"
+      body = "Adds the class schedule.\n\n## After merging\n\n1. Add the calendar key\n"
       described_class.github!(:pull_request, {
         "action"       => "closed",
         "repository"   => repository,
@@ -786,7 +786,7 @@ RSpec.describe FeatureBuilder do
           "body"             => body,
         ),
       })
-      described_class.pulled!(hass, ["abc1234"])
+      described_class.pulled!(parkour, ["abc1234"])
 
       expect(build.reload.status_line).to include("Shipped - needs setup, see the PR")
     end
@@ -800,7 +800,7 @@ RSpec.describe FeatureBuilder do
           "body"             => "Done.",
         ),
       })
-      described_class.pulled!(hass, ["abc1234"])
+      described_class.pulled!(parkour, ["abc1234"])
 
       expect(build.reload.status_line).to include("Shipped")
       expect(build.status_line).not_to include("needs setup")
@@ -813,6 +813,77 @@ RSpec.describe FeatureBuilder do
 
       expect(said).to eq(:ignored)
       expect(FeatureBuildSyncWorker).not_to have_received(:perform_async)
+    end
+  end
+
+  describe "a build in a repo with a deploy of its own" do
+    let(:hass) { "Rockster160/hass-config" }
+    let(:repository) { { "full_name" => hass } }
+
+    before {
+      allow(ByteLocal).to receive(:builder).and_return(true)
+      allow(FeatureBuildDeployWorker).to receive(:perform_async)
+      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      build.update!(status: :running, repo: hass)
+      described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/#{hass}/pull/42" })
+    }
+
+    def merge!(labels: [])
+      described_class.github!(:pull_request, {
+        "action"       => "closed",
+        "repository"   => repository,
+        "pull_request" => pull_request(merged: true).merge(
+          "merge_commit_sha" => "abc1234",
+          "labels"           => labels.map { |name| { "name" => name } },
+        ),
+      })
+    end
+
+    it "is handed the merge once approved on GitHub" do
+      described_class.github!(:pull_request_review, {
+        "action"       => "submitted",
+        "repository"   => repository,
+        "pull_request" => pull_request,
+        "review"       => { "user" => { "login" => "Rockster160" }, "state" => "approved", "body" => "" },
+      })
+
+      expect(ByteLocal).to have_received(:builder).with(:land, build_id: build.id)
+      expect(described_class.stage(build.reload, nil)).to eq("merging")
+    end
+
+    it "deploys from its merge, restarting when its PR is labeled for it, with nothing to pull", :aggregate_failures do
+      merge!(labels: ["restart"])
+
+      expect(FeatureBuildDeployWorker).to have_received(:perform_async).with(build.id, true)
+      expect(FeatureBuild.to_pull).to be_empty
+      expect(described_class.pending_count(user)).to eq(0)
+      expect(build.reload.status_line).to include("Merged, deploying")
+    end
+
+    it "reloads rather than restarts when its PR isn't labeled" do
+      merge!
+
+      expect(FeatureBuildDeployWorker).to have_received(:perform_async).with(build.id, false)
+    end
+
+    it "says it shipped once the deploy is done" do
+      allow(HassDeploy).to receive(:call)
+      merge!
+      FeatureBuildDeployWorker.new.perform(build.id, true)
+
+      expect(HassDeploy).to have_received(:call).with(user, restart: true)
+      expect(build.reload.status_line).to include("Shipped")
+    end
+
+    it "says in its thread why a deploy that failed didn't go live", :aggregate_failures do
+      allow(HassDeploy).to receive(:call).and_raise(HassDeploy::Failed, "automation.reload answered 500")
+      merge!
+      FeatureBuildDeployWorker.new.perform(build.id, false)
+
+      expect(build.reload.status_line).to include("Merged, but it didn't go live: automation.reload answered 500")
+      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).with(
+        hash_including(text: include("didn't go live"), push_title: "Didn't go live: #{build.full_title}"),
+      )
     end
   end
 

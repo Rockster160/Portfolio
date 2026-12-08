@@ -310,7 +310,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
   describe "a merge in another repo" do
     before {
       build.update!(
-        repo:        "Rockster160/hass-config",
+        repo:        "Rockster160/ParkourUtah",
         status:      :finished,
         finished_at: Time.current,
         merge_sha:   "abc1234",
@@ -320,7 +320,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     it "is listed to pull until it's marked pulled" do
       get system_claude_path
 
-      expect(response.body).to include("To pull", "git -C ~/code/hass-config pull")
+      expect(response.body).to include("To pull", "git -C ~/code/ParkourUtah pull")
 
       post system_claude_pulled_path(id: build.id)
 

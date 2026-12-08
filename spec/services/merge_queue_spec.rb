@@ -74,6 +74,24 @@ RSpec.describe MergeQueue do
     expect(described_class.state(first)).to eq(:approved)
   end
 
+  it "keeps a line for each repo that lands, and holds only Portfolio's for its deploy" do
+    hass = build_with_pr("Porch light", 4)
+    hass.update!(repo: "Rockster160/hass-config")
+    FeatureBuild.create!(
+      user:      user,
+      title:     "Shipped",
+      request:   "shipped",
+      status:    :finished,
+      merge_sha: "abc1234",
+    )
+
+    described_class.approve!(first)
+    described_class.approve!(hass)
+
+    expect(handed).to eq([hass.id])
+    expect(described_class.state(first.reload)).to eq(:approved)
+  end
+
   it "says when a build is waiting on an answer rather than a review" do
     first.update!(question: "Dark by default?")
 

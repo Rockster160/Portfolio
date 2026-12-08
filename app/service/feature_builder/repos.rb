@@ -2,7 +2,9 @@
 # each, and each needs the same webhook as Portfolio (FeatureBuilder.github!)
 # for its PR's review and merge to reach the build.
 #
-# Portfolio is the only one with a merge queue and a deploy behind it. A PR
+# A repo that LANDS has its approved PRs merged by the build's own session, in
+# the merge queue, and put live by its deploy: Portfolio's ships from the push,
+# and each one in DEPLOYS runs from the merge (FeatureBuildDeployWorker). A PR
 # anywhere else is merged by its owner, and its build is then left to pull on
 # the laptop until the laptop's checkout has it (FeatureBuild.to_pull).
 #
@@ -28,6 +30,12 @@ module FeatureBuilder
                                    "change to HA's own config.",
       "Rockster160/ParkourUtah" => "The Parkour Utah gym's website (PKUT), a separate Rails app.",
       "Rockster160/slime-civ"   => "Slime Civ, a colony sim game in one HTML file of plain JavaScript.",
+    }.freeze
+
+    # What puts a merge live, for each repo that lands besides Portfolio. Each
+    # takes `call(user, restart:)` and raises its own Failed with a reason.
+    DEPLOYS = {
+      "Rockster160/hass-config" => :HassDeploy,
     }.freeze
 
     MODEL = BranchName::MODEL
@@ -72,6 +80,19 @@ module FeatureBuilder
 
     def portfolio?(repo)
       repo.to_s.casecmp?(PORTFOLIO)
+    end
+
+    def landed
+      [PORTFOLIO, *DEPLOYS.keys]
+    end
+
+    def lands?(repo)
+      landed.include?(repo.to_s)
+    end
+
+    # The deploy a merge in `repo` runs, or nil for one with none of its own.
+    def deploy_for(repo)
+      DEPLOYS[repo.to_s]&.then { |name| Object.const_get(name) }
     end
 
     def record_usage(result, user)

@@ -6,8 +6,9 @@
 # for another review. A merge holds the line until production is running it
 # and answering, so each deploy ships and is checked before the next merge.
 #
-# Only Portfolio's builds are in it. A PR in another repo has no deploy to
-# wait on, and its owner merges it (FeatureBuilder::Repos).
+# Each repo that lands (FeatureBuilder::Repos) has a line of its own, and only
+# Portfolio's waits on its deploy: another repo's deploy runs from the merge
+# and is done in moments. A PR in any other repo is merged by its owner.
 #
 # Nothing polls. The line moves whenever something that could free it
 # happens: an approval, a reorder, a build finishing or asking again, a deploy
@@ -22,7 +23,7 @@ module MergeQueue
 
   # Every build with an open PR, in the order they merge.
   def builds(user)
-    scope = FeatureBuild.portfolio.where(user: user).unfinished.where.not(pr_url: nil)
+    scope = FeatureBuild.landed.where(user: user).unfinished.where.not(pr_url: nil)
     scope.order(Arel.sql("queue_position ASC NULLS LAST"), :id)
   end
 
@@ -52,7 +53,7 @@ module MergeQueue
 
   # A PR just opened goes to the back of the line.
   def enqueue!(build)
-    return if build.queue_position || !build.portfolio?
+    return if build.queue_position || !build.lands?
 
     last = FeatureBuild.where(user: build.user).maximum(:queue_position).to_i
     build.update!(queue_position: last + 1)
@@ -129,21 +130,25 @@ module MergeQueue
     advance!(build.user)
   end
 
-  # Hands the merge to the first approved build that isn't held, unless one
-  # has it already. One that sat on it past LANDING_TIMEOUT gives it up, and
-  # its approval with it, so it isn't handed the same thing again at once.
+  # Hands each repo's merge to its first approved build that isn't held,
+  # unless one has it already. One that sat on it past LANDING_TIMEOUT gives it
+  # up, and its approval with it, so it isn't handed the same thing again at
+  # once.
   def advance!(user)
     ActiveRecord::Base.transaction {
       User.lock.find(user.id)
-      queue = builds(user).to_a
-      next if queue.any? { |build| landing?(build) }
-      next if deploying(user).exists?
-
-      queue.select(&:landing_at).each { |stale| stale.update!(landing_at: nil, approved_at: nil) }
-      nxt = queue.find { |build| build.approved_at && !build.held? }
-      next if nxt.nil?
-
-      nxt.update!(landing_at: Time.current) if ByteLocal.builder(:land, build_id: nxt.id)
+      builds(user).to_a.group_by(&:repo).each { |repo, queue| hand_on!(user, repo, queue) }
     }
+  end
+
+  def hand_on!(user, repo, queue)
+    return if queue.any? { |build| landing?(build) }
+    return if FeatureBuilder::Repos.portfolio?(repo) && deploying(user).exists?
+
+    queue.select(&:landing_at).each { |stale| stale.update!(landing_at: nil, approved_at: nil) }
+    nxt = queue.find { |build| build.approved_at && !build.held? }
+    return if nxt.nil?
+
+    nxt.update!(landing_at: Time.current) if ByteLocal.builder(:land, build_id: nxt.id)
   end
 end

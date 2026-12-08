@@ -108,8 +108,9 @@ class FeatureBuild < ApplicationRecord
   scope :newest,     -> { order(created_at: :desc) }
   scope :unfinished, -> { where(status: [:starting, :running, :stopped]) }
   scope :portfolio,  -> { where(repo: FeatureBuilder::Repos::PORTFOLIO) }
+  scope :landed,     -> { where(repo: FeatureBuilder::Repos.landed) }
   scope :to_pull, -> {
-    where.not(repo: FeatureBuilder::Repos::PORTFOLIO).where.not(merge_sha: nil).where(pulled_at: nil)
+    where.not(repo: FeatureBuilder::Repos.landed).where.not(merge_sha: nil).where(pulled_at: nil)
   }
 
   # A builder's branch names its build: `byte/<id>-<slug>`, or
@@ -130,6 +131,10 @@ class FeatureBuild < ApplicationRecord
 
   def portfolio?
     FeatureBuilder::Repos.portfolio?(repo)
+  end
+
+  def lands?
+    FeatureBuilder::Repos.lands?(repo)
   end
 
   def repo_name
@@ -189,13 +194,20 @@ class FeatureBuild < ApplicationRecord
     }.fetch(MergeQueue.state(self))
   end
 
-  # A merged build is deploying until production runs it, or, in another
-  # repo, waiting until the laptop has pulled it.
+  # A merged build is deploying until its deploy has put it live, or, in a
+  # repo with no deploy, waiting until the laptop has pulled it.
   def finished_step
     return (pr_url.present? ? "PR closed without merging" : "Finished") if merge_sha.blank?
-    return (pulled_at ? shipped_step : "Merged, waiting to be pulled") unless portfolio?
+    return (pulled_at ? shipped_step : "Merged, waiting to be pulled") unless lands?
+    return "Merged, but it didn't go live: #{error}" if deployed_at.nil? && deploy_failed?
 
     deployed_at ? shipped_step : "Merged, deploying"
+  end
+
+  # Portfolio's deploy reports nothing back, so only another repo's can have
+  # failed.
+  def deploy_failed?
+    !portfolio? && error.present?
   end
 
   def shipped_step

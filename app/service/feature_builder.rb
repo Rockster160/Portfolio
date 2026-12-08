@@ -647,6 +647,9 @@ module FeatureBuilder
   # A PR body heading for steps a person still has to take once it's merged: an
   # app to create, a setup command to run.
   SETUP_AFTER_MERGE_RX = /^\#{1,6}\s*After merg/i
+  # The label the builder puts on a PR whose change only takes effect after a
+  # full restart (`builder-pr merge --restart`).
+  RESTART_LABEL = :restart
 
   def pull_request!(payload, repo=Repos::PORTFOLIO)
     return :ignored unless payload["action"] == "closed"
@@ -664,6 +667,7 @@ module FeatureBuilder
         merge_sha:         payload.dig("pull_request", "merge_commit_sha"),
         setup_after_merge: SETUP_AFTER_MERGE_RX.match?(payload.dig("pull_request", "body").to_s),
       )
+      deploy!(build, payload["pull_request"])
     end
     unless ByteLocal.builder(:finish, build_id: build.id, merged: merged)
       FeatureBuildFinishWorker.perform_in(FeatureBuildFinishWorker::RETRY_IN, build.id, merged)
@@ -672,6 +676,24 @@ module FeatureBuilder
 
     finished!(build, merged: merged)
     :finished
+  end
+
+  # A merge in a repo with a deploy of its own puts it live, with a full
+  # restart when the PR carries RESTART_LABEL.
+  def deploy!(build, pull_request)
+    return if Repos.deploy_for(build.repo).nil?
+
+    labels = Array(pull_request.to_h["labels"]).filter_map { |label| label.to_h["name"]&.to_sym }
+    FeatureBuildDeployWorker.perform_async(build.id, labels.include?(RESTART_LABEL))
+  end
+
+  def deploy_failed!(build, reason)
+    build.update!(error: reason)
+    announce!(
+      build,
+      build.card("Merged, but it didn't go live: #{reason}", links: [build.pr_markdown]),
+      "Didn't go live: #{build.full_title}",
+    )
   end
 
   # The Mini has closed the session and removed the worktree and the branch.
@@ -1002,7 +1024,7 @@ module FeatureBuilder
   # Mini's report for it, when it's listed. Once it has a PR, its place in the
   # merge queue says more than the session does, except while merging.
   def stage(build, live)
-    return "merged, to pull" if build.merge_sha && !build.portfolio? && build.pulled_at.nil?
+    return "merged, to pull" if build.merge_sha && !build.lands? && build.pulled_at.nil?
     return build.status.humanize.downcase if build.status_failed? || build.status_finished?
     return (live["working"] ? "working" : "answered") if live && build.kind_quick?
     return pr_stage(build, live) if build.pr_url.present?
