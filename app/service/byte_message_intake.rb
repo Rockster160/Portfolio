@@ -195,6 +195,14 @@ class ByteMessageIntake
         return message
       end
 
+      # A feature request's card: the reply builds it, or goes to the build
+      # already working on it.
+      if (request = ::Buddy::FeatureRequests.replied_to(@user, target))
+        message = post!(state: :sent)
+        ::Buddy::FeatureRequests.reply!(request, message)
+        return message
+      end
+
       # Same for a drafted Jil change: its card and its questions belong to the
       # session drafting it, which already knows the change.
       if (draft = ::JilDrafts.replied_to(@user, target))

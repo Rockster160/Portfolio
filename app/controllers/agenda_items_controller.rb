@@ -429,6 +429,7 @@ class AgendaItemsController < ApplicationController
       duration_minutes:     new_duration_minutes,
       all_day:              old_sched.all_day,
       arrive_early_minutes: old_sched.arrive_early_minutes,
+      travel_by:            old_sched.travel_by,
       location:             old_sched.location,
       notes:                old_sched.notes,
       trigger_expression:   old_sched.trigger_expression,
@@ -901,7 +902,7 @@ class AgendaItemsController < ApplicationController
   def item_params
     raw = params.require(:agenda_item).permit(
       :agenda_id, :name, :kind, :color, :local_color, :start_at, :end_at, :all_day,
-      :notes, :location, :travel_nav_address, :arrive_early_minutes, :completed_at,
+      :notes, :location, :travel_nav_address, :arrive_early_minutes, :travel_by, :completed_at,
       :trigger_expression, :client_mutation_id
     )
 
@@ -938,6 +939,7 @@ class AgendaItemsController < ApplicationController
       :location,
       :travel_nav_address,
       :arrive_early_minutes,
+      :travel_by,
       :trigger_expression,
       :all_day,
       recurrence: [:freq, :interval, :unit, :by_set_pos, { by_day: [], by_month_day: [], excluded_dates: [] }],
@@ -984,6 +986,7 @@ class AgendaItemsController < ApplicationController
     attrs[:location] = item_params[:location] if item_params.key?(:location)
     attrs[:travel_nav_address] = item_params[:travel_nav_address] if item_params.key?(:travel_nav_address)
     attrs[:arrive_early_minutes] = item_params[:arrive_early_minutes] if item_params.key?(:arrive_early_minutes)
+    attrs[:travel_by] = item_params[:travel_by] if item_params.key?(:travel_by)
     attrs[:color] = item_params[:color] if item_params[:color].present?
     attrs[:trigger_expression] = item_params[:trigger_expression] if item_params.key?(:trigger_expression)
     attrs[:all_day] = item_params[:all_day] if item_params.key?(:all_day)

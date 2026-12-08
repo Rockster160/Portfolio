@@ -102,5 +102,24 @@ RSpec.describe "Buddy app widgets", type: :request do
 
       expect(titles(days: 1)).to eq(["Still coming"])
     end
+
+    it "sends when and how to leave for an item with a trip, and nothing for one without", :aggregate_failures do
+      start = 3.hours.from_now.change(usec: 0)
+      create(
+        :agenda_item,
+        agenda:   agenda,
+        name:     "Dentist",
+        start_at: start,
+        metadata: { travel: { leave_at: (start - 40.minutes).to_i, travel_minutes: 35 } },
+      )
+      create(:agenda_item, agenda: agenda, name: "Call mom", start_at: start)
+
+      get "/api/ios/widgets/agenda", params: { days: 1 }, headers: headers
+
+      items = response.parsed_body["items"].index_by { |item| item["title"] }
+      expect(Time.zone.parse(items["Dentist"]["leave_at"])).to eq(start - 40.minutes)
+      expect(items["Dentist"]["travel_by"]).to eq("car")
+      expect(items["Call mom"]).not_to have_key("leave_at")
+    end
   end
 end

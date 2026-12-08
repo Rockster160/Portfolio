@@ -29,6 +29,9 @@ const cases = {
   both: band({ "arrive-early-minutes": 10, "travel-minutes": 12, location: "Rowley's Red Barn" }),
   // Nought means nought, place or no place.
   explicit_zero: band({ "arrive-early-minutes": 0, "travel-minutes": 0, location: "Lucky Ones Coffee" }),
+  // Travelling by none is nowhere to leave for, so the buffer draws nothing.
+  travel_none: band({ "arrive-early-minutes": 5, "travel-minutes": 0, location: "Lucky Ones Coffee", "travel-by": "none" }),
+  travel_walk: band({ "arrive-early-minutes": 5, "travel-minutes": 0, location: "Lucky Ones Coffee", "travel-by": "walk" }),
 };
 
 console.log(JSON.stringify({ cases }));

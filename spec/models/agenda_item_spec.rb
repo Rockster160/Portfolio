@@ -32,6 +32,7 @@
 #  metadata             :jsonb            not null
 #  arrive_early_minutes :integer          default(0), not null
 #  client_mutation_id   :string
+#  travel_by            :string           default("car"), not null
 #  travel_nav_address   :string
 #
 
@@ -191,6 +192,56 @@ RSpec.describe AgendaItem do
       end
     end
 
+    describe "travel by" do
+      let(:start_at) { 1.day.from_now.change(hour: 14) }
+
+      def event(**attrs)
+        create(
+          :agenda_item,
+          agenda:   agenda,
+          kind:     "event",
+          start_at: start_at,
+          end_at:   start_at + 1.hour,
+          location: "Office",
+          **attrs,
+        )
+      end
+
+      it "is the car unless somebody picks otherwise, and only takes a real choice" do
+        expect(event.travel_by).to eq("car")
+        expect(event(travel_by: " Walk ").travel_by).to eq("walk")
+        expect(event(travel_by: "").travel_by).to eq("car")
+        expect(build(:agenda_item, agenda: agenda, travel_by: "boat")).not_to be_valid
+      end
+
+      it "folds the nonav and bike note lines into how they actually get there" do
+        expect(event(notes: "bike").travel_mode).to eq(:bike)
+        expect(event(notes: "nonav", travel_by: "walk").travel_mode).to eq(:none)
+        expect(event(notes: "bike", travel_by: "walk").travel_mode).to eq(:walk)
+        expect(event(travel_by: "bike").starts_car?).to be(false)
+        expect(event.starts_car?).to be(true)
+      end
+
+      it "has no travel to schedule anything around when it is none" do
+        expect(event(travel_by: "none")).not_to be_travelable
+        expect(event(travel_by: "walk")).to be_travelable
+      end
+
+      it "re-runs the travel chain and refires the item when it alone changes" do
+        item = event
+        allow(::AgendaTravelChainSyncWorker).to receive(:perform_async)
+        triggered = []
+        allow(::Jil).to receive(:trigger) { |_user, scope, data, **| triggered << [scope, data[:action]] }
+
+        item.update!(travel_by: "walk")
+
+        expect(::AgendaTravelChainSyncWorker).to have_received(:perform_async).with(user.id, anything)
+        expect(triggered).to eq([[:agenda_item, :updated]])
+        expect(item.serialize).to include("travel_by" => "walk")
+        expect(item.presentation_attrs).to include("travel-by" => "walk")
+      end
+    end
+
     it "carries arrive_early_minutes and metadata in serialize" do
       item = create(:agenda_item, agenda: agenda, kind: "task",
         start_at: 1.hour.from_now, arrive_early_minutes: 10, metadata: { travel_minutes: 7 })
@@ -255,6 +306,7 @@ RSpec.describe AgendaItem do
         allow_any_instance_of(::User).to receive(:address_book).and_return(address_book)
         allow(address_book).to receive(:home).and_return(nil)
         allow(address_book).to receive(:match_contact).and_return(nil)
+        allow(address_book).to receive(:address_in_phrase).and_return(nil)
         allow(address_book).to receive(:geocode).and_return(nil)
         allow(address_book).to receive(:nearest_from_name).and_return(nil)
         allow(address_book).to receive(:traveltime_seconds).and_return(nil)

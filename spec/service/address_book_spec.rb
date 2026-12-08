@@ -222,6 +222,31 @@ RSpec.describe AddressBook do
       expect(captured_url).to include("departure_time=#{future}")
     end
 
+    it "measures a walk on foot, with no traffic in the request" do
+      captured_url = nil
+      allow(RestClient).to receive(:get) { |url|
+        captured_url = url
+        stub_response(duration: 1900)
+      }
+
+      expect(book.traveltime_seconds("dest", "origin", at: 1.hour.from_now, mode: "walk")).to eq(1900)
+      expect(captured_url).to include("mode=walking")
+      expect(captured_url).not_to include("traffic_model")
+      expect(captured_url).not_to include("departure_time")
+    end
+
+    it "measures a bike on the road like the car" do
+      captured_url = nil
+      allow(RestClient).to receive(:get) { |url|
+        captured_url = url
+        stub_response(duration_in_traffic: 1200)
+      }
+
+      book.traveltime_seconds("dest", "origin", mode: "bike")
+      expect(captured_url).not_to include("mode=")
+      expect(captured_url).to include("traffic_model=best_guess")
+    end
+
     it "falls back to plain duration when duration_in_traffic is missing" do
       allow(RestClient).to receive(:get).and_return(stub_response(duration: 1500))
       expect(book.traveltime_seconds("dest", "origin")).to eq(1500)

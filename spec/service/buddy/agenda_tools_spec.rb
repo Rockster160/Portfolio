@@ -313,6 +313,65 @@ RSpec.describe "Buddy agenda tools" do
       end
     end
 
+    describe "how they get there" do
+      it "is the car unless they said, and takes the choice they named on an add" do
+        run(:add_agenda_item, { title: "Dinner", at: at, location: "Lucky Ones" })
+        run(:add_agenda_item, { title: "Gym", at: at, location: "Golds Gym", travel_by: :bike })
+        run(:add_agenda_item, { title: "Standup", at: at, repeat: "weekdays", travel_by: :walk })
+
+        expect(AgendaItem.find_by(name: "Dinner").travel_by).to eq("car")
+        expect(AgendaItem.find_by(name: "Gym").travel_by).to eq("bike")
+        expect(AgendaSchedule.find_by(name: "Standup").travel_by).to eq("walk")
+      end
+
+      it "changes it on the row and reads the change back" do
+        item = personal.agenda_items.create!(
+          name:     "Plunge",
+          start_at: at,
+          end_at:   at + 30.minutes,
+          kind:     :event,
+          location: "Cold Plunge",
+          status:   :confirmed,
+        )
+
+        result, = run(:edit_agenda_item, { item: "Plunge", travel_by: :walk })
+
+        expect(item.reload.travel_by).to eq("walk")
+        expect(Buddy::Tools[:edit_agenda_item][:receipt].call(result, ctx)).to eq("Plunge - walking ✓")
+      end
+
+      it "changes it on the whole rule when they asked for the series" do
+        schedule = personal.agenda_schedules.create!(
+          name:                 "Standup",
+          kind:                 :event,
+          duration_minutes:     15,
+          starts_on:            Date.current,
+          start_time:           "09:00",
+          location:             "Office",
+          recurrence:           { "freq" => "weekly", "by_day" => ["mon"] },
+          arrive_early_minutes: 5,
+        )
+
+        run(:edit_agenda_item, { item: "Standup", travel_by: :none, series: "true" })
+
+        expect(schedule.reload.travel_by).to eq("none")
+      end
+
+      it "shows the choice wherever the item is read back" do
+        item = personal.agenda_items.create!(
+          name:      "Plunge",
+          start_at:  at,
+          end_at:    at + 30.minutes,
+          kind:      :event,
+          location:  "Cold Plunge",
+          travel_by: "bike",
+          status:    :confirmed,
+        )
+
+        expect(Buddy::AgendaSearch.row(item, user)).to include("by bike")
+      end
+    end
+
     describe "add_agenda_item when the thing already exists" do
       it "points at edit_agenda_item when the same item is on another calendar, and not for an unrelated one" do
         costco_on(personal)

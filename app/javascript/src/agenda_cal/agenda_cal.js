@@ -748,7 +748,7 @@
   const CLIPBOARD_KEY = "agendaCalClipboard:v1";
   const CLIPBOARD_FIELDS = [
     "itemId", "itemUrl", "name", "kind", "color", "agendaId", "agendaName", "agendaColor",
-    "agendaSource", "location", "navAddress", "notes", "arriveEarlyMinutes",
+    "agendaSource", "location", "navAddress", "notes", "arriveEarlyMinutes", "travelBy",
     "triggerExpression", "startAt", "endAt", "allDay", "recurring", "detached",
     "originalStartAt", "schedule",
   ];
@@ -997,6 +997,7 @@
       location:             clip.location || null,
       notes:                clip.notes || null,
       arrive_early_minutes: parseInt(clip.arriveEarlyMinutes, 10) || 0,
+      travel_by:            clip.travelBy || "car",
     };
     const mid = window.AgendaMutationQueue.newMutationId();
     const tempId = window.AgendaMutationQueue.newTempId();
@@ -2097,7 +2098,8 @@
     // and continued-top segments (the event already started yesterday).
     // Clamped so the band can't push the tile above the column origin.
     const travelMinRaw = parseInt(d.travelMinutes, 10) || 0;
-    const arriveEarlyMinRaw = parseInt(d.arriveEarlyMinutes, 10) || 0;
+    // No travel means nothing to arrive early for, so the buffer draws no band.
+    const arriveEarlyMinRaw = d.travelBy === "none" ? 0 : (parseInt(d.arriveEarlyMinutes, 10) || 0);
     // Chained events fill the visual GAP between the predecessor's end and
     // this event's start — even when the actual drive time is shorter.
     // For solo / chain-head events, the band is just arrive_early + travel

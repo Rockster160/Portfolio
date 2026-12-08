@@ -887,9 +887,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderCycleButton(cycleEl, message);
     }
 
-    // Buttons a Jil task put under a message, each firing a trigger. Same mount
-    // pattern; a message carries exactly one action.
-    if (message?.metadata?.tool_name === "buddy_message_buttons") {
+    // Buttons a Jil task put under a message, each firing a trigger, and a
+    // feature request's Approve / Open feature. Same mount pattern; a message
+    // carries exactly one action.
+    if (
+      message?.metadata?.tool_name === "buddy_message_buttons" ||
+      message?.metadata?.tool_name === "buddy_feature_request"
+    ) {
       let buttonsEl = node.querySelector("[data-buddy-message-buttons]");
       if (!buttonsEl) {
         buttonsEl = document.createElement("div");

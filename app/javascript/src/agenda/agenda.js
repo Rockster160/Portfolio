@@ -1107,6 +1107,7 @@
       // appointment whose address simply wasn't typed in lost the setting.
       // The default is 5 and it stays 5 unless they change the number.
       const arriveEarlyMinutes = parseInt($(".add-arrive-early", form)?.value, 10) || 0;
+      const travelBy = $(".add-travel-by", form)?.value || "car";
       const notes = $(".add-notes", form)?.value || null;
 
       const agendaId = agendaPicker?.value() ? parseInt(agendaPicker.value(), 10) : null;
@@ -1133,6 +1134,7 @@
             color:              color,
             location,
             arrive_early_minutes: arriveEarlyMinutes,
+            travel_by:          travelBy,
             notes,
             trigger_expression: triggerExpression,
             notify_others:      notifyOthers,
@@ -1159,6 +1161,7 @@
           location,
           notes,
           arrive_early_minutes: arriveEarlyMinutes,
+          travel_by:           travelBy,
           agenda_id:           agendaId,
           agenda_name:         agendaMeta.name,
           agenda_color:        agendaMeta.color,
@@ -1195,6 +1198,7 @@
       schedulePayload.agenda_id = agendaId;
       schedulePayload.location = location;
       schedulePayload.arrive_early_minutes = arriveEarlyMinutes;
+      schedulePayload.travel_by = travelBy;
       schedulePayload.notes = notes;
       schedulePayload.notify_others = notifyOthers;
       const scheduleMid = window.AgendaMutationQueue.newMutationId();
@@ -1552,6 +1556,8 @@
 
       $(".add-location", form).value = d.location || "";
       $(".add-arrive-early", form).value = parseInt(d.arriveEarlyMinutes, 10) || 0;
+      const travelBySelect = $(".add-travel-by", form);
+      if (travelBySelect) travelBySelect.value = d.travelBy || "car";
       $(".add-nav-address", form).value = d.navAddress || "";
       // Location is set above (after the syncKind() at open), so reveal the
       // nav field against the freshly-prefilled location.
@@ -1747,6 +1753,7 @@
           location:           $(".add-location", form).value,
           travel_nav_address: $(".add-nav-address", form)?.value || "",
           arrive_early_minutes: parseInt($(".add-arrive-early", form)?.value, 10) || 0,
+          travel_by:          $(".add-travel-by", form)?.value || "car",
           notes:              $(".add-notes", form).value,
           trigger_expression: triggerExpression,
           notify_others:      notifyOthersChecked(form),
@@ -1768,6 +1775,7 @@
         payload.agenda_schedule.location = payload.agenda_item.location;
         payload.agenda_schedule.travel_nav_address = payload.agenda_item.travel_nav_address;
         payload.agenda_schedule.arrive_early_minutes = payload.agenda_item.arrive_early_minutes;
+        payload.agenda_schedule.travel_by = payload.agenda_item.travel_by;
         payload.agenda_schedule.notes = payload.agenda_item.notes;
       }
 
@@ -1795,6 +1803,7 @@
         all_day:       payload.agenda_item.all_day,
         color:         payload.agenda_item.color,
         arrive_early_minutes: payload.agenda_item.arrive_early_minutes,
+        travel_by:     payload.agenda_item.travel_by,
         client_mutation_id: mid,
         updated_at:    Math.floor(Date.now() / 1000),
       };
@@ -1812,6 +1821,7 @@
           "end-at":   patch.end_at == null ? null : patch.end_at,
           "all-day":  !!patch.all_day,
           "arrive-early-minutes": patch.arrive_early_minutes || 0,
+          "travel-by": patch.travel_by || "car",
         });
         patch.presentation_attrs = pa;
       }
@@ -2604,6 +2614,7 @@
       const band = window.AgendaItemRenderer?.travelBand?.({
         "travel-minutes":       d.travelMinutes,
         "arrive-early-minutes": d.arriveEarlyMinutes,
+        "travel-by":            d.travelBy,
         location:               d.location,
       });
       const travelMin = band ? band.travelMin : (parseInt(d.travelMinutes, 10) || 0);

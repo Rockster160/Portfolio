@@ -125,6 +125,8 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
       title:     agenda_item.name,
       starts_at: agenda_item.start_at&.iso8601,
       ends_at:   agenda_item.end_at&.iso8601,
+      leave_at:  agenda_item.leave_at&.iso8601,
+      travel_by: agenda_item.leave_at && agenda_item.travel_mode,
       all_day:   agenda_item.all_day?,
       location:  agenda_item.location.presence,
       color:     agenda_item.display_color.presence,

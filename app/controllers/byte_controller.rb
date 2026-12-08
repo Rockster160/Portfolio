@@ -1123,6 +1123,11 @@ class ByteController < ApplicationController
     # value can only ever name a button the message really offered.
     return respond_buddy_message_buttons(action) if action.tool_name == Buddy::MessageButtons::TOOL_NAME
 
+    # Approve on a feature request's card: the same buttons, settled in Rails.
+    if action.tool_name == Buddy::FeatureRequests::TOOL_NAME
+      return respond_buddy_message_buttons(action, Buddy::FeatureRequests)
+    end
+
     return head(:conflict) unless action.pending?
 
     value = params[:value]
@@ -1199,14 +1204,16 @@ class ByteController < ApplicationController
   # are resolved or it expires. Repeat/overlapping taps are idempotent.
   # One press: record it, show the answer to everyone it settles, then fire the
   # button's trigger.
-  def respond_buddy_message_buttons(action)
+  # `handler` is what the buttons belong to: it names the button pressed and
+  # does what it says.
+  def respond_buddy_message_buttons(action, handler=Buddy::MessageButtons)
     return head(:conflict) unless action.pending?
 
-    button = Buddy::MessageButtons.button_for(action, params[:value])
+    button = handler.button_for(action, params[:value])
     return head(:unprocessable_entity) if button.nil?
     return head(:conflict) unless action.apply_decision!(value: button["id"], source: :user)
 
-    Buddy::MessageButtons.tapped!(action, button, current_user)
+    handler.tapped!(action, button, current_user)
     render json: action.reload.as_wire
   end
 

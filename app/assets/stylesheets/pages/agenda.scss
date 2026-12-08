@@ -1856,6 +1856,10 @@ body.ctr-agendas {
     flex: 0 0 84px;
   }
 
+  .ff-pair > .ff.add-travel-by-field {
+    flex: 0 0 96px;
+  }
+
   // Start / End rows: a single label ("Start" or "End") above a
   // horizontal pair of date + time inputs. The time input collapses
   // via the global .hidden utility when all-day; the date input keeps

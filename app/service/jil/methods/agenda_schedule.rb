@@ -1,5 +1,5 @@
 class Jil::Methods::AgendaSchedule < Jil::Methods::Base
-  PERMIT_ATTRS = [:name, :notes, :location, :arrive_early_minutes, :color, :metadata].freeze
+  PERMIT_ATTRS = [:name, :notes, :location, :arrive_early_minutes, :travel_by, :color, :metadata].freeze
   GETTER_ATTRS = [
     :id, :kind, :starts_on, :until_on, *PERMIT_ATTRS
   ].freeze
@@ -44,6 +44,12 @@ class Jil::Methods::AgendaSchedule < Jil::Methods::Base
 
     schedule.update!(attrs)
     schedule
+  end
+
+  # Same as AgendaItem#travel_mode, for the series.
+  def travel_mode(schedule_value)
+    mode = cast(schedule_value)&.travel_mode
+    mode.to_s
   end
 
   def agenda(schedule_value)
@@ -99,6 +105,10 @@ class Jil::Methods::AgendaSchedule < Jil::Methods::Base
     { arrive_early_minutes: val.to_i }
   end
 
+  def travel_by(val)
+    { travel_by: val.to_s }
+  end
+
   def color(text)
     { color: text }
   end
@@ -138,6 +148,8 @@ end
 #   .color::String
 #   .location::String
 #   .arrive_early_minutes::Numeric
+#   .travel_by::String
+#   .travel_mode::String
 #   .notes::String
 #   .starts_on::Date
 #   .until_on::Date
@@ -151,5 +163,6 @@ end
 #   #notes(String)
 #   #location(String)
 #   #arrive_early_minutes(Numeric)
+#   #travel_by(["car" "bike" "walk" "none"])
 #   #color(String)
 #   #metadata(Hash)

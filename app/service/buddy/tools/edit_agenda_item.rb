@@ -55,6 +55,13 @@ Buddy::Tools.register(
     being early depends on knowing the drive, so a missing drive time is never
     a reason to leave it unset.
 
+    **How they get there is `travel_by`.** The car is the default and the
+    only choice that starts the car ahead of time and again before the drive
+    home. A bike is a motorcycle, timed on the road with the same heads-ups
+    before leaving and no car started; a walk is timed on foot with the same
+    heads-ups; `none` takes the travel off it entirely. Changing it re-times and
+    replaces everything that goes with the trip.
+
     **"Once she's back from X" is a LEAVE time you can work out.** Items carry
     `home_by` - the clock time that thing puts them back through their own front
     door, the drive home already added to its end. It is there on a partner's
@@ -91,6 +98,12 @@ Buddy::Tools.register(
                    "on the row; it needs no drive time. Only when they NAMED one out loud; omit it and the " \
                    "row keeps the buffer it has. Never a number worked out to make a `leave_at` come out " \
                    "right - passing `leave_at` alone already does that. Not the same as `leave_at`",
+    },
+    travel_by:    {
+      type:        :enum,
+      required:    false,
+      values:      TravelBy::CHOICES,
+      description: "How they get there now, only when they said it changed",
     },
     calendar:     { type: :string, required: false, description: "Move it to this calendar, by the name they used" },
     kind:         {
@@ -178,6 +191,19 @@ Buddy::Tools.register(
       # `.presence` is safe on a nought here: 0 is `present?`, so "no need to be
       # early" survives it and only a missing argument falls through to the row.
       early  = (payload[:arrive_early].presence || item.arrive_early_minutes).to_i * 60
+      # Changing how they get there in the same call makes the stored figure the
+      # wrong trip, so the new one is measured instead.
+      new_travel = payload[:travel_by].to_s
+      if new_travel.present? && new_travel != item.travel_mode.to_s
+        if new_travel == "none"
+          raise "that takes the travel off #{item.name}, so there's no leave time to work back " \
+                "from - ask whether they meant the start"
+        end
+
+        mode  = AddressBook.distance_mode(new_travel)
+        drive = ctx.drive_seconds_to(item.location, at: leave, mode: mode).to_i
+      end
+
       if drive.zero?
         raise "I don't have a drive time for #{item.name}, so I can't work back from a leave time - " \
               "ask whether they meant the start instead. If what they actually asked for was to be " \
@@ -197,7 +223,7 @@ Buddy::Tools.register(
       raise "no calendar named #{payload[:calendar].inspect} that you can write to" if target.nil?
 
       # Everything that would still be an edit if the move came to nothing.
-      rest = %i[title at leave_at duration location arrive_early kind cancelled]
+      rest = %i[title at leave_at duration location arrive_early travel_by kind cancelled]
 
       # Taking an event off Google means deleting it there, and undoing the
       # move would then put back a row whose Google event no longer exists,
@@ -244,6 +270,9 @@ Buddy::Tools.register(
     diffs << "duration → #{payload[:duration]}m" if payload[:duration].present?
     diffs << "@ #{payload[:location]}" if payload[:location].present?
     diffs << "arrive #{payload[:arrive_early].to_i}m early" if payload[:arrive_early].present?
+    if payload[:travel_by].present?
+      diffs << "travel → #{Buddy::AgendaTravelBy.phrase(payload[:travel_by]) || "by car"}"
+    end
     diffs << "📅 #{payload[:agenda_from]} → #{payload[:agenda_name]}" if payload[:agenda_name].present?
     diffs << "#{payload[:was_kind]} → #{payload[:kind]}" if payload[:kind].to_s != payload[:was_kind].to_s
     if payload[:cancelled] == "true"
@@ -277,6 +306,7 @@ Buddy::Tools.register(
     # `present?` rather than `presence`, so an explicit 0 ("no need to be
     # early") is a change and not a missing argument.
     attrs[:arrive_early_minutes] = payload[:arrive_early].to_i if payload[:arrive_early].present?
+    attrs[:travel_by] = payload[:travel_by].to_s if payload[:travel_by].present?
     # Reassigning agenda_id IS the move. Undo comes free: `before` below snapshots
     # every attr being written, so Reverter#revert_update puts it back.
     attrs[:agenda_id] = payload[:agenda_id] if payload[:agenda_id].present?
@@ -363,6 +393,11 @@ Buddy::Tools.register(
     if fields.include?("arrive_early_minutes") && fields.exclude?("start_at") && item
       early = item.arrive_early_minutes.to_i
       return "#{name} - #{early.positive? ? "arrive #{early}m early" : "no early buffer"} ✓"
+    end
+    # How they get there, when that is the change, so a switch to walking reads
+    # back as walking rather than as an anonymous update.
+    if fields.include?("travel_by") && fields.exclude?("start_at") && item
+      return "#{name} - #{Buddy::AgendaTravelBy.phrase(item.travel_by) || "by car"} ✓"
     end
     # When the change IS the time, say the time. A bare "Updated Shower ✓" sat
     # under a reply claiming 4:45 PM while the row went to 4:45 AM, and nothing

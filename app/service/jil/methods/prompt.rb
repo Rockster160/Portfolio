@@ -129,7 +129,7 @@ class Jil::Methods::Prompt < Jil::Methods::Base
       type:     :choices,
       question: text,
       selected: Array(selected),
-      choices:  options,
+      choices:  listed(options),
     }
   end
 
@@ -163,9 +163,9 @@ class Jil::Methods::Prompt < Jil::Methods::Base
       style:    :toggles,
       question: text,
       selected: [],
-      choices:  options,
-      colors:   ::PromptChips.colors(options, colors),
-      labels:   named.slice(*Array(options).map(&:to_s)).compact_blank.presence,
+      choices:  listed(options),
+      colors:   ::PromptChips.colors(listed(options), colors),
+      labels:   named.slice(*listed(options).map(&:to_s)).compact_blank.presence,
     }.compact
   end
 
@@ -208,7 +208,7 @@ class Jil::Methods::Prompt < Jil::Methods::Base
     {
       type:     :select,
       question: text,
-      choices:  options,
+      choices:  listed(options),
       default:  default,
     }
   end
@@ -220,9 +220,9 @@ class Jil::Methods::Prompt < Jil::Methods::Base
     {
       type:     :chips,
       question: text,
-      choices:  options,
+      choices:  listed(options),
       default:  default,
-      colors:   ::PromptChips.colors(options, colors),
+      colors:   ::PromptChips.colors(listed(options), colors),
     }
   end
 
@@ -303,6 +303,12 @@ class Jil::Methods::Prompt < Jil::Methods::Base
   end
 
   private
+
+  # The choices a question offers. A list built ahead of time arrives inside a
+  # content block as one entry of its own, so it is opened back out.
+  def listed(options)
+    Array(options).flatten
+  end
 
   def format_date(value)
     return value if value.is_a?(String)

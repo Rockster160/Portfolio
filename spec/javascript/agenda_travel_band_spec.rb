@@ -40,4 +40,9 @@ RSpec.describe "the agenda travel band (JS-side)" do
   it "keeps an explicit nought at nought" do
     expect(cases[:explicit_zero][:visible]).to be(false)
   end
+
+  it "draws no buffer for a place they travel to by none, and keeps it for a walk" do
+    expect(cases[:travel_none][:visible]).to be(false)
+    expect(cases[:travel_walk][:arriveMin]).to eq(5)
+  end
 end

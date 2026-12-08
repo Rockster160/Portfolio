@@ -34,6 +34,7 @@ module Buddy
         # `.to_i` on a missing key is 0, which is a real setting rather than an
         # absent one - so the rule's own default is spelled out.
         arrive_early_minutes: (attrs[:arrive_early_minutes] || ::AgendaItem::DEFAULT_ARRIVE_EARLY_MINUTES).to_i,
+        travel_by:            attrs[:travel_by].presence,
       )
     end
   end

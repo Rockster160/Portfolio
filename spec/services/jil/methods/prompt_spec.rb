@@ -213,6 +213,29 @@ RSpec.describe Jil::Methods::Prompt do
     end
   end
 
+  describe "#select" do
+    let(:code) {
+      <<-JIL
+        names = Array.new({
+          n1 = String.new("Forest Green")::String
+          n2 = String.new("Red")::String
+        })::Array
+        q = PromptQuestion.select("Filament", {
+          list = Global.ref(names)::Array
+        }, "Red")::PromptQuestion
+      JIL
+    }
+
+    it "offers a list built ahead of time as the choices themselves" do
+      expect_successful_jil
+      expect(ctx.dig(:vars, :q, :value).to_h.symbolize_keys).to include(
+        choices: ["Forest Green", "Red"],
+        default: "Red",
+      )
+      expect { Jil::Validator.validate!(code) }.not_to raise_error
+    end
+  end
+
   describe "#search" do
     let(:code) {
       <<-JIL

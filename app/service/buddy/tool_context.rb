@@ -523,14 +523,17 @@ module Buddy
     # It decides the START only. The real leg is recomputed by the chain a
     # moment later (AgendaItem's after_commit enqueues it), so a wrong guess at
     # the origin moves the leave-by ping and never the row.
-    def drive_seconds_to(location, at:)
+    def drive_seconds_to(location, at:, mode: :driving)
       return nil if location.blank? || at.blank?
 
       resolver = ::AgendaTravelChain::Resolver.new(user)
-      from     = previous_stop_location(at).presence || resolver.home&.street.to_s
+      # Only a drive rolls on from the stop before it; a walk leaves from home,
+      # the same as the chain measures it.
+      previous = previous_stop_location(at) if mode.to_s == "driving"
+      from     = previous.presence || resolver.home&.street.to_s
       return nil if from.blank?
 
-      resolver.travel_seconds(from, location, at: at)
+      resolver.travel_seconds(from, location, at: at, mode: mode)
     rescue StandardError => e
       Rails.logger.warn("[Buddy::ToolContext] drive lookup failed: #{e.class}: #{e.message}")
       nil

@@ -7,7 +7,8 @@ Buddy::Tools.register(
     Work out the drive for something on the calendar: how long it takes to get
     there, what time to walk out of the door, and what time they are back home
     afterwards. Reads it if it's already known and goes and measures it if it
-    isn't.
+    isn't. An item they travel to on foot is measured as a walk, and
+    `travel_by` says so.
 
     **Call this when you need a number you haven't got.** `edit_agenda_item`
     refuses a `leave_at` on an item with no drive time rather than guessing one,
@@ -57,6 +58,10 @@ Buddy::Tools.register(
             "ask where it is, or say plainly that it doesn't have a place yet"
     end
 
+    if item.travel_mode == :none
+      raise "#{item.name} is set to no travel, so there's nothing to measure - say so plainly"
+    end
+
     verb = payload[:remeasure] ? "Remeasure" : "Check"
     { summary: "#{verb} the drive for #{item.name}", resolved: { agenda_item_id: item.display_id, name: item.name } }
   },
@@ -89,6 +94,7 @@ Buddy::Tools.register(
     {
       name:       item.name,
       where:      item.location,
+      travel_by:  Buddy::AgendaTravelBy.phrase(item.travel_mode),
       drive_min:  drive && (drive / 60.0).ceil,
       leave_by:   clock.call(item.leave_at),
       home_by:    clock.call(item.home_at),
@@ -106,7 +112,8 @@ Buddy::Tools.register(
       next "Couldn't place #{result[:where]}, so there's no drive time for #{result[:name]} ✓"
     end
 
-    parts = ["#{"remeasured, " if result[:remeasured]}#{result[:drive_min]}m to #{result[:where]}"]
+    how   = (" #{result[:travel_by]}" if result[:travel_by])
+    parts = ["#{"remeasured, " if result[:remeasured]}#{result[:drive_min]}m#{how} to #{result[:where]}"]
     parts << "leave #{result[:leave_by]}" if result[:leave_by]
     parts << "home #{result[:home_by]}" if result[:home_by]
     "#{result[:name]} - #{parts.join(", ")} ✓"

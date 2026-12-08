@@ -301,4 +301,21 @@ RSpec.describe Jil::Methods::Custom do
       expect(exe.ctx[:error]).to be_present
     end
   end
+  describe "distance" do
+    it "measures in the mode passed as the fourth argument, and on the road without one" do
+      book = user.address_book
+      allow(user).to receive(:address_book).and_return(book)
+      allow(book).to receive(:traveltime_seconds).and_return(900)
+
+      code = <<~JIL
+        walked = Custom.distance("Home", "Park", "", "walk")::Numeric
+        driven = Custom.distance("Home", "Park", "")::Numeric
+      JIL
+      exe = jil(code)
+
+      expect(exe.ctx[:error]).to be_blank
+      expect(book).to have_received(:traveltime_seconds).with("Park", "Home", at: nil, mode: "walk")
+      expect(book).to have_received(:traveltime_seconds).with("Park", "Home", at: nil, mode: nil)
+    end
+  end
 end

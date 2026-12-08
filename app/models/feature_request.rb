@@ -33,6 +33,10 @@ class FeatureRequest < ApplicationRecord
   belongs_to :byte_message,      optional: true
   has_many :feature_builds, dependent: :nullify
 
+  # The card the owner was sent shows where the request stands, however it got
+  # there: its Approve button, the requests page, a build starting or merging.
+  after_update_commit -> { Buddy::FeatureRequests.repaint!(self) }, if: :saved_change_to_status?
+
   # open     - written down, nothing decided
   # planned  - going to happen
   # shipped  - it exists now
@@ -123,7 +127,9 @@ class FeatureRequest < ApplicationRecord
     build.nil? || build.status_failed? || build.status_finished?
   end
 
+  # Every request reaches the owner, theirs included: the card it arrives as is
+  # where it gets approved or handed to a builder.
   def notify_owner?
-    self.class.owner.present? && self.class.owner.id != user_id
+    self.class.owner.present?
   end
 end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_08_211258) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_08_222753) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -103,6 +103,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_08_211258) do
     t.integer "arrive_early_minutes", default: 0, null: false
     t.string "client_mutation_id"
     t.string "travel_nav_address"
+    t.string "travel_by", default: "car", null: false
     t.index ["agenda_id", "external_uid"], name: "index_agenda_items_on_agenda_external_uid", unique: true, where: "(external_uid IS NOT NULL)"
     t.index ["agenda_id", "start_at"], name: "index_agenda_items_on_agenda_id_and_start_at"
     t.index ["agenda_id", "updated_at"], name: "index_agenda_items_on_agenda_id_and_updated_at"
@@ -170,6 +171,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_08_211258) do
     t.jsonb "metadata", default: {}, null: false
     t.integer "arrive_early_minutes", default: 0, null: false
     t.string "travel_nav_address"
+    t.string "travel_by", default: "car", null: false
     t.index ["agenda_id", "external_uid"], name: "index_agenda_schedules_on_agenda_external_uid", unique: true, where: "(external_uid IS NOT NULL)"
     t.index ["agenda_id"], name: "index_agenda_schedules_on_agenda_id"
   end

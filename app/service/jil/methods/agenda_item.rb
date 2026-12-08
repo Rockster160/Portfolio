@@ -1,5 +1,15 @@
 class Jil::Methods::AgendaItem < Jil::Methods::Base
-  PERMIT_ATTRS = [:name, :notes, :location, :arrive_early_minutes, :start_at, :end_at, :color, :metadata].freeze
+  PERMIT_ATTRS = [
+    :name,
+    :notes,
+    :location,
+    :arrive_early_minutes,
+    :travel_by,
+    :start_at,
+    :end_at,
+    :color,
+    :metadata,
+  ].freeze
   GETTER_ATTRS = [
     :id,
     :kind,
@@ -79,6 +89,14 @@ class Jil::Methods::AgendaItem < Jil::Methods::Base
 
   def travelable?(item)
     cast(item)&.travelable? == true
+  end
+
+  # How they actually get there: the `travel_by` choice with the `nonav` and
+  # `bike` note lines folded in, as "car", "bike", "walk" or "none". Also takes
+  # `Custom.distance` as its mode, so a walk is measured on foot.
+  def travel_mode(item)
+    mode = cast(item)&.travel_mode
+    mode.to_s
   end
 
   # Parent AgendaSchedule (or nil for standalone items). The return value is
@@ -167,6 +185,10 @@ class Jil::Methods::AgendaItem < Jil::Methods::Base
     { arrive_early_minutes: val.to_i }
   end
 
+  def travel_by(val)
+    { travel_by: val.to_s }
+  end
+
   def start_at(val)
     { start_at: parse_time(val) }
   end
@@ -225,6 +247,8 @@ end
 #   .notes::String
 #   .location::String
 #   .arrive_early_minutes::Numeric
+#   .travel_by::String
+#   .travel_mode::String
 #   .trigger_expression::String
 #   .metadata::Hash
 #   .agenda::Hash
@@ -239,6 +263,7 @@ end
 #   #notes(String)
 #   #location(String)
 #   #arrive_early_minutes(Numeric)
+#   #travel_by(["car" "bike" "walk" "none"])
 #   #start_at(Date)
 #   #end_at(Date)
 #   #color(String)

@@ -313,6 +313,108 @@ RSpec.describe AgendaTravelChain::Service do
       expect(c.reload.metadata.dig("travel", "chain_predecessor_id")).to be_nil
     end
 
+    describe "how they get there" do
+      before do
+        allow(address_book).to receive(:traveltime_seconds) { |to, from, opts={}|
+          next 2400 if opts[:mode] == :walking
+
+          drive_matrix[[from.to_s, to.to_s]] || 600
+        }
+      end
+
+      it "measures a walk on foot, both ways, and never chains it to a drive" do
+        office = make_event(
+          name:     "Office",
+          start_at: Time.zone.parse("2026-06-18 14:00"),
+          end_at:   Time.zone.parse("2026-06-18 15:00"),
+          location: "Office",
+        )
+        walk = make_event(
+          name:      "Coffee",
+          start_at:  Time.zone.parse("2026-06-18 15:15"),
+          end_at:    Time.zone.parse("2026-06-18 16:15"),
+          location:  "Gym",
+          travel_by: "walk",
+        )
+        described_class.new(user, Date.new(2026, 6, 18)).run
+
+        meta = walk.reload.metadata["travel"]
+        expect(meta["travel_by"]).to eq("walk")
+        expect(meta["travel_from_kind"]).to eq("home")
+        expect(meta["travel_seconds"]).to eq(2400)
+        expect(meta["post_travel_seconds"]).to eq(2400)
+        expect(meta["chain_predecessor_id"]).to be_nil
+        expect(office.reload.metadata.dig("travel", "chain_successor_id")).to be_nil
+        expect(office.metadata.dig("travel", "travel_by")).to eq("car")
+      end
+
+      it "treats a bike picked on the event the same as the bike note line" do
+        a = make_event(
+          name:     "Office",
+          start_at: Time.zone.parse("2026-06-18 14:00"),
+          end_at:   Time.zone.parse("2026-06-18 15:00"),
+          location: "Office",
+        )
+        ride = make_event(
+          name:      "Ride",
+          start_at:  Time.zone.parse("2026-06-18 15:15"),
+          end_at:    Time.zone.parse("2026-06-18 16:15"),
+          location:  "Gym",
+          travel_by: "bike",
+        )
+        described_class.new(user, Date.new(2026, 6, 18)).run
+
+        meta = ride.reload.metadata["travel"]
+        expect(meta["travel_by"]).to eq("bike")
+        expect(meta["travel_seconds"]).to eq(1200)
+        expect(meta["chain_predecessor_id"]).to be_nil
+        expect(a.reload.metadata.dig("travel", "chain_successor_id")).to be_nil
+      end
+
+      it "drops an event set to none out of the day, the way nonav does" do
+        evt = make_event(
+          name:     "Office",
+          start_at: Time.zone.parse("2026-06-18 14:00"),
+          end_at:   Time.zone.parse("2026-06-18 15:00"),
+          location: "Office",
+        )
+        described_class.new(user, Date.new(2026, 6, 18)).run
+        expect(evt.reload.metadata["travel"]).to be_present
+
+        evt.update_columns(travel_by: "none")
+        described_class.new(user, Date.new(2026, 6, 18)).run
+
+        expect(evt.reload.metadata["travel"]).to be_nil
+      end
+
+      it "keeps a walked occurrence's figures off a series that is driven" do
+        schedule = create(
+          :agenda_schedule,
+          agenda:           agenda,
+          name:             "TMS",
+          start_time:       "14:00",
+          duration_minutes: 60,
+          recurrence:       { freq: "weekdays" },
+          starts_on:        Date.parse("2026-06-01"),
+        )
+        schedule.update_columns(metadata: { "travel" => { "travel_minutes" => 25 } })
+        schedule.agenda_items.delete_all
+
+        agenda.agenda_items.create!(
+          agenda_schedule: schedule,
+          name:            "TMS",
+          kind:            :event,
+          location:        "Office",
+          travel_by:       "walk",
+          start_at:        Time.zone.parse("2026-06-22 14:00"),
+          end_at:          Time.zone.parse("2026-06-22 15:00"),
+        )
+        described_class.new(user, Date.new(2026, 6, 22)).run
+
+        expect(schedule.reload.metadata.dig("travel", "travel_minutes")).to eq(25)
+      end
+    end
+
     describe "whose day an event is on" do
       let(:partner) { create(:user) }
       let(:partner_agenda) {

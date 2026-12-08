@@ -7,7 +7,7 @@ module AgendaTravelChain
   #
   # Resolution surface:
   #   resolve_location(text)            → { address:, lat:, lng: }  | nil
-  #   travel_seconds(from, to, at)      → integer | nil
+  #   travel_seconds(from, to, at:, mode:) → integer | nil
   #   home                              → User.me.address_book.home  (delegates)
   #
   # All Google round-trips funnel through AddressBook#geocode and
@@ -74,15 +74,15 @@ module AgendaTravelChain
     end
 
     # at: optional Time / epoch; Google uses traffic-aware drive times when
-    # the departure is in the future.
-    def travel_seconds(from, to, at: nil)
+    # the departure is in the future. mode: :driving or :walking.
+    def travel_seconds(from, to, at: nil, mode: :driving)
       return nil if from.blank? || to.blank?
 
-      address_book.traveltime_seconds(to, from, at: at)
+      address_book.traveltime_seconds(to, from, at: at, mode: mode)
     end
 
-    def travel_minutes(from, to, at: nil)
-      secs = travel_seconds(from, to, at: at)
+    def travel_minutes(from, to, at: nil, mode: :driving)
+      secs = travel_seconds(from, to, at: at, mode: mode)
       return nil if secs.nil?
 
       (secs / 60.0).ceil

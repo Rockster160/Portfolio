@@ -89,6 +89,33 @@ RSpec.describe Jil::Methods::AgendaItem do
     end
   end
 
+  describe "travel by" do
+    let(:code) {
+      <<~JIL
+        evt = Global.input_data()::AgendaItem
+        updated = AgendaItem.update!(evt, {
+          t = AgendaItemData.travel_by("walk")::Hash
+        })::AgendaItem
+        chosen = updated.travel_by()::String
+        mode = updated.travel_mode()::String
+        drivable = updated.travelable?()::Boolean
+      JIL
+    }
+
+    it "sets the choice, and reads it back folded with the note lines" do
+      expect_successful_jil
+      expect(item.reload.travel_by).to eq("walk")
+      expect(ctx.dig(:vars, :chosen, :value)).to eq("walk")
+      expect(ctx.dig(:vars, :mode, :value)).to eq("walk")
+      expect(ctx.dig(:vars, :drivable, :value)).to be(true)
+
+      item.update!(notes: "nonav")
+      after_nonav = Jil::Executor.call(user, code, input_data).ctx
+      expect(after_nonav.dig(:vars, :mode, :value)).to eq("none")
+      expect(after_nonav.dig(:vars, :drivable, :value)).to be(false)
+    end
+  end
+
   describe "AgendaItem.arrive_early_minutes getter" do
     before { item.update!(arrive_early_minutes: 7) }
 

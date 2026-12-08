@@ -36,10 +36,12 @@ module AgendaTravelChain
   #                                       (when the user arrives at post_travel_to)
   #   overrides              (hash)    — { nonav, notme, bike, before, after, from, to }
   #                                       Echoed verbatim so the Jil travel tasks
-  #                                       read the SAME parse the chain used —
-  #                                       task 390/392 gate `Tesla.start` on
-  #                                       `overrides.bike` rather than re-matching
-  #                                       the notes text themselves.
+  #                                       read the SAME parse the chain used.
+  #   travel_by              (string)  — "car" | "bike" | "walk": how this leg
+  #                                       is travelled, the event's choice with
+  #                                       the `bike` note line folded in. Only a
+  #                                       car leg chains, and a walk is measured
+  #                                       on foot.
   #   input_fingerprint      (sha)     — full chain-input hash; skip recompute when matched
   class Service
     FROM_KIND_HOME = "home".freeze
@@ -106,7 +108,7 @@ module AgendaTravelChain
         .includes(:agenda)
         .order(:start_at, :id)
       scope.to_a.reject { |evt|
-        overrides_for(evt)[:nonav] ||
+        travel_mode_for(evt) == :none ||
           excluded_agenda?(evt) ||
           ::AddressBook.non_travelable?(evt.location)
       }
@@ -130,6 +132,17 @@ module AgendaTravelChain
 
     def overrides_for(evt)
       @overrides_cache[evt.id] ||= OverrideParser.parse(evt.notes)
+    end
+
+    def travel_mode_for(evt)
+      @travel_modes ||= {}
+      @travel_modes[evt.id] ||= evt.travel_mode
+    end
+
+    # How a leg to or from this event is measured: on foot for a walk, on the
+    # road for everything else.
+    def distance_mode_for(evt)
+      ::TravelBy::DISTANCE_MODES.fetch(travel_mode_for(evt), :driving)
     end
 
     # Events whose previous run wrote `metadata["travel"]` but which no longer
@@ -263,12 +276,12 @@ module AgendaTravelChain
       # `from:` on B asserts an explicit start that isn't A's location — chain
       # detection no longer applies because B isn't rolling forward from A.
       return false if overrides_for(b)[:from].present?
-      # `bike` on either side breaks the link in both directions. The car never
-      # goes to a bike event, so B can't roll forward from A's location (the car
-      # is still at Home), and A can't hand off to a ride it isn't part of. Each
-      # side falls back to the Home default: A gets its return-home leg, B leaves
-      # from Home.
-      return false if overrides_for(a)[:bike] || overrides_for(b)[:bike]
+      # Anything but the car on either side breaks the link in both directions.
+      # The car never goes to a ride or a walk, so B can't roll forward from A's
+      # location (the car is still at Home), and A can't hand off to a trip it
+      # isn't part of. Each side falls back to the Home default: A gets its
+      # return-home leg, B leaves from Home.
+      return false unless travel_mode_for(a) == :car && travel_mode_for(b) == :car
 
       a_out = outgoing_last_location(a)
       b_in  = incoming_first_location(b)
@@ -455,6 +468,7 @@ module AgendaTravelChain
         "post_arrive_at"       => post_arrive_at,
         "after_legs"           => (after_legs if after_entries.any?),
         "overrides"            => overrides_for(evt).transform_keys(&:to_s),
+        "travel_by"            => travel_mode_for(evt).to_s,
       }
       fp = input_fingerprint(evt, all_events, travel)
       stored_fp = evt.metadata.dig("travel", "input_fingerprint")
@@ -510,7 +524,7 @@ module AgendaTravelChain
         loc = entry[:location].to_s
         next if loc.empty?
 
-        drive_secs = leg_drive_seconds(cursor_from, loc, evt.start_at)
+        drive_secs = leg_drive_seconds(cursor_from, loc, evt.start_at, mode: distance_mode_for(evt))
         legs << {
           "from"          => cursor_from,
           "to"            => loc,
@@ -527,7 +541,12 @@ module AgendaTravelChain
         elsif before_entries.empty? && backfill? && pred.nil? && override_from.nil?
           cached_travel_seconds(evt)
         else
-          @resolver.travel_seconds(cursor_from, event_to, at: evt.start_at)
+          @resolver.travel_seconds(
+            cursor_from,
+            event_to,
+            at:   evt.start_at,
+            mode: distance_mode_for(evt),
+          )
         end
       )
       legs << {
@@ -554,12 +573,13 @@ module AgendaTravelChain
       legs = []
       cursor_from = evt.location.to_s
       drive_from = resolved_location(evt) || cursor_from
+      mode = distance_mode_for(evt)
 
       after_entries.each do |entry|
         loc = entry[:location].to_s
         next if loc.empty?
 
-        drive_secs = same_place?(cursor_from, loc) ? 0 : @resolver.travel_seconds(drive_from, loc, at: evt.end_at)
+        drive_secs = leg_drive_seconds(drive_from, loc, evt.end_at, mode: mode, label_from: cursor_from)
         legs << {
           "from"          => cursor_from,
           "to"            => loc,
@@ -571,7 +591,7 @@ module AgendaTravelChain
       end
 
       if post_dest.present?
-        drive_secs = same_place?(cursor_from, post_dest) ? 0 : @resolver.travel_seconds(drive_from, post_dest, at: evt.end_at)
+        drive_secs = leg_drive_seconds(drive_from, post_dest, evt.end_at, mode: mode, label_from: cursor_from)
         legs << {
           "from"          => cursor_from,
           "to"            => post_dest,
@@ -582,10 +602,12 @@ module AgendaTravelChain
       legs
     end
 
-    def leg_drive_seconds(from_text, to_text, at)
-      return 0 if same_place?(from_text, to_text)
+    # `label_from` is the typed origin the same-place check compares, when the
+    # leg is driven from a resolved address rather than from that text.
+    def leg_drive_seconds(from_text, to_text, at, mode: :driving, label_from: from_text)
+      return 0 if same_place?(label_from, to_text)
 
-      @resolver.travel_seconds(from_text, to_text, at: at)
+      @resolver.travel_seconds(from_text, to_text, at: at, mode: mode)
     end
 
     def input_fingerprint(evt, _all_events, travel)
@@ -596,6 +618,7 @@ module AgendaTravelChain
         end:      evt.end_at&.to_i,
         early:    evt.arrive_early_minutes.to_i,
         overrides: travel["overrides"],
+        by:       travel["travel_by"],
         chain:    [travel["chain_predecessor_id"], travel["chain_successor_id"]],
         from:     travel["travel_from"],
         drive:    travel["travel_seconds"],
@@ -668,9 +691,18 @@ module AgendaTravelChain
       schedule = evt.agenda_schedule
       return unless schedule
 
+      # An occurrence travelled differently from its series (one walked to, on
+      # a series driven to) measures a leg the other dates don't take, so only
+      # where the event IS gets mirrored from it.
+      by = travel_hash["travel_by"]
+      same_trip = by.blank? || by == schedule.travel_mode.to_s
       static = travel_hash.slice(*STATIC_SCHEDULE_KEYS).compact
-      baseline = baseline_eligible?(travel_hash) ? travel_hash.slice(*BASELINE_SCHEDULE_KEYS).compact : {}
-      post = post_baseline_eligible?(travel_hash) ? travel_hash.slice(*POST_BASELINE_SCHEDULE_KEYS).compact : {}
+      baseline = {}
+      post = {}
+      if same_trip
+        baseline = travel_hash.slice(*BASELINE_SCHEDULE_KEYS).compact if baseline_eligible?(travel_hash)
+        post = travel_hash.slice(*POST_BASELINE_SCHEDULE_KEYS).compact if post_baseline_eligible?(travel_hash)
+      end
       slice = static.merge(baseline).merge(post)
       return if slice.empty?
 

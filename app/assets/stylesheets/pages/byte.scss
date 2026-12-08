@@ -4402,6 +4402,12 @@ dialog.byte-modal .byte-notes-close {
   margin-top: 2px;
 }
 
+// A message button that opens a page instead of answering.
+.ctr-byte .byte-app a.byte-action-btn-link {
+  text-decoration: none;
+  justify-content: center;
+}
+
 .ctr-byte .byte-app .byte-action-btn {
   flex: 1 1 auto;
   min-width: 90px;

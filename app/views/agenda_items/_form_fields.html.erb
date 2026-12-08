@@ -125,6 +125,14 @@
     <label>Min early</label>
     <input type="number" class="add-arrive-early" min="0" step="1" inputmode="numeric" value="5">
   </div>
+  <div class="ff add-travel-by-field">
+    <label>Travel by</label>
+    <select class="add-travel-by">
+      <% TravelBy::CHOICES.each do |choice| %>
+        <option value="<%= choice %>"<%= " selected" if choice == :car %>><%= choice.to_s.titleize %></option>
+      <% end %>
+    </select>
+  </div>
 </div>
 
 <% if mode == :edit %>

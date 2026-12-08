@@ -24,6 +24,7 @@
 #  all_day              :boolean          default(FALSE), not null
 #  metadata             :jsonb            not null
 #  arrive_early_minutes :integer          default(0), not null
+#  travel_by            :string           default("car"), not null
 #  travel_nav_address   :string
 #
 
@@ -308,6 +309,28 @@ RSpec.describe AgendaSchedule do
 
         sched.update!(name: "Renamed")
         expect(triggered).to include([:agenda_schedule, :updated])
+      end
+    end
+
+    describe "travel by" do
+      it "carries a change to how the series travels onto its occurrences, drawn and not" do
+        allow(AgendaTravelChainSyncWorker).to receive(:perform_async)
+        sched = build_schedule(
+          kind:             "event",
+          start_time:       "23:30",
+          duration_minutes: 30,
+          location:         "Park",
+          recurrence:       { "freq" => "daily" },
+          starts_on:        Date.current,
+        )
+        drawn = sched.agenda_items.where(detached_at: nil).to_a
+        expect(drawn).not_to be_empty
+
+        sched.update!(travel_by: "walk")
+
+        expect(drawn.map { |item| item.reload.travel_by }.uniq).to eq(["walk"])
+        expect(sched.build_phantom(Date.current + 5).travel_by).to eq("walk")
+        expect(sched.serialize_for_client[:travel_by]).to eq("walk")
       end
     end
 

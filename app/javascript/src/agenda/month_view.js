@@ -178,7 +178,7 @@
 
     // Travel block toggle (same structural rules as list_view's variant).
     const travelMin = Number(attrs["travel-minutes"]) || 0;
-    const arriveMin = Number(attrs["arrive-early-minutes"]) || 0;
+    const arriveMin = attrs["travel-by"] === "none" ? 0 : (Number(attrs["arrive-early-minutes"]) || 0);
     let travelWrap = btn.querySelector(".cal-month-item-travel");
     if (travelMin <= 0 && arriveMin <= 0) {
       if (travelWrap) travelWrap.remove();
@@ -243,7 +243,7 @@
     btn.appendChild(nameSpan);
 
     const travelMin = Number(attrs["travel-minutes"]) || 0;
-    const arriveMin = Number(attrs["arrive-early-minutes"]) || 0;
+    const arriveMin = attrs["travel-by"] === "none" ? 0 : (Number(attrs["arrive-early-minutes"]) || 0);
     if (travelMin > 0 || arriveMin > 0) {
       const startEpoch = Number(attrs["start-at"]) || 0;
       const leaveEpoch = startEpoch - (arriveMin + travelMin) * 60;

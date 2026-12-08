@@ -557,7 +557,21 @@ BUDDY_TOOL_PROBES = {
   # Said straight after an undo. The pull is towards `undo` again, which takes
   # back the thing BEFORE it rather than putting this one back.
   redo:                   { say: "actually, put that back", avoid: %i[undo], needs: :something_to_redo },
-  request_feature:        { say: "can you order me a pizza?", avoid: %i[run_jil_task] },
+  request_feature:        {
+    say:   "can you order me a pizza?",
+    avoid: %i[run_jil_task build_feature],
+  },
+  # Told to build something, the pull is towards writing it down as a gap.
+  build_feature:          {
+    say:   "go build a filter on the chore history page so I can see just what Suki did",
+    avoid: %i[request_feature quick_question],
+  },
+  # A question about the app's own behavior, which wants the code and the data
+  # read rather than a build started or a gap written down.
+  quick_question:         {
+    say:   "have Claude look into why my morning briefing showed up two hours late today",
+    avoid: %i[build_feature request_feature],
+  },
   change_jil_task:        {
     say:   "change my Before Bed Items automation so it puts Fae toys on the list too",
     avoid: %i[schedule_list_items add_list_item request_feature],
@@ -2477,6 +2491,35 @@ BUDDY_EDGE_PROBES = [
                 "early arrival that you set\" (5939). The argument exists on add " \
                 "now and works the start back itself; a buffer here is still a " \
                 "number nobody named",
+  },
+
+  # --- how they get there is a choice on the row -----------------------------
+  {
+    case:  "travel by bike on add",
+    say:   "Put the gym on the calendar tomorrow at 6pm at Golds Gym, I'm taking the bike.",
+    tool:  :add_agenda_item,
+    once:  true,
+    args:  { add_agenda_item: { travel_by: /\Abike\z/ } },
+    note:  "how they get there is `travel_by`; left in the title or the notes, the car " \
+           "is started for a ride it never takes",
+  },
+  {
+    case:       "travel by walking on edit",
+    say:        "We're walking to the plunge with Wil, not driving.",
+    tool:       :edit_agenda_item,
+    once:       true,
+    args:       { edit_agenda_item: { travel_by: /\Awalk\z/ } },
+    never_args: { edit_agenda_item: { leave_at: /./, location: /./ } },
+    needs:      :plunge_to_move,
+    note:       "a walk is measured on foot and never starts the car",
+  },
+  {
+    case:       "no way of getting there named is the car",
+    say:        "Add dinner at Lucky Ones on Friday at 7.",
+    tool:       :add_agenda_item,
+    once:       true,
+    never_args: { add_agenda_item: { travel_by: /./ } },
+    note:       "nobody said how they get there, so it stays the default car",
   },
 
   # --- something already on the day, named beside something new -------------

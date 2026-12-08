@@ -61,10 +61,12 @@ RSpec.describe "request_feature" do
       expect(WebPushNotifications).to have_received(:send_to_byte)
     end
 
-    it "doesn't tell the owner about their own" do
+    it "tells the owner about their own too, with a way to approve it" do
       expect {
         ask!(owner, owner_convo, "Repeating timer", "keep restarting it")
-      }.not_to(change { owner_convo.byte_messages.count })
+      }.to change { owner_convo.byte_messages.count }.by(1)
+
+      expect(owner_convo.byte_messages.last.metadata["buttons"].pluck("label")).to include("Approve")
     end
 
     # The row is the point. A delivery that blows up must not take it with it.

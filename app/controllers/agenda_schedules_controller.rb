@@ -127,6 +127,7 @@ class AgendaSchedulesController < ApplicationController
       :trigger_expression,
       :all_day,
       :arrive_early_minutes,
+      :travel_by,
       recurrence: [:freq, :interval, :unit, :by_set_pos, { by_day: [], by_month_day: [], excluded_dates: [] }],
     )
   end

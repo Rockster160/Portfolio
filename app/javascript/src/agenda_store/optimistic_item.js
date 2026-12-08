@@ -18,6 +18,7 @@
 //     start_at, end_at,  // epoch seconds
 //     all_day,           // boolean
 //     arrive_early_minutes,
+//     travel_by,           // "car" | "bike" | "walk" | "none"
 //     agenda_id, agenda_name, agenda_color, agenda_source,
 //   }
 
@@ -33,6 +34,7 @@
     const endAt        = minimal.end_at == null ? null : Number(minimal.end_at);
     const allDay       = !!minimal.all_day;
     const arriveEarly  = Number(minimal.arrive_early_minutes) || 0;
+    const travelBy     = minimal.travel_by || "car";
     const color        = minimal.color || minimal.agenda_color || "";
     const agendaId     = minimal.agenda_id || "";
     const agendaName   = minimal.agenda_name || "";
@@ -67,6 +69,7 @@
       "location":              minimal.location || "",
       "resolved-address":      "",
       "arrive-early-minutes":  arriveEarly,
+      "travel-by":             travelBy,
       "travel-minutes":        0,
       "travel-from-kind":      "",
       "travel-from":           "",
@@ -99,6 +102,7 @@
       end_at:              endAt,
       all_day:             allDay,
       arrive_early_minutes: arriveEarly,
+      travel_by:           travelBy,
       status:              "confirmed",
       phantom:             false,
       recurring:           false,

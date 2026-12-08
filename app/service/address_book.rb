@@ -131,6 +131,13 @@ class AddressBook
     false
   end
 
+  # The Distance Matrix mode for a travel choice or a mode name: walking for
+  # `walk` / `walking`, driving for everything else, including a bike (a
+  # motorcycle, timed on the road) and anything blank.
+  def self.distance_mode(value)
+    value.to_s.strip.downcase.in?(%w[walk walking]) ? :walking : :driving
+  end
+
   # Normalize natural-language variants down to candidate contact names.
   # Public/class-level so callers without an AddressBook instance can ask
   # for the candidate list directly (e.g. for debugging).
@@ -179,9 +186,10 @@ class AddressBook
     address
   end
 
-  def traveltime_seconds(to, from=nil, at: nil)
+  def traveltime_seconds(to, from=nil, at: nil, mode: :driving)
     return 2700 unless Rails.env.production?
 
+    mode = self.class.distance_mode(mode)
     from ||= current_loc
     to, from = [to, from].map { |input| to_traveltime_param(input) }
     return if to.blank? || from.blank?
@@ -190,17 +198,22 @@ class AddressBook
     # Google's Distance Matrix only returns traffic-aware estimates when called
     # with departure_time (driving mode ignores arrival_time). Use the event's
     # arrival timestamp as the predicted departure when it's in the future;
-    # otherwise fall back to "now" for the 15-min pre-check.
+    # otherwise fall back to "now" for the 15-min pre-check. Walking has no
+    # traffic, so it sends neither and caches under its own key.
+    driving = mode == :driving
     departure = at.present? && at.to_i > Time.current.to_i ? at.to_i : "now"
     bucket = Time.current.to_i / 10.minutes.to_i
-    nonnil_cache("traveltime_seconds(#{to},#{from},#{departure},#{bucket})") {
-      ::PrettyLogger.info("\b[AddressCache] Traveltime #{to},#{from},#{departure}")
+    cache_key = "traveltime_seconds(#{to},#{from},#{departure},#{bucket})"
+    cache_key = "traveltime_seconds(#{mode},#{to},#{from},#{bucket})" unless driving
+    nonnil_cache(cache_key) {
+      ::PrettyLogger.info("\b[AddressCache] Traveltime #{mode} #{to},#{from},#{departure}")
       params = {
         destinations:   to,
         origins:        from,
         key:            ENV.fetch("PORTFOLIO_GMAPS_PAID_KEY", nil),
-        departure_time: departure,
-        traffic_model:  "best_guess",
+        mode:           (mode unless driving),
+        departure_time: (departure if driving),
+        traffic_model:  ("best_guess" if driving),
       }.compact_blank.to_query
       url = "https://maps.googleapis.com/maps/api/distancematrix/json?#{params}"
       res = RestClient.get(url)

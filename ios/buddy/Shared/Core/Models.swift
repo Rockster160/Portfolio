@@ -193,6 +193,10 @@ struct AgendaWidgetData: Codable, Equatable {
     var title: String
     var startsAt: Date?
     var endsAt: Date?
+    /// When to set off to get there on time, for an item with a drive to it.
+    var leaveAt: Date?
+    /// How they get there: car, bike or walk.
+    var travelBy: String?
     var allDay: Bool?
     var location: String?
     var color: String?

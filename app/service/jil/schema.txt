@@ -252,6 +252,8 @@
   .location::String
   .travel_nav_address::String
   .arrive_early_minutes::Numeric
+  .travel_by::String
+  .travel_mode::String // How they get there with the nonav/bike note lines folded in: car, bike, walk or none
   .trigger_expression::String
   .metadata::Hash
   .agenda_schedule_id::Numeric
@@ -269,6 +271,7 @@
   #notes(String)
   #location(String)
   #arrive_early_minutes(Numeric)
+  #travel_by(["car" "bike" "walk" "none"])
   #start_at(Date)
   #end_at(Date)
   #color(String)
@@ -280,6 +283,8 @@
   .color::String
   .location::String
   .arrive_early_minutes::Numeric
+  .travel_by::String
+  .travel_mode::String
   .notes::String
   .starts_on::Date
   .until_on::Date
@@ -293,6 +298,7 @@
   #notes(String)
   #location(String)
   #arrive_early_minutes(Numeric)
+  #travel_by(["car" "bike" "walk" "none"])
   #color(String)
   #metadata(Hash)
 [Section]

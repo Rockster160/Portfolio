@@ -26,6 +26,7 @@
 #  original_start_at    :datetime
 #  start_at             :datetime         not null
 #  status               :integer          default("confirmed"), not null
+#  travel_by            :string           default("car"), not null
 #  travel_nav_address   :string
 #  trigger_expression   :text
 #  created_at           :datetime         not null
@@ -35,7 +36,7 @@
 #  client_mutation_id   :string
 #
 class AgendaItem < ApplicationRecord
-  include Jilable, Undoable
+  include Jilable, Undoable, TravelBy
 
   # Stamps the notifier, the trigger firer and the calendar sync write by
   # themselves.
@@ -521,10 +522,13 @@ class AgendaItem < ApplicationRecord
     self_response == "declined"
   end
 
-  # Somewhere a car can drive to: not blank, and not a meeting link, phone
-  # number or "online" placeholder. The travel chain skips the same rows, so
-  # anything scheduling drive-time automation should ask this first.
+  # Somewhere they travel to: not blank, not a meeting link, phone number or
+  # "online" placeholder, and not set to travel by `none`. The travel chain
+  # skips the same rows, so anything scheduling travel automation should ask
+  # this first.
   def travelable?
+    return false if travel_mode == :none
+
     !::AddressBook.non_travelable?(location)
   end
 
@@ -656,6 +660,7 @@ class AgendaItem < ApplicationRecord
         :location,
         :travel_nav_address,
         :arrive_early_minutes,
+        :travel_by,
         :all_day,
         :metadata,
       ],
@@ -745,6 +750,7 @@ class AgendaItem < ApplicationRecord
       "nav-address"          => travel_nav_address,
       "resolved-address"     => travel["location_address"],
       "arrive-early-minutes" => arrive_early_minutes.to_i,
+      "travel-by"            => travel_by,
       "travel-minutes"       => travel["travel_minutes"].to_i,
       "travel-from-kind"     => travel["travel_from_kind"],
       "travel-from"          => travel["travel_from"],
@@ -871,7 +877,16 @@ class AgendaItem < ApplicationRecord
   # cares about has changed — every other update (notes prose, attendees,
   # color, completion) should be a no-op so we don't burn worker capacity
   # or cache misses. Guards layered in order of cheapness.
-  CHAIN_RELEVANT_COLUMNS = %w[start_at end_at location travel_nav_address arrive_early_minutes kind all_day].freeze
+  CHAIN_RELEVANT_COLUMNS = %w[
+    start_at
+    end_at
+    location
+    travel_nav_address
+    arrive_early_minutes
+    travel_by
+    kind
+    all_day
+  ].freeze
 
   def enqueue_travel_chain_sync
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]

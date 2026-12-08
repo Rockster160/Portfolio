@@ -63,6 +63,12 @@ Buddy::Tools.register(
     an OMISSION, and only an omission reaches the setting they chose for
     themselves; anything passed here overrides it with a guess.
 
+    **How they get there is `travel_by`, and only when they said.** Left out,
+    it is the car: the only choice that starts the car ahead of time and again
+    before the drive home. A bike is a motorcycle, timed on the road with the
+    same heads-ups before leaving and no car started; a walk is timed on foot
+    with the same heads-ups; `none` means no travel at all.
+
     `calendar`: which calendar to add to, by the name they used for it.
     Matches the person's own + shared-editable LOCAL calendars. Omit for
     their default. (Google-synced calendars still need the app's add flow.)
@@ -114,6 +120,12 @@ Buddy::Tools.register(
                    "(\"let's be 10 minutes early\") - otherwise omit the argument entirely and " \
                    "they get #{AgendaItem::DEFAULT_ARRIVE_EARLY_MINUTES}, which is the setting they chose",
     },
+    travel_by:    {
+      type:        :enum,
+      required:    false,
+      values:      TravelBy::CHOICES,
+      description: "How they get there, only when they said. Omit it for the car",
+    },
     kind:         { type: :enum,         required: false, default: :event, values: %i[event task trigger] },
     all_day:      { type: :string,       required: false, description: "'true' for all-day" },
     calendar:     { type: :string,       required: false, description: "Which calendar/agenda to add to, by the name they used; omit for default" },
@@ -146,10 +158,16 @@ Buddy::Tools.register(
       raise "give me either a start (`at`) or a leave time (`leave_at`), not both" if payload[:at].present?
       raise "a leave time needs somewhere to drive to - pass `location` too, or ask whether they meant the start" if payload[:location].blank?
 
+      if payload[:travel_by].to_s == "none"
+        raise "it's set to no travel, so there's no leave time to work back from - ask whether " \
+              "they meant the start"
+      end
+
       leave_from = ctx.resolve_calendar_time(payload[:leave_at])
       raise "couldn't work out when they want to leave" if leave_from.nil?
 
-      drive = ctx.drive_seconds_to(payload[:location], at: leave_from).to_i
+      mode  = AddressBook.distance_mode(payload[:travel_by])
+      drive = ctx.drive_seconds_to(payload[:location], at: leave_from, mode: mode).to_i
       if drive.zero?
         raise "I can't work out the drive to #{payload[:location]}, so I can't work back from a " \
               "leave time - ask whether they meant the start instead. If what they actually asked " \
@@ -254,6 +272,8 @@ Buddy::Tools.register(
       lines << "🔁 #{Buddy::ReminderPresenter.repeat_phrase(payload[:recurrence])}"
     end
     lines << "@ #{payload[:location]}" if payload[:location].present?  # place — @ says it's a location
+    travel = Buddy::AgendaTravelBy.phrase(payload[:travel_by])
+    lines << travel if travel
     # Calendar — only when it's NOT the default (a non-default detail worth
     # calling out); 📅 marks it as a calendar without a word-label.
     lines << "📅 #{payload[:agenda_name]}" if payload[:agenda_name].present? && !payload[:agenda_default]
@@ -323,6 +343,7 @@ Buddy::Tools.register(
     attrs[:arrive_early_minutes] = (
       payload[:arrive_early].present? ? payload[:arrive_early].to_i : AgendaItem::DEFAULT_ARRIVE_EARLY_MINUTES
     )
+    attrs[:travel_by] = payload[:travel_by].to_s if payload[:travel_by].present?
 
     # A repeat is a SERIES, not a row: AgendaSchedule owns the rule and
     # materializes occurrences forward on save (and rolls the window on from

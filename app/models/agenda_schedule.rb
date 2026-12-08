@@ -19,6 +19,7 @@
 #  recurrence           :jsonb            not null
 #  start_time           :time             not null
 #  starts_on            :date             not null
+#  travel_by            :string           default("car"), not null
 #  travel_nav_address   :string
 #  trigger_expression   :text
 #  until_on             :date
@@ -27,7 +28,7 @@
 #  agenda_id            :bigint           not null
 #
 class AgendaSchedule < ApplicationRecord
-  include Jilable, Undoable
+  include Jilable, Undoable, TravelBy
 
   # The calendar sync stamps the ignored columns by itself. The dates the rule
   # drew are the series'; one somebody edited has been detached into a row of
@@ -136,6 +137,7 @@ class AgendaSchedule < ApplicationRecord
       location:             location,
       travel_nav_address:   travel_nav_address,
       arrive_early_minutes: arrive_early_minutes,
+      travel_by:            travel_by,
       notes:                notes,
       trigger_expression:   trigger_expression,
       metadata:             metadata,
@@ -165,6 +167,7 @@ class AgendaSchedule < ApplicationRecord
       start_time:           start_time&.strftime("%H:%M"),
       duration_minutes:     duration_minutes,
       arrive_early_minutes: arrive_early_minutes,
+      travel_by:            travel_by,
       trigger_expression:   trigger_expression,
       metadata:             metadata,
       starts_on:            starts_on&.iso8601,
@@ -283,6 +286,7 @@ class AgendaSchedule < ApplicationRecord
       location:             location,
       travel_nav_address:   travel_nav_address,
       arrive_early_minutes: arrive_early_minutes,
+      travel_by:            travel_by,
       color:                color,
       trigger_expression:   trigger_expression,
       metadata:             metadata,
@@ -490,6 +494,7 @@ class AgendaSchedule < ApplicationRecord
       saved_change_to_location? || saved_change_to_travel_nav_address? ||
       saved_change_to_color? ||
       saved_change_to_notes? || saved_change_to_arrive_early_minutes? ||
+      saved_change_to_travel_by? ||
       saved_change_to_metadata? ||
       previously_new_record?
   end
@@ -507,6 +512,7 @@ class AgendaSchedule < ApplicationRecord
       location:             location,
       travel_nav_address:   travel_nav_address,
       arrive_early_minutes: arrive_early_minutes,
+      travel_by:            travel_by,
       trigger_expression:   trigger_expression,
     }
   end

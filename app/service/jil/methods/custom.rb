@@ -14,8 +14,16 @@ class Jil::Methods::Custom < Jil::Methods::Base
     case method_sym
     when :distance
       if @jil.user.me?
-        from, to, at = evalargs(line.args)
-        return @jil.user.address_book.traveltime_seconds(to, from.presence, at: at.presence)
+        # The optional fourth argument is how they get there - a travel choice
+        # such as an item's `travel_mode`, or a mode name. A walk is measured
+        # on foot; anything else, or nothing, is measured on the road.
+        from, to, at, mode = evalargs(line.args)
+        return @jil.user.address_book.traveltime_seconds(
+          to,
+          from.presence,
+          at:   at.presence,
+          mode: mode,
+        )
       end
     when :refresh_travel_time
       return refresh_travel_time(evalargs(line.args).first)

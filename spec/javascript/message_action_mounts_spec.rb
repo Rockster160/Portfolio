@@ -22,6 +22,7 @@ RSpec.describe "message action mounts" do
       Buddy::ReminderList::TOOL_NAME,
       Buddy::FormAction::TOOL_NAME,
       Buddy::TimerCycle::TOOL_NAME,
+      Buddy::FeatureRequests::TOOL_NAME,
     ]
   end
 

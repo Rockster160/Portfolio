@@ -70,6 +70,7 @@ module Buddy
       # `present?` rather than `presence`: an explicit 0 is "no need to be
       # early", which is a change like any other.
       attrs[:arrive_early_minutes] = payload[:arrive_early].to_i if payload[:arrive_early].present?
+      attrs[:travel_by] = payload[:travel_by].to_s if payload[:travel_by].present?
       attrs[:agenda_id] = payload[:agenda_id] if payload[:agenda_id].present?
 
       # The schedule stores a wall-clock TIME OF DAY, not an instant: `at` names
