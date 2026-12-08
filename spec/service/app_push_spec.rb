@@ -140,6 +140,7 @@ RSpec.describe AppPush do
       groceries.list_items.create!(name: "Milk")
       groceries.list_items.create!(name: "Eggs").update!(deleted_at: Time.current)
       lists_device.update!(preferences: { opens_to: "list:#{groceries.id}", list_badge: true })
+      sent.clear
 
       2.times { described_class.list_badges(user) }
       expect(sent.sole).to include(token: "beef", push_type: :alert, payload: { aps: { badge: 1 } })
@@ -147,6 +148,22 @@ RSpec.describe AppPush do
       lists_device.update!(preferences: { opens_to: "lists", list_badge: true })
       described_class.list_badges(user)
       expect(sent.last[:payload]).to eq(aps: { badge: 0 })
+    end
+
+    it "sends the icon count again when Apple refused the last one" do
+      allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
+      groceries = user.lists.create!(name: "Groceries Retry Spec")
+      groceries.list_items.create!(name: "Milk")
+      lists_device.update!(preferences: { opens_to: "list:#{groceries.id}", list_badge: true })
+      allow(Apns).to receive(:deliver) { |**args|
+        sent << args
+        Apns::Result.new(status: 0, reason: :Timeout)
+      }
+      sent.clear
+
+      2.times { described_class.list_badges(user) }
+
+      expect(sent.pluck(:payload)).to eq([{ aps: { badge: 1 } }] * 2)
     end
   end
 

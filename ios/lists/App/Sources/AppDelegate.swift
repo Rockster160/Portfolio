@@ -46,8 +46,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
   // MARK: Notifications
 
+  /// `.badge` is what lets the icon count land while the app is open, which is when it most often
+  /// changes; without it iOS drops the push's badge.
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-    [.banner, .list, .sound]
+    [.banner, .list, .sound, .badge]
   }
 
   @MainActor

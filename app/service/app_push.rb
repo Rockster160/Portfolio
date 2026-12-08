@@ -190,13 +190,15 @@ module AppPush
   end
 
   # Sent only when the number moved, since every change to any list lands here.
+  # A send Apple refused is tried again on the next change.
   def list_badge(device)
     count = list_badge_count(device)
     key = "app_push:list_badge:#{device.id}"
     return if Rails.cache.read(key) == count
 
-    Rails.cache.write(key, count, expires_in: 1.day)
-    deliver_to(device, { aps: { badge: count } }, expiration: 0)
+    result = deliver_to(device, { aps: { badge: count } }, expiration: 0)
+    Rails.cache.write(key, count, expires_in: 1.day) if result&.ok?
+    result
   end
 
   def list_badge_count(device)
