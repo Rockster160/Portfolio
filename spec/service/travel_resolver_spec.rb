@@ -459,4 +459,41 @@ RSpec.describe TravelResolver do
     }
     expect(solo.length).to eq(1)
   end
+
+  # Each report runs on its own connection, so these commit, and the rows they
+  # made are removed afterwards.
+  describe "two reports of one leg at once" do
+    self.use_transactional_tests = false
+
+    around do |example|
+      last = ActionEvent.maximum(:id).to_i
+      example.run
+    ensure
+      ActionEvent.where("id > ?", last).delete_all
+    end
+
+    # Asking whether the leg was announced is slowed so both reports have asked
+    # before either has written, unless the second is kept waiting.
+    before {
+      asking = receive(:announced_already?).and_wrap_original { |original, *args, **opts|
+        original.call(*args, **opts).tap { sleep(0.3) }
+      }
+      allow(described_class).to asking
+    }
+
+    it "announces the leg once, on one row" do
+      payload = { action: :arrived, source: :phone, lat: home.first, lng: home.last }
+
+      results = 2.times.map {
+        Thread.new {
+          ActiveRecord::Base.connection_pool.with_connection {
+            described_class.record(payload, user: User.me)
+          }
+        }
+      }.map(&:value)
+
+      expect(results.pluck(:announce)).to contain_exactly(true, false)
+      expect(results.pluck(:event_id).uniq.length).to eq(1)
+    end
+  end
 end

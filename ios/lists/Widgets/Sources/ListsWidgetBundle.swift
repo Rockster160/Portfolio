@@ -7,6 +7,7 @@ struct ListsWidgetBundle: WidgetBundle {
   var body: some Widget {
     // The order the widget gallery lists them in.
     ListsWidget()
+    ListItemsWidget()
     ListAccessoryWidget()
     if #available(iOS 18.2, *) {
       OpenListControl()

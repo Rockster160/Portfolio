@@ -1256,7 +1256,10 @@ module Buddy
             rounds -= 1
           end
 
-          break if rounds >= MAX_ROUNDS
+          if rounds >= MAX_ROUNDS
+            spoken = closing_round(input + items) || spoken if acting.any?
+            break
+          end
           # Out of budget: another round would just abort on arrival. Take what
           # we have rather than burning a call to be told the same thing.
           break if Time.current > @deadline
@@ -1520,6 +1523,30 @@ module Buddy
       rescue StandardError => e
         Rails.logger.warn("[Buddy::GPT::Turn] #{outright_routine.name} named outright but can't run: #{e.message}")
         proposals
+      end
+
+      OUT_OF_ROUNDS_NOTE = <<~TXT.freeze
+        You've run out of steps for this reply, and nothing you call now will run. Write your reply without calling anything: say what got done, and name plainly anything they asked for that you didn't get to, so they know to ask for it again.
+      TXT
+
+      # A turn the round cap stopped while it was still doing things has work
+      # left that nobody hears about: the round in which the model would have
+      # said so never came, and the reply falls back to filler. One more round
+      # gets that said. It offers no tools and passes no block, so a call the
+      # model makes anyway is neither run nor counted.
+      def closing_round(input)
+        return nil if Time.current > @deadline
+
+        stand_down_if_withdrawn!
+        result = @client.stream(
+          instructions: instructions,
+          input:        input + [{ role: :developer, content: OUT_OF_ROUNDS_NOTE }],
+          tools:        [],
+          deadline:     @deadline,
+        )
+        stand_down_if_withdrawn!
+        record_usage(result)
+        result[:text].to_s.strip.presence if result[:ok]
       end
 
       # No incremental rendering: Buddy replies are 1-3 sentences and land in

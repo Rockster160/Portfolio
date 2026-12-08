@@ -21,6 +21,10 @@ class TeslaTelemetry
   # past a shift into Park a position from before it can still be the latest.
   POSITION_LAG_MS = 90 * 1000
 
+  # Reading and writing the leg takes milliseconds, so a push still waiting
+  # after this is stuck behind something that isn't coming back.
+  LEG_LOCK_WAIT_SECONDS = 5
+
   def self.process(data)
     new(data).process
   end
@@ -188,9 +192,27 @@ class TeslaTelemetry
   #
   # Backing out to let the other car by, or pulling forward onto the charger,
   # leaves Park and comes back without leaving the spot, and is no leg at all.
+  #
+  # Two pushes processed at once would both read a leg still open and both
+  # report its arrival, so the leg is read, moved on and written back under a
+  # lock, and the second push reads the leg the first one closed. The reports
+  # are decided inside it and sent after, so the Jil they run never holds the
+  # next push up. A push that can't get the lock in time reports nothing: the
+  # push holding it is already reporting this leg.
   def detect_travel_changes
     return unless positioned?(@car_data) && @car_data.dig(:drive, :shift).present?
 
+    @reports = []
+    attempt = ::User.with_advisory_lock_result(
+      "car_leg:#{@user.id}",
+      timeout_seconds: LEG_LOCK_WAIT_SECONDS,
+    ) { move_leg }
+    return unless attempt.lock_was_acquired?
+
+    @reports.each { |payload| ::Jil.trigger(@user, :trytravel, payload) }
+  end
+
+  def move_leg
     leg = @user.caches.get(:car_leg)
     spot = leg[:parked] || leg[:leaving]
     now = left?(leg, spot) ? drive_off(spot) : leg
@@ -221,8 +243,8 @@ class TeslaTelemetry
   def drive_off(spot)
     carried = carrying_him?
     from = { location: spot }
-    ::Jil.trigger(@user, :trytravel, travel_payload(:departed, :tesla, from: from))
-    ::Jil.trigger(@user, :trytravel, travel_payload(:departed, :phone, from: from)) if carried
+    @reports << travel_payload(:departed, :tesla, from: from)
+    @reports << travel_payload(:departed, :phone, from: from) if carried
     { driving: true, carried: carried }
   end
 
@@ -237,8 +259,8 @@ class TeslaTelemetry
     return leg unless settled?
 
     if leg[:driving]
-      ::Jil.trigger(@user, :trytravel, travel_payload(:arrived, :tesla))
-      ::Jil.trigger(@user, :trytravel, travel_payload(:arrived, :phone)) if leg[:carried]
+      @reports << travel_payload(:arrived, :tesla)
+      @reports << travel_payload(:arrived, :phone) if leg[:carried]
     end
     { parked: here }
   end

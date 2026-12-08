@@ -4800,8 +4800,43 @@ RSpec.describe Buddy::GPT::Turn do
       }
       client = run(rounds)
 
-      expect(client.calls.length).to eq(described_class::MAX_ROUNDS)
+      expect(client.calls.length).to eq(described_class::MAX_ROUNDS + 1)
       expect(reply.state).to eq("delivered")
+    end
+
+    it "says what it didn't get to when the cap stops it mid-request", :aggregate_failures do
+      markers = []
+      allow(Buddy::ProposalBuilder).to receive(:create) { |**args|
+        markers.concat(args[:markers])
+        { action: nil, auto_ran: true }
+      }
+      rooms = ["Yoga Room", "Master", "Bathroom", "Game Room", "Laundry Room", "Kitchen"]
+      acting = rooms.map { |room|
+        { text: "", tool_calls: [{ name: :log_event, arguments: { "name" => room } }] }
+      }
+      wrapped = "Added six rooms. I didn't get to the closets, so ask again for those."
+      ignored = { name: :log_event, arguments: { "name" => "Closet" } }
+      client = run(acting + [{ text: wrapped, tool_calls: [ignored] }])
+
+      closing = client.calls.last
+      expect(client.calls.length).to eq(described_class::MAX_ROUNDS + 1)
+      expect(closing.tools).to eq([])
+      note = { role: :developer, content: described_class::OUT_OF_ROUNDS_NOTE }
+      expect(closing.input.last).to eq(note)
+      named = markers.map { |marker| marker[:payload].to_h.with_indifferent_access[:name] }
+      expect(named).to eq(rooms)
+      expect(reply.body).to eq(wrapped)
+    end
+
+    it "takes no extra round when the turn ends on its own" do
+      allow(Buddy::ProposalBuilder).to receive(:create).and_return(action: nil, auto_ran: true)
+      client = run([
+        { text: "", tool_calls: [{ name: :complete_chore, arguments: { "chore" => "dishes" } }] },
+        { text: "That's the dishes done." },
+      ])
+
+      expect(client.calls.map(&:tools)).to all(be_present)
+      expect(client.calls.length).to eq(2)
     end
 
     it "allows look-up, then act, then speak within the cap" do

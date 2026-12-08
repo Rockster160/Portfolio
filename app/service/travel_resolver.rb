@@ -61,6 +61,10 @@ class TravelResolver
   # be leaving it. A geofence's departure has been seen 1.4 km out.
   LEFT_RADIUS = 0.02
 
+  # Recording a leg takes milliseconds, so a report still waiting after this
+  # is stuck behind something that isn't coming back.
+  LEG_LOCK_WAIT_SECONDS = 5
+
   # How the report reached us, which is a different question from who it is
   # about. The geofence and the Bluetooth radio both speak for the person, and
   # only one of them is right in the garage.
@@ -112,8 +116,24 @@ class TravelResolver
       # opens the row and the phone arrives second. Announcing on creation
       # would hand the leg to the one source that must never announce, and
       # silence the one that must.
-      spoken_for = announced_already?(user, action, source, coord, at: at)
-      event = merge_or_create(user, action, source, coord, name, at: at, certain: region.present?)
+      #
+      # Asked and written as one step under a lock. The phone, the geofence
+      # and the car's copy of a leg land within a second of each other, and
+      # two that both looked before either wrote would both find it
+      # unannounced. One that can't get the lock in time is dropped: the
+      # report holding it is recording this leg.
+      attempt = ::User.with_advisory_lock_result(
+        "travel_leg:#{user.id}",
+        timeout_seconds: LEG_LOCK_WAIT_SECONDS,
+      ) {
+        [
+          announced_already?(user, action, source, coord, at: at),
+          merge_or_create(user, action, source, coord, name, at: at, certain: region.present?),
+        ]
+      }
+      return nil unless attempt.lock_was_acquired?
+
+      spoken_for, event = attempt.result
 
       {
         event_id: event.id,

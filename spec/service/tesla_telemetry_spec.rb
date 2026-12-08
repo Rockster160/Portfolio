@@ -544,5 +544,45 @@ RSpec.describe TeslaTelemetry do
         expect(travel_triggers.pluck(:source)).not_to include(:phone)
       end
     end
+
+    # Each push runs on its own connection, so these commit, and the caches are
+    # put back as they were afterwards.
+    describe "two pushes processed at once" do
+      self.use_transactional_tests = false
+
+      around do |example|
+        before = UserCache.where(user: User.me).pluck(:id, :data).to_h
+        example.run
+      ensure
+        UserCache.where(user: User.me).where.not(id: before.keys).delete_all
+        before.each { |id, data| UserCache.find_by(id: id)&.update!(data: data) }
+      end
+
+      # Reading the leg is slowed so both pushes have read it before either
+      # has written it back, unless the second is kept waiting.
+      before {
+        reading = receive(:get).and_wrap_original { |original, key|
+          original.call(key).tap { sleep(0.3) if key.to_s == "car_leg" }
+        }
+        allow(UserCache).to reading
+      }
+
+      it "reports the arrival once" do
+        allow(::LocationCache).to receive(:driving?).and_return(true)
+        drive_away!
+        move_to(away)
+        shift(:P)
+        @triggers.clear
+
+        2.times.map {
+          Thread.new { ActiveRecord::Base.connection_pool.with_connection { move_to(away) } }
+        }.each(&:join)
+
+        expect(travel_triggers.pluck(:action, :source)).to eq(
+          [%i[arrived tesla], %i[arrived phone]],
+        )
+        expect(user.caches.get(:car_leg)).to include(:parked)
+      end
+    end
   end
 end

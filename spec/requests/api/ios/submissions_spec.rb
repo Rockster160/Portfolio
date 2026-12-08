@@ -337,6 +337,17 @@ RSpec.describe "Buddy app submissions", type: :request do
       expect(response.parsed_body).to include("status" => "processed")
       expect(ListItem.where(list_id: list.id, name: "Milk").count).to eq(1)
     end
+
+    it "checks off an item ticked on the List widget, under the submission's own uuid" do
+      item = list.list_items.create!(name: "Eggs")
+      change = { list_id: list.id, kind: "check", item: item.id.to_s, pressed_at: Time.current.iso8601 }
+
+      post "/api/ios/submissions", params: {
+        id: SecureRandom.uuid, kind: "list_change", key: list.id.to_s, data: change
+      }, headers: headers, as: :json
+
+      expect(item.reload).to be_deleted
+    end
   end
 
   describe "a log" do
