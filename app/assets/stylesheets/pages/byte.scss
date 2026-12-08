@@ -18,6 +18,18 @@ html.html-ctr-byte body {
   overscroll-behavior: none;
 }
 
+// iOS zooms the whole page onto any focused field drawn under 16px, so on a
+// touch screen fields keep the sizes they were written at instead of
+// following Text size. Every pixel font size multiplies by this variable
+// (TextSizeCss), and setting it on the field itself outranks what it inherits.
+@media not (pointer: fine) {
+  .ctr-byte input,
+  .ctr-byte textarea,
+  .ctr-byte select {
+    --byte-font-scale: 1;
+  }
+}
+
 // The board index is a plain page with no inner scroller of its own, so its
 // body is the thing that scrolls.
 html.html-ctr-byte.html-act-board_index body {
@@ -1275,9 +1287,6 @@ html.html-ctr-byte.html-act-board_index body {
   // The one anchor for thread text size. Everything inside a bubble either
   // inherits this or is expressed as a percentage of it, so the reader's
   // font-size preference is this single multiplier (see User#byte_font_scale).
-  // Deliberately NOT applied to the modals, or to the composer on a touch
-  // screen: iOS Safari zooms the whole layout viewport for any focused field
-  // under 16px, so those have a hard floor and can't ride a scale below 100.
   font-size: calc(14px * var(--byte-font-scale, 1));
   padding: 8px 12px 6px;
   border-radius: 16px;
