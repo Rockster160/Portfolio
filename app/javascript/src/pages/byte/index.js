@@ -3242,6 +3242,36 @@ document.addEventListener("DOMContentLoaded", async () => {
   notesModal?.addEventListener("click", (e) => {
     if (e.target === notesModal) notesModal.close();
   });
+  // One line of notes: when it was said, which plays the recording from there,
+  // and who said which part when that's known.
+  const notesRow = (line) => {
+    const row = document.createElement("li");
+    const moment = pieceAt(line.said_at);
+    const at = document.createElement(moment ? "button" : "span");
+    at.className = "byte-notes-at";
+    at.textContent = line.at || "";
+    if (moment) {
+      at.type = "button";
+      at.addEventListener("click", () => playPiece(moment.index, moment.offset));
+    }
+    const text = document.createElement("span");
+    const parts = (
+      line.runs?.length ? line.runs : [{ speaker: line.speaker || null, text: line.text }]
+    );
+    parts.forEach((part, index) => {
+      if (index) text.append(" ");
+      if (part.speaker) {
+        const who = document.createElement("b");
+        who.className = "byte-notes-speaker";
+        who.textContent = `${part.speaker}: `;
+        text.append(who);
+      }
+      text.append(part.text || "");
+    });
+    row.classList.toggle("byte-notes-removed", !!line.removed);
+    row.append(at, text);
+    return row;
+  };
   thread.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-notes-open]");
     if (!btn?.dataset.notesId || !notesModal) return;
@@ -3255,7 +3285,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         if (!response.ok) throw new Error(`raw notes: ${response.status}`);
         return response.json();
       })
-      .then(({ lines, audio }) => {
+      .then(({ lines, recording, audio }) => {
         notesPieces = audio || [];
         notesPiece = -1;
         if (notesAudio) {
@@ -3263,35 +3293,24 @@ document.addEventListener("DOMContentLoaded", async () => {
           notesAudio.removeAttribute("src");
           delete notesAudio.dataset.src;
         }
-        notesList.replaceChildren(
-          ...(lines || []).map((line) => {
-            const row = document.createElement("li");
-            const moment = pieceAt(line.said_at);
-            const at = document.createElement(moment ? "button" : "span");
-            at.className = "byte-notes-at";
-            at.textContent = line.at || "";
-            if (moment) {
-              at.type = "button";
-              at.addEventListener("click", () => playPiece(moment.index, moment.offset));
-            }
-            const text = document.createElement("span");
-            // Who said which part, when known; the words as heard otherwise.
-            const parts = line.runs?.length ? line.runs : [{ speaker: null, text: line.text }];
-            parts.forEach((part, index) => {
-              if (index) text.append(" ");
-              if (part.speaker) {
-                const who = document.createElement("b");
-                who.className = "byte-notes-speaker";
-                who.textContent = `${part.speaker}: `;
-                text.append(who);
-              }
-              text.append(part.text || "");
-            });
-            row.classList.toggle("byte-notes-removed", !!line.removed);
-            row.append(at, text);
-            return row;
-          }),
-        );
+        const heading = (label) => {
+          const row = document.createElement("li");
+          row.className = "byte-notes-heading";
+          row.textContent = label;
+          return row;
+        };
+        // The Mini's reading of the whole recording, when there is one, goes
+        // first: it's the complete record. The lines heard live follow.
+        const fromRecording = recording?.lines || [];
+        const rows = [];
+        if (fromRecording.length) {
+          rows.push(heading("Recording"), ...fromRecording.map(notesRow));
+          if ((lines || []).length) rows.push(heading("Heard live"));
+        } else if (recording?.status === "waiting") {
+          rows.push(heading("Reading the recording…"));
+        }
+        rows.push(...(lines || []).map(notesRow));
+        notesList.replaceChildren(...rows);
         if (typeof notesModal.showModal === "function") notesModal.showModal();
         else notesModal.setAttribute("open", "");
       })

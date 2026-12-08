@@ -6,7 +6,10 @@
    Behind a <details> and closed when there are none: most applications never
    get as far as a call, and an empty upload box on every one of them is a
    permanent invitation to do something there is nothing to do. %>
-<details class="job-details job-transcripts" <%= "open" if transcripts.any? %>>
+<%# A recording dropped here goes to the Mini first; it shows until the
+   transcript it becomes is in the list, and says so if it couldn't be read. %>
+<% recordings = job.recordings.where(job_transcript_id: nil) %>
+<details class="job-details job-transcripts" <%= "open" if transcripts.any? || recordings.any? %>>
   <summary>
     Transcripts
     <% if transcripts.any? %>
@@ -14,8 +17,20 @@
     <% end %>
   </summary>
 
-  <% if transcripts.any? %>
+  <% if transcripts.any? || recordings.any? %>
     <ul class="transcript-list">
+      <% recordings.each do |recording| %>
+        <li>
+          <span class="transcript-link"><%= recording.title.presence || recording.file.filename %></span>
+          <span class="transcript-meta">
+            <% if recording.failed? %>
+              <span class="transcript-reading-tag">couldn't be transcribed</span>
+            <% else %>
+              <span class="transcript-reading-tag">transcribing…</span>
+            <% end %>
+          </span>
+        </li>
+      <% end %>
       <% transcripts.each do |transcript| %>
         <li>
           <%= link_to transcript.label, interview_transcript_path(job, transcript),

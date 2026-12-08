@@ -1,6 +1,6 @@
 import AVFoundation
 import CoreAudio
-import Speech
+@preconcurrency import Speech
 import UIKit
 
 /// The sound of notes taken out loud (`voice/session.js`), recorded beside the live transcript so
@@ -27,6 +27,8 @@ final class VoiceRecorder: @unchecked Sendable {
     /// What the phone read off a piece nobody heard live, once it has.
     var text: String?
     var readAttempts: Int?
+    /// The piece the recording ended on, which tells the server the whole of it can be read.
+    var last: Bool?
   }
 
   private struct Session {
@@ -90,7 +92,7 @@ final class VoiceRecorder: @unchecked Sendable {
   func stop() {
     lock.withLock { isRecording = false }
     queue.async {
-      self.close()
+      self.close(last: true)
       self.session = nil
     }
   }
@@ -141,9 +143,10 @@ final class VoiceRecorder: @unchecked Sendable {
 
   /// Letting go of the file is what finishes it; the note beside it goes after, so a piece with a
   /// note is always one that can be played.
-  private func close() {
+  private func close(last: Bool = false) {
     guard let file, var piece = current else { return }
     piece.duration = Double(frames) / file.processingFormat.sampleRate
+    if last { piece.last = true }
     self.file = nil
     current = nil
     frames = 0
@@ -268,6 +271,7 @@ actor VoicePieceUploads {
     ]
     if let conversation = piece.conversationId { fields["conversation_id"] = conversation }
     if let text = piece.text, !text.isEmpty { fields["text"] = text }
+    if piece.last == true { fields["last"] = "1" }
 
     do {
       _ = try await APIClient.shared.upload(
@@ -292,6 +296,9 @@ actor VoicePieceUploads {
 
   /// What the phone's recognizer makes of a piece, on the phone. Nil when it couldn't run, and an
   /// empty string when it ran and heard nobody.
+  ///
+  /// A recognizer that never answers would hold up every piece behind this one, so past
+  /// `readLimit` it counts as one that couldn't run.
   private static func read(_ piece: VoiceRecorder.Piece) async -> String? {
     guard let recognizer = SFSpeechRecognizer(), recognizer.isAvailable else { return nil }
     let request = SFSpeechURLRecognitionRequest(url: VoiceRecorder.audioURL(piece.piece))
@@ -301,19 +308,43 @@ actor VoicePieceUploads {
     if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
 
     return await withCheckedContinuation { continuation in
-      var answered = false
-      recognizer.recognitionTask(with: request) { result, error in
-        guard !answered else { return }
+      let answer = Answer(continuation)
+      let task = recognizer.recognitionTask(with: request) { result, error in
         if let result, result.isFinal {
-          answered = true
-          continuation.resume(returning: result.bestTranscription.formattedString)
+          answer.give(result.bestTranscription.formattedString)
         } else if let error {
-          answered = true
           // "No speech detected": it ran, and the piece is quiet.
-          let quiet = (error as NSError).code == 1110
-          continuation.resume(returning: quiet ? "" : nil)
+          answer.give((error as NSError).code == 1110 ? "" : nil)
         }
       }
+      DispatchQueue.global().asyncAfter(deadline: .now() + readLimit(piece)) {
+        task.cancel()
+        answer.give(nil)
+      }
+    }
+  }
+
+  /// Reading runs many times faster than the audio, so a few times the piece's length is a
+  /// recognizer that's stuck rather than one that's slow.
+  private static func readLimit(_ piece: VoiceRecorder.Piece) -> TimeInterval {
+    max(30, piece.duration * 3)
+  }
+
+  /// Resumes the read once, whichever of the answer and the time limit comes first.
+  private final class Answer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<String?, Never>?
+
+    init(_ continuation: CheckedContinuation<String?, Never>) {
+      self.continuation = continuation
+    }
+
+    func give(_ text: String?) {
+      let waiting = lock.withLock { () -> CheckedContinuation<String?, Never>? in
+        defer { continuation = nil }
+        return continuation
+      }
+      waiting?.resume(returning: text)
     }
   }
 }

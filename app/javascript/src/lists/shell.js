@@ -230,8 +230,19 @@ function fetchFragment(path) {
   });
 }
 
+// `focus` puts the cursor in a list's new-item field once it's showing, for
+// the app opening a list ready to type the next item.
 export function visit(rawPath, opts) {
   const options = opts || {};
+  const shown = show(rawPath, options);
+  return options.focus ? shown.then(focusField) : shown;
+}
+
+function focusField() {
+  document.querySelector(".new-list-item")?.focus();
+}
+
+function show(rawPath, options) {
   const path = cleanPath(rawPath);
   if (!enabled || !isShellPath(path)) {
     window.location.href = rawPath;
@@ -461,6 +472,10 @@ function boot() {
 
   // A page the server drew may still have come from the offline worker's
   // copy, so it counts as current only once the list's own snapshot arrives.
+  // In the app, a list opens ready to type: the app lets this focus bring up
+  // the keyboard, which `autofocus` alone may not.
+  if (window.ListsNative && listIdOf(el)) focusField();
+
   getPage(el.dataset.shellPath).then((record) => {
     syncedAt = record?.synced_at || null;
     mount(el);

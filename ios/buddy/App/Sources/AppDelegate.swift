@@ -8,7 +8,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.baseCategories)
     BackgroundWork.register()
     FeatureManager.shared.resumeEnabledFeatures(launchOptions: launchOptions)
-    if Session.isSignedIn { PushService.shared.register() }
+    if Session.isSignedIn {
+      PushService.shared.register()
+      // Recorded notes still on the phone go up even when iOS woke the app in the background.
+      Task { await VoicePieceUploads.shared.flush() }
+    }
     WatchLink.shared.start()
     return true
   }

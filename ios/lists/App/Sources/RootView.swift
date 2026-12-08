@@ -7,10 +7,35 @@ struct RootView: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    WebContainer(webView: model.shell.webView)
-      .background(SitePalette.current(scheme).page.ignoresSafeArea())
-      .ignoresSafeArea(edges: .bottom)
-      .overlay(alignment: .top) { LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button) }
+    ZStack {
+      WebContainer(webView: model.shell.webView)
+      if let cover = model.cover { LaunchCoverView(image: cover) }
+    }
+    .background(SitePalette.current(scheme).page.ignoresSafeArea())
+    .ignoresSafeArea(edges: .bottom)
+    .overlay(alignment: .top) {
+      if model.cover == nil {
+        LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button)
+      }
+    }
+  }
+}
+
+/// The picture of the page, laid exactly over the web view. One taken in the other orientation
+/// would stretch, so it's left off.
+private struct LaunchCoverView: View {
+  var image: UIImage
+
+  var body: some View {
+    GeometryReader { geometry in
+      let size = geometry.size
+      let fits = size.height > 0 && image.size.height > 0
+        && abs(size.width / size.height - image.size.width / image.size.height) < 0.01
+      if fits {
+        Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+      }
+    }
+    .allowsHitTesting(false)
   }
 }
 

@@ -14,9 +14,10 @@ struct ListsApp: App {
         .environmentObject(model)
         .onOpenURL { model.handle(url: $0) }
     }
-    .onChange(of: scenePhase) { _, phase in
+    .onChange(of: scenePhase) { old, phase in
       switch phase {
       case .active: model.didBecomeActive()
+      case .inactive where old == .active: model.willLeave()
       case .background: model.didEnterBackground()
       default: break
       }
@@ -40,6 +41,8 @@ final class AppModel: ObservableObject {
   let shell: WebShell
   let progress: PageProgress
   @Published private(set) var signedIn = Session.isSignedIn
+  /// The page as it last stood, over the web view until the page says it's showing.
+  @Published private(set) var cover: UIImage?
   /// The link the app was launched with, which SwiftUI hands to `onOpenURL` again once the
   /// window is up; it's already loading by then.
   private var launchedWith: URL?
@@ -62,7 +65,15 @@ final class AppModel: ObservableObject {
     launchedWith = LaunchTarget.url
     LaunchTarget.url = nil
     if signedIn {
-      shell.load(launchedWith.flatMap(Self.path(for:)) ?? OpensTo.startPath)
+      let path = launchedWith.flatMap(Self.path(for:)) ?? OpensTo.startPath
+      cover = LaunchCover.image(for: path)
+      shell.load(path)
+      if cover != nil {
+        Task { @MainActor [weak self] in
+          try? await Task.sleep(for: LaunchCover.limit)
+          self?.uncover()
+        }
+      }
     } else {
       showLogin()
     }
@@ -89,6 +100,21 @@ final class AppModel: ObservableObject {
     }
   }
 
+  /// The page is about to leave the screen: kept as the cover the next launch opens on.
+  func willLeave() {
+    guard signedIn, cover == nil else { return }
+    let task = UIApplication.shared.beginBackgroundTask(withName: "launch-cover")
+    Task { @MainActor in
+      await LaunchCover.keep(shell.webView)
+      UIApplication.shared.endBackgroundTask(task)
+    }
+  }
+
+  /// The page is drawn, so the picture of it goes.
+  func uncover() {
+    cover = nil
+  }
+
   /// The page can't send once the app is in the background, so whatever it still holds goes out
   /// through the system's background session, which keeps trying after the app is suspended.
   func didEnterBackground() {
@@ -109,7 +135,7 @@ final class AppModel: ObservableObject {
     openingTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(400))
       guard !Task.isCancelled else { return }
-      self?.visit(path)
+      self?.visit(path, focus: true)
     }
   }
 
@@ -151,6 +177,8 @@ final class AppModel: ObservableObject {
     ListCatalog.forget()
     ListRecents.forget()
     OpensTo.forget()
+    LaunchCover.forget()
+    uncover()
     UIApplication.shared.shortcutItems = []
     WidgetCenter.shared.reloadAllTimelines()
     showLogin()
@@ -163,6 +191,7 @@ final class AppModel: ObservableObject {
   /// A page that couldn't load, with no copy kept, would leave the screen empty with nothing to
   /// tap. The index opens from the copy the page's service worker keeps, so it goes there instead.
   func pageFailed(_ url: URL) {
+    uncover()
     guard signedIn, url.path != Self.indexPath else { return }
     shell.load(Self.indexPath)
   }
@@ -183,17 +212,18 @@ final class AppModel: ObservableObject {
     visit(path)
   }
 
-  func visit(_ path: String) {
+  /// `focus` puts the cursor in a list's new-item field once it's showing.
+  func visit(_ path: String, focus: Bool = false) {
     guard path == Self.indexPath || path.hasPrefix("\(Self.indexPath)/") else {
       shell.load(path)
       return
     }
-    let argument = (try? JSONSerialization.data(withJSONObject: [path]))
-      .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"/lists\"]"
+    let argument = (try? JSONSerialization.data(withJSONObject: [path, ["focus": focus]]))
+      .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"/lists\", {}]"
     let script = """
-      (function(path) {
+      (function(path, options) {
         if (!window.ListsShell || typeof window.ListsShell.visit !== "function") return false;
-        window.ListsShell.visit(path);
+        window.ListsShell.visit(path, options);
         return true;
       })(...\(argument))
       """

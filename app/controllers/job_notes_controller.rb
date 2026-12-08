@@ -65,9 +65,16 @@ class JobNotesController < ApplicationController
   # conversation say so and leave the note alone, because the note is the part
   # that was typed and the recording is the part that can be handed over again.
   def attach_transcript(note)
-    return if Transcripts::Intake.call(@job, params[:job_transcript], note: note).nil?
+    made = Transcripts::Intake.call(@job, params[:job_transcript], note: note)
+    return if made.nil?
 
-    flash[:notice] = "Note added. Working out who was talking in the recording."
+    flash[:notice] = (
+      if made.is_a?(RecordingTranscript)
+        "Note added. Transcribing the recording on the Mini."
+      else
+        "Note added. Working out who was talking in the recording."
+      end
+    )
   rescue StandardError => e
     Rails.logger.warn("note transcript failed: #{e.class}: #{e.message}")
     flash[:alert] = "The note is saved, but nothing in that could be read as a conversation."

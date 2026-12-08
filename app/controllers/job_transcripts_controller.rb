@@ -52,6 +52,10 @@ class JobTranscriptsController < ApplicationController
       alert = "Pick a transcript file, or paste the words in."
       return redirect_to(interview_path(@job), alert: alert)
     end
+    if @transcript.is_a?(RecordingTranscript)
+      @job.touch_activity!
+      return redirect_to(interview_path(@job), notice: "Transcribing the recording on the Mini.")
+    end
 
     @job.touch_activity!
     redirect_to interview_transcript_path(@job, @transcript)

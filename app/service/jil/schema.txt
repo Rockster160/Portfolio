@@ -449,6 +449,7 @@
   #pattern(Numeric?:"Buy price" BR Hash|Array:"Prices")::String // The pattern a week of prices settled on, or blank while more than one still fits.
 [MealBuilder]
   #add(String:Category String:Name Numeric:Calories)::Boolean // Puts it on the Meal Builder named for its category, else Food. One already there is left alone.
+  #items(String?:Builder)::Array // Everything on that Meal Builder, or on all of them when blank, each with name, alias, category and cal (one serving). A name on several builders is listed once.
 [ListBuilder]
   #stock(String:Builder String:Item)::Numeric // The item's stock on that List Builder, or -1 when the builder or item isn't there.
   #adjust(String:Builder String:Item Numeric:By)::Numeric // Moves the stock by By (-1 takes one off), never below 0. Returns the new stock, or -1 when the builder or item isn't there.

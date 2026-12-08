@@ -33,7 +33,8 @@ final class VoiceListener {
   /// room, so after this many in a row it stops and says so.
   private static let failureLimit = 3
 
-  private let engine = AVAudioEngine()
+  /// Replaced, not reused, after iOS resets its audio services: the old one is dead from then on.
+  private var engine = AVAudioEngine()
   private let feed = AudioFeed()
   private var recognizer: SFSpeechRecognizer?
   private var request: SFSpeechAudioBufferRecognitionRequest?
@@ -85,10 +86,7 @@ final class VoiceListener {
     self.recognizer = recognizer
     // A recording kept the mic going while this was stopped; it carries on as it is.
     if !engine.isRunning {
-      let session = AVAudioSession.sharedInstance()
-      // Mixed, so music or directions in the car keep playing while it listens.
-      try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
-      try session.setActive(true)
+      try configureSession()
       try startAudio()
       observe()
     }
@@ -200,6 +198,28 @@ final class VoiceListener {
     }
   }
 
+  /// After a reset of iOS's audio services every engine and session setting is gone, so both are
+  /// made again from nothing.
+  private func rebuildAudio() {
+    guard listening || VoiceRecorder.shared.recording else { return }
+    engine.inputNode.removeTap(onBus: 0)
+    engine = AVAudioEngine()
+    do {
+      try configureSession()
+    } catch {
+      stop(reason: error.localizedDescription, quietly: false)
+      return
+    }
+    restartAudio()
+  }
+
+  private func configureSession() throws {
+    let session = AVAudioSession.sharedInstance()
+    // Mixed, so music or directions in the car keep playing while it listens.
+    try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
+    try session.setActive(true)
+  }
+
   private func observe() {
     guard observers.isEmpty else { return }
     let center = NotificationCenter.default
@@ -209,6 +229,27 @@ final class VoiceListener {
         guard raw == AVAudioSession.InterruptionType.ended.rawValue else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
         self?.restartAudio()
+      }
+    })
+    // iOS stops the engine by itself when the hardware's setup changes under it (a sample rate, a
+    // channel count, another app taking the session), and says so only here.
+    observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
+      let changed = note.object as AnyObject?
+      Task { @MainActor in
+        guard let self, changed === self.engine else { return }
+        self.restartAudio()
+      }
+    })
+    observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor in self?.rebuildAudio() }
+    })
+    // An interruption that never said it ended (Siri, another app's recording) leaves the engine
+    // off; coming back to the app is the next chance to notice.
+    observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor in
+        guard let self, !self.engine.isRunning else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        self.restartAudio()
       }
     })
     observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in

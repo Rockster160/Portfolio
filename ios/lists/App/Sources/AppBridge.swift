@@ -15,6 +15,7 @@ enum AppBridge {
       return ["ok": true]
     case "opened":
       // A lists page came up: the index, or one list, which also goes to the front of the recents.
+      AppModel.shared.uncover()
       if let path = args["path"] as? String,
         path == AppModel.indexPath || path.hasPrefix("\(AppModel.indexPath)/")
       {

@@ -886,8 +886,9 @@ class ByteController < ApplicationController
 
     audio = VoiceNoteAudio.for_notes(message).with_attached_file.select { |piece| piece.file.attached? }
     render json: {
-      lines: Buddy::VoiceNotes::Lines.raw(message),
-      audio: audio.map { |piece|
+      lines:     Buddy::VoiceNotes::Lines.raw(message),
+      recording: Buddy::VoiceNotes::Recording.raw(message),
+      audio:     audio.map { |piece|
         {
           url:        rails_blob_path(piece.file, disposition: :inline),
           started_at: piece.started_at.iso8601(3),

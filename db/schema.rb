@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_07_223722) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_08_211258) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2056,6 +2056,34 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_223722) do
     t.index ["user_id"], name: "index_recording_skips_on_user_id"
   end
 
+  create_table "recording_transcripts", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.integer "kind", default: 0, null: false
+    t.integer "status", default: 0, null: false
+    t.integer "version", default: 1, null: false
+    t.string "session"
+    t.string "style"
+    t.bigint "byte_conversation_id"
+    t.bigint "job_application_id"
+    t.bigint "job_transcript_id"
+    t.bigint "job_note_id"
+    t.string "title"
+    t.datetime "started_at"
+    t.jsonb "result", default: {}, null: false
+    t.string "error"
+    t.datetime "relayed_at"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["byte_conversation_id"], name: "index_recording_transcripts_on_byte_conversation_id"
+    t.index ["job_application_id"], name: "index_recording_transcripts_on_job_application_id"
+    t.index ["job_note_id"], name: "index_recording_transcripts_on_job_note_id"
+    t.index ["job_transcript_id"], name: "index_recording_transcripts_on_job_transcript_id"
+    t.index ["status"], name: "index_recording_transcripts_on_status"
+    t.index ["user_id", "session"], name: "index_recording_transcripts_on_user_id_and_session", unique: true, where: "(session IS NOT NULL)"
+    t.index ["user_id"], name: "index_recording_transcripts_on_user_id"
+  end
+
   create_table "rlcraft_map_locations", id: :serial, force: :cascade do |t|
     t.integer "x_coord"
     t.integer "y_coord"
@@ -2451,6 +2479,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_223722) do
     t.float "duration", default: 0.0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "style"
+    t.bigint "byte_conversation_id"
+    t.index ["byte_conversation_id"], name: "index_voice_note_audios_on_byte_conversation_id"
     t.index ["session", "piece"], name: "index_voice_note_audios_on_session_and_piece", unique: true
     t.index ["session", "started_at"], name: "index_voice_note_audios_on_session_and_started_at"
     t.index ["user_id"], name: "index_voice_note_audios_on_user_id"
@@ -2607,6 +2638,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_223722) do
   add_foreign_key "reading_rules", "users"
   add_foreign_key "readings", "reading_keys"
   add_foreign_key "recording_skips", "users"
+  add_foreign_key "recording_transcripts", "byte_conversations", on_delete: :nullify
+  add_foreign_key "recording_transcripts", "job_applications", on_delete: :cascade
+  add_foreign_key "recording_transcripts", "job_notes", on_delete: :nullify
+  add_foreign_key "recording_transcripts", "job_transcripts", on_delete: :nullify
+  add_foreign_key "recording_transcripts", "users"
   add_foreign_key "scheduled_triggers", "agenda_items", column: "source_item_id", on_delete: :cascade
   add_foreign_key "scheduled_triggers", "anchor_occurrences", on_delete: :cascade
   add_foreign_key "scheduled_triggers", "interactions", on_delete: :nullify
@@ -2630,5 +2666,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_07_223722) do
   add_foreign_key "timers", "users"
   add_foreign_key "user_secrets", "users"
   add_foreign_key "users", "chore_households"
+  add_foreign_key "voice_note_audios", "byte_conversations", on_delete: :nullify
   add_foreign_key "voice_note_audios", "users"
 end

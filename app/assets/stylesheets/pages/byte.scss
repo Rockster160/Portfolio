@@ -3640,6 +3640,16 @@ dialog.byte-modal .byte-notes-close {
     font-weight: 600;
   }
 
+  // Where the recording's transcript ends and the lines heard live begin.
+  .byte-notes-heading {
+    color: var(--bs-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding-top: 6px;
+  }
+
   // Taken back with "scratch that": still here, but not part of the notes.
   .byte-notes-removed {
     opacity: 0.5;

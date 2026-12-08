@@ -23,4 +23,10 @@ enum AppPages {
     return path == "/lists" || path.hasPrefix("/lists/") || path.hasPrefix("/app/")
       || path.hasPrefix("/account/app_devices") || path.hasPrefix("/api/ios/")
   }
+
+  /// A page whose own script may bring the keyboard up as it opens: one list, so the app opens
+  /// ready to type the next item.
+  static func opensKeyboard(_ url: URL) -> Bool {
+    url.path.range(of: #"^/lists/\d+$"#, options: .regularExpression) != nil
+  }
 }

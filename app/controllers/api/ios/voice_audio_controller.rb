@@ -5,6 +5,10 @@
 # A piece recorded while nothing was being transcribed live (the app in the
 # background, the recognizer down) comes with `text`, what the phone made of
 # it afterwards, and that goes into the notes as a line of its own.
+#
+# The last piece of a session (`last`) asks the Mini for the transcript of the
+# whole recording, and so does any piece that turns up after that was asked:
+# it belongs in the transcript too (RecordingTranscript).
 class Api::Ios::VoiceAudioController < Api::Ios::BaseController
   def create
     session = params.require(:session).to_s
@@ -12,36 +16,52 @@ class Api::Ios::VoiceAudioController < Api::Ios::BaseController
     audio = VoiceNoteAudio.find_or_initialize_by(session: session, piece: piece)
     raise ::ActiveRecord::RecordNotFound if audio.persisted? && audio.user_id != current_user.id
 
-    if audio.new_record?
+    fresh = audio.new_record?
+    if fresh
       file = params.require(:file)
       audio.assign_attributes(
-        user:       current_user,
-        started_at: Time.zone.parse(params.require(:started_at).to_s),
-        duration:   params[:duration].to_f,
+        user:              current_user,
+        started_at:        Time.zone.parse(params.require(:started_at).to_s),
+        duration:          params[:duration].to_f,
+        style:             params[:style].presence,
+        byte_conversation: conversation,
       )
       audio.file.attach(file)
       audio.save!
     end
     recover(audio) if params[:text].present?
+    transcribe(audio) if fresh
 
     render json: { ok: true }, status: :created
   end
 
   private
 
+  def conversation
+    @conversation ||= (
+      current_user.byte_conversations.active.buddy.find_by(id: params[:conversation_id]) ||
+      ByteConversation.primary_for(current_user)
+    )
+  end
+
   def recover(audio)
-    convo = current_user.byte_conversations.active.buddy.find_by(id: params[:conversation_id])
-    convo ||= ByteConversation.primary_for(current_user)
-    return if convo.nil?
+    return if conversation.nil?
 
     Buddy::VoiceNotes.add!(
       user:         current_user,
-      conversation: convo,
+      conversation: conversation,
       session:      audio.session,
       text:         params[:text],
       style:        params[:style],
       id:           "audio-#{audio.piece}",
       at:           audio.started_at.iso8601,
     )
+  end
+
+  def transcribe(audio)
+    last = params[:last].to_s == "1"
+    return unless last || RecordingTranscript.requested_for?(current_user, audio.session)
+
+    RecordingTranscript.request_for_session!(user: current_user, session: audio.session)
   end
 end

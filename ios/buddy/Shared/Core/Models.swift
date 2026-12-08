@@ -256,15 +256,18 @@ struct PanelData: Codable, Equatable {
     }
   }
 
+  /// A chart, in the keys a Quests monitor card reads too (support/panel_chart.js), so a task
+  /// draws the same chart in either place.
   struct Chart: Codable, Equatable {
     enum Kind: String, Codable { case line, bar, area, point, ring, gauge }
     struct Point: Codable, Equatable, Identifiable {
       var id: String { "\(series ?? "")-\(x)" }
       var x: String
-      var y: Double
+      /// Nil where the value isn't known: a gap in its series.
+      var y: Double?
       var series: String?
 
-      init(x: String, y: Double, series: String? = nil) {
+      init(x: String, y: Double?, series: String? = nil) {
         self.x = x
         self.y = y
         self.series = series
@@ -274,16 +277,48 @@ struct PanelData: Codable, Equatable {
       init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         x = (try? container.decode(Loose.self, forKey: .x))?.wrappedValue ?? ""
-        y = (try? container.decode(JSONValue.self, forKey: .y))?.double ?? 0
+        y = (try? container.decode(JSONValue.self, forKey: .y))?.double
         series = (try? container.decode(Loose.self, forKey: .series))?.wrappedValue
       }
     }
+
+    /// A series drawn without its dots, or with a line `width` wide (0 for none): the edges of a
+    /// shaded band.
+    struct Style: Codable, Equatable {
+      var dots: Bool?
+      var width: Double?
+    }
+
+    /// Shading between two series, from `low` up to `high`.
+    struct Area: Codable, Equatable {
+      var low: String
+      var high: String
+      var color: String?
+    }
+
+    /// A level marked across the chart.
+    struct Level: Codable, Equatable {
+      var y: Double
+      var color: String?
+      var label: String?
+    }
+
     var kind: Kind
     var points: [Point]
     var min: Double?
     var max: Double?
     var color: String?
     var unit: String?
+    var colors: [String: String]? = nil
+    var styles: [String: Style]? = nil
+    var areas: [Area]? = nil
+    var lines: [Level]? = nil
+    /// The only x values named on the axis, and the name each one shows.
+    var ticks: [String: String]? = nil
+    var legend: Bool? = nil
+
+    /// The last value given, which is what a gauge or ring shows.
+    var lastValue: Double? { points.compactMap(\.y).last }
   }
 
   var key: String
@@ -327,6 +362,36 @@ struct TimerData: Codable, Equatable, Identifiable {
     sound.map { .named("\($0).caf") } ?? .default
   }
   #endif
+}
+
+/// A key a task got wrong is dropped on its own, so it never costs the panel its whole chart, and
+/// a kind the app doesn't know draws as a line, as it does on a page.
+extension PanelData.Chart {
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let value = { (key: CodingKeys) in try? container.decode(JSONValue.self, forKey: key) }
+    let strings = { (key: CodingKeys) in value(key)?.object?.compactMapValues(\.string) }
+    kind = value(.kind)?.string.flatMap(Kind.init(rawValue:)) ?? .line
+    points = (try? container.decode([Point].self, forKey: .points)) ?? []
+    min = value(.min)?.double
+    max = value(.max)?.double
+    color = value(.color)?.string
+    unit = value(.unit)?.string
+    colors = strings(.colors)
+    ticks = strings(.ticks)
+    legend = value(.legend)?.bool
+    styles = value(.styles)?.object?.compactMapValues { style in
+      style.object.map { Style(dots: $0["dots"]?.bool, width: $0["width"]?.double) }
+    }
+    areas = value(.areas)?.array?.compactMap { area in
+      guard let low = area["low"]?.string, let high = area["high"]?.string else { return nil }
+      return Area(low: low, high: high, color: area["color"]?.string)
+    }
+    lines = value(.lines)?.array?.compactMap { line in
+      guard let y = line["y"]?.double else { return nil }
+      return Level(y: y, color: line["color"]?.string, label: line["label"]?.string)
+    }
+  }
 }
 
 /// A string field that also accepts a number or a boolean, for JSON a Jil task wrote, where `48`

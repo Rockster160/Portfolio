@@ -15,6 +15,18 @@ module Transcripts
   class Intake
     PASTED = "pasted-transcript.txt".freeze
     TEXT = "text/plain".freeze
+    AUDIO = [
+      ".m4a",
+      ".mp3",
+      ".wav",
+      ".aac",
+      ".caf",
+      ".aiff",
+      ".aif",
+      ".flac",
+      ".mp4",
+      ".mov",
+    ].freeze
 
     def self.call(job, given, note: nil) = new(job, given, note: note).call
 
@@ -28,6 +40,7 @@ module Transcripts
     # ordinary note, so it is an answer rather than an error.
     def call
       return nil if upload.blank? && pasted.blank?
+      return recording if audio?
 
       words = read
       transcript = @job.transcripts.new(title: @given[:title].presence, job_note_id: note_id)
@@ -42,6 +55,31 @@ module Transcripts
 
     def upload
       @given[:file].presence
+    end
+
+    # A recording rather than words: kept as it is and sent to the Mini, which
+    # hands back the conversation with speakers and times (FromRecording).
+    def audio?
+      return false if upload.blank?
+
+      type = upload.content_type.to_s
+      extension = File.extname(upload.original_filename.to_s).downcase
+      type.start_with?("audio/", "video/") || AUDIO.include?(extension)
+    end
+
+    def recording
+      beat = @note || @job.notes.find_by(id: note_id)
+      made = RecordingTranscript.new(
+        kind:            :upload,
+        user:            @job.user,
+        job_application: @job,
+        job_note:        beat,
+        title:           @given[:title].presence,
+        started_at:      beat&.occurred_at,
+      )
+      made.file.attach(upload)
+      made.save!
+      made.request!
     end
 
     def pasted

@@ -13,4 +13,21 @@ class Jil::Methods::MealBuilder < Jil::Methods::Base
 
     builder.add_item!(category: category, name: name, cal: calories)
   end
+
+  # MealBuilder.items("Food") -> that builder's items, or every builder's when
+  # the name is blank. The first builder to list a name wins, so a copy kept on
+  # a trip builder doesn't show up twice.
+  def items(builder_name)
+    builders = ::MealBuilder.where(user: @jil.user).order(:id)
+    builders = builders.where("LOWER(name) = ?", builder_name.to_s.downcase) if builder_name.present?
+
+    builders.flat_map(&:items).uniq { |item| item[:name].to_s.downcase }.map { |item|
+      {
+        name:     item[:name].to_s,
+        alias:    item[:alias].to_s,
+        category: item[:category].to_s,
+        cal:      item[:cal].to_i,
+      }
+    }
+  end
 end

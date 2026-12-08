@@ -99,7 +99,7 @@ struct PanelWidgetView: View {
     case .accessoryInline:
       Text([data.title, data.value ?? data.text].compactMap { $0 }.joined(separator: ": "))
     case .accessoryCircular:
-      if let chart = data.chart, chart.kind == .gauge || chart.kind == .ring, let value = chart.points.last?.y {
+      if let chart = data.chart, chart.kind == .gauge || chart.kind == .ring, let value = chart.lastValue {
         Gauge(value: value, in: (chart.min ?? 0)...(chart.max ?? 100)) {
           BuddyIcon(name: data.icon, size: 10)
         } currentValueLabel: {
@@ -194,42 +194,184 @@ struct PanelRowView: View {
   }
 }
 
+/// A panel's chart, drawn as a Quests monitor card draws the same keys (support/panel_chart.js):
+/// series colors, a band shaded between two series, levels across it, named x ticks and gaps where a
+/// value isn't known.
 struct PanelChart: View {
   var chart: PanelData.Chart
   var accent: Color
   var ink: Color
 
+  /// One run of known values in a series. A gap starts a new one, so the line breaks there.
+  private struct Mark: Identifiable {
+    var id: String { "\(segment)-\(x)" }
+    var name: String
+    var segment: String
+    var x: String
+    var y: Double
+  }
+
+  /// A slice of a shaded band at one x, from its low series up to its high one.
+  private struct Shade: Identifiable {
+    var id: String { "\(segment)-\(x)" }
+    var segment: String
+    var x: String
+    var low: Double
+    var high: Double
+    var color: Color
+  }
+
+  private struct Level: Identifiable {
+    var id: Int
+    var y: Double
+    var color: Color
+  }
+
   var body: some View {
-    let color = Color(css: chart.color) ?? accent
     switch chart.kind {
     case .gauge, .ring:
-      PanelRing(chart: chart, color: color)
+      if chart.lastValue != nil {
+        PanelRing(chart: chart, color: Color(css: chart.color) ?? accent)
+      }
     default:
-      Chart(chart.points) { point in
+      plot
+    }
+  }
+
+  /// Every x in the order it first appears, which is the order the axis runs in.
+  private var labels: [String] { ordered(chart.points.map(\.x)) }
+
+  /// Every series in the order it first appears, which is the order of the key.
+  private var names: [String] { ordered(chart.points.map { $0.series ?? "" }) }
+
+  private func ordered(_ values: [String]) -> [String] {
+    var seen = Set<String>()
+    return values.filter { seen.insert($0).inserted }
+  }
+
+  private func value(_ name: String, at x: String) -> Double? {
+    chart.points.last { ($0.series ?? "") == name && $0.x == x }?.y
+  }
+
+  private func color(_ name: String, at index: Int) -> Color {
+    if let color = Color(css: chart.colors?[name]) { return color }
+    let palette = [Color(css: chart.color) ?? accent] + WidgetTheme.series
+    return palette[index % palette.count]
+  }
+
+  private var marks: [Mark] {
+    names.flatMap { name in
+      var gaps = 0
+      return labels.compactMap { x -> Mark? in
+        guard let y = value(name, at: x) else {
+          gaps += 1
+          return nil
+        }
+        return Mark(name: name, segment: "\(name)#\(gaps)", x: x, y: y)
+      }
+    }
+  }
+
+  private var shades: [Shade] {
+    (chart.areas ?? []).enumerated().flatMap { index, area in
+      let color = Color(css: area.color) ?? accent
+      var gaps = 0
+      return labels.compactMap { x -> Shade? in
+        guard let low = value(area.low, at: x), let high = value(area.high, at: x) else {
+          gaps += 1
+          return nil
+        }
+        return Shade(segment: "\(index)#\(gaps)", x: x, low: low, high: high, color: color)
+      }
+    }
+  }
+
+  private var levels: [Level] {
+    (chart.lines ?? []).enumerated().map { index, line in
+      Level(id: index, y: line.y, color: Color(css: line.color) ?? Color(css: "#D2A679") ?? accent)
+    }
+  }
+
+  /// Where min and max reach past the data, so the axis covers them as a page's does.
+  private var bounds: [Double] { [chart.min, chart.max].compactMap { $0 } }
+
+  private func dots(_ name: String) -> Bool {
+    chart.styles?[name]?.dots != false && chart.points.count / Swift.max(names.count, 1) <= 80
+  }
+
+  private func width(_ name: String) -> Double { chart.styles?[name]?.width ?? 2 }
+
+  private func axisLabel(_ value: Double) -> String {
+    let number = value.formatted(.number.precision(.fractionLength(0...2)))
+    return chart.unit == "$" ? "$\(number)" : number
+  }
+
+  private var plot: some View {
+    let names = names
+    let ticks = chart.ticks
+    let tickValues = labels.filter { ticks?[$0] != nil }
+    return Chart {
+      ForEach(shades) { shade in
+        AreaMark(
+          x: .value("x", shade.x),
+          yStart: .value("low", shade.low),
+          yEnd: .value("high", shade.high),
+          series: .value("band", shade.segment)
+        )
+        .foregroundStyle(shade.color.opacity(0.22))
+      }
+      ForEach(levels) { level in
+        RuleMark(y: .value("level", level.y)).foregroundStyle(level.color).lineStyle(StrokeStyle(lineWidth: 2))
+      }
+      ForEach(bounds, id: \.self) { bound in
+        RuleMark(y: .value("bound", bound)).foregroundStyle(.clear)
+      }
+      ForEach(marks) { mark in
         switch chart.kind {
         case .bar:
-          BarMark(x: .value("x", point.x), y: .value("y", point.y))
-            .foregroundStyle(by: .value("series", point.series ?? ""))
-        case .area:
-          AreaMark(x: .value("x", point.x), y: .value("y", point.y))
-            .foregroundStyle(by: .value("series", point.series ?? ""))
+          BarMark(x: .value("x", mark.x), y: .value("y", mark.y))
+            .foregroundStyle(by: .value("series", mark.name))
+            .position(by: .value("series", mark.name))
         case .point:
-          PointMark(x: .value("x", point.x), y: .value("y", point.y))
-            .foregroundStyle(by: .value("series", point.series ?? ""))
+          PointMark(x: .value("x", mark.x), y: .value("y", mark.y))
+            .foregroundStyle(by: .value("series", mark.name))
         default:
-          LineMark(x: .value("x", point.x), y: .value("y", point.y))
-            .foregroundStyle(by: .value("series", point.series ?? ""))
-            .interpolationMethod(.monotone)
+          if chart.kind == .area {
+            AreaMark(x: .value("x", mark.x), y: .value("y", mark.y), series: .value("segment", mark.segment), stacking: .unstacked)
+              .foregroundStyle(by: .value("series", mark.name))
+              .opacity(0.3)
+          }
+          if width(mark.name) > 0 {
+            LineMark(x: .value("x", mark.x), y: .value("y", mark.y), series: .value("segment", mark.segment))
+              .foregroundStyle(by: .value("series", mark.name))
+              .lineStyle(StrokeStyle(lineWidth: width(mark.name)))
+              .interpolationMethod(.monotone)
+          }
+          if dots(mark.name) {
+            PointMark(x: .value("x", mark.x), y: .value("y", mark.y))
+              .foregroundStyle(by: .value("series", mark.name))
+              .symbolSize(16)
+          }
         }
       }
-      .chartForegroundStyleScale(range: [color] + WidgetTheme.series)
-      .chartLegend(Set(chart.points.compactMap(\.series)).count > 1 ? .visible : .hidden)
-      .chartYScale(domain: .automatic(includesZero: chart.min == 0))
-      .chartXAxis(.hidden)
-      .chartYAxis {
-        AxisMarks { _ in
-          AxisGridLine().foregroundStyle(ink.opacity(0.2))
-          AxisValueLabel().font(SiteFont.arial(9)).foregroundStyle(ink.opacity(0.7))
+    }
+    .chartForegroundStyleScale(domain: names, range: names.enumerated().map { color($1, at: $0) })
+    .chartLegend(names.count > 1 && chart.legend != false ? .visible : .hidden)
+    .chartXScale(domain: labels)
+    .chartYScale(domain: .automatic(includesZero: chart.kind == .area || (chart.min ?? 1) <= 0))
+    .chartXAxis(ticks == nil ? .hidden : .visible)
+    .chartXAxis {
+      AxisMarks(values: tickValues) { value in
+        AxisValueLabel {
+          Text(ticks?[value.as(String.self) ?? ""] ?? "").font(SiteFont.arial(9)).foregroundStyle(ink.opacity(0.7))
+        }
+      }
+    }
+    .chartYAxis {
+      AxisMarks { value in
+        AxisGridLine().foregroundStyle(ink.opacity(0.2))
+        AxisValueLabel {
+          Text(value.as(Double.self).map(axisLabel) ?? "").font(SiteFont.arial(9)).foregroundStyle(ink.opacity(0.7))
         }
       }
     }
@@ -243,7 +385,7 @@ struct PanelRing: View {
   var color: Color
 
   var body: some View {
-    let value = chart.points.last?.y ?? 0
+    let value = chart.lastValue ?? 0
     let low = chart.min ?? 0
     let high = chart.max ?? 100
     let fraction = high > low ? min(max((value - low) / (high - low), 0), 1) : 0

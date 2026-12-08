@@ -99,7 +99,9 @@ targets:
         WKAppBoundDomains:
           - ardesian.com
           - localhost
-        UILaunchScreen: {}
+        # The site's page color, so the launch blends into the list drawn over it.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         UISupportedInterfaceOrientations:

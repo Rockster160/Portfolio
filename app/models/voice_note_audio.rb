@@ -2,14 +2,16 @@
 #
 # Table name: voice_note_audios
 #
-#  id         :bigint           not null, primary key
-#  duration   :float            default(0.0), not null
-#  piece      :string           not null
-#  session    :string           not null
-#  started_at :datetime         not null
-#  created_at :datetime         not null
-#  updated_at :datetime         not null
-#  user_id    :bigint           not null
+#  id                   :bigint           not null, primary key
+#  duration             :float            default(0.0), not null
+#  piece                :string           not null
+#  session              :string           not null
+#  started_at           :datetime         not null
+#  style                :string
+#  created_at           :datetime         not null
+#  updated_at           :datetime         not null
+#  byte_conversation_id :bigint
+#  user_id              :bigint           not null
 #
 
 # The sound of notes taken out loud, a piece at a time, as the phone recorded
@@ -21,6 +23,9 @@
 # read again, when the reading was wrong or missed a stretch.
 class VoiceNoteAudio < ApplicationRecord
   belongs_to :user
+  # The thread the notes were taken in, kept here so notes that never saved a
+  # line still have somewhere to land once the Mini has read the recording.
+  belongs_to :byte_conversation, optional: true
 
   has_one_attached :file
 

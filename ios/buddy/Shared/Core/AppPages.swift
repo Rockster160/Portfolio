@@ -45,4 +45,9 @@ enum AppPages {
     return path.hasPrefix("/app/") || path == "/account/app_devices" || path.hasPrefix("/account/app_devices/")
       || path.hasPrefix("/api/ios/")
   }
+
+  /// A page whose own script may bring the keyboard up as it opens: the quick prompt.
+  static func opensKeyboard(_ url: URL) -> Bool {
+    url.path == "/app/compose"
+  }
 }

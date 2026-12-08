@@ -6,7 +6,7 @@ import { fileURLToPath } from "url";
 
 const built = await esbuild.build({
   stdin: {
-    contents:   `export { panelChartPayload } from "./panel_chart";`,
+    contents:   `export { panelChartPayload, ringValue } from "./panel_chart";`,
     resolveDir: fileURLToPath(new URL("../../app/javascript/src/support/", import.meta.url)),
   },
   bundle:   true,
@@ -15,7 +15,7 @@ const built = await esbuild.build({
   logLevel: "silent",
 });
 
-const { panelChartPayload } = await import(
+const { panelChartPayload, ringValue } = await import(
   "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64")
 );
 
@@ -34,4 +34,11 @@ const sparse = panelChartPayload({
 
 const single = panelChartPayload({ kind: "bar", points: [{ x: 1, y: 3 }, { x: 2, y: 4 }], color: "#123456", min: 0, unit: "$" });
 
-process.stdout.write(JSON.stringify({ sparse, single }));
+const area = panelChartPayload({ kind: "area", points: [{ x: "a", y: 40 }, { x: "b", y: 60 }] });
+
+const ring = ringValue({ kind: "ring", points: [{ x: "a", y: 20 }, { x: "b", y: "75" }, { x: "c", y: null }] });
+const gauge = ringValue({ kind: "gauge", points: [{ x: "now", y: 150 }], min: 100, max: 200 });
+const over = ringValue({ kind: "gauge", points: [{ x: "now", y: 250 }], min: 100, max: 200 });
+const blank = ringValue({ kind: "ring", points: [{ x: "now", y: "" }] });
+
+process.stdout.write(JSON.stringify({ sparse, single, area, ring, gauge, over, blank }));

@@ -17,15 +17,16 @@
      everybody tries first. The input stays underneath, so this degrades to a
      plain file picker if the script never runs. %>
   <div class="drop" data-drop>
-    <p class="drop-say"><strong>Drop a transcript here</strong></p>
+    <p class="drop-say"><strong>Drop a recording or transcript here</strong></p>
     <%= label_tag "transcript_file_#{id}", "or choose a file" %>
-    <%= file_field_tag "job_transcript[file]", accept: ".txt,.vtt,.srt,text/plain",
+    <%= file_field_tag "job_transcript[file]",
+          accept: ".txt,.vtt,.srt,text/plain,audio/*,.m4a,.mp3,.wav,.mp4,.mov",
           id: "transcript_file_#{id}" %>
     <p class="drop-got" data-drop-got></p>
     <span class="field-hint">
-      A recorder's export — captions with timestamps, plain
-      <code>Name: what they said</code> lines, or one unbroken wall of text
-      with no names in it at all.
+      A recording, transcribed with who said what. Or a recorder's export —
+      captions with timestamps, plain <code>Name: what they said</code> lines,
+      or one unbroken wall of text with no names in it at all.
     </span>
   </div>
 

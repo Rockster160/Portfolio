@@ -36,4 +36,31 @@ RSpec.describe Jil::Methods::MealBuilder do
 
     expect(add("Food", "Boiled egg", 100)).to be(false)
   end
+
+  describe "items" do
+    def items(builder)
+      code = <<~JIL
+        listed = MealBuilder.items("#{builder}")::Array
+      JIL
+      Jil::Validator.validate!(code)
+      Jil::Executor.call(user, code).ctx.dig(:vars, :listed, :value)
+    end
+
+    before {
+      food.update!(items: "Food Boiled egg (90) 🥚\nFood Toast (85)")
+      drink.update!(items: "Drink Iced oat latte (180)\nFood boiled EGG (70)")
+    }
+
+    it "lists every builder's items, each name once" do
+      expect(items("")).to contain_exactly(
+        include(name: "Boiled egg", category: "Food", cal: 90, alias: ""),
+        include(name: "Toast", cal: 85),
+        include(name: "Iced oat latte", category: "Drink", cal: 180),
+      )
+    end
+
+    it "lists one builder's by its name" do
+      expect(items("drink").pluck(:name)).to eq(["Iced oat latte", "boiled EGG"])
+    end
+  end
 end

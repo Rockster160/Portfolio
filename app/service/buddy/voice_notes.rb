@@ -116,7 +116,11 @@ module Buddy
 
     # Ends the notes and queues the summary. Notes with nothing left in them
     # just end, hidden.
+    #
+    # Whatever the phone recorded goes to the Mini to be read in full, even when
+    # no line was ever saved: that's the recording the live transcript lost.
     def finish!(user:, session:)
+      RecordingTranscript.request_for_session!(user: user, session: session)
       message = open_for(user, session)
       return nil if message.nil?
 
@@ -134,19 +138,72 @@ module Buddy
       lines = lines_of(message)
       return nil if lines.empty?
 
-      done  = message.metadata["draft_lines"].to_i.clamp(0, lines.length)
-      draft = message.metadata["draft"].presence if done.positive?
+      draft = write_summary(message, lines, "draft")
+      message.with_lock {
+        # The recording's summary got there first, and it's the better one.
+        next nil if message.metadata["recording_summary"].present?
+
+        reply!(message, draft)
+      }
+    end
+
+    # The summary again, from the Mini's transcript of the recording rather
+    # than the live lines (VoiceNotes::Recording). It takes the first one's
+    # place when there is one, and is the first when there isn't.
+    def summarize_recording!(message, version)
+      transcript = Recording.transcript_for(message)
+      return nil unless transcript&.done? && transcript.version == version.to_i
+      return nil if message.metadata["recording_summary"].to_i >= transcript.version
+
+      lines = Recording.lines(transcript)
+      return nil if lines.empty?
+
+      draft = write_summary(message, lines, "recording_draft", version: transcript.version)
+      message.with_lock {
+        reply = summary_reply(message)
+        if reply
+          reply.update!(body: draft, metadata: reply.metadata.merge("from_recording" => true))
+          broadcast(reply)
+        else
+          reply!(message, draft, from_recording: true)
+        end
+        metadata = message.metadata.except("recording_draft", "recording_draft_lines")
+        message.update!(metadata: metadata.merge("recording_summary" => transcript.version))
+      }
+    end
+
+    # The summary of `lines`, a batch at a time. Each pass's draft is kept on
+    # the notes under `key`, so a retry carries on from the last one; `version`
+    # keeps a draft of an older recording from being carried into a newer one.
+    def write_summary(message, lines, key, version: nil)
+      saved = message.metadata["#{key}_version"].to_i == version.to_i
+      done  = saved ? message.metadata["#{key}_lines"].to_i.clamp(0, lines.length) : 0
+      draft = message.metadata[key].presence if done.positive?
       batches(lines.drop(done)).each { |batch|
         draft = pass!(message, draft, batch)
         done += batch.length
-        message.update!(metadata: message.metadata.merge("draft" => draft, "draft_lines" => done))
+        message.update!(metadata: message.metadata.merge(
+          key                => draft,
+          "#{key}_lines"     => done,
+          "#{key}_version"   => version,
+        ).compact)
       }
-      reply!(message, draft)
+      draft
+    end
+
+    # The reply a summary of these notes was posted as.
+    def summary_reply(message)
+      replies = ByteMessage.where(
+        user_id:              message.user_id,
+        byte_conversation_id: message.byte_conversation_id,
+      )
+      replies.where("byte_messages.metadata ->> 'notes_id' = ?", message.id.to_s).order(:id).last
     end
 
     # When the summary can't be written, the notes are still all there.
     def give_up!(message)
       return if message.metadata["summarized_at"].present?
+      return if message.metadata["recording_summary"].present?
 
       reply!(message, "I couldn't summarize these notes, but everything you said is under Raw notes.")
     end
@@ -298,19 +355,20 @@ module Buddy
       message.update!(body: Lines.body(kept), metadata: metadata)
     end
 
-    def reply!(message, text)
+    def reply!(message, text, from_recording: false)
       reply = Buddy::CompanionDelivery.deliver_plain(
         user:         message.user,
         conversation: message.byte_conversation,
         text:         text,
         metadata:     {
-          "kind"        => "buddy",
-          "source"      => SOURCE,
-          "in_reply_to" => message.id,
-          "notes_id"    => message.id,
-        },
+          "kind"           => "buddy",
+          "source"         => SOURCE,
+          "in_reply_to"    => message.id,
+          "notes_id"       => message.id,
+          "from_recording" => (true if from_recording),
+        }.compact,
       )
-      done = message.metadata.except("draft", "draft_lines", "tipping_at")
+      done = message.metadata.except("draft", "draft_lines", "draft_version", "tipping_at")
       message.update!(metadata: done.merge("summarized_at" => Time.current.iso8601, "hidden" => true))
       broadcast(message)
       reply

@@ -393,6 +393,23 @@ module ByteLocal
     false
   end
 
+  # Hands a recording to the Mini's transcriber (~/code/Byte/transcriptions.rb).
+  # It answers as soon as the job is queued and posts the transcript back to
+  # /webhooks/transcriptions/:id when it's done. Raises when the Mini didn't
+  # take it, so the relay is retried.
+  def transcribe(payload)
+    uri = URI.join(base_url(:mini), "/byte/transcribe")
+    req = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "X-Byte-Secret" => secret)
+    req.body = JSON.generate(payload)
+
+    res = Net::HTTP.start(uri.hostname, uri.port,
+      use_ssl: uri.scheme == "https", open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS,
+    ) { |http| http.request(req) }
+    raise "the Mini didn't take the recording (#{res.code})" unless res.is_a?(Net::HTTPSuccess)
+
+    true
+  end
+
   # Starting a Claude pane waits for it to print its Remote Control link
   # (Builder::READY_TIMEOUT on the Mini), so this one answers slowly.
   QUESTIONS_TIMEOUT_SECONDS = 75

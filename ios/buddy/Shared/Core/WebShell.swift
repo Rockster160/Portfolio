@@ -300,15 +300,16 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
   }
 }
 
-/// Lets the quick prompt's field bring the keyboard up as the page opens. WebKit only shows the
-/// keyboard for a field that was tapped, unless the web view's input delegate (`_WKInputDelegate`,
-/// which isn't public) allows a focus from the page's own script.
+/// Lets a field bring the keyboard up as its page opens, on the pages each app names
+/// (`AppPages.opensKeyboard`). WebKit only shows the keyboard for a field that was tapped, unless
+/// the web view's input delegate (`_WKInputDelegate`, which isn't public) allows a focus from the
+/// page's own script.
 @MainActor
 private final class FocusPolicy: NSObject {
   /// Answers with a `_WKFocusStartsInputSessionPolicy`: 0 decides as usual, 1 allows.
   @objc(_webView:decidePolicyForFocusedElement:)
   func decidePolicy(_ webView: WKWebView, focusedElement: AnyObject) -> Int {
-    webView.url?.path == "/app/compose" ? 1 : 0
+    webView.url.map(AppPages.opensKeyboard) == true ? 1 : 0
   }
 }
 
