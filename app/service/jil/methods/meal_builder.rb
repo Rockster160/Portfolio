@@ -30,4 +30,30 @@ class Jil::Methods::MealBuilder < Jil::Methods::Base
       }
     }
   end
+
+  # MealBuilder.matching("Black Pepper Sausage") -> the one item, shaped like
+  # `items`, whose name or alias holds every word of it, in any order and
+  # either number. An item named exactly that wins outright. {} when nothing
+  # holds them all, or several do and there is no telling which was meant.
+  def matching(text)
+    wanted = words_of(text)
+    return {} if wanted.empty?
+
+    menu = items("")
+    said = text.to_s.squish.downcase
+    exact = menu.find { |item|
+      [item[:name], item[:alias]].any? { |name| name.squish.downcase == said }
+    }
+    return exact if exact
+
+    held = menu.select { |item| (wanted - words_of("#{item[:name]} #{item[:alias]}")).empty? }
+    held.one? ? held.first : {}
+  end
+
+  private
+
+  # A count like "x4" says how many, not what.
+  def words_of(text)
+    text.to_s.downcase.scan(/[[:alnum:]]+/).grep_v(/\Ax?\d+x?\z/).map(&:singularize).uniq
+  end
 end

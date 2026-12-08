@@ -63,4 +63,43 @@ RSpec.describe Jil::Methods::MealBuilder do
       expect(items("drink").pluck(:name)).to eq(["Iced oat latte", "boiled EGG"])
     end
   end
+
+  describe "matching" do
+    def matching(words)
+      code = <<~JIL
+        held = MealBuilder.matching("#{words}")::Hash
+      JIL
+      Jil::Validator.validate!(code)
+      Jil::Executor.call(user, code).ctx.dig(:vars, :held, :value).to_h.symbolize_keys
+    end
+
+    before {
+      food.update!(items: [
+        { category: "Food", name: "Parmesan & Cracked Black Pepper Chicken Sausage", cal: 150 },
+        { category: "Food", name: "Maple Brown Sugar Sausage", cal: 60 },
+        { category: "Food", name: "Sausage Roll", cal: 160 },
+        { category: "Food", name: "Honey Wheat Toast x2", alias: "Toast", cal: 220 },
+        { category: "Food", name: "Cinnamon Toast", cal: 180 },
+      ])
+    }
+
+    it "finds the one item holding every word, in any order and number" do
+      expect(matching("Black Pepper Sausage")).to include(
+        name: "Parmesan & Cracked Black Pepper Chicken Sausage",
+        cal:  150,
+      )
+      expect(matching("sausages maple x4")).to include(name: "Maple Brown Sugar Sausage")
+    end
+
+    it "takes an item named exactly that, by name or alias, over others holding it" do
+      expect(matching("sausage roll")).to include(name: "Sausage Roll")
+      expect(matching("Toast")).to include(name: "Honey Wheat Toast x2")
+    end
+
+    it "finds nothing when several hold the words, or none do" do
+      expect(matching("Sausage")).to eq({})
+      expect(matching("Turkey Sausage")).to eq({})
+      expect(matching("x4")).to eq({})
+    end
+  end
 end

@@ -456,6 +456,7 @@
 [MealBuilder]
   #add(String:Category String:Name Numeric:Calories)::Boolean // Puts it on the Meal Builder named for its category, else Food. One already there is left alone.
   #items(String?:Builder)::Array // Everything on that Meal Builder, or on all of them when blank, each with name, alias, category and cal (one serving). A name on several builders is listed once.
+  #matching(String:Words)::Hash // The one Meal Builder item whose name or alias holds every word given, in any order, with name, alias, category and cal; an item named exactly that wins. Empty when none or several hold them all.
 [ListBuilder]
   #stock(String:Builder String:Item)::Numeric // The item's stock on that List Builder, or -1 when the builder or item isn't there.
   #adjust(String:Builder String:Item Numeric:By)::Numeric // Moves the stock by By (-1 takes one off), never below 0. Returns the new stock, or -1 when the builder or item isn't there.

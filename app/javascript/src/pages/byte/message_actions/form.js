@@ -795,6 +795,7 @@ function buildControl(field, value, locked) {
     const ta = document.createElement("textarea");
     ta.className = "byte-msg-form-input";
     ta.rows = 2;
+    ta.autocomplete = "off";
     ta.value = value == null ? "" : String(value);
     ta.disabled = locked;
     return ta;
@@ -803,6 +804,9 @@ function buildControl(field, value, locked) {
   const input = document.createElement("input");
   input.type = INPUT_TYPES[type] || "text";
   input.className = "byte-msg-form-input";
+  // The browser's own suggestions open over the rest of the form, and the Mac
+  // app's web view draws them as an empty frosted panel.
+  input.autocomplete = "off";
   input.value = value == null ? "" : String(value);
   input.disabled = locked;
   if (field.min != null) input.min = field.min;
