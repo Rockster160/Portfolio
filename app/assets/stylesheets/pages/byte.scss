@@ -8721,6 +8721,33 @@ $board-cell-max: 200px;
     min-width: 0;
   }
 
+  // Fields sharing a line split it evenly, except a checkbox, which takes only
+  // the room its label needs.
+  .byte-msg-form-line {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+
+    > .byte-msg-form-row {
+      flex: 1 1 0;
+    }
+
+    > .byte-msg-form-row[data-type="checkbox"] {
+      flex: 0 0 auto;
+
+      .byte-msg-form-label {
+        white-space: nowrap;
+      }
+
+      // As tall as the box beside it, so the tick sits level with its middle.
+      .byte-msg-form-choices {
+        display: flex;
+        align-items: center;
+        min-height: calc(2.8em + 2px);
+      }
+    }
+  }
+
   .byte-msg-form-label {
     font-size: 0.82em;
     letter-spacing: 0.02em;

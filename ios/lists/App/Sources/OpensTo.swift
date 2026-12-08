@@ -6,6 +6,9 @@ enum OpensTo {
   /// How long the app has to be away before coming back counts as opening it again. Shorter, and
   /// a quick look at another app would lose the list being worked on.
   static let awayLimit: TimeInterval = 5 * 60
+  /// How long away before coming back puts the cursor in the list's field, ready for the next item.
+  /// Shorter, and a quick switch away and back would bring up a keyboard nobody asked for.
+  static let focusLimit: TimeInterval = 60
 
   private static let settingKey = "opens_to"
   private static let lastPathKey = "last_path"

@@ -487,7 +487,7 @@ function boot() {
   sync(true);
 }
 
-window.ListsShell = { visit, resume, sync };
+window.ListsShell = { visit, resume, sync, focus: focusField };
 
 // jQuery's ready, not DOMContentLoaded: list.js sets up the page in its own
 // ready handler, which has to have run first.

@@ -26,6 +26,16 @@ struct BuddyApp: App {
       default: break
       }
     }
+    .commands {
+      // On the Mac, and an iPad with a keyboard. Both shortcuts do the same full reload, the way
+      // a browser's ⌘R and ⇧⌘R both reload.
+      CommandGroup(after: .toolbar) {
+        Button("Reload Page") { model.reloadShortcut() }
+          .keyboardShortcut("r")
+        Button("Reload From Server") { model.reloadShortcut() }
+          .keyboardShortcut("r", modifiers: [.command, .shift])
+      }
+    }
   }
 }
 
@@ -117,6 +127,16 @@ final class AppModel: ObservableObject {
 
   func reloadPage() {
     shell.load(shell.lastPath ?? Self.homePath())
+  }
+
+  /// ⌘R. A page with its own reload button (Buddy's) cancels `buddy:reload` and presses it, which
+  /// waits for the server and empties every cache first; any other page is simply loaded again.
+  func reloadShortcut() {
+    let webView = shell.webView
+    let ask = "window.dispatchEvent(new CustomEvent('buddy:reload', { cancelable: true }))"
+    webView.evaluateJavaScript(ask) { result, _ in
+      if (result as? Bool) != false { webView.reload() }
+    }
   }
 
   /// A page that couldn't load, with no copy kept, would leave the screen empty with nothing to

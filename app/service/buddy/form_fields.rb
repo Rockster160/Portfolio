@@ -151,6 +151,7 @@ module Buddy
           hint:        field[:hint].to_s.presence,
           search:      (PromptSearch.config(field[:search]) if type == SEARCH && field[:search].respond_to?(:to_h)),
           shortcuts:   shortcuts(field),
+          inline:      (true if field[:inline]),
         }.compact
       }
     end

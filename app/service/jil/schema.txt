@@ -490,6 +490,7 @@
   #color(String:"Question Text" BR "Default" String)
   #hidden(String:"Key" Any:"Value")
   #hint(String) // Small print under the question before it. Posts nothing.
+  #beside(PromptQuestion BR String?:"Shown as")::PromptQuestion // Draws a question on the same line as the one before it in a Buddy thread. Shown as replaces the words above it; its answer is still keyed by its own question text.
 [Task]
   #find(String|Numeric)
   #search(Text("*") "limit" Numeric(50) TAB "order" ["DESC" "ASC"])::Array

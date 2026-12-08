@@ -4,6 +4,8 @@
   <% option = option.deep_symbolize_keys %>
   <% question = option[:question] %>
   <% default = option[:default] %>
+  <%# The words on screen; the answer is still saved under the question. %>
+  <% shown = option[:label].presence || question %>
 
   <% base_key = "#{field_prefix}[#{question}]" %>
   <% unless option[:type].to_sym.in?([:hidden, :hint]) || option[:style].to_s == "toggles" %>
@@ -15,7 +17,7 @@
         <span><%= right %></span>
       </p>
     <% else %>
-      <p class="text-center"><%= question %></p>
+      <p class="text-center"><%= shown %></p>
     <% end %>
   <% end %>
   <% case option[:type].to_sym %>
@@ -54,7 +56,7 @@
       <label for="<%= base_key %>" class="list-item">
         <div class="checkbox-wrapper"></div>
         <div class="item-name">
-          <%= question %>
+          <%= shown %>
         </div>
       </label>
     </div>

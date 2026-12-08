@@ -4564,6 +4564,13 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   reloadBtn?.addEventListener("click", onReloadTap);
 
+  // ⌘R in the app reloads the way the button does. Cancelling the event is
+  // what tells the app this page took it (AppModel#reloadShortcut).
+  window.addEventListener("buddy:reload", (e) => {
+    e.preventDefault();
+    onReloadTap();
+  });
+
   // bfcache restores the DOM exactly as it was, spinner included, on a page
   // that is very much not reloading any more.
   window.addEventListener("pageshow", (e) => {

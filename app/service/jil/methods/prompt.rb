@@ -32,6 +32,7 @@ class Jil::Methods::Prompt < Jil::Methods::Base
   #   #color(String:"Question Text" BR "Default" String)
   #   #hidden(String:"Key" Any:"Value")
   #   #hint(String)
+  #   #beside(PromptQuestion BR String?:"Shown as")::PromptQuestion
 
   def find(id)
     prompts.find_by(id: id)
@@ -292,6 +293,13 @@ class Jil::Methods::Prompt < Jil::Methods::Base
       type:     :hint,
       question: text,
     }
+  end
+
+  # The same question, drawn on the line of the one before it. A question's
+  # text is the key its answer is saved under, so it has to be unique; `label`
+  # lets several share the same words on screen.
+  def beside(question, label)
+    @jil.cast(question, :Hash).symbolize_keys.merge(inline: true, label: label.presence).compact
   end
 
   private

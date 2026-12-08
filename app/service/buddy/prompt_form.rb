@@ -164,7 +164,7 @@ module Buddy
         option = visible.find { |o| question_of(o) == field[:question] }
         {
           key:         field[:question],
-          label:       field[:question],
+          label:       field[:label] || field[:question],
           type:        field[:type],
           style:       field[:style],
           value:       field[:type] == SEARCH_TYPE ? searcher(option).present(value) : value,
@@ -178,6 +178,7 @@ module Buddy
           step:        field[:step],
           hint:        field[:hint],
           shortcuts:   field[:shortcuts],
+          inline:      field[:inline],
           required:    REQUIRED_TYPES.include?(field[:type]) && !field[:optional],
         }.compact
       }
@@ -293,6 +294,8 @@ module Buddy
         step:        option[:step],
         hint:        hint_for(option),
         shortcuts:   shortcuts_of(option),
+        label:       option[:label].to_s.presence,
+        inline:      (true if option[:inline].present?),
       }.compact
     end
 

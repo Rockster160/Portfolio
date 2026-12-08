@@ -257,6 +257,38 @@ RSpec.describe Jil::Methods::Prompt do
     end
   end
 
+  describe "#beside" do
+    let(:code) {
+      <<-JIL
+        p = Prompt.create("Calories for what you ate", "", {
+          c = PromptQuestion.number("Calories 1", 120, 0, 10000, 1)::PromptQuestion
+          box = PromptQuestion.checkbox("Add 1", false)::PromptQuestion
+          a = PromptQuestion.beside(box, "Add to Meal Builder")::PromptQuestion
+        }, false)::Prompt
+      JIL
+    }
+
+    it "puts the question on the line before it, under its own words" do
+      expect_successful_jil
+      expect(Prompt.last.options.last).to eq(
+        "type"     => "checkbox",
+        "question" => "Add 1",
+        "default"  => false,
+        "inline"   => true,
+        "label"    => "Add to Meal Builder",
+      )
+      expect { Jil::Validator.validate!(code) }.not_to raise_error
+    end
+
+    it "reaches the thread's form as an inline field still keyed by its question" do
+      expect_successful_jil
+      field = Buddy::PromptForm.new(Prompt.last).form_fields.last
+
+      expect(field).to include(key: "Add 1", label: "Add to Meal Builder", inline: true)
+      expect(Buddy::FormFields.normalize([field]).sole).to include(key: "Add 1", inline: true)
+    end
+  end
+
   describe "a check-in's questions" do
     let(:code) {
       <<~'JIL'

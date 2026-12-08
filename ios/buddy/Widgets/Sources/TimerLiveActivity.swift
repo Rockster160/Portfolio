@@ -8,7 +8,7 @@ import WidgetKit
 struct TimerLiveActivity: Widget {
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: TimerActivityAttributes.self) { context in
-      TimerLockScreenView(context: context)
+      TimerActivityView(context: context)
         .widgetURL(DeepLink.web("/timers"))
     } dynamicIsland: { context in
       // The island is always black, so only its contents wear the site's colors.
@@ -46,6 +46,89 @@ struct TimerLiveActivity: Widget {
       }
       .keylineTint(tint)
     }
+    .smallOnWatch()
+  }
+}
+
+extension WidgetConfiguration {
+  /// The watch's Smart Stack gets a layout of its own (iOS 18 on). Without it the watch pieces one
+  /// together from the island's compact ends, which has no room for a button.
+  func smallOnWatch() -> some WidgetConfiguration {
+    if #available(iOS 18, *) { return supplementalActivityFamilies([.small]) }
+    return self
+  }
+}
+
+/// The Lock Screen banner, or the watch's card where it's asking for the small one.
+struct TimerActivityView: View {
+  var context: ActivityViewContext<TimerActivityAttributes>
+
+  var body: some View {
+    if #available(iOS 18, *) {
+      SizedTimerActivityView(context: context)
+    } else {
+      TimerLockScreenView(context: context)
+    }
+  }
+}
+
+@available(iOS 18, *)
+private struct SizedTimerActivityView: View {
+  var context: ActivityViewContext<TimerActivityAttributes>
+  @Environment(\.activityFamily) private var family
+
+  var body: some View {
+    if family == .small {
+      TimerWatchView(context: context)
+    } else {
+      TimerLockScreenView(context: context)
+    }
+  }
+}
+
+/// The timer in the watch's Smart Stack: its name, the countdown, and one button, which Apple
+/// advises for so small a card. Cancel while it counts down or sits paused, Done once it rings.
+/// Each timer is its own Live Activity, so each running timer is its own card in the stack.
+struct TimerWatchView: View {
+  var context: ActivityViewContext<TimerActivityAttributes>
+
+  var body: some View {
+    let state = context.state
+    let tint = Color(css: context.attributes.color) ?? WidgetTheme.blueL2
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 5) {
+        BuddyIcon(name: context.attributes.icon ?? defaultIcon(context.attributes.kind), size: 14, color: tint)
+        Text(state.name)
+          .font(.system(size: 15, weight: .semibold))
+          .lineLimit(1)
+      }
+      HStack(spacing: 8) {
+        CountdownText(state: state)
+          .font(.system(size: 30, weight: .semibold).monospacedDigit())
+          .foregroundStyle(tint)
+          .lineLimit(1)
+          .minimumScaleFactor(0.6)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if state.isFired {
+          control(.confirm, symbol: "checkmark", color: tint, label: "Done")
+        } else {
+          control(.cancel, symbol: "xmark", color: SitePalette.light.danger, label: "Cancel")
+        }
+      }
+    }
+    .foregroundStyle(.white)
+  }
+
+  private func control(_ command: TimerControlIntent.Command, symbol: String, color: Color, label: String) -> some View {
+    Button(intent: TimerControlIntent(timerId: context.attributes.timerId, command: command)) {
+      Image(systemName: symbol)
+        .font(.system(size: 17, weight: .bold))
+        .foregroundStyle(color.contrastingText)
+        .frame(width: 40, height: 40)
+        .background(Circle().fill(color))
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
   }
 }
 

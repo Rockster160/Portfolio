@@ -125,17 +125,23 @@ final class AppModel: ObservableObject {
   }
 
   /// Back after long enough away, the app goes to the page it opens to, unless that's wherever
-  /// it was left.
+  /// it was left. Back after a shorter while, it stays on the list with the cursor in its field.
   private func openAfterAway() {
     defer { backgroundedAt = nil }
-    guard let away = backgroundedAt, Date().timeIntervalSince(away) >= OpensTo.awayLimit,
-      let path = OpensTo.fixedPath
-    else { return }
+    guard let left = backgroundedAt else { return }
+    let away = Date().timeIntervalSince(left)
+    guard away >= OpensTo.focusLimit else { return }
+    let path = away >= OpensTo.awayLimit ? OpensTo.fixedPath : nil
     openingTask?.cancel()
     openingTask = Task { @MainActor [weak self] in
       try? await Task.sleep(for: .milliseconds(400))
-      guard !Task.isCancelled else { return }
-      self?.visit(path, focus: true)
+      guard !Task.isCancelled, let self else { return }
+      if let path {
+        self.visit(path, focus: true)
+      } else {
+        let script = "window.ListsShell && window.ListsShell.focus && window.ListsShell.focus()"
+        _ = try? await self.shell.webView.evaluateJavaScript(script)
+      }
     }
   }
 

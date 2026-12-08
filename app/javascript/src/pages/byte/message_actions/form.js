@@ -187,12 +187,26 @@ export function renderForm(container, message) {
     }
   }
 
+  // A field marked inline shares a line with the one drawn before it.
+  const lines = [];
   painted.fields.forEach((field) => {
     if (field.type === "hidden") return;
     // A yes/no is answered by its buttons, and says which in its receipt.
     if (form.yes_no && field.key === form.yes_no) return;
     const row = buildRow(field, { draft, locked });
-    if (row) container.appendChild(row);
+    if (!row) return;
+    if (field.inline && lines.length) lines[lines.length - 1].push(row);
+    else lines.push([row]);
+  });
+  lines.forEach((rows) => {
+    if (rows.length === 1) {
+      container.appendChild(rows[0]);
+      return;
+    }
+    const line = document.createElement("div");
+    line.className = "byte-msg-form-line";
+    rows.forEach((row) => line.appendChild(row));
+    container.appendChild(line);
   });
 
   const errorEl = document.createElement("div");
