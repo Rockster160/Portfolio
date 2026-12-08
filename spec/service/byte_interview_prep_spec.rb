@@ -41,11 +41,12 @@ RSpec.describe ByteInterviewPrep do
       expect(described_class.application_for(item, user)).to eq(job)
     end
 
-    # ONE INTERVIEW IS TWO ROWS. The company's synced invite has the same
-    # minute and a title that matches the same listener; its notes are the
-    # event description, which goes back out to the attendees. Only ours
-    # carries the link, and that is what tells them apart.
-    it "ignores the company's own invite, which carries no link" do
+    # ONE INTERVIEW IS TWO ROWS, and the company's own invite is the one that
+    # used to resolve to nothing: its notes are the event description, which
+    # goes back out to the attendees, so the link cannot be written there.
+    # `InterviewLink` reads the company out of the title instead and stamps the
+    # row, which is what makes a brief happen for an interview nobody twinned.
+    it "finds the application from the company's own invite" do
       invite = create(
         :agenda_item,
         agenda:   agenda,
@@ -56,18 +57,33 @@ RSpec.describe ByteInterviewPrep do
         notes:    "Join the Zoom at https://zoom.us/j/123",
       )
 
-      expect(described_class.application_for(invite, user)).to be_nil
+      expect(described_class.application_for(invite, user)).to eq(job)
     end
 
-    it "ignores a link to somebody else's application" do
+    it "writes the pointer onto the invite, so the brief reads one integer" do
+      invite = create(
+        :agenda_item,
+        agenda:   agenda,
+        kind:     :event,
+        name:     "Interview - Rocco Nicholls / Bluestaq",
+        start_at: item.start_at,
+        end_at:   item.end_at,
+        notes:    "Join the Zoom at https://zoom.us/j/123",
+      )
+      described_class.application_for(invite, user)
+
+      expect(invite.reload.job_application_id).to eq(job.id)
+    end
+
+    it "never resolves to somebody else's application" do
       other = create(:user).job_applications.create!(company: "Elsewhere")
-      item.update!(notes: other.interview_url)
+      item.update!(name: "Interview: Elsewhere", notes: other.interview_url)
 
       expect(described_class.application_for(item, user)).to be_nil
     end
 
-    it "is nil for an event with no notes at all" do
-      item.update!(notes: nil)
+    it "is nil for an event that names nothing on the board" do
+      item.update!(name: "Lunch with Dave", notes: nil)
 
       expect(described_class.application_for(item, user)).to be_nil
     end

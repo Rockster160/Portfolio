@@ -168,10 +168,14 @@ RSpec.describe ByteInterviewPrep::HeadsUp do
         expect(described_class.dispatch(user, other.id)).to eq(:not_an_interview)
       end
 
+      # Both rows resolve to the application now, so the twin standing down is
+      # a decision rather than a side effect of it not knowing which job this
+      # is. Ours carries the address and the brief; the invite carries whatever
+      # Google attached to it. See InterviewLink.owner?.
       it "stays quiet for the twin of our own row" do
         twin = invite(location: "https://meet.google.com/moh-hbtd-mwh")
 
-        expect(described_class.dispatch(user, twin.id)).to eq(:not_an_interview)
+        expect(described_class.dispatch(user, twin.id)).to eq(:twin_sends)
       end
     end
 

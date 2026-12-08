@@ -568,17 +568,23 @@ class JobNote < ApplicationRecord
   # there. Someone deleting it from the agenda is allowed to — a stale id here
   # simply reads as "no follow-up on the calendar" and re-creates on next save.
   #
-  # A row carrying an `external_uid` came from a calendar and belongs to whoever
-  # sent the invite: its notes field is the invite's description, which goes back
-  # out to the organizer and the other attendees, and an inbound sync overwrites
-  # it anyway. This note's row is its own, which is the whole value of having
-  # both - the internal one takes the link, the notes and anything else worth
-  # writing down without any of it reaching the people on the other side.
+  # A row somebody else sent belongs to whoever sent it: its notes field is the
+  # invite's description, which goes back out to the organizer and the other
+  # attendees, and an inbound sync overwrites it anyway. So this returns only a
+  # row this note may WRITE to, which also keeps `retire_follow_up` from
+  # deleting a booking the note merely adopted.
+  #
+  # `InterviewLink.official?` rather than `external_uid` alone, because an
+  # external_uid is Google's and an invite that arrived as mail never gets one -
+  # it is keyed on `metadata.invite.uid` instead. Read the narrow way, a mail
+  # invite the note had adopted was a row this method called its own, and the
+  # first save with no follow-up time on it would have destroyed the company's
+  # own booking.
   def follow_up_item
     return nil if agenda_item_id.blank?
 
     item = AgendaItem.find_by(id: agenda_item_id)
-    return nil if item&.external_uid.present?
+    return nil if item.nil? || ::InterviewLink.official?(item)
 
     item
   end
@@ -781,6 +787,9 @@ class JobNote < ApplicationRecord
   end
 
   def write_follow_up_item
+    adopted = adopt_official_invite
+    return adopted if adopted
+
     agenda = follow_up_agenda
     return if agenda.nil?
 
@@ -789,6 +798,33 @@ class JobNote < ApplicationRecord
 
     update_columns(agenda_item_id: item.id, updated_at: Time.current)
     agenda.broadcast!
+  end
+
+  # ONE ROW FOR ONE INTERVIEW, where the company has already put it there.
+  #
+  # The internal twin existed because the invite could not be written on: its
+  # notes are the event description and go back out to the organizer and every
+  # other attendee. `InterviewLink` moved the pointer to `metadata`, which
+  # nothing sends outward - so the invite can now carry the one thing this row
+  # was created to carry, and a second row beside it only shows up twice in the
+  # day view and the briefing.
+  #
+  # Nothing is written to the invite but that pointer. Its notes, its name and
+  # its time stay the organizer's.
+  #
+  # Only the booking itself. A chase task is a different thing to do at a
+  # different time and never adopts anything.
+  def adopt_official_invite
+    return nil unless scheduled? && follow_up_at.present?
+
+    item = ::InterviewLink.official_twin(job_application, follow_up_at)
+    return nil if item.nil?
+    return item if agenda_item_id == item.id
+
+    ::InterviewLink.stamp!(item, job_application)
+    update_columns(agenda_item_id: item.id, updated_at: Time.current)
+    item.agenda.broadcast!
+    item
   end
 
   def retire_follow_up

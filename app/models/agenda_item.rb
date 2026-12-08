@@ -481,6 +481,23 @@ class AgendaItem < ApplicationRecord
     attendees.any?
   end
 
+  # The application this booking is about, for a row that is an interview.
+  #
+  # In `metadata` rather than in `notes`, because on a synced invite `notes` is
+  # the event description and is pushed back to the organizer and every other
+  # attendee. See InterviewLink, which puts it there and explains the rest.
+  def job_application_id
+    metadata.is_a?(Hash) ? metadata["job_application_id"].presence : nil
+  end
+
+  def job_application
+    id = job_application_id
+    owner = agenda&.user
+    return nil if id.blank? || owner.nil?
+
+    owner.job_applications.find_by(id: id)
+  end
+
   # The .ics this row was built from - its UID, the organizer's sequence, the
   # mail it arrived in and the address it was sent to. See Emails::InviteSync.
   def invite_details

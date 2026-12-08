@@ -36,12 +36,18 @@ module ByteInterviewPrep
       item = ::AgendaItem.locate_for_user(item_id, user)
       return :no_event if item.nil?
 
-      # The listener matches both rows of an interview; only ours names the
-      # application, so the invite's own trigger stops here and he hears once.
+      # The listener matches both rows of an interview, and BOTH of them now
+      # name the application - `InterviewLink` stamps the company's invite as
+      # well as ours, which is the whole point of it. So hearing once is no
+      # longer a side effect of only one row resolving; `already_sent?` is what
+      # enforces it, keyed on the interview rather than on the row.
+      #
       # An invite with no row of ours at its minute is another session of an
       # interview booked that day, and answers for itself.
       application = ByteInterviewPrep.application_for(item, user) || other_session_of(item, user)
       return :not_an_interview if application.nil?
+      # The twin sends instead. See InterviewLink.owner?.
+      return :twin_sends unless ::InterviewLink.owner?(item, application, user)
 
       send!(user, application: application, item: item)
     rescue StandardError => e
@@ -53,7 +59,7 @@ module ByteInterviewPrep
     def send!(user, application:, item:)
       target = ::ByteConversation.for_self_initiated(user)
       return :no_thread if target.nil?
-      return :already_sent if already_sent?(target, item)
+      return :already_sent if already_sent?(target, item, application, user)
 
       how = how(item, application, user)
       # In the building already, or on the way. A buzz with no link in it two
@@ -77,9 +83,18 @@ module ByteInterviewPrep
 
     # A re-armed trigger can fire twice, and both rows of one interview carry
     # one; neither should be a second buzz.
-    def already_sent?(target, item)
+    # ONE INTERVIEW, ONE BUZZ, however many rows it has.
+    #
+    # Keyed on the row until both rows of an interview resolved to the same
+    # application, which is what `InterviewLink` changed: the company's invite
+    # and ours each fired their own trigger, each found the row's own id
+    # unsent, and he got the same heads-up twice two minutes before the call.
+    # `twins` is the same set `how` already reads for a join link - an event at
+    # the same minute with the company in its title.
+    def already_sent?(target, item, application, user)
+      ids = [item.id, *twins(item, application, user).map(&:id)].map(&:to_s)
       scope = target.byte_messages.where("byte_messages.metadata ->> 'source' = ?", SOURCE)
-      scope.exists?(["byte_messages.metadata ->> 'agenda_item_id' = ?", item.id.to_s])
+      scope.exists?(["byte_messages.metadata ->> 'agenda_item_id' = ANY (ARRAY[?])", ids])
     end
 
     # `{ kind: :link, url: }`, `{ kind: :in_person }`, or `{ kind: :phone, said: }`.
@@ -102,9 +117,7 @@ module ByteInterviewPrep
     # The company's synced invite: the same minute, on a calendar he can see,
     # with the company somewhere in the title.
     def twins(item, application, user)
-      scope = user.accessible_agenda_items.event.not_cancelled.where(start_at: item.start_at)
-      scope = scope.where.not(id: item.id)
-      scope.where("agenda_items.name ILIKE ?", "%#{::AgendaItem.sanitize_sql_like(application.company)}%").to_a
+      ::InterviewLink.twins(item, application, user)
     end
 
     # The application behind an invite that is the second half of a split
@@ -115,7 +128,14 @@ module ByteInterviewPrep
       day = item.start_at.in_time_zone(user.timezone).all_day
       scope = user.accessible_agenda_items.event.not_cancelled.where(start_at: day)
       scope = scope.where.not(id: item.id)
-      rows = scope.where("agenda_items.notes LIKE ?", "%/interviews/%").order(:start_at).to_a
+      # The stamp as well as the link: a row of ours carries the link in its
+      # notes, and a row the company sent carries the pointer on `metadata`.
+      # Reading only the notes would miss a split interview whose first session
+      # was booked by the company rather than twinned.
+      rows = scope.where(
+        "agenda_items.notes LIKE ? OR agenda_items.metadata ->> 'job_application_id' IS NOT NULL",
+        "%/interviews/%",
+      ).order(:start_at).to_a
       return nil if rows.any? { |row| row.start_at == item.start_at }
 
       title = item.name.to_s.downcase

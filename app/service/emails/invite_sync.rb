@@ -136,6 +136,10 @@ module Emails
       item.assign_attributes(attrs(email, invite, item))
       item.metadata = item.metadata.to_h.deep_merge("invite" => { "uid" => key })
       item.save!
+      # The booking is on the day; this is what says which job it is about. An
+      # invite from the company carries no link to the application and cannot
+      # be given one in `notes`, which is the description the organizer reads.
+      ::InterviewLink.link!(item, user: agenda.user)
       item.agenda.broadcast!
       item
     end

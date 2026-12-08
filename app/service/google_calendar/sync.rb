@@ -406,6 +406,10 @@ class GoogleCalendar::Sync
     attrs[:locally_modified_at] = nil if item.persisted? && item.locally_modified_at.present?
     item.assign_attributes(attrs)
     item.save!
+    # Which application this booking is about, for an interview the company put
+    # on his calendar. Stamped on `metadata`, which the merge above preserves
+    # and which nothing writes back to Google. See InterviewLink.
+    ::InterviewLink.link!(item, user: @agenda.user)
     # apply_event counts an applied row by what this RETURNS, and an applied
     # count of zero skips the single `:agenda_sync` Jil trigger at the tail of
     # the sync. Anything added below has to leave a truthy value behind it.

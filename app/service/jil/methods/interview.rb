@@ -32,10 +32,11 @@ class Jil::Methods::Interview < Jil::Methods::Base
 
   # `{ started:, state: }` rather than a bare boolean, so a task can say which
   # branch it took without the executor having to guess: `already_prepped`,
-  # `not_an_interview` and `no_event` are all perfectly ordinary answers here -
-  # the listener matches any event with "interview" in the title, and one
-  # interview puts TWO rows on the calendar, of which only ours carries the
-  # link that names the application.
+  # `twin_preps`, `not_an_interview` and `no_event` are all perfectly ordinary
+  # answers here - the listener matches any event with "interview" in the
+  # title, and one interview puts TWO rows on the calendar. Both of them name
+  # the application (see InterviewLink), so `twin_preps` is the other row
+  # saying the brief is the internal row's to write.
   def prep(item_id)
     return { started: false, state: "not authorized" } unless permitted?
 
@@ -52,7 +53,8 @@ class Jil::Methods::Interview < Jil::Methods::Base
 
   # The two-minute nudge: the join link, or a warning that it's a call. See
   # ByteInterviewPrep::HeadsUp. `sent` is the branch taken - `link`, `phone`,
-  # `in_person` (nothing sent), `already_sent`, `not_an_interview`.
+  # `in_person` (nothing sent), `already_sent`, `twin_sends`,
+  # `not_an_interview`.
   def headsUp(item_id) # rubocop:disable Naming/MethodName
     return { sent: false, state: "not authorized" } unless permitted?
 

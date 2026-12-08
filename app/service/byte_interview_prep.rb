@@ -120,11 +120,18 @@ module ByteInterviewPrep
   # is ours and carries the link, and the company's synced invite carries the
   # event description that goes back out to every attendee. Both match a
   # listener looking for "interview" in the title; only one answers this.
+  # The pointer on the row, which `InterviewLink` writes when the invite lands
+  # and falls back to deriving here.
+  #
+  # It used to read `/interviews/(\d+)` off the first line of the notes and
+  # nothing else, which is a line only the beat's OWN row carries - the
+  # company's invite cannot have it, because its notes are the event
+  # description and go back out to the attendees. So an interview booked by the
+  # company and never twinned resolved to nothing, the trigger returned
+  # `not_an_interview` in a tenth of a second, and a brief that was never
+  # written looked exactly like one nobody had asked for.
   def application_for(item, user)
-    id = item&.notes.to_s[%r{/interviews/(\d+)}, 1]
-    return nil if id.blank?
-
-    user.job_applications.find_by(id: id)
+    ::InterviewLink.application_for(item, user)
   end
 
   # Already written, or already being written. Two different races:
@@ -141,6 +148,13 @@ module ByteInterviewPrep
     return false if item.nil?
 
     return true if application.preps.exists?(agenda_item_id: item.id)
+    # THE SAME MINUTE ON A SECOND ROW. One interview is two rows, and since
+    # `InterviewLink` both of them resolve to this application - so the
+    # company's invite would otherwise start a second research session for the
+    # conversation the first brief was already written for. The minute, not the
+    # day, because a recruiter screen in the morning and the hiring manager in
+    # the afternoon are two conversations and want two briefs.
+    return true if item.start_at.present? && application.preps.exists?(interview_at: item.start_at)
 
     scope = conversation(application.user).byte_messages.where(direction: :outbound)
     scope = scope.where("byte_messages.metadata ->> 'agenda_item_id' = ?", item.id.to_s)
@@ -217,6 +231,11 @@ module ByteInterviewPrep
 
     application = application_for(item, user)
     return :not_an_interview if application.nil?
+    # Both rows of an interview resolve now, and a brief is ten minutes of
+    # research - so the row that does not own the interview stands down before
+    # anything is started rather than being deduplicated afterwards. See
+    # InterviewLink.owner?.
+    return :twin_preps unless ::InterviewLink.owner?(item, application, user)
 
     run!(user, application: application, item: item)
   rescue StandardError => e
