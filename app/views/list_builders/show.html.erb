@@ -26,8 +26,23 @@
           </div>
           <div class="row">
             <input id="m-display" placeholder="Display name (optional)">
-            <input id="m-stock" class="sm basic" type="number" placeholder="Stock" min="0" style="max-width:80px">
-            <input id="m-low" class="sm basic" type="number" placeholder="Low" min="0" style="max-width:80px">
+          </div>
+          <div class="row numbers">
+            <label class="num-field">
+              <span class="num-label">Stock<button type="button" class="num-info" data-num-info aria-label="About Stock">i</button></span>
+              <span class="num-tip" hidden>How many you have right now.</span>
+              <input id="m-stock" class="sm basic" type="number" min="0" inputmode="numeric">
+            </label>
+            <label class="num-field">
+              <span class="num-label">Low at<button type="button" class="num-info" data-num-info aria-label="About Low at">i</button></span>
+              <span class="num-tip" hidden>Marked Low once the stock is at or under this. Left empty, that is 1; 0 never marks it.</span>
+              <input id="m-low" class="sm basic" type="number" min="0" inputmode="numeric" placeholder="1">
+            </label>
+            <label class="num-field">
+              <span class="num-label">− / + by<button type="button" class="num-info" data-num-info aria-label="About − / + by">i</button></span>
+              <span class="num-tip" hidden>How many each − or + tap takes away or adds, like 12 for a 12-pack.</span>
+              <input id="m-step" class="sm basic" type="number" min="1" inputmode="numeric" placeholder="1">
+            </label>
           </div>
         </div>
       </div>
@@ -131,6 +146,25 @@
       flex: 1; padding: 8px 10px; border: 1px solid #CCC; border-radius: 6px
     }
     .topbar .row input[type="search"] { min-height: 48px; margin: 0 }
+    .row.numbers { gap: 12px; position: relative; }
+    .num-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+    .num-field input { width: 100%; box-sizing: border-box; }
+    .num-label {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 13px; font-weight: 600; color: #CBD5E1; white-space: nowrap;
+    }
+    .num-info {
+      width: 18px; height: 18px; padding: 0; border-radius: 50%; flex: none;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid #64748B; background: transparent; color: #CBD5E1;
+      font: italic 700 11px/1 Georgia, serif; cursor: pointer;
+    }
+    .num-info[aria-expanded="true"] { background: #2563EB; border-color: #2563EB; color: #FFF; }
+    .num-tip {
+      position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30;
+      padding: 10px 12px; border-radius: 10px; background: #E2E8F0; color: #0F172A;
+      font-size: 14px; line-height: 1.4; box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+    }
     .flex-between {
       display: flex; justify-content: space-between; align-items: center
     }
@@ -143,7 +177,8 @@
     import { showFlash } from "../../quick_actions/flash.js";
     import { AuthWS } from "../../quick_actions/auth_ws.js";
     import {
-      fuzzyMatch, setText, setIcon, setBadges, setDesc, setCount, reconcileRows, enableDragReorder,
+      fuzzyMatch, setText, setIcon, setBadges, setDesc, setCount, setStep, reconcileRows,
+      enableDragReorder,
     } from "<%= versioned_public_path("/quick_actions/builder_rows.js") %>";
 
     let ITEMS = JSON.parse(
@@ -182,6 +217,7 @@
     const mDisplay = document.getElementById("m-display")
     const mStock = document.getElementById("m-stock")
     const mLow = document.getElementById("m-low")
+    const mStep = document.getElementById("m-step")
     const mSave = document.getElementById("m-save")
     const mCancel = document.getElementById("m-cancel")
     const mDelete = document.getElementById("m-delete")
@@ -213,6 +249,8 @@
       mDisplay.value = item?.display || ""
       mStock.value = item?.stock ?? 1
       mLow.value = item?.low != null ? item.low : ""
+      mStep.value = item?.step > 1 ? item.step : ""
+      closeNumTips()
       mDelete.classList.toggle("hidden", isNewItem)
       elcModal.classList.remove("hidden")
       setTimeout(() => mName.focus(), 0)
@@ -226,6 +264,25 @@
 
     mCancel.addEventListener("click", () => closecModal())
 
+    // The i beside a number's label shows what it means; a tap anywhere else
+    // closes it. Inside the label, the tap would otherwise focus the input.
+    const closeNumTips = (except) => {
+      elcModal.querySelectorAll("[data-num-info][aria-expanded=true]").forEach(btn => {
+        if (btn === except) return
+        btn.setAttribute("aria-expanded", "false")
+        btn.closest(".num-field").querySelector(".num-tip").hidden = true
+      })
+    }
+    elcModal.addEventListener("click", e => {
+      const btn = e.target.closest("[data-num-info]")
+      closeNumTips(btn)
+      if (!btn) return
+      e.preventDefault()
+      const open = btn.getAttribute("aria-expanded") === "true"
+      btn.setAttribute("aria-expanded", String(!open))
+      btn.closest(".num-field").querySelector(".num-tip").hidden = open
+    })
+
     mSave.addEventListener("click", () => {
       const name = mName.value.trim() || "Untitled"
       const img = mImg.value.trim()
@@ -234,6 +291,8 @@
       const lowRaw = mLow.value.trim()
       const item = { name, img, display, stock }
       if (lowRaw !== "") item.low = parseInt(lowRaw, 10) || 0
+      const step = parseInt(mStep.value, 10) || 1
+      item.step = step > 1 ? step : undefined
 
       if (isNewItem) {
         ITEMS.push(item)
@@ -261,6 +320,7 @@
       return items.map(it => {
         let name = it.name
         if (it.low != null) name += ` [${it.low}]`
+        if (it.step > 1) name += ` +${it.step}`
         let parts = name
         if (it.img?.trim()) parts += ` | ${it.img.trim()}`
         if (it.display?.trim()) parts += ` | ${it.display.trim()}`
@@ -281,6 +341,13 @@
         }
         const parts = raw.split("|", 3)
         let name = parts[0].trim()
+        // "+12" is how many a − or + tap moves the stock by.
+        let step = undefined
+        const pm = name.match(/\s\+(\d+)\s*$/)
+        if (pm) {
+          step = parseInt(pm[1], 10)
+          name = name.replace(/\s*\+\d+\s*$/, "").trim()
+        }
         let low = undefined
         const lm = name.match(/\[(\d+)\]\s*$/)
         if (lm) {
@@ -294,6 +361,7 @@
           stock: stock,
         }
         if (low != null) item.low = low
+        if (step > 1) item.step = step
         return item
       }).filter(Boolean)
     }
@@ -564,6 +632,7 @@
       setIcon(row, it.img, "📦")
       setText(row.querySelector(".brow-title"), it.display || it.name)
       setCount(row, stockVal)
+      setStep(row, it.step)
 
       const badges = []
       if (intent) badges.push({ text: intent.on ? "Adding…" : "Removing…", tone: "warn" })
@@ -663,6 +732,7 @@
         }
         if (it.display) obj.display = it.display.toString().trim()
         if (it.low != null) obj.low = it.low
+        if (it.step > 1) obj.step = it.step
         return obj
       })
     }

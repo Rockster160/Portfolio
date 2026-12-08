@@ -1,19 +1,19 @@
-<%= meta_title "List Builders", include_name: false %>
+<%= meta_title "Stock", include_name: false %>
 <%= meta_description "Saved item presets for quickly restocking and populating lists." %>
 
 <div class="skinny-container lists-index-container">
   <div class="btn-container">
     <% if user_signed_in? %>
       <a href="<%= account_path %>" class="btn">Account</a>
-      <a href="<%= new_list_builder_path %>" class="btn pull-right">New List Builder +</a>
+      <a href="<%= new_list_builder_path %>" class="btn pull-right">New Stock Page +</a>
     <% else %>
       <a href="<%= login_path %>" class="btn">Sign In</a>
     <% end %>
   </div>
-  <div class="lists-title">List Builders</div>
+  <div class="lists-title">Stock</div>
   <div class="lists">
     <div class="list-field">
-      <%= text_field_tag "list_builder[name]", "", class: "filterable", placeholder: "Search List Builders" %>
+      <%= text_field_tag "list_builder[name]", "", class: "filterable", placeholder: "Search Stock" %>
     </div>
     <% @list_builders.each do |builder| %>
       <div class="list-item-container" data-list-id="<%= builder.id %>">

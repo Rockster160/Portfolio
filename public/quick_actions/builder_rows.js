@@ -32,9 +32,9 @@ export const buildRow = () => {
         <div class="brow-desc"></div>
       </div>
       <div class="brow-stepper">
-        <button type="button" class="brow-step" data-step="-1" aria-label="One less">−</button>
+        <button type="button" class="brow-step" data-dir="down" data-step="-1" aria-label="One less">−</button>
         <span class="brow-count">0</span>
-        <button type="button" class="brow-step" data-step="1" aria-label="One more">+</button>
+        <button type="button" class="brow-step" data-dir="up" data-step="1" aria-label="One more">+</button>
         <span class="brow-step brow-edit-hint" aria-hidden="true">✏️</span>
       </div>
     </div>
@@ -103,7 +103,23 @@ export const setSub = (row, text) => setText(row.querySelector(".brow-sub"), tex
 
 export const setCount = (row, count) => {
   setText(row.querySelector(".brow-count"), String(count))
-  row.querySelector('[data-step="-1"]').disabled = count <= 0
+  row.querySelector('[data-dir="down"]').disabled = count <= 0
+}
+
+// How many a tap on − or + moves the count, shown on the buttons when it is
+// more than one.
+export const setStep = (row, step) => {
+  const by = Math.max(1, parseInt(step, 10) || 1)
+  const down = row.querySelector('[data-dir="down"]')
+  const up = row.querySelector('[data-dir="up"]')
+  if (up.dataset.step === String(by)) return
+
+  down.dataset.step = String(-by)
+  up.dataset.step = String(by)
+  setText(down, by === 1 ? "−" : `−${by}`)
+  setText(up, by === 1 ? "+" : `+${by}`)
+  down.setAttribute("aria-label", by === 1 ? "One less" : `${by} less`)
+  up.setAttribute("aria-label", by === 1 ? "One more" : `${by} more`)
 }
 
 // Lays out one row per entry in order: new keys get a fresh row, gone keys

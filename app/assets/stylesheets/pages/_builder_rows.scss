@@ -224,6 +224,11 @@
     &:disabled {
       opacity: 0.3;
     }
+
+    // A step of more than one carries its number, so it needs room for it.
+    &[data-dir]:not([data-step="1"], [data-step="-1"]) {
+      font-size: 19px;
+    }
   }
 
   .brow-count {

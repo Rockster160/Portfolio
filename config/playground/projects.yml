@@ -63,7 +63,7 @@
   description: "Score keeper for game night that runs on one phone beside the table. Works offline, resumes a game in progress, and keeps play history and stats per game."
 
 - slug: list-builders
-  title: "List Builders"
+  title: "Stock"
   year: 2026
   access: :guest
   path: :list_builders

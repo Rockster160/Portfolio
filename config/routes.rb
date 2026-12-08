@@ -275,13 +275,23 @@ Rails.application.routes.draw do
       get :manifest, on: :member
       get "icon.png", on: :member, action: :icon, as: :icon
     end
-    resources :list_builders do
-      get :manifest, on: :member
-      get "icon.png", on: :member, action: :icon, as: :icon
-      post :toggle_item, on: :member
-      patch :update_stock, on: :member
-    end
   end
+
+  resources :list_builders, path: :stock do
+    get :manifest, on: :member
+    get "icon.png", on: :member, action: :icon, as: :icon
+    post :toggle_item, on: :member
+    patch :update_stock, on: :member
+  end
+  # Where stock pages used to live. A 308 keeps the method, so a page or home
+  # screen app still open on the old address goes on saving to the new one.
+  match "/jarvis/list_builders(/*rest)",
+    format: false,
+    via:    :all,
+    to:     redirect(status: 308) { |params, request|
+      path = ["/stock", params[:rest]].compact.join("/")
+      request.query_string.present? ? "#{path}?#{request.query_string}" : path
+    }
 
   resources :dashboards, only: [:show, :update], controller: :quick_actions do
     get "/create", on: :collection, action: :get_create

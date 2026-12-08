@@ -48,6 +48,12 @@ class ListBuilder < ApplicationRecord
       next if parts[0].blank?
 
       name = parts[0].squish
+      # "+12" is how many a + or - tap moves the stock by.
+      step = nil
+      if (pm = name.match(/\s\+(\d+)\s*$/))
+        step = pm[1].to_i
+        name = name.sub(/\s*\+\d+\s*$/, "").squish
+      end
       low = nil
       if (lm = name.match(/\[(\d+)\]\s*$/))
         low = lm[1].to_i
@@ -55,11 +61,12 @@ class ListBuilder < ApplicationRecord
       end
 
       {
-        name: name,
-        img: parts[1].to_s.strip,
+        name:    name,
+        img:     parts[1].to_s.strip,
         display: parts[2].to_s.strip.presence,
-        stock: stock,
-        low: low,
+        stock:   stock,
+        low:     low,
+        step:    (step if step.to_i > 1),
       }.compact
     }.compact
   end
@@ -68,6 +75,7 @@ class ListBuilder < ApplicationRecord
     items.map { |item|
       name = item[:name]
       name = "#{name} [#{item[:low]}]" if item.key?(:low)
+      name = "#{name} +#{item[:step]}" if item[:step].to_i > 1
       parts = [name]
       parts << " | #{item[:img]}" if item[:img].present?
       parts << " | #{item[:display]}" if item[:display].present?

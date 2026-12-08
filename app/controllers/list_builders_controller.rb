@@ -34,7 +34,7 @@ class ListBuildersController < ApplicationController
       id:          "list-builder-#{@list_builder.id}",
       path:        list_builder_path(@list_builder),
       icon_src:    helpers.home_screen_icon_url(@list_builder),
-      description: "List Builder: #{@list_builder.name}",
+      description: "Stock: #{@list_builder.name}",
     )
   end
 
