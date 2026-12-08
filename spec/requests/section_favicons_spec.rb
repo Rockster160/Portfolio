@@ -22,7 +22,7 @@ RSpec.describe "Section favicons", type: :request do
   end
 
   it "gives the list builder index and form the pantry icon" do
-    ["/jarvis/list_builders", "/jarvis/list_builders/new"].each do |path|
+    ["/stock", "/stock/new"].each do |path|
       get path
       expect(response).to have_http_status(:ok), path
       expect(icon_dir).to eq(ListBuilder.favicon_dir), path
@@ -30,7 +30,7 @@ RSpec.describe "Section favicons", type: :request do
   end
 
   it "gives the meal builder index and form the plate icon" do
-    ["/jarvis/meal_builders", "/jarvis/meal_builders/new"].each do |path|
+    ["/meals", "/meals/new"].each do |path|
       get path
       expect(response).to have_http_status(:ok), path
       expect(icon_dir).to eq(MealBuilder.favicon_dir), path

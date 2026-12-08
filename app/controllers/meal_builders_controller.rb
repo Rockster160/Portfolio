@@ -23,7 +23,7 @@ class MealBuildersController < ApplicationController
       id:          "meal-builder-#{@meal_builder.id}",
       path:        meal_builder_path(@meal_builder),
       icon_src:    helpers.home_screen_icon_url(@meal_builder),
-      description: "Meal Builder: #{@meal_builder.name}",
+      description: "Meals: #{@meal_builder.name}",
     )
   end
 

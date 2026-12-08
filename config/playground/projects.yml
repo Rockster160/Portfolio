@@ -77,7 +77,7 @@
   description: "A JSON viewer and editor built for files too big for most tools — millions of records, thousands of keys, multi-megabyte values. Only what's on screen is rendered, with live search, lazy expansion, and inline editing."
 
 - slug: meal-builder
-  title: "Meal Builder"
+  title: "Meals"
   year: 2025
   access: :guest
   path: :meal_builders

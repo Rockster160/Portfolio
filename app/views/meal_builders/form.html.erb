@@ -2,9 +2,9 @@
   <%= form_with(model: @meal_builder, local: true) do |form| %>
     <div class="form-title">
       <% if @meal_builder.new_record? %>
-        New Meal Builder
+        New Meal Page
       <% else %>
-        Edit Meal Builder
+        Edit Meal Page
         <%= link_to "Destroy", meal_builder_path(@meal_builder), method: :delete, class: "btn danger pull-right", data: { confirm: "Are you sure? This cannot be undone." } %>
       <% end %>
     </div>

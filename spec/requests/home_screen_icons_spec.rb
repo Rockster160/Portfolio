@@ -133,9 +133,9 @@ RSpec.describe "Home screen icons", type: :request do
     let(:builder) { user.list_builders.create!(name: "Pantry", list: list, items: []) }
     let(:other) { user.list_builders.create!(name: "Garage", list: list, items: []) }
 
-    it_behaves_like "an installable page", :list_builder, "/jarvis/list_builders", "List Builder"
+    it_behaves_like "an installable page", :list_builder, "/stock", "Stock"
     it_behaves_like "a builder with its own icon", "/list_builder_favicon" do
-      let(:path) { "/jarvis/list_builders" }
+      let(:path) { "/stock" }
     end
   end
 
@@ -143,14 +143,14 @@ RSpec.describe "Home screen icons", type: :request do
     let(:builder) { user.meal_builders.create!(name: "Breakfast", items: []) }
     let(:other) { user.meal_builders.create!(name: "Dinner", items: []) }
 
-    it_behaves_like "an installable page", :meal_builder, "/jarvis/meal_builders", "Meal Builder"
+    it_behaves_like "an installable page", :meal_builder, "/meals", "Meals"
     it_behaves_like "a builder with its own icon", "/meal_builder_favicon" do
-      let(:path) { "/jarvis/meal_builders" }
+      let(:path) { "/meals" }
     end
 
     it "keeps the PNG out of the builder's JSON" do
       builder.update!(icon: "🥚", icon_data_url: data_url)
-      patch "/jarvis/meal_builders/#{builder.to_param}", params: { meal_builder: { name: "Breakfast" } }, as: :json
+      patch "/meals/#{builder.to_param}", params: { meal_builder: { name: "Breakfast" } }, as: :json
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body).not_to have_key("icon_png")
       expect(response.parsed_body["icon"]).to eq("🥚")

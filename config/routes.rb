@@ -270,13 +270,6 @@ Rails.application.routes.draw do
     get :render_widget
   end
 
-  scope path: :jarvis do
-    resources :meal_builders do
-      get :manifest, on: :member
-      get "icon.png", on: :member, action: :icon, as: :icon
-    end
-  end
-
   resources :list_builders, path: :stock do
     get :manifest, on: :member
     get "icon.png", on: :member, action: :icon, as: :icon
@@ -290,6 +283,19 @@ Rails.application.routes.draw do
     via:    :all,
     to:     redirect(status: 308) { |params, request|
       path = ["/stock", params[:rest]].compact.join("/")
+      request.query_string.present? ? "#{path}?#{request.query_string}" : path
+    }
+
+  resources :meal_builders, path: :meals do
+    get :manifest, on: :member
+    get "icon.png", on: :member, action: :icon, as: :icon
+  end
+  # Where meal pages used to live, sent on the same way as stock pages.
+  match "/jarvis/meal_builders(/*rest)",
+    format: false,
+    via:    :all,
+    to:     redirect(status: 308) { |params, request|
+      path = ["/meals", params[:rest]].compact.join("/")
       request.query_string.present? ? "#{path}?#{request.query_string}" : path
     }
 
