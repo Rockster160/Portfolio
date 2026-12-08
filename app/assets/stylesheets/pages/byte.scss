@@ -22,7 +22,9 @@ html.html-ctr-byte body {
 // touch screen fields keep the sizes they were written at instead of
 // following Text size. Every pixel font size multiplies by this variable
 // (TextSizeCss), and setting it on the field itself outranks what it inherits.
-@media not (pointer: fine) {
+// Spelled with `all and`: libsass drops a bare `not (...)`, which flips the
+// query to fine pointers only.
+@media not all and (pointer: fine) {
   .ctr-byte input,
   .ctr-byte textarea,
   .ctr-byte select {
