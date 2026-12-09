@@ -10,6 +10,12 @@
 //   log:      [Entry]                  recent taps, newest last, for undo
 //   sections: [{ id, name }]           section order; quests name theirs
 //   autoFired: { itemId: Entry }       what a batch quest last fired, by period
+//   rotations: { itemId: { day: { main, extras, cancelled } } }
+//
+// A rotation's option can carry RULES that hold while it's here on a day:
+// each change to a quest counts `factor` times over (0 holds it still), or
+// the quest fires none of its hooks. A day's cancelled options keep their
+// place but their rules stop.
 //
 // A count is kept per PERIOD rather than per day: a daily quest's period is
 // its game day ("d:2026-11-04"), a weekly one's is the Monday that starts its
@@ -159,6 +165,43 @@ function isHere(board, item, date, optionId) {
   return mainOn(board, item, date) === optionId || extrasOn(board, item, date).includes(optionId);
 }
 
+function isCancelled(board, item, date, optionId) {
+  return (rotationEntry(board, item, date)?.cancelled || []).includes(optionId);
+}
+
+// Every rule in force on a game day, each with the option it comes from.
+function rulesOn(board, date) {
+  return (board.items || []).filter(item => item.kind === "rotation").flatMap(item => {
+    return (item.options || []).flatMap(option => {
+      if (!option.rules?.length || !isHere(board, item, date, option.id)) return [];
+      if (isCancelled(board, item, date, option.id)) return [];
+      return option.rules.map(rule => ({ ...rule, source: option.name || item.name || "" }));
+    });
+  });
+}
+
+function ruleFactor(rule) {
+  const factor = Number(rule.factor);
+  return rule.factor === "" || !Number.isFinite(factor) ? 1 : Math.max(0, factor);
+}
+
+// What every change to a quest is multiplied by today: each rule on it in
+// turn, so two doublings make four and any 0 holds it still.
+function factorFor(board, itemId, date) {
+  return rulesOn(board, date).filter(r => r.item === itemId && r.kind === "scale").reduce((product, r) => {
+    return product * ruleFactor(r);
+  }, 1);
+}
+
+function isQuiet(board, itemId, date) {
+  return rulesOn(board, date).some(r => r.item === itemId && r.kind === "quiet");
+}
+
+// A change scaled by the day's rules, rounded to whole counts.
+function scaled(board, itemId, amount, date) {
+  return Math.round(amount * factorFor(board, itemId, date));
+}
+
 // A quest waiting on a visitor who's no longer in the rotation would never
 // show again, so the condition goes with the visitor.
 function dropMissingVisitors(board) {
@@ -166,6 +209,15 @@ function dropMissingVisitors(board) {
     if (!item.conditions?.length) return;
     item.conditions = item.conditions.filter(c => {
       return !c.option || !!findOption(findItem(board, c.item), c.option);
+    });
+  });
+}
+
+// A rule about a quest that's gone would only ever show as "(unnamed)".
+function dropMissingRules(board) {
+  (board.items || []).forEach(item => {
+    (item.options || []).forEach(option => {
+      if (option.rules?.length) option.rules = option.rules.filter(r => findItem(board, r.item));
     });
   });
 }
@@ -334,6 +386,9 @@ function newId(prefix) {
 // only for the tap that reaches the target. Effects don't chain: a rock adding
 // to the shovel doesn't run the shovel's own effects.
 //
+// The day's rules scale the tap, and one scaled to nothing is no tap at all:
+// no count, no effects, no hooks.
+//
 // `answers` is what a quest that asks was told on this tap — `values` by
 // label and `text`, its question filled in. It rides on the entry and on
 // every hook the tap fires.
@@ -343,11 +398,10 @@ function tap(board, item, now, times = 1, answers = null) {
   const target = resolveTarget(board, item, date);
   const count = countOf(board, item, date);
   const step = Math.max(1, parseInt(item.step, 10) || 1);
-  let delta = step * Math.max(1, times);
-  if (target != null) {
-    if (count >= target) return null;
-    delta = Math.min(delta, target - count);
-  }
+  if (target != null && count >= target) return null;
+  let delta = scaled(board, item.id, step * Math.max(1, times), date);
+  if (delta <= 0) return null;
+  if (target != null) delta = Math.min(delta, target - count);
 
   const period = periodKey(item, date);
   addCount(board, item.id, period, delta);
@@ -363,7 +417,7 @@ function tap(board, item, now, times = 1, answers = null) {
 
   const after = count + delta;
   const action = completed ? "complete" : "tap";
-  const hooks = (item.hooks || []).filter(h => fires(h.on)).map(h => {
+  const hooks = isQuiet(board, item.id, date) ? [] : (item.hooks || []).filter(h => fires(h.on)).map(h => {
     return hookFor(h, item, after, target, times, action, answers);
   });
 
@@ -424,15 +478,18 @@ function setCount(board, item, now, shown) {
 }
 
 // What one effect does to the quest it names: `add` moves it by `amount`
-// (times the taps, for an each-tap effect), `reset` puts it back to zero and
-// `set` puts the number `value` on its circle. Answers the change, so the
-// tap that caused it can take it back.
+// (times the taps, for an each-tap effect, then by the day's rules on that
+// quest), `reset` puts it back to zero and `set` puts the number `value` on
+// its circle. Answers the change, so the tap that caused it can take it back.
 function applyEffect(board, effect, date, times = 1) {
   const item = findItem(board, effect.item);
   switch (effect.kind) {
     case "reset": return moveTo(board, item, date, 0);
     case "set":   return item && moveTo(board, item, date, countForShown(board, item, date, effect.value));
-    default:      return shiftItem(board, item, (Number(effect.amount) || 0) * Math.max(1, times), date);
+    default: {
+      const amount = (Number(effect.amount) || 0) * Math.max(1, times);
+      return item && shiftItem(board, item, scaled(board, item.id, amount, date), date);
+    }
   }
 }
 
@@ -474,7 +531,8 @@ function fireAuto(board, item, date, period, now) {
     const change = applyEffect(board, effect, date);
     if (change) changes.push(change);
   });
-  const hooks = (item.hooks || []).map(h => hookFor(h, item, count, target, 1, "complete"));
+  const quiet = isQuiet(board, item.id, date);
+  const hooks = quiet ? [] : (item.hooks || []).map(h => hookFor(h, item, count, target, 1, "complete"));
   const entry = { id: newId("e"), item: item.id, at: now.getTime(), period, changes, hooks, auto: true };
   (board.autoFired ||= {})[item.id] = entry;
   return entry;
@@ -587,7 +645,8 @@ function newItem(attrs = {}) {
 const QuestRules = {
   dayKey, addDays, gameDate, periodKey, resetHourOf, findItem, countOf,
   resolveTarget, isDone, findOption, fixedDay, rotationEntry, mainOn, extrasOn, isHere,
-  dropMissingVisitors, scheduleMatches, conditionPasses, isVisible, isAuto, isLocked,
+  dropMissingVisitors, dropMissingRules, scheduleMatches, conditionPasses, isVisible, isAuto, isLocked,
+  isCancelled, rulesOn, ruleFactor, factorFor, isQuiet,
   autoState,
   countsDown, shownCount, displayName, tap, resetItem, setCount, settleAuto, undo, prune,
   sectionNames, syncSections, setSections, parseQuickAdd, iconQuery, newItem, newId,

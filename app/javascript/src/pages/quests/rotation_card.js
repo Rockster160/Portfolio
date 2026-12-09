@@ -3,6 +3,10 @@
 // tap an option to record it on that day (the same one again takes it back),
 // and the options fold away. A tap anywhere else on the page (the page calls
 // `blur`) folds them away too.
+//
+// Under the week, each option here on the focused day (today otherwise) that
+// says what it does or holds rules shows them, with a box to cancel them for
+// that day.
 
 import QuestRules from "./rules";
 import QuestRotation from "./rotation";
@@ -30,7 +34,16 @@ function initials(name) {
   return String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
 }
 
-export function createRotationCard({ item, getBoard, getToday, onToggle, onEdit }) {
+// "Shovel ×2", "Shovel doesn't move", "Rock logs and fires nothing".
+function ruleText(board, rule, date) {
+  const quest = QuestRules.findItem(board, rule.item);
+  const name = QuestRules.displayName(quest, QuestRules.resolveTarget(board, quest, date)) || "(unnamed)";
+  if (rule.kind === "quiet") return `${name} logs and fires nothing`;
+  const factor = QuestRules.ruleFactor(rule);
+  return factor === 0 ? `${name} doesn't move` : `${name} ×${factor}`;
+}
+
+export function createRotationCard({ item, getBoard, getToday, onToggle, onCancel, onEdit }) {
   let current = item;
   let selectedKey = null;
   let shownToday = null;
@@ -46,7 +59,13 @@ export function createRotationCard({ item, getBoard, getToday, onToggle, onEdit 
   const week = el("div", "qr-week");
   const options = el("div", "qr-options");
   const legend = el("div", "qr-legend");
-  card.append(head, week, options, legend);
+  const effects = el("div", "qr-effects");
+  card.append(head, week, effects, options, legend);
+
+  effects.addEventListener("change", e => {
+    const box = e.target.closest("[data-cancel-option]");
+    if (box) onCancel(current, effectsDate(), box.dataset.cancelOption);
+  });
 
   head.addEventListener("click", () => onEdit(current));
 
@@ -70,6 +89,32 @@ export function createRotationCard({ item, getBoard, getToday, onToggle, onEdit 
   function selectedDate() {
     const days = QuestRotation.weekDays(getToday());
     return days.find(d => QuestRules.dayKey(d) === selectedKey) || getToday();
+  }
+
+  function effectsDate() {
+    return focused ? selectedDate() : getToday();
+  }
+
+  function renderEffects(board) {
+    const date = effectsDate();
+    const shown = QuestRotation.hereOn(board, current, date).filter(o => o.notes || o.rules?.length);
+    effects.replaceChildren(...shown.map(option => {
+      const row = el("div", "qr-effect");
+      row.classList.toggle("cancelled", option.cancelled);
+      const head = el("div", "qr-effect-head");
+      head.append(optionMark(option, "small"), el("span", "qr-effect-name", option.name || ""));
+      const label = el("label", "qr-effect-cancel");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = option.cancelled;
+      box.dataset.cancelOption = option.id;
+      label.append(box, el("span", null, "Cancel"));
+      head.appendChild(label);
+      row.appendChild(head);
+      if (option.notes) row.appendChild(el("p", "qr-effect-notes", option.notes));
+      (option.rules || []).forEach(rule => row.appendChild(el("p", "qr-effect-rule", ruleText(board, rule, date))));
+      return row;
+    }));
   }
 
   function renderWeek(board, today) {
@@ -141,6 +186,7 @@ export function createRotationCard({ item, getBoard, getToday, onToggle, onEdit 
     renderIconValue(headIcon, current.icon || "");
     headName.textContent = current.name || "Rotation";
     renderWeek(board, today);
+    renderEffects(board);
     renderOptions(board, today);
   }
 
@@ -149,7 +195,7 @@ export function createRotationCard({ item, getBoard, getToday, onToggle, onEdit 
   function blur(event) {
     if (!focused) return;
     const path = event.composedPath();
-    if (path.includes(week) || path.includes(options)) return;
+    if (path.includes(week) || path.includes(options) || path.includes(effects)) return;
     focused = false;
     render(current);
   }

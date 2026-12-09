@@ -54,6 +54,31 @@ html.html-ctr-quests {
   .chore-circle.locked .circle-inner > .quests-lock {
     display: block;
   }
+  // What the day's rules do to a quest: ×2, ×0, or a muted bell when its
+  // hooks are held.
+  .chore-circle .circle-inner > .quests-rule {
+    position: absolute;
+    top: 6%;
+    right: 6%;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: #1F2A44;
+    color: #FACC15;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    z-index: 3;
+    pointer-events: none;
+  }
+  .chore-circle .circle-inner > .quests-rule.quiet::after {
+    content: "\f1f6";
+    margin-left: 2px;
+    font-family: FontAwesome;
+    font-weight: 400;
+  }
+  .chore-circle .circle-inner > .quests-rule.hidden {
+    display: none;
+  }
   &:not(.edit-mode) .chore-circle.locked {
     cursor: default;
   }
@@ -629,6 +654,63 @@ html.html-ctr-quests {
     height: 100%;
     object-fit: contain;
   }
+  // The day's picks that say what they do: each with its notes, its rules
+  // and a box to cancel them, struck through once cancelled.
+  .qr-effects {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .qr-effects:empty {
+    display: none;
+  }
+  .qr-effect {
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: #0F1B33;
+  }
+  .qr-effect-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--chores-text);
+  }
+  .qr-effect-name {
+    flex: 1;
+    min-width: 0;
+  }
+  .qr-effect-cancel {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--chores-muted);
+    cursor: pointer;
+  }
+  .qr-effect-cancel input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+  .qr-effect-notes,
+  .qr-effect-rule {
+    margin: 4px 0 0;
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--chores-text);
+  }
+  .qr-effect-rule {
+    color: #FACC15;
+  }
+  .qr-effect.cancelled .qr-effect-notes,
+  .qr-effect.cancelled .qr-effect-rule,
+  .qr-effect.cancelled .qr-effect-name {
+    text-decoration: line-through;
+    opacity: 0.5;
+  }
   .qr-empty {
     grid-column: 1 / -1;
     margin: 0;
@@ -676,6 +758,20 @@ html.html-ctr-quests {
     display: grid;
     gap: 6px;
     min-width: 0;
+  }
+  .quests-option-row .quests-row {
+    background: #00102B;
+  }
+  // The rule's kind shares its line with the number and the remove button.
+  .chore-form .quests-option-row .quests-row select {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .quests-option-row .quests-rows {
+    margin-bottom: 0;
+  }
+  .quests-option-row .quests-rows:empty {
+    display: none;
   }
   .quests-option-settings {
     display: flex;

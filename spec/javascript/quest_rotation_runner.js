@@ -102,4 +102,69 @@ cases.pruned = { days: Object.keys(board.rotations.visitors).sort(), rotations: 
   };
 }
 
+// A daily fortune: one pick a day, any day, whose rules change how a shovel
+// wears from the rocks it hits, cancelled for a day with its box. Nothing in
+// it knows about fortunes; it's a rotation whose options hold rules.
+{
+  const good = option("good", { notes: "Tools don't wear", rules: [{ item: "shovel", kind: "scale", factor: 0 }] });
+  const bad = option("bad", { notes: "Tools wear faster", rules: [{ item: "shovel", kind: "scale", factor: 2 }] });
+  const hush = option("hush", { rules: [{ item: "rock", kind: "quiet" }] });
+  const fortune = R.newRotation({ id: "fortune", name: "Fortune", repeat: "any", options: [good, bad, hush] });
+  const shovel = Q.newItem({
+    id: "shovel", name: "Shovel", reset: "never", countDown: true, target: { mode: "fixed", value: 100 },
+  });
+  const rock = Q.newItem({
+    id: "rock", name: "Rock", target: { mode: "none" },
+    effects: [{ on: "tap", kind: "add", item: "shovel", amount: 1 }],
+    hooks: [{ on: "tap", kind: "event", name: "Rock" }],
+  });
+  const luck = { settings: { resetHour: 4 }, items: [fortune, shovel, rock], counts: {}, log: [] };
+  const noon = d => new Date(2026, 10, d, 12);
+  const worn = d => Q.countOf(luck, shovel, day(11, d));
+
+  R.toggle(luck, fortune, day(11, 9), "bad");
+  R.toggle(luck, fortune, day(11, 10), "bad");
+  cases.fortune = {
+    standings: R.standings(luck, fortune, day(11, 10)).map(o => ({ id: o.id, picked: o.picked, due: o.due })),
+    two_days:  [R.mainOn(luck, fortune, day(11, 9)), R.mainOn(luck, fortune, day(11, 10))],
+  };
+
+  const badTap = Q.tap(luck, rock, noon(10));
+  cases.fortune.bad = { rock: badTap.changes, shovel_tap: Q.tap(luck, shovel, noon(10)).changes[0].delta, worn: worn(10) };
+  Q.undo(luck, rock, noon(10));
+  cases.fortune.bad.after_undo = worn(10);
+
+  R.cancel(luck, fortune, day(11, 10), "bad");
+  cases.fortune.cancelled = {
+    here:   R.hereOn(luck, fortune, day(11, 10)).map(o => ({ id: o.id, cancelled: o.cancelled })),
+    factor: Q.factorFor(luck, "shovel", day(11, 10)),
+  };
+  R.toggle(luck, fortune, day(11, 10), "bad");
+  R.toggle(luck, fortune, day(11, 10), "bad");
+  cases.fortune.picked_again = Q.factorFor(luck, "shovel", day(11, 10));
+
+  R.toggle(luck, fortune, day(11, 11), "good");
+  const before = worn(11);
+  const goodTap = Q.tap(luck, rock, noon(11));
+  cases.fortune.good = {
+    rock:       goodTap.changes.map(c => c.item),
+    hooks:      goodTap.hooks.length,
+    shovel_tap: Q.tap(luck, shovel, noon(11)),
+    worn:       worn(11) - before,
+  };
+
+  R.toggle(luck, fortune, day(11, 12), "hush");
+  cases.fortune.quiet = { hooks: Q.tap(luck, rock, noon(12)).hooks.length, shovel: Q.factorFor(luck, "shovel", day(11, 12)) };
+
+  const twice = option("twice", { slot: "extra", rules: [{ item: "shovel", kind: "scale", factor: 3 }] });
+  fortune.options.push(twice);
+  R.toggle(luck, fortune, day(11, 13), "bad");
+  R.toggle(luck, fortune, day(11, 13), "twice");
+  cases.fortune.stacked = Q.factorFor(luck, "shovel", day(11, 13));
+
+  luck.items = luck.items.filter(i => i.id !== "rock");
+  Q.dropMissingRules(luck);
+  cases.fortune.dropped = Q.findOption(fortune, "hush").rules;
+}
+
 process.stdout.write(JSON.stringify({ cases }));

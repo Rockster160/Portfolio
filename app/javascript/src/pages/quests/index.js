@@ -7,7 +7,8 @@
 // rotation or a monitor is drawn as a card below its section's circles instead
 // of as one, and a hidden card, like a hidden quest, only while editing.
 // Sections are drawn in the board's order (set in settings), with quests in no
-// section above them all.
+// section above them all. A quest the day's rules change wears what they do
+// on its circle.
 
 import QuestRules from "./rules";
 import { createStore } from "./store";
@@ -129,6 +130,7 @@ function bootQuests(root) {
           : QuestRules.isLocked(item) ? "Locked — only the editor and other quests change it" : ""
     );
     patchRing(node, item, count, target);
+    patchRules(node, item, date);
 
     const icon = node.querySelector("[data-icon]");
     if (firstPaint || icon.dataset.value !== (item.icon || "")) paintIcon(icon, item.icon || "");
@@ -152,6 +154,19 @@ function bootQuests(root) {
       slot.appendChild(badge);
     }
     if (badge.textContent !== text) badge.textContent = text;
+  }
+
+  // "×2", "×0", and a muted bell when its hooks are held, with where each
+  // comes from on hover.
+  function patchRules(node, item, date) {
+    const rules = QuestRules.rulesOn(board(), date).filter(r => r.item === item.id);
+    const factor = QuestRules.factorFor(board(), item.id, date);
+    const quiet = rules.some(r => r.kind === "quiet");
+    const badge = node.querySelector("[data-rule-badge]");
+    badge.textContent = factor === 1 ? "" : `×${factor}`;
+    badge.classList.toggle("quiet", quiet);
+    badge.classList.toggle("hidden", factor === 1 && !quiet);
+    badge.title = [...new Set(rules.map(r => r.source).filter(Boolean))].join(", ");
   }
 
   // Restarts a one-shot animation class, even one still running.
@@ -281,7 +296,14 @@ function bootQuests(root) {
   function rotationCardFor(item) {
     let card = rotationCards.get(item.id);
     if (!card) {
-      card = createRotationCard({ item, getBoard: board, getToday: today, onToggle: pickOption, onEdit: rotationEditor.open });
+      card = createRotationCard({
+        item,
+        getBoard: board,
+        getToday: today,
+        onToggle: pickOption,
+        onCancel: cancelOption,
+        onEdit:   rotationEditor.open,
+      });
       rotationCards.set(item.id, card);
     }
     return card;
@@ -326,6 +348,12 @@ function bootQuests(root) {
       return;
     }
     const entry = QuestRules.tap(board(), item, new Date(), times, answers);
+    const held = QuestRules.factorFor(board(), item.id, today()) === 0 && !QuestRules.isDone(board(), item, today());
+    if (!entry && held) {
+      bump(item);
+      flash("Held still today", "warn");
+      return;
+    }
     if (!entry) { bump(item); return; }
     navigator.vibrate?.(10);
     commit();
@@ -334,6 +362,12 @@ function bootQuests(root) {
 
   function pickOption(item, date, optionId) {
     if (!QuestRotation.toggle(board(), item, date, optionId)) return;
+    navigator.vibrate?.(10);
+    commit();
+  }
+
+  function cancelOption(item, date, optionId) {
+    if (!QuestRotation.cancel(board(), item, date, optionId)) return;
     navigator.vibrate?.(10);
     commit();
   }
@@ -493,6 +527,7 @@ function bootQuests(root) {
           i.target.conditions = (i.target.conditions || []).filter(c => c.item !== item.id);
         }
       });
+      QuestRules.dropMissingRules(b);
       commit();
     },
     onReset(item) {

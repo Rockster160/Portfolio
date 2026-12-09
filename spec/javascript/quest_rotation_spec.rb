@@ -65,4 +65,45 @@ RSpec.describe "the quest board rotation (JS-side)" do
       expect(visitor[:removed][:on_sat]).to eq(1)
     end
   end
+
+  describe "an option whose rules change how other quests count, like a daily fortune" do
+    let(:fortune) { cases[:fortune] }
+
+    it "lets an any-day rotation repeat a pick day after day, never marking one due" do
+      expect(fortune[:two_days]).to eq(["bad", "bad"])
+      expect(fortune[:standings]).to all(include(picked: false, due: false))
+    end
+
+    it "doubles what wears the shovel, from another quest's effect and its own tap, and undoes the doubled amount" do
+      expect(fortune[:bad][:rock]).to eq([
+        { item: "rock", period: "d:2026-11-10", delta: 1 },
+        { item: "shovel", period: "all", delta: 2 },
+      ])
+      expect(fortune[:bad][:shovel_tap]).to eq(2)
+      expect(fortune[:bad][:worn]).to eq(4)
+      expect(fortune[:bad][:after_undo]).to eq(2)
+    end
+
+    it "stops the rules of a cancelled pick for that day, and a fresh pick starts uncancelled" do
+      expect(fortune[:cancelled][:here]).to eq([{ id: "bad", cancelled: true }])
+      expect(fortune[:cancelled][:factor]).to eq(1)
+      expect(fortune[:picked_again]).to eq(2)
+    end
+
+    it "holds the shovel still: the rock counts and logs, the shovel doesn't move, and its own tap does nothing" do
+      expect(fortune[:good]).to eq(rock: ["rock"], hooks: 1, shovel_tap: nil, worn: 0)
+    end
+
+    it "keeps a quest's hooks from firing without changing its count" do
+      expect(fortune[:quiet]).to eq(hooks: 0, shovel: 1)
+    end
+
+    it "multiplies two rules on the same quest" do
+      expect(fortune[:stacked]).to eq(6)
+    end
+
+    it "drops a rule whose quest was deleted" do
+      expect(fortune[:dropped]).to eq([])
+    end
+  end
 end

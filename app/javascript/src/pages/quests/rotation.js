@@ -21,7 +21,11 @@ function isRotation(item) {
   return item?.kind === "rotation";
 }
 
-const { findOption, fixedDay, mainOn, extrasOn, rotationEntry } = QuestRules;
+const { findOption, fixedDay, mainOn, extrasOn, rotationEntry, isHere, isCancelled } = QuestRules;
+
+function repeatsAnyDay(item) {
+  return item?.repeat === "any";
+}
 
 function isExtra(option) {
   return option?.slot === "extra";
@@ -48,6 +52,7 @@ function pickedInWeek(board, item, date) {
 
 // Every option with where it stands in the week holding `date`.
 function standings(board, item, date) {
+  if (repeatsAnyDay(item)) return (item.options || []).map(option => ({ ...option, picked: false, due: false }));
   const thisWeek = pickedInWeek(board, item, date);
   const lastWeek = pickedInWeek(board, item, QuestRules.addDays(mondayOf(date), -7));
   return (item.options || []).map(option => ({
@@ -61,7 +66,8 @@ function store(board, item, date, entry) {
   const key = QuestRules.dayKey(date);
   board.rotations ||= {};
   const days = (board.rotations[item.id] ||= {});
-  if (entry.main || entry.extras.length) days[key] = entry;
+  if (!entry.cancelled?.length) delete entry.cancelled;
+  if (entry.main || entry.extras.length || entry.cancelled) days[key] = entry;
   else delete days[key];
   if (!Object.keys(days).length) delete board.rotations[item.id];
 }
@@ -72,7 +78,7 @@ function toggle(board, item, date, optionId) {
   const option = findOption(item, optionId);
   if (!option) return false;
   const current = rotationEntry(board, item, date) || {};
-  const entry = { main: current.main || null, extras: [...(current.extras || [])] };
+  const entry = { main: current.main || null, extras: [...(current.extras || [])], cancelled: current.cancelled || [] };
   if (isExtra(option)) {
     entry.extras = entry.extras.includes(optionId)
       ? entry.extras.filter(id => id !== optionId)
@@ -80,8 +86,31 @@ function toggle(board, item, date, optionId) {
   } else {
     entry.main = mainOn(board, item, date) === optionId ? null : optionId;
   }
+  // A cancel belongs to the day the option came; one that came again starts
+  // fresh.
+  entry.cancelled = entry.cancelled.filter(id => id !== optionId);
   store(board, item, date, entry);
   return true;
+}
+
+// Cancels, or brings back, what an option that's here does that day.
+function cancel(board, item, date, optionId) {
+  if (!findOption(item, optionId) || !isHere(board, item, date, optionId)) return false;
+  const current = rotationEntry(board, item, date) || {};
+  const cancelled = current.cancelled || [];
+  store(board, item, date, {
+    main:      current.main || null,
+    extras:    [...(current.extras || [])],
+    cancelled: cancelled.includes(optionId) ? cancelled.filter(id => id !== optionId) : [...cancelled, optionId],
+  });
+  return true;
+}
+
+// The options here on a day, the main pick first, each with whether it's
+// cancelled.
+function hereOn(board, item, date) {
+  const ids = [mainOn(board, item, date), ...extrasOn(board, item, date)].filter(Boolean);
+  return ids.map(id => ({ ...findOption(item, id), cancelled: isCancelled(board, item, date, id) }));
 }
 
 // Two weeks is all "due" needs; the rest is kept as long as counts are, and a
@@ -102,12 +131,12 @@ function newRotation(attrs = {}) {
 }
 
 function newOption(attrs = {}) {
-  return { id: QuestRules.newId("o"), name: "", icon: "", slot: "main", day: null, ...attrs };
+  return { id: QuestRules.newId("o"), name: "", icon: "", slot: "main", day: null, notes: "", rules: [], ...attrs };
 }
 
 const QuestRotation = {
   isRotation, findOption, isExtra, fixedDay, weekDays, mainOn, extrasOn, standings, toggle, prune,
-  newRotation, newOption,
+  newRotation, newOption, repeatsAnyDay, cancel, hereOn,
 };
 
 export default QuestRotation;

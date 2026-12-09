@@ -59,6 +59,7 @@
         <div class="icon" data-icon></div>
         <div class="count-slot" data-count-slot></div>
         <span class="quests-lock" aria-hidden="true"><i class="fa fa-lock"></i></span>
+        <span class="quests-rule hidden" data-rule-badge></span>
       </div>
       <div class="title"></div>
     </div>
@@ -327,10 +328,20 @@
         </div>
 
         <div class="form-section">
+          <label class="field-label">Each option comes</label>
+          <div class="pill-group" data-rotation-repeat>
+            <button type="button" class="pill" data-value="weekly">Once a week</button>
+            <button type="button" class="pill" data-value="any">Any day</button>
+          </div>
+          <span class="field-hint" data-repeat-hint="weekly">One missed all last week is marked due.</span>
+          <span class="field-hint" data-repeat-hint="any">The same one can come day after day, like a daily fortune.</span>
+        </div>
+
+        <div class="form-section">
           <label class="field-label">Options</label>
           <span class="field-hint">
-            One daily pick a day, each at most once a week; one missed all last week is marked due.
-            An extra can turn up on any day alongside it. A fixed day fills itself in.
+            One daily pick a day. An extra can turn up on any day alongside it. A fixed day fills itself in.
+            Rules hold while it's here: a quest counts that many times over (0 stops it), or logs and fires nothing.
           </span>
           <div class="quests-option-rows" data-rotation-options></div>
           <button type="button" class="quests-add-row" data-rotation-add>+ Option</button>
@@ -351,6 +362,11 @@
                  autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
                  data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
           <div class="quests-option-settings" data-option-settings></div>
+          <input type="text" data-k="notes" placeholder="What it does — shown on the card"
+                 autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+          <div class="quests-rows" data-option-rules></div>
+          <button type="button" class="quests-add-row" data-add-option-rule>+ Rule</button>
         </div>
         <button type="button" class="quests-row-remove" data-remove-option aria-label="Remove">×</button>
       </div>
