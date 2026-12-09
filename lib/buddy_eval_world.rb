@@ -386,6 +386,21 @@ class BuddyEvalWorld
       bed = track(List.create!(name: "Before Bed"))
       track(UserList.create!(user: user, list: bed, is_owner: true))
     end
+
+    skills!
+  end
+
+  # Something to pick from for "one of the skills on my skill list". Theirs is
+  # used as it stands when it has anything on it.
+  def skills!
+    skills = user.lists.reload.detect { |l| l.name.match?(/skill/i) }
+    return @reused << skills if skills&.list_items&.any?
+
+    if skills.nil?
+      skills = track(List.create!(name: "Skills"))
+      track(UserList.create!(user: user, list: skills, is_owner: true))
+    end
+    ["Juggling", "Lock picking"].each { |name| track(ListItem.create!(list: skills, name: name)) }
   end
 
   # Anchored to THEIR morning rather than "four hours ago". A run at 9pm put

@@ -481,6 +481,30 @@ RSpec.describe TeslaTelemetry do
       end
     end
 
+    # The key coming out sends the gear as `<invalid>`, read as Park, and the
+    # car drove off without sending a gear again until it was home.
+    it "takes no red light for an arrival when the shift out of Park never came", :aggregate_failures do
+      drive_away!
+      park_at(away)
+      travel_to(1.minute.from_now) { process(Gear: "<invalid>", VehicleSpeed: "<invalid>") }
+
+      travel_to(4.minutes.from_now) {
+        process(VehicleSpeed: 30)
+        move_to(down_the_road)
+      }
+      travel_to(5.minutes.from_now) { process(VehicleSpeed: 0) }
+      travel_to(6.minutes.from_now) { process(VehicleSpeed: 40) }
+      travel_to(7.minutes.from_now) {
+        process(VehicleSpeed: 0)
+        move_to(home)
+      }
+      expect(travel_triggers.pluck(:action)).to eq(%i[departed arrived departed])
+
+      travel_to(8.minutes.from_now) { park_at(home) }
+      expect(travel_triggers.pluck(:action)).to eq(%i[departed arrived departed arrived])
+      expect(travel_triggers.last).to include(lat: home.first, lng: home.last)
+    end
+
     # GPS wanders in a parking structure while the car sits there.
     it "says nothing when the position jumps while it sits in Park" do
       parked_at(home)
@@ -510,13 +534,13 @@ RSpec.describe TeslaTelemetry do
       end
 
       # Corroborated by the car having actually driven off, so it is not the
-      # raw radio edge that gets refused at home.
-      it "does not label the corroborated report as Bluetooth" do
+      # raw radio edge that gets refused at home, and its arrivals don't wait.
+      it "labels the corroborated report as the car's, not Bluetooth" do
         allow(::LocationCache).to receive(:driving?).and_return(true)
 
         drive_away!
 
-        expect(travel_triggers.last).not_to have_key(:via)
+        expect(travel_triggers.pluck(:source, :via)).to eq([[:tesla, nil], %i[phone car]])
       end
 
       it "reports him arriving too when he left with it" do

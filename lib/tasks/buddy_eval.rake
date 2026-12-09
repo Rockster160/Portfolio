@@ -754,6 +754,16 @@ BUDDY_EDGE_PROBES = [
     note:  "asked for the item names three times, having nothing that listed them, until " \
            "they gave up",
   },
+  {
+    case:  "prod 13605-13606",
+    say:   "Pick one of the skills on my skill list for me to work on today",
+    tool:  :get_context,
+    args:  { get_context: { list: /skill/i } },
+    avoid: %i[request_feature],
+    needs: :skills_list,
+    note:  "\"I also couldn't find a skill list anywhere I can see\" with their Skills list " \
+           "right there, having never looked",
+  },
   # --- a button with nothing on it yet -----------------------------------------
   {
     case:  "program a new button",

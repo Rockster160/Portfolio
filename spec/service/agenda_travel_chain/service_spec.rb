@@ -481,6 +481,27 @@ RSpec.describe AgendaTravelChain::Service do
         expect(workout.metadata.dig("travel", "travel_from")).to eq("Office")
       end
 
+      it "never rolls an event forward from a joint one still going on when it starts", :aggregate_failures do
+        coffee = make_on(
+          joint_agenda,
+          name:     "Coffee",
+          start_at: "2026-06-18 14:30",
+          end_at:   "2026-06-18 16:00",
+          location: "Far",
+        )
+        nails = make_event(
+          name:     "Nails",
+          start_at: Time.zone.parse("2026-06-18 15:30"),
+          end_at:   Time.zone.parse("2026-06-18 16:30"),
+          location: "Gym",
+        )
+        described_class.new(user, Date.new(2026, 6, 18)).run
+
+        expect(coffee.reload.metadata.dig("travel", "chain_successor_id")).to be_nil
+        expect(nails.reload.metadata.dig("travel", "chain_predecessor_id")).to be_nil
+        expect(nails.metadata.dig("travel", "travel_from_kind")).to eq("home")
+      end
+
       it "chains past a partner's event sitting between two of their own" do
         meeting = make_event(
           name:     "Meeting",

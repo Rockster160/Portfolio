@@ -241,10 +241,14 @@ module AgendaTravelChain
     # calendar is visible here but isn't a trip this person takes, so it
     # neither starts nor interrupts their chain; a joint calendar belongs to
     # both and links either way. A predecessor already handed to an earlier
-    # successor stays with it, since an event can only roll into one trip.
+    # successor stays with it, since an event can only roll into one trip. An
+    # event still going on when B starts isn't where they're coming from: on a
+    # joint calendar that's the other person's outing, so B looks further back.
     def link_pairs(events)
       events.each_with_index.with_object({}) { |(b, idx), links|
-        a = events.first(idx).reverse.find { |earlier| shares_person?(earlier, b) }
+        a = events.first(idx).reverse.find { |earlier|
+          earlier.end_at <= b.start_at && shares_person?(earlier, b)
+        }
         next if a.nil? || links.dig(a.id, :successor_id)
         next unless chain?(a, b)
 

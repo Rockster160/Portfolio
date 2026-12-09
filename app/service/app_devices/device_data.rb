@@ -83,9 +83,13 @@ module AppDevices
 
       ::LocationCache.set([lat, lng], (pressed_at.to_f * 1000).round) if user.me?
 
-      action = data[:action].to_s
-      return unless %w[arrived departed].include?(action)
       return unless device.preference?(:location_feeds_travel)
+
+      action = data[:action].to_s
+      coord = [lat.to_f, lng.to_f]
+      unless %w[arrived departed].include?(action)
+        return ::TravelResolver.ping(user, coord, speed: data[:speed], accuracy: data[:accuracy])
+      end
 
       ::Jil.trigger(
         user, :trytravel, {

@@ -132,11 +132,14 @@ module Buddy
           Fetch it before answering "how many do I have" and before any
           withdrawal phrased as a share rather than a number ("cash out half",
           "take it all") - you can't work either out from memory.
-        - lists: the person's lists, each with its SECTIONS. Check this before
-          add_list_item so you can file an item under an existing section
-          (produce, dairy, a store) instead of guessing. Name one in `list` to
-          get its unchecked items too, each with its section (null when it has
-          none) - what's on it, or which items still need a section.
+        - lists: the person's lists, each with its SECTIONS, and how you read
+          what is ON one: name it in `list` to get its unchecked items, each
+          with its section (null when it has none). Whenever they mention a
+          list of theirs ("my skill list", "the movies we want to see") or ask
+          for something that would be kept on one, look here before answering -
+          never say a list doesn't exist or that you can't see it without
+          having looked. Also check it before add_list_item, so an item is filed
+          under an existing section (produce, dairy, a store) instead of a guess.
         - jil_functions / jil_triggers: what you're allowed to fire, with
           signatures and a description of what each one does. Fuzzy-match on
           purpose, not name. These cover status QUESTIONS too, not just

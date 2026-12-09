@@ -73,6 +73,25 @@ class TravelResolver
   # is not a fact about the leg. The event keeps the shape it always had.
   BLUETOOTH = :bluetooth
   GEOFENCE = :geofence
+  # The car's copy of a leg, made for the phone it carried. It is the phone and
+  # the car arriving together, so it never waits.
+  CAR = :car
+
+  # How long a phone arrival waits to be believed when nothing backs it up.
+  # Driving past a saved place trips its geofence on the way in and out a
+  # minute apart, and an arrival nobody stayed for is not one. A second report
+  # from the same spot, or the car parking there, believes it straight away;
+  # leaving, or a report from somewhere else, drops it.
+  ARRIVAL_GRACE = 4.minutes
+
+  # Faster than anyone walks (metres a second, as iOS reports it), so a phone
+  # going this fast is in a car or on a bike: travelling, wherever it is.
+  MOVING_SPEED = 4
+
+  # How rough a phone's fix can be and still say they've gone somewhere. A
+  # fix off a cell tower can land a kilometre out while the phone sits on the
+  # kitchen table.
+  PING_ACCURACY = 100
 
   # The Bluetooth automation's own vocabulary, and the only marker its queued
   # copy carries. The live post says `bluetooth_connected` outright and is
@@ -101,9 +120,11 @@ class TravelResolver
       # A late report is history, not news. One older than the last leg
       # anybody recorded has been overtaken - recording it would put them back
       # somewhere they already left. One that hasn't is filed at the time it
-      # happened, and nothing announces it.
+      # happened, and nothing announces it. An arrival that waited out its
+      # grace is late by design, and is news all the same.
       at = reported_at(data)
-      late = at < LATE_AFTER.ago
+      confirmed = data[:confirmed].present?
+      late = at < LATE_AFTER.ago && !confirmed
       return nil if late && overtaken?(user, at)
 
       region = region_name(user, data[:place_id])
@@ -126,14 +147,21 @@ class TravelResolver
         "travel_leg:#{user.id}",
         timeout_seconds: LEG_LOCK_WAIT_SECONDS,
       ) {
+        step = standing_step(user, action, source, via, coord, at, data, late: late)
+        next step if step
+
         [
           announced_already?(user, action, source, coord, at: at),
           merge_or_create(user, action, source, coord, name, at: at, certain: region.present?),
+          (pending_near(user, coord)&.dig(:token) if source == :tesla && action == :arrived),
         ]
       }
       return nil unless attempt.lock_was_acquired?
+      return nil if attempt.result == :drop
+      return held(action, source, name, coord) if attempt.result == :hold
 
-      spoken_for, event = attempt.result
+      spoken_for, event, joined = attempt.result
+      ::TravelArrivalWorker.perform_async(user.id, joined) if joined
 
       {
         event_id: event.id,
@@ -144,6 +172,168 @@ class TravelResolver
         lng:      coord&.last,
         created:  event.previously_new_record?,
         announce: ANNOUNCING_SOURCES.include?(source) && !spoken_for && !late,
+      }
+    end
+
+    # The phone reported where it is without saying it arrived or left.
+    #
+    # Near an arrival that is waiting, and standing still, it is the second
+    # report from that spot and the arrival is believed now. Moving, or
+    # anywhere else, they've moved on and the arrival is dropped.
+    #
+    # With no arrival waiting, a phone that is moving, or has turned up well
+    # away from where they last arrived, has left it: the departure is
+    # recorded then and there, placed where they were, rather than waiting on a
+    # geofence that only knows the saved places.
+    def ping(user, coord, speed: nil, accuracy: nil)
+      return if coord.blank?
+
+      here = coord.map(&:to_f)
+      moving = speed.to_f >= MOVING_SPEED
+      attempt = ::User.with_advisory_lock_result(
+        "travel_leg:#{user.id}",
+        timeout_seconds: LEG_LOCK_WAIT_SECONDS,
+      ) {
+        pending = pending_arrival(user)
+        next motion_departure(user, here, moving, accuracy) if pending.nil?
+        next [:confirm, pending[:token]] if !moving && near?(pending[:loc], here, LEG_RADIUS)
+
+        forget_pending!(user)
+        nil
+      }
+      return unless attempt.lock_was_acquired?
+
+      step, detail = attempt.result
+      ::TravelArrivalWorker.perform_async(user.id, detail) if step == :confirm
+      ::Jil.trigger(user, :trytravel, detail, auth: :trigger, auth_id: user.id) if step == :depart
+    end
+
+    def motion_departure(user, here, moving, accuracy)
+      arrived = standing_leg(user)
+      return nil unless arrived&.name == "arrived"
+
+      there = points_for(arrived, :phone)
+      return nil if there.nil?
+
+      settled = accuracy.present? && accuracy.to_f.between?(0, PING_ACCURACY)
+      away = settled && !near?(there, here, LEG_RADIUS)
+      return nil unless moving || away
+
+      payload = {
+        action:    :departed,
+        source:    :phone,
+        via:       :motion,
+        lat:       there.first,
+        lng:       there.last,
+        location:  arrived.notes,
+        departed:  arrived.notes,
+        timestamp: ::Time.current.iso8601(3),
+      }
+      [:depart, payload]
+    end
+
+    # Records a waiting arrival through the same funnel it first came in by,
+    # marked as believed, so whatever listens on `travel:` hears it as it
+    # would any other.
+    def confirm_arrival(user, token)
+      pending = pending_arrival(user)
+      return unless pending && pending[:token] == token
+
+      # A local, so the payload can't be read as `Jil.trigger`'s own keywords.
+      payload = pending[:payload].merge(confirmed: true)
+      ::Jil.trigger(user, :trytravel, payload, auth: :trigger, auth_id: user.id)
+    end
+
+    # Where they are as far as anything listening knows, kept apart from where
+    # the phone says it is this minute: a phone arrival waits (ARRIVAL_GRACE),
+    # and a departure counts at once but only from somewhere they were
+    # standing. A new one while the last leg on the phone is already a
+    # departure is from a place they were never taken to have reached - a
+    # drive-by, or a second word on leaving - and is dropped. The car's copy is
+    # exempt both ways: it is the phone moving with the car.
+    #
+    # :drop or :hold to stop there, nil to record the report as it stands.
+    def standing_step(user, action, source, via, coord, at, data, late:)
+      return nil unless ANNOUNCING_SOURCES.include?(source)
+
+      pending = pending_arrival(user)
+      forget_pending!(user) if pending
+      return (stray_departure?(user, source, via, coord, at) ? :drop : nil) if action == :departed
+      return nil if late || believed_now?(user, pending, via, coord, at, data)
+
+      hold!(user, data, coord, at)
+      :hold
+    end
+
+    # Believed at once: a second report from where one is waiting, a second
+    # word on an arrival the phone is already on, or the car parked right there.
+    def believed_now?(user, pending, via, coord, at, data)
+      return true if data[:confirmed].present? || via == CAR || coord.blank?
+
+      here = coord.map(&:to_f)
+      return true if pending && near?(pending[:loc], here, LEG_RADIUS)
+
+      recent = recent_event(user, :arrived, :phone, coord, at: at)
+      return false if recent.nil?
+
+      [points_for(recent, :phone), points_for(recent, :tesla)].compact.any? { |there|
+        near?(there, here, LEG_RADIUS)
+      }
+    end
+
+    # A second word on a leg already recorded still joins its row.
+    def stray_departure?(user, source, via, coord, at)
+      return false if via == CAR || recent_event(user, :departed, source, coord, at: at)
+
+      standing_departed?(user)
+    end
+
+    def standing_departed?(user)
+      standing_leg(user)&.name == "departed"
+    end
+
+    # The last leg the phone is on: where they are as far as anything
+    # listening knows.
+    def standing_leg(user)
+      legs = user.action_events.where(name: %w[arrived departed]).where("data ? 'phone'")
+      legs.order(timestamp: :desc).first
+    end
+
+    def hold!(user, data, coord, at)
+      token = ::SecureRandom.hex(8)
+      payload = data.except(:confirmed).merge(timestamp: at.iso8601(3)).as_json
+      pending = { token: token, loc: coord.map(&:to_f), payload: payload }
+      user.caches.dig_set(:travel, :pending_arrival, pending)
+      ::TravelArrivalWorker.perform_in(ARRIVAL_GRACE, user.id, token)
+    end
+
+    def pending_arrival(user)
+      pending = user.caches.dig(:travel, :pending_arrival)
+      pending.presence&.to_h&.deep_symbolize_keys
+    end
+
+    def pending_near(user, coord)
+      pending = pending_arrival(user)
+      return nil if pending.nil? || coord.blank?
+
+      pending if near?(pending[:loc], coord.map(&:to_f), LEG_RADIUS)
+    end
+
+    def forget_pending!(user)
+      user.caches.dig_set(:travel, :pending_arrival, nil)
+    end
+
+    # The shape task 54 reads, for an arrival that is waiting: nothing was
+    # written, so there is nothing to announce yet.
+    def held(action, source, name, coord)
+      {
+        action:   action,
+        location: name,
+        source:   source,
+        lat:      coord&.first,
+        lng:      coord&.last,
+        held:     true,
+        announce: false,
       }
     end
 
@@ -222,6 +412,12 @@ class TravelResolver
       return false unless last&.name == "arrived"
 
       points(last).any? { |at| near?(at, coord.map(&:to_f), LEG_RADIUS) }
+    end
+
+    # One reporter's coordinate on a leg.
+    def points_for(event, source)
+      at = event.data.to_h[source.to_s]
+      [at["lat"], at["lng"]].map(&:to_f) if at.is_a?(::Hash) && at["lat"] && at["lng"]
     end
 
     # Every coordinate a leg's reporters filed on it.
@@ -319,9 +515,18 @@ class TravelResolver
       scope = scope.where(timestamp: (at - MERGE_WINDOW)..)
       event = scope.order(timestamp: :desc).first
       return nil if event.nil? || elsewhere?(event, source, coord)
-      return nil if reversed_since?(user, action, event)
+      return nil if reversed_since?(user, action, event) || car_done_with?(event, source)
 
       event
+    end
+
+    # The car reports each leg once, so a row it is already on is a leg it has
+    # finished with, and a second report from it is the next leg: arriving next
+    # door and then home two minutes later is two arrivals, not one row renamed
+    # for the second place. Its copy for the phone lands right behind it, after
+    # this row exists, so the copy joins the new leg rather than the old one.
+    def car_done_with?(event, source)
+      source&.to_sym == :tesla && event.data.to_h.key?("tesla")
     end
 
     # A leg the other way since then means this report is a new leg, not a

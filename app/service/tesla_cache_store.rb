@@ -409,11 +409,8 @@ class TeslaCacheStore
       # vs bare "P" vs unknown).
       tel_shift = normalize_shift(tel[:Gear])
       ep_shift  = ep.dig(:drive_state, :shift_state)
-      shift = if tel_fresher?(field_ts[:Gear], ep_ts)
-        tel_shift || ep_shift
-      else
-        ep_shift || tel_shift
-      end
+      from_tel  = tel_fresher?(field_ts[:Gear], ep_ts)
+      shift = from_tel ? (tel_shift || ep_shift) : (ep_shift || tel_shift)
       ts = sec_ts[:drive] || ep.dig(:drive_state, :timestamp)
 
       {
@@ -423,7 +420,18 @@ class TeslaCacheStore
         parked:     shift.to_s == "P",
         ts:         ts,
         shifted_at: shifted_at(prev_drive, shift, ts),
+        geared_at:  from_tel ? field_ts[:Gear] : ep_ts,
+        rolled_at:  rolled_at(prev_drive, speed, ts),
       }.compact
+    end
+
+    # When the car was last seen moving. Gear is only pushed on a change, so a
+    # Park last reported (`geared_at`) before this is from before it set off,
+    # and the shift out of it never came.
+    def rolled_at(prev_drive, speed, ts)
+      return ts if speed.to_i.positive?
+
+      prev_drive[:rolled_at] if prev_drive.is_a?(::Hash)
     end
 
     # When the gear last changed — the same carry-forward as `moved_at`, since

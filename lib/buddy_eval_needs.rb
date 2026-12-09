@@ -137,6 +137,7 @@ module BuddyEvalNeeds
     oat_milk_listed:      { label: "oat milk on a list",           check: ->(u) { list_item(u, /oat milk/i) } },
     before_bed_list:      { label: "a Before Bed list",            check: ->(u) { u.lists.reload.any? { |l| l.name.to_s.match?(/before bed/i) } } },
     grocery_list:         { label: "a grocery list",               check: ->(u) { u.lists.reload.any? { |l| l.name.to_s.match?(/grocer/i) } } },
+    skills_list:          { label: "a Skills list with items",     check: ->(u) { u.lists.reload.any? { |l| l.name.to_s.match?(/skill/i) && l.list_items.any? } } },
     grocery_section:      { label: "a section on the grocery list", check: ->(u) { u.lists.reload.select { |l| l.name.to_s.match?(/grocer/i) }.any? { |l| l.sections.any? { |s| s.name.to_s.match?(/costco/i) } } } },
     greenhouse_idea:      { label: "a stashed greenhouse idea",    check: ->(u) { stash(u, /greenhouse/i) } },
     command_slot:         { label: "an automation that calls Buddy.command", check: ->(u) { Buddy::Commands.keys(u).any? } },

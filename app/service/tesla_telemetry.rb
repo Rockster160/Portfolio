@@ -230,8 +230,15 @@ class TeslaTelemetry
     leg[:leaving].present? || !parked_now?
   end
 
+  # The key coming out sends the gear as `<invalid>`, which reads as Park, and
+  # getting back in and driving off doesn't always send it again. So Park only
+  # counts once the gear was reported after the car last moved: a Park from
+  # before it set off would make every red light on the way an arrival.
   def parked_now?
-    @car_data.dig(:drive, :shift).to_s == "P" && !@car_data.dig(:drive, :moving)
+    drive = @car_data[:drive].to_h
+    return false unless drive[:shift].to_s == "P" && !drive[:moving]
+
+    drive[:rolled_at].blank? || drive[:geared_at].to_i >= drive[:rolled_at].to_i
   end
 
   def here
@@ -302,8 +309,10 @@ class TeslaTelemetry
     ::LocationCache.driving?
   end
 
-  # No `via`: a pairing the car has corroborated by actually driving off is
-  # not the raw radio edge that gets refused at home. Different evidence.
+  # The phone's copy goes `via: :car`: a pairing the car has corroborated by
+  # actually driving off is not the raw radio edge that gets refused at home,
+  # and it is the phone and the car arriving together, which TravelResolver
+  # believes without the wait a lone phone arrival has.
   #
   # `from` is the spot a departure LEFT, so the car's own leg is placed where it
   # was parked - which is what makes `tesla_travel:depart:home` match.
@@ -312,12 +321,13 @@ class TeslaTelemetry
     {
       action:    action,
       source:    source,
+      via:       (TravelResolver::CAR if source == :phone),
       location:  where.dig(:location, :name),
       lat:       where.dig(:location, :lat),
       lng:       where.dig(:location, :lng),
       action    => where.dig(:location, :name),
       timestamp: ::Time.current,
-    }
+    }.compact
   end
 
   def positioned?(data)

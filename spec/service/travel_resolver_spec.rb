@@ -151,9 +151,11 @@ RSpec.describe TravelResolver do
         expect(depart_from_road[:location]).to eq("Herriman")
       end
 
-      it "is the town once they've already left" do
+      it "is the town once the car has already left without them" do
         travel_to(1.hour.ago) {
-          user.action_events.create!(name: :departed, notes: "Home", data: { phone: { lat: home.first, lng: home.last } })
+          user.action_events.create!(
+            name: :departed, notes: "Home", data: { tesla: { lat: home.first, lng: home.last } },
+          )
         }
 
         expect(depart_from_road[:location]).to eq("Herriman")
@@ -179,7 +181,7 @@ RSpec.describe TravelResolver do
     end
 
     it "renames a leg an earlier report named for a house down the street", :aggregate_failures do
-      first = record(action: :arrived, lat: crossing.first, lng: crossing.last)
+      first = record(action: :arrived, lat: crossing.first, lng: crossing.last, via: :car)
       cross(:arrived)
 
       event = ActionEvent.find(first[:event_id])
@@ -228,8 +230,18 @@ RSpec.describe TravelResolver do
       expect(record(source: :phone)[:announce]).to be(false)
     end
 
-    it "announces a second leg the person reports from somewhere else inside the window" do
+    it "drops a second departure from somewhere they were never taken to have stopped" do
       record(source: :phone, lat: 40.480958, lng: -111.98846)
+
+      later = record(source: :phone, lat: 40.48449, lng: -111.98563)
+
+      expect(later).to be_nil
+      expect(user.action_events.where(name: :departed).count).to eq(1)
+    end
+
+    it "announces leaving somewhere they did stop" do
+      record(source: :phone, lat: 40.480958, lng: -111.98846)
+      record(source: :phone, action: :arrived, lat: 40.48449, lng: -111.98563, via: :car)
 
       later = record(source: :phone, lat: 40.48449, lng: -111.98563)
 
@@ -239,14 +251,14 @@ RSpec.describe TravelResolver do
 
     # A phone that was offline replays its queued edges together: home, out
     # past the fence, home again, all in one second.
-    it "announces coming back after going the other way inside the window" do
+    it "announces leaving, and waits to believe coming back" do
       record(source: :phone, action: :arrived)
       record(source: :phone, action: :departed)
 
       back = record(source: :phone, action: :arrived)
 
-      expect(back[:announce]).to be(true)
-      expect(user.action_events.order(:id).pluck(:name)).to eq(["arrived", "departed", "arrived"])
+      expect(back).to include(held: true, announce: false)
+      expect(user.action_events.order(:id).pluck(:name)).to eq(["departed"])
     end
 
     it "still merges the car's copy of a leg into the person's, however far apart" do
@@ -291,17 +303,17 @@ RSpec.describe TravelResolver do
         Contact.new(name: loc == next_door ? "B's" : "Home")
       }
 
-      record(source: :phone, action: :arrived, lat: next_door.first, lng: next_door.last)
+      record(source: :phone, action: :arrived, lat: next_door.first, lng: next_door.last, via: :car)
       left = record(source: :phone, action: :departed, lat: next_door.first, lng: next_door.last)
       home_again = record(source: :phone, action: :arrived)
 
       copies = [
-        record(source: :phone, action: :departed, lat: next_door.first, lng: next_door.last),
-        record(source: :phone, action: :arrived),
+        record(source: :phone, action: :departed, lat: next_door.first, lng: next_door.last, via: :car),
+        record(source: :phone, action: :arrived, via: :car),
       ]
 
-      expect([left, home_again].pluck(:announce)).to eq([true, true])
-      expect(copies.pluck(:announce)).to eq([false, false])
+      expect([left, home_again].pluck(:announce)).to eq([true, false])
+      expect(copies.pluck(:announce)).to eq([false, true])
       expect(user.action_events.order(:id).pluck(:name, :notes)).to eq([
         ["arrived", "B's"],
         ["departed", "B's"],
@@ -309,8 +321,192 @@ RSpec.describe TravelResolver do
       ])
     end
 
+    # Pulled in next door, then drove home two minutes later. The car and its
+    # copy for the phone report each arrival, in that order.
+    it "keeps two drives inside the window as two legs, the second announced", :aggregate_failures do
+      next_door = [40.4791, -111.998232]
+      allow(::LocationCache).to receive(:current_location_name) { |loc| loc == next_door ? "B's" : "Home" }
+      allow(::LocationCache).to receive(:nearby_contact) { |loc|
+        Contact.new(name: loc == next_door ? "B's" : "Home")
+      }
+      there = { action: :arrived, lat: next_door.first, lng: next_door.last }
+      record(source: :tesla, **there)
+      record(source: :phone, **there)
+
+      travel_to(2.minutes.from_now) {
+        record(source: :tesla, action: :arrived)
+        expect(record(source: :phone, action: :arrived)[:announce]).to be(true)
+      }
+
+      expect(user.action_events.order(:id).pluck(:notes, :data)).to match([
+        ["B's", hash_including("tesla" => hash_including("lat" => next_door.first))],
+        ["Home", hash_including("tesla" => hash_including("lat" => home.first))],
+      ])
+    end
+
     it "defaults an unnamed reporter to the phone" do
       expect(record[:source]).to eq(:phone)
+    end
+  end
+
+  # Driving past a saved place trips its fence on the way in and out a minute
+  # apart, and walking to the mailbox crosses Home's. An arrival is believed
+  # once they've stayed, and a departure only from somewhere they were.
+  describe "a phone arrival nothing else backs up" do
+    let(:shop) { [40.52292, -111.85389] }
+    let(:confirmed) { [] }
+
+    before {
+      allow(TravelArrivalWorker).to receive(:perform_in)
+      allow(TravelArrivalWorker).to receive(:perform_async) { |user_id, token|
+        confirmed << token
+        described_class.confirm_arrival(User.find(user_id), token)
+      }
+      allow(::Jil).to receive(:trigger) { |who, scope, payload, **|
+        described_class.record(payload, user: who) if scope == :trytravel
+      }
+    }
+
+    def arrive(at=shop, **payload)
+      record(action: :arrived, source: :phone, lat: at.first, lng: at.last, **payload)
+    end
+
+    def token
+      user.caches.dig(:travel, :pending_arrival, :token)
+    end
+
+    it "waits, writing nothing, and is believed once the grace runs out", :aggregate_failures do
+      held = arrive
+      expect(held).to include(held: true, announce: false)
+      expect(user.action_events.count).to eq(0)
+      expect(TravelArrivalWorker).to have_received(:perform_in).with(
+        described_class::ARRIVAL_GRACE, user.id, token,
+      )
+
+      happened = user.caches.dig(:travel, :pending_arrival, :payload, :timestamp)
+      travel_to(described_class::ARRIVAL_GRACE.from_now) { described_class.confirm_arrival(user, token) }
+
+      event = user.action_events.sole
+      expect([event.name, event.timestamp]).to eq(["arrived", Time.zone.parse(happened)])
+      expect(::Jil).to have_received(:trigger).with(
+        user, :trytravel, hash_including(confirmed: true), anything,
+      )
+    end
+
+    it "announces the arrival it believes" do
+      arrive
+      results = []
+      allow(::Jil).to receive(:trigger) { |who, _scope, payload, **|
+        results << described_class.record(payload, user: who)
+      }
+
+      travel_to(described_class::ARRIVAL_GRACE.from_now) { described_class.confirm_arrival(user, token) }
+
+      expect(results.sole[:announce]).to be(true)
+    end
+
+    it "is dropped by leaving before then, and the leaving with it, when it was a drive-by", :aggregate_failures do
+      record(source: :phone)
+      arrive
+      waiting = token
+
+      expect(record(source: :phone, lat: shop.first, lng: shop.last)).to be_nil
+      described_class.confirm_arrival(user, waiting)
+
+      expect(user.action_events.pluck(:name, :notes)).to eq([["departed", "Home"]])
+    end
+
+    it "is believed at once by a second report from the same spot" do
+      arrive
+      second = arrive([shop.first + 0.0005, shop.last])
+
+      expect(second[:announce]).to be(true)
+      expect(user.action_events.where(name: :arrived).count).to eq(1)
+    end
+
+    it "is believed at once by a move from the same spot, and dropped by one from elsewhere", :aggregate_failures do
+      arrive
+      described_class.ping(user, [shop.first + 0.0005, shop.last])
+      expect(user.action_events.where(name: :arrived).count).to eq(1)
+
+      arrive(home)
+      described_class.ping(user, shop)
+      expect(token).to be_nil
+      expect(user.action_events.where(name: :arrived).count).to eq(1)
+    end
+
+    it "is believed at once when the car parks right there, whichever reports first", :aggregate_failures do
+      arrive
+      record(action: :arrived, source: :tesla, lat: shop.first, lng: shop.last)
+      expect(confirmed.length).to eq(1)
+
+      travel_to(10.minutes.from_now) {
+        record(action: :arrived, source: :tesla, lat: home.first, lng: home.last)
+        expect(arrive(home)).to include(announce: true)
+      }
+      arrivals = user.action_events.where(name: :arrived).pluck(:data)
+      expect(arrivals.map { |data| data.keys.sort }).to eq([%w[phone tesla], %w[phone tesla]])
+    end
+
+    it "is dropped by a report from the same spot that is moving past it" do
+      arrive
+      described_class.ping(user, shop, speed: 15, accuracy: 10)
+
+      expect(token).to be_nil
+      expect(user.action_events.count).to eq(0)
+    end
+
+    it "never makes the car's copy wait: that is the phone arriving with the car" do
+      expect(arrive(via: :car)).to include(announce: true)
+    end
+
+    it "isn't believed because the car parked somewhere else" do
+      arrive
+      record(action: :arrived, source: :tesla, lat: home.first, lng: home.last)
+
+      expect(confirmed).to be_empty
+    end
+  end
+
+  # A phone on the move has left wherever it last arrived, whether or not that
+  # place has a geofence to say so.
+  describe "a phone that is moving" do
+    let(:shop) { [40.52292, -111.85389] }
+    let(:down_the_street) { [40.52692, -111.85389] }
+    let(:results) { [] }
+
+    before {
+      allow(::Jil).to receive(:trigger) { |who, scope, payload, **|
+        results << described_class.record(payload, user: who) if scope == :trytravel
+      }
+      allow(::LocationCache).to receive(:current_location_name) { |loc| loc == shop ? "Shop" : "Herriman" }
+      record(action: :arrived, source: :phone, lat: shop.first, lng: shop.last, via: :car)
+    }
+
+    it "leaves where they arrived the moment it moves, placed there and announced", :aggregate_failures do
+      described_class.ping(user, shop, speed: 12, accuracy: 10)
+
+      expect(results.sole).to include(action: :departed, location: "Shop", announce: true)
+      expect(user.action_events.order(:id).pluck(:name)).to eq(%w[arrived departed])
+    end
+
+    it "leaves once a good fix puts it well away, at whatever speed" do
+      described_class.ping(user, down_the_street, speed: 0, accuracy: 20)
+
+      expect(results.sole).to include(action: :departed, location: "Shop")
+    end
+
+    it "takes neither a rough fix far off nor a walk nearby as leaving", :aggregate_failures do
+      described_class.ping(user, down_the_street, speed: 0, accuracy: 1_000)
+      described_class.ping(user, [shop.first + 0.001, shop.last], speed: 1.4, accuracy: 10)
+
+      expect(results).to be_empty
+    end
+
+    it "leaves once, however many moving reports follow" do
+      3.times { described_class.ping(user, down_the_street, speed: 20, accuracy: 10) }
+
+      expect(user.action_events.where(name: :departed).count).to eq(1)
     end
   end
 
@@ -338,7 +534,7 @@ RSpec.describe TravelResolver do
     end
 
     it "treats a report stamped now as news" do
-      result = record(action: :arrived, source: :phone, timestamp: Time.current)
+      result = record(action: :departed, source: :phone, timestamp: Time.current)
 
       expect(result[:announce]).to be(true)
     end
@@ -404,9 +600,10 @@ RSpec.describe TravelResolver do
       expect { pairing(action: :departed, via: :geofence) }.to change(ActionEvent, :count).by(1)
     end
 
-    # The pairing that matters: connect at Home, drop at Horsetail Falls.
+    # The pairing that matters: connect at Home, drop at Horsetail Falls. It
+    # waits like any phone arrival, rather than being refused.
     it "does not swallow the same radio away from home" do
-      expect { pairing(action: :arrive, lat: 40.48263, lng: -111.75021) }.to change(ActionEvent, :count).by(1)
+      expect(pairing(action: :arrive, lat: 40.48263, lng: -111.75021)).to include(held: true)
     end
   end
 
@@ -417,7 +614,7 @@ RSpec.describe TravelResolver do
 
     before {
       allow(::LocationCache).to receive(:at_home?).and_return(false)
-      record(action: :arrived, source: :phone, lat: parked.first, lng: parked.last)
+      record(action: :arrived, source: :phone, lat: parked.first, lng: parked.last, via: :car)
     }
 
     def pairing(action, lat: 40.49134349, lng: -112.02751470)
@@ -432,10 +629,10 @@ RSpec.describe TravelResolver do
       }.not_to change(ActionEvent, :count)
     end
 
-    it "still records the radio dropping somewhere else after a departure" do
+    it "still takes the radio dropping somewhere else after a departure" do
       record(action: :departed, source: :phone, lat: parked.first, lng: parked.last)
 
-      expect { pairing(:arrive, lat: 40.48263, lng: -111.75021) }.to change(ActionEvent, :count).by(1)
+      expect(pairing(:arrive, lat: 40.48263, lng: -111.75021)).to include(held: true)
     end
 
     it "still records the radio somewhere other than where they arrived" do
@@ -482,7 +679,7 @@ RSpec.describe TravelResolver do
     }
 
     it "announces the leg once, on one row" do
-      payload = { action: :arrived, source: :phone, lat: home.first, lng: home.last }
+      payload = { action: :arrived, source: :phone, lat: home.first, lng: home.last, via: :car }
 
       results = 2.times.map {
         Thread.new {

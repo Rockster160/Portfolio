@@ -134,6 +134,15 @@ RSpec.describe "Buddy app submissions", type: :request do
       )
     end
 
+    it "hands travel a move that says nothing about arriving or leaving, without a trip" do
+      allow(TravelResolver).to receive(:ping)
+      move = { kind: "move", lat: 40.48, lng: -112.0, speed: 12.5, accuracy: 30 }
+      submit(kind: "trigger", key: "ios_location", data: move)
+
+      expect(TravelResolver).to have_received(:ping).with(user, [40.48, -112.0], speed: 12.5, accuracy: 30)
+      expect(Jil).not_to have_received(:trigger).with(user, :trytravel, anything, anything)
+    end
+
     it "fires ios_charging when the plug changes, and only then" do
       changes = []
       allow(Jil).to receive(:trigger) { |_user, scope, payload, **|
