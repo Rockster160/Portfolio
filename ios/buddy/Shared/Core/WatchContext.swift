@@ -19,19 +19,22 @@ struct WatchContext: Codable {
 }
 
 extension WatchContext {
-  /// The watch's copy from the hot links as the site saved them: every link it can run and every
-  /// folder, and its own picks in order. The phone builds it this way, and so does the watch when
-  /// it refreshes from the server by itself.
+  /// The watch's copy from the hot links as the site saved them: every link it can run, the ones
+  /// it runs or draws its own way (folders, voice links, what it does in place of opening a page),
+  /// and its own picks in order. The phone builds it this
+  /// way, and so does the watch when it refreshes from the server by itself.
   init(
     token: String?,
     session: Session?,
     hotLinks: [HotLink],
-    folders: [HotLink],
+    watchOnly: [HotLink],
     places: HotLink.Places,
     shown: Bool,
     sendsBattery: Bool,
   ) {
-    let library = shown ? hotLinks.filter(\.action.kind.runsOnWatch) + folders : []
+    // The watch's own version of a link comes in watchOnly, and stands in for the phone's.
+    let own = Set(watchOnly.map(\.id))
+    let library = shown ? hotLinks.filter { $0.action.kind.runsOnWatch && !own.contains($0.id) } + watchOnly : []
     self.init(
       token: token,
       session: session,

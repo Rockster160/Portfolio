@@ -23,7 +23,7 @@ final class WatchLink: NSObject, WCSessionDelegate {
       token: signedIn ? Session.token : nil,
       session: signedIn ? Session.current : nil,
       hotLinks: HotLink.all,
-      folders: HotLink.folders,
+      watchOnly: HotLink.watchOnly,
       places: HotLink.places,
       shown: signedIn && Feature.hotLinks.isEnabled,
       sendsBattery: Feature.battery.isEnabled,

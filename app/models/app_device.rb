@@ -259,12 +259,16 @@ class AppDevice < ApplicationRecord
     update_columns(last_seen_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
   end
 
-  # An app from before folders refuses a kind it doesn't know, and every hot
-  # link with it, so folders come on their own for the apps that read them.
+  # Each link comes as the phone runs and draws it, and again for the watch
+  # wherever the watch's differs: what only the watch runs, what it does
+  # instead of opening a page, an icon only one of them draws. An app refuses
+  # a kind it doesn't know, and every hot link with it, so an app from before
+  # voice links reads only the folders.
   def serialize
-    folders, hot_links = Array(user.hot_links).partition { |link|
-      link.dig("action", "kind") == "folder"
-    }
+    hot_links = hot_links_for(:phone)
+    phone = hot_links.index_by { |link| link["id"] }
+    watch_only = hot_links_for(:watch).reject { |link| link == phone[link["id"]] }
+    folders = watch_only.select { |link| link.dig("action", "kind") == "folder" }
     {
       id:                   id,
       app:                  app,
@@ -284,6 +288,7 @@ class AppDevice < ApplicationRecord
       sources:              sources,
       hot_links:            hot_links,
       hot_link_folders:     folders,
+      hot_link_watch_only:  watch_only,
       hot_link_places:      AppDevices::HotLinkPlaces.call(user),
       dark_mode:            !!user.dark_mode?,
       app_icon:             (AppDevices::OpensTo.pet(user, preference(:opens_to)) unless lists?),
@@ -293,6 +298,16 @@ class AppDevice < ApplicationRecord
   end
 
   private
+
+  # The phone runs each link as its menu does, and its widgets draw any icon.
+  def hot_links_for(place)
+    icons = AppDevices::HotLinkIcons.new(user)
+    key = place == :phone ? :phone_menu : place
+    Array(user.hot_links).filter_map { |link|
+      shown = AppDevices::HotLinks.in_place(link, key)
+      icons.with_image(shown, place, instead: link.dig("instead", "phone_menu")) if shown
+    }
+  end
 
   def allowed_features(list)
     keys = Array(list).map(&:to_s) & FEATURES.map(&:to_s)

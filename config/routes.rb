@@ -203,6 +203,7 @@ Rails.application.routes.draw do
       resources :submissions, only: [:create, :show]
       post :uploads, to: "submissions#uploads"
       post :voice_audio, to: "voice_audio#create"
+      post :transcriptions, to: "transcriptions#create"
 
       scope :widgets, controller: :widgets, as: :widgets do
         get "list/:id", action: :list
@@ -663,7 +664,18 @@ Rails.application.routes.draw do
     get :hot_links, to: "app_hot_links#show"
     patch :hot_links, to: "app_hot_links#update"
     patch :hot_link_places, to: "app_hot_links#places"
+    patch :hot_link_instead, to: "app_hot_links#instead"
   end
+  # A page of hot links on its own, by its name, light enough for any phone.
+  resources :hot_link_pages, path: :hot_links, only: [:show, :create, :update, :destroy] do
+    post :press, on: :member
+  end
+  # A hot link's icon drawn where there's no font or upload to draw it from:
+  # a site icon by its name, a household upload by a signed address.
+  get "/hot_link_icons/site/:name" => "hot_link_icons#site",
+    as:          :hot_link_site_icon,
+    constraints: { name: /ti-[\w-]+/, format: /svg|png/ }
+  get "/hot_link_icons/:id" => "hot_link_icons#show", as: :hot_link_icon
   # /scan/:token — public, single-use sign-in link carried by the QR code.
   get "/scan/:token" => "users/device_logins#claim", as: :device_login_claim
   resources :api_keys, except: :show

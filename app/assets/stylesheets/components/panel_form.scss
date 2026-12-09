@@ -358,6 +358,31 @@ html.html-ctr-app_devices {
   }
 }
 
+// The chores' icon square (shared/_icon_stack) in panel colors: type an emoji
+// into it, or use its chips to upload, search or clear.
+.panel-app .icon-cell {
+  position: relative;
+  width: 64px;
+
+  .icon-preview {
+    display: grid; place-items: center; width: 100%; aspect-ratio: 1 / 1; overflow: hidden;
+    border: 1px solid var(--panel-line); border-radius: 12px; background: var(--panel-surface-2);
+    color: var(--panel-text); font-size: 30px; line-height: 1; text-align: center; outline: none; cursor: text;
+    &:focus { border-color: var(--panel-accent); }
+    img, > svg { width: 70%; height: 70%; object-fit: contain; pointer-events: none; }
+  }
+  .icon-upload-btn, .icon-pick-btn, .icon-clear-btn {
+    position: absolute; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px;
+    padding: 0 !important; border: 1px solid var(--panel-line) !important; border-radius: 6px;
+    background: var(--panel-surface) !important; color: var(--panel-text-2) !important;
+    font-size: 10px; line-height: 1;
+  }
+  .icon-upload-btn { top: 3px; left: 3px; }
+  .icon-pick-btn { top: 3px; right: 3px; }
+  .icon-clear-btn { right: 3px; bottom: 3px; font-size: 14px; }
+  .icon-clear-btn.hidden { display: none; }
+}
+
 // A question over the page, inside the site's .modal-wrapper.
 .panel-app.panel-dialog {
   min-height: 0;

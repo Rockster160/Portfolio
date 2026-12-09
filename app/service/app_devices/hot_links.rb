@@ -15,6 +15,7 @@ module AppDevices
       :trigger,
       :check_in,
       :prompt,
+      :voice,
       :list_toggle,
       :url,
       :folder,
@@ -24,8 +25,15 @@ module AppDevices
     HOLD_KINDS = [:command, :buddy, :task, :routine, :trigger].freeze
     # What the watch can run on a hold in place of a tap.
     HOLD_TO_RUN_KINDS = [:command, :log, :buddy, :task, :routine, :trigger, :list_toggle].freeze
+    # What a link can do in a place its own kind can't run: whatever runs on
+    # a tap from a value or a question alone, so never a folder, a voice link,
+    # a check-in or a list's item.
+    INSTEAD_KINDS = [:command, :log, :buddy, :prompt, :task, :routine, :trigger, :open, :url].freeze
     # How many links a folder holds, as many as the watch's own list.
     FOLDER_MAX = 20
+    # Where a voice link's words go: Buddy, a command, or a list it adds them
+    # to (`list_toggle`, the kind the app already sends a list's typed item as).
+    VOICE_SENDS_TO = [:buddy, :command, :list_toggle].freeze
     # A link's color until one is picked: the board's task buttons' own.
     DEFAULT_COLOR = "#0EA5E9".freeze
     # What each kind has to name before it can run, and what to call it when it's missing.
@@ -170,10 +178,30 @@ module AppDevices
       "tray.full.fill"                      => "Inbox",
     }.freeze
 
-    # Saves the list and tells every phone to pick it up.
-    def save!(user, list)
+    # Saves the list and tells every phone to pick it up. What each place
+    # does instead is set in that place's own list, so the library's rows,
+    # which don't hold it, keep what each link had.
+    def save!(user, list, keep_instead: false)
+      if keep_instead
+        kept = Array(user.hot_links).to_h { |link| [link["id"], link["instead"]] }
+        list = Array(list).map { |link| link.to_h.deep_stringify_keys.merge("instead" => kept[link.to_h["id"].to_s]) }
+      end
       user.update!(hot_links: clean(list))
       nudge(user)
+    end
+
+    # What one place shows or runs in place of what it can't, from its own
+    # list. Blank takes it away.
+    def replace!(user, id, place, instead)
+      links = Array(user.hot_links)
+      raise ArgumentError, "There's no hot link #{id}" if links.none? { |link| link["id"] == id.to_s }
+
+      list = links.map { |link|
+        next link unless link["id"] == id.to_s
+
+        link.merge("instead" => link["instead"].to_h.merge(place.to_s => instead.to_h.deep_stringify_keys))
+      }
+      save!(user, list)
     end
 
     def nudge(user)
@@ -199,9 +227,10 @@ module AppDevices
           id:          link["id"].presence || SecureRandom.uuid,
           title:       title,
           subtitle:    link["subtitle"].to_s.strip.presence,
-          icon:        link["icon"].to_s.strip.presence || "bolt.fill",
+          icon:        icon(link, title),
           color:       link["color"].to_s[/\A#\h{6}\z/],
           action:      clean_action(action, title),
+          instead:     clean_instead(link["instead"], action, icon(link, title), title),
           hold_to_run: (true if hold_to_run),
           hold:        (clean_hold(link["hold"], title) unless hold_to_run || action["kind"] == "log"),
         }.compact
@@ -212,8 +241,7 @@ module AppDevices
     # A folder keeps only links still in the list that the watch can run, never
     # itself, in the order picked.
     def fill_folders(links)
-      kinds = HotLinkPlaces.kinds_for(:watch)
-      runnable = links.select { |link| kinds.include?(link.dig(:action, :kind).to_sym) }.pluck(:id)
+      runnable = links.select { |link| HotLinkPlaces.runs_in?(:watch, link) }.pluck(:id)
       links.each { |link|
         next unless link.dig(:action, :kind) == "folder"
 
@@ -229,10 +257,13 @@ module AppDevices
       kind = action["kind"].to_s
       data = json_data(action["data"])
       data = { "item" => item(action) } if kind == "list_toggle"
-      send_as = [:buddy, :command].find { |choice| choice.to_s == action["send_as"].to_s }
+      choices = kind == "voice" ? VOICE_SENDS_TO : [:buddy, :command]
+      send_as = choices.find { |choice| choice.to_s == action["send_as"].to_s }
+      # Only a voice link sending to a list names anything to send to.
+      value = action["value"].to_s.strip.presence unless kind == "voice" && send_as != :list_toggle
       {
         kind:        kind,
-        value:       action["value"].to_s.strip.presence,
+        value:       value,
         send_as:     send_as&.to_s,
         prefix:      action["prefix"].to_s.presence,
         placeholder: action["placeholder"].to_s.strip.presence,
@@ -250,6 +281,52 @@ module AppDevices
         ActiveModel::Type::Boolean.new.cast(link["hold_to_run"]) == true
     end
 
+    # Its own icon, picked in the square, or else its symbol. The page sends
+    # the square as `image` beside the symbol it shows when the square is
+    # empty.
+    def icon(link, title)
+      HotLinkIcons.clean!(link["image"], title) || link["icon"].to_s.strip.presence || "bolt.fill"
+    end
+
+    # The link as a place runs it: its own action where that runs there, or
+    # what that place's list said to do instead, without the holds that were
+    # its own action's. Nil where neither runs. `key` is the list, for a page
+    # its id.
+    def in_place(link, place, key=place)
+      link = link.to_h.deep_stringify_keys
+      kinds = HotLinkPlaces.kinds_for(place)
+      shown = link.except("instead")
+      return shown if kinds.include?(link.dig("action", "kind").to_s.to_sym)
+
+      swap = link.dig("instead", key.to_s, "action")
+      return unless kinds.include?(swap.to_h["kind"].to_s.to_sym)
+
+      shown.except("hold", "hold_to_run").merge("action" => swap)
+    end
+
+    # The link as a place runs and draws it, or nil where it can't run.
+    def for_place(link, place, icons, key: place)
+      shown = in_place(link, place, key)
+      icons.with_image(shown, place, instead: link.to_h.dig("instead", "phone_menu")) if shown
+    end
+
+    # What each list said to show or run instead, kept only while that place
+    # still needs it: a symbol where only symbols draw, and an action where its
+    # own kind can't run. One still being filled in waits, like a hold.
+    def clean_instead(instead, action, icon, title)
+      kept = instead.to_h.filter_map { |key, swap|
+        swap = swap.to_h.deep_stringify_keys
+        place = HotLinkPlaces.capability(key)
+        symbol = swap["icon"].to_s if SYMBOLS.key?(swap["icon"].to_s) && !HotLinkIcons.draws?(icon, place)
+        runs = HotLinkPlaces.kinds_for(place).include?(action["kind"].to_s.to_sym)
+        swap_action = swap["action"].to_h
+        usable = INSTEAD_KINDS.include?(swap_action["kind"].to_s.to_sym) && missing(swap_action).nil?
+        replaced = { icon: symbol, action: (clean_action(swap_action, title) if usable && !runs) }.compact
+        [key.to_s, replaced] if replaced.any?
+      }
+      kept.to_h.presence
+    end
+
     # A hold picked but not yet named is still being filled in, so the link
     # saves without it until it is.
     def clean_hold(hold, title)
@@ -264,8 +341,13 @@ module AppDevices
     def missing(action)
       kind = action["kind"].to_s.to_sym
       return NEEDS_VALUE[kind] if NEEDS_VALUE.key?(kind) && action["value"].to_s.strip.blank?
+      return "a list" if kind == :voice && voice_to_list?(action) && action["value"].to_s.strip.blank?
 
       "an item" if kind == :list_toggle && item(action).blank?
+    end
+
+    def voice_to_list?(action)
+      action["send_as"].to_s == "list_toggle"
     end
 
     # The page sends a list toggle's item on its own; a saved link keeps it in

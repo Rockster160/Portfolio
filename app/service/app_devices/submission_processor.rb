@@ -20,6 +20,7 @@ module AppDevices
     # app; the battery and location reports are the phone on its own.
     INTERACTION_SOURCES = {
       hot_link:         :hot_link,
+      hot_link_page:    :hot_link,
       widget_hot_links: :hot_link,
       intent:           :shortcut,
       intent_queue:     :shortcut,
@@ -31,9 +32,10 @@ module AppDevices
       new(**).call
     end
 
-    def initialize(device:, params:)
+    # A press from a hot link page has no phone behind it, only the person.
+    def initialize(params:, device: nil, user: device&.user)
       @device = device
-      @user = device.user
+      @user = user
       @params = params.to_h.deep_symbolize_keys
     end
 
@@ -78,8 +80,11 @@ module AppDevices
     def interaction_label
       value = key || text
       link = Array(user.hot_links).find { |hot_link|
-        action = hot_link.to_h.with_indifferent_access[:action].to_h
-        action[:kind].to_s == kind && action[:value].to_s == value.to_s
+        hot_link = hot_link.to_h.with_indifferent_access
+        swaps = hot_link[:instead].to_h.values.map { |swap| swap.to_h.with_indifferent_access[:action] }
+        [hot_link[:action], *swaps].any? { |action|
+          action.to_h[:kind].to_s == kind && action.to_h[:value].to_s == value.to_s
+        }
       }
       title = link.to_h.with_indifferent_access[:title].presence
       title || (text || key unless kind.in?(%w[task routine]))
@@ -137,8 +142,9 @@ module AppDevices
     def base_data
       {
         pressed_at: pressed_at.iso8601,
-        device:     device.name,
-        device_id:  device.id,
+        device:     device&.name,
+        device_id:  device&.id,
+        page:       params[:page].to_s.presence,
         source:     params[:source].to_s.presence,
       }.compact
     end
@@ -199,7 +205,14 @@ module AppDevices
       changes = batch? ? Array(data[:changes]).select { |change| change.is_a?(Hash) } : [data]
       changes.each { |change|
         change = from_key.deep_symbolize_keys.deep_merge(change)
-        payload = DeviceData.call(device: device, key: scope, data: change, pressed_at: pressed_at)
+        # The phone's own readings land in their stores; a page has none to send.
+        payload = (
+          if device
+            DeviceData.call(device: device, key: scope, data: change, pressed_at: pressed_at)
+          else
+            change
+          end
+        )
         trigger!(scope, base_data.merge(payload))
       }
       batch? ? "Sent #{changes.length} #{scope}" : "Sent #{scope}"

@@ -106,20 +106,19 @@ export const setCount = (row, count) => {
   row.querySelector('[data-dir="down"]').disabled = count <= 0
 }
 
-// How many a tap on − or + moves the count, shown on the buttons when it is
-// more than one.
-export const setStep = (row, step) => {
-  const by = Math.max(1, parseInt(step, 10) || 1)
-  const down = row.querySelector('[data-dir="down"]')
-  const up = row.querySelector('[data-dir="up"]')
-  if (up.dataset.step === String(by)) return
+// How many a tap on + adds and on − takes away, each its own, shown on its
+// button when it is more than one.
+export const setSteps = (row, upBy, downBy) => {
+  const amount = (by) => Math.max(1, parseInt(by, 10) || 1)
+  const draw = (button, by, sign, one, many) => {
+    if (button.dataset.step === String(sign === "+" ? by : -by)) return
 
-  down.dataset.step = String(-by)
-  up.dataset.step = String(by)
-  setText(down, by === 1 ? "−" : `−${by}`)
-  setText(up, by === 1 ? "+" : `+${by}`)
-  down.setAttribute("aria-label", by === 1 ? "One less" : `${by} less`)
-  up.setAttribute("aria-label", by === 1 ? "One more" : `${by} more`)
+    button.dataset.step = String(sign === "+" ? by : -by)
+    setText(button, by === 1 ? sign : `${sign}${by}`)
+    button.setAttribute("aria-label", by === 1 ? one : `${by} ${many}`)
+  }
+  draw(row.querySelector('[data-dir="up"]'), amount(upBy), "+", "One more", "more")
+  draw(row.querySelector('[data-dir="down"]'), amount(downBy), "−", "One less", "less")
 }
 
 // Lays out one row per entry in order: new keys get a fresh row, gone keys

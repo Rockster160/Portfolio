@@ -5,15 +5,22 @@ RSpec.describe ListBuilder do
   let(:builder) { described_class.new(user: user, list: FactoryBot.create(:list, user: user), name: "Drinks") }
 
   describe "how many a tap moves" do
-    it "reads +N after the name, beside a low mark, and writes it back the same way" do
-      builder.items = "Sprite Zero [20] +12 | 🥤 (41)\nMilk +1\nEggs"
+    it "reads +N and -N after the name, each its own, and writes them back the same way" do
+      builder.items = "Sprite Zero [20] +12 | 🥤 (41)\nMilk +1\nEggs -6 +12\nRice -2"
 
       expect(builder.items).to eq([
-        { name: "Sprite Zero", img: "🥤", stock: 41, low: 20, step: 12 },
+        { name: "Sprite Zero", img: "🥤", stock: 41, low: 20, up: 12 },
         { name: "Milk", img: "", stock: 0 },
-        { name: "Eggs", img: "", stock: 0 },
+        { name: "Eggs", img: "", stock: 0, up: 12, down: 6 },
+        { name: "Rice", img: "", stock: 0, down: 2 },
       ])
-      expect(builder.listify_items).to eq("Sprite Zero [20] +12 | 🥤 (41)\nMilk\nEggs")
+      expect(builder.listify_items).to eq("Sprite Zero [20] +12 | 🥤 (41)\nMilk\nEggs +12 -6\nRice -2")
+    end
+
+    it "keeps a dash that belongs to the name" do
+      builder.items = "Coke Zero-Sugar\nX-2"
+
+      expect(builder.items.pluck(:name)).to eq(["Coke Zero-Sugar", "X-2"])
     end
 
     it "keeps a plus that belongs to the name" do

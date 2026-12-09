@@ -1,4 +1,6 @@
 import Sortable from "../../jil/Sortable.min.js"
+import { bindIconStack } from "../icon_stack"
+import { loadIconPool, renderIconValue } from "../icon_picker"
 
 // The apps' pages. Inside Buddy, `window.BuddyNative` is set before the page
 // loads and `buddy` is a message handler whose replies come back as promises;
@@ -652,9 +654,14 @@ $(document).ready(function() {
     })
   }
 
-  // Hot link icons are SF Symbols, the only icons the app icon's menu can show.
-  // The phone draws the previews in color; a browser elsewhere shows the same
-  // shapes drawn ahead of time, as masks painted in the text color.
+  // A hot link's symbol, the only icon the app icon's menu can show, is an SF
+  // Symbol. The phone draws the previews in color; a browser elsewhere shows
+  // the same shapes drawn ahead of time, as masks painted in the text color.
+  // The picker hands back the one picked, for a link's own icon or for what a
+  // list shows instead.
+  let pickSymbol = null
+  let symbolNames = {}
+  let paintSymbols = function() {}
   const symbolsRoot = document.querySelector("[data-hot-link-symbols]")
   if (symbolsRoot) {
     const symbols = JSON.parse(symbolsRoot.dataset.hotLinkSymbols)
@@ -704,7 +711,7 @@ $(document).ready(function() {
       return button
     }
 
-    function openPicker(field) {
+    function openPicker(onPick) {
       const modal = $(
         "<div class='modal modal-wrapper hidden' tabindex='-1'>" +
           "<div class='modal-content panel-app panel-dialog'>" +
@@ -723,13 +730,7 @@ $(document).ready(function() {
       })
       modal.on("click", "[data-pick]", function(evt) {
         evt.stopPropagation()
-        const name = this.dataset.pick
-        const input = field.parentNode.querySelector("[data-hot-link-icon]")
-        input.value = name
-        field.querySelector("[data-symbol]").dataset.symbol = name
-        field.querySelector("[data-symbol-name]").textContent = symbols[name] || name
-        paint(field)
-        input.dispatchEvent(new Event("change", { bubbles: true }))
+        onPick(this.dataset.pick)
         hideModal(modal)
       })
       modal.on("modal.hidden", function() { setTimeout(function() { modal.remove() }, 400) })
@@ -741,11 +742,28 @@ $(document).ready(function() {
 
     const shown = Array.from(document.querySelectorAll("[data-symbol]"), function(holder) { return holder.dataset.symbol })
     loadPreviews(Array.from(new Set(shown))).then(function() { paint(document) })
+    pickSymbol = openPicker
+    symbolNames = symbols
+    paintSymbols = function(root) {
+      const names = Array.from(root.querySelectorAll("[data-symbol]"), function(holder) { return holder.dataset.symbol })
+      loadPreviews(names.filter(Boolean)).then(function() { paint(root) })
+    }
+    // A symbol picked for the link's own icon takes the square's place.
     // Stopped outright: the site's own click-outside handler on the document
     // would otherwise close the picker on the click that opened it.
     $(document).on("click", "[data-hot-link-icon-pick]", function(evt) {
       evt.stopImmediatePropagation()
-      openPicker(this)
+      const field = this
+      openPicker(function(name) {
+        const input = field.parentNode.querySelector("[data-hot-link-icon]")
+        input.value = name
+        field.querySelector("[data-symbol]").dataset.symbol = name
+        field.querySelector("[data-symbol-name]").textContent = symbols[name] || name
+        paint(field)
+        const stack = field.closest("[data-hot-link]").querySelector("[data-icon-stack]")
+        if (stack && stack.__setIconValue) stack.__setIconValue("", { silent: true })
+        input.dispatchEvent(new Event("change", { bubbles: true }))
+      })
     })
   }
 
@@ -772,8 +790,47 @@ $(document).ready(function() {
       })
       const label = row.querySelector("[data-hot-link-label]")
       if (label) label.textContent = labels[kind] || "Value"
+      hideVoiceListUnlessPicked(row)
       hideHoldWhenHeldToRun(row)
       showHoldFields(row)
+    }
+
+    // The link's own icon: an emoji, a site icon or an upload, picked in the
+    // same square as a chore's, or a symbol beside it. Picking one empties
+    // the other.
+    function bindIcon(row) {
+      const stack = row.querySelector("[data-icon-stack]")
+      const bound = stack && bindIconStack(stack)
+      if (bound) loadIconPool().then(function() { bound.render() })
+    }
+
+    function iconOf(row) {
+      const hidden = row.querySelector("[data-icon-stack] [data-icon-hidden]")
+      return hidden ? hidden.value : ""
+    }
+
+    function symbolOf(row) {
+      return row.querySelector("[data-hot-link-icon]").value || (iconOf(row) ? "" : "bolt.fill")
+    }
+
+    function clearSymbol(row) {
+      const field = row.querySelector("[data-hot-link-icon-pick]")
+      row.querySelector("[data-hot-link-icon]").value = ""
+      field.querySelector("[data-symbol]").dataset.symbol = ""
+      field.querySelector("[data-symbol]").replaceChildren()
+      field.querySelector("[data-symbol-name]").textContent = "Symbol"
+    }
+
+    // A voice link names a list only when that's where its words go.
+    function hideVoiceListUnlessPicked(row) {
+      const list = row.querySelector("[data-hot-link-voice-list]")
+      if (!list || list.classList.contains("hidden")) return
+
+      const picked = row.querySelector("[data-hot-link-voice-send]:checked")
+      if (picked && picked.value === "list_toggle") return
+
+      list.classList.add("hidden")
+      list.querySelectorAll("select").forEach(function(input) { input.disabled = true })
     }
 
     // A link held to run on the watch has no other hold.
@@ -803,7 +860,10 @@ $(document).ready(function() {
       if (label) label.textContent = labels[kind] || "Value"
     }
 
-    hotLinks.querySelectorAll("[data-hot-link]").forEach(showFields)
+    hotLinks.querySelectorAll("[data-hot-link]").forEach(function(row) {
+      showFields(row)
+      bindIcon(row)
+    })
 
     // The list saves as it's edited, all of it each time since its order is
     // part of it. A row with no title is still being filled in and waits. A
@@ -835,8 +895,15 @@ $(document).ready(function() {
       summary.querySelector("[data-hot-link-summary-title]").textContent = row.querySelector("[name$='[title]']").value
       summary.querySelector("[data-hot-link-summary-kind]").textContent = kind.options[kind.selectedIndex].text
       row.style.setProperty("--hot-link-color", row.querySelector("[data-hot-link-color]").value)
-      const icon = row.querySelector("[data-hot-link-icon-pick] [data-symbol]")
-      summary.querySelector("[data-symbol]").replaceWith(icon.cloneNode(true))
+      const badge = summary.querySelector("[data-hot-link-badge]")
+      const image = iconOf(row)
+      if (image) {
+        const own = element("span", "buddy-app-hot-link-image")
+        renderIconValue(own, image)
+        badge.replaceChildren(own)
+      } else {
+        badge.replaceChildren(row.querySelector("[data-hot-link-icon-pick] [data-symbol]").cloneNode(true))
+      }
     }
 
     function summaryFor(row, open) {
@@ -847,8 +914,7 @@ $(document).ready(function() {
       const grip = element("span", "buddy-app-hot-link-grip", "⠿")
       grip.setAttribute("aria-hidden", "true")
       const badge = element("span", "buddy-app-hot-link-badge")
-      badge.appendChild(element("span", "panel-symbol"))
-      badge.firstChild.dataset.symbol = ""
+      badge.dataset.hotLinkBadge = ""
       const text = element("span", "panel-setting-text")
       const title = element("span", "panel-setting-title")
       title.dataset.hotLinkSummaryTitle = ""
@@ -886,6 +952,7 @@ $(document).ready(function() {
           })
           saved.appendChild(fresh)
           showFields(fresh)
+          bindIcon(fresh)
         }
       })
     }
@@ -914,6 +981,7 @@ $(document).ready(function() {
       if (changed) changed.classList.add("is-saving")
       request(form.action, "POST", new FormData(form)).then(function(reply) {
         settle(reply.hot_links || [])
+        keepInstead(reply.hot_links || [])
         placed(reply.places)
         syncApp()
       }).catch(failed).finally(function() {
@@ -930,15 +998,22 @@ $(document).ready(function() {
       evt.preventDefault()
       save()
     })
-    // A search narrows what's offered and is never saved.
-    $(hotLinks).on("change", "input:not([data-place-search]), select, textarea", function() {
+    // A search narrows what's offered and is never saved, and an icon's file
+    // saves once it's cropped into an upload.
+    $(hotLinks).on("change", "input:not([data-place-search], [data-icon-file]), select, textarea", function() {
       const row = this.closest("[data-hot-link]")
       if (this.matches("[data-hot-link-kind]")) {
         showFields(row)
         drawPicker(row.querySelector("[data-hot-link-folder]"))
       }
       if (this.matches("[data-hot-link-hold-kind]")) showHoldFields(row)
-      if (this.matches("[data-hot-link-hold-to-run]")) showFields(row)
+      if (this.matches("[data-hot-link-hold-to-run], [data-hot-link-voice-send]")) showFields(row)
+      summarize(row)
+      save(this)
+    })
+    $(hotLinks).on("icon-stack-change", "[data-icon-stack]", function() {
+      const row = this.closest("[data-hot-link]")
+      if (iconOf(row)) clearSymbol(row)
       summarize(row)
       save(this)
     })
@@ -990,20 +1065,27 @@ $(document).ready(function() {
     function libraryLinks() {
       return Array.from(saved.querySelectorAll("[data-hot-link]"), function(row) {
         return {
-          id:    row.querySelector("[name$='[id]']").value,
-          title: row.querySelector("[name$='[title]']").value,
-          kind:  row.querySelector("[data-hot-link-kind]").value,
-          row:   row,
+          id:      row.querySelector("[name$='[id]']").value,
+          title:   row.querySelector("[name$='[title]']").value,
+          kind:    row.querySelector("[data-hot-link-kind]").value,
+          symbol:  symbolOf(row),
+          instead: JSON.parse(row.dataset.instead || "{}"),
+          row:     row,
         }
       }).filter(function(link) { return link.id })
     }
 
-    // A folder never offers itself.
+    // A place offers every link, and marks the ones it can't show or run as
+    // they are. A folder opens on the watch, so it offers what runs there, and
+    // never itself.
     function pickable(picker) {
+      if (!isFolder(picker)) return libraryLinks()
+
       const kinds = picker.dataset.kinds.split(" ")
       const own = picker.closest("[data-hot-link]")
       return libraryLinks().filter(function(link) {
-        return kinds.includes(link.kind) && link.row !== own
+        const swap = (link.instead.watch || {}).action
+        return (kinds.includes(link.kind) || (swap && kinds.includes(swap.kind))) && link.row !== own
       })
     }
 
@@ -1015,15 +1097,140 @@ $(document).ready(function() {
       })
     }
 
-    function linkRow(link) {
+    // A list that shows a symbol in place of the link's own icon draws that.
+    function linkRow(link, picker) {
       const row = element("div", "buddy-app-hot-link-place")
       row.dataset.id = link.id
       row.style.setProperty("--hot-link-color", link.row.style.getPropertyValue("--hot-link-color"))
       const badge = link.row.querySelector(".buddy-app-hot-link-badge")
       if (badge) row.appendChild(badge.cloneNode(true))
+      const symbol = picker && needs(picker, link).includes("icon") && swapFor(picker, link).icon
+      if (badge && symbol) {
+        const shape = element("span", "panel-symbol")
+        shape.dataset.symbol = symbol
+        row.querySelector(".buddy-app-hot-link-badge").replaceChildren(shape)
+      }
       row.appendChild(element("span", "panel-setting-title", link.title))
       if (link.kind === "folder") row.appendChild(element("span", "buddy-app-hot-link-folder-mark", "Folder"))
       return row
+    }
+
+    // What a list can't do with a link as it is: show its icon, where only
+    // symbols draw, or run its kind. Each is something the list picks a
+    // stand-in for, kept on the link under the list's own name.
+    function needs(picker, link) {
+      const out = []
+      if (picker.hasAttribute("data-symbols-only") && !link.symbol) out.push("icon")
+      if (!picker.dataset.kinds.split(" ").includes(link.kind)) out.push("action")
+      return out
+    }
+
+    function swapFor(picker, link) {
+      return link.instead[picker.dataset.hotLinkPlace] || {}
+    }
+
+    function waiting(picker, link) {
+      const swap = swapFor(picker, link)
+      return needs(picker, link).some(function(need) { return !swap[need] })
+    }
+
+    function keepInstead(links) {
+      const byId = Object.fromEntries(links.map(function(link) { return [link.id, link] }))
+      saved.querySelectorAll("[data-hot-link]").forEach(function(row) {
+        const link = byId[row.querySelector("[name$='[id]']").value]
+        if (link) row.dataset.instead = JSON.stringify(link.instead || {})
+      })
+    }
+
+    const cant = {
+      open:     "open a page",
+      url:      "open a link",
+      check_in: "open a check-in",
+      folder:   "open a folder",
+      voice:    "record a voice link",
+    }
+    const insteadKinds = JSON.parse(hotLinks.dataset.insteadKinds || "{}")
+
+    // Under the link in the list: what the list can't do with it, and what it
+    // does there instead. A stand-in saves once it's whole, so picking a kind
+    // waits for what it runs.
+    function insteadEditor(picker, link) {
+      const box = element("div", "buddy-app-hot-link-instead")
+      const swap = swapFor(picker, link)
+      const name = picker.dataset.placeName
+      needs(picker, link).forEach(function(need) {
+        if (need === "icon") {
+          box.appendChild(element("div", "buddy-app-hot-link-instead-why", name + " shows symbols only."))
+          const button = element("button", "panel-btn panel-symbol-field")
+          button.type = "button"
+          const shape = element("span", "panel-symbol")
+          shape.dataset.symbol = swap.icon || ""
+          button.append(shape, element("span", null, swap.icon ? (symbolNames[swap.icon] || swap.icon) : "Pick a symbol"))
+          button.addEventListener("click", function(evt) {
+            evt.stopPropagation()
+            if (pickSymbol) pickSymbol(function(symbol) { sendInstead(picker, link, Object.assign({}, swap, { icon: symbol })) })
+          })
+          box.appendChild(labelled("Show instead", button))
+          return
+        }
+
+        box.appendChild(element("div", "buddy-app-hot-link-instead-why", name + " can't " + (cant[link.kind] || "run this") + "."))
+        const action = swap.action || {}
+        const select = element("select")
+        select.appendChild(new Option("Nothing", ""))
+        const runs = picker.dataset.kinds.split(" ")
+        Object.entries(insteadKinds).forEach(function([kind, text]) {
+          if (runs.includes(kind)) select.appendChild(new Option(text, kind))
+        })
+        select.value = action.kind || ""
+        const holder = element("div")
+        const send = function(value) {
+          const kind = select.value
+          const next = Object.assign({}, swap)
+          delete next.action
+          if (kind) next.action = kind === "prompt" ? { kind: kind, placeholder: value } : { kind: kind, value: value }
+          sendInstead(picker, link, next)
+        }
+        const drawValue = function() {
+          holder.replaceChildren()
+          const kind = select.value
+          if (!kind) return
+
+          const kept = action.kind === kind ? (kind === "prompt" ? action.placeholder : action.value) || "" : ""
+          const shared = template && template.querySelector("[data-hot-link-for='" + kind + "'] select")
+          const input = shared ? shared.cloneNode(true) : element("input")
+          input.removeAttribute("name")
+          input.disabled = false
+          if (!shared) input.type = "text"
+          input.value = kept
+          input.addEventListener("change", function() { if (input.value.trim()) send(input.value.trim()) })
+          holder.appendChild(labelled(kind === "prompt" ? "Question" : (labels[kind] || insteadKinds[kind]), input))
+        }
+        select.addEventListener("change", function() {
+          drawValue()
+          if (!select.value) send()
+        })
+        drawValue()
+        box.appendChild(labelled("Instead", select))
+        box.appendChild(holder)
+      })
+      return box
+    }
+
+    function labelled(text, control) {
+      const wrap = element("div")
+      wrap.appendChild(element("div", "panel-setting-label", text))
+      wrap.appendChild(control)
+      return wrap
+    }
+
+    function sendInstead(picker, link, swap) {
+      const body = { id: link.id, place: picker.dataset.hotLinkPlace, instead: swap }
+      request(hotLinks.dataset.hotLinkInsteadUrl, "PATCH", body).then(function(reply) {
+        keepInstead(reply.hot_links || [])
+        drawPicker(picker)
+        syncApp()
+      }).catch(failed)
     }
 
     function placeButton(data, text, label) {
@@ -1044,17 +1251,26 @@ $(document).ready(function() {
       const byId = Object.fromEntries(pickable(picker).map(function(link) { return [link.id, link] }))
       const ids = pickedIds(picker).filter(function(id) { return byId[id] })
       const rows = picker.querySelector("[data-hot-link-place-rows]")
+      const place = !isFolder(picker)
       rows.replaceChildren(...ids.map(function(id) {
-        const row = linkRow(byId[id])
+        const link = byId[id]
+        const row = linkRow(link, place && picker)
         const grip = element("span", "buddy-app-hot-link-grip", "⠿")
         grip.setAttribute("aria-hidden", "true")
         row.prepend(grip)
+        if (place && needs(picker, link).length) {
+          row.classList.add("has-instead")
+          if (waiting(picker, link)) row.appendChild(element("span", "buddy-app-hot-link-alert", "!"))
+        }
         row.appendChild(placeButton("placeRemove", "×", "Remove"))
+        if (place && picker.openId === id && needs(picker, link).length) row.appendChild(insteadEditor(picker, link))
         return row
       }))
+      paintSymbols(rows)
       rows.classList.toggle("hidden", ids.length === 0)
       const count = picker.querySelector("[data-place-count]")
       if (count) count.textContent = ids.length + " of " + picker.dataset.max
+      picker.classList.toggle("is-waiting", place && ids.some(function(id) { return waiting(picker, byId[id]) }))
       drawResults(picker)
       sortable(picker)
     }
@@ -1173,6 +1389,15 @@ $(document).ready(function() {
     $(form).on("keydown", "[data-place-search]", function(evt) {
       if (evt.key === "Enter") evt.preventDefault()
     })
+    // A link the list can't take as it is opens under itself to say what it
+    // does there instead.
+    $(form).on("click", ".buddy-app-hot-link-place.has-instead", function(evt) {
+      if (evt.target.closest(".buddy-app-hot-link-instead, .buddy-app-hot-link-grip, [data-place-remove]")) return
+
+      const picker = pickerOf(this)
+      picker.openId = picker.openId === this.dataset.id ? null : this.dataset.id
+      drawPicker(picker)
+    })
     $(form).on("click", "[data-place-add-link]", function() {
       const picker = pickerOf(this)
       pick(picker, [this.closest("[data-id]").dataset.id].concat(shownIds(picker)))
@@ -1181,6 +1406,84 @@ $(document).ready(function() {
       const picker = pickerOf(this)
       const id = this.closest("[data-id]").dataset.id
       pick(picker, shownIds(picker).filter(function(shown) { return shown !== id }))
+    })
+
+    // Hot link pages are places with names. A name saves when it's left or
+    // Enter is pressed; a new page is drawn by the site and opens above the
+    // New page row, ready to pick its links.
+    const newPage = form.querySelector("[data-page-new]")
+
+    function pageUrl(page) {
+      return newPage.dataset.url + "/" + encodeURIComponent(page.dataset.hotLinkPlace)
+    }
+
+    function typedName(input) {
+      return input.value.replace(/\s+/g, " ").trim()
+    }
+
+    function createPage(input) {
+      const name = typedName(input)
+      if (!name || newPage.saving) return
+
+      newPage.saving = true
+      request(newPage.dataset.url, "POST", { name: name }).then(function(reply) {
+        const holder = document.createElement("div")
+        holder.innerHTML = reply.html
+        const page = holder.querySelector("[data-hot-link-page]")
+        newPage.before(page)
+        input.value = ""
+        newPage.querySelector("[data-page-new-editor]").hidden = true
+        newPage.querySelector("[data-page-new-toggle]").setAttribute("aria-expanded", "false")
+        page.querySelector("[data-place-toggle]").setAttribute("aria-expanded", "true")
+        page.querySelector("[data-place-editor]").hidden = false
+        drawPicker(page)
+      }).catch(failed).finally(function() {
+        newPage.saving = false
+      })
+    }
+
+    // A refused name goes back to the one saved.
+    function renamePage(page, input) {
+      const title = page.querySelector("[data-page-title]")
+      const name = typedName(input)
+      if (!name || name === title.textContent) {
+        input.value = title.textContent
+        return
+      }
+      request(pageUrl(page), "PATCH", { name: name }).then(function(reply) {
+        title.textContent = reply.page.name
+        input.value = reply.page.name
+        page.querySelector("[data-page-open]").href = reply.path
+      }).catch(function(error) {
+        input.value = title.textContent
+        failed(error)
+      })
+    }
+
+    $(form).on("click", "[data-page-new-toggle]", function() {
+      const open = this.getAttribute("aria-expanded") !== "true"
+      this.setAttribute("aria-expanded", String(open))
+      const editor = newPage.querySelector("[data-page-new-editor]")
+      editor.hidden = !open
+      if (open) editor.querySelector("[data-page-name]").focus()
+    })
+    // Enter would submit the library's form.
+    $(form).on("keydown", "[data-page-name]", function(evt) {
+      if (evt.key !== "Enter") return
+
+      evt.preventDefault()
+      this.blur()
+    })
+    $(form).on("change", "[data-page-name]", function() {
+      const page = this.closest("[data-hot-link-page]")
+      if (page) renamePage(page, this)
+      else createPage(this)
+    })
+    $(form).on("click", "[data-page-remove]", function() {
+      const page = this.closest("[data-hot-link-page]")
+      request(pageUrl(page), "DELETE").then(function() {
+        page.remove()
+      }).catch(failed)
     })
   }
 })

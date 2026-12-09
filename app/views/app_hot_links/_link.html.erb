@@ -5,8 +5,10 @@
 <% icon = link["icon"].presence || "bolt.fill" %>
 <% color = link["color"].presence || AppDevices::HotLinks::DEFAULT_COLOR %>
 <% fresh = link.empty? %>
+<%# The icon is a symbol or anything the square holds; each control shows its own kind. %>
+<% symbol = AppDevices::HotLinkIcons.kind(icon) == :symbol %>
 <div class="buddy-app-hot-link" data-hot-link<%= " data-hot-link-new" if fresh %>
-  style="--hot-link-color: <%= color %>">
+  data-instead="<%= link["instead"].to_h.to_json %>" style="--hot-link-color: <%= color %>">
   <% if fresh %>
     <button type="button" class="buddy-app-hot-link-summary" data-hot-link-toggle data-hot-link-new-summary aria-expanded="false">
       <span class="buddy-app-hot-link-badge buddy-app-hot-link-badge-new" aria-hidden="true">+</span>
@@ -15,7 +17,13 @@
   <% else %>
     <button type="button" class="buddy-app-hot-link-summary" data-hot-link-toggle aria-expanded="false">
       <span class="buddy-app-hot-link-grip" aria-hidden="true">⠿</span>
-      <span class="buddy-app-hot-link-badge"><span class="panel-symbol" data-symbol="<%= icon %>"></span></span>
+      <span class="buddy-app-hot-link-badge" data-hot-link-badge>
+        <% if !symbol %>
+          <span class="buddy-app-hot-link-image"><%= icon_ref_tag(icon) %></span>
+        <% else %>
+          <span class="panel-symbol" data-symbol="<%= icon %>"></span>
+        <% end %>
+      </span>
       <span class="panel-setting-text">
         <span class="panel-setting-title" data-hot-link-summary-title><%= link["title"] %></span>
         <span class="panel-setting-sub" data-hot-link-summary-kind><%= kinds[action["kind"].to_s.to_sym] %></span>
@@ -34,11 +42,15 @@
     </div>
     <div class="buddy-app-hot-link-look">
       <div>
-        <div class="panel-setting-label">Icon<%= render "app_devices/info", label: "Icon", text: "Shown in the Hot Links widget and the app icon's long-press menu." %></div>
-        <%= hidden_field_tag "#{name}[icon]", icon, id: nil, data: { hot_link_icon: true } %>
+        <div class="panel-setting-label">Icon<%= render "app_devices/info", label: "Icon", text: "An emoji, an icon or your own image in the square, or a symbol beside it." %></div>
+        <%= render "shared/icon_stack", name: "#{name}[image]", value: (icon unless symbol), label: "Icon" %>
+      </div>
+      <div>
+        <div class="panel-setting-label">&nbsp;</div>
+        <%= hidden_field_tag "#{name}[icon]", (icon if symbol), id: nil, data: { hot_link_icon: true } %>
         <button type="button" class="panel-btn panel-symbol-field" data-hot-link-icon-pick>
-          <span class="panel-symbol" data-symbol="<%= icon %>"></span>
-          <span data-symbol-name><%= AppDevices::HotLinks::SYMBOLS[icon] || icon %></span>
+          <span class="panel-symbol" data-symbol="<%= icon if symbol %>"></span>
+          <span data-symbol-name><%= symbol ? AppDevices::HotLinks::SYMBOLS[icon] || icon : "Symbol" %></span>
         </button>
       </div>
       <div>
@@ -111,11 +123,25 @@
         <% end %>
       </div>
     </div>
+    <div data-hot-link-for="voice">
+      <div class="panel-setting-label">Send to<%= render "app_devices/info", label: "Send to", text: "On Apple Watch a tap opens the mic. Tap again when you're done, and what was said goes to Buddy, runs as a command, or is added to a list." %></div>
+      <div class="panel-segmented">
+        <% [["buddy", "Buddy"], ["command", "Command"], ["list_toggle", "List"]].each do |value, text| %>
+          <label><%= radio_button_tag "#{name}[action][send_as]", value, (action["send_as"] || "buddy") == value, id: nil, data: { hot_link_voice_send: true } %><span><%= text %></span></label>
+        <% end %>
+      </div>
+    </div>
+    <div data-hot-link-for="voice" data-hot-link-voice-list>
+      <div class="panel-setting-label">List</div>
+      <%= select_tag "#{name}[action][value]",
+        options_for_select(@catalog[:lists].map { |list| [list.name, list.id.to_s] }, action["value"]),
+        id: nil, include_blank: "Choose…" %>
+    </div>
     <div data-hot-link-for="prompt">
       <div class="panel-setting-label">Question<%= render "app_devices/info", label: "Question", text: "Asked when the hot link is tapped. The answer is what's sent." %></div>
       <%= text_field_tag "#{name}[action][placeholder]", action["placeholder"], id: nil %>
     </div>
-    <div data-hot-link-for="prompt">
+    <div data-hot-link-for="prompt voice">
       <div class="panel-setting-label">Prefix<%= render "app_devices/info", label: "Prefix", text: "Added before the answer: with \"Remind me to \", answering \"call Mom\" sends \"Remind me to call Mom\"." %></div>
       <%= text_field_tag "#{name}[action][prefix]", action["prefix"], id: nil %>
     </div>
@@ -123,7 +149,7 @@
       <div class="panel-setting-label">Data (JSON)<%= render "app_devices/info", label: "Data", text: "Handed to the task or trigger, like {\"room\": \"office\"}." %></div>
       <%= text_area_tag "#{name}[action][data]", action["data"].presence&.to_json, id: nil, rows: 2 %>
     </div>
-    <label class="panel-setting" data-hot-link-for="command log buddy prompt task routine trigger list_toggle">
+    <label class="panel-setting" data-hot-link-for="command log buddy prompt voice task routine trigger list_toggle">
       <span class="panel-setting-text">Wait for the reply<%= render "app_devices/info", label: "Wait for the reply", text: "Sends now and shows the answer. With no signal it fails and says so, with a button to send it later instead. Off, it waits in the queue until there's signal." %></span>
       <%= hidden_field_tag "#{name}[action][inline]", false, id: nil %>
       <%= check_box_tag "#{name}[action][inline]", true, action["inline"].to_s == "true", id: nil, class: "panel-switch" %>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_08_222753) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_09_010857) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -247,7 +247,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_08_222753) do
   end
 
   create_table "app_device_submissions", force: :cascade do |t|
-    t.bigint "app_device_id", null: false
+    t.bigint "app_device_id"
     t.bigint "user_id", null: false
     t.text "uuid", null: false
     t.text "kind", null: false
@@ -2470,6 +2470,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_08_222753) do
     t.jsonb "byte_prefs", default: {}, null: false
     t.jsonb "hot_links", default: [], null: false
     t.jsonb "hot_link_places", default: {}, null: false
+    t.jsonb "hot_link_pages", default: [], null: false
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 

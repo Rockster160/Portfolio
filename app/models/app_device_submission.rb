@@ -16,7 +16,7 @@
 #  uuid          :text             not null
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null
-#  app_device_id :bigint           not null
+#  app_device_id :bigint
 #  message_id    :bigint
 #  user_id       :bigint           not null
 #
@@ -35,7 +35,8 @@ class AppDeviceSubmission < ApplicationRecord
     :timer,
   ].freeze
 
-  belongs_to :app_device
+  # None for a press from a hot link page, which runs in a browser.
+  belongs_to :app_device, optional: true
   belongs_to :user
 
   validates :uuid, presence: true, uniqueness: true

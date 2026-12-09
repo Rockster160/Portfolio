@@ -89,6 +89,8 @@ struct ButtonAction: Codable, Equatable, Hashable {
     case trigger
     case checkIn = "check_in"
     case prompt
+    /// Records on the watch, then sends what was said the way `.prompt` sends a typed answer.
+    case voice
     case listToggle = "list_toggle"
     case url
     /// Opens a list of its own on the watch.
@@ -108,6 +110,7 @@ struct ButtonAction: Codable, Equatable, Hashable {
       case .trigger: return "Fire a Jil trigger"
       case .checkIn: return "Open a check-in"
       case .prompt: return "Ask, then send"
+      case .voice: return "Speak, then send"
       case .listToggle: return "Toggle a list item"
       case .url: return "Open a link"
       case .folder: return "Open a folder"
@@ -123,13 +126,14 @@ struct ButtonAction: Codable, Equatable, Hashable {
     }
 
     /// Kinds the watch can carry out: it has no web view to open a page in.
-    var runsOnWatch: Bool { runsInBackground || self == .prompt || self == .folder }
+    var runsOnWatch: Bool { runsInBackground || [.prompt, .voice, .folder].contains(self) }
   }
 
   var kind: Kind
   /// The command text, task id, trigger key, path, URL… depending on kind.
   var value: String?
-  /// For `.prompt`: what the text is sent as once typed (command or buddy), and the placeholder.
+  /// For `.prompt` and `.voice`: what the words are sent as (command, buddy, or a list's item, which
+  /// names the list in `value`), and the question a prompt asks.
   var sendAs: Kind?
   var placeholder: String?
   /// Prefix glued in front of whatever's typed, e.g. "Take me to ".
@@ -430,8 +434,11 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
   var id: String = UUID().uuidString
   var title: String
   var subtitle: String?
-  /// An SF Symbol name.
+  /// An SF Symbol name: the icon wherever it's the only one, and everywhere `image` can't draw.
   var icon: String = "bolt.fill"
+  /// Its own icon, as the site sent it for this place: an emoji, a site icon (`ti-…`) or an
+  /// image's address.
+  var image: String?
   /// The ring around its button in a widget, as a CSS hex color.
   var color: String?
   var action: ButtonAction
@@ -468,8 +475,9 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
     set { SharedStore.save(newValue, key: SharedStore.Key.hotLinks) }
   }
 
-  /// Folders open only on the watch, so they're kept apart from the links the phone runs.
-  static var folders: [HotLink] {
+  /// Folders and voice links run only on the watch, so they're kept apart from the links the
+  /// phone runs.
+  static var watchOnly: [HotLink] {
     get { SharedStore.load([HotLink].self, key: SharedStore.Key.hotLinkFolders) ?? [] }
     set { SharedStore.save(newValue, key: SharedStore.Key.hotLinkFolders) }
   }
@@ -488,6 +496,21 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
   static func links(_ ids: [String]) -> [HotLink] {
     let links = all
     return ids.compactMap { id in links.first { $0.id == id } }
+  }
+}
+
+extension HotLink {
+  /// Its own icon when it's a picture, by an address the watch and widgets can fetch.
+  var imageURL: URL? {
+    guard let image, image.hasPrefix("http") || image.hasPrefix("/") || image.hasPrefix("data:image")
+    else { return nil }
+    return URL(string: image, relativeTo: AppIdentity.serverURL)?.absoluteURL
+  }
+
+  /// Its own icon when it's an emoji, drawn as text.
+  var emoji: String? {
+    guard let image, !image.isEmpty, imageURL == nil, !image.hasPrefix("ti-") else { return nil }
+    return image
   }
 }
 

@@ -84,6 +84,21 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   }
 }
 
+// A link's own icon in its badge: an emoji, a site icon or an image.
+.buddy-app-hot-link-image {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font-size: 17px;
+  line-height: 1;
+
+  img, svg {
+    max-width: 100%;
+    max-height: 100%;
+  }
+}
+
 // The new link's row, a plus where a saved link shows its icon.
 .buddy-app-hot-link-badge-new {
   --hot-link-color: var(--panel-text-3);
@@ -179,6 +194,47 @@ html.buddy-this-device .buddy-app-elsewhere-device {
 }
 
 // The add and remove buttons on a picked link are round, and so is their hover.
+// A link the list can't take as it is: tapped, it opens under itself to say
+// why and what it does there instead. The ! stays until that's picked.
+.buddy-app-hot-link-place.has-instead {
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.buddy-app-hot-link-alert {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--panel-danger);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.buddy-app-hot-link-instead {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 0 14px 28px;
+  cursor: auto;
+}
+
+.buddy-app-hot-link-instead-why {
+  color: var(--panel-text-2);
+  font-size: 14px;
+}
+
+// A list holding a link it can't take as it is says so while it's closed.
+.buddy-app-hot-link.is-waiting [data-place-count]::after {
+  content: " · !";
+  color: var(--panel-danger);
+  font-weight: 800;
+}
+
 .panel-app .buddy-app-hot-link-place .panel-icon-btn {
   width: 36px;
   height: 36px;
@@ -223,12 +279,12 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   padding: 4px 0 16px;
 }
 
-// Icon and color side by side, the color as tall as the icon's button.
+// Icon, symbol and color side by side, the symbol taking what's left.
 .buddy-app-hot-link-look {
   display: flex;
   gap: 12px;
 
-  > :first-child {
+  > :nth-child(2) {
     flex: 1;
     min-width: 0;
   }

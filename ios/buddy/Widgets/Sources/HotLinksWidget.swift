@@ -125,9 +125,12 @@ struct HotLinksProvider: AppIntentTimelineProvider {
     if let chart = configuration.chart {
       (panel, stale) = await WidgetFetch.load("api/ios/widgets/panels/\(chart.id)", cacheKey: "panel-\(chart.id)", as: PanelData.self)
     }
+    // A link's own picture is fetched ahead, since a widget can't load one as it draws.
+    let links = configuration.shownLinks
+    await ImageCache.prefetch(links.compactMap { link in link?.imageURL == nil ? nil : link?.image })
     return HotLinksEntry(
       date: Date(),
-      links: configuration.shownLinks,
+      links: links,
       chartName: configuration.chart?.name,
       panel: panel,
       stale: stale,
@@ -182,7 +185,7 @@ struct HotLinksWidgetView: View {
     return WidgetCircleGrid(count: links.count, columns: columns, rows: rows) { index in
       if let link = links[index] {
         ActionButton(action: link.pressed, source: "widget_hot_links") {
-          WidgetCircleButton(label: link.title, icon: "sf:\(link.icon)", color: Color(css: link.color))
+          WidgetCircleButton(label: link.title, icon: link.image ?? "sf:\(link.icon)", color: Color(css: link.color))
         }
       }
     }

@@ -1,0 +1,803 @@
+<%# A page of hot links on its own, drawn and pressed the way the watch does it. It carries its
+    own styles and script and loads nothing else but the icons its links use, so it opens fast
+    on an old phone with a weak signal. Presses wait in this browser's queue until they send. %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="<%= @data[:name] %>">
+  <title><%= @data[:name] %></title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #000; color: #fff; }
+    body {
+      font: 15px/1.2 -apple-system, system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+      padding: calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 8px)
+        calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 8px);
+    }
+    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; }
+    a { color: inherit; }
+    .bar { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 4px 6px; }
+    .back { font-size: 30px; line-height: 1; padding: 0 10px 2px 2px; text-decoration: none; }
+    .queue { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; }
+    .queue svg { width: 14px; height: 14px; }
+    .spin {
+      width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff; animation: turn .8s linear infinite;
+    }
+    [hidden] { display: none !important; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .link {
+      position: relative; display: block; width: 100%; min-height: 128px; aspect-ratio: 6 / 5;
+      cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+      -webkit-touch-callout: none; transition: transform .08s ease-out, opacity .08s ease-out;
+    }
+    .link:active { transform: scale(.96); opacity: .8; }
+    .face {
+      position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 18px; border: 2px solid var(--c);
+      background: #000; overflow: hidden;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 10px 18px;
+    }
+    .face::before {
+      content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--c); opacity: .22;
+    }
+    .face > * { position: relative; }
+    .icon {
+      width: 34px; height: 34px; background: #fff;
+      -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat;
+    }
+    .title {
+      font-size: 14px; font-weight: 600; text-align: center; overflow: hidden;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+    .hint { font-size: 20px; font-weight: 700; }
+    .hint:empty { display: none; }
+    .own {
+      width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+      font-size: 30px; line-height: 1;
+    }
+    .own img { max-width: 100%; max-height: 100%; }
+    .hinting .icon, .hinting .own, .hinting .title { display: none; }
+    /* A folder is a stack: another button's edge shows above it. */
+    .folder .face { top: 6px; padding-left: 18px; padding-right: 18px; }
+    .folder::before {
+      content: ""; position: absolute; top: 0; left: 11px; right: 11px; height: 30px;
+      border-radius: 18px; border: 1.5px solid var(--c); opacity: .55;
+    }
+    .chevron { position: absolute !important; right: 8px; top: 50%; margin-top: -9px; color: var(--c); font-weight: 800; }
+    /* A light running round the edge while its press is on its way. */
+    .ring {
+      position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 18px; padding: 3px;
+      overflow: hidden; display: none;
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none;
+    }
+    .folder .ring { top: 6px; }
+    .ring::before {
+      content: ""; position: absolute; top: -50%; right: -50%; bottom: -50%; left: -50%;
+      background: conic-gradient(transparent 0 62%, #fff); animation: turn 1.2s linear infinite;
+    }
+    .busy .ring { display: block; }
+    .flash .face::after {
+      content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #fff;
+      animation: flash .35s ease-out forwards;
+    }
+    .mark, .age { position: absolute; bottom: 7px; font-size: 12px; font-weight: 700; }
+    .mark { left: 10px; }
+    .age { right: 10px; color: rgba(255,255,255,.6); font-variant-numeric: tabular-nums; }
+    .queued { color: rgba(255,255,255,.6); }
+    .done { color: #30d158; }
+    .failed { color: #ff453a; }
+    .no-answer { color: #ff9f0a; }
+    .empty { text-align: center; padding: 48px 20px; color: rgba(255,255,255,.75); }
+    .end { display: flex; justify-content: center; padding: 20px 0 8px; }
+    .refresh {
+      width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,.12);
+      border: 1.5px solid rgba(255,255,255,.35); display: flex; align-items: center; justify-content: center;
+    }
+    .refresh svg { width: 24px; height: 24px; }
+    .refreshing svg { animation: turn 1s linear infinite; }
+    .refresh-failed { border-color: #ff453a; }
+    .sheet {
+      position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.7);
+      display: flex; align-items: center;
+      justify-content: center; padding: 20px; z-index: 2;
+    }
+    .card {
+      width: 100%; max-width: 360px; background: #1c1c1e; border-radius: 18px; padding: 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .card h2 { margin: 0; font-size: 18px; }
+    .card p { margin: 0; color: rgba(255,255,255,.8); }
+    .card input {
+      font: inherit; font-size: 17px; color: #fff; background: #2c2c2e; border: 0; border-radius: 10px;
+      padding: 12px; width: 100%;
+    }
+    .actions { display: flex; gap: 10px; }
+    .actions button { flex: 1; padding: 12px; border-radius: 12px; background: #2c2c2e; font-weight: 600; }
+    .actions .main { background: #0a84ff; }
+    @keyframes turn { to { transform: rotate(360deg); } }
+    @keyframes flash { from { opacity: .35; } to { opacity: 0; } }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <a class="back" href="#" data-back hidden aria-label="Back">‹</a>
+    <span class="queue" data-queue hidden>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/>
+      </svg>
+      <span data-queue-count></span>
+      <span class="spin" data-queue-spin hidden></span>
+    </span>
+  </div>
+  <main class="grid" data-grid></main>
+  <p class="empty" data-empty hidden></p>
+  <div class="end" data-end>
+    <button type="button" class="refresh" data-refresh aria-label="Refresh">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/>
+      </svg>
+    </button>
+  </div>
+  <div class="sheet" data-sheet hidden>
+    <form class="card" data-sheet-form>
+      <h2 data-sheet-title></h2>
+      <p data-sheet-message hidden></p>
+      <input type="text" data-sheet-input hidden autocomplete="off">
+      <div class="actions">
+        <button type="button" data-sheet-cancel>Cancel</button>
+        <button type="button" data-sheet-later hidden>Send later</button>
+        <button type="submit" class="main" data-sheet-ok>OK</button>
+      </div>
+    </form>
+  </div>
+  <script type="application/json" data-page><%= raw json_escape(@data.to_json) %></script>
+  <script>
+  (function() {
+    "use strict"
+
+    var data = JSON.parse(document.querySelector("[data-page]").textContent)
+    // How long a press's marks stay on its button, as on the watch.
+    var MARK_LIFETIME = 24 * 60 * 60 * 1000
+    var UNDO_WINDOW = data.undo_window * 1000
+    var HINT_FOR = 1500
+    var HOLD_FOR = 600
+    // The real log times are fetched again on coming back only after this long.
+    var FRESH_FOR = 60 * 1000
+    // A press waiting for its answer gives up after this, not knowing whether it ran.
+    var WAIT_FOR = 20 * 1000
+    // A send that failed tries again this many times, this far apart, then waits for signal.
+    var RETRIES = [3000, 8000, 20000]
+    var PRESSES = "hot_link_presses"
+    var OUTBOX = "hot_link_outbox"
+
+    var grid = document.querySelector("[data-grid]")
+    var empty = document.querySelector("[data-empty]")
+    var buttons = {}
+    var library = {}
+    var logged = {}
+    var loggedAt = Date.now()
+    var hints = {}
+    var flushing = false
+    var flushAgain = false
+    var sendingId = null
+    var retry = 0
+    var retryTimer = null
+    var tickTimer = null
+
+    function load(key, fallback) {
+      try { return JSON.parse(localStorage.getItem(key)) || fallback } catch (e) { return fallback }
+    }
+
+    function store(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)) } catch (e) {}
+    }
+
+    var presses = load(PRESSES, {})
+    // A press still sending when the page last closed never heard back.
+    Object.keys(presses).forEach(function(id) {
+      if (presses[id].status === "sending") presses[id].status = "no-answer"
+    })
+
+    function outbox() { return load(OUTBOX, []) }
+
+    function uuid() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID()
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function(c) {
+        var r = Math.random() * 16 | 0
+        return (c === "x" ? r : (r & 3 | 8)).toString(16)
+      })
+    }
+
+    function timezone() {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone } catch (e) { return undefined }
+    }
+
+    function buzz(pattern) {
+      if (navigator.vibrate) navigator.vibrate(pattern)
+    }
+
+    function take(next) {
+      library = {}
+      next.library.forEach(function(link) { library[link.id] = link })
+      logged = {}
+      Object.keys(next.logged).forEach(function(name) {
+        if (next.logged[name]) logged[name] = Date.parse(next.logged[name])
+      })
+      data = next
+    }
+
+    // What a press does, asking with the link's title when it has no question of its own.
+    function pressed(link) {
+      var action = Object.assign({}, link.action)
+      if (action.kind === "prompt" && !action.placeholder) action.placeholder = link.title
+      return action
+    }
+
+    // What holding it runs: the tap's own action when it's held to run, else its hold, and a
+    // log with neither takes itself back.
+    function held(link) {
+      if (link.hold_to_run) return pressed(link)
+      if (link.hold) return link.hold
+      if (link.action.kind === "log" && link.action.value) return { kind: "unlog", value: link.action.value }
+      return null
+    }
+
+    function loggedName(link) {
+      var name = link.action.kind === "log" && (link.action.value || "").trim()
+      return name ? name.toLowerCase() : null
+    }
+
+    // The same item the watch queues for each kind.
+    function itemFor(action, typed) {
+      var item = { id: uuid(), kind: action.kind, pressed_at: new Date().toISOString(), wait: !!action.inline }
+      switch (action.kind) {
+        case "command":
+        case "buddy":
+          item.text = (action.prefix || "") + (typed != null ? typed : (action.value || ""))
+          item.data = action.data
+          break
+        case "task":
+        case "routine":
+          item.key = action.value
+          item.data = action.data
+          break
+        case "trigger":
+          item.key = action.value || "ios_hot_link"
+          item.data = Object.assign({}, action.data || {}, typed ? { text: typed } : {})
+          break
+        case "list_toggle":
+          item.key = action.value
+          item.text = typed
+          item.data = action.data
+          break
+        case "log":
+          item.key = action.value
+          item.text = action.notes
+          break
+        case "unlog":
+          item.key = action.value
+          break
+        default:
+          return null
+      }
+      return item
+    }
+
+    function record(id, press) {
+      presses[id] = press
+      store(PRESSES, presses)
+      paint(id)
+    }
+
+    // What a button shows. A log link shows when it was really last logged, from anywhere, once
+    // the server has its own press; until then, or when its press didn't go, it shows the press.
+    function mark(link) {
+      var press = presses[link.id]
+      var name = loggedName(link)
+      if (!name) return press
+      if (press && press.status !== "done") return press
+      var real = logged[name] ? { at: logged[name], status: "done" } : null
+      if (press && !press.undo && press.at > (real ? real.at : 0)) return press
+      return real
+    }
+
+    function age(since) {
+      var seconds = Math.max(0, Math.floor((Date.now() - since) / 1000))
+      if (seconds <= 90) return seconds + "s"
+      if (seconds < 3600) return Math.floor(seconds / 60) + "m"
+      if (seconds < 7200) return "1h" + Math.floor(seconds / 60 % 60) + "m"
+      return Math.floor(seconds / 3600) + "h"
+    }
+
+    var GLYPHS = { queued: "○", done: "✓", failed: "✕", "no-answer": "?" }
+
+    function paint(id) {
+      var button = buttons[id]
+      if (!button) return
+      var link = library[id]
+      var press = mark(link)
+      var recent = press && (press.status === "queued" || Date.now() - press.at < MARK_LIFETIME) ? press : null
+      var status = recent ? recent.status : null
+      button.classList.toggle("busy", status === "sending" || (flushing && status === "queued"))
+      button.classList.toggle("hinting", !!hints[id])
+      button.hint.textContent = hints[id] || ""
+      button.mark.className = "mark " + (status || "")
+      button.mark.textContent = status === "queued" && recent.undo ? "↺" : (GLYPHS[status] || "")
+      button.age.textContent = recent ? age(recent.at) : ""
+    }
+
+    function paintAll() {
+      Object.keys(buttons).forEach(paint)
+      var waiting = outbox().length
+      document.querySelector("[data-queue]").hidden = waiting === 0
+      document.querySelector("[data-queue-count]").textContent = waiting
+      document.querySelector("[data-queue-spin]").hidden = !flushing
+    }
+
+    // The ages count seconds for a minute and a half, then minutes, so the page wakes only as
+    // often as one of them changes, and not at all while it's hidden.
+    function tick() {
+      clearTimeout(tickTimer)
+      if (document.hidden) return
+      paintAll()
+      var soon = Object.keys(buttons).some(function(id) {
+        var press = mark(library[id])
+        return press && Date.now() - press.at <= 91000
+      })
+      tickTimer = setTimeout(tick, soon ? 1000 : 30000)
+    }
+
+    function flash(button) {
+      button.classList.remove("flash")
+      void button.offsetWidth
+      button.classList.add("flash")
+    }
+
+    function element(tag, className, text) {
+      var node = document.createElement(tag)
+      if (className) node.className = className
+      if (text) node.textContent = text
+      return node
+    }
+
+    function folderId() {
+      return decodeURIComponent(location.hash.slice(1))
+    }
+
+    function draw() {
+      buttons = {}
+      var open = folderId()
+      var folder = open && library[open] && library[open].action.kind === "folder" ? library[open] : null
+      var ids = folder ? (folder.action.links || []).filter(function(id) { return library[id] }) : data.links
+      document.querySelector("[data-back]").hidden = !open
+      grid.textContent = ""
+      ids.forEach(function(id) { grid.appendChild(button(id)) })
+      var said = ""
+      if (open && !folder) said = "That folder was removed"
+      else if (ids.length === 0) said = folder ? "Add links to " + folder.title + " on the Hot links page" : "Pick hot links for this page on the Hot links page"
+      empty.hidden = !said
+      empty.textContent = said
+      document.querySelector("[data-end]").hidden = !!open
+      tick()
+    }
+
+    function button(id) {
+      var link = library[id]
+      var folder = link.action.kind === "folder"
+      var node = element("button", "link" + (folder ? " folder" : ""))
+      node.type = "button"
+      node.style.setProperty("--c", link.color || "#0EA5E9")
+      var face = element("span", "face")
+      var icon = link.image ? own(link) : symbol(link)
+      node.hint = element("span", "hint")
+      face.append(icon, element("span", "title", link.title), node.hint)
+      if (folder) face.append(element("span", "chevron", "›"))
+      node.mark = element("span", "mark")
+      node.age = element("span", "age")
+      node.append(face, element("span", "ring"), node.mark, node.age)
+      listen(node, link)
+      buttons[id] = node
+      return node
+    }
+
+    function symbol(link) {
+      var icon = element("span", "icon")
+      icon.style.setProperty("--i", "url(" + (data.icons[link.icon] || data.icons["bolt.fill"]) + ")")
+      return icon
+    }
+
+    // The link's own icon: an emoji as text, an image by its address, and its
+    // symbol if the image is gone.
+    function own(link) {
+      var icon = element("span", "own")
+      if (!/^(https?:|\/|data:)/.test(link.image)) {
+        icon.textContent = link.image
+        return icon
+      }
+      var image = element("img")
+      image.alt = ""
+      image.onerror = function() { if (icon.parentNode) icon.parentNode.replaceChild(symbol(link), icon) }
+      image.src = link.image
+      icon.appendChild(image)
+      return icon
+    }
+
+    // A hold runs what the link holds to, and the tap that ends a hold doesn't also run.
+    function listen(node, link) {
+      var timer = null
+      var heldAt = 0
+      function cancel() { clearTimeout(timer) }
+      if (held(link)) {
+        node.addEventListener("pointerdown", function() {
+          cancel()
+          heldAt = 0
+          timer = setTimeout(function() {
+            heldAt = Date.now()
+            flash(node)
+            hold(link)
+          }, HOLD_FOR)
+        })
+        ;["pointerup", "pointerleave", "pointercancel"].forEach(function(name) {
+          node.addEventListener(name, cancel)
+        })
+      }
+      node.addEventListener("contextmenu", function(evt) { evt.preventDefault() })
+      node.addEventListener("click", function() {
+        if (Date.now() - heldAt < 1500) {
+          heldAt = 0
+          return
+        }
+        flash(node)
+        press(link)
+      })
+    }
+
+    function press(link, typed) {
+      var action = pressed(link)
+      if (action.kind === "folder") {
+        location.hash = encodeURIComponent(link.id)
+        return
+      }
+      if (action.kind === "open") return location.assign(action.value)
+      if (action.kind === "url") return window.open(action.value, "_blank")
+      if (action.kind === "prompt") {
+        if (typed == null) return ask(link, action)
+        if (!typed) return
+        action = { kind: action.send_as || "buddy", prefix: action.prefix, data: action.data, inline: action.inline }
+      } else if (link.hold_to_run) {
+        return say(link, "Hold")
+      }
+      run(action, link, typed, false)
+    }
+
+    // A tap that does nothing says why on the button for a moment.
+    function say(link, words) {
+      hints[link.id] = words
+      buzz([30, 80, 30])
+      paint(link.id)
+      setTimeout(function() {
+        if (hints[link.id] !== words) return
+        delete hints[link.id]
+        paint(link.id)
+      }, HINT_FOR)
+    }
+
+    // Taking back a log still in the queue only takes it out; one with none in the last few
+    // minutes has nothing to take back.
+    function hold(link) {
+      var action = held(link)
+      if (!action) return
+      delete hints[link.id]
+      if (action.kind !== "unlog") return run(action, link, null, false)
+      if (withdraw(link)) return
+      if (!loggedLately(link)) return say(link, "Nothing")
+      run(action, link, null, true)
+    }
+
+    function withdraw(link) {
+      var press = presses[link.id]
+      if (!press || press.status !== "queued" || press.undo || press.itemId === sendingId) return false
+      var items = outbox()
+      var left = items.filter(function(item) { return item.id !== press.itemId })
+      if (left.length === items.length) return false
+      store(OUTBOX, left)
+      delete presses[link.id]
+      store(PRESSES, presses)
+      buzz(40)
+      paintAll()
+      return true
+    }
+
+    function loggedLately(link) {
+      var since = Date.now() - UNDO_WINDOW
+      var press = presses[link.id]
+      if (press && !press.undo && press.status !== "failed" && press.at > since) return true
+      var name = loggedName(link)
+      return !!(name && logged[name] > since)
+    }
+
+    // The button shows the press first. One that waits for its answer sends now and fails
+    // loudly; any other goes into the queue and sends whenever there's signal.
+    function run(action, link, typed, undo) {
+      var item = itemFor(action, typed)
+      if (!item) return
+      var at = Date.parse(item.pressed_at)
+      item.link = link.id
+      item.undo = undo
+      buzz(15)
+      if (item.wait) {
+        record(link.id, { at: at, status: "sending", undo: undo })
+        return sendNow(item, link, undo)
+      }
+      var items = outbox()
+      items.push(item)
+      store(OUTBOX, items)
+      record(link.id, { at: at, status: "queued", itemId: item.id, undo: undo })
+      flush()
+    }
+
+    // The server's answer, or a throw meaning it never gave one: no signal, signed out, or a
+    // reply that isn't its own. A refusal it explains is an answer.
+    function post(item) {
+      var controller = window.AbortController ? new AbortController() : null
+      var timer = controller && setTimeout(function() { controller.abort() }, WAIT_FOR)
+      return fetch(data.press, {
+        method:      "POST",
+        credentials: "same-origin",
+        signal:      controller ? controller.signal : undefined,
+        headers:     { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": data.csrf },
+        body:        JSON.stringify({
+          uuid:       item.id,
+          kind:       item.kind,
+          key:        item.key,
+          text:       item.text,
+          data:       item.data,
+          pressed_at: item.pressed_at,
+          wait:       item.wait,
+          timezone:   timezone(),
+        }),
+      }).then(function(response) {
+        clearTimeout(timer)
+        var json = (response.headers.get("Content-Type") || "").indexOf("json") >= 0
+        var answered = new Error("Not sent")
+        answered.answered = true
+        if (!json || (!response.ok && response.status !== 422)) throw answered
+        return response.json().then(function(reply) {
+          if (!reply.status) throw answered
+          return reply
+        })
+      }, function(error) {
+        clearTimeout(timer)
+        error.timedOut = error.name === "AbortError"
+        throw error
+      })
+    }
+
+    function sendNow(item, link, undo) {
+      post(item).then(function(reply) {
+        var at = Date.parse(item.pressed_at)
+        if (reply.status === "failed") {
+          return fail(link, { at: at, status: "failed", undo: undo }, reply.response || reply.error || "It didn't run.")
+        }
+        var press = { at: at, status: "done", undo: undo, doneAt: Date.now() }
+        record(link.id, press)
+        landed(press, link)
+      }, function(error) {
+        var at = Date.parse(item.pressed_at)
+        if (error.timedOut) {
+          return fail(link, { at: at, status: "no-answer", undo: undo }, "No answer came back, so it may have run.")
+        }
+        fail(link, { at: at, status: "failed", undo: undo }, "It couldn't be sent.", item)
+      })
+    }
+
+    function fail(link, press, message, item) {
+      record(link.id, press)
+      buzz([40, 60, 40])
+      sheet({ title: link.title, message: message, later: item ? function() { sendLater(item, link) } : null })
+    }
+
+    function sendLater(item, link) {
+      item.wait = false
+      var items = outbox()
+      items.push(item)
+      store(OUTBOX, items)
+      record(link.id, { at: Date.parse(item.pressed_at), status: "queued", itemId: item.id, undo: !!item.undo })
+      flush()
+    }
+
+    // The queue goes in order, one at a time. A press made while one is out goes straight
+    // after it. A send that gets no answer stays first in line and tries again shortly, then
+    // waits for signal, the page coming back, or the next press.
+    function flush() {
+      if (flushing) {
+        flushAgain = true
+        return
+      }
+      var item = outbox()[0]
+      if (!item) return paintAll()
+      flushing = true
+      sendingId = item.id
+      paintAll()
+      post(item).then(function(reply) {
+        retry = 0
+        settle(item, reply.status === "failed" ? "failed" : "done")
+        next()
+      }, function(error) {
+        // The server is there but didn't take it: signed out, or a sign-in token gone stale,
+        // which the page's data renews.
+        if (error.answered) refresh(false)
+        next(true)
+      })
+    }
+
+    function next(stalled) {
+      flushing = false
+      sendingId = null
+      clearTimeout(retryTimer)
+      if (stalled) {
+        if (retry < RETRIES.length) retryTimer = setTimeout(flush, RETRIES[retry++])
+        flushAgain = false
+        return paintAll()
+      }
+      flushAgain = false
+      flush()
+    }
+
+    // A refused press leaves the queue once its button shows it, as there's nowhere else to list it.
+    function settle(item, status) {
+      store(OUTBOX, outbox().filter(function(queued) { return queued.id !== item.id }))
+      var press = presses[item.link]
+      if (press && press.itemId === item.id) {
+        press.status = status
+        if (status === "done") press.doneAt = Date.now()
+        record(item.link, press)
+        if (status === "done") landed(press, library[item.link])
+        else buzz([40, 60, 40])
+      }
+    }
+
+    // A take-back the server has clears the time it took back at once, and either a log or
+    // a take-back fetches the real times again.
+    function landed(press, link) {
+      var name = link && loggedName(link)
+      if (!name) return
+      if (press.undo && logged[name] > press.at - UNDO_WINDOW) delete logged[name]
+      refresh(false)
+    }
+
+    // The page's links and log times again. A log link's press the server had before this
+    // started is in what comes back, so its button shows the real time from here on.
+    var refreshing = false
+    function refresh(pressedRefresh) {
+      if (refreshing) return
+      refreshing = true
+      var started = Date.now()
+      var button = document.querySelector("[data-refresh]")
+      if (pressedRefresh) button.classList.add("refreshing")
+      button.classList.remove("refresh-failed")
+      fetch(data.state, { credentials: "same-origin", headers: { "Accept": "application/json" } }).then(function(response) {
+        if (!response.ok || (response.headers.get("Content-Type") || "").indexOf("json") < 0) throw new Error("Not loaded")
+        return response.json()
+      }).then(function(next) {
+        take(next)
+        loggedAt = started
+        Object.keys(presses).forEach(function(id) {
+          var press = presses[id]
+          var link = library[id]
+          if (link && loggedName(link) && press.status === "done" && press.doneAt && press.doneAt < started) delete presses[id]
+        })
+        store(PRESSES, presses)
+        if (pressedRefresh) buzz(15)
+        draw()
+      }, function() {
+        if (pressedRefresh) {
+          button.classList.add("refresh-failed")
+          buzz([40, 60, 40])
+        }
+      }).then(function() {
+        refreshing = false
+        button.classList.remove("refreshing")
+      })
+    }
+
+    var sheetNode = document.querySelector("[data-sheet]")
+    var sheetForm = document.querySelector("[data-sheet-form]")
+    var sheetInput = document.querySelector("[data-sheet-input]")
+    var sheetDone = null
+    var sheetLater = null
+
+    // One card for both: a question before a prompt link sends, and a press that failed.
+    function sheet(options) {
+      document.querySelector("[data-sheet-title]").textContent = options.title
+      var message = document.querySelector("[data-sheet-message]")
+      message.hidden = !options.message
+      message.textContent = options.message || ""
+      sheetInput.hidden = !options.ask
+      sheetInput.value = ""
+      sheetInput.placeholder = options.ask || ""
+      document.querySelector("[data-sheet-cancel]").hidden = !options.ask
+      document.querySelector("[data-sheet-later]").hidden = !options.later
+      document.querySelector("[data-sheet-ok]").textContent = options.ask ? "Send" : "OK"
+      sheetDone = options.done || null
+      sheetLater = options.later || null
+      sheetNode.hidden = false
+      if (options.ask) sheetInput.focus()
+    }
+
+    function closeSheet() {
+      sheetNode.hidden = true
+      sheetInput.blur()
+    }
+
+    function ask(link, action) {
+      sheet({
+        title: link.title,
+        ask:   action.placeholder,
+        done:  function(typed) { press(link, typed.trim()) },
+      })
+    }
+
+    sheetForm.addEventListener("submit", function(evt) {
+      evt.preventDefault()
+      var done = sheetDone
+      var typed = sheetInput.value
+      closeSheet()
+      if (done) done(typed)
+    })
+    document.querySelector("[data-sheet-cancel]").addEventListener("click", closeSheet)
+    document.querySelector("[data-sheet-later]").addEventListener("click", function() {
+      var later = sheetLater
+      closeSheet()
+      if (later) later()
+    })
+
+    document.querySelector("[data-back]").addEventListener("click", function(evt) {
+      evt.preventDefault()
+      location.hash = ""
+    })
+    document.querySelector("[data-refresh]").addEventListener("click", function() {
+      retry = 0
+      flush()
+      refresh(true)
+    })
+    window.addEventListener("hashchange", draw)
+    // Signal back, the page shown again, or another tab of it changing the queue.
+    window.addEventListener("online", function() {
+      retry = 0
+      flush()
+    })
+    document.addEventListener("visibilitychange", function() {
+      if (document.hidden) return
+      retry = 0
+      flush()
+      if (Date.now() - loggedAt > FRESH_FOR) refresh(false)
+      tick()
+    })
+    window.addEventListener("storage", function(evt) {
+      if (evt.key === PRESSES) presses = load(PRESSES, {})
+      if (evt.key === PRESSES || evt.key === OUTBOX) paintAll()
+    })
+
+    take(data)
+    // Marks older than a day are gone for good.
+    Object.keys(presses).forEach(function(id) {
+      var press = presses[id]
+      if (press.status !== "queued" && Date.now() - press.at > MARK_LIFETIME) delete presses[id]
+    })
+    store(PRESSES, presses)
+    draw()
+    flush()
+  })()
+  </script>
+</body>
+</html>

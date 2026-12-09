@@ -128,15 +128,79 @@ RSpec.describe "Buddy hot link tools" do
       )
     end
 
+    it "adds a voice link that puts what's said on a list it finds by name" do
+      list = user.lists.create!(name: "Todo")
+
+      run(:edit_hot_link, { title: "Add todo", kind: "voice", send_as: "list", value: "todo" })
+
+      expect(link("Add todo")["action"]).to include(
+        "kind"    => "voice",
+        "send_as" => "list_toggle",
+        "value"   => list.id.to_s,
+      )
+    end
+
     it "puts a new one in a folder" do
       run(:edit_hot_link, { title: "Start Car", value: "start car", in_folder: "car" })
 
       expect(link("Car").dig("action", "links")).to eq([link("Start Car")["id"]])
     end
 
+    it "takes an emoji or a symbol as its icon, and a symbol for the app icon's menu", :aggregate_failures do
+      user.update!(hot_link_places: { "phone_menu" => ["shower-id"] })
+
+      run(:edit_hot_link, { link: "Shower", icon: "🚿", symbol: "shower" })
+      expect(link("Shower").values_at("icon", "instead")).to eq(["🚿", { "phone_menu" => { "icon" => "shower.fill" } }])
+
+      run(:edit_hot_link, { link: "Shower", icon: "water" })
+      expect(link("Shower").values_at("icon", "instead")).to eq(["drop.fill", nil])
+      expect { run(:edit_hot_link, { link: "Shower", symbol: "star" }) }.to raise_error(/already a symbol/)
+    end
+
+    it "finds one of the household's uploads by its name" do
+      household = ChoreHousehold.create!(name: "Home", owner_user: user)
+      user.update!(chore_household: household)
+      upload = household.icons.create!(
+        name:             "Celsius Can",
+        image_data:       "data:image/png;base64,iVBORw0KGgo=",
+        uploaded_by_user: user,
+      )
+
+      run(:edit_hot_link, { link: "Shower", icon: "celsius can" })
+
+      expect(link("Shower")["icon"]).to eq("hicon:#{upload.id}")
+    end
+
+    it "does something else on the watch, so a link that opens a page can go there", :aggregate_failures do
+      run(:edit_hot_link, {
+        title:         "Lists",
+        kind:          "open",
+        value:         "/lists",
+        instead_kind:  "buddy",
+        instead_value: "what's on my lists?",
+        show_on:       "watch",
+      })
+
+      lists = link("Lists")
+      expect(lists["instead"]).to eq("watch" => { "action" => { "kind" => "buddy", "value" => "what's on my lists?" } })
+      expect(AppDevices::HotLinkPlaces.call(user)[:watch].last).to eq(lists["id"])
+      expect(Buddy::HotLinks.does(user, lists)).to eq(
+        "opens the page /lists; on the watch it messages Buddy \"what's on my lists?\"",
+      )
+
+      run(:edit_hot_link, { link: "Lists", instead_kind: "none" })
+      expect(link("Lists")).not_to have_key("instead")
+    end
+
+    it "says a list that runs the link as it is needs nothing instead" do
+      shower_elsewhere = { link: "Shower", instead_on: "watch", instead_kind: "buddy", instead_value: "hi" }
+
+      expect { run(:edit_hot_link, shower_elsewhere) }.to raise_error(/runs a hot link that .* as it is/)
+    end
+
     it "says what's missing instead of saving a link that can't run", :aggregate_failures do
       message = { title: "Hello", kind: "buddy" }
-      odd_icon = { title: "Odd", value: "x", icon: "spaceship" }
+      odd_icon = { title: "Odd", value: "x", icon: "qzxv" }
       unknown = { link: "nothing like it", title: "X" }
 
       expect { run(:edit_hot_link, message) }.to raise_error(/needs a message/)
@@ -157,6 +221,14 @@ RSpec.describe "Buddy hot link tools" do
       expect(user.reload.hot_link_places).to eq("watch" => ["car-id"])
     end
 
+    it "sets what one of their pages shows, by its name" do
+      page = AppDevices::HotLinkPages.create!(user, "Kitchen Tablet")
+
+      run(:set_hot_link_places, { place: "kitchen tablet", links: "Car, Shower" })
+
+      expect(AppDevices::HotLinkPages.places(user.reload)[page["id"]]).to eq(%w[car-id shower-id])
+    end
+
     it "refuses what the place can't run" do
       site = {
         "id"     => "web",
@@ -168,6 +240,45 @@ RSpec.describe "Buddy hot link tools" do
       on_watch = { place: "watch", links: "Site" }
 
       expect { run(:set_hot_link_places, on_watch) }.to raise_error(/can't run Site/)
+    end
+  end
+
+  describe "edit_hot_link_page" do
+    def pages
+      AppDevices::HotLinkPages.all(user.reload)
+    end
+
+    it "makes a page with links, says its address, renames it, and undoes it", :aggregate_failures do
+      result = run(:edit_hot_link_page, { name: "Kitchen", links: "Shower, Car" })
+
+      expect(Buddy::Tools[:edit_hot_link_page][:receipt].call(result, nil)).to eq(
+        "Added the Kitchen page ✓ http://localhost:3141/hot_links/kitchen",
+      )
+      expect(pages.map { |page| page.values_at("name", "links") }).to eq([["Kitchen", %w[shower-id car-id]]])
+
+      run(:edit_hot_link_page, { page: "kitchen", name: "Pantry" })
+      expect(pages.pluck("name")).to eq(["Pantry"])
+
+      undo
+      expect(pages.pluck("name")).to eq(["Kitchen"])
+    end
+
+    it "removes one and keeps the links that were on it", :aggregate_failures do
+      AppDevices::HotLinkPages.create!(user, "Kitchen")
+
+      run(:edit_hot_link_page, { page: "Kitchen", remove: true })
+
+      expect(pages).to be_empty
+      expect(titles).to eq(%w[Shower Car])
+    end
+
+    it "refuses a name another page has, and what a page can't run", :aggregate_failures do
+      AppDevices::HotLinkPages.create!(user, "Kitchen")
+      voice = { "id" => "say", "title" => "Say", "action" => { "kind" => "voice", "send_as" => "buddy" } }
+      user.update!(hot_links: [shower, car, voice])
+
+      expect { run(:edit_hot_link_page, { name: "kitchen" }) }.to raise_error(/already a page called/)
+      expect { run(:edit_hot_link_page, { name: "Hall", links: "Say" }) }.to raise_error(/can't run Say/)
     end
   end
 end

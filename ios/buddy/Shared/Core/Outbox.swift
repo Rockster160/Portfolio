@@ -600,7 +600,7 @@ extension ButtonAction {
       return OutboxItem(kind: .log, text: notes, key: value, source: source)
     case .unlog:
       return OutboxItem(kind: .unlog, key: value, source: source)
-    case .prompt, .checkIn, .open, .url, .folder:
+    case .prompt, .voice, .checkIn, .open, .url, .folder:
       return nil
     }
   }

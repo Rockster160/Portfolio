@@ -124,6 +124,8 @@ enum DeviceSync {
     var hotLinks: [HotLink]
     var hotLinkPlaces: HotLink.Places?
     var hotLinkFolders: [HotLink]?
+    /// Folders and voice links: the links only the watch runs.
+    var hotLinkWatchOnly: [HotLink]?
     var darkMode: Bool?
     var appIcon: String?
   }
@@ -166,7 +168,7 @@ enum DeviceSync {
       features: Set(settings.features.compactMap(Feature.init(rawValue:))),
       preferences: settings.preferences,
       hotLinks: settings.hotLinks,
-      folders: settings.hotLinkFolders ?? [],
+      watchOnly: settings.hotLinkWatchOnly ?? settings.hotLinkFolders ?? [],
       places: settings.hotLinkPlaces ?? HotLink.Places(links: settings.hotLinks),
     )
     AppModel.shared.shell.refreshNativeInfo()

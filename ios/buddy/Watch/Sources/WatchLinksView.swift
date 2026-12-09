@@ -36,6 +36,10 @@ struct WatchLinksView: View {
     .onOpenURL { url in
       if let opened = WatchFolder.path(url) { path = opened }
     }
+    .sheet(item: $store.listening) { link in
+      VoiceCaptureView(link: link)
+        .environmentObject(store)
+    }
     .alert(
       store.failure?.title ?? "",
       isPresented: Binding(get: { store.failure != nil }, set: { if !$0 { store.failure = nil } }),
@@ -178,6 +182,12 @@ struct HotLinkButton: View {
     if link.action.kind == .folder {
       NavigationLink(value: link.id) { face }
         .buttonStyle(PressStyle())
+    } else if link.action.kind == .voice {
+      Button {
+        taps += 1
+        store.listen(link)
+      } label: { face }
+        .buttonStyle(PressStyle())
     } else if link.action.kind == .prompt {
       TextFieldLink(prompt: Text(link.pressed.placeholder ?? link.title)) {
         face
@@ -241,8 +251,7 @@ struct HotLinkButton: View {
               .font(.headline)
           } else {
             VStack(spacing: 2) {
-              Image(systemName: link.icon)
-                .font(.title3)
+              LinkIcon(link: link)
               Text(link.title)
                 .font(.caption2)
                 .lineLimit(2)
@@ -403,5 +412,34 @@ extension Color {
       green: Double((value >> 8) & 0xFF) / 255,
       blue: Double(value & 0xFF) / 255,
     )
+  }
+}
+
+/// A link's own icon where the watch can draw it, an emoji or a picture, and its symbol otherwise,
+/// or while the picture loads or when it can't.
+private struct LinkIcon: View {
+  var link: HotLink
+
+  var body: some View {
+    if let emoji = link.emoji {
+      Text(emoji)
+        .font(.title3)
+    } else if let url = link.imageURL {
+      AsyncImage(url: url) { phase in
+        if let image = phase.image {
+          image.resizable().scaledToFit()
+        } else {
+          symbol
+        }
+      }
+      .frame(width: 22, height: 22)
+    } else {
+      symbol
+    }
+  }
+
+  private var symbol: some View {
+    Image(systemName: link.icon)
+      .font(.title3)
   }
 }

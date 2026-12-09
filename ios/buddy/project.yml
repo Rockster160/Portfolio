@@ -262,6 +262,10 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKApplication: true
         WKCompanionAppBundleIdentifier: $(BUDDY_BUNDLE_ID)
+        NSMicrophoneUsageDescription: Say what a voice hot link sends.
+        # Keeps a voice hot link's mic recording after the wrist drops and the screen sleeps.
+        UIBackgroundModes:
+          - audio
         AppName: $(APP_NAME)
         AppGroup: $(BUDDY_APP_GROUP)
         AppServerURL: $(BUDDY_SERVER_URL)

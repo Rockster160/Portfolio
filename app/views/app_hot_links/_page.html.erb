@@ -1,0 +1,30 @@
+<%# One hot link page: a place like the watch, named, with its own address. %>
+<% max = AppDevices::HotLinkPages::MAX %>
+<div class="buddy-app-hot-link" data-hot-link-place="<%= page["id"] %>" data-hot-link-page
+  data-max="<%= max %>" data-ids="<%= ids.to_json %>"
+  data-kinds="<%= AppDevices::HotLinkPlaces.kinds_for(:page).join(" ") %>" data-place-name="This page">
+  <button type="button" class="buddy-app-hot-link-summary" data-place-toggle aria-expanded="false">
+    <span class="panel-setting-text">
+      <span class="panel-setting-title" data-page-title><%= page["name"] %></span>
+      <span class="panel-setting-sub" data-place-count><%= ids.size %> of <%= max %></span>
+    </span>
+  </button>
+  <div class="buddy-app-hot-link-editor" data-place-editor hidden>
+    <div>
+      <div class="panel-setting-label">Name<%= render "app_devices/info", label: "Name", text: "Its address is the name, so renaming it moves the page." %></div>
+      <input type="text" value="<%= page["name"] %>" aria-label="Name" data-page-name>
+    </div>
+    <div class="panel-buttons">
+      <a class="panel-btn" href="<%= hot_link_page_path(AppDevices::HotLinkPages.slug_for(page)) %>" target="_blank" data-page-open>Open page</a>
+    </div>
+    <div class="buddy-app-hot-link-places" data-hot-link-place-rows></div>
+    <div data-place-add>
+      <div class="panel-setting-label">Add<%= render "app_devices/info", label: "Add to #{page["name"]}", text: "Up to #{max}. Drag to reorder. A red ! marks a link a page can't run as it is: tap it to pick what it does here instead." %></div>
+      <input type="search" placeholder="Search hot links" aria-label="Search hot links" data-place-search>
+      <div class="buddy-app-hot-link-places" data-place-results></div>
+    </div>
+    <div class="panel-buttons">
+      <button type="button" class="panel-btn panel-btn-danger" data-page-remove>Remove</button>
+    </div>
+  </div>
+</div>

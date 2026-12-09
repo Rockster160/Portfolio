@@ -8,6 +8,7 @@
 #  chore_notify_prefs :jsonb            not null
 #  dark_mode          :boolean
 #  email              :string
+#  hot_link_pages     :jsonb            not null
 #  hot_link_places    :jsonb            not null
 #  hot_links          :jsonb            not null
 #  invitation_token   :string
@@ -26,7 +27,7 @@ class User < ApplicationRecord
   include Undoable
 
   # Only the hot links are the person's to undo; the rest of the account is not.
-  undoable label: ->(_user) { "hot links" }, only: [:hot_links, :hot_link_places]
+  undoable label: ->(_user) { "hot links" }, only: [:hot_links, :hot_link_places, :hot_link_pages]
 
   attr_accessor :should_require_current_password, :current_password
 

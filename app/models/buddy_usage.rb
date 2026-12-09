@@ -64,23 +64,26 @@ class BuddyUsage < ApplicationRecord
   # folded in it would read as a conversation that suddenly got expensive.
   # `voice_notes` is Buddy::VoiceNotes summarizing notes taken out loud, once,
   # when the session ends. Scales with how long they talked, not with turns.
+  # `voice_transcribe` is a voice hot link's recording turned into words on
+  # the server, a stretch at a time.
   enum :kind, {
-    turn:           0,
-    compaction:     1,
-    eval:           2,
-    idea_note:      3,
-    compile:        4,
-    image_describe: 5,
-    job_triage:     6,
-    sentiment:      7,
-    announce:       8,
-    jil:            9,
-    branch_name:    10,
-    amazon_names:   11,
-    build_title:    12,
-    image_generate: 13,
-    build_repo:     14,
-    voice_notes:    15,
+    turn:             0,
+    compaction:       1,
+    eval:             2,
+    idea_note:        3,
+    compile:          4,
+    image_describe:   5,
+    job_triage:       6,
+    sentiment:        7,
+    announce:         8,
+    jil:              9,
+    branch_name:      10,
+    amazon_names:     11,
+    build_title:      12,
+    image_generate:   13,
+    build_repo:       14,
+    voice_notes:      15,
+    voice_transcribe: 16,
   }
 
   # Where the call was made. Prod only ever saw its own rows until local spend

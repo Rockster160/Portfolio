@@ -88,6 +88,8 @@ final class WatchStore: ObservableObject {
   /// Whether a queued press is going out now, or about to.
   var sending: Bool { flushing || !enqueuing.isEmpty }
   @Published var failure: Failure?
+  /// The voice link whose mic is open.
+  @Published var listening: HotLink?
 
   static var sendsBattery: Bool { WatchBattery.sends }
 
@@ -197,18 +199,34 @@ final class WatchStore: ObservableObject {
     self.awake = awake
   }
 
-  /// A typed answer is never a stray touch, and typing it can dim the app behind the keyboard, so
-  /// only a bare tap has to land on an awake screen.
+  /// A typed or spoken answer is never a stray touch, and typing it can dim the app behind the
+  /// keyboard, so only a bare tap has to land on an awake screen.
   func press(_ link: HotLink, typed: String? = nil) {
     var action = link.pressed
-    if action.kind == .prompt {
-      guard let typed, !typed.isEmpty else { return }
-      action = ButtonAction(kind: action.sendAs ?? .buddy, prefix: action.prefix, data: action.data, inline: action.inline)
+    var typed = typed
+    if action.kind == .prompt || action.kind == .voice {
+      guard let answer = typed, !answer.isEmpty else { return }
+      let sendAs = action.sendAs ?? .buddy
+      // A list's item has no prefix of its own to send, so it goes on the words.
+      if sendAs == .listToggle { typed = (action.prefix ?? "") + answer }
+      action = ButtonAction(
+        kind: sendAs,
+        value: sendAs == .listToggle ? action.value : nil,
+        prefix: sendAs == .listToggle ? nil : action.prefix,
+        data: action.data,
+        inline: action.inline,
+      )
     } else {
       guard awake else { return }
       if link.holdToRun == true { return sayHold(link) }
     }
     run(action, link: link, typed: typed)
+  }
+
+  /// A voice link opens its mic. Like any tap it has to land on an awake screen.
+  func listen(_ link: HotLink) {
+    guard awake else { return }
+    listening = link
   }
 
   /// A tap on a link held to run does nothing but say so: the button reads "Hold" for a moment,
@@ -337,6 +355,7 @@ final class WatchStore: ObservableObject {
     var features: [String]
     var hotLinks: [HotLink]
     var hotLinkFolders: [HotLink]?
+    var hotLinkWatchOnly: [HotLink]?
     var hotLinkPlaces: HotLink.Places?
   }
 
@@ -354,7 +373,7 @@ final class WatchStore: ObservableObject {
           token: Session.token,
           session: Session.current,
           hotLinks: settings.hotLinks,
-          folders: settings.hotLinkFolders ?? [],
+          watchOnly: settings.hotLinkWatchOnly ?? settings.hotLinkFolders ?? [],
           places: settings.hotLinkPlaces ?? HotLink.Places(links: settings.hotLinks),
           shown: settings.features.contains("hot_links"),
           sendsBattery: settings.features.contains("battery"),

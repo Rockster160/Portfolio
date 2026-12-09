@@ -460,6 +460,20 @@ BUDDY_TOOL_PROBES = {
       )
     },
   },
+  edit_hot_link_page:     {
+    say:   "make me a hot link page for the kitchen tablet with my water button on it",
+    avoid: %i[set_hot_link_places edit_hot_link],
+    args:  { edit_hot_link_page: { name: /kitchen/i, links: /\Awater\z/i } },
+    seed:  ->(user, _convo) {
+      user.update!(
+        hot_links:      [
+          { id: "eval-water", title: "Water", action: { kind: "log", value: "Water" } },
+          { id: "eval-boot", title: "Pop the Boot", action: { kind: "command", value: "pop the boot" } },
+        ],
+        hot_link_pages: [],
+      )
+    },
+  },
 
   # --- the inventory: physical things in labelled boxes ---
   # The one this whole family gets confused with is `lists`. "Add batteries to

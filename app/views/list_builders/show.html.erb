@@ -39,9 +39,14 @@
               <input id="m-low" class="sm basic" type="number" min="0" inputmode="numeric" placeholder="1">
             </label>
             <label class="num-field">
-              <span class="num-label">− / + by<button type="button" class="num-info" data-num-info aria-label="About − / + by">i</button></span>
-              <span class="num-tip" hidden>How many each − or + tap takes away or adds, like 12 for a 12-pack.</span>
-              <input id="m-step" class="sm basic" type="number" min="1" inputmode="numeric" placeholder="1">
+              <span class="num-label">+ adds<button type="button" class="num-info" data-num-info aria-label="About + adds">i</button></span>
+              <span class="num-tip" hidden>How many each + tap adds, like 12 for a 12-pack. Shown on the button when it isn't 1.</span>
+              <input id="m-up" class="sm basic" type="number" min="1" inputmode="numeric" placeholder="1">
+            </label>
+            <label class="num-field">
+              <span class="num-label">− takes<button type="button" class="num-info" data-num-info aria-label="About − takes">i</button></span>
+              <span class="num-tip" hidden>How many each − tap takes away, like 1 for one can at a time. Shown on the button when it isn't 1.</span>
+              <input id="m-down" class="sm basic" type="number" min="1" inputmode="numeric" placeholder="1">
             </label>
           </div>
         </div>
@@ -146,8 +151,9 @@
       flex: 1; padding: 8px 10px; border: 1px solid #CCC; border-radius: 6px
     }
     .topbar .row input[type="search"] { min-height: 48px; margin: 0 }
-    .row.numbers { gap: 12px; position: relative; }
-    .num-field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+    /* Four to a row where they fit, two by two on a narrow phone. */
+    .row.numbers { gap: 12px; position: relative; flex-wrap: wrap; }
+    .num-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 72px; min-width: 0; }
     .num-field input { width: 100%; box-sizing: border-box; }
     .num-label {
       display: inline-flex; align-items: center; gap: 6px;
@@ -177,7 +183,7 @@
     import { showFlash } from "../../quick_actions/flash.js";
     import { AuthWS } from "../../quick_actions/auth_ws.js";
     import {
-      fuzzyMatch, setText, setIcon, setBadges, setDesc, setCount, setStep, reconcileRows,
+      fuzzyMatch, setText, setIcon, setBadges, setDesc, setCount, setSteps, reconcileRows,
       enableDragReorder,
     } from "<%= versioned_public_path("/quick_actions/builder_rows.js") %>";
 
@@ -217,7 +223,8 @@
     const mDisplay = document.getElementById("m-display")
     const mStock = document.getElementById("m-stock")
     const mLow = document.getElementById("m-low")
-    const mStep = document.getElementById("m-step")
+    const mUp = document.getElementById("m-up")
+    const mDown = document.getElementById("m-down")
     const mSave = document.getElementById("m-save")
     const mCancel = document.getElementById("m-cancel")
     const mDelete = document.getElementById("m-delete")
@@ -249,7 +256,8 @@
       mDisplay.value = item?.display || ""
       mStock.value = item?.stock ?? 1
       mLow.value = item?.low != null ? item.low : ""
-      mStep.value = item?.step > 1 ? item.step : ""
+      mUp.value = item?.up > 1 ? item.up : ""
+      mDown.value = item?.down > 1 ? item.down : ""
       closeNumTips()
       mDelete.classList.toggle("hidden", isNewItem)
       elcModal.classList.remove("hidden")
@@ -291,8 +299,10 @@
       const lowRaw = mLow.value.trim()
       const item = { name, img, display, stock }
       if (lowRaw !== "") item.low = parseInt(lowRaw, 10) || 0
-      const step = parseInt(mStep.value, 10) || 1
-      item.step = step > 1 ? step : undefined
+      const up = parseInt(mUp.value, 10) || 1
+      const down = parseInt(mDown.value, 10) || 1
+      item.up = up > 1 ? up : undefined
+      item.down = down > 1 ? down : undefined
 
       if (isNewItem) {
         ITEMS.push(item)
@@ -320,7 +330,8 @@
       return items.map(it => {
         let name = it.name
         if (it.low != null) name += ` [${it.low}]`
-        if (it.step > 1) name += ` +${it.step}`
+        if (it.up > 1) name += ` +${it.up}`
+        if (it.down > 1) name += ` -${it.down}`
         let parts = name
         if (it.img?.trim()) parts += ` | ${it.img.trim()}`
         if (it.display?.trim()) parts += ` | ${it.display.trim()}`
@@ -341,12 +352,14 @@
         }
         const parts = raw.split("|", 3)
         let name = parts[0].trim()
-        // "+12" is how many a − or + tap moves the stock by.
-        let step = undefined
-        const pm = name.match(/\s\+(\d+)\s*$/)
-        if (pm) {
-          step = parseInt(pm[1], 10)
-          name = name.replace(/\s*\+\d+\s*$/, "").trim()
+        // "+12" is how many a + tap adds and "-6" how many a − tap takes,
+        // each on its own, in either order.
+        const moves = {}
+        let pm
+        while ((pm = name.match(/\s([+-])(\d+)\s*$/))) {
+          const key = pm[1] === "+" ? "up" : "down"
+          if (moves[key] == null) moves[key] = parseInt(pm[2], 10)
+          name = name.replace(/\s*[+-]\d+\s*$/, "").trim()
         }
         let low = undefined
         const lm = name.match(/\[(\d+)\]\s*$/)
@@ -361,7 +374,8 @@
           stock: stock,
         }
         if (low != null) item.low = low
-        if (step > 1) item.step = step
+        if (moves.up > 1) item.up = moves.up
+        if (moves.down > 1) item.down = moves.down
         return item
       }).filter(Boolean)
     }
@@ -632,7 +646,7 @@
       setIcon(row, it.img, "📦")
       setText(row.querySelector(".brow-title"), it.display || it.name)
       setCount(row, stockVal)
-      setStep(row, it.step)
+      setSteps(row, it.up, it.down)
 
       const badges = []
       if (intent) badges.push({ text: intent.on ? "Adding…" : "Removing…", tone: "warn" })
@@ -732,7 +746,8 @@
         }
         if (it.display) obj.display = it.display.toString().trim()
         if (it.low != null) obj.low = it.low
-        if (it.step > 1) obj.step = it.step
+        if (it.up > 1) obj.up = it.up
+        if (it.down > 1) obj.down = it.down
         return obj
       })
     }

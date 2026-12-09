@@ -20,13 +20,13 @@ final class FeatureManager {
 
   /// The server's settings, as just fetched. Options can change while a feature stays on, so the
   /// ones that read them are restarted too.
-  func apply(features: Set<Feature>, preferences: Preferences, hotLinks: [HotLink], folders: [HotLink], places: HotLink.Places) {
+  func apply(features: Set<Feature>, preferences: Preferences, hotLinks: [HotLink], watchOnly: [HotLink], places: HotLink.Places) {
     let before = enabled
     enabled = features
     Feature.enabled = features
     Preferences.current = preferences
     HotLink.all = hotLinks
-    HotLink.folders = folders
+    HotLink.watchOnly = watchOnly
     HotLink.places = places
     for feature in features.subtracting(before) { start(feature) }
     for feature in before.subtracting(features) { stop(feature) }
