@@ -1487,56 +1487,37 @@ $(document).ready(function() {
     })
   }
 
-  // The Briefing page: each switch saves as it's flipped and the prompt when
-  // it's left. A refusal puts back what the server last took.
+  // The Briefing page: the prompt saves when it's left, and a task picked
+  // goes in where the cursor was. A refusal keeps what was typed and says why.
   const briefing = document.querySelector("[data-briefing-settings]")
   if (briefing) {
     const prompt = briefing.querySelector("[data-briefing-prompt]")
     const taskPick = briefing.querySelector("[data-briefing-task]")
     let savedPrompt = prompt.value
 
-    function saveBriefing(body, inputs, undo) {
-      inputs.forEach(function(input) { input.disabled = true })
-      return request(briefing.dataset.url, "PATCH", body).then(function(reply) {
+    function saveBriefing() {
+      if (prompt.value === savedPrompt) return
+
+      prompt.disabled = true
+      request(briefing.dataset.url, "PATCH", { prompt: prompt.value }).then(function(reply) {
         savedPrompt = reply.prompt
         prompt.value = reply.prompt
-        Object.keys(reply.parts).forEach(function(part) {
-          const box = briefing.querySelector("[data-briefing-part='" + part + "']")
-          if (box) box.checked = reply.parts[part]
-        })
-      }).catch(function(error) {
-        undo()
-        failed(error)
-      }).finally(function() {
-        inputs.forEach(function(input) { input.disabled = false })
+      }).catch(failed).finally(function() {
+        prompt.disabled = false
       })
     }
 
-    briefing.addEventListener("change", function(evt) {
-      const box = evt.target.closest("[data-briefing-part]")
-      if (!box) return
-
-      saveBriefing({ parts: { [box.dataset.briefingPart]: box.checked } }, [box], function() {
-        box.checked = !box.checked
-      })
-    })
-
-    prompt.addEventListener("blur", function() {
-      if (prompt.value === savedPrompt) return
-
-      const before = savedPrompt
-      saveBriefing({ prompt: prompt.value }, [prompt], function() { prompt.value = before })
-    })
+    prompt.addEventListener("blur", saveBriefing)
 
     if (taskPick) {
       taskPick.addEventListener("change", function() {
         if (!taskPick.value) return
 
         const marker = "[jil:" + taskPick.value + "]"
-        const at = prompt.selectionStart === undefined ? prompt.value.length : prompt.selectionEnd
+        const at = prompt.selectionEnd === undefined ? prompt.value.length : prompt.selectionEnd
         prompt.value = prompt.value.slice(0, at) + marker + prompt.value.slice(at)
         taskPick.value = ""
-        saveBriefing({ prompt: prompt.value }, [prompt], function() { prompt.value = savedPrompt })
+        saveBriefing()
       })
     }
   }

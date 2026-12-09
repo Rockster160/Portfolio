@@ -99,8 +99,10 @@ module Buddy
 
     def build(user, conversation, now: Time.current)
       served = context_for(user, conversation)
-      on     = ->(part) { Buddy::BriefingPrefs.on?(user, part) }
-      custom = Buddy::BriefingPrefs.render(user)
+      plan   = Buddy::BriefingPrefs.plan(user, now: now)
+      parts  = plan[:order].filter_map { |line| line[:part] }
+      on     = ->(part) { parts.include?(part) }
+      texts  = plan[:order].filter_map { |line| line[:text] }
 
       {
         name:     user&.first_name,
@@ -117,10 +119,13 @@ module Buddy
         # Buddy::BriefingHold, and the `:checked_in` rule that says what to do
         # with it.
         checked:  (user && on[:checked] ? Buddy::BriefingHold.answers(user) : []),
-        # Their own prompt, with its Jil tasks already run, and what those
-        # tasks asked to have shown under the message (Buddy::BriefingPrefs).
-        custom:   custom[:prompt],
-        show:     custom[:show],
+        # The order they wrote their briefing in, their own lines among the
+        # parts, already decided for today (Buddy::BriefingPrefs.plan). `custom`
+        # is their own lines together, and `show` what their tasks asked to
+        # have put under the message.
+        order:    plan[:order],
+        custom:   texts.join("\n"),
+        show:     plan[:show],
       }
     end
 
@@ -224,22 +229,49 @@ module Buddy
     # what the leave-time repair was doing when it fired.
 
     def block(facts)
-      sections = [
-        ["HOW THEY ARE",    Array(facts[:checked]).map { |c| "#{c[:title]}: #{Array(c[:lines]).join("; ")}" }],
-        ["ON TODAY",        facts[:today].map { |i| agenda_line(i) }],
-        ["ALSO DUE TODAY",  facts[:due].map { |r| "#{due_time(r)} · #{r[:body]}" }],
-        ["JOBS TODAY",      job_lines(facts[:jobs])],
-        ["WEATHER",         tabled?(facts) ? sky_lines(facts) : weather_lines(facts[:weather])],
-        ["ALPINE",          tabled?(facts) ? plunge_lines(facts) : alpine_block(facts)],
-        ["COMING UP",       facts[:week].map { |i| week_line(i) }],
-        ["WAITING ON THEM", Array(facts[:waiting]).map { |r| "#{r[:from]} asked: #{r[:question]}" }],
-        ["ON THEIR MIND",   stash_lines(facts)],
-      ].reject { |_title, lines| lines.compact_blank.empty? }
+      parts = {
+        checked: [["HOW THEY ARE", Array(facts[:checked]).map { |c| "#{c[:title]}: #{Array(c[:lines]).join("; ")}" }]],
+        today:   [
+          ["ON TODAY", Array(facts[:today]).map { |i| agenda_line(i) }],
+          ["ALSO DUE TODAY", Array(facts[:due]).map { |r| "#{due_time(r)} · #{r[:body]}" }],
+        ],
+        jobs:    [["JOBS TODAY", job_lines(facts[:jobs])]],
+        weather: [
+          ["WEATHER", tabled?(facts) ? sky_lines(facts) : weather_lines(facts[:weather])],
+          ["ALPINE", tabled?(facts) ? plunge_lines(facts) : alpine_block(facts)],
+        ],
+        week:    [["COMING UP", Array(facts[:week]).map { |i| week_line(i) }]],
+        waiting: [["WAITING ON THEM", Array(facts[:waiting]).map { |r| "#{r[:from]} asked: #{r[:question]}" }]],
+        stash:   [["ON THEIR MIND", stash_lines(facts)]],
+      }
+      sections = ordered(facts).flat_map { |line|
+        line[:text] ? [[Buddy::TodayBriefing::CUSTOM_HEADING, [line[:text]]]] : parts.fetch(line[:part], [])
+      }
+      sections = sections.reject { |_title, lines| lines.compact_blank.empty? }
+      # Their own lines written one after another are one section, the way
+      # they read in the prompt they wrote.
+      sections = sections.chunk_while { |a, b| a.first == b.first && a.first == Buddy::TodayBriefing::CUSTOM_HEADING }
+      sections = sections.map { |run| [run.first.first, run.flat_map(&:last)] }
       return "" if sections.empty?
 
       sections.map { |title, lines|
-        "#{title}\n#{lines.compact_blank.map { |line| "- #{line}" }.join("\n")}"
+        bullets = lines.compact_blank.map { |line| title == Buddy::TodayBriefing::CUSTOM_HEADING ? line : "- #{line}" }
+        "#{title}\n#{bullets.join("\n")}"
       }.join("\n\n")
+    end
+
+    # Whether anything about the day itself is in there, as opposed to only
+    # their own lines.
+    def day?(facts)
+      block(facts.merge(order: ordered(facts).reject { |line| line[:text] })).present?
+    end
+
+    # Facts from before the order was written down read in the default order.
+    def ordered(facts)
+      order = Array(facts[:order]).map { |line| line.to_h.symbolize_keys }
+      return order.map { |line| line[:part] ? line.merge(part: line[:part].to_sym) : line } if order.any?
+
+      Buddy::BriefingPrefs::PARTS.keys.map { |part| { part: part } }
     end
 
     # The clock time with no weekday on it, because this section is TODAY.
@@ -404,6 +436,11 @@ module Buddy
     # it is the whole control.
     STASH_SPACING = 3.days
 
+    # The `max` on their `[stashed]` line sets it (Buddy::BriefingPrefs).
+    def stash_spacing(user)
+      Buddy::BriefingPrefs.stash_spacing(user) || STASH_SPACING
+    end
+
     # The thought to float this morning, or nothing at all.
     #
     # Nothing is the ordinary answer, and it has to be NOTHING rather than a line
@@ -427,7 +464,7 @@ module Buddy
 
       rows = BuddyMemory.kind_stash.where(user: user, id: ids)
       # One raised inside the window is still warm, whichever one it was.
-      return [] if rows.exists?(surfaced_at: (now - STASH_SPACING)..)
+      return [] if rows.exists?(surfaced_at: (now - stash_spacing(user))..)
 
       pick = rows.order(Arel.sql("surfaced_at ASC NULLS FIRST, created_at ASC")).first
       return [] if pick.nil?

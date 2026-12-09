@@ -1,4 +1,5 @@
 <% content_for :title, "Briefing" %>
+<% parts = Buddy::BriefingPrefs::PARTS.values.map { |part| "[#{part[:marker]}] #{part[:note]}" } %>
 <div class="panel-app">
   <div class="panel-page" data-briefing-settings data-url="<%= app_briefing_path %>">
     <header class="panel-topbar">
@@ -6,29 +7,18 @@
       <h1>Briefing</h1>
     </header>
 
-    <h2 class="panel-section-title">Mentions, when there are any</h2>
-    <div class="panel-settings">
-      <% @prefs::PARTS.each do |key, part| %>
-        <label class="panel-setting">
-          <span class="panel-setting-text"><%= part[:label] %><%= render "app_devices/info", label: part[:label], text: part[:note] %></span>
-          <%= check_box_tag "parts[#{key}]", true, @prefs.on?(current_user, key), id: "briefing-part-#{key}", class: "panel-switch", data: { briefing_part: key } %>
-        </label>
-      <% end %>
-    </div>
-
-    <h2 class="panel-section-title">Custom</h2>
     <div class="panel-settings">
       <div>
         <div class="panel-setting-label">
-          <%= label_tag "briefing-prompt", "Prompt" %><%= render "app_devices/info", label: "Prompt", text: "Added to every briefing, in your words. [jil:ID] runs that task as the briefing is written and puts in what it returns; returning nothing leaves it out for the day. A task returning { prompt:, show: } adds show under the message as written, for a chart or table." %>
+          <%= label_tag "briefing-prompt", "Prompt" %><%= render "app_devices/info", label: "Prompt", text: "One line each, in the order you'd like them. Each part comes up only when it has something. #{parts.join(" ")} Anything else is an instruction in your words. Delete a line to leave it out; empty puts the defaults back. End any line with braces for how often: {25%} is a chance on each briefing, {max 1 per 3 days} or {max 2 per week} caps how many briefings it's in, and {weekdays}, {weekends}, {mon wed fri} or {cron: * * 1-5} limit the days. Combine them with a comma: {weekdays, 25%}." %>
         </div>
-        <%= text_area_tag :prompt, @prefs.prompt(current_user), id: "briefing-prompt", rows: 6,
-          maxlength: @prefs::PROMPT_MAX, data: { briefing_prompt: true } %>
+        <%= text_area_tag :prompt, @prompt, id: "briefing-prompt", rows: 10,
+          maxlength: Buddy::BriefingPrefs::PROMPT_MAX, data: { briefing_prompt: true } %>
       </div>
       <% if @tasks.any? %>
         <div>
           <div class="panel-setting-label">
-            <%= label_tag "briefing-task", "Add a task" %><%= render "app_devices/info", label: "Add a task", text: "Puts [jil:ID] for the task into the prompt." %>
+            <%= label_tag "briefing-task", "Add a task" %><%= render "app_devices/info", label: "Add a task", text: "Puts [jil:ID] in the prompt. The task runs as the briefing is written and what it returns goes in; returning nothing leaves the line out. Returning { prompt:, show: } puts show under the message as written, for a chart or table." %>
           </div>
           <%= select_tag :task, options_for_select(@tasks.map { |task| [task.name, task.id] }),
             id: "briefing-task", include_blank: true, data: { briefing_task: true } %>

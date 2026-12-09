@@ -1,25 +1,32 @@
 require "rails_helper"
 
-# What a person has asked their Today briefing to carry: its built-in parts,
-# and a prompt of their own with Jil tasks run into it.
+# A person's Today briefing as one prompt: the built-in parts by marker, their
+# own lines, Jil tasks run into those, and braces saying how often.
 RSpec.describe Buddy::BriefingPrefs do
   let(:user) { create(:user) }
   let(:chat) {
     user.byte_conversations.create!(mode: :buddy, name: "Buddy", last_message_at: Time.current)
   }
+  let(:never) { instance_double(Random, rand: 99) }
+  let(:always) { instance_double(Random, rand: 0) }
 
   def returning(code)
     create(:task, user: user, code: code)
   end
 
-  describe ".save!" do
-    it "keeps the prompt and only the parts it is told about", :aggregate_failures do
-      described_class.save!(user, prompt: "  Count down to Friday.  ", parts: { weather: false, "jobs" => "0" })
-      described_class.save!(user.reload, parts: { jobs: true })
+  def plan(rng: always, now: Time.current)
+    described_class.plan(user, now: now, rng: rng)
+  end
 
-      expect(described_class.prompt(user)).to eq("Count down to Friday.")
-      expect(described_class.off(user)).to eq([:weather])
-      expect(described_class.on?(user, :jobs)).to be(true)
+  describe ".save!" do
+    it "is the default until something else is saved, and again once emptied", :aggregate_failures do
+      expect(described_class.prompt(user)).to eq(described_class::DEFAULT_PROMPT)
+
+      described_class.save!(user, prompt: "[weather]\nCount down to Friday.")
+      expect(described_class.prompt(user)).to eq("[weather]\nCount down to Friday.")
+
+      described_class.save!(user, prompt: " ")
+      expect(described_class.prompt(user)).to eq(described_class::DEFAULT_PROMPT)
     end
 
     it "leaves the rest of the person's Byte settings alone" do
@@ -29,30 +36,84 @@ RSpec.describe Buddy::BriefingPrefs do
       expect(user.reload.byte_affirmation?).to be(false)
     end
 
-    it "refuses a part that isn't one and a prompt past the limit", :aggregate_failures do
-      expect { described_class.save!(user, parts: { horoscope: false }) }.to raise_error(ArgumentError)
+    it "refuses braces it doesn't understand, naming the line", :aggregate_failures do
+      expect { described_class.save!(user, prompt: "[weather] {sometimes}") }.to raise_error(ArgumentError, /\[weather\] \{sometimes\}/)
+      expect { described_class.save!(user, prompt: "Hi {cron: nope}") }.to raise_error(ArgumentError)
       expect {
         described_class.save!(user, prompt: "x" * (described_class::PROMPT_MAX + 1))
       }.to raise_error(ArgumentError)
     end
   end
 
-  describe ".render" do
+  describe ".rules" do
+    it "reads chance, caps and days", :aggregate_failures do
+      expect(described_class.rules("25%")).to eq(chance: 25)
+      expect(described_class.rules("max 1 per 3 days")).to eq(max: [1, 3])
+      expect(described_class.rules("max 2 per week")).to eq(max: [2, 7])
+      expect(described_class.rules("weekdays, 25%")).to eq(cron: "0 0 * * 1-5", chance: 25)
+      expect(described_class.rules("mon wed fri")).to eq(cron: "0 0 * * 1,3,5")
+      expect(described_class.rules("cron: 30 8 * * 1,3")).to eq(cron: "0 0 * * 1,3")
+    end
+  end
+
+  describe ".plan" do
+    it "keeps the order they wrote, parts and their own lines together" do
+      described_class.save!(user, prompt: "Good luck today.\n[weather]\n[chores]")
+
+      expect(plan[:order].map { |line| line[:part] || line[:text] }).to eq(["Good luck today.", :weather, :jobs])
+    end
+
+    it "takes a chance line only when the roll lands", :aggregate_failures do
+      described_class.save!(user, prompt: "Remind me to get some exercise in. {25%}")
+
+      expect(plan(rng: always)[:order].pluck(:text)).to eq(["Remind me to get some exercise in."])
+      expect(plan(rng: never)[:order]).to be_empty
+    end
+
+    it "keeps a line to its days" do
+      described_class.save!(user, prompt: "[chores] {weekends}")
+      saturday = Time.zone.parse("2026-12-12 20:00")
+      monday = Time.zone.parse("2026-12-14 20:00")
+
+      expect([plan(now: saturday), plan(now: monday)].map { |p| p[:order].size }).to eq([1, 0])
+    end
+
+    it "caps a line by the briefings it went out in" do
+      described_class.save!(user, prompt: "Stretch. {max 1 per 3 days}")
+      day = Time.zone.parse("2026-12-08 20:00")
+      key = plan(now: day)[:order].first[:key]
+      described_class.stamp!(user, [key], now: day)
+
+      counts = [day + 1.day, day + 2.days, day + 3.days].map { |at| plan(now: at)[:order].size }
+      expect(counts).to eq([0, 0, 1])
+    end
+
+    it "sets the stash's own spacing off its line rather than counting it", :aggregate_failures do
+      described_class.save!(user, prompt: "[stashed] {max 2 per week}")
+
+      expect(described_class.stash_spacing(user)).to eq(3.5.days)
+      expect(Buddy::BriefingFacts.stash_spacing(user)).to eq(3.5.days)
+      described_class.stamp!(user, [plan[:order].first[:key]])
+      expect(plan[:order].size).to eq(1)
+    end
+  end
+
+  describe "tasks in a line" do
     it "puts what a task returns where its marker was" do
-      task = returning("x = Global.return(\"Get some exercise in today.\")::String")
-      described_class.save!(user, prompt: "Every morning:\n[jil:#{task.id}]\nThanks.")
+      task = returning("x = Global.return(\"some exercise\")::String")
+      described_class.save!(user, prompt: "Nudge them toward [jil:#{task.id}] today.")
 
-      expect(described_class.render(user)).to eq(prompt: "Every morning:\nGet some exercise in today.\nThanks.", show: [])
+      expect(plan[:order].pluck(:text)).to eq(["Nudge them toward some exercise today."])
     end
 
-    it "leaves nothing behind when the task returns nothing" do
+    it "leaves the line out when that's all it was and the task returns nothing" do
       task = returning("x = Global.return(\"\")::String")
-      described_class.save!(user, prompt: "Start.\n\n[jil:#{task.id}]\n\nEnd.")
+      described_class.save!(user, prompt: "[jil:#{task.id}]\n[weather]")
 
-      expect(described_class.render(user)[:prompt]).to eq("Start.\n\nEnd.")
+      expect(plan[:order].pluck(:part)).to eq([:weather])
     end
 
-    it "splits a Hash into the prompt and what is shown under the message" do
+    it "splits a Hash into the line and what is shown under the message" do
       task = returning(<<~JIL)
         h = Hash.new({
           p = Keyval.new("prompt", "Payday is in 3 days.")::Keyval
@@ -62,28 +123,22 @@ RSpec.describe Buddy::BriefingPrefs do
       JIL
       described_class.save!(user, prompt: "[jil:#{task.id}]")
 
-      expect(described_class.render(user)).to eq(prompt: "Payday is in 3 days.", show: ["| a | b |"])
+      expect(plan).to include(order: [hash_including(text: "Payday is in 3 days.")], show: ["| a | b |"])
     end
 
     it "runs only the person's own tasks" do
       other = create(:task, code: "x = Global.return(\"secret\")::String")
       described_class.save!(user, prompt: "Before [jil:#{other.id}] after")
 
-      expect(described_class.render(user)[:prompt]).to eq("Before  after")
-    end
-  end
-
-  describe "paragraphs" do
-    before { described_class.save!(user, prompt: "Count down to Friday.\n\nNudge me to exercise.") }
-
-    it "finds the one paragraph holding some words", :aggregate_failures do
-      expect(described_class.paragraph!(user, "EXERCISE")).to eq("Nudge me to exercise.")
-      expect { described_class.paragraph!(user, "weather") }.to raise_error(/nothing/)
-      expect { described_class.paragraph!(user, "to") }.to raise_error(/more than one/)
+      expect(plan[:order].pluck(:text)).to eq(["Before after"])
     end
 
-    it "reads parts by label or key" do
-      expect(described_class.parts_from("Weather, plans & reminders", false)).to eq(weather: false, today: false)
+    it "doesn't run a task on a day its line isn't due" do
+      task = returning("x = Global.return(\"hi\")::String")
+      described_class.save!(user, prompt: "[jil:#{task.id}] {25%}")
+      plan(rng: never)
+
+      expect(task.reload.executions).to be_empty
     end
   end
 
@@ -92,21 +147,43 @@ RSpec.describe Buddy::BriefingPrefs do
       allow(WeatherService).to receive_messages(week_outlook: "Rain Mon", today_figures: { high: 70, low: 50 }, week_days: [])
     }
 
-    it "leaves a part that's off out of the facts" do
-      described_class.save!(user, parts: { weather: false })
-      facts = Buddy::BriefingFacts.build(user, chat)
+    it "leaves a part with no line out of the facts" do
+      described_class.save!(user, prompt: "[chores]")
 
-      expect(facts[:weather]).to eq({})
+      expect(Buddy::BriefingFacts.build(user, chat)[:weather]).to eq({})
     end
 
-    it "carries the prompt under its own heading with the rule asking for it", :aggregate_failures do
-      task = returning("x = Global.return(\"Get some exercise in today.\")::String")
-      described_class.save!(user, prompt: "[jil:#{task.id}]", parts: { weather: false })
+    it "carries their lines where they wrote them, with the rule asking for it", :aggregate_failures do
+      user.update!(byte_prefs: { "briefing" => { "prompt" => "Get some exercise in today.\n[weather]" } })
       seed = Buddy::TodayBriefing.seed(user, chat)
 
-      expect(seed).to include("#{Buddy::TodayBriefing::CUSTOM_HEADING}\nGet some exercise in today.")
-      expect(seed).to include(Buddy::TodayBriefing::WRITING_RULES[:custom], Buddy::TodayBriefing::CLEAR_DAY)
+      expect(seed).to include("#{Buddy::TodayBriefing::CUSTOM_HEADING}\nGet some exercise in today.\n\nWEATHER")
+      expect(seed).to include(Buddy::TodayBriefing::WRITING_RULES[:custom])
+      expect(seed).not_to include(Buddy::TodayBriefing::CLEAR_DAY)
+    end
+
+    it "says the day is clear before their lines when they are all there is", :aggregate_failures do
+      described_class.save!(user, prompt: "Get some exercise in today.")
+      seed = Buddy::TodayBriefing.seed(user, chat)
+
+      expect(seed).to include("#{Buddy::TodayBriefing::CLEAR_DAY}\n\n#{Buddy::TodayBriefing::CUSTOM_HEADING}")
       expect(seed).not_to include(Buddy::TodayBriefing::EMPTY_DAY)
+    end
+
+    it "is absent, rule and all, on the default prompt" do
+      seed = Buddy::TodayBriefing.seed(user, chat)
+
+      expect(seed).not_to include(Buddy::TodayBriefing::CUSTOM_HEADING, Buddy::TodayBriefing::WRITING_RULES[:custom])
+    end
+
+    it "counts a line once the briefing goes out", :aggregate_failures do
+      allow(MonitorChannel).to receive(:broadcast_to)
+      allow(BuddyDeliverWorker).to receive(:deliver_after_commit)
+      described_class.save!(user, prompt: "Stretch. {max 1 per week}")
+      Buddy::TodayBriefing.post!(user, chat, source: :quick_action)
+
+      expect(described_class.prefs(user.reload)["shown"].values).to eq([[Buddy::Day.today(user).iso8601]])
+      expect(plan[:order]).to be_empty
     end
 
     it "puts what a task asked to show under the reply, after the forecast" do
@@ -127,12 +204,6 @@ RSpec.describe Buddy::BriefingPrefs do
 
       reply = chat.byte_messages.where(direction: :inbound).order(:id).last.body
       expect(reply).to end_with("Payday is close.\n\n| Payday | 3 days |")
-    end
-
-    it "is absent, rule and all, without a prompt" do
-      seed = Buddy::TodayBriefing.seed(user, chat)
-
-      expect(seed).not_to include(Buddy::TodayBriefing::CUSTOM_HEADING, Buddy::TodayBriefing::WRITING_RULES[:custom])
     end
   end
 end

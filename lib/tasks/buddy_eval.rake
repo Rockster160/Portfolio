@@ -338,9 +338,9 @@ BUDDY_TOOL_PROBES = {
   },
   today_briefing:         "give me my Today briefing",
   edit_briefing:          {
-    say:   "can you start putting a reminder to get some exercise in my morning briefing",
+    say:   "can you start putting a reminder to get some exercise in my morning briefing now and then",
     avoid: %i[today_briefing schedule_reminder],
-    args:  { edit_briefing: { add: /exercis/i } },
+    args:  { edit_briefing: { add: /exercis.*\{\s*\d+\s*%\s*\}/i } },
   },
 
   # --- the house, the printer, the Mac ---

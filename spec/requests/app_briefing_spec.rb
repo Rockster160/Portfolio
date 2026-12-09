@@ -7,25 +7,20 @@ RSpec.describe "Briefing settings page", type: :request do
 
   before { allow(AppDevicePushWorker).to receive(:perform_async) }
 
-  it "shows every part and the prompt", :aggregate_failures do
-    Buddy::BriefingPrefs.save!(user, prompt: "Count down to Friday.")
+  it "shows the prompt, the default until they change it" do
     get app_briefing_path, headers: headers
 
-    expect(response).to have_http_status(:ok)
-    expect(response.body).to include("Count down to Friday.", *Buddy::BriefingPrefs::PARTS.values.pluck(:label).map { |l| ERB::Util.html_escape(l) })
+    expect(response.body).to include("[stashed] {max 1 per 3 days}")
   end
 
-  it "saves a switch and the prompt as they change", :aggregate_failures do
-    patch app_briefing_path, params: { parts: { weather: "false" } }, headers: headers, as: :json
-    expect(response.parsed_body["parts"]["weather"]).to be(false)
+  it "saves the prompt and answers with what it kept" do
+    patch app_briefing_path, params: { prompt: "[weather]\nNudge me to exercise. {25%}" }, headers: headers, as: :json
 
-    patch app_briefing_path, params: { prompt: "Nudge me to exercise." }, headers: headers, as: :json
-    expect(response.parsed_body).to include("prompt" => "Nudge me to exercise.")
-    expect(Buddy::BriefingPrefs.off(user.reload)).to eq([:weather])
+    expect(response.parsed_body).to eq("prompt" => "[weather]\nNudge me to exercise. {25%}")
   end
 
   it "answers a refusal with its message" do
-    patch app_briefing_path, params: { parts: { horoscope: "false" } }, headers: headers, as: :json
+    patch app_briefing_path, params: { prompt: "[weather] {often}" }, headers: headers, as: :json
 
     expect(response).to have_http_status(:unprocessable_entity)
   end

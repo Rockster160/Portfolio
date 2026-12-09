@@ -2506,13 +2506,13 @@ module Buddy
       # hide. Measured over her last 20 briefings: 63 sentences, one cut, and
       # the cut is 7410.
       #
-      # Three days is `STASH_SPACING`'s window and this reads the same constant,
-      # so turning that one number still changes the whole behaviour.
+      # The window is the stash's own spacing (`BriefingFacts.stash_spacing`,
+      # off their `[stashed]` line), so changing it changes both together.
       def withheld_stash
         return [] unless today_briefing?
 
         BuddyMemory.kind_stash.live.where(user: @user).where(
-          surfaced_at: (Time.current - Buddy::BriefingFacts::STASH_SPACING)..,
+          surfaced_at: (Time.current - Buddy::BriefingFacts.stash_spacing(@user))..,
         ).to_a
       end
 

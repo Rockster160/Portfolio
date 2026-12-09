@@ -84,7 +84,8 @@ module Buddy
     CLEAR_DAY = "Their day is clear: nothing on it, nothing due, nothing waiting. Say the " \
                 "day is theirs in a line of your own.".freeze
 
-    # Their own prompt goes under this, after the day (Buddy::BriefingPrefs).
+    # Their own lines go under this, where they wrote them among the parts
+    # (Buddy::BriefingPrefs).
     CUSTOM_HEADING = "THEY ALSO ASKED FOR".freeze
 
     def greeting_ordered?(seed_body)
@@ -825,7 +826,7 @@ module Buddy
       # nothing left to select.
       # Their words, so whatever they asked for is the instruction. The rule
       # only says where it sits and whose voice it comes out in.
-      custom:    "THEY ALSO ASKED FOR is what they asked every Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given.",
+      custom:    "THEY ALSO ASKED FOR is what they asked their Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given.",
       stash:     "Occasionally, and not most days, float the thing they stashed a while back and haven't come back to. Lightly, easy to wave off, and in the words it's written in, with how long it's been sitting. Renamed and read back without its age, an old thought arrives as a job somebody set them this morning.",
     }.freeze
 
@@ -861,16 +862,16 @@ module Buddy
       facts ||= Buddy::BriefingFacts.build(user, conversation)
       day     = Buddy::BriefingFacts.block(facts)
       name    = facts[:name].presence || "them"
-      custom  = facts[:custom].to_s.strip
-      day     = day.presence || (custom.present? ? CLEAR_DAY : EMPTY_DAY)
-      day     = "#{day}\n\n#{CUSTOM_HEADING}\n#{custom}" if custom.present?
+      # Only their own lines left: the day is clear, and what they asked for
+      # still goes after it.
+      day     = "#{CLEAR_DAY}\n\n#{day}" if day.present? && !Buddy::BriefingFacts.day?(facts)
 
       prompt = <<~PROMPT.strip
         You're writing #{name}'s Today, and what you write IS the message. It goes to them exactly as you write it, and nothing follows it.
 
         #{GREET_DIRECTIVE} It is the first thing in the message, before any news, and it holds even if you were talking a second ago and even if this is the second in a row - a Today opens with a hello the way a letter opens with a name. Take the half of the day from `Part of day` at the top of your prompt rather than from the shape of this request; these get asked for at all hours. The words are yours, different every time, and it has to land warm rather than flat - your own kind of warm, in your own punctuation. Greet them by name, or with a plain hello.
 
-        #{day}
+        #{day.presence || EMPTY_DAY}
 
         Everything above is their day, already gathered and narrowed for you. It is the whole of it, so there's nothing to look up and nothing to work out - reframe it in your own words and pass it on.
 
@@ -942,6 +943,8 @@ module Buddy
           "briefing"     => facts.as_json,
         },
       )
+      # A line's `max` counts the briefings it went out in.
+      Buddy::BriefingPrefs.stamp!(user, Array(facts[:order]).pluck(:key))
       MonitorChannel.broadcast_to(user, { id: :byte, channel: :byte, data: { kind: :message, message: msg.as_wire } })
       # A briefing opens on a time-of-day greeting, so the pet waves while it's
       # written if it has the gesture, and falls back to the thinking overlay if

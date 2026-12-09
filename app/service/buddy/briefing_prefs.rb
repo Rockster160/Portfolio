@@ -1,105 +1,261 @@
 module Buddy
-  # What a person has asked their Today briefing to carry: which of the
-  # built-in parts are in it, and a prompt of their own that goes into every
-  # one.
+  # What a person has asked their Today briefing to carry, as one prompt they
+  # write and edit.
   #
-  # Kept on `User#byte_prefs` under `briefing`. Absent means the briefing as it
-  # always was: every part on and no prompt.
+  # Each line is either one of the built-in parts by its marker (`[weather]`)
+  # or their own words, which go into the briefing as an instruction. Their
+  # words can carry live data with `[jil:N]`, the marker markdown pages use:
+  # the task runs as the briefing is gathered and what it returns goes in
+  # (#run). Any line can end in braces saying how often it comes up (#rules).
   #
-  # The prompt is the place for anything the built-in parts don't cover. It can
-  # carry live data by naming a Jil task with `[jil:N]`, the marker markdown
-  # pages use: each one runs as the briefing is gathered and is replaced by
-  # what the task returns (#render).
+  # Kept on `User#byte_prefs` under `briefing`. Absent, or saved empty, is
+  # DEFAULT_PROMPT: the briefing as it always was.
   module BriefingPrefs
     module_function
 
     KEY = "briefing".freeze
 
-    # Each built-in part, with what turning it off takes out of the facts
-    # (Buddy::BriefingFacts.build). Labels and notes are what the settings page
-    # shows and what Buddy reads back.
+    # Each built-in part, by the marker that puts it in the prompt, with what
+    # it brings (Buddy::BriefingFacts.build). The notes are the page's ⓘ and
+    # what Buddy reads back.
     PARTS = {
-      checked: { label: "How you're feeling", note: "When a morning check-in comes before the briefing, your answers set its tone." },
-      today:   { label: "Plans & reminders", note: "When you have events or reminders today, with when to leave for them." },
-      jobs:    { label: "Chores", note: "When chores are due today." },
-      weather: { label: "Weather", note: "Today's sky when it's worth a mention, and the week's forecast under the message." },
-      week:    { label: "Next couple of days", note: "When something one-off is coming up tomorrow or the day after." },
-      waiting: { label: "Unanswered questions", note: "When someone in the house asked you something and it's still waiting." },
-      stash:   { label: "Stashed ideas", note: "Every few days, one idea you stashed and haven't come back to." },
+      checked: { marker: "feeling", note: "Your answers, when a morning check-in comes before the briefing." },
+      today:   { marker: "plans", note: "Today's events and reminders, with when to leave for them." },
+      jobs:    { marker: "chores", note: "Chores due today." },
+      weather: { marker: "weather", note: "Today's sky when it's worth a mention, and the week's forecast under the message." },
+      week:    { marker: "coming up", note: "One-offs tomorrow and the day after." },
+      waiting: { marker: "questions", note: "Something someone in the house asked you that's still waiting." },
+      stash:   { marker: "stashed", note: "One idea you stashed and haven't come back to." },
     }.freeze
 
-    # Long enough for several paragraphs of their own, short enough that the
-    # seed stays a prompt the model reads all of.
+    DEFAULT_PROMPT = <<~TXT.strip.freeze
+      [feeling]
+      [plans]
+      [chores]
+      [weather]
+      [coming up]
+      [questions]
+      [stashed] {max 1 per 3 days}
+    TXT
+
+    # Long enough for a page of their own, short enough that the seed stays a
+    # prompt the model reads all of.
     PROMPT_MAX = 2000
 
     JIL_EMBED = /\[jil:\s*(\d+)(?:\?([^\]\s]*))?\]/
+    MARKER_RX = /\A\[([a-z ]+)\]\z/i
+    RULES_RX  = /\s*\{([^{}]*)\}\s*\z/
+
+    DAY_NAMES = {
+      "sun" => 0, "mon" => 1, "tue" => 2, "wed" => 3, "thu" => 4, "fri" => 5, "sat" => 6
+    }.freeze
+
+    # How long a day's record of which lines went out is kept. Longer than any
+    # window anybody writes, short enough that the record stays small.
+    HISTORY_DAYS = 60
 
     def prefs(user)
       user&.byte_prefs.to_h[KEY].to_h
     end
 
     def prompt(user)
-      prefs(user)["prompt"].to_s
+      prefs(user)["prompt"].presence || DEFAULT_PROMPT
     end
 
-    def off(user)
-      Array(prefs(user)["off"]).map(&:to_sym) & PARTS.keys
-    end
+    # Saved empty goes back to the default, so there's always something to
+    # edit and a briefing is never asked to be about nothing.
+    def save!(user, prompt:)
+      text = prompt.to_s.strip.gsub(/\r\n?/, "\n")
+      raise ArgumentError, "Keep it under #{PROMPT_MAX} characters" if text.length > PROMPT_MAX
 
-    def on?(user, part)
-      off(user).exclude?(part.to_sym)
-    end
-
-    # `prompt` replaces the whole prompt when given (blank clears it). `parts`
-    # is a part => on/off hash, and only the parts named in it change.
-    def save!(user, prompt: nil, parts: nil)
+      lines(text).each { |line|
+        begin
+          rules(line[:rules])
+        rescue ArgumentError => e
+          raise ArgumentError, "#{line[:raw]}: #{e.message}"
+        end
+      }
+      text = "" if text == DEFAULT_PROMPT
       current = prefs(user)
-      saved   = current.dup
-      unless prompt.nil?
-        text = prompt.to_s.strip
-        raise ArgumentError, "Keep it under #{PROMPT_MAX} characters" if text.length > PROMPT_MAX
-
-        saved["prompt"] = text
-      end
-      unless parts.nil?
-        off = off(user)
-        parts.to_h.each { |part, on|
-          key = part.to_s.to_sym
-          raise ArgumentError, "There's no #{part} part" unless PARTS.key?(key)
-
-          ActiveModel::Type::Boolean.new.cast(on) ? off.delete(key) : (off |= [key])
-        }
-        saved["off"] = off.map(&:to_s)
-      end
-      saved = saved.compact_blank
+      saved   = current.merge("prompt" => text).compact_blank
       user.update!(byte_prefs: user.byte_prefs.to_h.merge(KEY => saved)) if saved != current
-      saved
+      self.prompt(user)
     end
 
-    # The prompt with every `[jil:N]` run and replaced, and whatever the tasks
+    # ---- reading the prompt ------------------------------------------------
+
+    # Every non-blank line: its text without the braces, the braces' contents,
+    # and the part it names when it's a marker on its own.
+    def lines(text)
+      text.to_s.lines.map(&:strip).compact_blank.map { |raw|
+        rules = raw[RULES_RX, 1]
+        body  = raw.sub(RULES_RX, "").strip
+        name  = body[MARKER_RX, 1]&.downcase&.squish
+        part  = PARTS.find { |_key, info| info[:marker] == name }&.first
+        { raw: raw, body: body, rules: rules, part: part, key: line_key(body) }
+      }
+    end
+
+    # Which line a record is about, by its words. Changing how often a line
+    # comes up keeps its history; changing what it says starts a new one.
+    def line_key(body)
+      Digest::SHA1.hexdigest(body.to_s.downcase.squish).first(12)
+    end
+
+    # The braces at the end of a line, as terms separated by a comma and a
+    # space:
+    #
+    #   {25%}                  a 1 in 4 chance on any briefing
+    #   {max 2 per week}       at most twice in any 7 days, counting the
+    #                          briefings it went out in
+    #   {cron: * * 1-5}        only on days the cron matches; the time fields
+    #                          of a five-field cron are ignored, since a
+    #                          briefing comes when it comes
+    #   {weekdays} {weekends} {mon wed fri}
+    #
+    # Unknown terms raise, so a typo is refused at save rather than quietly
+    # ignored every morning.
+    def rules(text)
+      out = {}
+      text.to_s.split(/,\s+/).map(&:strip).compact_blank.each { |term|
+        case term.downcase
+        when /\A(\d{1,3})\s*%\z/
+          out[:chance] = Regexp.last_match(1).to_i.clamp(0, 100)
+        when /\Amax\s+(\d+)\s+(?:per|in)\s+(\d+\s+)?(day|week)s?\z/
+          count, span, unit = Regexp.last_match.captures
+          days = (span.presence || 1).to_i * (unit == "week" ? 7 : 1)
+          raise ArgumentError, "max needs at least 1 per at least 1 day" if count.to_i < 1 || days < 1
+
+          out[:max] = [count.to_i, days]
+        when /\Acron:\s*(.+)\z/
+          out[:cron] = cron!(Regexp.last_match(1))
+        when "weekdays" then out[:cron] = cron!("* * 1-5")
+        when "weekends" then out[:cron] = cron!("* * 0,6")
+        when /\A(?:(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*)+\z/
+          days = term.downcase.split.map { |day| DAY_NAMES.fetch(day.first(3)) }
+          out[:cron] = cron!("* * #{days.uniq.sort.join(",")}")
+        else
+          raise ArgumentError, "don't know #{term.inspect}; try 25%, max 1 per 3 days, weekdays, mon wed fri or cron: * * 1-5"
+        end
+      }
+      out
+    end
+
+    # Day of month, month and day of week; a five-field cron's minute and hour
+    # are dropped.
+    def cron!(text)
+      fields = text.split
+      fields = fields.last(3) if fields.length == 5
+      raise ArgumentError, "cron needs day-of-month, month and weekday" unless fields.length == 3
+
+      line = "0 0 #{fields.join(" ")}"
+      raise ArgumentError, "#{text.inspect} isn't a cron" if ::Fugit::Cron.parse(line).nil?
+
+      line
+    end
+
+    # ---- deciding a day ----------------------------------------------------
+
+    # The lines that go out in this briefing, in the order they were written:
+    # each `{ part: }` or `{ text:, key: }`, plus what the tasks asked to have
+    # shown under the message.
+    #
+    # The stash keeps its own count, from when an idea was actually SAID
+    # (Buddy::BriefingFacts.stash_due), so its `max` sets that spacing instead
+    # of being counted here.
+    def plan(user, now: Time.current, rng: Random)
+      today   = Buddy::Day.today(user, now: now)
+      history = prefs(user)["shown"].to_h
+      order   = []
+      show    = []
+      lines(prompt(user)).each { |line|
+        terms = safe_rules(line[:rules])
+        next unless due?(terms, today, history[line[:key]], line[:part] == :stash, rng)
+
+        if line[:part]
+          order << { part: line[:part], key: line[:key] }
+        else
+          shown = render(user, line[:body])
+          show.concat(shown[:show])
+          order << { text: shown[:prompt], key: line[:key] } if shown[:prompt].present?
+        end
+      }
+      { order: order, show: show }
+    end
+
+    def due?(terms, today, dates, own_count, rng)
+      return false if terms[:cron] && !::Fugit::Cron.parse(terms[:cron]).match?(today.in_time_zone.beginning_of_day)
+      return false if terms[:max] && !own_count && over?(terms[:max], today, dates)
+      return false if terms[:chance] && rng.rand(100) >= terms[:chance]
+
+      true
+    end
+
+    def over?((count, days), today, dates)
+      from = today - (days - 1)
+      Array(dates).count { |date| date_of(date)&.between?(from, today) } >= count
+    end
+
+    # A line saved before a term was understood is due on every rule it does
+    # have; save! refuses new ones.
+    def safe_rules(text)
+      rules(text)
+    rescue ArgumentError
+      {}
+    end
+
+    def date_of(value)
+      Date.iso8601(value.to_s)
+    rescue Date::Error
+      nil
+    end
+
+    # The stash's spacing, off its line's `max`: once in 3 days is 3 days, twice
+    # a week is three and a half. Nil without one, which is the default.
+    def stash_spacing(user)
+      line = lines(prompt(user)).find { |l| l[:part] == :stash }
+      max  = line && safe_rules(line[:rules])[:max]
+      max && (max[1].days / max[0])
+    end
+
+    # Written when the briefing goes out, so a line's `max` counts briefings
+    # it was in, never previews of the prompt.
+    def stamp!(user, keys, now: Time.current)
+      keys = Array(keys).compact_blank.uniq
+      return if user.nil? || keys.empty?
+
+      today   = Buddy::Day.today(user, now: now)
+      cutoff  = today - HISTORY_DAYS
+      shown   = prefs(user)["shown"].to_h.transform_values { |dates|
+        Array(dates).select { |date| date_of(date)&.>(cutoff) }
+      }
+      keys.each { |key| shown[key] = (Array(shown[key]) | [today.iso8601]) }
+      shown = shown.compact_blank
+      user.update!(byte_prefs: user.byte_prefs.to_h.merge(KEY => prefs(user).merge("shown" => shown)))
+    end
+
+    # ---- their own lines ---------------------------------------------------
+
+    # A line with every `[jil:N]` run and replaced, and whatever the tasks
     # asked to have shown under the message.
     #
-    # A task returning a String is text in the prompt. A Hash gives `prompt`
-    # for the prompt and `show` for markdown put under the reply exactly as
-    # written - a chart, a table - the way the forecast table goes on. A task
-    # returning nothing takes its marker away, which is how a nudge that only
-    # comes some mornings says "not today".
+    # A task returning a String is text in the line. A Hash gives `prompt` for
+    # the line and `show` for markdown put under the reply exactly as written -
+    # a chart, a table - the way the forecast table goes on. A line left with
+    # nothing in it is left out.
     #
     # Only the person's own tasks run. A marker naming anything else, or a task
     # that fails, leaves nothing behind: one broken task costs its own line and
     # never the briefing.
-    def render(user)
-      text = prompt(user)
-      return { prompt: "", show: [] } if user.nil? || text.blank?
-
+    def render(user, text)
       show = []
-      out = text.gsub(JIL_EMBED) {
+      out = text.to_s.gsub(JIL_EMBED) {
         id, query = Regexp.last_match(1), Regexp.last_match(2)
         result = run(user, id, query)
         show << result[:show] if result[:show].present?
         result[:prompt]
       }
-      { prompt: tidy(out), show: show }
+      { prompt: out.squish, show: show }
     end
 
     def run(user, id, query)
@@ -126,36 +282,20 @@ module Buddy
       end
     end
 
-    # A marker that came back empty leaves its line blank, and a run of blank
-    # lines reads as a gap where something was meant to be.
-    def tidy(text)
-      text.gsub(/[ \t]+$/, "").gsub(/\n{3,}/, "\n\n").strip
+    # ---- Buddy's side (the edit_briefing tool) -----------------------------
+
+    def prompt_lines(user)
+      lines(prompt(user)).pluck(:raw)
     end
 
-    # The prompt a paragraph at a time, which is how Buddy adds to it and takes
-    # from it (the edit_briefing tool).
-    def paragraphs(user)
-      prompt(user).split(/\n\s*\n/).map(&:strip).compact_blank
-    end
-
-    # The one paragraph holding these words.
-    def paragraph!(user, words)
+    # The one line holding these words.
+    def line!(user, words)
       want  = words.to_s.downcase.squish
-      found = paragraphs(user).select { |para| para.downcase.squish.include?(want) }
-      raise "nothing in their briefing prompt says #{words.inspect}" if found.empty?
-      raise "more than one paragraph says #{words.inspect}; say more of it" if found.many?
+      found = prompt_lines(user).select { |line| line.downcase.squish.include?(want) }
+      raise "nothing in their briefing says #{words.inspect}" if found.empty?
+      raise "more than one line says #{words.inspect}; say more of it" if found.many?
 
       found.first
-    end
-
-    # "Weather, chores" as part => on, by label or key.
-    def parts_from(names, on)
-      names.to_s.split(",").map(&:strip).compact_blank.to_h { |name|
-        key = PARTS.find { |k, part| [k.to_s, part[:label].downcase].include?(name.downcase) }&.first
-        raise "there's no #{name} part; they are #{PARTS.values.pluck(:label).join(", ")}" if key.nil?
-
-        [key, on]
-      }
     end
   end
 end

@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# Their briefing changed by talking to Buddy lands on the same settings the
+# Their briefing changed by talking to Buddy lands on the same prompt the
 # Briefing page edits.
 RSpec.describe "Buddy edit_briefing tool" do
   let(:user) { create(:user) }
@@ -19,40 +19,28 @@ RSpec.describe "Buddy edit_briefing tool" do
     tool[:execute].call(resolved, ctx).tap { user.reload }
   end
 
-  it "adds a paragraph after the ones already there" do
-    Buddy::BriefingPrefs.save!(user, prompt: "Count down to Friday.")
-    run(add: "Remind them to get some exercise in.")
+  it "adds a line after the ones already there" do
+    run(add: "Remind them to get some exercise in. {25%}")
 
-    expect(Buddy::BriefingPrefs.prompt(user)).to eq("Count down to Friday.\n\nRemind them to get some exercise in.")
+    expect(Buddy::BriefingPrefs.prompt(user)).to eq("#{Buddy::BriefingPrefs::DEFAULT_PROMPT}\nRemind them to get some exercise in. {25%}")
   end
 
-  it "swaps one paragraph for another in one call" do
-    Buddy::BriefingPrefs.save!(user, prompt: "Count down to Friday.\n\nRemind them to stretch.")
+  it "swaps one line for another, and takes a part out", :aggregate_failures do
+    Buddy::BriefingPrefs.save!(user, prompt: "[weather]\n[chores]\nRemind them to stretch.")
     run(remove: "stretch", add: "Remind them to go for a walk.")
+    run(remove: "[weather]")
 
-    expect(Buddy::BriefingPrefs.prompt(user)).to eq("Count down to Friday.\n\nRemind them to go for a walk.")
+    expect(Buddy::BriefingPrefs.prompt(user)).to eq("[chores]\nRemind them to go for a walk.")
   end
 
-  it "switches parts off and back on by name, leaving the prompt alone", :aggregate_failures do
-    Buddy::BriefingPrefs.save!(user, prompt: "Keep me.")
-    result = run(leave_out: "weather, Chores")
-
-    expect(Buddy::BriefingPrefs.off(user)).to contain_exactly(:weather, :jobs)
-    expect(Buddy::BriefingPrefs.prompt(user)).to eq("Keep me.")
-    expect(Buddy::Tools[:edit_briefing][:receipt].call(result, nil)).to include("Weather", "Chores")
-
-    run(include: "weather")
-    expect(Buddy::BriefingPrefs.off(user)).to eq([:jobs])
-  end
-
-  it "says so when there is nothing to change or no such part", :aggregate_failures do
+  it "refuses braces it doesn't understand and asks for something to do", :aggregate_failures do
+    expect { run(add: "Stretch. {often}") }.to raise_error(/don't know/)
     expect { run({}) }.to raise_error(/say what/)
-    expect { run(leave_out: "horoscope") }.to raise_error(/no horoscope part/)
   end
 
-  it "lists their paragraphs so a request naming one finds the tool" do
-    Buddy::BriefingPrefs.save!(user, prompt: "Count down to Friday.\n\nNudge me to exercise.")
+  it "lists their lines so a request naming one finds the tool" do
+    Buddy::BriefingPrefs.save!(user, prompt: "[weather]\nNudge me to exercise. {25%}")
 
-    expect(Buddy::Tools.roster_line(Buddy::Tools[:edit_briefing], user)).to eq("Theirs: Count down to Friday., Nudge me to exercise..")
+    expect(Buddy::Tools.roster_line(Buddy::Tools[:edit_briefing], user)).to eq("Theirs: Nudge me to exercise. {25%}, [weather].")
   end
 end
