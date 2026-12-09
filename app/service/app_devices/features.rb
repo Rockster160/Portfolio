@@ -3,9 +3,10 @@ module AppDevices
   # each one takes and the Jil triggers its data arrives under. The device page
   # renders straight from this.
   #
-  # A `permission` feature needs iOS to allow it first. It can only be switched
-  # on once the phone has asked and been allowed; after that it is configured
-  # here like any other.
+  # A `permission` feature needs iOS to allow it first. Asked for before it's
+  # allowed, it waits, saying where to allow it (`waiting`), and switches on by
+  # itself once the app reports it allowed; after that it is configured here
+  # like any other.
   #
   # Each feature names the `apps` it's in (AppDevice::APPS), Buddy alone unless
   # it says otherwise, and a device only ever offers its own app's. An option or
@@ -16,6 +17,7 @@ module AppDevices
       :title,
       :info,
       :permission,
+      :waiting,
       :options,
       :triggers,
       :tasks,
@@ -28,6 +30,9 @@ module AppDevices
       def info_for(app)
         info.is_a?(Hash) ? info.fetch(app.to_s.to_sym) { info.values.first } : info
       end
+
+      # What to do while it waits on a permission: where to allow it.
+      def waiting_for = waiting || WAITING
 
       def options_for(app) = options.select { |option| option.in?(app) }
       def tests_for(app) = tests.select { |check| check.in?(app) }
@@ -53,6 +58,9 @@ module AppDevices
     Check = Struct.new(:key, :label, :info, :apps, keyword_init: true) {
       def in?(app) = apps.nil? || apps.include?(app.to_s.to_sym)
     }
+
+    # Where a permission is allowed, when the feature doesn't say.
+    WAITING = "Allow it for Buddy in Settings. It switches on by itself once you're back in the app.".freeze
 
     # What each server channel sends to the phone as a notification.
     PUSH_CHANNELS = {
@@ -282,6 +290,8 @@ module AppDevices
         title:      "Location",
         info:       "Sends this phone's position so Jil tasks can act on where you are.",
         permission: true,
+        waiting:    "Allow Location for Buddy in Settings, set to Always. It switches on by " \
+                    "itself once you're back in the app.",
         options:    [
           option(
             :location_mode,
@@ -456,6 +466,17 @@ module AppDevices
         title:    "Share sheet",
         info:     "Adds Buddy to the share sheet, sending a link, text or photo to Jil.",
         triggers: [trigger(:ios_share, "Sent to Jil", "ios_share:kind::url")],
+      ),
+      Feature.new(
+        key:        :calls,
+        title:      "Calls",
+        info:       "On a Mac: when another app starts using the mic, Buddy asks whether to " \
+                    "listen as chat, notes, a meeting or an interview, and records both sides " \
+                    "of the call for a full transcript. Needs the mic and screen and audio " \
+                    "recording.",
+        permission: true,
+        waiting:    "Allow Buddy in System Settings › Privacy & Security › Screen & System " \
+                    "Audio Recording, then quit and reopen Buddy. It switches on by itself.",
       ),
     ].map { |feature|
       feature.options ||= []

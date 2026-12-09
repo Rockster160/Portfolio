@@ -173,6 +173,9 @@ enum DeviceSync {
     )
     AppModel.shared.shell.refreshNativeInfo()
     AppIcon.wear(settings.appIcon)
+    // A device page showing a feature that waits on a permission redraws it: this sync may be
+    // the one that switched it on.
+    AppModel.shared.shell.emit("buddy:device-synced")
   }
 
   /// The calendars and reminder lists on the phone, so the site can offer them by name.

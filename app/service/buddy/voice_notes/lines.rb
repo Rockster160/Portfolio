@@ -64,7 +64,7 @@ module Buddy
       end
 
       def label(run)
-        "Speaker #{run["speaker"]}" if run["speaker"]
+        RecordingTranscript.label(run["speaker"]) if run["speaker"]
       end
 
       # `heard` with `said` kept in it, and :added for a new line, :replaced for

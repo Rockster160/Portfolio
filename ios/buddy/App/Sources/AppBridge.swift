@@ -78,6 +78,9 @@ enum AppBridge {
     case "voiceRecordStop":
       VoiceListener.shared.stopRecording()
       return nil
+    case "voiceCall":
+      // A button pressed on the call ask that the page hasn't started on yet.
+      return CallWatcher.shared.take()
     case "signOut":
       await AppModel.shared.signOut()
       return nil

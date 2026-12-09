@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_09_010857) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -291,6 +291,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_010857) do
     t.datetime "updated_at", null: false
     t.jsonb "permissions", default: {}, null: false
     t.jsonb "sources", default: {}, null: false
+    t.jsonb "waiting_on", default: [], null: false
     t.index ["apns_token"], name: "index_app_devices_on_apns_token"
     t.index ["token_digest"], name: "index_app_devices_on_token_digest", unique: true
     t.index ["user_id"], name: "index_app_devices_on_user_id"
@@ -2484,6 +2485,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_010857) do
     t.datetime "updated_at", null: false
     t.string "style"
     t.bigint "byte_conversation_id"
+    t.string "side"
     t.index ["byte_conversation_id"], name: "index_voice_note_audios_on_byte_conversation_id"
     t.index ["session", "piece"], name: "index_voice_note_audios_on_session_and_piece", unique: true
     t.index ["session", "started_at"], name: "index_voice_note_audios_on_session_and_started_at"

@@ -1,8 +1,13 @@
-<%= meta_title "#{@transcript.label} — #{@job.company}" %>
-<%= meta_description "Transcript — #{@job.company}." %>
+<% where = @job&.company || "Not filed" %>
+<%= meta_title "#{@transcript.label} — #{where}" %>
+<%= meta_description "Transcript — #{where}." %>
 
 <div class="wide-container interview-back-row">
-  <%= link_to "← #{@job.company}", interview_path(@job), class: :btn %>
+  <% if @job %>
+    <%= link_to "← #{@job.company}", interview_path(@job), class: :btn %>
+  <% else %>
+    <%= link_to "← Interviews", interviews_path, class: :btn %>
+  <% end %>
 </div>
 
 <%# ONE FORM OVER THE WHOLE PAGE.
@@ -11,14 +16,18 @@
    four minutes in, and you spot the handover the recorder missed a paragraph
    later. Two forms would mean saving, losing your place, and scrolling back. %>
 <div class="wide-container interviews-page transcript-page" data-interviews
-     style="--job-color: <%= @job.color %>;">
+     <%= tag.attributes(style: ("--job-color: #{@job.color};" if @job)) %>>
   <div class="app-card-container">
     <div class="app-card-title">
       <div class="job-identity">
         <div class="job-identity-names">
           <%= @transcript.label %>
           <div class="subtitle">
-            <%= @job.company %><%= " · #{@job.role}" if @job.role.present? %>
+            <% if @job %>
+              <%= @job.company %><%= " · #{@job.role}" if @job.role.present? %>
+            <% else %>
+              Not on an interview yet
+            <% end %>
           </div>
         </div>
       </div>
@@ -26,6 +35,17 @@
 
     <div class="app-card-body">
       <div class="app-card-inner" data-transcript-search>
+        <%# Nothing placed it on an interview, so it's filed from here, picking
+           from what the clock suggests first. %>
+        <% unless @job %>
+          <%= form_with url: attach_transcript_path(@transcript), method: :post,
+                local: true, class: "transcript-file-row" do %>
+            <%= select_tag :interview_id,
+                  options_for_select(recording_choices(@near, @live_jobs)),
+                  include_blank: "Which interview was this?" %>
+            <%= submit_tag "File it" %>
+          <% end %>
+        <% end %>
         <div class="transcript-meta-row">
           <span><%= pluralize(@transcript.turns.size, "turn") %></span>
           <% if @transcript.spoken_minutes %>
@@ -51,28 +71,27 @@
           <% if @transcript.cleaned? %>
             <%= link_to(
                   @clean ? "Read it as said" : "Read it cleaned up",
-                  interview_transcript_path(@job, @transcript,
-                    read: (@clean ? nil : :clean)),
+                  @transcript.page_path(read: (@clean ? nil : :clean)),
                 ) %>
           <% end %>
           <%# Going over the words again costs the same calls to be told the
              same thing, so it is pressed rather than repeated - and it is
              worth pressing once the speakers have been corrected by hand,
              because who was talking is half of what places a word. %>
-          <%= link_to "Check the words", tidy_interview_transcript_path(@job, @transcript),
+          <%= link_to "Check the words", @transcript.page_path(:tidy),
                 method: :post %>
           <%# Reading it back for how it went. Pressed rather than repeated for
              the same reason as the words - and worth pressing once the
              speakers are right, because a reading of how he did that does not
              know which half of the conversation is his is no reading at all. %>
           <%= link_to((@transcript.debriefed? ? "Read it again" : "How did I do"),
-                debrief_interview_transcript_path(@job, @transcript), method: :post) %>
+                @transcript.page_path(:debrief), method: :post) %>
           <%# Writing the readable version again, which is worth pressing after
              the words or the speakers have been corrected by hand - a cleaning
              made off a mishearing reads as a sentence he meant to say. %>
           <%= link_to((@transcript.cleaned? ? "Clean it up again" : "Clean it up"),
-                clean_interview_transcript_path(@job, @transcript), method: :post) %>
-          <%= link_to "Delete", interview_transcript_path(@job, @transcript),
+                @transcript.page_path(:clean), method: :post) %>
+          <%= link_to "Delete", (@job ? interview_transcript_path(@job, @transcript) : transcript_path(@transcript)),
                 method: :delete, class: "danger-link",
                 data: { confirm: "Delete this transcript? The file goes with it." } %>
         </div>
@@ -236,7 +255,7 @@
           </span>
         </div>
 
-        <%= form_with url: interview_transcript_path(@job, @transcript), method: :patch,
+        <%= form_with url: @transcript.page_path, method: :patch,
               local: true, class: "transcript-form" do %>
 
           <%# Open until somebody has been named, because until then every

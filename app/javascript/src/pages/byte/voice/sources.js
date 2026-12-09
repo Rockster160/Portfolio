@@ -139,6 +139,13 @@ export function stopRecordingNotes() {
   nativeCall("voiceRecordStop").catch(() => {});
 }
 
+// A button pressed on the Mac's call ask (CallWatcher.swift) that this page
+// hasn't started on yet: "chat", "notes", "meeting" or "interview", or null.
+export function takeCall() {
+  if (!nativeHandler()) return Promise.resolve(null);
+  return nativeCall("voiceCall").catch(() => null);
+}
+
 export function voiceAvailable() {
   return !!(nativeHandler() || window.SpeechRecognition || window.webkitSpeechRecognition);
 }

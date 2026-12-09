@@ -6,6 +6,7 @@
 #  duration             :float            default(0.0), not null
 #  piece                :string           not null
 #  session              :string           not null
+#  side                 :string
 #  started_at           :datetime         not null
 #  style                :string
 #  created_at           :datetime         not null
@@ -29,7 +30,13 @@ class VoiceNoteAudio < ApplicationRecord
 
   has_one_attached :file
 
+  # A call recorded on the Mac comes as two recordings side by side: `me`, the
+  # person's own mic, and `them`, what the call played. Everything else (the
+  # phone's notes) has no side and is one recording of the room.
+  SIDES = [:me, :them].freeze
+
   validates :session, :piece, :started_at, presence: true
+  validates :side, inclusion: { in: SIDES.map(&:to_s) }, allow_nil: true
 
   scope :ordered, -> { order(:started_at) }
 

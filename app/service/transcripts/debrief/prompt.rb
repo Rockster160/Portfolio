@@ -183,10 +183,19 @@ module Transcripts
         transcript.name_for(label)
       end
 
+      # Said when nothing places the recording on a job, so the notes are about
+      # the conversation itself rather than guesses about a company.
+      UNFILED = <<~TEXT.squish.freeze
+        Which job this interview was for isn't known. Read it as an interview in
+        general: what the conversation shows about the company and role is
+        context, and every note is still about this conversation.
+      TEXT
+
       def context(transcript)
         job = transcript.job_application
         [
           Speakers::Prompt.context(transcript),
+          (UNFILED if job.nil?),
           ("The recording is #{transcript.spoken_minutes} minutes long." if transcript.spoken_minutes),
           ("What the listing said it pays: #{job.pay}." if job&.pay.present?),
         ].compact.join(" ")

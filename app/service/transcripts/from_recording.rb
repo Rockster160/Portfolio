@@ -33,7 +33,7 @@ module Transcripts
 
     def turns(recording)
       recording.segments.map { |segment|
-        label = "Speaker #{segment[:speaker]}"
+        label = RecordingTranscript.label(segment[:speaker])
         {
           "raw"     => label,
           "speaker" => label,

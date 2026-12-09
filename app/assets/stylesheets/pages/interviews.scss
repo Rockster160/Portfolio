@@ -164,6 +164,15 @@
     align-items: center;
   }
 
+  // Filing a recording from its own page, above the conversation.
+  .transcript-file-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
   // What is no longer recorded, said plainly and undoable in one press.
   .interview-skips {
     margin: 0 0 8px;

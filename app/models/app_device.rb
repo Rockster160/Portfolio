@@ -20,6 +20,7 @@
 #  sources              :jsonb            not null
 #  timezone             :text
 #  token_digest         :text             not null
+#  waiting_on           :jsonb            not null
 #  widget_push_token    :text
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
@@ -167,6 +168,12 @@ class AppDevice < ApplicationRecord
     permissions.to_h[key.to_s].presence&.to_sym || :undetermined
   end
 
+  # Asked for, and not allowed yet: switched on by itself the next time the
+  # app says it's allowed, which it says every time it comes to the front.
+  def waiting?(key)
+    Array(waiting_on).include?(key.to_s)
+  end
+
   def preference(key)
     stored = (preferences || {})[key.to_s]
     stored.nil? ? DEFAULT_PREFERENCES[key.to_sym] : stored
@@ -188,10 +195,16 @@ class AppDevice < ApplicationRecord
   end
 
   # The device page's form. A permission feature switches on only once the
-  # phone has been allowed it, so a form can't turn on what iOS won't run.
-  def configure!(features: nil, preferences: nil)
+  # phone has been allowed it, so a form can't turn on what iOS won't run:
+  # one asked for before then (`want`) waits for it, until it's allowed or
+  # switched off again (`cancel`).
+  def configure!(features: nil, preferences: nil, want: nil, cancel: nil)
     attrs = {}
     attrs[:features] = allowed_features(features) unless features.nil?
+    if want || cancel
+      waiting = (Array(waiting_on) | [want.to_s].compact_blank) - [cancel.to_s]
+      attrs[:waiting_on] = still_waiting(waiting, attrs[:features] || self.features)
+    end
     attrs[:preferences] = self.preferences.to_h.merge(cast_preferences(preferences)) unless preferences.nil?
     update!(attrs)
     nudge!(settings: true)
@@ -200,8 +213,9 @@ class AppDevice < ApplicationRecord
   end
 
   # What the phone says about itself: what iOS allows, and which calendars and
-  # reminder lists there are to choose from. A feature allowed after a tap on
-  # the phone switches on; one iOS no longer allows switches off.
+  # reminder lists there are to choose from. `turn_on` is what was just asked
+  # for with a tap on the phone. Anything asked for switches on once iOS allows
+  # it, then or on any report after; one iOS no longer allows switches off.
   def report!(permissions: nil, sources: nil, turn_on: nil, unavailable: nil)
     if permissions
       states = permissions.to_h.to_h { |key, state| [key.to_s, state.to_s] }
@@ -216,7 +230,9 @@ class AppDevice < ApplicationRecord
       self.permissions = kept.merge(missing.index_with { "unavailable" })
     end
     self.sources = sources.to_h if sources
-    self.features = allowed_features(Array(features) | Array(turn_on).map(&:to_s))
+    wanted = Array(waiting_on) | Array(turn_on).map(&:to_s)
+    self.features = allowed_features(Array(features) | wanted)
+    self.waiting_on = still_waiting(wanted, features)
     save!
   end
 
@@ -312,6 +328,13 @@ class AppDevice < ApplicationRecord
   def allowed_features(list)
     keys = Array(list).map(&:to_s) & FEATURES.map(&:to_s)
     keys.select { |key| permitted?(key) }
+  end
+
+  # The ones asked for that need a permission this device can give and
+  # hasn't yet.
+  def still_waiting(keys, on)
+    keys = Array(keys).map(&:to_s) & PERMISSION_FEATURES.map(&:to_s)
+    keys.select { |key| available?(key) } - Array(on).map(&:to_s)
   end
 
   def cast_preferences(raw)

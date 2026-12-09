@@ -5,7 +5,7 @@ import WidgetKit
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
   func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     UNUserNotificationCenter.current().delegate = self
-    UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.baseCategories)
+    UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.baseCategories.union(CallWatcher.categories))
     BackgroundWork.register()
     FeatureManager.shared.resumeEnabledFeatures(launchOptions: launchOptions)
     if Session.isSignedIn {
@@ -98,6 +98,10 @@ enum NotificationResponder {
     let info = content.userInfo
     let actionId = response.actionIdentifier
 
+    if content.categoryIdentifier == CallWatcher.category {
+      CallWatcher.shared.answer(actionId)
+      return
+    }
     if actionId == UNNotificationDefaultActionIdentifier {
       if let raw = info["url"] as? String {
         AppModel.shared.open(urlString: raw)

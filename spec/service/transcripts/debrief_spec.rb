@@ -132,17 +132,17 @@ RSpec.describe Transcripts::Debrief do
       expect(asked).to be_empty
     end
 
-    # The read is of the conversation AGAINST the job it was for - the company,
-    # the role, the round. A recording off the laptop arrives before anybody
-    # knows which interview it was, so it waits for filing rather than being
-    # read generically.
-    it "refuses, and pays for nothing, until the recording is on an interview" do
+    # An interview nothing placed on a job still gets feedback, read as an
+    # interview in general rather than against a company it would be guessing.
+    it "reads one that's on no interview as an interview in general" do
       transcript = transcript!
       transcript.update!(job_application: nil, user: user)
       model_says(said)
 
-      expect(described_class.call(transcript).error).to eq(:unfiled)
-      expect(asked).to be_empty
+      expect(described_class.call(transcript).ok).to be(true)
+      expect(transcript.reload.debriefed_at).to be_present
+      expect(asked.sole).to include("Which job this interview was for isn't known")
+      expect(asked.sole).not_to include("Podium")
     end
 
     it "refuses, and pays for nothing, for a conversation too short to judge" do

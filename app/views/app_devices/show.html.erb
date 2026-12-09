@@ -45,11 +45,16 @@
     <% AppDevices::Features.for_app(app).each do |feature| %>
       <% next unless @device.available?(feature.key) %>
       <% permitted = @device.permitted?(feature.key) %>
-      <div class="panel-settings" id="feature-<%= feature.key %>">
+      <%# Asked for and not allowed yet: on as far as anyone asking is concerned,
+         saying where to allow it, and switched on by itself once it is. %>
+      <% waiting = !permitted && @device.waiting?(feature.key) %>
+      <div class="panel-settings" id="feature-<%= feature.key %>" <%= "data-buddy-waiting" if waiting %>>
         <label class="panel-setting">
           <span class="panel-setting-text">
             <span class="panel-setting-title"><%= feature.title %></span><%= render "app_devices/info", label: feature.title, text: feature.info_for(app) %>
-            <% unless permitted %>
+            <% if waiting %>
+              <span class="panel-setting-sub" data-buddy-permission-note>Waiting: <%= feature.waiting_for %></span>
+            <% elsif !permitted %>
               <% if @device.permission(feature.key) == :denied %>
                 <span class="panel-setting-sub" data-buddy-permission-note>Denied in Settings</span>
               <% else %>
@@ -57,13 +62,13 @@
               <% end %>
             <% end %>
           </span>
-          <%= check_box_tag "features[]", feature.key, @device.feature?(feature.key),
-            id: "feature-toggle-#{feature.key}", class: "panel-switch", disabled: !permitted %>
+          <%= check_box_tag "features[]", feature.key, @device.feature?(feature.key) || waiting,
+            id: "feature-toggle-#{feature.key}", class: "panel-switch", disabled: !permitted && !waiting %>
         </label>
 
-        <% if !permitted && @device.permission(feature.key) != :denied %>
+        <% unless permitted %>
           <button type="button" class="panel-btn panel-btn-primary panel-btn-block buddy-app-this-device-only"
-            data-buddy-allow="<%= feature.key %>">Allow</button>
+            data-buddy-allow="<%= feature.key %>"><%= waiting ? "Check again" : "Allow" %></button>
         <% end %>
 
         <%# Shown before iOS answers, so Allow opens the options straight away. %>

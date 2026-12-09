@@ -38,12 +38,7 @@ module TranscriptPass
     )
   end
 
-  # A recording nobody has filed has no page of its own: what there is to do
-  # with it is on the interview index, which is where the panel asking about it
-  # lives.
   def transcript_url(transcript)
-    return "/interviews" unless transcript.filed?
-
-    "/interviews/#{transcript.job_application_id}/transcripts/#{transcript.id}"
+    transcript.page_path
   end
 end

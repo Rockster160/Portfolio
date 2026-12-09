@@ -606,6 +606,15 @@ Rails.application.routes.draw do
       delete "skips/:skip_id", action: :unskip, as: :unskip
     end
   end
+  # An unfiled recording's own page: the page a filed one has under its
+  # interview, with filing it at the top.
+  constraints(id: /\d+/) do
+    get   "transcripts/:id"         => "job_transcripts#show", as: :loose_transcript
+    patch "transcripts/:id"         => "job_transcripts#update"
+    post  "transcripts/:id/tidy"    => "job_transcripts#tidy", as: :tidy_loose_transcript
+    post  "transcripts/:id/debrief" => "job_transcripts#debrief", as: :debrief_loose_transcript
+    post  "transcripts/:id/clean"   => "job_transcripts#clean", as: :clean_loose_transcript
+  end
 
   # is the thing you open during a search, not the record it stores.
   # A picture pasted into a note's body, and the short path the markdown in it

@@ -25,8 +25,9 @@ RSpec.describe "Voice session notes (JS-side)" do
   # `voice` itself, and `cuts`, how many times the page ended a line.
   #
   # `stored` is the browser's storage as the page finds it on load, and
-  # `start: false` leaves starting to the page itself.
-  def run(steps, stored: {}, start: true)
+  # `start: false` leaves starting to the page itself. `pressed` is a button on
+  # the Mac's call ask waiting for the page, and `endCall()` the call ending.
+  def run(steps, stored: {}, start: true, pressed: nil)
     JsRunner.eval_module(
       <<~JS,
         const el = () => {
@@ -50,6 +51,11 @@ RSpec.describe "Voice session notes (JS-side)" do
           removeEventListener() {},
           webkit: { messageHandlers: { buddy: { postMessage: ({ name, args }) => {
             if (name === "voiceCut") cuts += 1;
+            if (name === "voiceCall") {
+              const style = globalThis.pressedCall;
+              globalThis.pressedCall = null;
+              return Promise.resolve(style);
+            }
             calls.push({ name, session: args?.session ?? null, style: args?.style ?? null });
             return Promise.resolve();
           } } } },
@@ -67,6 +73,7 @@ RSpec.describe "Voice session notes (JS-side)" do
           removeItem: (key) => { delete store[key]; },
         };
         globalThis.navigator = {};
+        globalThis.pressedCall = #{pressed.to_json};
 
         const { initVoice } = await import(#{bundle.to_json});
         const lines = [];
@@ -95,6 +102,9 @@ RSpec.describe "Voice session notes (JS-side)" do
         const hide = () => {
           document.hidden = true;
           documentListeners.visibilitychange.forEach((fn) => fn());
+        };
+        const endCall = () => {
+          (listeners["buddy:call"] || []).forEach((fn) => fn({ detail: { type: "end" } }));
         };
         const stopped = (error) => {
           (listeners["buddy:voice"] || []).forEach((fn) => fn({ detail: { type: "stopped", error } }));
@@ -216,6 +226,43 @@ RSpec.describe "Voice session notes (JS-side)" do
     record = result[:calls].find { |call| call[:name] == "voiceRecord" }
     expect(record).to include(style: "interview", session: be_present)
     expect(names.index("voiceRecordStop")).to be > names.index("voiceRecord")
+  end
+
+  it "takes a call pressed as a meeting as notes, and ends them when the call ends", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await wait(50);
+        endCall();
+        await wait(50);
+      JS
+      start:   false,
+      pressed: "meeting",
+    )
+
+    names = result[:calls].pluck(:name)
+    record = result[:calls].find { |call| call[:name] == "voiceRecord" }
+    expect(record).to include(style: "meeting", session: be_present)
+    expect(names.index("voiceRecordStop")).to be > names.index("voiceRecord")
+    expect(result[:finished]).to eq([record[:session]])
+    expect(result[:active]).to be(false)
+  end
+
+  it "records a call pressed as chat without taking notes", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await wait(50);
+        endCall();
+        await wait(50);
+      JS
+      start:   false,
+      pressed: "chat",
+    )
+
+    record = result[:calls].find { |call| call[:name] == "voiceRecord" }
+    expect(record).to include(style: "chat")
+    expect(result[:calls].pluck(:name)).to include("voiceRecordStop")
+    expect(result[:finished]).to be_empty
+    expect(result[:active]).to be(false)
   end
 
   it "listens again by itself when the app's listener gives out in notes" do

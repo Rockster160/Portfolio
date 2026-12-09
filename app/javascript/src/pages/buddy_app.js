@@ -214,51 +214,52 @@ $(document).ready(function() {
       window.scrollBy(0, fresh.getBoundingClientRect().bottom - before)
     }
 
+    // A feature's panel drawn again as the server has it now: on, or waiting
+    // on a permission and saying where to allow it.
+    function redraw(key) {
+      return fetch(window.location.href, { headers: { "Accept": "text/html" } }).then(function(response) {
+        return response.text()
+      }).then(function(page) {
+        const fresh = new DOMParser().parseFromString(page, "text/html").getElementById("feature-" + key)
+        const current = document.getElementById("feature-" + key)
+        if (!fresh || !current || fresh.outerHTML === current.outerHTML) return
+
+        replaceInPlace(current, fresh)
+        remember(fresh)
+      })
+    }
+
     // The feature shows as on, its options open, the moment Allow is tapped;
-    // iOS can take a while to answer (Location asks twice). Refused, it goes
-    // back. Allowed, only the options are fetched again, for what the phone
-    // has just sent (its calendars and lists).
+    // iOS can take a while to answer (Location asks twice). Not allowed yet,
+    // it waits rather than going back to off: the panel says where to allow
+    // it, and it switches on by itself once the app is back in front with it
+    // allowed. Allowed, the panel is drawn again for what the phone has just
+    // sent (its calendars and lists).
     $(settings).on("click", "[data-buddy-allow]", function() {
       const button = this
       const key = button.dataset.buddyAllow
       const panel = document.getElementById("feature-" + key)
       const toggle = panel.querySelector("[name='features[]']")
       const options = panel.querySelector("[data-buddy-options]")
-      const note = panel.querySelector("[data-buddy-permission-note]")
 
-      function show(allowed) {
-        button.hidden = allowed
-        if (note) note.hidden = allowed
-        options.hidden = !allowed
-        toggle.disabled = !allowed
-        toggle.checked = allowed
-      }
-
-      show(true)
-      BuddyApp.call("requestPermission", { feature: key }).then(function(reply) {
-        if (reply && reply.state !== "granted") {
-          show(false)
-          if (reply.state === "denied") {
-            button.remove()
-            if (note) note.textContent = "Denied in Settings"
-          }
-          return
-        }
-
-        return fetch(window.location.href, { headers: { "Accept": "text/html" } }).then(function(response) {
-          return response.text()
-        }).then(function(page) {
-          const fresh = new DOMParser().parseFromString(page, "text/html")
-          const freshOptions = fresh.querySelector("#feature-" + key + " [data-buddy-options]")
-          const current = panel.querySelector("[data-buddy-options]")
-          if (!freshOptions || !current || freshOptions.innerHTML === current.innerHTML) return
-
-          replaceInPlace(current, freshOptions)
-          remember(freshOptions)
-        })
+      button.disabled = true
+      options.hidden = false
+      toggle.checked = true
+      BuddyApp.call("requestPermission", { feature: key }).then(function() {
+        return redraw(key)
       }).catch(function(error) {
-        show(false)
         failed(error)
+        return redraw(key)
+      }).finally(function() {
+        button.disabled = false
+      })
+    })
+
+    // The app reports what's allowed each time it comes back to the front,
+    // which is when something waiting may have just switched on.
+    window.addEventListener("buddy:device-synced", function() {
+      settings.querySelectorAll("[data-buddy-waiting]").forEach(function(panel) {
+        redraw(panel.id.replace(/^feature-/, ""))
       })
     })
 
@@ -282,6 +283,9 @@ $(document).ready(function() {
       request(settings.dataset.buddySettings, "PATCH", body).then(function(reply) {
         saved[input.name] = savedValue(reply)
         write(inputs, saved[input.name])
+        // Switching off one that was waiting stops the wait.
+        const waiting = input.closest("[data-buddy-waiting]")
+        if (waiting) redraw(input.value)
       }).catch(function(error) {
         write(inputs, before)
         failed(error)

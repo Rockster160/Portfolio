@@ -23,17 +23,24 @@ class AppDevicesController < ApplicationController
   # shows, so a switch iOS won't allow yet flips back.
   def update
     features = params.key?(:features) ? Array(params[:features]).compact_blank : nil
+    want = cancel = nil
     if params.key?(:feature)
       key = params[:feature].to_s
       on = ActiveModel::Type::Boolean.new.cast(params[:on])
       features = on ? @device.features | [key] : @device.features - [key]
+      want = key if on
+      cancel = key unless on
     end
     preferences = params[:preferences]
     preferences = preferences.respond_to?(:permit!) ? preferences.permit!.to_h : nil
-    @device.configure!(features: features, preferences: preferences)
+    @device.configure!(features: features, preferences: preferences, want: want, cancel: cancel)
     respond_to do |format|
       format.json {
-        render json: { features: @device.features, preferences: @device.all_preferences }
+        render json: {
+          features:    @device.features,
+          waiting_on:  @device.waiting_on,
+          preferences: @device.all_preferences,
+        }
       }
       format.html { redirect_to app_device_path(@device), notice: "Saved" }
     end

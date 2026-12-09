@@ -9,6 +9,9 @@
 # The last piece of a session (`last`) asks the Mini for the transcript of the
 # whole recording, and so does any piece that turns up after that was asked:
 # it belongs in the transcript too (RecordingTranscript).
+#
+# A call recorded on the Mac sends two pieces for each stretch, one per `side`
+# (VoiceNoteAudio::SIDES).
 class Api::Ios::VoiceAudioController < Api::Ios::BaseController
   def create
     session = params.require(:session).to_s
@@ -24,6 +27,7 @@ class Api::Ios::VoiceAudioController < Api::Ios::BaseController
         started_at:        Time.zone.parse(params.require(:started_at).to_s),
         duration:          params[:duration].to_f,
         style:             params[:style].presence,
+        side:              side,
         byte_conversation: conversation,
       )
       audio.file.attach(file)
@@ -36,6 +40,11 @@ class Api::Ios::VoiceAudioController < Api::Ios::BaseController
   end
 
   private
+
+  def side
+    given = params[:side].to_s
+    VoiceNoteAudio::SIDES.map(&:to_s).include?(given) ? given : nil
+  end
 
   def conversation
     @conversation ||= (

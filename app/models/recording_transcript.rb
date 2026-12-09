@@ -39,6 +39,11 @@
 #           the live lines look like.
 #   upload  a recording dropped on an interview, attached here.
 #
+# A call recorded on the Mac is two recordings on one clock, the person's mic
+# and what the call played (VoiceNoteAudio::SIDES). The Mini hears each side on
+# its own: everything off the mic is speaker 0, the person themselves, and the
+# call's side is split into Speaker 1, 2 and on as usual.
+#
 # A newer request supersedes an older one: every request bumps `version`, and
 # only an answer for the current version is kept. A piece arriving after the
 # notes ended asks again with everything, so a transcript is never missing the
@@ -64,6 +69,24 @@ class RecordingTranscript < ApplicationRecord
   WAITING_FOR = 7.days
 
   scope :still_waiting, -> { waiting.where(updated_at: WAITING_FOR.ago..) }
+
+  # The speaker number the Mini gives the person's own side of a call.
+  MINE = 0
+  MINE_LABEL = "Me".freeze
+
+  # On speakers, the mic hears the call too, so the person's side repeats the
+  # other side's words. A turn of theirs is that echo when this share of its
+  # words was said on the call within ECHO_SLACK seconds of it. A turn this
+  # short has to match all of its words: "yeah" over someone else's "yeah" is
+  # as likely to be them answering.
+  ECHO_SHARE = 0.6
+  ECHO_SLACK = 2.0
+  ECHO_SHORT = 3
+
+  # What a speaker number is called wherever the transcript is shown or read.
+  def self.label(number)
+    number.to_i == MINE ? MINE_LABEL : "Speaker #{number}"
+  end
 
   # Asks for the transcript of a notes session, or asks again with whatever
   # has arrived since. Nil when the phone recorded nothing for it: notes
@@ -124,8 +147,17 @@ class RecordingTranscript < ApplicationRecord
     pieces = audio_pieces.to_a
     zero = pieces.first&.started_at
     pieces.map { |piece|
-      { url: piece.file.url(expires_in: URL_TTL), offset: (piece.started_at - zero).round(3) }
+      {
+        url:    piece.file.url(expires_in: URL_TTL),
+        offset: (piece.started_at - zero).round(3),
+        side:   piece.side,
+      }.compact
     }
+  end
+
+  # Whether the person's own side is known: a call recorded on the Mac.
+  def sided?
+    segments.any? { |segment| segment[:speaker] == MINE }
   end
 
   def audio_pieces
@@ -176,7 +208,9 @@ class RecordingTranscript < ApplicationRecord
 
   def deliver
     case kind.to_sym
-    when :notes then Buddy::VoiceNotes::Recording.apply!(self)
+    when :notes
+      Buddy::VoiceNotes::Recording.apply!(self)
+      Transcripts::FromInterview.call(self)
     when :upload then Transcripts::FromRecording.call(self)
     end
   end
@@ -206,7 +240,33 @@ class RecordingTranscript < ApplicationRecord
     {
       "duration" => (given["duration"] || given[:duration]).to_f,
       "speakers" => (given["speakers"] || given[:speakers]).to_i,
-      "segments" => segments,
+      "segments" => without_echo(segments),
     }
+  end
+
+  # The person's turns, less the ones that are only the call coming back
+  # through the mic.
+  def without_echo(segments)
+    theirs = segments.reject { |segment| segment["speaker"] == MINE }
+    return segments if theirs.size == segments.size || theirs.empty?
+
+    segments.reject { |segment| segment["speaker"] == MINE && echo?(segment, theirs) }
+  end
+
+  def echo?(segment, theirs)
+    words = words_in(segment["text"])
+    return false if words.empty?
+
+    near = theirs.select { |their|
+      their["start"] < segment["end"] + ECHO_SLACK && segment["start"] < their["end"] + ECHO_SLACK
+    }
+    heard = near.flat_map { |their| words_in(their["text"]) }.to_set
+    shared = words.count { |word| heard.include?(word) }
+    needed = words.length < ECHO_SHORT ? words.length : words.length * ECHO_SHARE
+    shared >= needed
+  end
+
+  def words_in(text)
+    text.to_s.downcase.scan(/[[:alnum:]']+/)
   end
 end

@@ -151,17 +151,28 @@ final class VoiceListener {
 
   /// Records what's heard for notes in `session` until `stopRecording`, whatever happens to the
   /// transcribing in between. Only while listening: this never turns the mic on by itself.
+  ///
+  /// During a call on the Mac the mic is recorded as the `me` side and the call's sound as `them`.
+  /// Unless the call is taken as chat, the call's sound is also mixed into what the recognizer
+  /// hears, so the words on the page are both sides'; in chat, only what's said here is a message.
   func record(session: String, conversationId: String?, style: String) {
     guard listening else { return }
-    VoiceRecorder.shared.start(session: session, conversationId: conversationId, style: style)
+    let call = CallWatcher.shared.recordingCall
+    VoiceRecorder.shared.start(session: session, conversationId: conversationId, style: style, side: call ? "me" : nil)
     VoiceRecorder.shared.heard(true)
     feed.record(VoiceRecorder.shared)
+    if call {
+      VoiceRecorder.theirs.start(session: session, conversationId: conversationId, style: style, side: "them")
+      feed.mix(style == CallWatcher.Style.chat.rawValue ? nil : CallCapture.shared.mix)
+    }
     Task { await VoicePieceUploads.shared.flush() }
   }
 
   func stopRecording() {
     feed.record(nil)
+    feed.mix(nil)
     VoiceRecorder.shared.stop()
+    if VoiceRecorder.theirs.recording { VoiceRecorder.theirs.stop() }
     if !listening { stopAudio() }
   }
 
@@ -448,6 +459,8 @@ private final class AudioFeed: @unchecked Sendable {
   private var request: SFSpeechAudioBufferRecognitionRequest?
   private var tracker: SpeakerTracker?
   private var recorder: VoiceRecorder?
+  /// A call's sound, added into what's heard (but not what's recorded) during a call on the Mac.
+  private var callMix: CallMix?
   private var heard = 0.0
 
   var now: Double { lock.withLock { heard } }
@@ -464,15 +477,21 @@ private final class AudioFeed: @unchecked Sendable {
     lock.withLock { recorder = next }
   }
 
+  func mix(_ next: CallMix?) {
+    lock.withLock { callMix = next }
+  }
+
   func append(_ buffer: AVAudioPCMBuffer) {
-    let (current, tracker, recorder, at) = lock.withLock {
-      () -> (SFSpeechAudioBufferRecognitionRequest?, SpeakerTracker?, VoiceRecorder?, Double) in
+    let (current, tracker, recorder, mix, at) = lock.withLock {
+      () -> (SFSpeechAudioBufferRecognitionRequest?, SpeakerTracker?, VoiceRecorder?, CallMix?, Double) in
       let at = heard
       heard += Double(buffer.frameLength) / buffer.format.sampleRate
-      return (request, tracker, recorder, at)
+      return (request, tracker, recorder, callMix, at)
     }
-    current?.append(buffer)
-    tracker?.append(buffer, at: at)
+    // The mic alone is recorded: the call's side has a recording of its own.
     recorder?.append(buffer)
+    let heard = mix?.mixed(buffer) ?? buffer
+    current?.append(heard)
+    tracker?.append(heard, at: at)
   }
 }

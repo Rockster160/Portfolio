@@ -30,9 +30,15 @@
 //
 // Every line is kept in the browser until the server has it (./unsent), so a
 // dropped connection or a reload never loses what was said.
+//
+// On the Mac, a call starts a session too: Buddy asks when another app takes
+// the mic, and the button pressed is the style (CallWatcher.swift). Both sides
+// of the call are recorded for a full transcript whichever it is. Chat is the
+// session as usual, every pause a message; the others take notes. The session
+// ends when the call does.
 
 import { compilePhrases, interpret, joinSaid, hintPhrase, listenFor } from "./commands";
-import { nativeVoice, recordNotes, startSource, stopRecordingNotes } from "./sources";
+import { nativeVoice, recordNotes, startSource, stopRecordingNotes, takeCall } from "./sources";
 import { keepLine, sendUnsent, takeBackLine } from "./unsent";
 
 // How many words of new speech take the last message back. One word is as
@@ -195,6 +201,8 @@ export function initVoice({
   let notesChain = Promise.resolve();
   // Lines are waiting on this device because the server couldn't be reached.
   let stuck = false;
+  // A call on the Mac is being listened to, in any style.
+  let calling = false;
 
   const pauseMs = () => Number(settings.pause_ms) || 1500;
   const petName = () => conversation()?.buddy_name || "Buddy";
@@ -779,7 +787,8 @@ export function initVoice({
     clearTimeout(pauseTimer);
     clearTimeout(recoverTimer);
     recovering = false;
-    if (notes) stopRecordingNotes();
+    if (notes || calling) stopRecordingNotes();
+    calling = false;
     source?.stop();
     source = null;
     letSleep();
@@ -863,6 +872,36 @@ export function initVoice({
       });
     }
   });
+
+  // ---- calls --------------------------------------------------------------
+
+  // Chat records the call without taking notes; the other styles take notes,
+  // which records it as they always do.
+  async function startCall(style) {
+    if (!active) await start();
+    if (!active) return;
+
+    calling = true;
+    if (style !== "chat") {
+      if (notes !== style) takeNotes(style);
+      return;
+    }
+    recordNotes({ session: sessionId, conversationId: conversation()?.id ?? null, style: "chat" });
+    flash("Listening to the call");
+  }
+
+  function answerCall() {
+    takeCall().then((style) => { if (style) startCall(style); });
+  }
+
+  if (notesApi && !once && nativeVoice()) {
+    answerCall();
+    window.addEventListener("buddy:call", (event) => {
+      const type = event.detail?.type;
+      if (type === "start") answerCall();
+      if (type === "end" && calling) stop();
+    });
+  }
 
   // Stops listening, or puts away what the bubble is still showing.
   stopBtn?.addEventListener("click", () => {

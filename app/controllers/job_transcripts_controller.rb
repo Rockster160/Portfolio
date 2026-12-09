@@ -1,10 +1,15 @@
-# A recording of one conversation with one employer. Always nested under the
-# job, always scoped through the current user's jobs — same rule as notes: an
-# id from somebody else's search 404s rather than loading.
+# A recording of one conversation with one employer. Nested under the job,
+# always scoped through the current user's jobs — same rule as notes: an id
+# from somebody else's search 404s rather than loading.
+#
+# A recording nobody has filed yet has the same page on its own
+# (`/transcripts/:id`), scoped to its owner, with filing it at the top. Once
+# filed, that address sends it on to the page under its interview.
 class JobTranscriptsController < ApplicationController
   before_action :authorize_user
   before_action :load_job
   before_action :load_transcript, only: [:show, :update, :destroy, :tidy, :debrief, :clean]
+  before_action :follow_filing, only: [:show, :update, :tidy, :debrief, :clean]
 
   # The page, or the conversation as data.
   #
@@ -32,6 +37,7 @@ class JobTranscriptsController < ApplicationController
   # other reason to be here and it is one click away.
   def show
     @clean = @transcript.cleaned? && params[:read].to_s == "clean"
+    load_filing if @job.nil?
     respond_to do |format|
       format.html
       format.json { render json: conversation(@transcript) }
@@ -73,7 +79,7 @@ class JobTranscriptsController < ApplicationController
     @transcript.rename_speakers!(open_hash(:speakers)) if params[:speakers].present?
     moved = @transcript.reassign!(open_hash(:turns))
 
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       notice: moved.positive? ? "Saved. #{moved} turn#{"s" unless moved == 1} moved." : "Saved."
   end
 
@@ -86,11 +92,11 @@ class JobTranscriptsController < ApplicationController
   # reading, and neither is worth paying for on every page load.
   def tidy
     TranscriptTidyWorker.perform_async(@transcript.id, true)
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       notice: "Going back over the words. The page will say when it is done."
   rescue StandardError => e
     Rails.logger.warn("transcript tidy enqueue failed: #{e.class}: #{e.message}")
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       alert: "That could not be started just now."
   end
 
@@ -105,11 +111,11 @@ class JobTranscriptsController < ApplicationController
   # refuses a recording it has already read unless it is asked twice.
   def debrief
     TranscriptDebriefWorker.perform_async(@transcript.id, true)
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       notice: "Reading it back. The page will say when it is done."
   rescue StandardError => e
     Rails.logger.warn("transcript debrief enqueue failed: #{e.class}: #{e.message}")
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       alert: "That could not be started just now."
   end
 
@@ -121,11 +127,11 @@ class JobTranscriptsController < ApplicationController
   # have taken his false start out of her question.
   def clean
     TranscriptCleanWorker.perform_async(@transcript.id, true)
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       notice: "Cleaning it up. The page will say when it is done."
   rescue StandardError => e
     Rails.logger.warn("transcript clean enqueue failed: #{e.class}: #{e.message}")
-    redirect_to interview_transcript_path(@job, @transcript),
+    redirect_to @transcript.page_path,
       alert: "That could not be started just now."
   end
 
@@ -145,8 +151,8 @@ class JobTranscriptsController < ApplicationController
       id:                 transcript.id,
       title:              transcript.label,
       occurred_at:        transcript.occurred_at,
-      company:            @job.company,
-      job_application_id: @job.id,
+      company:            @job&.company,
+      job_application_id: @job&.id,
       job_note_id:        transcript.job_note_id,
       turns:              transcript.turns.map { |turn| spoken(transcript, turn) },
     }
@@ -180,12 +186,27 @@ class JobTranscriptsController < ApplicationController
     :them
   end
 
+  # No job is the unfiled page.
   def load_job
-    @job = current_user.job_applications.find(params[:interview_id])
+    @job = params[:interview_id] ? current_user.job_applications.find(params[:interview_id]) : nil
   end
 
   def load_transcript
-    @transcript = @job.transcripts.find(params[:id])
+    @transcript = (@job ? @job.transcripts : current_user.job_transcripts).find(params[:id])
+  end
+
+  # Filed since the link to it was made: its page is under the interview now.
+  def follow_filing
+    return unless @job.nil? && @transcript.filed?
+
+    redirect_to(@transcript.page_path(read: params[:read].presence))
+  end
+
+  # What filing it is chosen from: the interviews the clock suggests, then the
+  # rest of the live ones.
+  def load_filing
+    @near = Transcripts::Filing.candidates(@transcript)
+    @live_jobs = current_user.job_applications.live.order(:company).to_a
   end
 
   # `permit!` because the KEYS are the data: a speaker label is whatever the

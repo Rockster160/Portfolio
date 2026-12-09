@@ -43,13 +43,12 @@ class TranscriptsController < ApplicationController
   #
   # The booking is optional — a conversation that was never written down is
   # still a conversation with that company, and the recording is worth having
-  # on the application either way. Filing it is what starts the read of how it
-  # went; that pass refuses an unfiled recording, because it has no company,
-  # role or timeline to read the conversation against.
+  # on the application either way. Filing it reads how it went against the
+  # job, over again when it was already read as an interview in general.
   def attach
     application = current_user.job_applications.find(params[:interview_id])
     @transcript.file!(application, note: booking(application))
-    queue_debrief(@transcript)
+    queue_debrief(@transcript, again: @transcript.debriefed?)
 
     redirect_to interview_transcript_path(application, @transcript),
       notice: "Filed on #{application.company}. Reading it back now."
@@ -102,8 +101,8 @@ class TranscriptsController < ApplicationController
     { company: transcript.job_application.company, interview_id: transcript.job_application_id }
   end
 
-  def queue_debrief(transcript)
-    TranscriptDebriefWorker.perform_async(transcript.id)
+  def queue_debrief(transcript, again: false)
+    TranscriptDebriefWorker.perform_async(transcript.id, again)
   rescue StandardError => e
     Rails.logger.warn("transcript debrief enqueue failed: #{e.class}: #{e.message}")
   end

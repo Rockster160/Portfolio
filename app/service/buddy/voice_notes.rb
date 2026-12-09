@@ -35,13 +35,21 @@ module Buddy
   # interview. Taken in the app, a meeting or interview has each line labeled
   # with who said it, told apart by voice ("Speaker 2"), and is summarized as
   # one. An interview also gets tips from Buddy while it's going
-  # (Buddy::InterviewTips).
+  # (Buddy::InterviewTips), and once the recording is read it becomes a
+  # transcript of its own, read for how it went (Transcripts::FromInterview).
+  #
+  # On the Mac, notes can be a call: the app asks when another app starts
+  # using the mic, and records both sides of it.
   module VoiceNotes
     module_function
 
     KIND = "voice_notes".freeze
     SOURCE = "voice_notes".freeze
-    STYLES = [:notes, :meeting, :interview].freeze
+    STYLES = [:notes, :meeting, :interview, :chat].freeze
+
+    # A call taken as chat: what's said goes to Buddy as messages, and the
+    # recording is kept for its transcript alone, with nothing summarized.
+    CHAT_TRANSCRIPT = "The whole call, both sides, is under Raw notes.".freeze
 
     # Haiku on the Mini writes it (Buddy::GPT::Fallback.reader); this is what
     # OpenAI uses when the Mini can't be reached.
@@ -134,6 +142,7 @@ module Buddy
     def summarize!(message)
       return nil unless notes?(message)
       return nil if message.metadata["summarized_at"].present?
+      return nil if style_of(message) == :chat
 
       lines = lines_of(message)
       return nil if lines.empty?
@@ -200,6 +209,16 @@ module Buddy
       replies.where("byte_messages.metadata ->> 'notes_id' = ?", message.id.to_s).order(:id).last
     end
 
+    # A call taken as chat, once its recording is read: one message pointing at
+    # the transcript, and only the first time.
+    def transcript_ready!(message)
+      message.with_lock {
+        next nil if summary_reply(message)
+
+        reply!(message, CHAT_TRANSCRIPT, from_recording: true)
+      }
+    end
+
     # When the summary can't be written, the notes are still all there.
     def give_up!(message)
       return if message.metadata["summarized_at"].present?
@@ -230,6 +249,7 @@ module Buddy
           message.byte_conversation,
           running: draft.present?,
           style:   style_of(message),
+          mine:    mine?(batch),
         ),
         input:        [{ role: :user, content: pass_input(message, draft, batch) }],
       )
@@ -242,6 +262,13 @@ module Buddy
       text
     ensure
       client.finish if client.respond_to?(:finish)
+    end
+
+    # Whether any of these lines is the person's own side of a recorded call.
+    def mine?(lines)
+      lines.any? { |line|
+        Array(line["runs"]).any? { |run| run["speaker"] == RecordingTranscript::MINE }
+      }
     end
 
     # An interview's passes also get what it was for.

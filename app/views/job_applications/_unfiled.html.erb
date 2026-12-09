@@ -41,6 +41,8 @@
           </details>
 
           <div class="unfiled-actions">
+            <%= link_to "Open", loose_transcript_path(transcript) %>
+
             <%= form_with url: attach_transcript_path(transcript), method: :post,
                   local: true, class: "unfiled-attach" do %>
               <%= select_tag :interview_id,

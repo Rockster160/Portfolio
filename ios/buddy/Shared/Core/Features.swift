@@ -19,13 +19,14 @@ enum Feature: String, CaseIterable, Codable, Identifiable {
   case reminders
   case contacts
   case share
+  case calls
 
   var id: String { rawValue }
 
   /// Asks iOS for something before it can work, so it waits for a tap on the phone.
   var requiresPermission: Bool {
     switch self {
-    case .push, .alarms, .bluetoothBattery, .location, .health, .calendar, .reminders, .contacts:
+    case .push, .alarms, .bluetoothBattery, .location, .health, .calendar, .reminders, .contacts, .calls:
       return true
     case .actionableNotifications, .liveActivities, .hotLinks, .widgets, .quickCommands, .battery, .share:
       return false

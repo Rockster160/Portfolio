@@ -84,6 +84,49 @@ RSpec.describe "Buddy app device settings", type: :request do
     expect(page.css("[data-buddy-allow]").to_a.pluck("data-buddy-allow")).to include("location", "health")
   end
 
+  # Asked for before it's allowed, a feature waits instead of going back to
+  # off, and switches on by itself at the first report that says it's allowed.
+  describe "a permission feature asked for before it's allowed" do
+    def report(**body)
+      patch "/api/ios/device", params: body, headers: headers, as: :json
+    end
+
+    it "waits, then switches on by itself once the app reports it allowed", :aggregate_failures do
+      report(permissions: { location: :undetermined }, turn_on: [:location])
+      expect(device.reload.features).not_to include("location")
+      expect(device.waiting_on).to eq(["location"])
+
+      report(permissions: { location: :granted })
+      expect(device.reload.features).to include("location")
+      expect(device.waiting_on).to be_empty
+    end
+
+    it "waits when switched on from the page, and stops waiting when switched off", :aggregate_failures do
+      json = headers.merge("Accept" => "application/json")
+
+      patch app_device_path(device), params: { feature: :location, on: true }, headers: json, as: :json
+      expect(response.parsed_body["waiting_on"]).to eq(["location"])
+
+      patch app_device_path(device), params: { feature: :location, on: false }, headers: json, as: :json
+      expect(device.reload.waiting_on).to be_empty
+      report(permissions: { location: :granted })
+      expect(device.reload.features).not_to include("location")
+    end
+
+    it "shows as on, saying where to allow it, with a way to check again", :aggregate_failures do
+      device.update!(waiting_on: ["location"], permissions: { location: "denied" })
+
+      get app_device_path(device), headers: headers
+
+      page = Nokogiri::HTML(response.body)
+      expect(page.at("#feature-location")["data-buddy-waiting"]).not_to be_nil
+      expect(page.at("#feature-toggle-location")["checked"]).to eq("checked")
+      expect(page.at("#feature-toggle-location")["disabled"]).to be_nil
+      expect(page.at("#feature-location [data-buddy-permission-note]").text).to include("set to Always")
+      expect(page.at("#feature-location [data-buddy-allow]").text).to eq("Check again")
+    end
+  end
+
   it "leaves out what the device can't run at all" do
     device.update!(permissions: { live_activities: "unavailable" })
 

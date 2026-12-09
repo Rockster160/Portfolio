@@ -15,6 +15,8 @@ module Buddy
     #   one in place.
     # - Notes that never saved a single line still get one: a notes message is
     #   made for them, and the summary is written from the recording alone.
+    # - A call taken as chat has no notes of its own, only the recording: it
+    #   gets a notes message too, and a line saying the transcript is there.
     module Recording
       module_function
 
@@ -34,7 +36,11 @@ module Buddy
           message.update!(metadata: metadata)
         }
         VoiceNotes.broadcast(message)
-        BuddyVoiceNotesWorker.perform_async(message.id, transcript.version) if rewrite?(message, transcript)
+        if VoiceNotes.style_of(message) == :chat
+          VoiceNotes.transcript_ready!(message) if transcript.segments.any?
+        elsif rewrite?(message, transcript)
+          BuddyVoiceNotesWorker.perform_async(message.id, transcript.version)
+        end
         message
       end
 
@@ -79,7 +85,7 @@ module Buddy
             {
               at:      VoiceNotes.clock(message.user, said.iso8601),
               said_at: said.iso8601(3),
-              speaker: "Speaker #{segment[:speaker]}",
+              speaker: RecordingTranscript.label(segment[:speaker]),
               text:    segment[:text],
             }
           },

@@ -221,4 +221,91 @@ RSpec.describe "Recording transcripts", type: :request do
       expect(response.body).to include("transcribing…")
     end
   end
+
+  # A call recorded on the Mac: the person's mic and what the call played, side
+  # by side on one clock.
+  describe "a call recorded on the Mac" do
+    let(:call) {
+      [
+        { speaker: 1, start: 0.4, end: 3.0, text: "Thanks for making the time. Tell me about yourself." },
+        # Their question, back through the Mac's speakers into the mic.
+        { speaker: 0, start: 0.9, end: 3.4, text: "Thanks for making the time. Tell me about yourself." },
+        { speaker: 0, start: 3.5, end: 20.0, text: "I build automation tools in Rails, mostly background jobs." },
+        { speaker: 1, start: 21.0, end: 25.0, text: "What was the hardest bug you ran into?" },
+      ]
+    }
+
+    def send_sides(style: :interview)
+      send_piece("me-1", started, side: :me, style: style)
+      send_piece("them-1", started, side: :them, style: style, last: 1)
+    end
+
+    it "sends the Mini each side marked, and keeps the person's side without the echo", :aggregate_failures do
+      send_sides
+
+      expect(relayed.last[:audio].pluck(:side)).to contain_exactly("me", "them")
+      answer(RecordingTranscript.sole, call)
+
+      recording = RecordingTranscript.sole
+      expect(recording.segments.pluck(:speaker)).to eq([1, 0, 1])
+      expect(recording).to be_sided
+
+      BuddyVoiceNotesWorker.new.perform(*summaries.last)
+      expect(client).to have_received(:stream).with(
+        hash_including(
+          instructions: include('Lines labeled "Me" are the person'),
+          input:        [hash_including(content: include("Me: I build automation tools"))],
+        ),
+      )
+    end
+
+    it "makes an interview a transcript with their side settled, on no interview when none is booked" do
+      send_sides
+      answer(RecordingTranscript.sole, call)
+
+      transcript = user.job_transcripts.sole
+      expect(transcript).not_to be_filed
+      expect(transcript.title).to eq(Transcripts::FromInterview::TITLE)
+      expect(transcript.speakers["Me"]).to include("me" => true)
+      expect(transcript.speakers["Speaker 1"]).to include("me" => false)
+      expect(transcript.turns.pluck("speaker")).to eq(["Speaker 1", "Me", "Speaker 1"])
+      expect(RecordingTranscript.sole.job_transcript).to eq(transcript)
+    end
+
+    it "files the interview on the one booked when it was said" do
+      job = user.job_applications.create!(company: "Bluestaq", role: "Senior Engineer")
+      job.notes.create!(tag: :interview, occurred_at: started - 5.minutes, duration_minutes: 45)
+
+      send_sides
+      answer(RecordingTranscript.sole, call)
+
+      expect(user.job_transcripts.sole.job_application).to eq(job)
+    end
+
+    it "keeps a meeting as notes alone" do
+      send_sides(style: :meeting)
+      answer(RecordingTranscript.sole, call)
+
+      expect(notes.sole.metadata["style"]).to eq("meeting")
+      expect(JobTranscript.count).to eq(0)
+    end
+
+    it "keeps a call taken as chat for its transcript, without summarizing it", :aggregate_failures do
+      send_sides(style: :chat)
+      answer(RecordingTranscript.sole, call)
+      answer(RecordingTranscript.sole, call, version: RecordingTranscript.sole.request!.version)
+
+      made = notes.sole
+      reply = convo.byte_messages.where("metadata ->> 'notes_id' = ?", made.id.to_s).sole
+      expect(reply.body).to eq(Buddy::VoiceNotes::CHAT_TRANSCRIPT)
+      expect(summaries).to be_empty
+      expect(client).not_to have_received(:stream)
+    end
+
+    it "drops a side it doesn't know" do
+      send_piece("odd-1", started, side: :elsewhere, last: 1)
+
+      expect(VoiceNoteAudio.sole.side).to be_nil
+    end
+  end
 end

@@ -110,8 +110,7 @@ RSpec.describe "Recorded calls", type: :request do
       expect(response.body).to include("Brightwheel — Thursday, Oct 29 at 2:10 PM")
     end
 
-    # Filing it is what starts the read of how it went: that pass has no
-    # company, role or timeline to read the conversation against until now.
+    # Filing it reads how it went against the job it was for.
     it "is filed by hand onto the suggested booking, and read back once it is", :aggregate_failures do
       note = job.notes.create!(tag: :interview, occurred_at: user.parse_time("2026-10-29 14:00"))
 
@@ -119,8 +118,43 @@ RSpec.describe "Recorded calls", type: :request do
 
       expect(transcript.reload.job_application).to eq(job)
       expect(transcript.job_note).to eq(note)
-      expect(TranscriptDebriefWorker).to have_received(:perform_async).with(transcript.id)
+      expect(TranscriptDebriefWorker).to have_received(:perform_async).with(transcript.id, false)
       expect(response).to redirect_to(interview_transcript_path(job, transcript))
+    end
+
+    # Already read as an interview in general, it's read again against the job.
+    it "is read again once filed when it was read before it was" do
+      transcript.update!(debriefed_at: 1.hour.ago, debrief: { "read" => "Generic." })
+
+      post(attach_transcript_path(transcript), params: { interview_id: job.id })
+
+      expect(TranscriptDebriefWorker).to have_received(:perform_async).with(transcript.id, true)
+    end
+
+    it "has a page of its own, with filing it at the top", :aggregate_failures do
+      job.notes.create!(tag: :interview, occurred_at: user.parse_time("2026-10-29 14:00"))
+
+      get(loose_transcript_path(transcript))
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Not on an interview yet")
+      expect(response.body).to include("Podium — Thursday, Oct 29 at 2:00 PM")
+      expect(response.body).to include(attach_transcript_path(transcript))
+      expect(response.body).to include("Thanks for having me.")
+    end
+
+    it "sends its own page on to the interview once it's filed" do
+      transcript.file!(job)
+
+      get(loose_transcript_path(transcript))
+
+      expect(response).to redirect_to(interview_transcript_path(job, transcript))
+    end
+
+    it "is linked from the interview index" do
+      get(interviews_path)
+
+      expect(response.body).to include(loose_transcript_path(transcript))
     end
 
     it "is thrown away on its own" do

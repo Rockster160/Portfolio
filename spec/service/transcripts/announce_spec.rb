@@ -93,13 +93,12 @@ RSpec.describe Transcripts::Announce do
     expect(transcript.reload.announced_at).to be_nil
   end
 
-  # An unfiled recording has no page of its own, and the index is where it
-  # would be filed from.
-  it "links an unfiled recording to the interview index" do
+  # An unfiled recording has a page of its own, where it's filed from.
+  it "links an unfiled recording to its own page" do
     loose = user.job_transcripts.create!(
       turns: [{ "raw" => "Unknown", "speaker" => "Me", "text" => "Testing." }],
     )
 
-    expect(loose.reading_url).to end_with("/interviews")
+    expect(loose.reading_url).to end_with("/transcripts/#{loose.id}")
   end
 end

@@ -38,12 +38,13 @@ final class FeatureManager {
     WidgetCenter.shared.reloadAllTimelines()
   }
 
-  /// Asked from a page in the app ("Allow on this iPhone"). Allowed, the server switches the
-  /// feature on, and its settings come back with it.
+  /// Asked from a page in the app ("Allow on this iPhone"). The server hears it was asked for
+  /// either way: allowed, it switches on and its settings come back with it; not yet, it waits,
+  /// and switches on at whichever sync first reports it allowed.
   func requestPermission(_ feature: Feature) async -> PermissionState {
     _ = await permit(feature)
     let state = await Permissions.state(feature)
-    await DeviceSync.push(turnOn: state == .granted ? [feature] : [])
+    await DeviceSync.push(turnOn: [feature])
     return state
   }
 
@@ -92,6 +93,8 @@ final class FeatureManager {
       return await NativeSync.shared.requestContacts()
     case .bluetoothBattery:
       return await BatteryMonitor.shared.requestBluetooth()
+    case .calls:
+      return await CallWatcher.requestAccess()
     case .battery, .hotLinks, .widgets, .quickCommands, .share:
       return true
     }
@@ -109,6 +112,8 @@ final class FeatureManager {
       BatteryMonitor.shared.start()
     case .bluetoothBattery:
       BatteryMonitor.shared.startAccessories()
+    case .calls:
+      CallWatcher.shared.start()
     case .location:
       LocationService.shared.start()
     case .health:
@@ -141,6 +146,8 @@ final class FeatureManager {
       BatteryMonitor.shared.stop()
     case .bluetoothBattery:
       BatteryMonitor.shared.stopAccessories()
+    case .calls:
+      CallWatcher.shared.stop()
     case .location:
       LocationService.shared.stop()
     case .health:
@@ -230,6 +237,8 @@ enum Permissions {
       case .denied, .restricted: return .denied
       default: return .undetermined
       }
+    case .calls:
+      return CallWatcher.accessState
     case .actionableNotifications, .liveActivities, .hotLinks, .widgets, .quickCommands, .battery, .share:
       return .granted
     }
@@ -240,8 +249,9 @@ enum Permissions {
     var missing: [Feature] = []
     if DeviceKind.current == .mac {
       missing += [.liveActivities, .alarms]
-    } else if #unavailable(iOS 26) {
-      missing.append(.alarms)
+    } else {
+      missing.append(.calls)
+      if #unavailable(iOS 26) { missing.append(.alarms) }
     }
     if !HealthService.shared.isAvailable { missing.append(.health) }
     return missing

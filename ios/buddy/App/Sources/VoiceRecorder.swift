@@ -15,6 +15,10 @@ import UIKit
 /// says whether it was transcribed live (`heard`); one that wasn't is read on the phone afterwards,
 /// and what it said goes to the notes with it. A piece starts afresh whenever that changes, so no
 /// piece is half one and half the other.
+///
+/// A call on the Mac (CallWatcher) is recorded as two sides on one clock: this one hears the mic as
+/// the `me` side, and `theirs` records what the call plays (CallCapture) as the `them` side. Their
+/// side is never read on the Mac: the Mini reads both once the call is over.
 final class VoiceRecorder: @unchecked Sendable {
   struct Piece: Codable {
     let session: String
@@ -29,18 +33,23 @@ final class VoiceRecorder: @unchecked Sendable {
     var readAttempts: Int?
     /// The piece the recording ended on, which tells the server the whole of it can be read.
     var last: Bool?
+    /// Which side of a call it is: `me` or `them`. Nil for everything else.
+    var side: String?
   }
 
   private struct Session {
     let id: String
     let conversationId: String?
     let style: String
+    let side: String?
   }
 
   /// About how long a piece runs. A crash loses at most the one being recorded.
   private static let pieceSeconds = 60.0
 
   static let shared = VoiceRecorder()
+  /// The other side of a call on the Mac.
+  static let theirs = VoiceRecorder()
 
   static let folder: URL = {
     let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -65,12 +74,12 @@ final class VoiceRecorder: @unchecked Sendable {
   private var isRecording = false
   var recording: Bool { lock.withLock { isRecording } }
 
-  func start(session id: String, conversationId: String?, style: String) {
+  func start(session id: String, conversationId: String?, style: String, side: String? = nil) {
     lock.withLock { isRecording = true }
     queue.async {
-      if self.session?.id == id { return }
+      if self.session?.id == id && self.session?.side == side { return }
       self.close()
-      self.session = Session(id: id, conversationId: conversationId, style: style)
+      self.session = Session(id: id, conversationId: conversationId, style: style, side: side)
     }
   }
 
@@ -123,7 +132,8 @@ final class VoiceRecorder: @unchecked Sendable {
       duration: 0,
       conversationId: session.conversationId,
       style: session.style,
-      heard: live,
+      heard: live || session.side == "them",
+      side: session.side,
     )
     let settings: [String: Any] = [
       AVFormatIDKey: kAudioFormatMPEG4AAC,
@@ -201,7 +211,7 @@ final class VoiceRecorder: @unchecked Sendable {
     try? FileManager.default.removeItem(at: noteURL(piece.piece))
   }
 
-  private static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+  static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
     guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return nil }
     copy.frameLength = buffer.frameLength
     let from = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
@@ -272,6 +282,7 @@ actor VoicePieceUploads {
     if let conversation = piece.conversationId { fields["conversation_id"] = conversation }
     if let text = piece.text, !text.isEmpty { fields["text"] = text }
     if piece.last == true { fields["last"] = "1" }
+    if let side = piece.side { fields["side"] = side }
 
     do {
       _ = try await APIClient.shared.upload(

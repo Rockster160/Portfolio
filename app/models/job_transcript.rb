@@ -219,9 +219,23 @@ class JobTranscript < ApplicationRecord
   # so it lands on the interview index - which is where it would be filed from.
   def reading_url(**params)
     helpers = Rails.application.routes.url_helpers
-    return helpers.interviews_url unless filed?
+    return helpers.loose_transcript_url(id, **params) unless filed?
 
     helpers.interview_transcript_url(job_application_id, id, **params)
+  end
+
+  # The page, or one of the presses on it (`:tidy`, `:debrief`, `:clean`):
+  # under its interview once filed, and on its own until then.
+  def page_path(action=nil, **params)
+    helpers = Rails.application.routes.url_helpers
+    return helpers.public_send([action, :loose_transcript_path].compact.join("_"), id, **params) unless filed?
+
+    helpers.public_send(
+      [action, :interview_transcript_path].compact.join("_"),
+      job_application_id,
+      id,
+      **params,
+    )
   end
 
   # ONE PLACE DECIDES WHICH WORDS A TURN SHOWS.
