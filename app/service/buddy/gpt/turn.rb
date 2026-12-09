@@ -964,6 +964,17 @@ module Buddy
         body
       end
 
+      # What their own briefing tasks asked to have shown under the message - a
+      # chart, a table - exactly as the task wrote it and after the forecast,
+      # so it is the last thing on the message. See Buddy::BriefingPrefs#render.
+      def with_briefing_show(body)
+        return body unless today_briefing?
+        return body if body.blank? || body.strip == PLACEHOLDER
+
+        shown = Array(briefing_facts[:show]).map { |md| md.to_s.strip }.compact_blank
+        shown.empty? ? body : [body.rstrip, *shown].join("\n\n")
+      end
+
       def weather_dropped?(body)
         return false unless Buddy::TodayBriefing.weather_ordered?(@inbound.body.to_s)
 
@@ -2495,13 +2506,13 @@ module Buddy
       # hide. Measured over her last 20 briefings: 63 sentences, one cut, and
       # the cut is 7410.
       #
-      # Three days is `STASH_SPACING`'s window and this reads the same constant,
-      # so turning that one number still changes the whole behaviour.
+      # The window is the stash's own spacing (`BriefingFacts.stash_spacing`,
+      # off their `[stashed]` line), so changing it changes both together.
       def withheld_stash
         return [] unless today_briefing?
 
         BuddyMemory.kind_stash.live.where(user: @user).where(
-          surfaced_at: (Time.current - Buddy::BriefingFacts::STASH_SPACING)..,
+          surfaced_at: (Time.current - Buddy::BriefingFacts.stash_spacing(@user))..,
         ).to_a
       end
 
@@ -3691,6 +3702,7 @@ module Buddy
         body = repaired(:leave_times, body) { |b| with_leave_times(b) }
         body = repaired(:greeting, body) { |b| with_greeting(b) }
         body = with_forecast_table(body)
+        body = with_briefing_show(body)
         # Scrubbing can empty a reply outright - a leaked form marker can be the
         # whole body.
         #

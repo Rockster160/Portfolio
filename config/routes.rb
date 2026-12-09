@@ -665,6 +665,8 @@ Rails.application.routes.draw do
     patch :hot_links, to: "app_hot_links#update"
     patch :hot_link_places, to: "app_hot_links#places"
     patch :hot_link_instead, to: "app_hot_links#instead"
+    get :briefing, to: "app_briefing#show"
+    patch :briefing, to: "app_briefing#update"
   end
   # A page of hot links on its own, by its name, light enough for any phone.
   resources :hot_link_pages, path: :hot_links, only: [:show, :create, :update, :destroy] do

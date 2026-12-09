@@ -79,6 +79,15 @@ module Buddy
                 "of your own and stop there. What was said earlier in this conversation " \
                 "belongs to the conversation, so none of it goes into today.".freeze
 
+    # The same clear day, for a briefing that still has their own section to
+    # carry: the day is theirs, and what they asked for comes after it.
+    CLEAR_DAY = "Their day is clear: nothing on it, nothing due, nothing waiting. Say the " \
+                "day is theirs in a line of your own.".freeze
+
+    # Their own lines go under this, where they wrote them among the parts
+    # (Buddy::BriefingPrefs).
+    CUSTOM_HEADING = "THEY ALSO ASKED FOR".freeze
+
     def greeting_ordered?(seed_body)
       seed_body.to_s.include?(GREET_DIRECTIVE)
     end
@@ -815,6 +824,9 @@ module Buddy
       # "All of it reaches them" sat three bullets above. The section is down
       # to one line now (Buddy::BriefingFacts::STASH_FLOAT), so there is
       # nothing left to select.
+      # Their words, so whatever they asked for is the instruction. The rule
+      # only says where it sits and whose voice it comes out in.
+      custom:    "THEY ALSO ASKED FOR is what they asked their Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given.",
       stash:     "Occasionally, and not most days, float the thing they stashed a while back and haven't come back to. Lightly, easy to wave off, and in the words it's written in, with how long it's been sitting. Renamed and read back without its age, an old thought arrives as a job somebody set them this morning.",
     }.freeze
 
@@ -841,6 +853,7 @@ module Buddy
       rules << :week      if facts[:week].any?
       rules << :waiting   if Array(facts[:waiting]).any?
       rules << :stash     if Buddy::BriefingFacts.stash_lines(facts).any?
+      rules << :custom    if facts[:custom].present?
       rules.map { |key| "- #{WRITING_RULES.fetch(key)}" }.join("\n")
     end
 
@@ -849,6 +862,9 @@ module Buddy
       facts ||= Buddy::BriefingFacts.build(user, conversation)
       day     = Buddy::BriefingFacts.block(facts)
       name    = facts[:name].presence || "them"
+      # Only their own lines left: the day is clear, and what they asked for
+      # still goes after it.
+      day     = "#{CLEAR_DAY}\n\n#{day}" if day.present? && !Buddy::BriefingFacts.day?(facts)
 
       prompt = <<~PROMPT.strip
         You're writing #{name}'s Today, and what you write IS the message. It goes to them exactly as you write it, and nothing follows it.
@@ -927,6 +943,8 @@ module Buddy
           "briefing"     => facts.as_json,
         },
       )
+      # A line's `max` counts the briefings it went out in.
+      Buddy::BriefingPrefs.stamp!(user, Array(facts[:order]).pluck(:key))
       MonitorChannel.broadcast_to(user, { id: :byte, channel: :byte, data: { kind: :message, message: msg.as_wire } })
       # A briefing opens on a time-of-day greeting, so the pet waves while it's
       # written if it has the gesture, and falls back to the thinking overlay if

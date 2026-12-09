@@ -19,6 +19,13 @@ RSpec.describe Buddy::DayClaim do
   # The half that must survive. A briefing IS about today, and "today looks
   # quiet" is the job it was given - cutting that would leave the morning with
   # nothing in it.
+  # Their own prompt naming a day is a day they asked to hear about.
+  it "keeps a day their own briefing prompt names" do
+    body = "Morning! Only three sleeps until Friday."
+
+    expect(described_class.trim(body, facts.merge(custom: "Count down the days to Friday."))).to eq(body)
+  end
+
   it "leaves today alone, even with nothing behind it" do
     body = "Today looks pretty open, so there's room to breathe."
 

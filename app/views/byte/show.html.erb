@@ -1097,6 +1097,17 @@
                   data-byte-affirmation aria-pressed="<%= current_user.byte_affirmation? %>"><%= current_user.byte_affirmation? ? "On" : "Off" %></button>
         </div>
       </div>
+      <% unless @kiosk %>
+        <div class="byte-setting">
+          <div class="byte-setting-label">
+            <span class="byte-setting-name">Briefing</span>
+            <span class="byte-setting-hint">What your Today carries.</span>
+          </div>
+          <div class="byte-setting-control">
+            <a class="byte-setting-toggle" href="<%= app_briefing_path %>">Edit</a>
+          </div>
+        </div>
+      <% end %>
       <div class="byte-setting">
         <div class="byte-setting-label">
           <span class="byte-setting-name">Text size</span>

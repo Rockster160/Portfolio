@@ -1486,4 +1486,44 @@ $(document).ready(function() {
       }).catch(failed)
     })
   }
+
+  // The Briefing page: the prompt saves when it's left, and a task picked
+  // goes in where the cursor was. A refusal keeps what was typed and says why.
+  const briefing = document.querySelector("[data-briefing-settings]")
+  if (briefing) {
+    const prompt = briefing.querySelector("[data-briefing-prompt]")
+    const taskPick = briefing.querySelector("[data-briefing-task]")
+    let savedPrompt = prompt.value
+
+    function saveBriefing() {
+      if (prompt.value === savedPrompt) return
+
+      prompt.disabled = true
+      request(briefing.dataset.url, "PATCH", { prompt: prompt.value }).then(function(reply) {
+        savedPrompt = reply.prompt
+        prompt.value = reply.prompt
+      }).catch(failed).finally(function() {
+        prompt.disabled = false
+      })
+    }
+
+    prompt.addEventListener("blur", saveBriefing)
+
+    // Picking a name from the list fills the field with it exactly, which is
+    // when its marker goes in.
+    if (taskPick) {
+      let at = prompt.value.length
+      prompt.addEventListener("blur", function() { at = prompt.selectionEnd })
+      taskPick.addEventListener("input", function() {
+        const option = Array.from(taskPick.list.options).find(function(each) { return each.value === taskPick.value })
+        if (!option) return
+
+        const marker = "[jil:" + option.dataset.id + "]"
+        prompt.value = prompt.value.slice(0, at) + marker + prompt.value.slice(at)
+        at += marker.length
+        taskPick.value = ""
+        saveBriefing()
+      })
+    }
+  }
 })

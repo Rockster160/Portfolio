@@ -128,6 +128,7 @@ module Buddy
       # Everything else
       withdraw_pebbles:      "Counting out your pebbles",
       set_font_size:         "Resizing the text",
+      edit_briefing:         "Changing your briefing",
       undo:                  "Putting that back",
     }.freeze
 
