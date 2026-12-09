@@ -858,6 +858,9 @@ async function submitForm(container, requestId, button, errorEl, spec) {
   buttons.forEach((b) => {
     b.disabled = true;
   });
+  // Held at its own width, so the "…" doesn't shrink it and slide the others
+  // along the right-aligned footer while they fade.
+  button.style.minWidth = `${button.offsetWidth}px`;
   button.textContent = "…";
   errorEl.hidden = true;
   errorEl.textContent = "";
@@ -885,6 +888,7 @@ async function submitForm(container, requestId, button, errorEl, spec) {
       b.disabled = false;
     });
     button.textContent = label;
+    button.style.minWidth = "";
     const reasons =
       Array.isArray(e?.errors) && e.errors.length
         ? e.errors
