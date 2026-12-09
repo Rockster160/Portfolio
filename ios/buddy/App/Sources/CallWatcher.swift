@@ -3,10 +3,11 @@ import CoreAudio
 import UIKit
 import UserNotifications
 
-/// A call on the Mac: another app using the mic. Buddy asks with a notification, one button per way
-/// of listening, and the one pressed starts a hands-free session on the Buddy page in that style
-/// (`voice/session.js`), with the call's own sound recorded beside the mic (CallCapture). When the
-/// app lets go of the mic the call is over, and so is the session.
+/// A call on the Mac: another app using the mic. Buddy asks in the thread, as a message with a button
+/// per way of listening (Buddy::CallAsk), so the question waits there however busy the start of the
+/// call is. The one pressed, on any device, comes back here and starts a hands-free session on the
+/// Buddy page in that style (`voice/session.js`), with the call's own sound recorded beside the mic
+/// (CallCapture). When the app lets go of the mic the call is over, and so is the session.
 ///
 /// Core Audio says whenever any app starts or stops using an input, so nothing here checks on a
 /// timer. It runs while the Calls feature is on, and only on a Mac.
@@ -24,15 +25,6 @@ final class CallWatcher {
 
     var title: String { rawValue.capitalized }
     var action: String { "call.\(rawValue)" }
-  }
-
-  static let category = "buddy.call"
-  private static let askId = "buddy.call.ask"
-
-  /// The ask's buttons. Pressing one leaves the call in front: the Mac app listens from behind it.
-  static var categories: Set<UNNotificationCategory> {
-    let actions = Style.allCases.map { UNNotificationAction(identifier: $0.action, title: $0.title, options: []) }
-    return [UNNotificationCategory(identifier: category, actions: actions, intentIdentifiers: [], options: [])]
   }
 
   /// How long another app has to keep the mic before it's asked about: dictation or a quick voice
@@ -54,6 +46,8 @@ final class CallWatcher {
 
   /// The app the call is in, from when it was asked about until it lets go of the mic.
   private(set) var call: String?
+  /// This call's id, which the answer to the question about it carries back.
+  private var callId: String?
   /// How the call is being listened to, once a button was pressed.
   private(set) var style: Style?
   /// A press the Buddy page hasn't taken yet: it's loading, or wasn't showing.
@@ -61,11 +55,19 @@ final class CallWatcher {
   private var settling: Task<Void, Never>?
   private var ending: Task<Void, Never>?
   private var running = false
+  /// Not now, for this call: it isn't asked about again until it's over.
+  private var declined = false
+  /// What was last said about the mic in the activity log, so it's said again only when it changes.
+  private var lastSaid: [String]?
 
   #if targetEnvironment(macCatalyst)
   private var watched: Set<AudioObjectID> = []
-  private let listener: AudioObjectPropertyListenerBlock = { _, _ in
-    Task { @MainActor in CallWatcher.shared.refresh() }
+  /// Which change it was is kept for the activity log: an app's own use of the mic, or the list of
+  /// apps with sound changing.
+  private let listener: AudioObjectPropertyListenerBlock = { count, addresses in
+    let selectors = (0..<Int(count)).map { addresses[$0].mSelector }
+    let own = selectors.contains(kAudioProcessPropertyIsRunningInput)
+    Task { @MainActor in CallWatcher.shared.refresh(heard: own ? "an app's mic" : "the apps with sound") }
   }
   #endif
 
@@ -81,8 +83,12 @@ final class CallWatcher {
     #if targetEnvironment(macCatalyst)
     guard !running else { return }
     running = true
+    // Answers to Buddy's question come back as silent pushes, which need the Mac registered for them.
+    UIApplication.shared.registerForRemoteNotifications()
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
-    AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+    let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+    let seen = Self.processes()
+    ActivityLog.add("Calls: watching the mic, \(seen.count) apps with sound in view" + (status == noErr ? "" : ", can't follow changes (\(status))"))
     refresh()
     #endif
   }
@@ -102,21 +108,69 @@ final class CallWatcher {
     #endif
   }
 
-  /// A button on the ask. A press on the notification itself opens Buddy without listening.
-  func answer(_ action: String) {
-    guard call != nil else { return }
-    guard let pressed = Style.allCases.first(where: { $0.action == action }) else {
-      if action == UNNotificationDefaultActionIdentifier { AppModel.shared.route = .buddy(conversationId: nil) }
-      return
-    }
+  /// Listening started with `/listen`: to the call that was noticed, or, with none, to
+  /// everything the Mac plays. A question about the call still waiting in the thread says what
+  /// was chosen.
+  func listenByHand(_ answer: String) {
+    guard let pressed = Style(rawValue: answer), style == nil else { return }
     style = pressed
     waiting = pressed
-    if let call { Task { await listen(to: call) } }
+    declined = false
+    ActivityLog.add("Calls: listening by hand as \(pressed.title)")
+    let bundle = call
+    Task { await listen(to: bundle) }
+    if let id = callId {
+      Task { _ = try? await APIClient.shared.post("api/ios/calls/\(id)/answered", body: Answered(style: pressed.rawValue)) }
+    }
+    begin()
+  }
+
+  private struct Answered: Encodable {
+    let style: String
+  }
+
+  /// The session on the page stopped, by its ✕ or the call ending: the call's sound stops with it.
+  /// A call still going isn't asked about again; listening again is `/listen`.
+  func sessionEnded() {
+    guard style != nil else { return }
+    style = nil
+    waiting = nil
+    if call != nil { declined = true }
+    CallCapture.shared.stop()
+    ActivityLog.add("Calls: stopped listening")
+  }
+
+  /// The Buddy page starting the session, now or once it's loaded.
+  private func begin() {
     if AppModel.shared.isShowingBuddy {
       AppModel.shared.shell.emit("buddy:call", detail: ["type": "start"])
     } else {
       AppModel.shared.route = .buddy(conversationId: nil)
     }
+  }
+
+  /// An answer pressed on Buddy's message, sent here by silent push or over the Buddy page's
+  /// socket, whichever comes first. One for another device, or for a call already over, is ignored.
+  ///
+  /// `/listen` sends a `manual` one: listened to whatever has been noticed, so a call Buddy missed,
+  /// or a change of mind after Not now.
+  func answer(style answer: String, device: String?, call: String?) {
+    if let device, device != Session.current.map({ String($0.deviceId) }) { return }
+    if call?.hasPrefix("manual") == true {
+      if Style(rawValue: answer) != nil { listenByHand(answer) }
+      return
+    }
+    guard self.call != nil, call == callId, style == nil, !declined else { return }
+    guard let pressed = Style(rawValue: answer) else {
+      declined = true
+      ActivityLog.add("Calls: not listening to this one")
+      return
+    }
+    style = pressed
+    waiting = pressed
+    ActivityLog.add("Calls: listening as \(pressed.title)")
+    if let bundle = self.call { Task { await listen(to: bundle) } }
+    begin()
   }
 
   /// The Buddy page taking a press it hasn't started on yet.
@@ -169,7 +223,7 @@ final class CallWatcher {
 
   #if targetEnvironment(macCatalyst)
   /// Every app using an input right now, less Buddy and the Mac's own listening.
-  private func refresh() {
+  private func refresh(heard: String = "starting") {
     guard running else { return }
     let processes = Self.processes()
     for process in processes where !watched.contains(process) {
@@ -184,6 +238,12 @@ final class CallWatcher {
             let bundle = Self.bundle(of: process), !bundle.isEmpty,
             !Self.ignored.contains(where: { bundle.lowercased().hasPrefix($0) }) else { return nil }
       return bundle
+    }
+    let names = Array(Set(using.map(Self.name(of:)))).sorted()
+    if names != lastSaid {
+      lastSaid = names
+      let said = names.isEmpty ? "nothing else is using the mic" : "\(names.joined(separator: ", ")) is using the mic"
+      ActivityLog.add("Calls: \(said) (heard from \(heard))")
     }
     changed(using)
   }
@@ -209,6 +269,11 @@ final class CallWatcher {
       settling = nil
       return
     }
+    // Already listening by hand: this is the call, so it ends when the app lets go, unasked.
+    if style != nil {
+      call = first
+      return
+    }
     guard settling == nil else { return }
     settling = Task {
       try? await Task.sleep(for: Self.settle)
@@ -219,20 +284,30 @@ final class CallWatcher {
   }
 
   private func ask(about bundle: String) async {
-    guard Session.isSignedIn, FeatureManager.shared.isOn(.calls) else { return }
+    guard Session.isSignedIn, FeatureManager.shared.isOn(.calls) else {
+      ActivityLog.add("Calls: not asking about \(Self.name(of: bundle)), Calls is off or signed out")
+      return
+    }
     call = bundle
-    let content = UNMutableNotificationContent()
-    content.title = "Buddy"
-    content.body = "Sounds like a call in \(Self.name(of: bundle)). Want me to listen?"
-    content.categoryIdentifier = Self.category
-    content.sound = nil
-    let request = UNNotificationRequest(identifier: Self.askId, content: content, trigger: nil)
-    try? await UNUserNotificationCenter.current().add(request)
+    declined = false
+    let id = UUID().uuidString.lowercased()
+    callId = id
+    do {
+      _ = try await APIClient.shared.post("api/ios/calls", body: CallBody(app: Self.name(of: bundle), call: id))
+      ActivityLog.add("Calls: asked in Buddy about \(Self.name(of: bundle))")
+    } catch {
+      ActivityLog.add("Calls: couldn't ask about \(Self.name(of: bundle)): \(error.localizedDescription)")
+    }
+  }
+
+  private struct CallBody: Encodable {
+    let app: String
+    let call: String
   }
 
   /// The call's sound starts the moment a button is pressed, so nothing said while the page gets
   /// going is lost from their side.
-  private func listen(to bundle: String) async {
+  private func listen(to bundle: String?) async {
     do {
       try await CallCapture.shared.start(bundle: bundle)
     } catch {
@@ -247,13 +322,19 @@ final class CallWatcher {
     settling = nil
     ending?.cancel()
     ending = nil
-    UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.askId])
     let wasListening = style != nil
+    if let call { ActivityLog.add("Calls: \(Self.name(of: call)) let go of the mic") }
+    // A question nobody answered says the call ended, rather than waiting on a call that's over.
+    if let id = callId, !wasListening {
+      Task { _ = try? await APIClient.shared.post("api/ios/calls/\(id)/ended") }
+    }
+    callId = nil
     call = nil
     style = nil
     waiting = nil
-    guard wasListening else { return }
+    declined = false
     AppModel.shared.shell.emit("buddy:call", detail: ["type": "end"])
+    guard wasListening else { return }
     VoiceListener.shared.stopRecording()
     CallCapture.shared.stop()
   }

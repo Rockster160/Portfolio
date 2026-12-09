@@ -4,6 +4,12 @@ module AppDevices
   module Answer
     module_function
 
+    # Messages whose buttons are pressed by id and settled by their own code.
+    BUTTON_HANDLERS = {
+      ::Buddy::MessageButtons::TOOL_NAME => ::Buddy::MessageButtons,
+      ::Buddy::CallAsk::TOOL_NAME        => ::Buddy::CallAsk,
+    }.freeze
+
     def call(user:, data:)
       data = data.to_h.deep_symbolize_keys
       return prompt(user, data) if data[:prompt_id].present?
@@ -35,12 +41,13 @@ module AppDevices
       return "Already answered" unless action.pending?
 
       value = data[:value].to_s
-      if action.tool_name == ::Buddy::MessageButtons::TOOL_NAME
-        button = ::Buddy::MessageButtons.button_for(action, value)
+      handler = BUTTON_HANDLERS[action.tool_name]
+      if handler
+        button = handler.button_for(action, value)
         raise ArgumentError, "that button isn't there anymore" if button.nil?
         return "Already answered" unless action.apply_decision!(value: button["id"], source: :user)
 
-        ::Buddy::MessageButtons.tapped!(action, button, user)
+        handler.tapped!(action, button, user)
         return "Pressed #{button["label"]}"
       end
 

@@ -204,6 +204,9 @@ Rails.application.routes.draw do
       post :uploads, to: "submissions#uploads"
       post :voice_audio, to: "voice_audio#create"
       post :transcriptions, to: "transcriptions#create"
+      post :calls, to: "calls#create"
+      post "calls/:call/ended", to: "calls#ended", as: :call_ended
+      post "calls/:call/answered", to: "calls#answered", as: :call_answered
 
       scope :widgets, controller: :widgets, as: :widgets do
         get "list/:id", action: :list

@@ -39,15 +39,16 @@ final class CallCapture: NSObject, @unchecked Sendable {
   var capturing: Bool { lock.withLock { current != nil } }
 
   /// Starts hearing the app with this bundle id, and its helpers (a browser plays a call from a
-  /// helper process with the browser's id at the front of its own).
-  func start(bundle: String) async throws {
+  /// helper process with the browser's id at the front of its own). With none, everything the Mac
+  /// plays but Buddy: a call listened to by hand that no app was noticed for.
+  func start(bundle: String?) async throws {
     #if targetEnvironment(macCatalyst)
     guard #available(macCatalyst 18.2, *) else { throw CaptureError.unavailable }
     if capturing { return }
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
     guard let display = content.displays.first else { throw CaptureError.noDisplay }
-    let family = CallWatcher.family(of: bundle)
-    let apps = content.applications.filter { $0.bundleIdentifier.hasPrefix(family) }
+    let family = bundle.map(CallWatcher.family(of:))
+    let apps = family.map { family in content.applications.filter { $0.bundleIdentifier.hasPrefix(family) } } ?? []
     let filter = apps.isEmpty
       ? SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
       : SCContentFilter(display: display, including: apps, exceptingWindows: [])

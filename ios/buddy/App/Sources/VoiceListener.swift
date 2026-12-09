@@ -169,6 +169,7 @@ final class VoiceListener {
   }
 
   func stopRecording() {
+    CallWatcher.shared.sessionEnded()
     feed.record(nil)
     feed.mix(nil)
     VoiceRecorder.shared.stop()

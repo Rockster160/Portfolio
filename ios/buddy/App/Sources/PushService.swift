@@ -83,6 +83,10 @@ final class PushService {
     if let task = info["device_task"] as? String {
       await FeatureManager.shared.run(task: task)
     }
+    if let style = info["call_answer"] as? String {
+      // A button pressed on Buddy's question about a call this Mac noticed.
+      await CallWatcher.shared.answer(style: style, device: nil, call: info["call"] as? String)
+    }
     await Outbox.flush()
   }
 }

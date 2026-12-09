@@ -20,7 +20,7 @@ module AppDevices
       buttons = Array(meta["buttons"]).first(MAX)
       return {} if buttons.empty?
 
-      by_id = meta["tool_name"] == Buddy::MessageButtons::TOOL_NAME
+      by_id = [Buddy::MessageButtons::TOOL_NAME, Buddy::CallAsk::TOOL_NAME].include?(meta["tool_name"])
       return {} unless by_id || meta["kind"] == "action-request"
 
       actions = buttons.map { |button|

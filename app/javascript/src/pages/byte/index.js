@@ -54,6 +54,7 @@ import { ConversationManager } from "./conversations";
 import { initComposerAttachments } from "./attachments";
 import { initVoice } from "./voice/session";
 import { initVoiceSettings } from "./voice/settings";
+import { answerCall } from "./voice/sources";
 import { initImageViewer } from "./image_viewer";
 import { setupSlashAutocomplete } from "./slash_commands";
 import { autocompleteOpenFor } from "../../emoji_autocomplete";
@@ -3985,6 +3986,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     received(payload) {
       const data = payload?.data;
       if (!data) return;
+      // How to listen to a call this Mac asked about (Buddy::CallAsk), from a
+      // button pressed anywhere. The app ignores one meant for another device.
+      if (data.kind === "call_answer") {
+        answerCall(data);
+        return;
+      }
       if (data.kind === "conversation") {
         convoManager.applyBroadcast(data);
         voice?.onConversation();

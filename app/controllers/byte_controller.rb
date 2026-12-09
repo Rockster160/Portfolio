@@ -1128,6 +1128,9 @@ class ByteController < ApplicationController
       return respond_buddy_message_buttons(action, Buddy::FeatureRequests)
     end
 
+    # How to listen to a call the Mac noticed: the answer goes back to it.
+    return respond_buddy_message_buttons(action, Buddy::CallAsk) if action.tool_name == Buddy::CallAsk::TOOL_NAME
+
     return head(:conflict) unless action.pending?
 
     value = params[:value]
@@ -2135,6 +2138,11 @@ class ByteController < ApplicationController
       )
     when "today"
       send_today_briefing(conversation)
+    when "listen"
+      # Listening to a call on the Mac by hand (Buddy::CallAsk): the question
+      # itself when no style is given, else a line saying what's starting.
+      kind, said = Buddy::CallAsk.slash!(user: current_user, conversation: conversation, arg: arg)
+      kind == :message ? said : ack(conversation, said)
     when "buddy"
       switch_buddy_theme(conversation, arg)
     when "compact", "forget", "reset"

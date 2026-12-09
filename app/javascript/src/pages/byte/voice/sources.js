@@ -139,6 +139,13 @@ export function stopRecordingNotes() {
   nativeCall("voiceRecordStop").catch(() => {});
 }
 
+// How to listen to a call the Mac asked about, pressed on Buddy's message
+// (Buddy::CallAsk), handed to the app, which checks it's the device that asked.
+export function answerCall({ device_id: device, call, call_answer: style }) {
+  if (!nativeHandler()) return;
+  nativeCall("voiceCallAnswer", { device, call, style }).catch(() => {});
+}
+
 // A button pressed on the Mac's call ask (CallWatcher.swift) that this page
 // hasn't started on yet: "chat", "notes", "meeting" or "interview", or null.
 export function takeCall() {

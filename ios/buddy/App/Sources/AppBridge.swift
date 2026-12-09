@@ -81,6 +81,15 @@ enum AppBridge {
     case "voiceCall":
       // A button pressed on the call ask that the page hasn't started on yet.
       return CallWatcher.shared.take()
+    case "voiceCallAnswer":
+      // A button pressed on Buddy's question about a call, heard over the Buddy page's socket.
+      guard let style = args["style"] as? String else { throw WebShell.BridgeError.missing("style") }
+      CallWatcher.shared.answer(
+        style: style,
+        device: (args["device"] as? NSNumber)?.stringValue ?? args["device"] as? String,
+        call: args["call"] as? String,
+      )
+      return nil
     case "signOut":
       await AppModel.shared.signOut()
       return nil
