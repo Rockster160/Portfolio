@@ -53,7 +53,7 @@ RSpec.describe Buddy::BriefingPrefs do
     end
 
     it "splits a Hash into the prompt and what is shown under the message" do
-      task = returning(<<~'JIL')
+      task = returning(<<~JIL)
         h = Hash.new({
           p = Keyval.new("prompt", "Payday is in 3 days.")::Keyval
           s = Keyval.new("show", "| a | b |")::Keyval
@@ -115,9 +115,11 @@ RSpec.describe Buddy::BriefingPrefs do
       seed = chat.byte_messages.create!(
         user: user, direction: :outbound, state: :sent, body: "Write the Today.",
         metadata: {
-          "kind" => "buddy_trigger", "hidden" => true, "buddy_action" => "today",
-          "briefing" => { "custom" => "Payday soon.", "show" => ["| Payday | 3 days |"] },
-        },
+          "kind"         => "buddy_trigger",
+          "hidden"       => true,
+          "buddy_action" => "today",
+          "briefing"     => { "custom" => "Payday soon.", "show" => ["| Payday | 3 days |"] },
+        }
       )
       Sidekiq::Testing.fake! {
         Buddy::GPT::Turn.run!(seed, client: FakeBuddyClient.new([{ text: "Good morning! Payday is close." }]))
