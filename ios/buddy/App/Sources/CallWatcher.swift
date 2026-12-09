@@ -32,8 +32,9 @@ final class CallWatcher {
   /// switching channels), short enough not to be noticed at the start of a call.
   private static let settle: Duration = .seconds(1)
   /// How long the mic can go unused before the call counts as over: some apps let go of it for a
-  /// moment when muted or switching to another mic.
-  private static let hangUp: Duration = .seconds(15)
+  /// moment when muted, switching channels or switching to another mic, and Discord's signals while
+  /// joining came about a second apart.
+  private static let hangUp: Duration = .seconds(5)
 
   /// Apps whose use of the mic is never a call: the Mac's own dictation and Siri, which listens
   /// for its name all the time. Matched in lowercase, since the ids' capitals vary.
