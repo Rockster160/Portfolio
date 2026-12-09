@@ -964,6 +964,17 @@ module Buddy
         body
       end
 
+      # What their own briefing tasks asked to have shown under the message - a
+      # chart, a table - exactly as the task wrote it and after the forecast,
+      # so it is the last thing on the message. See Buddy::BriefingPrefs#render.
+      def with_briefing_show(body)
+        return body unless today_briefing?
+        return body if body.blank? || body.strip == PLACEHOLDER
+
+        shown = Array(briefing_facts[:show]).map { |md| md.to_s.strip }.compact_blank
+        shown.empty? ? body : [body.rstrip, *shown].join("\n\n")
+      end
+
       def weather_dropped?(body)
         return false unless Buddy::TodayBriefing.weather_ordered?(@inbound.body.to_s)
 
@@ -3691,6 +3702,7 @@ module Buddy
         body = repaired(:leave_times, body) { |b| with_leave_times(b) }
         body = repaired(:greeting, body) { |b| with_greeting(b) }
         body = with_forecast_table(body)
+        body = with_briefing_show(body)
         # Scrubbing can empty a reply outright - a leaked form marker can be the
         # whole body.
         #

@@ -99,22 +99,28 @@ module Buddy
 
     def build(user, conversation, now: Time.current)
       served = context_for(user, conversation)
+      on     = ->(part) { Buddy::BriefingPrefs.on?(user, part) }
+      custom = Buddy::BriefingPrefs.render(user)
 
       {
         name:     user&.first_name,
-        today:    Array(served[:today_notable]).reject { |i| i[:passed] },
-        due:      Array(served[:upcoming_reminders]).select { |r| r[:status].blank? },
-        jobs:     Array(served[:chores_due_today]),
-        week:     coming_up(user, Array(served[:upcoming_notable]), now),
-        stash:    stash_due(user, Array(served[:stashed_ideas]), now),
-        waiting:  still_asking(user, Array(served[:pending_relays]), now),
-        weather:  weather(user, now),
-        alpine:   (alpine?(user) ? alpine_lines(user, now) : {}),
-        forecast: forecast(user, now),
+        today:    (on[:today] ? Array(served[:today_notable]).reject { |i| i[:passed] } : []),
+        due:      (on[:today] ? Array(served[:upcoming_reminders]).select { |r| r[:status].blank? } : []),
+        jobs:     (on[:jobs] ? Array(served[:chores_due_today]) : []),
+        week:     (on[:week] ? coming_up(user, Array(served[:upcoming_notable]), now) : []),
+        stash:    (on[:stash] ? stash_due(user, Array(served[:stashed_ideas]), now) : []),
+        waiting:  (on[:waiting] ? still_asking(user, Array(served[:pending_relays]), now) : []),
+        weather:  (on[:weather] ? weather(user, now) : {}),
+        alpine:   (on[:weather] && alpine?(user) ? alpine_lines(user, now) : {}),
+        forecast: (on[:weather] ? forecast(user, now) : []),
         # What they answered before this was allowed to go out. See
         # Buddy::BriefingHold, and the `:checked_in` rule that says what to do
         # with it.
-        checked:  (user ? Buddy::BriefingHold.answers(user) : []),
+        checked:  (user && on[:checked] ? Buddy::BriefingHold.answers(user) : []),
+        # Their own prompt, with its Jil tasks already run, and what those
+        # tasks asked to have shown under the message (Buddy::BriefingPrefs).
+        custom:   custom[:prompt],
+        show:     custom[:show],
       }
     end
 

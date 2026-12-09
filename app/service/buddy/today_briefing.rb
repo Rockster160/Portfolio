@@ -79,6 +79,14 @@ module Buddy
                 "of your own and stop there. What was said earlier in this conversation " \
                 "belongs to the conversation, so none of it goes into today.".freeze
 
+    # The same clear day, for a briefing that still has their own section to
+    # carry: the day is theirs, and what they asked for comes after it.
+    CLEAR_DAY = "Their day is clear: nothing on it, nothing due, nothing waiting. Say the " \
+                "day is theirs in a line of your own.".freeze
+
+    # Their own prompt goes under this, after the day (Buddy::BriefingPrefs).
+    CUSTOM_HEADING = "THEY ALSO ASKED FOR".freeze
+
     def greeting_ordered?(seed_body)
       seed_body.to_s.include?(GREET_DIRECTIVE)
     end
@@ -815,6 +823,9 @@ module Buddy
       # "All of it reaches them" sat three bullets above. The section is down
       # to one line now (Buddy::BriefingFacts::STASH_FLOAT), so there is
       # nothing left to select.
+      # Their words, so whatever they asked for is the instruction. The rule
+      # only says where it sits and whose voice it comes out in.
+      custom:    "THEY ALSO ASKED FOR is what they asked every Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given.",
       stash:     "Occasionally, and not most days, float the thing they stashed a while back and haven't come back to. Lightly, easy to wave off, and in the words it's written in, with how long it's been sitting. Renamed and read back without its age, an old thought arrives as a job somebody set them this morning.",
     }.freeze
 
@@ -841,6 +852,7 @@ module Buddy
       rules << :week      if facts[:week].any?
       rules << :waiting   if Array(facts[:waiting]).any?
       rules << :stash     if Buddy::BriefingFacts.stash_lines(facts).any?
+      rules << :custom    if facts[:custom].present?
       rules.map { |key| "- #{WRITING_RULES.fetch(key)}" }.join("\n")
     end
 
@@ -849,13 +861,16 @@ module Buddy
       facts ||= Buddy::BriefingFacts.build(user, conversation)
       day     = Buddy::BriefingFacts.block(facts)
       name    = facts[:name].presence || "them"
+      custom  = facts[:custom].to_s.strip
+      day     = day.presence || (custom.present? ? CLEAR_DAY : EMPTY_DAY)
+      day     = "#{day}\n\n#{CUSTOM_HEADING}\n#{custom}" if custom.present?
 
       prompt = <<~PROMPT.strip
         You're writing #{name}'s Today, and what you write IS the message. It goes to them exactly as you write it, and nothing follows it.
 
         #{GREET_DIRECTIVE} It is the first thing in the message, before any news, and it holds even if you were talking a second ago and even if this is the second in a row - a Today opens with a hello the way a letter opens with a name. Take the half of the day from `Part of day` at the top of your prompt rather than from the shape of this request; these get asked for at all hours. The words are yours, different every time, and it has to land warm rather than flat - your own kind of warm, in your own punctuation. Greet them by name, or with a plain hello.
 
-        #{day.presence || EMPTY_DAY}
+        #{day}
 
         Everything above is their day, already gathered and narrowed for you. It is the whole of it, so there's nothing to look up and nothing to work out - reframe it in your own words and pass it on.
 

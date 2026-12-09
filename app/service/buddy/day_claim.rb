@@ -118,6 +118,11 @@ module Buddy
         outlook,
         *Array(dig_week(facts[:alpine])),
         *Array(facts[:due]).filter_map { |item| item[:fire_at] if item.is_a?(::Hash) },
+        # Their own prompt (Buddy::BriefingPrefs) can name a day of its own: a
+        # countdown to Friday is something they asked to hear about. Only when
+        # it does, so a prompt with no day in it can't turn "ask the overlap"
+        # into "no day is covered".
+        (facts[:custom].to_s if day_words(facts[:custom]).any?),
       ].compact_blank
       return nil if dated.empty?
 
