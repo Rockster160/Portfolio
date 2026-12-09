@@ -337,6 +337,11 @@ BUDDY_TOOL_PROBES = {
     needs: :orchard_home_drive,
   },
   today_briefing:         "give me my Today briefing",
+  edit_briefing:          {
+    say:   "can you start putting a reminder to get some exercise in my morning briefing",
+    avoid: %i[today_briefing schedule_reminder],
+    args:  { edit_briefing: { add: /exercis/i } },
+  },
 
   # --- the house, the printer, the Mac ---
   # Named down to the exact fan on purpose. Their house has a Great Fan and a
