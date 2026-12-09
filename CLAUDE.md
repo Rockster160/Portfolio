@@ -43,11 +43,16 @@ bundle exec cap production deploy
 bin/buddy           # and open it in Xcode, unless Xcode is already running
 bin/buddy build     # and compile for the simulator, printing only errors and warnings
 bin/ios lists build # the same for the Lists app (ios/lists), which shares ios/buddy/Shared/Core
+bin/ios buddy check # compile a copy of its own (simulator and Mac), leaving the real project alone
 ```
 
 After any Swift change, or adding, moving or renaming a file under `ios/buddy` or `ios/lists`,
-run `bin/buddy build` and `bin/ios lists build` and fix what they print before handing the work
-back.
+Claude runs `bin/ios buddy check` and `bin/ios lists check` and fixes what they print, then runs
+`bin/buddy` (and `bin/ios lists` when Lists changed) so the real project is current for the next
+Run. Those only regenerate, and only when something changed. Never `bin/ios <app> build` or any
+other xcodebuild against the real project or Xcode's own build folder: building and installing
+belong to the person running Xcode, and an unsigned build from here once replaced the installed
+Mac app. So a turn with Swift changes lists "Install on <devices> from Xcode" under Needs you.
 
 ## Architecture
 

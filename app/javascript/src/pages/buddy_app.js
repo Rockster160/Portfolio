@@ -229,6 +229,30 @@ $(document).ready(function() {
       })
     }
 
+    // Why a feature isn't on, under its name and as a banner, so a switch
+    // never just flips back without a word.
+    function problem(key, message) {
+      const panel = document.getElementById("feature-" + key)
+      const text = panel?.querySelector(".panel-setting-text")
+      let note = panel?.querySelector("[data-buddy-permission-note]")
+      if (text && !note) {
+        note = element("span", "panel-setting-sub")
+        note.setAttribute("data-buddy-permission-note", "")
+        text.append(note)
+      }
+      if (note) {
+        note.hidden = false
+        note.textContent = message
+      }
+      failed(message)
+    }
+
+    // What the app said about a permission it asked for and didn't get.
+    const NOT_ALLOWED = {
+      denied:       "Not allowed: it's turned off for Buddy in Settings",
+      undetermined: "Not allowed yet",
+    }
+
     // The feature shows as on, its options open, the moment Allow is tapped;
     // iOS can take a while to answer (Location asks twice). Not allowed yet,
     // it waits rather than going back to off: the panel says where to allow
@@ -247,8 +271,12 @@ $(document).ready(function() {
       button.textContent = "Checking…"
       options.hidden = false
       toggle.checked = true
-      BuddyApp.call("requestPermission", { feature: key }).then(function() {
-        return redraw(key)
+      BuddyApp.call("requestPermission", { feature: key }).then(function(reply) {
+        return redraw(key).then(function() {
+          const now = document.getElementById("feature-" + key)
+          const on = now?.querySelector("[name='features[]']")?.checked
+          if (reply && reply.state !== "granted" && !on) problem(key, NOT_ALLOWED[reply.state] || "Not allowed")
+        })
       }).catch(function(error) {
         failed(error)
         return redraw(key)
@@ -290,9 +318,13 @@ $(document).ready(function() {
       request(settings.dataset.buddySettings, "PATCH", body).then(function(reply) {
         saved[input.name] = savedValue(reply)
         write(inputs, saved[input.name])
-        // Switching off one that was waiting stops the wait.
-        const waiting = input.closest("[data-buddy-waiting]")
-        if (waiting) redraw(input.value)
+        if (input.name !== "features[]") return
+
+        // Switched on and waiting on a permission, or switching off one that
+        // was: drawn again either way, to say so or to stop saying so.
+        const waitingNow = (reply.waiting_on || []).includes(input.value)
+        if (waitingNow || input.closest("[data-buddy-waiting]")) return redraw(input.value)
+        if (body.on && !saved[input.name]) problem(input.value, reply.refused || "Not switched on")
       }).catch(function(error) {
         write(inputs, before)
         failed(error)

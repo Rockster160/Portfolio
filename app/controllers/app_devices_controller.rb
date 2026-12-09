@@ -39,8 +39,9 @@ class AppDevicesController < ApplicationController
         render json: {
           features:    @device.features,
           waiting_on:  @device.waiting_on,
+          refused:     (@device.refusal(want) if want),
           preferences: @device.all_preferences,
-        }
+        }.compact
       }
       format.html { redirect_to app_device_path(@device), notice: "Saved" }
     end

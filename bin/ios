@@ -5,6 +5,16 @@
 #
 #   bin/ios buddy          # and open it; Xcode already open reloads it by itself
 #   bin/ios lists build    # and compile for the simulator, printing errors and warnings
+#   bin/ios buddy check    # compile a copy of its own, leaving the real project alone
+#
+# `check` is for confirming the code compiles without touching what Xcode has
+# open: it generates <Name>Check.xcodeproj beside the real one and builds it in
+# the temp folder, for the simulator and, where the app runs there, the Mac
+# (unsigned). It never regenerates the real project, never uses Xcode's own
+# build folder, and never opens, launches or installs anything. The Mac app it
+# compiles is deleted as soon as it's built: it has the real app's id, and a
+# copy macOS knows about can be the one it opens, without the real one's
+# sign-in or permissions.
 set -euo pipefail
 
 name="${1:-}"
@@ -24,7 +34,55 @@ fi
 # The project and its main scheme are named for the app (`name:` in project.yml).
 project="$(sed -n 's/^name: *//p' "$app/project.yml" | head -1)"
 
-xcodegen generate --quiet --spec "$app/project.yml" --project "$app"
+# Prints only the errors and warnings of one xcodebuild run, and says how it went.
+compile() {
+  local label="$1"
+  shift
+  set +e
+  local output
+  output="$(xcodebuild "$@" -quiet build 2>&1)"
+  local status=$?
+  set -e
+  grep -E "error:|warning:" <<<"$output" | grep -v appintentsmetadataprocessor | sort -u || true
+  if [[ $status -eq 0 ]]; then
+    echo "$label build succeeded"
+  else
+    echo "$label build failed"
+  fi
+  return $status
+}
+
+if [[ "${2:-}" == "check" ]]; then
+  # The copy is named apart from the real project, and it and its spec sit
+  # beside the real ones so every path still points at the same files. The
+  # spec is the real one with only the name changed.
+  check="${project}Check"
+  spec="$app/.check.yml"
+  sed "s/^name: .*/name: $check/" "$app/project.yml" >"$spec"
+  xcodegen generate --quiet --spec "$spec" --project "$app"
+  rm -f "$spec"
+  # Outside the code folder, which Spotlight indexes and so tells macOS about.
+  derived="${TMPDIR:-/tmp}/ios-check/$name"
+  status=0
+  compile "Simulator" -project "$app/$check.xcodeproj" -scheme "$project" \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" || status=1
+  if grep -q "SUPPORTS_MACCATALYST: YES" "$app/project.yml"; then
+    compile "Mac" -project "$app/$check.xcodeproj" -scheme "$project" \
+      -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$derived" \
+      CODE_SIGNING_ALLOWED=NO || status=1
+    lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    for built in "$derived"/Build/Products/*-maccatalyst/*.app; do
+      [[ -e "$built" ]] || continue
+      "$lsregister" -u "$built" 2>/dev/null || true
+      rm -rf "$built"
+    done
+  fi
+  exit $status
+fi
+
+# Written only when the spec or the files in it changed: rewriting the project
+# under an open Xcode makes it ask whether to re-save a workspace that vanished.
+xcodegen generate --quiet --use-cache --spec "$app/project.yml" --project "$app"
 echo "Generated $app/$project.xcodeproj"
 
 if [[ "${2:-}" == "build" ]]; then

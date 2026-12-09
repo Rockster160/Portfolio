@@ -168,6 +168,16 @@ class AppDevice < ApplicationRecord
     permissions.to_h[key.to_s].presence&.to_sym || :undetermined
   end
 
+  # Why a feature asked for isn't on, said to the person who asked. Nil when
+  # it's on, or waiting on a permission (which says so by itself).
+  def refusal(key)
+    return nil if feature?(key) || waiting?(key)
+    return "#{name} can't run this." unless available?(key)
+    return "Allow it in the app on #{name} first." if PERMISSION_FEATURES.include?(key.to_s.to_sym)
+
+    "Not switched on."
+  end
+
   # Asked for, and not allowed yet: switched on by itself the next time the
   # app says it's allowed, which it says every time it comes to the front.
   def waiting?(key)

@@ -113,6 +113,23 @@ RSpec.describe "Buddy app device settings", type: :request do
       expect(device.reload.features).not_to include("location")
     end
 
+    it "says why a switch didn't stay on" do
+      device.update!(permissions: { live_activities: "unavailable" })
+      json = headers.merge("Accept" => "application/json")
+
+      patch app_device_path(device), params: { feature: :live_activities, on: true }, headers: json, as: :json
+
+      expect(response.parsed_body["refused"]).to eq("Phone can't run this.")
+    end
+
+    it "says nothing more when a switch stayed on" do
+      json = headers.merge("Accept" => "application/json")
+
+      patch app_device_path(device), params: { feature: :battery, on: true }, headers: json, as: :json
+
+      expect(response.parsed_body).not_to have_key("refused")
+    end
+
     it "shows as on, saying where to allow it, with a way to check again", :aggregate_failures do
       device.update!(waiting_on: ["location"], permissions: { location: "denied" })
 
