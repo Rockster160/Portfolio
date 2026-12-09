@@ -43,6 +43,8 @@
 //       after an HTML swap doesn't accumulate document mousemove/mouseup
 //       handlers. Document-level handlers are installed exactly once.
 
+import { hasKeyboard } from "../support/keyboard";
+
 (function () {
   // ---------- helpers ----------
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -774,7 +776,7 @@
   // Touch devices keep tap-to-open: there is no double tap or keyboard
   // to reach the details and shortcuts otherwise.
   function isDesktopPointer() {
-    return !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
+    return hasKeyboard("(hover: hover) and (pointer: fine)");
   }
 
   function weekPageRoot() { return $(".agenda-cal-week-page"); }

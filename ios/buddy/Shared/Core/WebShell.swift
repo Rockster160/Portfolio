@@ -108,8 +108,10 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     let controller = webView.configuration.userContentController
     controller.removeAllUserScripts()
     // The class is set before the page draws, so what a page shows only outside the app never
-    // flashes up inside it. It says the page is in one of the apps, whichever app that is.
-    let source = "window.\(AppPages.nativeGlobal) = \(json); document.documentElement.classList.add('buddy-native');"
+    // flashes up inside it. It says the page is in one of the apps, whichever app that is, and
+    // `buddy-mac` that it's on a Mac, which the web view's own coarse pointer doesn't say.
+    let mac = ProcessInfo.processInfo.isMacCatalystApp ? " document.documentElement.classList.add('buddy-mac');" : ""
+    let source = "window.\(AppPages.nativeGlobal) = \(json); document.documentElement.classList.add('buddy-native');\(mac)"
     controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
   }
 

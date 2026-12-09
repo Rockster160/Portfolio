@@ -81,6 +81,11 @@ if (BuddyApp.native()) {
   }, true)
 }
 
+// The app marks a Mac before the page draws; this catches a build from before it did.
+if (window.BuddyNative?.mac === true || window.ListsNative?.mac === true) {
+  document.documentElement.classList.add("buddy-mac")
+}
+
 $(document).ready(function() {
   const html = document.documentElement
   if (BuddyApp.native()) html.classList.add("buddy-native")

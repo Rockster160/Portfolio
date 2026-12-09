@@ -24,10 +24,12 @@ html.html-ctr-byte body {
 // (TextSizeCss), and setting it on the field itself outranks what it inherits.
 // Spelled with `all and`: libsass drops a bare `not (...)`, which flips the
 // query to fine pointers only.
+// The Mac app reports a coarse pointer, so `buddy-mac` (set by the app before
+// the page draws) marks it as the desktop it is, here and below.
 @media not all and (pointer: fine) {
-  .ctr-byte input,
-  .ctr-byte textarea,
-  .ctr-byte select {
+  html:not(.buddy-mac) .ctr-byte input,
+  html:not(.buddy-mac) .ctr-byte textarea,
+  html:not(.buddy-mac) .ctr-byte select {
     --byte-font-scale: 1;
   }
 }
@@ -2955,6 +2957,10 @@ html.html-ctr-byte.html-act-board_index body {
     // Only a touch screen zooms, so with a mouse or trackpad the field
     // follows Text size like the thread does.
     @media (pointer: fine) {
+      font-size: calc(16px * var(--byte-font-scale, 1));
+      min-height: calc(42px * var(--byte-font-scale, 1));
+    }
+    html.buddy-mac & {
       font-size: calc(16px * var(--byte-font-scale, 1));
       min-height: calc(42px * var(--byte-font-scale, 1));
     }
@@ -5908,7 +5914,7 @@ dialog.byte-modal .byte-modal-form > .byte-modal-actions {
 // focuses incidentally, focus no longer collapses the hero. Genuinely short
 // windows are already covered below, by height.
 @media (pointer: coarse) {
-  .byte-app:not([data-kiosk="true"]):has([data-byte-input]:focus)
+  html:not(.buddy-mac) .byte-app:not([data-kiosk="true"]):has([data-byte-input]:focus)
     .byte-buddy-hero {
     @include buddy-hero-compact;
   }
@@ -8851,10 +8857,12 @@ $board-cell-max: 200px;
     // selects: iOS Safari zooms the whole layout viewport when a focused field
     // is smaller. A mouse has no such zoom, so there they follow Text size down.
     @media (pointer: coarse) {
-      --byte-form-floor-font: max(16px, 1.143em);
-      font-size: var(--byte-form-floor-font);
-      --byte-form-floor-height: max(44px, 2.75em);
-      min-height: var(--byte-form-floor-height);
+      html:not(.buddy-mac) & {
+        --byte-form-floor-font: max(16px, 1.143em);
+        font-size: var(--byte-form-floor-font);
+        --byte-form-floor-height: max(44px, 2.75em);
+        min-height: var(--byte-form-floor-height);
+      }
     }
   }
 

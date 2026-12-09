@@ -64,6 +64,7 @@ import { renderJilDraftCard } from "./jil_draft_card";
 import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
+import { hasKeyboard, inMacApp } from "../../support/keyboard";
 
 // The Raw notes button, with how long the notes ran when that's known:
 // "Raw notes · 33 min".
@@ -3535,16 +3536,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   // `(pointer: fine)` is the desktop signal, read live so it tracks the
   // environment (e.g. an iPad that gains a trackpad keyboard). isComposing
   // guards IME / predictive-text Enters.
-  const hasFinePointer = () =>
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: fine)").matches;
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
     // The `:name` icon picker is open and Enter belongs to IT — that's how you
     // choose the highlighted one. Without this the same keypress also sent the
     // message, half-written, every single time.
     if (autocompleteOpenFor(input) || e.defaultPrevented) return;
-    if (composer.dataset.mode === "bash" || hasFinePointer()) {
+    if (composer.dataset.mode === "bash" || hasKeyboard()) {
       e.preventDefault();
       handleSend(input.value);
     }
@@ -3601,7 +3599,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   thread.addEventListener("click", (e) => {
     // By what made the click where the browser says: an iPad with a trackpad
     // matches `pointer: fine`, and a finger on its screen is still a tap.
-    if (!(e.pointerType ? e.pointerType === "mouse" : hasFinePointer())) return;
+    if (!(inMacApp() || (e.pointerType ? e.pointerType === "mouse" : hasKeyboard()))) return;
     // `select` belongs here for the same reason every other control does, and
     // its absence was invisible until forms in the thread started carrying
     // dropdowns. On desktop the click bubbled up, the composer took focus, and
