@@ -472,11 +472,12 @@ module AppDevices
         title:      "Calls",
         info:       "On a Mac: when another app starts using the mic, Buddy asks whether to " \
                     "listen as chat, notes, a meeting or an interview, and records both sides " \
-                    "of the call for a full transcript. Needs the mic and screen and audio " \
-                    "recording.",
+                    "of the call for a full transcript. Needs notifications, the mic, and screen " \
+                    "and audio recording.",
         permission: true,
-        waiting:    "Allow Buddy in System Settings › Privacy & Security › Screen & System " \
-                    "Audio Recording, then quit and reopen Buddy. It switches on by itself.",
+        waiting:    "Allow notifications and the mic when Buddy asks, and Buddy in System " \
+                    "Settings › Privacy & Security › Screen & System Audio Recording, then quit " \
+                    "and reopen Buddy. It switches on by itself.",
       ),
     ].map { |feature|
       feature.options ||= []

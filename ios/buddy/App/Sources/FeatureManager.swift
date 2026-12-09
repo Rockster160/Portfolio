@@ -41,7 +41,11 @@ final class FeatureManager {
   /// Asked from a page in the app ("Allow on this iPhone"). The server hears it was asked for
   /// either way: allowed, it switches on and its settings come back with it; not yet, it waits,
   /// and switches on at whichever sync first reports it allowed.
+  ///
+  /// Said before asking too: macOS quits the app to apply some permissions (screen and audio
+  /// recording), and one asked for then would otherwise be forgotten.
   func requestPermission(_ feature: Feature) async -> PermissionState {
+    await DeviceSync.push(turnOn: [feature])
     _ = await permit(feature)
     let state = await Permissions.state(feature)
     await DeviceSync.push(turnOn: [feature])
@@ -238,7 +242,7 @@ enum Permissions {
       default: return .undetermined
       }
     case .calls:
-      return CallWatcher.accessState
+      return await CallWatcher.accessState()
     case .actionableNotifications, .liveActivities, .hotLinks, .widgets, .quickCommands, .battery, .share:
       return .granted
     }

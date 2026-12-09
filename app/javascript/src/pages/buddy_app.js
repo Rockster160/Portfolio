@@ -242,7 +242,9 @@ $(document).ready(function() {
       const toggle = panel.querySelector("[name='features[]']")
       const options = panel.querySelector("[data-buddy-options]")
 
+      const label = button.textContent
       button.disabled = true
+      button.textContent = "Checking…"
       options.hidden = false
       toggle.checked = true
       BuddyApp.call("requestPermission", { feature: key }).then(function() {
@@ -252,6 +254,11 @@ $(document).ready(function() {
         return redraw(key)
       }).finally(function() {
         button.disabled = false
+        button.textContent = label
+        // Drawn the same as before: say so, or the press looks like it did nothing.
+        const now = document.getElementById("feature-" + key)
+        const note = now?.hasAttribute("data-buddy-waiting") && now.querySelector("[data-buddy-permission-note]")
+        if (note) note.textContent = "Still waiting for permission"
       })
     })
 

@@ -42,12 +42,13 @@ final class CallWatcher {
   /// moment when muted or switching to another mic.
   private static let hangUp: Duration = .seconds(15)
 
-  /// Apps whose use of the mic is never a call: the Mac's own dictation and Siri.
+  /// Apps whose use of the mic is never a call: the Mac's own dictation and Siri, which listens
+  /// for its name all the time. Matched in lowercase, since the ids' capitals vary.
   private static let ignored = [
     "com.apple.corespeech",
     "com.apple.assistant",
     "com.apple.siri",
-    "com.apple.SpeechRecognitionCore",
+    "com.apple.speechrecognitioncore",
     "com.apple.dictation",
   ]
 
@@ -126,9 +127,15 @@ final class CallWatcher {
 
   // MARK: Permission
 
-  /// The mic, and screen and audio recording, which is what lets one app hear another's sound.
-  static var accessState: PermissionState {
+  /// Notifications, which is how Buddy asks; the mic; and screen and audio recording, which is
+  /// what lets one app hear another's sound.
+  static func accessState() async -> PermissionState {
     #if targetEnvironment(macCatalyst)
+    switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+    case .denied: return .denied
+    case .authorized, .provisional: break
+    default: return .undetermined
+    }
     switch AVAudioApplication.shared.recordPermission {
     case .denied: return .denied
     case .granted: return CGPreflightScreenCaptureAccess() ? .granted : .undetermined
@@ -139,10 +146,13 @@ final class CallWatcher {
     #endif
   }
 
-  /// Asks for both. macOS only takes screen and audio recording in its own settings, and the app
-  /// has to open again before it counts, so the first answer is usually not yet.
+  /// Asks for all three, the two macOS asks about first. Screen and audio recording is only taken
+  /// in macOS's own settings, and the app has to open again before it counts, so the first answer
+  /// is usually not yet.
   static func requestAccess() async -> Bool {
     #if targetEnvironment(macCatalyst)
+    let center = UNUserNotificationCenter.current()
+    guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return false }
     guard await AVAudioApplication.requestRecordPermission() else { return false }
     if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
     return CGPreflightScreenCaptureAccess()
@@ -172,7 +182,7 @@ final class CallWatcher {
       guard Self.read(process, kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1,
             Self.read(process, kAudioProcessPropertyPID, as: pid_t.self) != own,
             let bundle = Self.bundle(of: process), !bundle.isEmpty,
-            !Self.ignored.contains(where: { bundle.hasPrefix($0) }) else { return nil }
+            !Self.ignored.contains(where: { bundle.lowercased().hasPrefix($0) }) else { return nil }
       return bundle
     }
     changed(using)

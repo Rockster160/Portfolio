@@ -53,7 +53,7 @@
           <span class="panel-setting-text">
             <span class="panel-setting-title"><%= feature.title %></span><%= render "app_devices/info", label: feature.title, text: feature.info_for(app) %>
             <% if waiting %>
-              <span class="panel-setting-sub" data-buddy-permission-note>Waiting: <%= feature.waiting_for %></span>
+              <span class="panel-setting-sub" data-buddy-permission-note>Waiting for permission</span>
             <% elsif !permitted %>
               <% if @device.permission(feature.key) == :denied %>
                 <span class="panel-setting-sub" data-buddy-permission-note>Denied in Settings</span>
@@ -66,6 +66,10 @@
             id: "feature-toggle-#{feature.key}", class: "panel-switch", disabled: !permitted && !waiting %>
         </label>
 
+        <%# Outside the label, so a tap on the words is only ever a tap on the words. %>
+        <% if waiting %>
+          <p class="panel-hint" data-buddy-waiting-hint><%= feature.waiting_for %></p>
+        <% end %>
         <% unless permitted %>
           <button type="button" class="panel-btn panel-btn-primary panel-btn-block buddy-app-this-device-only"
             data-buddy-allow="<%= feature.key %>"><%= waiting ? "Check again" : "Allow" %></button>

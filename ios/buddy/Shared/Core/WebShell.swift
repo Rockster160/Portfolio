@@ -66,6 +66,15 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     configuration.limitsNavigationsToAppBoundDomains = Self.isAppBound(AppIdentity.serverURL.host)
     configuration.allowsInlineMediaPlayback = true
     configuration.applicationNameForUserAgent = AppIdentity.userAgent
+    #if targetEnvironment(macCatalyst)
+    // On the Mac, Tab otherwise never moves from one field of a form to the next. The setting is
+    // the Mac's WebKit's own and isn't offered to an app built from the iPhone's, so it's set only
+    // where it's there.
+    let tabFocusesLinks = NSSelectorFromString("setTabFocusesLinks:")
+    if configuration.preferences.responds(to: tabFocusesLinks) {
+      configuration.preferences.setValue(true, forKey: "tabFocusesLinks")
+    }
+    #endif
     webView = WKWebView(frame: .zero, configuration: configuration)
     super.init()
     configuration.userContentController.addScriptMessageHandler(

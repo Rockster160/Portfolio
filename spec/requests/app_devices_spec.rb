@@ -122,7 +122,9 @@ RSpec.describe "Buddy app device settings", type: :request do
       expect(page.at("#feature-location")["data-buddy-waiting"]).not_to be_nil
       expect(page.at("#feature-toggle-location")["checked"]).to eq("checked")
       expect(page.at("#feature-toggle-location")["disabled"]).to be_nil
-      expect(page.at("#feature-location [data-buddy-permission-note]").text).to include("set to Always")
+      expect(page.at("#feature-location [data-buddy-permission-note]").text).to eq("Waiting for permission")
+      expect(page.at("#feature-location [data-buddy-waiting-hint]").text).to include("set to Always")
+      expect(page.at("#feature-location label [data-buddy-waiting-hint]")).to be_nil
       expect(page.at("#feature-location [data-buddy-allow]").text).to eq("Check again")
     end
   end
