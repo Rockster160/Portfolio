@@ -18,10 +18,15 @@
       <% if @tasks.any? %>
         <div>
           <div class="panel-setting-label">
-            <%= label_tag "briefing-task", "Add a task" %><%= render "app_devices/info", label: "Add a task", text: "Puts [jil:ID] in the prompt. The task runs as the briefing is written and what it returns goes in; returning nothing leaves the line out. Returning { prompt:, show: } puts show under the message as written, for a chart or table." %>
+            <%= label_tag "briefing-task", "Search for a task" %><%= render "app_devices/info", label: "Search for a task", text: "Puts [jil:ID] in the prompt where the cursor was. The task runs as the briefing is written and what it returns goes in; returning nothing leaves the line out. Returning { prompt:, show: } puts show under the message as written, for a chart or table." %>
           </div>
-          <%= select_tag :task, options_for_select(@tasks.map { |task| [task.name, task.id] }),
-            id: "briefing-task", include_blank: true, data: { briefing_task: true } %>
+          <%= search_field_tag :task, nil, id: "briefing-task", placeholder: "Search for a task", autocomplete: "off",
+            list: "briefing-tasks", data: { briefing_task: true } %>
+          <datalist id="briefing-tasks">
+            <% @tasks.each do |task| %>
+              <option value="<%= task.name %>" data-id="<%= task.id %>"></option>
+            <% end %>
+          </datalist>
         </div>
       <% end %>
     </div>
