@@ -1,0 +1,39 @@
+<% content_for :title, "Briefing" %>
+<div class="panel-app">
+  <div class="panel-page" data-briefing-settings data-url="<%= app_briefing_path %>">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" data-back href="<%= app_settings_path %>" aria-label="App Settings">‹</a>
+      <h1>Briefing</h1>
+    </header>
+
+    <h2 class="panel-section-title">Includes</h2>
+    <div class="panel-settings">
+      <% @prefs::PARTS.each do |key, part| %>
+        <label class="panel-setting">
+          <span class="panel-setting-text"><%= part[:label] %><%= render "app_devices/info", label: part[:label], text: part[:note] %></span>
+          <%= check_box_tag "parts[#{key}]", true, @prefs.on?(current_user, key), id: "briefing-part-#{key}", class: "panel-switch", data: { briefing_part: key } %>
+        </label>
+      <% end %>
+    </div>
+
+    <h2 class="panel-section-title">Custom</h2>
+    <div class="panel-settings">
+      <div>
+        <div class="panel-setting-label">
+          <%= label_tag "briefing-prompt", "Prompt" %><%= render "app_devices/info", label: "Prompt", text: "Added to every briefing, in your words. [jil:ID] runs that task as the briefing is written and puts in what it returns; returning nothing leaves it out for the day. A task returning { prompt:, show: } adds show under the message as written, for a chart or table." %>
+        </div>
+        <%= text_area_tag :prompt, @prefs.prompt(current_user), id: "briefing-prompt", rows: 6,
+          maxlength: @prefs::PROMPT_MAX, data: { briefing_prompt: true } %>
+      </div>
+      <% if @tasks.any? %>
+        <div>
+          <div class="panel-setting-label">
+            <%= label_tag "briefing-task", "Add a task" %><%= render "app_devices/info", label: "Add a task", text: "Puts [jil:ID] for the task into the prompt." %>
+          </div>
+          <%= select_tag :task, options_for_select(@tasks.map { |task| [task.name, task.id] }),
+            id: "briefing-task", include_blank: true, data: { briefing_task: true } %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

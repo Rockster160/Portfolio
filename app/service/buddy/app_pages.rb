@@ -36,6 +36,7 @@ module Buddy
       { name: :prompts,        path: "/prompts",         feature: :prompts,    about: "Survey and question history" },
       { name: :jil_tasks,      path: "/jil",             feature: :jil,        about: "Jil automation tasks - the editor" },
       { name: :jil_runs,       path: "/jil/executions",  feature: :jil,        about: "Recent Jil execution history" },
+      { name: :briefing,       path: "/app/briefing",    about: "What their Today briefing includes, and their own prompt added to every one" },
       { name: :system,         path: "/system",          about: "System dashboards - connections, GPT spend, Sidekiq, PgHero", owner_only: true },
     ].freeze
 
