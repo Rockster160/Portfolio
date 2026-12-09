@@ -147,8 +147,13 @@ html.html-ctr-app_devices {
   .panel-page-with-bar,
   form.panel-page-with-bar:not(.basic) { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 
+  // Stays at the top while the page scrolls, so the way back is never a scroll away. It reaches
+  // up under the notch (pulled up by as much as it's padded down) so nothing shows through there
+  // once it's stuck.
   .panel-topbar {
     display: flex; align-items: center; gap: 6px; min-height: 48px; margin: 0 -6px 10px;
+    position: sticky; top: 0; z-index: 5; background: var(--panel-bg);
+    padding-top: env(safe-area-inset-top); margin-top: calc(-1 * env(safe-area-inset-top));
     h1 { font-size: 22px; font-weight: 750; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   }
   .panel-icon-btn {

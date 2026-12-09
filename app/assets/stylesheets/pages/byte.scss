@@ -3729,6 +3729,20 @@ dialog.byte-modal .byte-notes-close {
   margin-top: 4px;
 }
 
+// A modal's buttons stay at the bottom of it while its body scrolls, so Close
+// and Save are never a scroll away. Pulled out over the form's 20px padding so
+// what scrolls under it is covered edge to edge.
+.ctr-byte .byte-modal .byte-modal-form > .byte-modal-actions,
+dialog.byte-modal .byte-modal-form > .byte-modal-actions {
+  position: sticky;
+  bottom: -20px;
+  z-index: 2;
+  margin: 4px -20px -20px;
+  padding: 12px 20px 20px;
+  background: var(--bs-panel);
+  border-top: 1px solid var(--bs-border);
+}
+
 .ctr-byte .byte-app .byte-modal-btn,
 .ctr-byte .byte-modal .byte-modal-btn,
 .byte-modal .byte-modal-btn {
