@@ -19,13 +19,13 @@ module Buddy
     # (Buddy::BriefingFacts.build). Labels and notes are what the settings page
     # shows and what Buddy reads back.
     PARTS = {
-      checked: { label: "Check-in", note: "How they said they're doing, when a check-in held the briefing." },
-      today:   { label: "Today's plans", note: "Today's events and the reminders due today, with when to leave." },
-      jobs:    { label: "Chores", note: "Chores due today, grouped into the day they make." },
-      weather: { label: "Weather", note: "Today's sky and the week's forecast table." },
-      week:    { label: "Coming up", note: "One-offs in the next two days." },
-      waiting: { label: "Questions waiting", note: "Something somebody in the house asked them that's still open." },
-      stash:   { label: "Stashed ideas", note: "Now and then, one thought they stashed and haven't come back to." },
+      checked: { label: "How you're feeling", note: "When a morning check-in comes before the briefing, your answers set its tone." },
+      today:   { label: "Plans & reminders", note: "When you have events or reminders today, with when to leave for them." },
+      jobs:    { label: "Chores", note: "When chores are due today." },
+      weather: { label: "Weather", note: "Today's sky when it's worth a mention, and the week's forecast under the message." },
+      week:    { label: "Next couple of days", note: "When something one-off is coming up tomorrow or the day after." },
+      waiting: { label: "Unanswered questions", note: "When someone in the house asked you something and it's still waiting." },
+      stash:   { label: "Stashed ideas", note: "Every few days, one idea you stashed and haven't come back to." },
     }.freeze
 
     # Long enough for several paragraphs of their own, short enough that the

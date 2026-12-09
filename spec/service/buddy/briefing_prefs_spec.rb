@@ -83,7 +83,7 @@ RSpec.describe Buddy::BriefingPrefs do
     end
 
     it "reads parts by label or key" do
-      expect(described_class.parts_from("Weather, today's plans", false)).to eq(weather: false, today: false)
+      expect(described_class.parts_from("Weather, plans & reminders", false)).to eq(weather: false, today: false)
     end
   end
 
