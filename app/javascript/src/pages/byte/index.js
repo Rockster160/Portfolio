@@ -65,6 +65,18 @@ import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
 
+// The Raw notes button, with how long the notes ran when that's known:
+// "Raw notes · 33 min".
+function notesLabel(seconds) {
+  const minutes = Math.round(Number(seconds || 0) / 60);
+  if (!seconds) return "Raw notes";
+  if (minutes < 1) return "Raw notes · under a minute";
+  if (minutes < 60) return `Raw notes · ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return `Raw notes · ${hours} hr${rest ? ` ${rest} min` : ""}`;
+}
+
 // Messages whose buttons are drawn by renderMessageButtons: each one's server
 // side settles its own presses (Buddy::MessageButtons, FeatureRequests, CallAsk).
 const BUTTON_TOOLS = ["buddy_message_buttons", "buddy_feature_request", "buddy_call_ask"];
@@ -449,6 +461,23 @@ document.addEventListener("DOMContentLoaded", async () => {
       convoManager?.switchTo(alert.conversation_id);
       revealMessage(alert.message_id);
     },
+    // The mic row (Buddy::CallAsk): the question is posted again, and shown.
+    onAct: async (alert) => {
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+      try {
+        const res = await fetch(`/buddy/alerts/${alert.id}/act`, {
+          method:      "POST",
+          credentials: "same-origin",
+          headers:     { Accept: "application/json", "X-CSRF-Token": csrf },
+        });
+        if (!res.ok) throw new Error(`http_${res.status}`);
+        const asked = await res.json();
+        convoManager?.switchTo(asked.conversation_id);
+        revealMessage(asked.message_id);
+      } catch (e) {
+        console.warn("[byte] alert action failed", e);
+      }
+    },
   });
   alertStrip.setAlerts(bootstrap.alerts || []);
 
@@ -810,6 +839,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (notesBtn) {
       const notesId = message?.metadata?.notes_id;
       notesBtn.hidden = !notesId;
+      notesBtn.textContent = notesLabel(message?.metadata?.notes_seconds);
       if (notesId) notesBtn.dataset.notesId = String(notesId);
       else delete notesBtn.dataset.notesId;
     }

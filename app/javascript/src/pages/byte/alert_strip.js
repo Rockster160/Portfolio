@@ -22,7 +22,9 @@
 // Two things a row does:
 //
 //   * tapping it goes to the bubble the words came from, which may be in
-//     another thread and days back
+//     another thread and days back - or, for a row with an `action` (the Mac's
+//     mic in use, Buddy::CallAsk), does that instead, which for the mic is
+//     asking again how to listen
 //   * the ✕ LETS GO of it, which is not the same as resolving it. Nobody
 //     checked the condition; the person said stop asking. That matters for a
 //     reason with nothing to do with tidiness: while an alert stands open it
@@ -70,7 +72,7 @@ export function alertRowLabel(alert) {
   return count > 1 ? `${body} (×${count})` : body;
 }
 
-export function initAlertStrip({ root, onJump }) {
+export function initAlertStrip({ root, onJump, onAct }) {
   // The kiosk has no strip and cannot be switched away from, so there is
   // nowhere to put one and nothing a tap could do. Every method still answers,
   // because the caller shouldn't have to know which surface it is on.
@@ -94,8 +96,8 @@ export function initAlertStrip({ root, onJump }) {
       go.textContent = alertRowLabel(alert);
       // The words are the caller's and can be long; the full sentence is the
       // tooltip so a truncated row is never the only version of it.
-      go.title = alertRowText(alert.body);
-      go.addEventListener("click", () => onJump?.(alert));
+      go.title = alert.action ? "Ask again how to listen" : alertRowText(alert.body);
+      go.addEventListener("click", () => (alert.action ? onAct?.(alert) : onJump?.(alert)));
 
       const drop = document.createElement("button");
       drop.type = "button";

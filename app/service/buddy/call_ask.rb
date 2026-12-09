@@ -13,6 +13,10 @@ module Buddy
   #
   # `/listen` is the same by hand, for a call the Mac didn't notice or a change
   # of mind: with a style it starts straight away, and without one it asks.
+  #
+  # While the call lasts, Byte's strip of standing alerts carries a row saying
+  # which app is on the mic, with no bubble and no push of its own. Tapping it
+  # asks again, which is the way back after Not now.
   module CallAsk
     module_function
 
@@ -25,6 +29,14 @@ module Buddy
       interview: "Interview",
     }.freeze
     NOT_NOW = :not_now
+
+    # What the message says once listening has stopped.
+    DONE = {
+      chat:      "Listened to the call",
+      notes:     "Took notes on the call",
+      meeting:   "Recorded the meeting",
+      interview: "Recorded the interview",
+    }.freeze
 
     # What the message says once it's been answered.
     OUTCOMES = {
@@ -67,10 +79,10 @@ module Buddy
 
     # Asks in the person's Buddy thread about a call `device` noticed in `app`.
     # `call` is the Mac's own id for it, which the answer carries back.
-    def ask!(device:, app:, call:, conversation: nil)
+    def ask!(device:, app:, call:, conversation: nil, settled: "Another call started")
       user = device.user
       conversation ||= CompanionRelay.conversation_for(user)
-      settle_device!(device, "Another call started")
+      settle_device!(device, settled)
       text = (
         if call.to_s.start_with?(MANUAL)
           "How should I listen to the call?"
@@ -87,7 +99,59 @@ module Buddy
       )
       attach!(message, device: device, app: app, call: call)
       ByteNotifier.notify(user, message.reload)
+      on_the_mic!(device, app: app, call: call, conversation: conversation) unless call.to_s.start_with?(MANUAL)
       message
+    end
+
+    # ---- the row in the alert strip ------------------------------------------
+
+    ACTION = "call_ask".freeze
+
+    def alert_key(device) = "call_mic:#{device.id}"
+
+    # Stands while the call does, saying which app is on the mic.
+    def on_the_mic!(device, app:, call:, conversation:)
+      user = device.user
+      body = "🎙️ #{app.presence || "An app"} is using the mic on #{device.name}"
+      meta = { "action" => ACTION, "call" => { "device_id" => device.id, "app" => app.to_s, "call" => call.to_s } }
+      now = Time.current
+      open = ::BuddyAlert.open_for(user, alert_key(device))
+      if open
+        open.update!(body: body, metadata: open.metadata.to_h.merge(meta), last_raised_at: now)
+      else
+        Alerts.create_open(
+          user:              user,
+          byte_conversation: conversation,
+          key:               alert_key(device),
+          body:              body,
+          status:            :open,
+          raised_at:         now,
+          last_raised_at:    now,
+          raised_count:      1,
+          metadata:          meta,
+        )
+      end
+      Alerts.broadcast_outstanding!(user)
+    end
+
+    def off_the_mic!(device)
+      Alerts.resolve!(user: device.user, key: alert_key(device))
+    end
+
+    # A tap on the row: the question again, for the same call, in the same
+    # thread. The one before it stops waiting, so only one is ever answerable.
+    def ask_again!(alert)
+      call = alert.metadata.to_h["call"].to_h
+      device = AppDevice.active.find_by(id: call["device_id"], user_id: alert.user_id)
+      return nil if device.nil?
+
+      ask!(
+        device:       device,
+        app:          call["app"],
+        call:         call["call"],
+        conversation: alert.byte_conversation,
+        settled:      "Asked again",
+      )
     end
 
     def attach!(message, device:, app:, call:)
@@ -122,7 +186,8 @@ module Buddy
     # and the Mac is told to start.
     def tapped!(action, button, _presser)
       choice = button["id"].to_s.to_sym
-      MessageButtons.outcome!(action.byte_message, OUTCOMES.fetch(choice, button["label"]))
+      started!(action, choice)
+      MessageButtons.outcome!(action.byte_message, outcome_for(action, OUTCOMES.fetch(choice, button["label"])))
       device = AppDevice.active.find_by(id: action.tool_input.to_h["device_id"])
       return if device.nil?
 
@@ -151,8 +216,62 @@ module Buddy
       asked(device, call).find_each { |action|
         changed = !action.pending?
         action.apply_decision!(value: style.to_s, source: :user) if action.pending?
-        MessageButtons.outcome!(action.byte_message, changed ? "Changed your mind: #{outcome.downcase_first}" : outcome)
+        started!(action, style.to_s.to_sym)
+        said = outcome_for(action, outcome)
+        MessageButtons.outcome!(action.byte_message, changed ? "Changed your mind: #{said.downcase_first}" : said)
       }
+    end
+
+    # ---- when it ran ---------------------------------------------------------
+
+    # Listening began now, in `style`, kept on the question so its outcome can
+    # say when, and later how long.
+    def started!(action, style)
+      return unless STYLES.key?(style)
+
+      input = action.tool_input.to_h.except("stopped_at")
+      action.update!(tool_input: input.merge("style" => style.to_s, "started_at" => Time.current.iso8601))
+    end
+
+    # Listening stopped, by the session's ✕ or the call ending: each question
+    # it was started from says when it ran and for how long. Said once.
+    def stopped!(device:, call:)
+      asked(device, call).find_each { |action|
+        input = action.tool_input.to_h
+        next if input["started_at"].blank? || input["stopped_at"].present?
+
+        action.update!(tool_input: input.merge("stopped_at" => Time.current.iso8601))
+        done = DONE.fetch(input["style"].to_s.to_sym, "Listened to the call")
+        MessageButtons.outcome!(action.byte_message, outcome_for(action, done))
+      }
+    end
+
+    # The outcome with its times: "since 2:14 PM" while it runs, then
+    # "2:14–2:47 PM (33 min)".
+    def outcome_for(action, said)
+      input = action.tool_input.to_h
+      user = action.user
+      from = input["started_at"].presence && Time.zone.parse(input["started_at"])
+      return said if from.nil?
+
+      to = input["stopped_at"].presence && Time.zone.parse(input["stopped_at"])
+      return "#{said} · since #{clock(user, from)}" if to.nil?
+
+      "#{said} · #{clock(user, from)}–#{clock(user, to)} (#{length(to - from)})"
+    end
+
+    def clock(user, at)
+      user.timezone { at.in_time_zone.strftime("%-l:%M %p") }
+    end
+
+    # "under a minute", "33 min", "1 hr 5 min".
+    def length(seconds)
+      minutes = (seconds / 60).round
+      return "under a minute" if minutes < 1
+      return "#{minutes} min" if minutes < 60
+
+      hours, rest = minutes.divmod(60)
+      rest.zero? ? "#{hours} hr" : "#{hours} hr #{rest} min"
     end
 
     def asked(device, call)
@@ -161,8 +280,11 @@ module Buddy
       scope.where("tool_input->>'call' = ?", call.to_s).includes(:byte_message)
     end
 
-    # The call ended, or another began, before anyone answered.
+    # The call ended: the row in the strip goes, and a question nobody answered
+    # says so.
     def ended!(device:, call:)
+      off_the_mic!(device)
+      stopped!(device: device, call: call)
       pending(device).find_each { |action|
         next unless action.tool_input.to_h["call"].to_s == call.to_s
 

@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import CoreAudio
 @preconcurrency import Speech
@@ -15,6 +16,10 @@ import UIKit
 /// says whether it was transcribed live (`heard`); one that wasn't is read on the phone afterwards,
 /// and what it said goes to the notes with it. A piece starts afresh whenever that changes, so no
 /// piece is half one and half the other.
+///
+/// Pieces stay on the device while the recording goes on and go up once it stops, so a long one
+/// costs no bandwidth while it's being made. A piece with nothing louder than a quiet room in it is
+/// dropped as it closes, except the last, which is what tells the server the recording is whole.
 ///
 /// A call on the Mac (CallWatcher) is recorded as two sides on one clock: this one hears the mic as
 /// the `me` side, and `theirs` records what the call plays (CallCapture) as the `them` side. Their
@@ -47,6 +52,18 @@ final class VoiceRecorder: @unchecked Sendable {
   /// About how long a piece runs. A crash loses at most the one being recorded.
   private static let pieceSeconds = 60.0
 
+  /// The loudest a piece can get and still be dropped as silence: about -36 dB, above a quiet
+  /// room's hum and well below anyone speaking.
+  private static let silence: Float = 0.015
+
+  /// The sessions being recorded right now, by either recorder: their pieces wait to go up.
+  private static let activeLock = NSLock()
+  nonisolated(unsafe) private static var active: [ObjectIdentifier: String] = [:]
+
+  static func isRecording(session: String) -> Bool {
+    activeLock.withLock { active.values.contains(session) }
+  }
+
   static let shared = VoiceRecorder()
   /// The other side of a call on the Mac.
   static let theirs = VoiceRecorder()
@@ -66,8 +83,12 @@ final class VoiceRecorder: @unchecked Sendable {
   private var session: Session?
   private var live = false
   private var file: AVAudioFile?
+  /// What the file was opened for. Compared rather than the file's own format, which the Mac's mic
+  /// never matches exactly, so every buffer would start a piece of its own.
+  private var fileFormat: AVAudioFormat?
   private var current: Piece?
   private var frames: AVAudioFramePosition = 0
+  private var loudest: Float = 0
 
   // Read from the tap's thread too.
   private let lock = NSLock()
@@ -76,6 +97,7 @@ final class VoiceRecorder: @unchecked Sendable {
 
   func start(session id: String, conversationId: String?, style: String, side: String? = nil) {
     lock.withLock { isRecording = true }
+    Self.activeLock.withLock { Self.active[ObjectIdentifier(self)] = id }
     queue.async {
       if self.session?.id == id && self.session?.side == side { return }
       self.close()
@@ -101,6 +123,7 @@ final class VoiceRecorder: @unchecked Sendable {
   func stop() {
     lock.withLock { isRecording = false }
     queue.async {
+      _ = Self.activeLock.withLock { Self.active.removeValue(forKey: ObjectIdentifier(self)) }
       self.close(last: true)
       self.session = nil
     }
@@ -110,13 +133,14 @@ final class VoiceRecorder: @unchecked Sendable {
 
   private func write(_ buffer: AVAudioPCMBuffer) {
     guard let session else { return }
-    if let file, file.processingFormat != buffer.format { close() }
+    if file != nil, !Self.same(fileFormat, buffer.format) { close() }
     if file == nil { open(session, format: buffer.format) }
     guard let file else { return }
 
     do {
       try file.write(from: buffer)
       frames += AVAudioFramePosition(buffer.frameLength)
+      loudest = max(loudest, Self.peak(buffer))
     } catch {
       close()
       return
@@ -148,7 +172,9 @@ final class VoiceRecorder: @unchecked Sendable {
       interleaved: format.isInterleaved,
     )
     current = file == nil ? nil : piece
+    fileFormat = file == nil ? nil : format
     frames = 0
+    loudest = 0
   }
 
   /// Letting go of the file is what finishes it; the note beside it goes after, so a piece with a
@@ -157,15 +183,41 @@ final class VoiceRecorder: @unchecked Sendable {
     guard let file, var piece = current else { return }
     piece.duration = Double(frames) / file.processingFormat.sampleRate
     if last { piece.last = true }
+    let quiet = loudest < Self.silence
     self.file = nil
+    fileFormat = nil
     current = nil
     frames = 0
-    guard piece.duration > 0 else {
+    loudest = 0
+    guard piece.duration > 0, last || !quiet else {
       try? FileManager.default.removeItem(at: Self.audioURL(piece.piece))
       return
     }
     Self.save(piece)
     Task { await VoicePieceUploads.shared.flush() }
+  }
+
+  /// The same audio, whatever else the two descriptions carry (the Mac's mic adds a channel layout
+  /// that makes otherwise identical formats unequal).
+  private static func same(_ format: AVAudioFormat?, _ other: AVAudioFormat) -> Bool {
+    guard let format else { return false }
+    return format.sampleRate == other.sampleRate &&
+      format.channelCount == other.channelCount &&
+      format.commonFormat == other.commonFormat &&
+      format.isInterleaved == other.isInterleaved
+  }
+
+  /// The loudest sample in a buffer, 0 to 1.
+  private static func peak(_ buffer: AVAudioPCMBuffer) -> Float {
+    guard let channels = buffer.floatChannelData else { return 1 }
+    let count = vDSP_Length(buffer.frameLength)
+    var loudest: Float = 0
+    for channel in 0..<Int(buffer.format.channelCount) {
+      var value: Float = 0
+      vDSP_maxmgv(channels[channel], buffer.stride, &value, count)
+      loudest = max(loudest, value)
+    }
+    return loudest
   }
 
   // MARK: Files
@@ -246,7 +298,8 @@ actor VoicePieceUploads {
     VoiceRecorder.clearOrphans()
     repeat {
       again = false
-      for piece in VoiceRecorder.waiting() {
+      // A recording still going keeps its pieces until it stops.
+      for piece in VoiceRecorder.waiting() where !VoiceRecorder.isRecording(session: piece.session) {
         guard await send(piece) else { return }
       }
     } while again
@@ -295,6 +348,12 @@ actor VoicePieceUploads {
       return true
     } catch let error as APIError where error.isRetryable {
       return false
+    } catch let APIError.http(status, _) where status == 422 {
+      // The server refused the piece itself, and would refuse it again: it goes, rather than being
+      // tried on every run from now on.
+      ActivityLog.add("Voice recording piece refused by the server, so dropped")
+      VoiceRecorder.remove(piece)
+      return true
     } catch {
       ActivityLog.add("Voice recording piece not saved: \(error.localizedDescription)")
       return true

@@ -147,6 +147,7 @@ Rails.application.routes.draw do
   # without claiming it cleared - see the controller for why that matters.
   get    "/buddy/alerts"             => "buddy/alerts#index",   as: :buddy_alerts
   post   "/buddy/alerts/:id/dismiss" => "buddy/alerts#dismiss", as: :buddy_alert_dismiss
+  post   "/buddy/alerts/:id/act"     => "buddy/alerts#act", as: :buddy_alert_act
   # What Buddy changed, with an undo on each call that can be walked back.
   get    "/buddy/activity"          => "buddy/activities#index", as: :buddy_activities
   # Everything a person did and what each thing set off, with undo and redo.
@@ -207,6 +208,7 @@ Rails.application.routes.draw do
       post :calls, to: "calls#create"
       post "calls/:call/ended", to: "calls#ended", as: :call_ended
       post "calls/:call/answered", to: "calls#answered", as: :call_answered
+      post "calls/:call/stopped", to: "calls#stopped", as: :call_stopped
 
       scope :widgets, controller: :widgets, as: :widgets do
         get "list/:id", action: :list

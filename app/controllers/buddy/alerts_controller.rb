@@ -15,6 +15,19 @@ module Buddy
       render json: { alerts: Buddy::Alerts.outstanding_wire(current_user) }
     end
 
+    # A row that does something when tapped rather than going to its bubble:
+    # the mic one asks again how to listen to the call (Buddy::CallAsk).
+    def act
+      alert = BuddyAlert.status_open.where(user_id: current_user.id).find_by(id: params[:id])
+      return head(:not_found) if alert.nil?
+      return head(:unprocessable_entity) unless alert.metadata.to_h["action"] == Buddy::CallAsk::ACTION
+
+      message = Buddy::CallAsk.ask_again!(alert)
+      return head(:gone) if message.nil?
+
+      render json: { message_id: message.id, conversation_id: message.byte_conversation_id }
+    end
+
     def dismiss
       alert = Buddy::Alerts.dismiss!(user: current_user, id: params[:id])
       return head(:not_found) if alert.nil?

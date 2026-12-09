@@ -13,9 +13,19 @@
 # A call recorded on the Mac sends two pieces for each stretch, one per `side`
 # (VoiceNoteAudio::SIDES).
 class Api::Ios::VoiceAudioController < Api::Ios::BaseController
+  # Pieces run about a minute. One far shorter that isn't the last is a
+  # recorder gone wrong, cutting a piece per buffer, and is refused before it
+  # can fill storage: the app drops a piece it's refused rather than sending it
+  # again.
+  SHORTEST = 1.0
+
   def create
     session = params.require(:session).to_s
     piece = params.require(:piece).to_s
+    if params[:duration].to_f < SHORTEST && params[:last].to_s != "1"
+      return render(json: { error: "too short to be a piece" }, status: :unprocessable_entity)
+    end
+
     audio = VoiceNoteAudio.find_or_initialize_by(session: session, piece: piece)
     raise ::ActiveRecord::RecordNotFound if audio.persisted? && audio.user_id != current_user.id
 

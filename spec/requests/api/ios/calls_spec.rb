@@ -45,7 +45,7 @@ RSpec.describe "Buddy app calls", type: :request do
     post byte_action_respond_path(request_id: action.request_id), params: { value: "meeting" }
 
     expect(response).to have_http_status(:ok)
-    expect(outcome).to eq("Recording the meeting")
+    expect(outcome).to start_with("Recording the meeting · since ")
     expect(AppDevicePushWorker).to have_received(:perform_async).with(
       mac.id,
       { "call_answer" => "meeting", "call" => "c-1" },
@@ -76,14 +76,32 @@ RSpec.describe "Buddy app calls", type: :request do
     expect(outcome).to eq("The call in Discord ended")
   end
 
-  it "leaves an answered question as it was when the call ends" do
+  it "says when listening ran and for how long once the call ends" do
+    travel_to(Time.zone.parse("2026-12-09 21:14:00 UTC")) {
+      ask
+      action.apply_decision!(value: "meeting", source: :user)
+      Buddy::CallAsk.tapped!(action, Buddy::CallAsk.button_for(action, "meeting"), user)
+    }
+    expect(outcome).to eq("Recording the meeting · since 2:14 PM")
+
+    travel_to(Time.zone.parse("2026-12-09 21:47:00 UTC")) {
+      post "/api/ios/calls/c-1/ended", headers: headers
+    }
+
+    expect(outcome).to eq("Recorded the meeting · 2:14 PM–2:47 PM (33 min)")
+  end
+
+  it "says when it stopped when listening stops before the call, and only once" do
     ask
-    action.apply_decision!(value: "chat", source: :user)
-    Buddy::CallAsk.tapped!(action, Buddy::CallAsk.button_for(action, "chat"), user)
+    action.apply_decision!(value: "notes", source: :user)
+    Buddy::CallAsk.tapped!(action, Buddy::CallAsk.button_for(action, "notes"), user)
 
-    post "/api/ios/calls/c-1/ended", headers: headers
+    post "/api/ios/calls/c-1/stopped", headers: headers
+    stopped = outcome
+    travel(10.minutes) { post "/api/ios/calls/c-1/ended", headers: headers }
 
-    expect(outcome).to eq("Listening: what you say comes here as messages")
+    expect(stopped).to start_with("Took notes on the call · ")
+    expect(outcome).to eq(stopped)
   end
 
   it "says what was chosen when listening starts by hand on the Mac" do
@@ -93,7 +111,7 @@ RSpec.describe "Buddy app calls", type: :request do
 
     expect(response).to have_http_status(:no_content)
     expect(action.reload).not_to be_pending
-    expect(outcome).to eq("Recording the interview")
+    expect(outcome).to start_with("Recording the interview · since ")
   end
 
   it "says so when listening starts by hand after Not now" do
@@ -102,7 +120,39 @@ RSpec.describe "Buddy app calls", type: :request do
 
     post "/api/ios/calls/c-1/answered", params: { style: "notes" }, headers: headers, as: :json
 
-    expect(outcome).to eq("Changed your mind: taking notes on the call")
+    expect(outcome).to start_with("Changed your mind: taking notes on the call · since ")
+  end
+
+  describe "the mic row in the alert strip" do
+    def row
+      BuddyAlert.status_open.find_by(user: user, key: "call_mic:#{mac.id}")
+    end
+
+    it "stands while the call does, saying which app is on the mic", :aggregate_failures do
+      ask
+
+      expect(row.body).to eq("🎙️ Discord is using the mic on Mac")
+      expect(row.strip_wire["action"]).to eq("call_ask")
+
+      post "/api/ios/calls/c-1/ended", headers: headers
+
+      expect(row).to be_nil
+    end
+
+    it "asks again when tapped, even after Not now, and only the new question waits", :aggregate_failures do
+      ask
+      first = action
+      AppDevices::Answer.call(user: user, data: { request_id: first.request_id, value: "not_now" })
+      user.update!(password: "password123", password_confirmation: "password123")
+      post login_path, params: { user: { username: user.username, password: "password123" } }
+
+      post buddy_alert_act_path(row)
+
+      asked = ByteMessage.find(response.parsed_body["message_id"])
+      expect(asked.body).to eq("Sounds like a call just started in Discord. Want me to listen?")
+      expect(ByteAction.find_by(byte_message: asked).tool_input["call"]).to eq("c-1")
+      expect(ByteAction.pending.where(tool_name: Buddy::CallAsk::TOOL_NAME).count).to eq(1)
+    end
   end
 
   describe "/listen" do

@@ -65,6 +65,11 @@ class RecordingTranscript < ApplicationRecord
   # Long enough for a job that waited on a Mini that was off for the night.
   URL_TTL = 12.hours
 
+  # How long a request waits before going to the Mini. Pieces arriving
+  # together (a recording's last few, both sides of a call) each ask again,
+  # and only the newest version is ever sent, so a burst goes as one.
+  RELAY_WAIT = 20.seconds
+
   # Asked again on every boot of the Mini until done; past this it's let go.
   WAITING_FOR = 7.days
 
@@ -131,7 +136,7 @@ class RecordingTranscript < ApplicationRecord
         error:      nil,
       )
     }
-    RecordingTranscriptRelayWorker.perform_async(id, version)
+    RecordingTranscriptRelayWorker.perform_in(RELAY_WAIT, id, version)
     self
   end
 

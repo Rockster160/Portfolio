@@ -171,7 +171,10 @@ module Buddy
       message.with_lock {
         reply = summary_reply(message)
         if reply
-          reply.update!(body: draft, metadata: reply.metadata.merge("from_recording" => true))
+          reply.update!(
+            body:     draft,
+            metadata: reply.metadata.merge("from_recording" => true, "notes_seconds" => seconds_of(message)).compact,
+          )
           broadcast(reply)
         else
           reply!(message, draft, from_recording: true)
@@ -393,12 +396,29 @@ module Buddy
           "in_reply_to"    => message.id,
           "notes_id"       => message.id,
           "from_recording" => (true if from_recording),
+          "notes_seconds"  => seconds_of(message),
         }.compact,
       )
       done = message.metadata.except("draft", "draft_lines", "draft_version", "tipping_at")
       message.update!(metadata: done.merge("summarized_at" => Time.current.iso8601, "hidden" => true))
       broadcast(message)
       reply
+    end
+
+    # How long the notes ran, for the Raw notes button: the recording's own
+    # length once the Mini has read it, else from the first line said to when
+    # they ended. Nil when there's nothing to go on.
+    def seconds_of(message)
+      transcript = Recording.transcript_for(message)
+      length = transcript&.done? ? transcript.result.to_h["duration"].to_f : 0
+      return length.round if length.positive?
+
+      lines = lines_of(message)
+      return nil if lines.empty?
+
+      from = Time.zone.parse(lines.first["at"].to_s)
+      to = Time.zone.parse((message.metadata["ended_at"].presence || lines.last["at"]).to_s)
+      from && to && to > from ? (to - from).round : nil
     end
 
     def clock(user, at)

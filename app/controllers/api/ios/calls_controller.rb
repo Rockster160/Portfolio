@@ -18,6 +18,12 @@ class Api::Ios::CallsController < Api::Ios::BaseController
     head :no_content
   end
 
+  # Listening stopped before the call did: the question says when it ran.
+  def stopped
+    Buddy::CallAsk.stopped!(device: current_device, call: params.require(:call).to_s)
+    head :no_content
+  end
+
   def ended
     Buddy::CallAsk.ended!(device: current_device, call: params.require(:call).to_s)
     head :no_content

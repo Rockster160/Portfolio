@@ -108,7 +108,7 @@ class BuddyAlert < ApplicationRecord
       "board_only"      => board_only?,
       "dream"           => dream?,
       "last_raised_at"  => last_raised_at&.iso8601,
-    }
+    }.merge(metadata["action"] ? { "action" => metadata["action"] } : {})
   end
 
   # Shown on its boards only - no bubble in the thread, no push, no row in the

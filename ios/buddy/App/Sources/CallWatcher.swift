@@ -27,9 +27,10 @@ final class CallWatcher {
     var action: String { "call.\(rawValue)" }
   }
 
-  /// How long another app has to keep the mic before it's asked about: dictation or a quick voice
-  /// memo is over by then.
-  private static let settle: Duration = .seconds(4)
+  /// How long another app has to keep the mic before it's asked about: long enough to pass over a
+  /// flicker (an app checking the mic as it opens, Discord letting go and taking it back while
+  /// switching channels), short enough not to be noticed at the start of a call.
+  private static let settle: Duration = .seconds(1)
   /// How long the mic can go unused before the call counts as over: some apps let go of it for a
   /// moment when muted or switching to another mic.
   private static let hangUp: Duration = .seconds(15)
@@ -61,14 +62,15 @@ final class CallWatcher {
   private var lastSaid: [String]?
 
   #if targetEnvironment(macCatalyst)
-  private var watched: Set<AudioObjectID> = []
-  /// Which change it was is kept for the activity log: an app's own use of the mic, or the list of
-  /// apps with sound changing.
-  private let listener: AudioObjectPropertyListenerBlock = { count, addresses in
-    let selectors = (0..<Int(count)).map { addresses[$0].mSelector }
-    let own = selectors.contains(kAudioProcessPropertyIsRunningInput)
-    Task { @MainActor in CallWatcher.shared.refresh(heard: own ? "an app's mic" : "the apps with sound") }
+  /// Each app with sound, and the listener on it, kept so each can be taken off again.
+  private var watched: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+  /// The list of apps with sound changing.
+  private let listListener: AudioObjectPropertyListenerBlock = { _, _ in
+    Task { @MainActor in CallWatcher.shared.refresh(heard: "the apps with sound") }
   }
+  /// What's listened for on each app. Its mic is the one that matters, and starting to use sound at
+  /// all is listened for too: macOS has been seen sending that one where the mic's never came.
+  private static let appSignals = [kAudioProcessPropertyIsRunningInput, kAudioProcessPropertyIsRunning]
   #endif
 
   /// The app's own bundle id at the front of every helper it runs: what a call's sound is looked
@@ -86,7 +88,7 @@ final class CallWatcher {
     // Answers to Buddy's question come back as silent pushes, which need the Mac registered for them.
     UIApplication.shared.registerForRemoteNotifications()
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
-    let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
+    let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
     let seen = Self.processes()
     ActivityLog.add("Calls: watching the mic, \(seen.count) apps with sound in view" + (status == noErr ? "" : ", can't follow changes (\(status))"))
     refresh()
@@ -98,12 +100,14 @@ final class CallWatcher {
     guard running else { return }
     running = false
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
-    AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
-    for process in watched {
-      var input = Self.address(kAudioProcessPropertyIsRunningInput)
-      AudioObjectRemovePropertyListenerBlock(process, &input, .main, listener)
+    AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
+    for (process, block) in watched {
+      for signal in Self.appSignals {
+        var app = Self.address(signal)
+        AudioObjectRemovePropertyListenerBlock(process, &app, .main, block)
+      }
     }
-    watched = []
+    watched = [:]
     end()
     #endif
   }
@@ -137,6 +141,10 @@ final class CallWatcher {
     waiting = nil
     if call != nil { declined = true }
     CallCapture.shared.stop()
+    // The question it was started from says when it ran.
+    if let id = callId {
+      Task { _ = try? await APIClient.shared.post("api/ios/calls/\(id)/stopped") }
+    }
     ActivityLog.add("Calls: stopped listening")
   }
 
@@ -160,7 +168,9 @@ final class CallWatcher {
       if Style(rawValue: answer) != nil { listenByHand(answer) }
       return
     }
-    guard self.call != nil, call == callId, style == nil, !declined else { return }
+    // Not now only stops Buddy asking again by itself: an answer to the question asked again from
+    // Byte's strip still counts.
+    guard self.call != nil, call == callId, style == nil else { return }
     guard let pressed = Style(rawValue: answer) else {
       declined = true
       ActivityLog.add("Calls: not listening to this one")
@@ -226,11 +236,18 @@ final class CallWatcher {
   private func refresh(heard: String = "starting") {
     guard running else { return }
     let processes = Self.processes()
-    for process in processes where !watched.contains(process) {
-      var input = Self.address(kAudioProcessPropertyIsRunningInput)
-      AudioObjectAddPropertyListenerBlock(process, &input, .main, listener)
+    // A listener of its own on each app, kept so it can be taken off again.
+    for process in processes where watched[process] == nil {
+      let block: AudioObjectPropertyListenerBlock = { _, _ in
+        Task { @MainActor in CallWatcher.shared.refresh(heard: "an app's sound") }
+      }
+      for signal in Self.appSignals {
+        var app = Self.address(signal)
+        AudioObjectAddPropertyListenerBlock(process, &app, .main, block)
+      }
+      watched[process] = block
     }
-    watched = Set(processes)
+    watched = watched.filter { processes.contains($0.key) }
     let own = getpid()
     let using = processes.compactMap { process -> String? in
       guard Self.read(process, kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1,
@@ -324,8 +341,9 @@ final class CallWatcher {
     ending = nil
     let wasListening = style != nil
     if let call { ActivityLog.add("Calls: \(Self.name(of: call)) let go of the mic") }
-    // A question nobody answered says the call ended, rather than waiting on a call that's over.
-    if let id = callId, !wasListening {
+    // The server clears the mic row in Byte's strip, and a question nobody answered says the call
+    // ended rather than waiting on a call that's over.
+    if let id = callId {
       Task { _ = try? await APIClient.shared.post("api/ios/calls/\(id)/ended") }
     }
     callId = nil

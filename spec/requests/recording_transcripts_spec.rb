@@ -29,7 +29,7 @@ RSpec.describe "Recording transcripts", type: :request do
     }
     allow(ByteLocal).to receive(:valid_secret?) { |given| given == "secret" }
     allow(ByteLocal).to receive(:transcribe) { |payload| relayed << payload }
-    allow(RecordingTranscriptRelayWorker).to receive(:perform_async) { |id, version|
+    allow(RecordingTranscriptRelayWorker).to receive(:perform_in) { |_wait, id, version|
       RecordingTranscriptRelayWorker.new.perform(id, version)
     }
     allow(BuddyVoiceNotesWorker).to receive(:perform_async) { |*args| summaries << args }
@@ -96,6 +96,7 @@ RSpec.describe "Recording transcripts", type: :request do
     reply = convo.byte_messages.where("metadata ->> 'notes_id' = ?", made.id.to_s).sole
     expect(reply.body).to include("About the role")
     expect(reply.metadata["from_recording"]).to be(true)
+    expect(reply.metadata["notes_seconds"]).to eq(66)
     expect(client).to have_received(:stream).with(
       hash_including(input: [hash_including(content: include("Speaker 2: I build automation tools"))]),
     )
@@ -300,6 +301,15 @@ RSpec.describe "Recording transcripts", type: :request do
       expect(reply.body).to eq(Buddy::VoiceNotes::CHAT_TRANSCRIPT)
       expect(summaries).to be_empty
       expect(client).not_to have_received(:stream)
+    end
+
+    it "refuses a piece far too short to be one, unless it's the last", :aggregate_failures do
+      send_piece("tiny-1", started, side: :me, duration: 0.1)
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      send_piece("tiny-2", started, side: :me, duration: 0.1, last: 1)
+      expect(response).to have_http_status(:created)
+      expect(VoiceNoteAudio.pluck(:piece)).to eq(["tiny-2"])
     end
 
     it "drops a side it doesn't know" do
