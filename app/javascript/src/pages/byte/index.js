@@ -64,6 +64,10 @@ import { renderJilDraftCard } from "./jil_draft_card";
 import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
+
+// Messages whose buttons are drawn by renderMessageButtons: each one's server
+// side settles its own presses (Buddy::MessageButtons, FeatureRequests, CallAsk).
+const BUTTON_TOOLS = ["buddy_message_buttons", "buddy_feature_request", "buddy_call_ask"];
 import { renderChart } from "./message_actions/chart";
 import { initMessageContextMenu } from "./message_actions/context_menu";
 import {
@@ -888,13 +892,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderCycleButton(cycleEl, message);
     }
 
-    // Buttons a Jil task put under a message, each firing a trigger, and a
-    // feature request's Approve / Open feature. Same mount pattern; a message
-    // carries exactly one action.
-    if (
-      message?.metadata?.tool_name === "buddy_message_buttons" ||
-      message?.metadata?.tool_name === "buddy_feature_request"
-    ) {
+    // Buttons a Jil task put under a message, each firing a trigger, a feature
+    // request's Approve / Open feature, and how to listen to a call the Mac
+    // noticed. Same mount pattern; a message carries exactly one action.
+    if (BUTTON_TOOLS.includes(message?.metadata?.tool_name)) {
       let buttonsEl = node.querySelector("[data-buddy-message-buttons]");
       if (!buttonsEl) {
         buttonsEl = document.createElement("div");

@@ -38,7 +38,17 @@ targets:
   # A scheme here survives regenerating; one Xcode makes for itself is wiped by it.
   Buddy:
     type: application
-    scheme: {}
+    scheme:
+      # Run only replaces a Buddy that Xcode itself started. One opened any other way (macOS
+      # reopening it after a permission change, the Dock) would keep running beside the new one,
+      # so a Mac build first quits whatever Buddy is running, the same as choosing Quit.
+      preActions:
+        - name: Quit the running Mac Buddy
+          settingsTarget: Buddy
+          # Not for `bin/ios buddy check`, which compiles a copy and must never touch a running Buddy.
+          script: |
+            [ "$EFFECTIVE_PLATFORM_NAME" = "-maccatalyst" ] && [ -z "$IOS_CHECK" ] || exit 0
+            /usr/bin/osascript -e 'if application id "'"$PRODUCT_BUNDLE_IDENTIFIER"'" is running then tell application id "'"$PRODUCT_BUNDLE_IDENTIFIER"'" to quit' || true
     platform: iOS
     sources:
       - App

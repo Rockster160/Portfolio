@@ -69,7 +69,7 @@ if [[ "${2:-}" == "check" ]]; then
   if grep -q "SUPPORTS_MACCATALYST: YES" "$app/project.yml"; then
     compile "Mac" -project "$app/$check.xcodeproj" -scheme "$project" \
       -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$derived" \
-      CODE_SIGNING_ALLOWED=NO || status=1
+      CODE_SIGNING_ALLOWED=NO IOS_CHECK=1 || status=1
     lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
     for built in "$derived"/Build/Products/*-maccatalyst/*.app; do
       [[ -e "$built" ]] || continue

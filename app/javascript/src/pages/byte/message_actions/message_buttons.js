@@ -1,6 +1,7 @@
 // Buttons a Jil task put under a Buddy message (Buddy::MessageButtons) - each
 // one fires a trigger - and the same row under a feature request's card
-// (Buddy::FeatureRequests). Waiting, they are a row of the app's ordinary action
+// (Buddy::FeatureRequests) and Buddy's question about a call on the Mac
+// (Buddy::CallAsk). Waiting, they are a row of the app's ordinary action
 // buttons; once the message is settled, by this press or anybody else's or by
 // the thing happening on its own, the row gives way to what became of it.
 //
