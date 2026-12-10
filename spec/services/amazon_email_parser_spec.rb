@@ -45,7 +45,6 @@ RSpec.describe AmazonEmailParser do
     allow(AmazonOrder).to receive(:save).and_return(nil)
     allow(RestClient).to receive(:get).and_return(nil)
     allow(Jarvis).to receive(:cmd).and_return(nil)
-    allow(ChatGPT).to receive(:short_name_from_order).and_return("ShortName")
     allow(ChatGPT).to receive(:short_names_from_orders) { |titles| Array.new(titles.size) { "ShortName" } }
     allow(SlackNotifier).to receive(:err).and_return(nil)
     allow(SlackNotifier).to receive(:notify).and_return(nil)
@@ -100,8 +99,6 @@ RSpec.describe AmazonEmailParser do
   end
 
   describe "per-item names" do
-    before { allow(ChatGPT).to receive(:short_name_from_order) { |full, _| full } }
-
     it "names each item from its own card link, not the email's subject quote" do
       c = CASES.find { |row| row[:id] == 50_684 }
       parse(c[:id], c[:subject])

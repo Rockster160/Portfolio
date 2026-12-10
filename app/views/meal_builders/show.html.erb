@@ -199,6 +199,9 @@
     let editMode = false
 
     let preEdit = ""
+    // The list as it was when editing began, to put back on cancel. The text
+    // form can't hold a meal's parts, so this is kept as the items themselves.
+    let preEditItems = []
 
     const elGrid = document.getElementById("grid")
     const elSearch = document.getElementById("search")
@@ -527,8 +530,18 @@
 
     elQuickEdit?.addEventListener("click", openQuickEdit)
     elQCancel?.addEventListener("click", closeQuickEdit)
+    // A meal's parts aren't in the text, so each row keeps the parts of the
+    // item it was before, matched by name.
+    const withParts = edited => {
+      const before = new Map(ITEMS.map(it => [it.name.toLowerCase(), it]))
+      return edited.map(it => {
+        const parts = before.get(it.name.toLowerCase())?.parts
+        return parts?.length ? { ...it, parts } : it
+      })
+    }
+
     elQApply?.addEventListener("click", () => {
-      ITEMS = textToItems(elQText.value)
+      ITEMS = withParts(textToItems(elQText.value))
       prunePicked()
       closeQuickEdit()
       render()
@@ -577,6 +590,9 @@
     // ---------- Render ----------
     const rowEls = new Map()
 
+    // A saved meal says what's in it when it has no description of its own.
+    const partsText = it => (it.parts || []).map(part => part.name).join(", ")
+
     const updateRow = (row, it) => {
       const count = picked.get(keyOf(it)) || 0
       row.classList.toggle("selected", count > 0)
@@ -585,7 +601,7 @@
       setIcon(row, it.img, it.oneoff ? "✍️" : "🍽️")
       setText(row.querySelector(".brow-title"), it.alias?.trim() || it.name)
       setBadges(row, it.oneoff ? [{ text: "One-off" }] : [])
-      setDesc(row, it.description)
+      setDesc(row, it.description || partsText(it))
       setSub(row, `${it.cal} cal`)
       setCount(row, count)
     }
@@ -667,13 +683,14 @@
     elToggleEdit.addEventListener("click", () => {
       if (!editMode) {
         preEdit = itemsToText(ITEMS)
+        preEditItems = structuredClone(ITEMS)
       }
       editMode = !editMode
       render()
     })
 
     elCancelEdit.addEventListener("click", () => {
-      ITEMS = textToItems(preEdit)
+      ITEMS = structuredClone(preEditItems)
       prunePicked()
       editMode = false
       render()
@@ -689,7 +706,8 @@
         img: (it.img || "").toString().trim(),
         tag: (it.tag || "").toString().trim(),
         alias: (it.alias || "").toString().trim(),
-        description: (it.description || "").toString().trim()
+        description: (it.description || "").toString().trim(),
+        ...(it.parts?.length ? { parts: it.parts } : {}),
       }))
     }
 

@@ -81,6 +81,19 @@ function notesLabel(seconds) {
 // Messages whose buttons are drawn by renderMessageButtons: each one's server
 // side settles its own presses (Buddy::MessageButtons, FeatureRequests, CallAsk).
 const BUTTON_TOOLS = ["buddy_message_buttons", "buddy_feature_request", "buddy_call_ask"];
+
+// The hint under the Settings notifications button, by state. Four states, and
+// only two of them are a preference: `denied` and `unsupported` are the
+// browser's answer, so the button goes unusable and the hint carries the
+// reason. Kept up here because refreshNotifyBtn runs from listeners that are
+// live while the page is still awaiting its service worker, before any line
+// further down has run.
+const NOTIFY_HINTS = {
+  subscribed: "On for this device.",
+  unsubscribed: "Off for this device.",
+  denied: "Blocked in your browser settings for this site.",
+  unsupported: "This browser can't do web push.",
+};
 import { renderChart } from "./message_actions/chart";
 import { initMessageContextMenu } from "./message_actions/context_menu";
 import {
@@ -4677,17 +4690,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   const initialNotifyState = await ensureByteServiceWorker();
 
   // ---------- notifications button ----------
-
-  // Four states, and only two of them are a preference. `denied` and
-  // `unsupported` are the browser's answer, not ours — the button goes
-  // unusable and the hint carries the reason, which is the whole point of
-  // moving this off a header icon whose only channel was a `title`.
-  const NOTIFY_HINTS = {
-    subscribed: "On for this device.",
-    unsubscribed: "Off for this device.",
-    denied: "Blocked in your browser settings for this site.",
-    unsupported: "This browser can't do web push.",
-  };
 
   async function refreshNotifyBtn(knownState, note) {
     if (!notifyBtn) return;

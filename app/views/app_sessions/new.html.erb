@@ -3,7 +3,7 @@
   <div class="panel-page">
     <h1 class="panel-title"><%= @app_name %></h1>
 
-    <%= form_with model: @user, url: app_login_path, method: :post do |f| %>
+    <%= form_with model: @user, url: app_login_path, method: :post, data: { allow_autofill: true } do |f| %>
       <% @device_params.each do |key, value| %>
         <%= hidden_field_tag "device[#{key}]", value %>
       <% end %>

@@ -69,7 +69,7 @@ class GamePlay::Stats
   # d20 in a 2d6 game) count toward dice rolled but stay out of the
   # averages, so every number compares against the same expectation.
   def summary
-    main = @rolls.select { |r| r.dice.blank? || @dice.blank? || r.dice.to_s.casecmp?(@dice.to_s) }
+    main = @rolls.select { |r| main_dice?(r) }
     {
       rolls:       @rolls.size,
       dice_rolled: @rolls.sum { |r| dice_in(r) },
@@ -78,6 +78,10 @@ class GamePlay::Stats
       per_player:  main.group_by(&:player_name).transform_values { |rs| moments(rs.map(&:value)) },
       range:       value_range,
     }
+  end
+
+  def main_dice?(roll)
+    roll.dice.blank? || @dice.blank? || roll.dice.to_s.casecmp?(@dice.to_s)
   end
 
   # Physical dice on the table for one roll: the faces if the app rolled
@@ -164,12 +168,28 @@ class GamePlay::Stats
     )
   end
 
+  # A turn starts when its player rolls the game's dice and runs until the
+  # next turn's roll, so the time after a roll is the roller's. A one-off roll
+  # of another die happens inside a turn and doesn't start one. The last turn
+  # of a finished game runs to its end, one still going isn't counted, and no
+  # turn runs from one game into the next.
   def turn_times
     gaps = Hash.new { |h, k| h[k] = [] }
-    @rolls.each_cons(2) { |a, b| gaps[a.player_name] << (b.rolled_at - a.rolled_at) }
+    @rolls.select { |r| main_dice?(r) }.group_by(&:game_play_id).each do |play_id, starts|
+      ends = starts.drop(1).map(&:rolled_at) + [game_ends[play_id]]
+      starts.zip(ends).each do |start, ended|
+        gaps[start.player_name] << (ended - start.rolled_at) if ended && ended > start.rolled_at
+      end
+    end
     per_player = gaps.transform_values { |secs| average(secs)&.round(1) }
     all_gaps = gaps.values.flatten
     { table_avg: average(all_gaps)&.round(1), per_player: per_player }
+  end
+
+  def game_ends
+    @game_ends ||= (
+      GamePlay.finished.where(id: @rolls.map(&:game_play_id).uniq).pluck(:id, :ended_at).to_h
+    )
   end
 
   def average(arr)
