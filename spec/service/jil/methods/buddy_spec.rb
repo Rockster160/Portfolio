@@ -1043,6 +1043,7 @@ RSpec.describe Jil::Methods::Buddy do
           a = Buddy.yell("dinner", "🍕 Dinner's ready", {
             aBoard = Keyword.board("Kitchen")::String
             aSound = Keyword.sound(chime)::Sound
+            aRepeat = Keyword.repeat(true)::Boolean
             aMinutes = Keyword.minutes(10)::Numeric
           })::Boolean
         JIL
@@ -1055,7 +1056,8 @@ RSpec.describe Jil::Methods::Buddy do
         expect(yell).to include(
           "body"  => "Dinner's ready",
           "icon"  => "🍕",
-          "sound" => [[320, 523.0, 0.55, "sine"], [220, 392.0, 0.6, "sine"]],
+          "sound"  => [[320, 523.0, 0.55, "sine"], [220, 392.0, 0.6, "sine"]],
+          "repeat" => true,
         )
         expect(yell["expires_at"]).to be_present
         expect(BuddyBoardYellExpireWorker).to have_received(:perform_at).with(anything, kitchen.id, "dinner", yell["raised_at"])
