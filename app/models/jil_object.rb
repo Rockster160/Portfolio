@@ -21,6 +21,13 @@
 # `watches` lists the other instances its checks read, so a change to one of
 # those finds every instance that has to look again in a single indexed query.
 class JilObject < ApplicationRecord
+  include Undoable
+
+  # Every change goes through StateMachines::Engine, which works out the
+  # states, checks, timers and wake-up together, so an undo puts the whole of
+  # `data` back. The wake-up trigger it moved is undoable on its own row.
+  undoable label: ->(object) { object.name }, only: [:data]
+
   belongs_to :user
   belongs_to :jil_class
 
@@ -28,6 +35,7 @@ class JilObject < ApplicationRecord
     with:    /\A[A-Za-z][A-Za-z0-9_]*\z/,
     message: "starts with a letter and holds only letters, digits and underscores",
   }
+  validates :name, uniqueness: { scope: :user_id, case_sensitive: false }
   validate :definition_is_valid
 
   before_validation :normalize_definition
@@ -61,7 +69,7 @@ class JilObject < ApplicationRecord
     data.dig("states", machine.to_s, "state")
   end
 
-  def check_value(check)
+  def check_value?(check)
     data.dig("checks", check.to_s, "value") == true
   end
 

@@ -73,6 +73,9 @@ module Buddy
       when :move_timer
         raise "move_timer needs `minutes` - positive for later, negative for earlier" if payload[:minutes].to_i.zero?
       when :set_value then check_value!(object, spec.value(name), payload[:value])
+      when :restart_timer
+        anchor = spec.timer(spec.timer(name).dig("at", "from"))
+        raise "#{name} is measured from #{anchor["name"]}; restart #{anchor["name"]} instead" if anchor
       end
       name
     end
@@ -83,8 +86,10 @@ module Buddy
 
       readable = (
         case definition["type"]
-        when "duration" then ::StateMachines::Duration.typed(raw.to_s).present?
-        when "schedule" then raw.to_s.split(/[\s,]+/).all? { |time| time.match?(/\A\d{1,2}:\d{2}\z/) }
+        when "duration" then ::StateMachines::Duration.typed(raw.to_s)&.negative? == false
+        when "schedule"
+          times = ::StateMachines::Definition.schedule_times(raw)
+          times.all? { |time| time.match?(::StateMachines::Definition::TIME_RX) }
         when "number" then raw.to_s.strip.match?(/\A-?\d+(\.\d+)?\z/)
         when "boolean" then raw.to_s.strip.match?(/\A(true|false|yes|no|on|off)\z/i)
         when "date" then (::Time.zone.parse(raw.to_s) rescue nil).present?

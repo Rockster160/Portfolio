@@ -20,6 +20,7 @@ module StateMachines
     class
     create
     destroy
+    due
     entered
     event
     find

@@ -106,8 +106,9 @@ RSpec.describe "Jil class pages for a full class", type: :request do
       expect(response).to have_http_status(:ok)
     }
     get machine_jil_class_path(pet, machine: "food", state: "fed", timer: "get_hungry_at")
-    expect(response.body).to include("Gap")
+    expect(response.body).to include("Gap", "Every time on the list")
     get machine_jil_class_path(pet, machine: "volume", state: "quiet", timer: "quiet_ends")
     expect(response.body).to include("Otherwise")
+    expect(response.body).not_to include("Every time on the list")
   end
 end

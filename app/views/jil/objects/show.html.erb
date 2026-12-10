@@ -127,7 +127,7 @@
                       <% end %>
                     <% end %>
                     <%= button_to "Skip", timer_jil_object_path(@object), params: { name: timer[:name], do: :skip }, class: "sm-pill", form: { data: { turbo: false } } %>
-                    <% if timer[:armed] %>
+                    <% if timer[:armed] && !@spec.timer(spec_timer.dig("at", "from")) %>
                       <%= button_to "Restart", timer_jil_object_path(@object), params: { name: timer[:name], do: :restart }, class: "sm-pill", form: { data: { turbo: false } } %>
                     <% end %>
                   </div>

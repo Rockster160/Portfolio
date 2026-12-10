@@ -107,6 +107,40 @@ RSpec.describe "Jil classes", type: :request do
     expect(spec.event("leave")["routes"].pluck("from")).to eq(["home", "dozing"])
   end
 
+  it "carries a rename into an instance's own checks and timers" do
+    whisper.update!(
+      definition: {
+        checks: [{ name: "dozing", parts: [{ is: "napping" }] }],
+        timers: [{ name: "nudge", while: "napping", at: { amount: "1h" } }],
+      },
+    )
+    definition = pet.definition.deep_dup
+    definition["machines"][0]["states"][1]["name"] = "dozing_off"
+    patch_definition(definition, rename: { kind: :state, from: "napping", to: "dozing_off" })
+    expect(response).to have_http_status(:ok)
+    own = whisper.reload.definition
+    expect(own.dig("checks", 0, "parts", 0, "is")).to eq("dozing_off")
+    expect(own.dig("timers", 0, "while")).to eq("dozing_off")
+  end
+
+  it "refuses a change that would strand an instance's own check, naming the instance" do
+    whisper.update!(definition: { checks: [{ name: "dozing", parts: [{ is: "overnight" }] }] })
+    definition = pet.definition.deep_dup
+    definition["machines"][0]["states"].pop
+    definition["checks"][0]["parts"].pop
+    patch_definition(definition)
+    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response.parsed_body["errors"]).to include(a_string_including("Whisper:", "overnight"))
+    expect(pet.reload.spec.state_names).to include("overnight")
+  end
+
+  it "refuses a class name Jil already reads as one of its own" do
+    post jil_classes_path, params: { name: "ContactData", kind: "standard" }
+    expect(response).to redirect_to(jil_classes_path)
+    expect(flash[:alert]).to include("already a Jil class")
+    expect(user.jil_classes.find_by(name: "ContactData")).to be_nil
+  end
+
   it "removes what only made sense with a removed state" do
     patch_definition(pet.definition, prune: { kind: :state, name: "napping" })
     expect(response).to have_http_status(:ok)

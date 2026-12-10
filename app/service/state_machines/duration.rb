@@ -40,6 +40,19 @@ module StateMachines
       sign * parts.sum { |amount, unit| (amount.to_f * UNIT_SECONDS[unit.downcase]).round }
     end
 
+    # Every second kept, run together ("1h1m30s"), for text that is read back
+    # in by #parse.
+    def exact(secs)
+      return "" if secs.nil?
+
+      hours, rest = secs.to_i.abs.divmod(3_600)
+      mins, rest = rest.divmod(60)
+      text = { "h" => hours, "m" => mins, "s" => rest }.filter_map { |unit, amount|
+        "#{amount}#{unit}" if amount.positive?
+      }.join
+      text.presence || "0m"
+    end
+
     def format(secs)
       return "" if secs.nil?
 

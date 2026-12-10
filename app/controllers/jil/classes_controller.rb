@@ -63,18 +63,8 @@ class Jil::ClassesController < ApplicationController
   # The editor sends the whole definition on every change. A rename or a
   # removal also says what it was, so whatever reads that name follows it.
   def update
-    definition = params.require(:definition).permit!.to_h
-    if (rename = params[:rename]).present?
-      definition = ::JilClasses::Rename.call(
-        definition,
-        kind: rename[:kind],
-        from: rename[:from],
-        to:   rename[:to],
-      )
-    end
-    if (prune = params[:prune]).present?
-      definition = ::JilClasses::Prune.call(definition, kind: prune[:kind], name: prune[:name])
-    end
+    definition = edited(params.require(:definition).permit!.to_h)
+    @klass.edit_instances { |extension| edited(extension) } if params[:rename].present? || params[:prune].present?
 
     if @klass.update(definition: definition)
       render json: { definition: @klass.definition }
@@ -90,6 +80,22 @@ class Jil::ClassesController < ApplicationController
   end
 
   private
+
+  # A definition with the rename or removal this save carries applied to it.
+  def edited(definition)
+    if (rename = params[:rename]).present?
+      definition = ::JilClasses::Rename.call(
+        definition,
+        kind: rename[:kind],
+        from: rename[:from],
+        to:   rename[:to],
+      )
+    end
+    if (prune = params[:prune]).present?
+      definition = ::JilClasses::Prune.call(definition, kind: prune[:kind], name: prune[:name])
+    end
+    definition
+  end
 
   # Tasks whose code sends this event, by its own method or through `fire!`.
   def sm_senders(event)

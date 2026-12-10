@@ -1,6 +1,66 @@
 class Jil::Executor
   attr_accessor :user, :ctx, :lines, :input_data, :task, :execution, :broadcast_task, :caught
 
+  # Type names a line can carry that answer to another Jil class.
+  CLASS_ALIASES = {
+    Object:                 :Global,
+    Schedule:               :Schedule,
+    ScheduleData:           :Schedule,
+    Contact:                :Contact,
+    ContactData:            :Contact,
+    ActionEvent:            :ActionEvent,
+    ActionEventData:        :ActionEvent,
+    Agenda:                 :Agenda,
+    AgendaData:             :Agenda,
+    AgendaItem:             :AgendaItem,
+    AgendaItemData:         :AgendaItem,
+    AgendaSchedule:         :AgendaSchedule,
+    AgendaScheduleData:     :AgendaSchedule,
+    Chore:                  :Chore,
+    ChoreData:              :Chore,
+    ChoreCompletionData:    :Chore,
+    Timer:                  :Timer,
+    TimerData:              :Timer,
+    TimerPage:              :TimerPage,
+    TimerPageButtonData:    :TimerPage,
+    Monitor:                :Monitor,
+    MonitorData:            :Monitor,
+    PushNotification:       :PushNotification,
+    PushNotificationData:   :PushNotification,
+    PushNotificationButton: :PushNotification,
+    Prompt:                 :Prompt,
+    PromptQuestion:         :Prompt,
+    Hash:                   :Hash,
+    Keyval:                 :Hash,
+    String:                 :String,
+    Text:                   :String,
+    Numeric:                :Numeric,
+    Slider:                 :Numeric,
+  }.freeze
+
+  # Types whose values are cast as a Hash.
+  HASH_CASTS = %i[
+    ScheduleData
+    ContactData
+    ActionEventData
+    MonitorData
+    PushNotification
+    PromptQuestion
+    AgendaData
+    AgendaItemData
+    AgendaScheduleData
+    TimerData
+    TimerPageButtonData
+    ChoreCompletionData
+    TeslaStartOptions
+  ].freeze
+
+  # Every type name a line can carry that already means something to Jil, so
+  # none can be taken by a class a person defines.
+  def self.taken_class_names
+    (CLASS_ALIASES.keys + HASH_CASTS + %i[Any Global None]).to_set(&:to_s)
+  end
+
   # def self.async_trigger(user, trigger, trigger_data={}, at: nil)
   #   ::User.ids_of(user).each do |user_id|
   #     ::ScheduledTrigger.create!(
@@ -402,8 +462,7 @@ class Jil::Executor
     when nil then magic_cast(value)
     when :Any, :Global then value
     when :None then nil
-    when :ScheduleData, :ContactData, :ActionEventData, :MonitorData, :PushNotification, :PromptQuestion, :AgendaData, :AgendaItemData, :AgendaScheduleData, :TimerData, :TimerPageButtonData, :ChoreCompletionData, :TeslaStartOptions
-      cast(value, :Hash)
+    when *HASH_CASTS then cast(value, :Hash)
     else klass_from_obj(type).new(self, current_ctx || @ctx).cast(value)
     end
   end
@@ -411,29 +470,7 @@ class Jil::Executor
   def klass_from_obj(obj)
     klass_name = obj.to_sym if obj.is_a?(::Symbol) || obj.is_a?(::String)
     klass_name = obj[:class] if obj.is_a?(::Hash)
-    klass_name = (
-      case klass_name || obj.cast.to_sym
-      # when :Hash then ::Hash # dig into the hash for special keys
-      when :Object then :Global
-      when :Schedule, :ScheduleData then :Schedule
-      when :Contact, :ContactData then :Contact
-      when :ActionEvent, :ActionEventData then :ActionEvent
-      when :Agenda, :AgendaData then :Agenda
-      when :AgendaItem, :AgendaItemData then :AgendaItem
-      when :AgendaSchedule, :AgendaScheduleData then :AgendaSchedule
-      when :Chore, :ChoreData, :ChoreCompletionData then :Chore
-      when :Timer, :TimerData then :Timer
-      when :TimerPage, :TimerPageButtonData then :TimerPage
-      when :Monitor, :MonitorData then :Monitor
-      when :PushNotification, :PushNotificationData, :PushNotificationButton then :PushNotification
-      when :Prompt, :PromptQuestion then :Prompt
-      when :Hash, :Keyval then :Hash
-      when :String, :Text then :String
-      when :Numeric, :Slider then :Numeric
-      else
-        klass_name || obj.class.to_sym
-      end
-    )
+    klass_name = CLASS_ALIASES.fetch(klass_name || obj.cast.to_sym) { klass_name || obj.class.to_sym }
     return ::Jil::Methods::StateObject if user_class_names.include?(klass_name.to_s)
 
     "::Jil::Methods::#{klass_name}".constantize

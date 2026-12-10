@@ -100,6 +100,7 @@ module JilClasses
         when "TimerData.fallback" then timer["at"]["fallback"] =
                                          { "sign" => inner[0], "amount" => inner[1] }
         when "TimerData.every" then timer["every"] = inner[0]
+        when "TimerData.eachSlot" then timer["each_slot"] = inner[0]
         when "TimerData.onlyWhen" then timer["only_when"] = inner[0]
         when "TimerData.send" then timer["send"] = inner[0]
         end

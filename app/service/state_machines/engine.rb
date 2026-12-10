@@ -25,7 +25,20 @@ module StateMachines
         user: user, jil_class: klass, name: name, definition: definition, data: {},
       )
       new(object).start!(states: states, since: since, values: values)
-      object.reload
+      object.reload.tap { |made| record_created(made) }
+    end
+
+    # An instance comes into being whole: the run that made it records one
+    # `created` effect holding its first states, so an undo takes the row away
+    # (and Undo takes its wake-up with it) rather than emptying it.
+    def self.record_created(object)
+      ::Interaction.current&.record_effect!(
+        kind:   :record,
+        op:     :created,
+        target: object,
+        after:  ::Undoable.normalize(object.attributes.slice(*::JilObject.undo_columns)),
+        label:  object.name,
+      )
     end
 
     def initialize(object)
@@ -43,6 +56,7 @@ module StateMachines
     def start!(states: {}, since: {}, values: {})
       states = states.to_h.stringify_keys
       since = since.to_h.stringify_keys
+      @first_save = true
       change(settle: true) {
         spec.machines.each { |machine|
           name = machine["name"]
@@ -107,7 +121,7 @@ module StateMachines
       return false if time.nil?
 
       timer_change(name) { |record|
-        record.merge!("override" => iso(time)).except!("skipped", "waiting")
+        record.merge!("override" => iso(time)).except!("skipped", "waiting", "ready_at")
       }
     end
 
@@ -117,34 +131,40 @@ module StateMachines
         next false if due.nil?
 
         record["override"] = iso(due + seconds.to_i)
-        record.delete("waiting")
+        record.except!("waiting", "ready_at")
       }
     end
 
-    # The next time this timer would come due is passed over. A timer that
-    # isn't running yet passes over its first time once it is.
+    # The next time this timer would come due is passed over and the ones
+    # after it stay. A timer that isn't running, or has gone off and has
+    # nothing more to do this time round, passes over its first time once it
+    # runs again.
     def skip_timer!(name)
-      timer = spec.timer(name)
-      raise Error, "#{@object.class_name} has no timer `#{name}`" if timer.nil?
+      raise Error, "#{@object.class_name} has no timer `#{name}`" if spec.timer(name).nil?
 
       change {
-        record = @data["timers"][name.to_s]
-        if record.nil?
-          @data["skip_next"][name.to_s] = @data["skip_next"][name.to_s].to_i + 1
-        elsif spec.value(timer.dig("at", "from"))&.dig("type") == "schedule"
-          record["skip"] = record["skip"].to_i + 1
-          record.except!("override", "fired_at", "at", "waiting")
+        name = name.to_s
+        record = @data["timers"][name]
+        if record.nil? || (record["fired_at"].present? && record["due"].blank?)
+          @data["skip_next"][name] = @data["skip_next"][name].to_i + 1
         else
-          record["skipped"] = true
+          # Worked out in sync_timers, where the clock says what "next" is.
+          record["skip_pending"] = true
         end
         true
       }
     end
 
-    # Measures the timer from now, as if what it waits on had just begun.
+    # Measures the timer from now, as if what it waits on had just begun. One
+    # measured from another timer has no start of its own to measure from.
     def restart_timer!(name)
+      anchor = spec.timer(spec.timer(name)&.dig("at", "from"))
+      if anchor
+        raise Error, "#{name} is measured from #{anchor["name"]}; restart #{anchor["name"]} instead"
+      end
+
       timer_change(name) { |record|
-        record.except!("fired_at", "override", "skip", "skipped", "waiting", "at")
+        record.except!("fired_at", "override", "skip", "skipped", "waiting", "ready_at", "at")
         record["restarted_at"] = iso(@now)
       }
     end
@@ -155,9 +175,33 @@ module StateMachines
       change { nil }
     end
 
+    # Brings the instance in line with its class once the class has changed:
+    # a machine it has no state in starts in its first state, and the timers
+    # and the wake-up are worked out again. Nothing fires and nothing is sent.
+    def settle!
+      change(settle: true) {
+        spec.machines.each { |machine|
+          name = machine["name"]
+          current = @data.dig("states", name, "state")
+          next if machine["states"].any? { |item| item["name"] == current }
+
+          start = spec.start_state(name)
+          start ? set_state(name, start) : @data["states"].delete(name)
+        }
+        (@data["states"].keys - spec.machines.pluck("name")).each { |name|
+          @data["states"].delete(name)
+        }
+        true
+      }
+    end
+
+    # The instances whose checks read this one look again once it is gone.
     def destroy!
+      watchers = watchers_scope.to_a
       ::ScheduledTrigger.where(id: @object.data.dig("wake", "id")).not_started.destroy_all
       @object.destroy!
+      watchers.each { |other| self.class.new(other).refresh! }
+      @object
     end
 
     # -- Reading -----------------------------------------------------------
@@ -200,12 +244,14 @@ module StateMachines
     end
 
     # When the timer next comes due; once a one-time timer has gone off, when
-    # it did, for as long as it is still running. Nothing when it isn't.
+    # it did, for as long as it is still running. Nothing when it isn't. One
+    # held back by "only when" gives the moment it will go off, when that is
+    # only a matter of time.
     def timer_due(name)
       record = @object.data.dig("timers", name.to_s)
       return nil if record.nil? || record["skipped"]
 
-      parse(record["due"]) || parse(record["at"])
+      parse(record["ready_at"]) || parse(record["due"]) || parse(record["at"])
     end
 
     # Everything a page needs to draw the instance as it stands.
@@ -233,7 +279,7 @@ module StateMachines
           {
             name:     timer["name"],
             armed:    record.present?,
-            due:      record&.dig("due"),
+            due:      record&.dig("ready_at") || record&.dig("due"),
             waiting:  record&.dig("waiting") == true,
             fired_at: record&.dig("fired_at"),
             skipped:  record&.dig("skipped") == true,
@@ -299,8 +345,13 @@ module StateMachines
         plan_wake
         collect_transitions(before)
         moved = before["states"] != @data["states"] || check_values(before) != check_values(@data)
-        changed = before != @data
-        @object.update!(data: @data) if changed
+        # A wake-up moving is bookkeeping: saved, but nothing a listener can see.
+        changed = before.except("wake") != @data.except("wake")
+        if before != @data
+          # The definition was checked when it was saved; a class edited since
+          # must not stop the instance from moving.
+          save_data
+        end
       }
 
       unless settle
@@ -311,6 +362,20 @@ module StateMachines
       refresh_watchers if moved
       @followups.each { |event| self.class.new(@object.reload).fire!(event) }
       result
+    end
+
+    # The first states are written with no update recorded, since
+    # Engine.create! records the whole row as created.
+    def save_data
+      if @first_save
+        @first_save = false
+        # rubocop:disable Rails/SkipsModelValidations
+        @object.update_columns(data: @data, updated_at: ::Time.current)
+        # rubocop:enable Rails/SkipsModelValidations
+      else
+        @object.data = @data
+        @object.save!(validate: false)
+      end
     end
 
     def timer_change(name)
@@ -373,13 +438,15 @@ module StateMachines
       type = spec.value(name)&.dig("type")
       raise Error, "#{@object.class_name} has no value `#{name}`" if type.nil?
 
-      @data["values"][name] = (
-        if type == "duration"
-          Duration.typed(raw)
-        else
-          Definition.cast_value(type, raw)
-        end
-      )
+      value = type == "duration" ? Duration.typed(raw) : Definition.cast_value(type, raw)
+      raise Error, "#{name} can't be a negative length" if type == "duration" && value&.negative?
+
+      if type == "schedule"
+        wrong = value.find { |time| !time.match?(Definition::TIME_RX) }
+        raise Error, "`#{wrong}` isn't a time of day like 09:00" if wrong
+      end
+
+      @data["values"][name] = value
     end
 
     # -- Checks --------------------------------------------------------------
@@ -399,7 +466,7 @@ module StateMachines
     def recompute_checks(settle)
       @held_moments = []
       spec.ordered_checks.each { |check|
-        value = evaluate(check)
+        value = holds_check?(check)
         record = @data["checks"][check["name"]]
         next if record && record["value"] == value
 
@@ -411,7 +478,7 @@ module StateMachines
       }
     end
 
-    def evaluate(check)
+    def holds_check?(check)
       results = check["parts"].map { |part| part_true?(part) }
       check["mode"] == "any" ? results.any? : results.all?
     end
@@ -493,62 +560,135 @@ module StateMachines
         end
 
         record = @data["timers"][name]
-        from = timer.dig("at", "from")
-        anchor_at = (
-          if spec.timer(from)
-            @data.dig("timers", from, "at")
-          elsif spec.value(from)&.dig("type") == "date"
-            values[from]
-          end
-        )
-        # A timer measured from another timer or a date starts over when that
-        # moves: a ring for a skipped nap stops, and a potty timer measured
-        # from the last trip through the door begins again with the next one.
-        if record.nil? || record["arming"] != arming || record["anchor_at"] != anchor_at
-          record = { "arming" => arming, "anchor_at" => anchor_at }.compact
-          skips = @data["skip_next"].delete(name).to_i
-          record["skip"] = skips if skips.positive?
+        anchor_at = anchor_of(timer, clock, values)
+        quiet = false
+        if record && record["arming"] == arming && record["anchor_at"] != anchor_at &&
+            scheduled?(timer) && record["fired_at"].present?
+          # Once it has gone off it isn't started over: a new schedule matters
+          # from the slot after the one that went off, or next time round.
+          record["anchor_at"] = anchor_at
+        elsif record.nil? || record["arming"] != arming || record["anchor_at"] != anchor_at
+          # A timer measured from another timer or a date starts over when
+          # that moves: a ring for a skipped nap stops, and a potty timer
+          # measured from the last trip through the door begins again with the
+          # next one. One that already went off this time round doesn't go off
+          # again for a new time that is already past.
+          quiet = record.present? && record["arming"] == arming && record["fired_at"].present?
+          kept = record["skip"] if record && record["arming"] == arming && scheduled?(timer)
+          record = new_timer_record(timer, arming, anchor_at)
+          record["skip"] = record["skip"].to_i + kept if kept
         end
         @data["timers"][name] = record
-        advance(timer, record, clock, armed_at, settle)
+        advance(timer, record, clock, armed_at, settle: settle, quiet: quiet)
       }
       (@data["timers"].keys - spec.timers.pluck("name")).each { |name|
         @data["timers"].delete(name)
       }
     end
 
+    # What the timer is measured from, as it stands. When it differs from what
+    # the record was armed against, the record starts over.
+    def anchor_of(timer, clock, values)
+      from = timer.dig("at", "from")
+      if spec.timer(from)
+        @data.dig("timers", from, "at")
+      elsif spec.value(from)&.dig("type") == "date"
+        values[from]
+      elsif scheduled?(timer)
+        clock.schedule_key(timer)
+      end
+    end
+
+    # A schedule timer looks for slots from now on, so one armed long ago
+    # (brought up with an old `since`, or added to the class later) never goes
+    # off for a slot already behind it. Skips asked for before it ran are
+    # spent here: a schedule passes over that many slots, anything else its
+    # first time.
+    def new_timer_record(timer, arming, anchor_at)
+      name = timer["name"]
+      scheduled = scheduled?(timer)
+      record = {
+        "arming"    => arming,
+        "anchor_at" => anchor_at,
+        "floor"     => (iso(@now) if scheduled),
+      }.compact
+      skips = @data["skip_next"].delete(name).to_i
+      return record unless skips.positive?
+
+      if scheduled
+        record["skip"] = skips
+      else
+        record["skip_pending"] = true
+        @data["skip_next"][name] = skips - 1 if skips > 1
+      end
+      record
+    end
+
     # Fires the timer if it has come due, then leaves `due` on the next time.
     #
     # Settling (bringing an instance up) fires nothing and sends nothing: a
-    # time already past on a schedule moves on to the next slot, and any other
-    # past time counts as done. Waiting on "only when" is the one exception -
-    # that is still to come, not already past.
-    def advance(timer, record, clock, armed_at, settle)
+    # time already past counts as done. Waiting on "only when" is the one
+    # exception - that is still to come, not already past. `quiet` does the
+    # same for a timer that already went off and was started over.
+    def advance(timer, record, clock, armed_at, settle:, quiet:)
+      pass_over(timer, record, clock, armed_at) if record.delete("skip_pending")
       10.times {
-        record.delete("waiting")
+        record.except!("waiting", "ready_at")
         due = clock.due(timer, record, armed_at)
         record["at"] = iso(due) if record["fired_at"].blank?
         record["due"] = iso(due)
         record.compact!
         return if due.nil? || !clock.arrived?(due)
 
-        unless holds_now?(timer["only_when"])
-          record["waiting"] = true
-          return
-        end
-
-        if settle && scheduled?(timer) && record["fired_at"].blank?
-          record["skip"] = record["skip"].to_i + 1
+        if quiet
+          quiet = false
+          went_off(timer, record, clock, due)
+          record.delete("override")
           next
         end
 
-        record["fired_at"] = iso(@now)
+        unless holds_now?(timer["only_when"])
+          record["waiting"] = true
+          ready = ready_at(timer["only_when"])
+          record["ready_at"] = iso(ready) if ready
+          return
+        end
+
+        went_off(timer, record, clock, due)
         record.delete("override") if parse(record["override"]).present? && parse(record["override"]) <= @now
         next if settle
 
         @timer_fires << [timer["name"], due]
         @followups << timer["send"] if timer["send"].present?
       }
+    end
+
+    # A timer that goes off at each slot remembers which slot this was, so the
+    # next is the one after it; skips asked for up to here are spent.
+    def went_off(timer, record, clock, due)
+      record["fired_at"] = iso(@now)
+      return unless timer["each_slot"]
+
+      record["slot"] = iso(clock.slot_of(timer, due))
+      record.delete("skip")
+    end
+
+    # Passes over the next time this timer comes due and keeps the ones after
+    # it: the next slot of a schedule, the next repeat of one that repeats,
+    # and the only time of one that goes off once.
+    def pass_over(timer, record, clock, armed_at)
+      due = clock.due(timer, record, armed_at)
+      return if due.nil?
+
+      every = clock.every(timer)
+      slots_left = record["fired_at"].blank? || timer["each_slot"]
+      if scheduled?(timer) && slots_left && record["override"].blank?
+        record["skip"] = record["skip"].to_i + 1
+      elsif every
+        record["override"] = iso([due, @now].max + every)
+      else
+        record["skipped"] = true
+      end
     end
 
     def scheduled?(timer)
@@ -570,6 +710,28 @@ module StateMachines
 
         [parse(record["since"]), "check:#{record["since"]}"]
       end
+    end
+
+    # When a check that doesn't hold yet will, if nothing else changes: each
+    # part false only because it hasn't been held long enough comes true once
+    # it has. Nothing when it waits on something that has to happen first.
+    def ready_at(name)
+      check = spec.check(name)
+      return nil if check.nil?
+
+      moments = check["parts"].map { |part| part_ready_at(part) }
+      return moments.compact.min if check["mode"] == "any"
+
+      moments.all? ? moments.max : nil
+    end
+
+    def part_ready_at(part)
+      return @now if part_true?(part)
+      return nil if part["not"] || part["held"].nil?
+
+      value, since = part_value(part)
+      started = parse(since)
+      value && started ? started + part["held"] : nil
     end
 
     def holds_now?(name)
@@ -600,7 +762,7 @@ module StateMachines
       }
       at = moments.min
       current = @data["wake"]
-      return if parse(current["at"]) == at && (at.nil? || current["id"].present?)
+      return if parse(current["at"]) == at && (at.nil? || wake_waiting?(current["id"]))
 
       ::ScheduledTrigger.where(id: current["id"]).not_started.destroy_all if current["id"].present?
       @data["wake"] = {}
@@ -615,6 +777,12 @@ module StateMachines
       )
       ::Jil::Schedule.add_job(schedule) unless ::Jil::Schedule.far_future?(schedule)
       @data["wake"] = { "at" => iso(at), "id" => schedule.id }
+    end
+
+    # The row the instance remembers can be gone (an undo took it away) or
+    # already running, and then it wakes nothing.
+    def wake_waiting?(id)
+      id.present? && ::ScheduledTrigger.not_started.exists?(id: id)
     end
 
     # -- Triggers ------------------------------------------------------------
@@ -679,24 +847,37 @@ module StateMachines
       states.merge(checks)
     end
 
+    # The flush runs once the change has unwound, so the depth it was raised
+    # at goes with it: a `changed` listener that changes the same instance
+    # again is one level deeper each time round, and stops at MAX_DEPTH.
     def register_changed
       object_id = @object.id
       user = @user
+      depth = ::Thread.current[DEPTH_KEY].to_i
       ::Jil::RefreshCoalescer.register([user.id, :state_machine_changed, object_id]) {
         fresh = ::JilObject.find_by(id: object_id)
-        if fresh
+        next if fresh.nil?
+
+        outer = ::Thread.current[DEPTH_KEY]
+        ::Thread.current[DEPTH_KEY] = depth
+        begin
           ::Jil.trigger(
             user, TRIGGER_SCOPE, self.class.new(fresh).changed_payload,
             auth: :trigger
           )
+        ensure
+          ::Thread.current[DEPTH_KEY] = outer
         end
       }
     end
 
     def refresh_watchers
-      ::JilObject.where(user_id: @user.id).watching(@object.name.downcase).where.not(id: @object.id).find_each { |other|
-        self.class.new(other).refresh!
-      }
+      watchers_scope.find_each { |other| self.class.new(other).refresh! }
+    end
+
+    def watchers_scope
+      scope = ::JilObject.where(user_id: @user.id).watching(@object.name.downcase)
+      scope.where.not(id: @object.id)
     end
 
     def route_ready?(route, data)

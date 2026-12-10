@@ -82,6 +82,7 @@ module JilClasses
         lines << setting.call("fallback", :fallback, fallback["sign"], amount(fallback["amount"]))
       end
       lines << setting.call("every", :every, amount(timer["every"])) if timer["every"]
+      lines << setting.call("each", :eachSlot, true) if timer["each_slot"]
       lines << setting.call("when", :onlyWhen, timer["only_when"]) if timer["only_when"]
       lines << setting.call("send", :send, timer["send"]) if timer["send"]
       lines << "#{pad(depth)}})::#{owner}"
@@ -112,7 +113,7 @@ module JilClasses
     end
 
     def duration(seconds)
-      ::StateMachines::Duration.format(seconds).delete(" ")
+      ::StateMachines::Duration.exact(seconds)
     end
 
     def line(depth, name, call, *args, cast: :ClassData)

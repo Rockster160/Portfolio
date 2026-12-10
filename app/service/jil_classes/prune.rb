@@ -64,7 +64,10 @@ module JilClasses
       list("values").reject! { |value| value["name"] == name }
       list("timers").each { |timer|
         at = timer["at"] ||= {}
-        at["from"] = "entered" if at["from"] == name
+        if at["from"] == name
+          at["from"] = "entered"
+          timer.delete("each_slot")
+        end
         at.delete("amount") if at["amount"] == name
         at.delete("gap") if at["gap"] == name
         at.delete("fallback") if at.dig("fallback", "amount") == name

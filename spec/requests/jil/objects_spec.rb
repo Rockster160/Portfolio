@@ -63,4 +63,27 @@ RSpec.describe "Jil objects", type: :request do
     expect(response).to redirect_to(jil_object_path(whisper))
     expect(flash[:alert]).to include("fly")
   end
+
+  it "says so when the name is already taken, whatever its case" do
+    post jil_objects_path, params: { class_id: pet.id, name: "WHISPER" }
+    expect(response).to redirect_to(jil_class_path(pet))
+    expect(flash[:alert]).to include("already been taken")
+    expect(user.jil_objects.count).to eq(1)
+  end
+
+  it "offers Restart only on a timer with a start of its own" do
+    pet.update!(
+      definition: pet.definition.merge(
+        "timers" => pet.definition["timers"] + [
+          { "name" => "take_cover", "while" => "napping", "at" => { "from" => "wake", "sign" => "-", "amount" => 300 } },
+        ],
+      ),
+    )
+    engine.fire!(:nap_toggle)
+    get jil_object_path(whisper)
+    restarts = Nokogiri::HTML(response.body).css("form").select { |form|
+      form.at_css("input[name=do][value=restart]")
+    }
+    expect(restarts.map { |form| form.at_css("input[name=name]")["value"] }).to eq(["wake"])
+  end
 end

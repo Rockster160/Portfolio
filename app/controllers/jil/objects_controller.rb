@@ -18,7 +18,9 @@ class Jil::ObjectsController < ApplicationController
     klass = current_user.jil_classes.find(params[:class_id])
     object = ::StateMachines::Engine.create!(current_user, klass, params[:name].to_s.strip)
     redirect_to jil_object_path(object)
-  rescue ::ActiveRecord::RecordInvalid, ::StateMachines::Error => e
+  rescue ::ActiveRecord::RecordInvalid => e
+    redirect_to jil_class_path(klass), alert: e.record.errors.full_messages.to_sentence
+  rescue ::StateMachines::Error => e
     redirect_to jil_class_path(klass), alert: e.message
   end
 

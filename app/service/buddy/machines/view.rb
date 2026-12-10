@@ -49,6 +49,7 @@ module Buddy
         record = object.data.dig("timers", timer["name"]) || {}
         entry = { timer: timer["name"], **timer_when(record, timer, zone) }
         entry[:repeats] = "every #{::StateMachines::Duration.format(timer["every"])}" if timer["every"].is_a?(::Integer)
+        entry[:repeats] = "each scheduled time" if timer["each_slot"]
         entry[:sends] = timer["send"] if timer["send"].present?
         entry[:only_when] = timer["only_when"] if timer["only_when"].present? && !record["waiting"]
         entry

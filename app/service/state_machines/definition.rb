@@ -8,7 +8,7 @@ module StateMachines
   #   events:   [{ name, cooldown, routes: [{ machine, from, to }] }]
   #   checks:   [{ name, mode: all|any, parts: [{ is | check, instance, held, not }] }]
   #   timers:   [{ name, while, at: { from, sign, amount, gap, fallback }, every,
-  #                only_when, send }]
+  #                each_slot, only_when, send }]
   #   methods:  [{ name, task, on: instance|class }]
   #
   # A `machine`-kind class has one machine, always called `state`. An
@@ -20,6 +20,23 @@ module StateMachines
     METHOD_RX = /\A[a-z][A-Za-z0-9_]*\z/
     TIME_RX = /\A([01]?\d|2[0-3]):[0-5]\d\z/
     MIN_EVERY = 60
+    # Answered before a class's own names are looked at: the first three by
+    # every Jil class (Jil::Methods::Base#base_execute), the rest by every
+    # instance (Jil::Methods::StateObject).
+    BUILT_IN_METHODS = %w[
+      new
+      inspect
+      presence
+      name
+      destroy!
+      fire!
+      timer
+      setTimer!
+      moveTimer!
+      skipTimer!
+      restartTimer!
+      reset!
+    ].freeze
 
     attr_reader :raw, :kind
 
@@ -80,11 +97,14 @@ module StateMachines
       end
     end
 
+    # "9" and "9:30" become "09:00" and "09:30". Anything else is kept as
+    # typed, so the check against TIME_RX refuses it rather than it quietly
+    # turning into midnight.
     def self.schedule_times(raw)
       list = raw.is_a?(::Array) ? raw : raw.to_s.split(/[\s,·]+/)
       list.map { |time| time.to_s.strip }.compact_blank.map { |time|
-        hours, mins = time.split(":")
-        format("%<hours>02d:%<mins>02d", hours: hours.to_i, mins: mins.to_i)
+        hours, mins = time.match(/\A(\d{1,2})(?::(\d{2}))?\z/)&.captures
+        hours ? format("%<hours>02d:%<mins>02d", hours: hours.to_i, mins: mins.to_i) : time
       }.uniq.sort
     end
 
@@ -156,6 +176,7 @@ module StateMachines
           "fallback" => fallback,
         }.compact,
         "every"     => amount(timer["every"]),
+        "each_slot" => (true if ::ActiveModel::Type::Boolean.new.cast(timer["each_slot"])),
         "only_when" => timer["only_when"].presence&.to_s,
         "send"      => timer["send"].presence&.to_s,
       }.compact
@@ -379,6 +400,12 @@ module StateMachines
 
         list << "`.#{method}` would come from both #{sources.map(&:last).uniq.join(" and ")}"
       }
+      taken = (generated_methods + generated_class_methods).select { |pair|
+        pair.first.in?(BUILT_IN_METHODS)
+      }
+      taken.uniq.each { |method, source|
+        list << "`.#{method}` from #{source} is already a method every instance has"
+      }
       list
     end
 
@@ -453,6 +480,12 @@ module StateMachines
         }
         if timer.dig("at", "gap") && !value_of_type(from, %w[schedule])
           list << "#{label} has a gap, which only a schedule value uses"
+        end
+        if timer["each_slot"] && !value_of_type(from, %w[schedule])
+          list << "#{label} goes off at each time on a list, which only a schedule value has"
+        end
+        if timer["each_slot"] && timer["every"]
+          list << "#{label} can't both repeat every so often and go off at each time on its list"
         end
         if timer["every"].is_a?(::Integer) && timer["every"] < MIN_EVERY
           list << "#{label} repeats more often than once a minute"

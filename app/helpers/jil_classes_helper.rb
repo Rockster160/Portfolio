@@ -183,6 +183,7 @@ module JilClassesHelper
   def sm_describe_timer(timer)
     text = sm_describe_at(timer)
     text += ", every #{sm_duration(timer["every"])}" if timer["every"]
+    text += ", each time" if timer["each_slot"]
     text += " · only when #{timer["only_when"]}" if timer["only_when"]
     text += " · sends #{timer["send"]}" if timer["send"]
     text

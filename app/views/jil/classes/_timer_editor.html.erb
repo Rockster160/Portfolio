@@ -41,6 +41,9 @@
       <%= sm_setting("Gap", id: sm_id("#{path}.at.gap"), info: "For a schedule: times closer than this to when it started are skipped.") do %>
         <%= sm_duration_input(id: sm_id("#{path}.at.gap"), label: "Gap", value: at["gap"], field: "#{path}.at.gap", names: durations) %>
       <% end %>
+      <%= sm_setting("Every time on the list", id: sm_id("#{path}.each_slot"), info: "Goes off at each time in the schedule while armed, not just the first.") do %>
+        <input type="checkbox" id="<%= sm_id("#{path}.each_slot") %>" class="sm-checkbox" data-sm-field="<%= path %>.each_slot" <%= "checked" if timer["each_slot"] %>>
+      <% end %>
     <% elsif from_value&.dig("type") == "date" %>
       <%= sm_setting("Otherwise", id: sm_id("#{path}.at.fallback.amount"), info: "If the date is empty or already past, this long after entered instead.") do %>
         <%= sm_duration_input(id: sm_id("#{path}.at.fallback.amount"), label: "Otherwise", value: at.dig("fallback", "amount"), field: "#{path}.at.fallback.amount", names: durations) %>

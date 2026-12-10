@@ -42,6 +42,7 @@ RSpec.describe JilClasses::PasteText do
           { name: "take_cover", while: "napping", at: { from: "wake", sign: "-", amount: "5m" } },
           { name: "ring", while: "napping", at: { from: "wake" }, every: "5m", only_when: "normal" },
           { name: "meal", while: "fed", at: { from: "meal_times", gap: "3h" }, send: "get_hungry" },
+          { name: "meal_bell", while: "fed", at: { from: "meal_times", sign: "-", amount: "10m" }, each_slot: true },
           {
             name:  "quiet_ends",
             while: "quiet",
@@ -57,6 +58,7 @@ RSpec.describe JilClasses::PasteText do
       },
     )
     read, definition = round_trip(klass)
+    expect(JilClasses::CopyText.new(klass).text).to include("TimerData.eachSlot(true)")
     expect(read.name).to eq("Pet")
     expect(read.kind).to eq(:standard)
     expect(definition.slice("values", "machines", "checks", "methods")).to eq(
@@ -78,6 +80,22 @@ RSpec.describe JilClasses::PasteText do
     read, definition = round_trip(klass)
     expect(read.kind).to eq(:machine)
     expect(definition).to eq(klass.definition)
+  end
+
+  it "keeps every second of a length through Copy as Jil" do
+    klass = user.jil_classes.create!(
+      name:       "Kettle",
+      definition: {
+        values:   [{ name: "steep", type: "duration", default: "4m30s" }],
+        machines: [{ name: "heat", states: %w[cold hot] }],
+        events:   [{ name: "boil", cooldown: "1m30s", routes: [{ from: "cold", to: "hot" }] }],
+        timers:   [{ name: "ready", while: "hot", at: { amount: "1h0m5s" } }],
+      },
+    )
+    _read, definition = round_trip(klass)
+    expect(definition.dig("values", 0, "default")).to eq(270)
+    expect(definition.dig("events", 0, "cooldown")).to eq(90)
+    expect(definition.dig("timers", 0, "at", "amount")).to eq(3_605)
   end
 
   it "refuses text that isn't a class" do
