@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_09_224837) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1567,6 +1567,17 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
     t.index ["visit_count", "last_seen_at"], name: "index_ip_visits_on_visit_count_and_last_seen_at"
   end
 
+  create_table "jil_classes", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.integer "kind", default: 0, null: false
+    t.jsonb "definition", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_jil_classes_on_user_and_name", unique: true
+    t.index ["user_id"], name: "index_jil_classes_on_user_id"
+  end
+
   create_table "jil_drafts", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "byte_conversation_id"
@@ -1592,6 +1603,21 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
     t.index ["task_id"], name: "index_jil_drafts_on_task_id"
     t.index ["user_id", "status"], name: "index_jil_drafts_on_user_id_and_status"
     t.index ["user_id"], name: "index_jil_drafts_on_user_id"
+  end
+
+  create_table "jil_objects", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "jil_class_id", null: false
+    t.text "name", null: false
+    t.jsonb "definition", default: {}, null: false
+    t.jsonb "data", default: {}, null: false
+    t.text "watches", default: [], null: false, array: true
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_jil_objects_on_user_and_name", unique: true
+    t.index ["jil_class_id"], name: "index_jil_objects_on_jil_class_id"
+    t.index ["user_id"], name: "index_jil_objects_on_user_id"
+    t.index ["watches"], name: "index_jil_objects_on_watches", using: :gin
   end
 
   create_table "jil_trigger_shapes", force: :cascade do |t|
@@ -2614,9 +2640,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
   add_foreign_key "interview_preps", "byte_messages", on_delete: :nullify
   add_foreign_key "interview_preps", "job_applications"
   add_foreign_key "invoices", "users"
+  add_foreign_key "jil_classes", "users"
   add_foreign_key "jil_drafts", "byte_conversations"
   add_foreign_key "jil_drafts", "tasks"
   add_foreign_key "jil_drafts", "users"
+  add_foreign_key "jil_objects", "jil_classes", on_delete: :cascade
+  add_foreign_key "jil_objects", "users"
   add_foreign_key "job_applications", "users"
   add_foreign_key "job_notes", "job_applications"
   add_foreign_key "job_transcripts", "job_applications"

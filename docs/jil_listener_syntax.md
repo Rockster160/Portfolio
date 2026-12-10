@@ -201,6 +201,7 @@ These fire per user, carrying that user's own data.
 | `mail` | something is done to a mail in Mail.app on the Mac — so far only flagging it (`mail:action::flagged`) | `action`, `id`, `subject`, `from`, `url` (the mail's Ardesian page) |
 | `sms` | a text arrives | `from`, `body` |
 | `task` | a Jil task runs | `name` |
+| `state-machine` | an instance of a Jil class (Whisper, the Kennel) enters or leaves a state, a check flips, a timer goes off, or - once, after everything it set off has run - anything about it changed. `state-machine::Whisper on::napping`, `off::napping`, `timer::wake`, `changed::true`; `state-machine::Pet on::napping` hears every Pet | `instance`, `class`, then one of `on`/`off` (with `machine` or `check`, `from`/`to`, `event`), `timer` (with `due`), `changed`; plus every machine's state and every check's true/false by name, so `on::roaming loose::true` filters on the rest of the instance |
 | `agenda_sync` | a Google calendar sync completes | `action`, counts |
 | `tesla` | car state changes | varies |
 | `tesla_parked`, `tesla_charge`, `tesla_drive_start`, `tesla_drive_stop`, `tesla_shift`, `tesla_trip_started`, `tesla_trip_updated`, `tesla_trip_ended` | specific car events | varies |

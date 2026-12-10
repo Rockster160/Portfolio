@@ -96,6 +96,8 @@ class User < ApplicationRecord
   has_many :short_links, dependent: :destroy
   has_many :task_folders, dependent: :destroy
   has_many :tasks, dependent: :destroy
+  has_many :jil_classes, dependent: :destroy
+  has_many :jil_objects, dependent: :destroy
   has_many :executions, dependent: :destroy
   has_many :shared_tasks, dependent: :destroy
   has_many :accessible_shared_tasks, through: :shared_tasks, source: :task

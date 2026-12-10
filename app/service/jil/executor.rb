@@ -121,6 +121,10 @@ class Jil::Executor
     # One string comparison for every other trigger on the bus.
     ::ByteStandupPrep.dispatch(user, trigger, raw_trigger_data)
 
+    # A state machine's next timer or `held for` moment has come. Nothing else
+    # listens on that scope; one string comparison for every other trigger.
+    ::StateMachines::Bus.dispatch(user, trigger, raw_trigger_data)
+
     user_tasks = user.accessible_tasks.active.enabled.ordered
     stopped = false
     user_tasks.by_listener(trigger).filter_map { |task|
@@ -430,9 +434,16 @@ class Jil::Executor
         klass_name || obj.class.to_sym
       end
     )
+    return ::Jil::Methods::StateObject if user_class_names.include?(klass_name.to_s)
+
     "::Jil::Methods::#{klass_name}".constantize
   rescue NameError
     raise ::Jil::ExecutionError, "Class does not exist: `#{klass_name}`"
+  end
+
+  # The classes this person defined (StateMachines), looked up once a run.
+  def user_class_names
+    @user_class_names ||= @user ? ::JilClass.where(user_id: @user.id).pluck(:name).to_set : Set.new
   end
 
   def magic_cast(value)
