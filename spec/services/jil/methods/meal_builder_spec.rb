@@ -102,4 +102,56 @@ RSpec.describe Jil::Methods::MealBuilder do
       expect(matching("x4")).to eq({})
     end
   end
+
+  describe "serving" do
+    it "reads a count under one as a fraction" do
+      code = <<~JIL
+        said = MealBuilder.serving("Cashews", 0.25)::String
+      JIL
+      Jil::Validator.validate!(code)
+
+      expect(Jil::Executor.call(user, code).ctx.dig(:vars, :said, :value)).to eq("Cashews ¼")
+    end
+  end
+
+  describe "meals" do
+    def run(code, var)
+      Jil::Validator.validate!(code)
+      Jil::Executor.call(user, code).ctx.dig(:vars, var, :value)
+    end
+
+    def save(name)
+      run(
+        <<~JIL,
+          rows = Array.new({
+            one = Hash.new({
+              oneName = Hash.keyval("label", "Dill Pickle")::Keyval
+              oneCal = Hash.keyval("calories", 10)::Keyval
+            })::Hash
+            two = Hash.new({
+              twoName = Hash.keyval("label", "Salami x8")::Keyval
+              twoCal = Hash.keyval("calories", 320)::Keyval
+            })::Hash
+          })::Array
+          saved = MealBuilder.saveMeal("Food", "#{name}", rows)::Boolean
+        JIL
+        :saved,
+      )
+    end
+
+    it "saves rows as a meal and finds it again by name, any case" do
+      expect(save("Snack Plate")).to be(true)
+
+      found = run(%(found = MealBuilder.meal("snack plate")::Hash\n), :found).to_h.with_indifferent_access
+      expect(found).to include(name: "Snack Plate", category: "Food", cal: 330)
+      expect(found[:items]).to eq("Dill Pickle" => 10, "Salami x8" => 320)
+    end
+
+    it "finds no meal for a plain item or a name with none" do
+      food.update!(items: [{ category: "Food", name: "Toast", cal: 85 }])
+
+      expect(run(%(found = MealBuilder.meal("toast")::Hash\n), :found)).to eq({})
+      expect(run(%(found = MealBuilder.meal("nothing")::Hash\n), :found)).to eq({})
+    end
+  end
 end

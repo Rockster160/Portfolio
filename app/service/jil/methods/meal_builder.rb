@@ -14,6 +14,36 @@ class Jil::Methods::MealBuilder < Jil::Methods::Base
     builder.add_item!(category: category, name: name, cal: calories)
   end
 
+  # MealBuilder.serving("Cashews", 0.25) -> "Cashews ¼"; "Salami x8" for 8.
+  def serving(name, count) # rubocop:disable Rails/Delegate
+    ::MealBuilder.serving(name, count)
+  end
+
+  # MealBuilder.meal("snack plate") -> the saved meal named that, with name,
+  # category, cal (the total) and items, each part's name to its calories.
+  # {} when no meal is named that.
+  def meal(name)
+    found = ::MealBuilder.where(user: @jil.user).meal_named(name)
+    return {} if found.nil?
+
+    {
+      name:     found[:name].to_s,
+      category: found[:category].to_s,
+      cal:      found[:cal].to_i,
+      items:    Array(found[:parts]).to_h { |part| [part[:name].to_s, part[:cal].to_i] },
+    }
+  end
+
+  # MealBuilder.saveMeal("Food", "Snack Plate", rows) -> true once a meal of
+  # those rows (each a name or label, and cal or calories) is on the builder
+  # for its category. Saving under a meal's name again replaces it.
+  def saveMeal(category, name, rows) # rubocop:disable Naming/MethodName
+    builder = ::MealBuilder.where(user: @jil.user).for_category(category)
+    return false if builder.nil?
+
+    builder.save_meal!(category: category, name: name, parts: rows)
+  end
+
   # MealBuilder.items("Food") -> that builder's items, or every builder's when
   # the name is blank. The first builder to list a name wins, so a copy kept on
   # a trip builder doesn't show up twice.

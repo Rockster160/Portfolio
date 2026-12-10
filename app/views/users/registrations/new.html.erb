@@ -1,6 +1,6 @@
 <div class="skinny-container">
 
-  <%= form_for @user, url: register_path do |f| %>
+  <%= form_for @user, url: register_path, html: { data: { allow_autofill: true } } do |f| %>
     <%= f.hidden_field :invitation_token, value: @user.invitation_token || @invitation_token %>
     <div class="form-title">
       Sign Up
