@@ -10,6 +10,7 @@ export default class Method {
     this.stringArgs = data.args
     this.returntype = data.returntype
     this.upcoming = data.upcoming
+    this.note = data.note
 
     this.default = null
     this.optional = false
