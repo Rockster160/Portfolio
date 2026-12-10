@@ -979,6 +979,17 @@ RSpec.describe FeatureBuilder do
       expect(closed_request.reload).to be_status_planned
       expect(closed_request).to be_buildable
     end
+
+    # The builder found it already live, so another build would only find the
+    # same thing.
+    it "marks the request shipped when its build closes itself" do
+      build = described_class.start_from_request!(feature_request, user: user)
+
+      described_class.update_from_mini!(build, { "closed_reason" => "Already live in Jil." })
+
+      expect(feature_request.reload).to be_status_shipped
+      expect(feature_request).not_to be_buildable
+    end
   end
 
   describe "builds waiting on the owner" do

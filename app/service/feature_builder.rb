@@ -298,6 +298,11 @@ module FeatureBuilder
       asked_at:      nil,
       closed_itself: true,
     )
+    # A build only closes itself when nothing is left for a builder to do: what
+    # was asked is already live, or needs no code. Left planned, the request
+    # would offer Build again, and the next build would close the same way.
+    request = build.feature_request
+    request.update!(status: :shipped) if request && (request.status_open? || request.status_planned?)
     repaint!(build)
     announce!(
       build,
