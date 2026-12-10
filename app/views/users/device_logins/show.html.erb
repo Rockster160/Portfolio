@@ -4,7 +4,7 @@
     <a href="<%= device_login_path %>" class="btn pull-right">New code</a>
   </div>
 
-  <div class="device-login" data-device-login data-seconds-remaining="<%= @device_login.seconds_remaining %>">
+  <div class="device-login" data-device-login data-seconds-remaining="<%= @device_login.seconds_remaining %>" data-status-url="<%= device_login_status_path(@device_login) %>">
     <div class="device-login-title">Log in on another device</div>
 
     <div class="device-login-qr">
@@ -19,9 +19,15 @@
       <strong><%= current_user.username %></strong> as the username, and use this
       in place of your password:
     </p>
-    <div class="device-login-code"><%= @device_login.formatted_code %></div>
+    <div class="device-login-code" data-device-login-code><%= @device_login.formatted_code %></div>
 
     <div class="device-login-countdown" data-device-login-countdown></div>
+    <div class="device-login-used">
+      <i class="ti ti-fa-check"></i> Code used. The other device is signed in.
+    </div>
+    <div class="device-login-replaced">
+      This code was replaced by a newer one. <a href="<%= device_login_path %>">Generate a new one.</a>
+    </div>
     <div class="device-login-expired">
       This code has expired. <a href="<%= device_login_path %>">Generate a new one.</a>
     </div>

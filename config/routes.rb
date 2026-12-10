@@ -664,6 +664,7 @@ Rails.application.routes.draw do
 
   get :account, controller: :users
   get "account/device_login" => "users/device_logins#show", as: :device_login
+  get "account/device_login/:id/status" => "users/device_logins#status", as: :device_login_status
   resources :app_devices, only: [:index, :show, :update, :destroy], path: "account/app_devices" do
     patch :install_link, on: :collection
     # Buttons inside the settings form post through it, so they carry its

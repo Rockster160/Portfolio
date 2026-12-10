@@ -9,15 +9,29 @@
   text-align: center;
   padding: 10px 0 30px;
 
-  &.expired {
+  &.expired,
+  &.replaced {
     .device-login-qr,
     .device-login-code {
       opacity: 0.25;
       filter: grayscale(1);
     }
+  }
 
-    .device-login-expired {
-      display: block;
+  &.expired .device-login-expired,
+  &.replaced .device-login-replaced,
+  &.used .device-login-used {
+    display: block;
+  }
+
+  // A used code is spent: the QR goes blank rather than staying scannable.
+  &.used {
+    .device-login-qr svg {
+      visibility: hidden;
+    }
+
+    .device-login-code {
+      opacity: 0.35;
     }
   }
 }
@@ -79,6 +93,14 @@
   opacity: 0.6;
 }
 
+.device-login-used {
+  display: none;
+  margin-top: 20px;
+  font-size: 18px;
+  color: #4caf50;
+}
+
+.device-login-replaced,
 .device-login-expired {
   display: none;
   margin-top: 20px;

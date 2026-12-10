@@ -67,6 +67,13 @@ class DeviceLoginToken < ApplicationRecord
   def burned?  = attempts >= MAX_ATTEMPTS
   def live?    = !used? && !expired? && !burned?
 
+  def status
+    return :used if used?
+    return :expired if expired? || burned?
+
+    :live
+  end
+
   def seconds_remaining = [(expires_at - Time.current).ceil, 0].max
   def formatted_code    = code.scan(/\d{3}/).join(" ")
 

@@ -1,5 +1,5 @@
 class Users::DeviceLoginsController < ApplicationController
-  before_action :authorize_user, only: [:show]
+  before_action :authorize_user, only: [:show, :status]
 
   # Every visit mints a fresh credential and retires the last one, so the
   # "New code" link is just this page again.
@@ -9,6 +9,15 @@ class Users::DeviceLoginsController < ApplicationController
     # A standalone SVG leads with an XML prologue, which is not valid inline in
     # an HTML document — the <svg> element on its own is. Keep from <svg on.
     @qr_svg = Qr.to_svg(@claim_url, level: :m, module_size: 8)[/<svg\b.*/m]
+  end
+
+  # Polled by the page showing the code, so it can blank the code out the
+  # moment the other device has used it. A token that no longer exists was
+  # replaced by a newer page.
+  def status
+    record = current_user.device_login_tokens.find_by(id: params[:id])
+
+    render json: { status: record&.status || :replaced }
   end
 
   def claim
