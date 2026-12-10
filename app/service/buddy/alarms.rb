@@ -45,25 +45,122 @@ module Buddy
       timer.metadata.to_h[QUICK].present?
     end
 
+    # ---- aimed at a board ----------------------------------------------------
+    #
+    # An alarm can go off on a board instead of the phone: the board's pet
+    # yells it (Buddy::BoardYell) until somebody taps it. The settings ride
+    # under this key, on the timer for a clock or countdown alarm and on the
+    # watch for a condition one:
+    #   `board_id` - the board it yells on
+    #   `sound`    - one of SOUNDS
+    #   `push`     - whether the line it leaves in the thread also pushes
+    #
+    # A clock or countdown alarm is still a countdown, so the board shows its
+    # ring while it runs, but as a WAIT (Buddy::Timers::WAIT): neither the
+    # phone nor the board rings it as a timer. The yell is the whole noise.
+    BOARD = "board_alarm".freeze
+
+    # `repeat` plays the cry again and again until the pet is tapped, `once`
+    # plays it as the yell starts, `silent` only shouts.
+    SOUNDS = %w[repeat once silent].freeze
+
+    # The alarm cry (byte/buddy/alarm.js), as notes a board plays, with a rest
+    # after so a repeating yell breathes between cries.
+    CRY = [
+      [150, 640, 0.22, "triangle"],
+      [150, 500, 0.2, "triangle"],
+      [220, 380, 0.2, "triangle"],
+      [900, 0, 0, nil],
+    ].freeze
+
+    def board_settings(board, sound: nil, push: false)
+      sound = sound.to_s.strip.downcase
+      {
+        "board_id" => board.id,
+        "sound"    => SOUNDS.include?(sound) ? sound : SOUNDS.first,
+        "push"     => ActiveModel::Type::Boolean.new.cast(push) == true,
+      }
+    end
+
+    # The board settings on a timer or a watch, or nil for an alarm that rings
+    # the phone.
+    def board(record)
+      settings = record&.metadata.to_h[BOARD]
+      settings.is_a?(Hash) && settings["board_id"].present? ? settings : nil
+    end
+
+    def board?(record)
+      board(record).present?
+    end
+
+    # The board alarm's moment has come: the pet yells `label` under `key`,
+    # and the thread gets one line saying so, pushed only when asked.
+    def yell!(user:, settings:, label:, key:, conversation: nil)
+      target = ByteConversation.find_by(id: settings["board_id"])
+      raise "the board this alarm was for is gone" if target.nil?
+
+      sound = settings["sound"].to_s
+      said  = label.to_s.strip.presence || "Alarm!"
+      ::Buddy::BoardYell.yell_on!(
+        target,
+        key:    key,
+        body:   said,
+        sound:  (CRY unless sound == "silent"),
+        repeat: sound == "repeat",
+      )
+
+      conversation ||= Buddy::CompanionRelay.conversation_for(user)
+      return target if conversation.nil?
+
+      Buddy::CompanionDelivery.deliver_plain(
+        user:         user,
+        conversation: conversation,
+        text:         "📣 #{target.buddy_name} is yelling on #{target.display_name}: #{said}",
+        metadata:     { "kind" => "buddy", "source" => "alarm", "board_id" => target.id },
+        push_title:   said,
+        push:         settings["push"] == true,
+      )
+      target
+    end
+
+    # A clock or countdown board alarm reaching zero.
+    def fired_on_board!(timer)
+      yell!(user: timer.user, settings: board(timer), label: timer.name, key: "alarm:#{timer.id}")
+    end
+
     # ---- setting one ---------------------------------------------------------
 
     # Ring at a wall-clock moment. The countdown is measured from the same
     # anchor Buddy::Timers uses (the message that asked), NOT from now — a
     # turn that takes four seconds would otherwise ring four seconds early,
     # which is the one error an alarm at a stated time must not have.
-    def at!(user:, fire_at:, label:, conversation: nil)
-      create!(user: user, seconds: seconds_until(fire_at, conversation), label: label, conversation: conversation)
+    # `board` (from `board_settings`) aims it at a board instead of the phone.
+    def at!(user:, fire_at:, label:, conversation: nil, board: nil)
+      seconds = seconds_until(fire_at, conversation)
+      create!(user: user, seconds: seconds, label: label, conversation: conversation, board: board)
     end
 
     # Ring after a stretch of time.
-    def in!(user:, seconds:, label:, conversation: nil)
-      create!(user: user, seconds: seconds, label: label, conversation: conversation)
+    def in!(user:, seconds:, label:, conversation: nil, board: nil)
+      create!(user: user, seconds: seconds, label: label, conversation: conversation, board: board)
     end
 
     # Ring now, because a watch just tripped. Anchored to now, not to the
     # conversation: nothing was typed to cause this, and reaching for the last
-    # message would start the lead-in wherever that happened to be.
+    # message would start the lead-in wherever that happened to be. A watch
+    # aimed at a board yells there instead, with no countdown at all; a
+    # repeating one yells under the same key each time, starting it over.
     def ring!(watch)
+      if (settings = board(watch))
+        return yell!(
+          user:         watch.user,
+          settings:     settings,
+          label:        watch.body,
+          key:          "alarm:watch:#{watch.id}",
+          conversation: watch.byte_conversation,
+        )
+      end
+
       now!(
         user:         watch.user,
         conversation: watch.byte_conversation,
@@ -129,17 +226,25 @@ module Buddy
       nil
     end
 
-    def create!(user:, seconds:, label:, conversation: nil, metadata: {}, anchor: :message)
+    def create!(user:, seconds:, label:, conversation: nil, metadata: {}, anchor: :message, board: nil)
       # `seconds_until` already counted down from the message that asked, so the
       # countdown has to start there too or the two disagree by however long the
       # turn took and the alarm rings late.
+      flags = (
+        if board
+          { BOARD => board, Buddy::Timers::WAIT => true }
+        else
+          { FLAG => true }
+        end
+      )
       Buddy::Timers.create!(
         user:         user,
         seconds:      seconds,
         label:        label,
         conversation: conversation,
-        metadata:     { FLAG => true }.merge(metadata.to_h.stringify_keys),
+        metadata:     flags.merge(metadata.to_h.stringify_keys),
         anchor:       anchor,
+        place:        ({ Buddy::Timers::BOARD => board["board_id"] } if board),
       )
     end
 

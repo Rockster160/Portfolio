@@ -74,6 +74,22 @@ Buddy::Tools.register(
     `expires` whenever they bounded it in time ("today", "while I'm away") -
     an alarm nobody can turn off is worse than one that never rings. Neither
     applies to a clock or duration alarm, which goes off once.
+
+    ## Going off on a board
+
+    `board` sends it to a board screen instead of their phone: when it goes
+    off, that board's pet yells `label` in its thought bubble and keeps yelling
+    until somebody taps the pet. "At 7 yell trim the cat's nails on Bloom",
+    "when the dryer's done, have the Kitchen board yell it". It takes the
+    board's name or its pet's name, and works with all three ways of saying
+    when. A clock or duration one counts down on that board while it runs.
+    Nothing rings on the phone.
+
+    `board_sound` is what the board plays while it yells: `repeat` (the alarm
+    cry over and over until the tap, the default), `once` as it starts, or
+    `silent` for a yell with no sound at all. `push` also pushes the line it
+    leaves in the thread to their phone, only when they asked to be told there
+    too.
   TXT
   args: {
     label:       { type: :string,  required: true,  description: "What the alarm is for, as they'll read it when it goes off" },
@@ -85,6 +101,9 @@ Buddy::Tools.register(
     when_phrase: { type: :string,  required: false, description: "Plain-language meaning of the listener (\"when the washer stops\"). Required for trigger=custom." },
     repeat:      { type: :boolean, required: false, default: false, description: "Ring every time (true) instead of just the next time (false)" },
     expires:     { type: :string,  required: false, description: "Last day it stays armed: \"today\", \"tomorrow\", \"N days/weeks\", or YYYY-MM-DD" },
+    board:       { type: :string,  required: false, description: "Board screen to yell it on instead of ringing the phone, by the board's name or its pet's (\"on Bloom\", \"the Kitchen board\")" },
+    board_sound: { type: :enum,    required: false, values: Buddy::Alarms::SOUNDS, description: "With `board`: repeat the cry until the pet is tapped (default), play it once, or yell silently" },
+    push:        { type: :boolean, required: false, default: false, description: "With `board`: also push it to their phone" },
   },
   # Same gating as remind_when: an alarm on a chore completion would announce
   # the household's chores to someone the chore feature is switched off for.
@@ -99,6 +118,9 @@ Buddy::Tools.register(
     # 19:59, every time. Only a CONDITION needs a watch.
     at      = payload[:at].to_s.strip
     seconds = payload[:seconds].to_i
+    board   = (Buddy::Timers.find_board!(ctx.user, payload[:board]) if payload[:board].present?)
+    aimed   = (Buddy::Alarms.board_settings(board, sound: payload[:board_sound], push: payload[:push]) if board)
+    on      = (" on #{board.display_name}" if board)
 
     if at.present? || seconds.positive?
       raise "an alarm goes off at a time OR when something happens, not both" if payload[:trigger].present?
@@ -110,11 +132,13 @@ Buddy::Tools.register(
 
       when_str = ctx.friendly_future(fire_at)
       next {
-        summary:  "Sound an alarm #{when_str}?",
+        summary:  "Sound an alarm#{on} #{when_str}?",
         resolved: {
           fire_at_iso: (fire_at.iso8601 if at.present?),
           seconds:     (seconds if at.blank?),
           human_when:  when_str,
+          board_alarm: aimed,
+          board_name:  board&.display_name,
         }.compact,
       }
     end
@@ -130,7 +154,7 @@ Buddy::Tools.register(
     expires_at = ctx.end_of_day_for(payload[:expires])
     raise "couldn't read #{payload[:expires].inspect} as a day" if payload[:expires].present? && expires_at.nil?
 
-    framed = "Sound an alarm #{human}"
+    framed = "Sound an alarm#{on} #{human}"
     framed = "#{framed}, until #{expires_at.strftime("%b %-e")}" if expires_at
 
     # Two alarms on one condition is one alarm they can't switch off, since
@@ -152,17 +176,25 @@ Buddy::Tools.register(
         place_name:     condition.place_name,
         watch_owner_id: condition.owner.id,
         expires_at_iso: expires_at&.iso8601,
-      },
+        board_alarm:    aimed,
+        board_name:     board&.display_name,
+      }.compact,
     }
   },
   label: ->(payload, _ctx) {
-    "Alarm #{payload[:human_when]}: #{payload[:label].to_s.truncate(40)}"
+    on = (" on #{payload[:board_name]}" if payload[:board_name].present?)
+    "Alarm#{on} #{payload[:human_when]}: #{payload[:label].to_s.truncate(40)}"
   },
   execute: ->(payload, ctx) {
     # A clock/duration alarm is a countdown and nothing else - there's no
     # condition to watch for, so no watch is written.
     if payload[:fire_at_iso].present? || payload[:seconds].to_i.positive?
-      shared = { user: ctx.user, label: payload[:label].to_s.strip, conversation: ctx.conversation }
+      shared = {
+        user:         ctx.user,
+        label:        payload[:label].to_s.strip,
+        conversation: ctx.conversation,
+        board:        payload[:board_alarm].presence&.to_h&.stringify_keys,
+      }
       timer  = (
         if payload[:fire_at_iso].present?
           Buddy::Alarms.at!(fire_at: Time.zone.parse(payload[:fire_at_iso].to_s), **shared)
@@ -170,7 +202,7 @@ Buddy::Tools.register(
           Buddy::Alarms.in!(seconds: payload[:seconds].to_i, **shared)
         end
       )
-      return { timer_id: timer.id, human_when: payload[:human_when] }
+      return { timer_id: timer.id, human_when: payload[:human_when], board_name: payload[:board_name] }
     end
 
     # A place we couldn't resolve would store a name-only match that never
@@ -179,6 +211,8 @@ Buddy::Tools.register(
 
     owner_id = payload[:watch_owner_id].presence || ctx.user.id
     owner    = owner_id.to_i == ctx.user.id ? ctx.user : User.find(owner_id)
+    metadata = { "human_when" => payload[:human_when].to_s }
+    metadata[Buddy::Alarms::BOARD] = payload[:board_alarm].to_h.stringify_keys if payload[:board_alarm].present?
 
     watch = BuddyWatch.create!(
       user:              owner,
@@ -189,13 +223,14 @@ Buddy::Tools.register(
       listener:          payload[:listener].presence,
       one_shot:          ActiveModel::Type::Boolean.new.cast(payload[:one_shot]),
       expires_at:        (Time.zone.parse(payload[:expires_at_iso].to_s) if payload[:expires_at_iso].present?),
-      metadata:          { "human_when" => payload[:human_when].to_s },
+      metadata:          metadata,
     )
     {
       watch_id:   watch.id,
       human_when: payload[:human_when],
       listener:   watch.listener,
       expires_at: watch.expires_at&.iso8601,
+      board_name: payload[:board_name],
     }
   },
   # Setting one is safe and reversible (cancel_reminder undoes it), so it runs
@@ -206,9 +241,11 @@ Buddy::Tools.register(
       where = result[:place_name].to_s.strip
       "Not sure where #{where.presence || "that"} is - what's the address, or is it on your calendar?"
     elsif result[:timer_id]
-      "#{ctx.buddy_name} will sound an alarm #{result[:human_when]} ⏰"
+      on = (" on #{result[:board_name]}" if result[:board_name].present?)
+      "#{ctx.buddy_name} will sound an alarm#{on} #{result[:human_when]} ⏰"
     else
-      line = "#{ctx.buddy_name} will sound an alarm #{result[:human_when]} ⏰"
+      on = (" on #{result[:board_name]}" if result[:board_name].present?)
+      line = "#{ctx.buddy_name} will sound an alarm#{on} #{result[:human_when]} ⏰"
       ends = (Time.zone.parse(result[:expires_at].to_s) rescue nil)
       line = "#{line}, until #{ctx.friendly_day(ends)}" if ends
       # A hand-written listener shows what it's really matching underneath.

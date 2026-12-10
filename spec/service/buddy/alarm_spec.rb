@@ -182,6 +182,84 @@ RSpec.describe "Buddy alarms" do
       end
     end
 
+    describe "aimed at a board" do
+      let!(:bloom) {
+        user.byte_conversations.create!(
+          mode:            :buddy,
+          name:            "Chore Board",
+          buddy_theme:     :bloom,
+          last_message_at: Time.current,
+          metadata:        { "board" => true, "chore_tags" => ["Chores"] },
+        )
+      }
+
+      def yell_on(board)
+        Buddy::BoardYell.wire(board.reload).first
+      end
+
+      it "counts down on that board without ringing anything, then the pet yells it with the cry repeating", :aggregate_failures do
+        run({ label: "✂️ Trim Kitty's nails", seconds: 1200, board: bloom.buddy_name })
+
+        timer = user.timers.order(:id).last
+        expect(Buddy::Alarms.alarm?(timer)).to be(false)
+        expect(Buddy::Timers.wait?(timer)).to be(true)
+        expect(Buddy::Timers.board_id(timer)).to eq(bloom.id)
+        expect(Buddy::Timers.live_for_board(bloom)).to include(timer)
+
+        Buddy::Timers.on_fired(timer)
+
+        expect(yell_on(bloom)).to include(
+          "body" => "Trim Kitty's nails", "icon" => "✂️", "repeat" => true, "key" => "alarm:#{timer.id}",
+        )
+        expect(yell_on(bloom)["sound"]).to be_present
+        expect(timer.reload.archived_at).to be_present
+        expect(last_said.body).to include("Trim Kitty's nails")
+        expect(WebPushNotifications).not_to have_received(:send_to_byte)
+      end
+
+      it "plays the cry once, or not at all, when set to" do
+        run({ label: "Once", seconds: 60, board: "Chore Board", board_sound: "once" })
+        Buddy::Timers.on_fired(user.timers.order(:id).last)
+        expect(yell_on(bloom)).to include("body" => "Once").and(satisfy { |y| y["sound"].present? && !y.key?("repeat") })
+
+        run({ label: "Hush", seconds: 60, board: "Chore Board", board_sound: "silent" })
+        Buddy::Timers.on_fired(user.timers.order(:id).last)
+        expect(yell_on(bloom)).to include("body" => "Hush").and(satisfy { |y| !y.key?("sound") })
+      end
+
+      it "pushes to the phone only when asked" do
+        run({ label: "Tell me too", seconds: 60, board: "Chore Board", push: true })
+        Buddy::Timers.on_fired(user.timers.order(:id).last)
+
+        expect(WebPushNotifications).to have_received(:send_to_byte)
+      end
+
+      it "yells when a condition trips, with no countdown in between", :aggregate_failures do
+        run(washer(board: "Chore Board"))
+        watch = BuddyWatch.last
+        expect(Buddy::Alarms.board?(watch)).to be(true)
+
+        expect { Buddy::WatchMatcher.fire!(watch, washer_stopped) }.not_to(change { user.timers.count })
+
+        expect(yell_on(bloom)).to include("body" => "Washer's done", "key" => "alarm:watch:#{watch.id}")
+      end
+
+      it "stops yelling when the pet is tapped" do
+        run({ label: "Trim nails", seconds: 60, board: "Chore Board" })
+        Buddy::Timers.on_fired(user.timers.order(:id).last)
+
+        Buddy::Pat.call(bloom.reload)
+
+        expect(Buddy::BoardYell.wire(bloom.reload)).to be_empty
+      end
+
+      it "refuses a board that isn't there, naming the ones that are" do
+        expect {
+          run({ label: "Nope", seconds: 60, board: "Garage" })
+        }.not_to(change { user.timers.count })
+      end
+    end
+
     # remind_when and alarm resolve conditions through the same code so an
     # arrival watch and an arrival alarm can't disagree.
     it "resolves a condition the same way remind_when does" do
