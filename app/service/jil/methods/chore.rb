@@ -619,9 +619,9 @@ class Jil::Methods::Chore < Jil::Methods::Base
     nil
   end
 
-  # Same as parse_time but treats `Date.cast(nil)` epochs (year < 1900) as
-  # "no timestamp" so callers can fall back to Time.current. Mirrors the
-  # ActionEventData.timestamp negative-year filter.
+  # Same as parse_time but treats a date before 1900 as "no timestamp", so
+  # callers fall back to Time.current. Mirrors the ActionEventData.timestamp
+  # negative-year filter.
   def sanitize_time(value)
     t = parse_time(value)
     return nil if t.nil? || t.year < 1900
