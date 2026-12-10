@@ -84,8 +84,12 @@ Leave out the message ids and file names. They don't help anyone choose.
 - **A finding that's fine as it is** (said so in your answers, or in an earlier
   reply in the Daily Audit thread): add a line to NOT FINDINGS in
   `ByteDailyAudit.standing_rules`, so the next run doesn't raise it again.
-- **Feature requests**: not built, unless `$ARGUMENTS` asks for one. List them
-  under Skipped.
+- **Feature requests to merge, close or update**: check each against
+  prod-query and the code first, then write a prodExec script that does all of
+  them. `keep.merge!(other, title:)` merges two, and `update!` sets a
+  status, title or body.
+- **Feature requests worth building**: not built, unless `$ARGUMENTS` asks for
+  one. List them under Skipped.
 - **A setting only the person can change**: list it under Needs you.
 
 The report's HARD RULES hold here too. Never compact, debounce, batch or

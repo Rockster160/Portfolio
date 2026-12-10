@@ -254,6 +254,14 @@ RSpec.describe ByteDailyAudit do
 
         expect(body).not_to include("Already built", "Turned down")
       end
+
+      # A merge is matched on any ask in the text, so the text can't be cut short.
+      it "carries each request's text whole" do
+        tail = "and the overhead light off from the second button"
+        FeatureRequest.create!(user: user, title: "Game room light", body: "#{"Flash it purple. " * 30}#{tail}", created_at: now - 20.days)
+
+        expect(described_class.prompt(user, now: now)).to include(tail)
+      end
     end
 
     describe ".span_length" do

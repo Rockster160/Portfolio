@@ -180,11 +180,17 @@ module ByteDailyAudit
       #{speed_block(user, span)}
 
       For each one, say whether it matters and why it happened. A task that waits on a timer is slow on purpose; a creep in something that runs every minute adds up. Find the cause in what changed: a deploy, the task's own code (`tasks.updated_at`), what it is handed or reads growing (a list, a cache, a history it walks), or a slow outside call - its `execution_payloads` show what a run was handed and what each line did. Take a creep seriously even when it is still fast: nothing fails while it grows, so no other section of this report will ever show it. If nothing moved, one line saying so.
-      8. **Feature requests worth building.** Its own section, last. These are the gaps people asked for and a companion wrote down, still open:
+      8. **Feature requests.** Its own section, last. These are the gaps people asked for and a companion wrote down, still open, each in full:
 
       #{feature_requests_block(span, user.timezone)}
 
-      Name the ones worth building, best first, each in two or three lines: what it would let them do, how often the gap has actually been hit (search `byte_messages` for the same ask in other words, not only the message it came from), and where it would live - many are a Jil task rather than code, and say so when one is. Check that it doesn't already exist, since a request is sometimes for something that shipped after it was written. One new in this window always gets a verdict either way; the older ones not worth building are left out without discussion.
+      **First, tidy the list.** Go over EVERY one, old or new, and say which should change:
+      - **Merge**: two waiting on the same missing piece, so one change would answer both. Name the one that keeps its id (the older) and the title it should take, which names every ask the two hold between them.
+      - **Close**: one that already exists, because it shipped after it was written, goes to `shipped`, citing the commit or code that does it. One that is no longer wanted goes to `declined`, citing the message that says so.
+      - **Update**: a title that doesn't name every ask its text holds, or text that has gone stale (part of it done, or a thing it names since renamed). Give the new title or text in full.
+      Each with its evidence, and only with evidence. A request that's fine as it is gets no line. If none need anything, one line saying so.
+
+      **Then the ones worth building.** Name them best first, each in two or three lines: what it would let them do, how often the gap has actually been hit (search `byte_messages` for the same ask in other words, not only the message it came from), and where it would live - many are a Jil task rather than code, and say so when one is. Check that it doesn't already exist, since a request is sometimes for something that shipped after it was written. One new in this window always gets a verdict either way; the older ones not worth building are left out without discussion.
 
       #{standing_rules}
     TXT
@@ -283,7 +289,9 @@ module ByteDailyAudit
   end
 
   # Every request still open or planned, oldest first, the ones written in this
-  # window marked so they get a verdict whatever it is.
+  # window marked so they get a verdict whatever it is. The text is whole, not
+  # cut short: an ask past the cut couldn't be matched for a merge, or noticed
+  # missing from the title.
   def feature_requests_block(span, zone)
     rows = FeatureRequest.live.includes(:user, :feature_builds).order(:created_at).to_a
     return "None are open." if rows.empty?
@@ -298,7 +306,7 @@ module ByteDailyAudit
         ("from message #{row.byte_message_id}" if row.byte_message_id),
       ].compact.join(", ")
 
-      "- **#{row.title}** (#{about}) #{row.body.to_s.squish.truncate(300).inspect}"
+      "- **#{row.title}** (#{about}) #{row.body.to_s.squish.inspect}"
     }.join("\n")
   end
 

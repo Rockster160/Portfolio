@@ -1116,29 +1116,149 @@ $(document).ready(function() {
       save()
     })
 
-    // The list's own order is dragged by each row's grip, the same as a place's.
-    // The new link stays last, and the tap that ends a drag doesn't open a row.
+    // The list's own order is dragged by each row's grip, the same as a place's,
+    // and so is each open folder's, as one list: a link dragged into an open
+    // folder joins it there, and one dragged out leaves it. Dropped on a
+    // folder's own row, a link joins the end of that folder. The new link stays
+    // last, and the tap that ends a drag doesn't open a row.
     let dragged = false
-    Sortable.create(saved, {
-      animation:         150,
-      handle:            ".buddy-app-hot-link-grip",
-      draggable:         "[data-hot-link]:not([data-hot-link-new])",
-      ghostClass:        "buddy-app-hot-link-ghost",
-      forceFallback:     true,
-      fallbackOnBody:    false,
-      fallbackTolerance: 0,
-      onStart:           function(evt) {
-        dragged = true
-        const box = childrenOf(evt.item)
-        if (box) box.hidden = true
-      },
-      onMove:            function(evt) { return !evt.related.hasAttribute("data-hot-link-new") },
-      onEnd:             function(evt) {
-        setTimeout(function() { dragged = false }, 0)
+    let dropOn = null
+    let joinable = null
+
+    function folderPicker(row) {
+      if (!row || row.querySelector("[data-hot-link-kind]").value !== "folder") return null
+      return row.querySelector("[data-hot-link-folder]")
+    }
+
+    // Which links each folder can hold, read once when a drag starts rather
+    // than on every move.
+    function canJoin(picker, item) {
+      const id = linkId(item)
+      if (!picker || !id) return false
+      if (!joinable.has(picker)) {
+        joinable.set(picker, new Set(pickable(picker).map(function(link) { return link.id })))
+      }
+      return joinable.get(picker).has(id)
+    }
+
+    function folderOfBox(container) {
+      const id = container.dataset.hotLinkChildren
+      return id ? folderPicker(rowFor(id)) : null
+    }
+
+    function markDrop(row) {
+      if (dropOn === row) return
+      if (dropOn) dropOn.classList.remove("is-drop-target")
+      dropOn = row
+      if (dropOn) dropOn.classList.add("is-drop-target")
+    }
+
+    // The middle of a folder's row is dropping into it; its edges still move
+    // the link above or below it.
+    function overMiddle(row, y) {
+      const rect = row.getBoundingClientRect()
+      return y > rect.top + rect.height / 4 && y < rect.bottom - rect.height / 4
+    }
+
+    function pointerY(evt) {
+      const point = (evt.touches && evt.touches[0]) || evt
+      return point.clientY
+    }
+
+    function leaveDrop(evt) {
+      if (dropOn && !overMiddle(dropOn, pointerY(evt))) markDrop(null)
+    }
+
+    function moved(evt) {
+      const related = evt.related
+      if (related.hasAttribute("data-hot-link-new")) return false
+
+      // A folder's row moves aside only once the link is dragged past its far
+      // edge, so its middle can be reached from the row next to it.
+      const into = folderPicker(related)
+      if (into && canJoin(into, evt.dragged)) {
+        const y = pointerY(evt.originalEvent)
+        const rect = related.getBoundingClientRect()
+        const edge = rect.height / 4
+        const past = evt.willInsertAfter ? y > rect.bottom - edge : y < rect.top + edge
+        if (!past) {
+          markDrop(overMiddle(related, y) ? related : null)
+          return false
+        }
+      }
+      markDrop(null)
+      if (evt.to === evt.from || evt.to === saved) return true
+
+      return canJoin(folderOfBox(evt.to), evt.dragged)
+    }
+
+    function shownIn(box) {
+      return Array.from(box.children).filter(function(node) {
+        return node.matches("[data-hot-link]")
+      }).map(linkId)
+    }
+
+    // A folder's links in the order its open list shows them. One it holds but
+    // shows under another folder keeps its place among them.
+    function reordered(picker, box) {
+      const shown = shownIn(box)
+      let next = 0
+      const ordered = pickedIds(picker).map(function(id) {
+        return shown.includes(id) ? shown[next++] : id
+      })
+      return ordered.concat(shown.slice(next))
+    }
+
+    function dropped(evt) {
+      setTimeout(function() { dragged = false }, 0)
+      document.removeEventListener("pointermove", leaveDrop)
+      document.removeEventListener("touchmove", leaveDrop)
+      const id = linkId(evt.item)
+      const from = folderOfBox(evt.from)
+      const target = dropOn
+      markDrop(null)
+
+      if (target) {
+        const into = folderPicker(target)
+        if (from && from !== into) fill(from, pickedIds(from).filter(function(held) { return held !== id }))
+        if (into !== from || !pickedIds(into).includes(id)) {
+          fill(into, pickedIds(into).filter(function(held) { return held !== id }).concat(id))
+        }
         regroup()
-        if (evt.oldIndex !== evt.newIndex) save()
-      },
-    })
+        save()
+        return
+      }
+
+      const to = folderOfBox(evt.to)
+      if (from && from !== to) fill(from, pickedIds(from).filter(function(held) { return held !== id }))
+      if (to) fill(to, reordered(to, evt.to))
+      regroup()
+      if (evt.from !== evt.to || evt.oldIndex !== evt.newIndex) save()
+    }
+
+    function sortLibrary(list) {
+      Sortable.create(list, {
+        group:             "hot-link-library",
+        animation:         150,
+        handle:            ".buddy-app-hot-link-grip",
+        draggable:         "[data-hot-link]:not([data-hot-link-new])",
+        ghostClass:        "buddy-app-hot-link-ghost",
+        forceFallback:     true,
+        fallbackOnBody:    false,
+        fallbackTolerance: 0,
+        onStart:           function(evt) {
+          dragged = true
+          joinable = new Map()
+          const box = childrenOf(evt.item)
+          if (box) box.hidden = true
+          document.addEventListener("pointermove", leaveDrop)
+          document.addEventListener("touchmove", leaveDrop, { passive: true })
+        },
+        onMove:            moved,
+        onEnd:             dropped,
+      })
+    }
+    sortLibrary(saved)
 
     // Which links each place shows, and each folder opens, in its own order,
     // picked from the library. Each row is drawn from the library's own row, so
@@ -1398,6 +1518,13 @@ $(document).ready(function() {
     function pick(picker, ids) {
       if (!isFolder(picker)) return savePlace(picker, ids)
 
+      fill(picker, ids)
+      regroup()
+      save(picker)
+    }
+
+    // A folder's picks are inputs in its link's row, saved with the list.
+    function fill(picker, ids) {
       const name = picker.closest("[data-hot-link]").querySelector("[name$='[id]']").name
       picker.querySelector("[data-folder-inputs]").replaceChildren(...ids.map(function(id) {
         const input = element("input")
@@ -1407,8 +1534,6 @@ $(document).ready(function() {
         return input
       }))
       drawPicker(picker)
-      regroup()
-      save(picker)
     }
 
     // The whole order each time. A change made while a save is out goes in the
@@ -1571,38 +1696,12 @@ $(document).ready(function() {
       regroup()
     }
 
-    // Dragging a folder's links among themselves is the folder's own order,
-    // the same as dragging them in its editor.
+    // A folder's open list drags with the library's (`sortLibrary`).
     function sortFolder(box) {
       if (box.sorting) return
 
       box.sorting = true
-      Sortable.create(box, {
-        animation:         150,
-        handle:            ".buddy-app-hot-link-grip",
-        draggable:         "[data-hot-link]",
-        ghostClass:        "buddy-app-hot-link-ghost",
-        forceFallback:     true,
-        fallbackOnBody:    false,
-        fallbackTolerance: 0,
-        onStart:           function(evt) {
-          dragged = true
-          const inner = childrenOf(evt.item)
-          if (inner) inner.hidden = true
-        },
-        onEnd:             function() {
-          setTimeout(function() { dragged = false }, 0)
-          const row = rowFor(box.dataset.hotLinkChildren)
-          const picker = row && row.querySelector("[data-hot-link-folder]")
-          if (!picker) return regroup()
-
-          const shown = Array.from(box.children).filter(function(node) {
-            return node.matches("[data-hot-link]")
-          }).map(linkId)
-          let next = 0
-          pick(picker, pickedIds(picker).map(function(id) { return shown.includes(id) ? shown[next++] : id }))
-        },
-      })
+      sortLibrary(box)
     }
     regroup()
 
