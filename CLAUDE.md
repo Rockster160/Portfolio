@@ -44,6 +44,7 @@ bin/buddy           # and open it in Xcode, unless Xcode is already running
 bin/buddy build     # and compile for the simulator, printing only errors and warnings
 bin/ios lists build # the same for the Lists app (ios/lists), which shares ios/buddy/Shared/Core
 bin/ios buddy check # compile a copy of its own (simulator and Mac), leaving the real project alone
+bin/ios buddy needs mac watch  # put "Install Buddy on Mac/Watch" on the Claude list
 ```
 
 After any Swift change, or adding, moving or renaming a file under `ios/buddy` or `ios/lists`,
@@ -53,6 +54,13 @@ Run. Those only regenerate, and only when something changed. Never `bin/ios <app
 other xcodebuild against the real project or Xcode's own build folder: building and installing
 belong to the person running Xcode, and an unsigned build from here once replaced the installed
 Mac app. So a turn with Swift changes lists "Install on <devices> from Xcode" under Needs you.
+
+Those same devices go on the Claude list: `bin/ios buddy needs mac watch` (iphone, ipad, mac,
+watch, or `all`), and the item comes off once that device opens a newer build. Name ONLY the
+devices the change reaches. Installing is slow, so a Mac-only behavior or a watch-only look is
+`mac` or `watch` alone, and `all` is for a change every device runs. Code under Shared that each
+device runs the same is every device it's in; a branch on `isMacCatalystApp` or `#if os(watchOS)`
+is only that one.
 
 ## Architecture
 

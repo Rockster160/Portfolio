@@ -155,19 +155,34 @@ final class WatchStore: ObservableObject {
     WatchSync.shared.start()
     settle()
     WatchBattery.report()
+    reportBuild()
     flush()
     fetchLogged()
     scheduleRefresh()
   }
 
+  /// Says when this build was made, once for each build, so an install the watch was waiting on
+  /// comes off the list.
+  private func reportBuild() {
+    let key = "watch_build_reported"
+    guard signedIn, let built = AppIdentity.builtAt,
+          UserDefaults.standard.double(forKey: key) != built.timeIntervalSince1970 else { return }
+    struct Body: Encodable {
+      var device = "watch"
+      var builtAt: Date
+    }
+    Task {
+      guard (try? await APIClient.shared.post("api/ios/builds", body: Body(builtAt: built))) != nil else { return }
+      UserDefaults.standard.set(built.timeIntervalSince1970, forKey: key)
+    }
+  }
+
   /// A watch face keeps the complication it last drew until it's told to draw again, so a new
   /// build would go on showing the old look. The bundle version never changes between builds,
-  /// so the app's own binary's date tells one build from the next.
+  /// so the build's date tells one build from the next.
   private func redrawFaceAfterUpdate() {
     let key = "watch_face_drawn_for_build"
-    guard let binary = Bundle.main.executableURL,
-          let built = (try? binary.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-    else { return }
+    guard let built = AppIdentity.builtAt else { return }
     let stamp = built.timeIntervalSince1970
     guard UserDefaults.standard.double(forKey: key) != stamp else { return }
     UserDefaults.standard.set(stamp, forKey: key)

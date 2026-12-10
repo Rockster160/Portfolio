@@ -3,6 +3,7 @@
 # Table name: users
 #
 #  id                 :integer          not null, primary key
+#  app_installs       :jsonb            not null
 #  buddy_features     :jsonb            not null
 #  byte_prefs         :jsonb            not null
 #  chore_notify_prefs :jsonb            not null

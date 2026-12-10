@@ -310,6 +310,7 @@ body.sm-body { background: $blue-d5; margin: 0; }
   .sm-trigger-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .sm-task { border: 1px solid var(--panel-surface-3); border-radius: 12px; overflow: hidden; background: var(--panel-surface-2); }
   .sm-task-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
+  .sm-task-off > .sm-task-head > strong, .sm-task-off > .sm-jil { opacity: 0.45; }
   .sm-task > summary { list-style: none; cursor: pointer; &::-webkit-details-marker { display: none; } }
 
   .sm-timeline { position: relative; padding: 6px 14px; }

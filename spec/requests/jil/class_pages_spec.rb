@@ -111,4 +111,24 @@ RSpec.describe "Jil class pages for a full class", type: :request do
     expect(response.body).to include("Otherwise")
     expect(response.body).not_to include("Every time on the list")
   end
+
+  it "shows a switched-off timer and event as off, with their boxes unticked" do
+    definition = pet.definition.deep_dup
+    definition["timers"].find { |timer| timer["name"] == "wake" }["disabled"] = true
+    definition["events"].find { |event| event["name"] == "nap_toggle" }["disabled"] = true
+    pet.update!(definition: definition)
+    wake = pet.definition["timers"].index { |timer| timer["name"] == "wake" }
+    toggle = pet.definition["events"].index { |event| event["name"] == "nap_toggle" }
+
+    get machine_jil_class_path(pet, machine: "sleep", state: "napping")
+    page = Nokogiri::HTML(response.body)
+    wake_row = page.css("a.sm-row").find { |row| row.at_css("strong").text == "wake" }
+    expect(wake_row.text).to include("off")
+    expect(page.at_css("[data-sm-field='events.#{toggle}.disabled']")["checked"]).to be_nil
+
+    get machine_jil_class_path(pet, machine: "sleep", state: "napping", timer: "wake")
+    box = Nokogiri::HTML(response.body).at_css("[data-sm-field='timers.#{wake}.disabled']")
+    expect(box["checked"]).to be_nil
+    expect(box).to have_attribute("data-sm-invert")
+  end
 end

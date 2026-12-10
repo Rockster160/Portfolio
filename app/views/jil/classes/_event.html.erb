@@ -11,6 +11,7 @@
         <span class="sm-chip"><% if machine.nil? %><%= route["machine"] %>: <% end %><%= sm_route_text(route) %></span>
       <% end %>
     </span>
+    <% if event["disabled"] %><span class="sm-t3 sm-small">off</span><% end %>
     <% if event["cooldown"] %><span class="sm-t3 sm-small">cooldown <%= sm_duration(event["cooldown"]) %></span><% end %>
     <% if senders.any? %><span class="sm-t3 sm-small">sent by <%= senders.one? ? senders.first.name : "#{senders.length} tasks" %></span><% end %>
   </div>
@@ -19,6 +20,13 @@
       <%= sm_field("Name", id: sm_id("#{path}.name"), info: JilClassesHelper::NAME_INFO) do %>
         <input type="text" id="<%= sm_id("#{path}.name") %>" class="sm-input sm-mono sm-name" value="<%= event["name"] %>" placeholder="<%= JilClassesHelper::NAME_EXAMPLES[:event] %>" data-sm-field="<%= path %>.name" data-sm-rename="event" autocomplete="off" autocapitalize="off">
       <% end %>
+      <div class="sm-field">
+        <div class="sm-field-head"><span class="sm-field-label">&nbsp;</span></div>
+        <span class="sm-line">
+          <label class="sm-check"><input type="checkbox" data-sm-field="<%= path %>.disabled" data-sm-invert <%= "checked" unless event["disabled"] %>>on</label>
+          <%= render "app_devices/info", label: "On", text: "Off, sending it does nothing: not from a button, a task, a timer or Buddy." %>
+        </span>
+      </div>
       <%= sm_field("Cooldown", id: sm_id("#{path}.cooldown"), info: "Sending it again within this long does nothing. Blank for none.") do %>
         <%= sm_duration_input(id: sm_id("#{path}.cooldown"), label: "Cooldown", value: event["cooldown"], field: "#{path}.cooldown") %>
       <% end %>

@@ -100,7 +100,8 @@ function smRemovePath(object, path) {
 
 function smValue(input) {
   if ("smDuration" in input.dataset) return smDurationValue(input)
-  if (input.type === "checkbox") return input.checked
+  // An "on" box stores `disabled`, so it saves the opposite of what it shows.
+  if (input.type === "checkbox") return "smInvert" in input.dataset ? !input.checked : input.checked
   return input.value === "" ? null : input.value
 }
 
@@ -360,8 +361,35 @@ document.addEventListener("keydown", function(evt) {
   smToggle(evt.target.dataset.smToggle)
 })
 
+// A task's own on/off, saved to the task rather than the class.
+function smTaskEnabled(input) {
+  input.disabled = true
+  fetch(input.dataset.smTaskEnabled, {
+    method:  "PATCH",
+    headers: {
+      "Accept":       "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": (document.querySelector("meta[name=csrf-token]") || {}).content,
+    },
+    body: JSON.stringify({ task: { enabled: input.checked } }),
+  }).then(function(response) {
+    if (!response.ok) throw new Error("Not saved")
+    input.closest(".sm-task").classList.toggle("sm-task-off", !input.checked)
+  }).catch(function() {
+    input.checked = !input.checked
+    input.classList.add("sm-invalid")
+  }).finally(function() {
+    input.disabled = false
+  })
+}
+
 document.addEventListener("change", function(evt) {
   const target = evt.target
+
+  if (target.matches("[data-sm-task-enabled]")) {
+    smTaskEnabled(target)
+    return
+  }
 
   // A duration box outside the editor hands its seconds to the form's own
   // field, with the unit so the server can't read them as minutes.

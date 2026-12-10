@@ -27,6 +27,12 @@ enum AppIdentity {
   /// The server the app talks to; a gitignored Config/Local.xcconfig points a build at a dev server.
   static let serverURL = URL(string: bundleServerURL) ?? URL(string: "https://ardesian.com")!
 
+  /// When this build was made: the date on the app's own binary, which every build moves on, so the
+  /// site can tell an install a change was waiting on has happened.
+  static let builtAt: Date? = Bundle.main.executableURL.flatMap {
+    try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+  }
+
   private static func infoString(_ key: String, fallback: String) -> String {
     let value = Bundle.main.object(forInfoDictionaryKey: key) as? String
     guard let value, !value.isEmpty, !value.contains("$(") else { return fallback }

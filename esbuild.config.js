@@ -7,7 +7,8 @@ const configs = [
   { entry: "jil.js", out: "app/assets/builds" },
   { entry: "jil_run_modal.js", out: "app/assets/builds" },
   { entry: "icon_field.js", out: "app/assets/builds" },
-  { entry: "sortable_standalone.js", out: "app/assets/builds" }
+  { entry: "sortable_standalone.js", out: "app/assets/builds" },
+  { entry: "src/no_autofill.js", out: "app/assets/builds" }
 ];
 
 const isWatching = process.argv.includes("--watch");

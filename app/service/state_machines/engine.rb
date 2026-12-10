@@ -73,13 +73,13 @@ module StateMachines
     end
 
     # Sends an event. True when anything moved; false when no route starts
-    # from where the machines are, or the event is cooling down.
+    # from where the machines are, the event is cooling down, or it is off.
     def fire!(event_name)
       event = spec.event(event_name)
       raise Error, "#{@object.class_name} has no event `#{event_name}`" if event.nil?
 
       change {
-        next false if cooling?(event)
+        next false if event["disabled"] || cooling?(event)
 
         moved = apply_routes(event)
         @data["cooldowns"][event["name"]] = iso(@now) if moved && event["cooldown"]
@@ -283,6 +283,7 @@ module StateMachines
             waiting:  record&.dig("waiting") == true,
             fired_at: record&.dig("fired_at"),
             skipped:  record&.dig("skipped") == true,
+            disabled: timer["disabled"] == true,
           }
         },
         values:   spec.values.map { |item|
@@ -296,7 +297,9 @@ module StateMachines
           }
         },
         events:   spec.events.map { |event|
-          { name: event["name"], ready: event["routes"].any? { |route| route_ready?(route, data) } }
+          disabled = event["disabled"] == true
+          ready = !disabled && event["routes"].any? { |route| route_ready?(route, data) }
+          { name: event["name"], ready: ready, disabled: disabled }
         },
       }
     end
@@ -479,13 +482,13 @@ module StateMachines
     end
 
     def holds_check?(check)
-      results = check["parts"].map { |part| part_true?(part) }
+      results = check["parts"].map { |part| part_true?(part, check["name"]) }
       check["mode"] == "any" ? results.any? : results.all?
     end
 
-    def part_true?(part)
+    def part_true?(part, check_name)
       value, since = part_value(part)
-      value &&= held?(since, part["held"])
+      value &&= held?(since, part["held"], check_name)
       part["not"] ? !value : value
     end
 
@@ -514,7 +517,7 @@ module StateMachines
 
     # A `held for` part is true once its moment has come; until then the
     # moment is remembered, so the wake-up lands on it.
-    def held?(since, held)
+    def held?(since, held, check_name)
       return true if held.nil?
 
       started = parse(since)
@@ -523,7 +526,7 @@ module StateMachines
       moment = started + held
       return true if moment <= @now + Clock::EARLY
 
-      @held_moments << moment
+      @held_moments << [moment, check_name]
       false
     end
 
@@ -554,7 +557,7 @@ module StateMachines
       spec.ordered_timers.each { |timer|
         name = timer["name"]
         armed_at, arming = arming_of(timer)
-        if arming.nil?
+        if arming.nil? || timer["disabled"]
           @data["timers"].delete(name)
           next
         end
@@ -719,14 +722,14 @@ module StateMachines
       check = spec.check(name)
       return nil if check.nil?
 
-      moments = check["parts"].map { |part| part_ready_at(part) }
+      moments = check["parts"].map { |part| part_ready_at(part, check["name"]) }
       return moments.compact.min if check["mode"] == "any"
 
       moments.all? ? moments.max : nil
     end
 
-    def part_ready_at(part)
-      return @now if part_true?(part)
+    def part_ready_at(part, check_name)
+      return @now if part_true?(part, check_name)
       return nil if part["not"] || part["held"].nil?
 
       value, since = part_value(part)
@@ -755,12 +758,12 @@ module StateMachines
     # comes due. Moving it is a delete and a create; a stale one that still
     # fires only makes the instance look again, which changes nothing.
     def plan_wake
-      moments = @held_moments.dup
-      @data["timers"].each_value { |record|
-        due = parse(record["due"])
-        moments << due if due && !record["waiting"] && due > @now
+      timers = []
+      @data["timers"].each { |name, record|
+        due = parse(record["waiting"] ? record["ready_at"] : record["due"])
+        timers << [due, name] if due && due > @now
       }
-      at = moments.min
+      at = (timers + @held_moments).map(&:first).min
       current = @data["wake"]
       return if parse(current["at"]) == at && (at.nil? || wake_waiting?(current["id"]))
 
@@ -768,15 +771,24 @@ module StateMachines
       @data["wake"] = {}
       return if at.nil?
 
+      waking = wake_reasons(timers, at)
       schedule = ::ScheduledTrigger.create!(
         user_id:    @user.id,
         trigger:    WAKE_SCOPE.to_s,
         execute_at: at,
-        name:       "#{@object.name} timers",
-        data:       { object_id: @object.id },
+        name:       "#{@object.name}: #{waking.map(&:titleize).join(", ")}",
+        data:       { object_id: @object.id, instance: @object.name, waking: waking },
       )
       ::Jil::Schedule.add_job(schedule) unless ::Jil::Schedule.far_future?(schedule)
       @data["wake"] = { "at" => iso(at), "id" => schedule.id }
+    end
+
+    # The timers due at the wake-up, or when none are, the checks that come
+    # true then, so the schedule says what it is for.
+    def wake_reasons(timers, at)
+      names = timers.select { |due, _| due == at }.map(&:last)
+      names = @held_moments.select { |due, _| due == at }.map(&:last) if names.empty?
+      names.uniq
     end
 
     # The row the instance remembers can be gone (an undo took it away) or

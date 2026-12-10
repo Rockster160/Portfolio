@@ -67,6 +67,9 @@ module Buddy
       unless options.include?(name)
         raise "#{object.name} has no #{kind} `#{name}`. Its #{kind}s: #{options.join(", ").presence || "none"}"
       end
+      if spec.public_send(kind, name)["disabled"]
+        raise "The #{kind} #{name} is switched off on #{object.class_name}, so it does nothing"
+      end
 
       case action
       when :set_timer then raise "set_timer needs `at`, the time it should go off" if payload[:at].blank?

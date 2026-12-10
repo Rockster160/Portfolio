@@ -6,6 +6,7 @@
 #   bin/ios buddy          # and open it; Xcode already open reloads it by itself
 #   bin/ios lists build    # and compile for the simulator, printing errors and warnings
 #   bin/ios buddy check    # compile a copy of its own, leaving the real project alone
+#   bin/ios buddy needs mac watch   # list the devices a change needs installing on
 #
 # `check` is for confirming the code compiles without touching what Xcode has
 # open: it generates <Name>Check.xcodeproj beside the real one and builds it in
@@ -25,6 +26,30 @@ if [[ -z "$name" || ! -f "$root/$name/project.yml" ]]; then
   exit 1
 fi
 app="$root/$name"
+
+# Puts an item on the Claude list for each device a change needs installing on: iphone, ipad,
+# mac, watch, or all of them. Each comes off once that device opens a build made after this.
+if [[ "${2:-}" == "needs" ]]; then
+  shift 2
+  if [[ -z "${JIL_API_KEY:-}" ]]; then
+    echo "JIL_API_KEY isn't set, so nothing was listed"
+    exit 1
+  fi
+  fields=(--data-urlencode "app=$name")
+  for device in "$@"; do fields+=(--data-urlencode "devices[]=$device"); done
+  reply="$(curl -sS --max-time 15 -X POST "${APP_INSTALLS_URL:-https://ardesian.com/api/v1/app_installs}" \
+    -H "Authorization: Bearer $JIL_API_KEY" -H "Accept: application/json" "${fields[@]}" \
+    -w $'\n%{http_code}')"
+  status="${reply##*$'\n'}"
+  body="${reply%$'\n'*}"
+  if [[ "$status" == 200 ]]; then
+    echo "Waiting: $(sed -E 's/.*"waiting":\[(.*)\].*/\1/; s/"//g; s/,/, /g' <<<"$body")"
+  else
+    echo "Not listed ($status): $(sed -E 's/.*"message":"([^"]*)".*/\1/' <<<"$body")"
+    exit 1
+  fi
+  exit 0
+fi
 
 if ! command -v xcodegen >/dev/null; then
   echo "xcodegen isn't installed: brew install xcodegen"

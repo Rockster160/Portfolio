@@ -12,6 +12,9 @@
     <span class="sm-t3 sm-small">timer</span>
   </div>
   <div class="panel-settings">
+    <%= sm_setting("On", id: sm_id("#{path}.disabled"), info: "Off, it never starts, so it goes off for no instance until it is switched back on.") do %>
+      <input type="checkbox" id="<%= sm_id("#{path}.disabled") %>" class="sm-checkbox" data-sm-field="<%= path %>.disabled" data-sm-invert <%= "checked" unless timer["disabled"] %>>
+    <% end %>
     <%= sm_setting("Name", id: sm_id("#{path}.name"), info: JilClassesHelper::NAME_INFO) do %>
       <input type="text" id="<%= sm_id("#{path}.name") %>" class="sm-input sm-mono sm-name" value="<%= timer["name"] %>" placeholder="<%= JilClassesHelper::NAME_EXAMPLES[:timer] %>" data-sm-field="<%= path %>.name" data-sm-rename="timer" data-sm-follow="<%= follow %>" autocomplete="off" autocapitalize="off">
     <% end %>

@@ -29,6 +29,13 @@
     </div>
   </div>
 
+  <% instance = @event.data.is_a?(Hash) && current_user.jil_objects.find_by(id: @event.data["object_id"]) %>
+  <% if instance %>
+    <div style="margin-top: 1rem;">
+      <%= link_to "Open #{instance.name}", jil_object_path(instance) %>
+    </div>
+  <% end %>
+
   <% if @event.started_at.present? || @event.completed_at.present? %>
     <div style="margin-top: 1rem;">
       <% if @event.started_at.present? %>

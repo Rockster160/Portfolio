@@ -109,6 +109,9 @@ enum DeviceSync {
     var sources: Sources
     var turnOn: [String]
     var unavailable: [String]
+
+    /// When this build was made (`AppIdentity.builtAt`).
+    var builtAt: Date?
   }
 
   struct Sources: Encodable {
@@ -189,6 +192,7 @@ enum DeviceSync {
       sources: await MainActor.run { sources() },
       turnOn: turnOn.map(\.rawValue),
       unavailable: await Permissions.unavailable().map(\.rawValue),
+      builtAt: AppIdentity.builtAt,
     )
     do {
       let settings = try await APIClient.shared.patch("api/ios/device", body: body, as: Settings.self)

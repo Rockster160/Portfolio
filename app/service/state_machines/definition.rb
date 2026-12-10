@@ -143,6 +143,7 @@ module StateMachines
         "name"     => event["name"].to_s.strip,
         "cooldown" => Duration.seconds(event["cooldown"]),
         "routes"   => routes,
+        "disabled" => disabled(event),
       }.compact
     end
 
@@ -179,7 +180,14 @@ module StateMachines
         "each_slot" => (true if ::ActiveModel::Type::Boolean.new.cast(timer["each_slot"])),
         "only_when" => timer["only_when"].presence&.to_s,
         "send"      => timer["send"].presence&.to_s,
+        "disabled"  => disabled(timer),
       }.compact
+    end
+
+    # Kept only when switched off, so a definition that never used it reads
+    # the same as before.
+    def self.disabled(item)
+      true if ::ActiveModel::Type::Boolean.new.cast(item["disabled"])
     end
 
     def self.sign(raw)

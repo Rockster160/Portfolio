@@ -85,6 +85,18 @@ RSpec.describe "read_state and change_state tools" do
     expect(result[:how]).to match(/Nothing changed/)
   end
 
+  it "refuses an event that is switched off, saying so rather than that nothing moved" do
+    whisper
+    definition = pet.reload.definition.deep_dup
+    definition["events"].first["disabled"] = true
+    pet.update!(definition: definition)
+
+    nap = -> { call(:change_state, instance: "Whisper", action: "event", name: "nap_toggle") }
+
+    expect(&nap).to raise_error(/The event nap_toggle is switched off on Pet/)
+    expect(sleep_state).to eq("awake")
+  end
+
   it "refuses an event, a timer or an instance it doesn't have, naming the real ones" do
     whisper
 

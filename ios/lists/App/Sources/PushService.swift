@@ -78,6 +78,9 @@ enum DeviceSync {
     var widgetPushToken: String?
     var permissions: [String: String]
     var turnOn: [String]
+
+    /// When this build was made (`AppIdentity.builtAt`).
+    var builtAt: Date?
   }
 
   struct Settings: Decodable {
@@ -108,6 +111,7 @@ enum DeviceSync {
       widgetPushToken: SharedStore.defaults.string(forKey: ListsWidgetPush.tokenKey),
       permissions: ["push": await PushService.shared.permission()],
       turnOn: turnOn,
+      builtAt: AppIdentity.builtAt,
     )
     do {
       let settings = try await APIClient.shared.patch("api/ios/device", body: body, as: Settings.self)

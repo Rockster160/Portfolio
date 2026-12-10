@@ -1,7 +1,8 @@
-<details class="sm-task" open>
+<details class="sm-task<%= " sm-task-off" unless task.enabled? %>" open>
   <summary class="sm-task-head">
     <strong class="sm-spacer"><%= task.name %></strong>
     <% if note %><span class="sm-code"><%= note %></span><% end %>
+    <label class="sm-check sm-small"><input type="checkbox" data-sm-task-enabled="<%= jil_task_path(task) %>" <%= "checked" if task.enabled? %>>on</label>
     <a class="sm-small" href="<%= jil_task_path(task) %>">Open</a>
   </summary>
   <div class="sm-jil"><%= render "jil/classes/statements", lines: sm_jil_lines(task.code) %></div>

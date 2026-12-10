@@ -215,6 +215,7 @@ RSpec.describe StateMachines::Engine do
     wakes = ScheduledTrigger.where(user: user, trigger: "state-machine-wake").not_started
     expect(wakes.count).to eq(1)
     expect(wakes.first.execute_at).to eq(Time.zone.parse("2026-12-09 15:07"))
+    expect(wakes.first.name).to eq("Whisper: Take Cover")
   end
 
   it "fires a timer's event when it comes due" do
@@ -612,6 +613,7 @@ RSpec.describe StateMachines::Engine do
       live(pup).fire!(:come_home)
       expect(live(pup).timer_due(:nap_due)).to eq(Time.zone.parse("2026-12-09 13:02"))
       expect(live(pup).view[:timers].first).to include(waiting: true, due: "2026-12-09T20:02:00.000Z")
+      expect(wakes.pluck(:name, :execute_at)).to eq([["Pup: Nap Due", Time.zone.parse("2026-12-09 13:02")]])
       expect(timers_fired).to be_empty
       at("13:02")
       live(pup).refresh!
@@ -627,6 +629,56 @@ RSpec.describe StateMachines::Engine do
       at("13:01")
       live(pup).fire!(:leave)
       expect(live(pup).timer_due(:nap_due)).to eq(Time.zone.parse("2026-12-09 12:00"))
+    end
+  end
+
+  context "when a timer or event is switched off" do
+    def switch(klass, kind, name, disabled)
+      definition = klass.reload.definition.deep_dup
+      definition[kind].find { |item| item["name"] == name }["disabled"] = disabled
+      klass.update!(definition: definition)
+    end
+
+    it "keeps `disabled` only when it is switched off" do
+      switch(napper, "timers", "wake", true)
+      expect(napper.reload.definition["timers"].pluck("disabled")).to eq([true, nil])
+      switch(napper, "timers", "wake", false)
+      expect(napper.reload.definition["timers"].first).not_to have_key("disabled")
+    end
+
+    it "drops the timer, and the ones measured from it, straight away" do
+      at("08:00")
+      pup = instance(napper, "Pup")
+      live(pup).fire!(:toggle)
+      expect(wakes.pluck(:name)).to eq(["Pup: Take Cover"])
+      switch(napper, "timers", "wake", true)
+      expect(live(pup).timer_due(:wake)).to be_nil
+      expect(live(pup).timer_due(:take_cover)).to be_nil
+      expect(wakes).to be_empty
+      at("10:30")
+      live(pup).refresh!
+      expect(timers_fired).to be_empty
+    end
+
+    it "starts the timer again from the state's start once switched back on" do
+      at("08:00")
+      pup = instance(napper, "Pup")
+      switch(napper, "timers", "wake", true)
+      live(pup).fire!(:toggle)
+      at("09:00")
+      switch(napper, "timers", "wake", false)
+      expect(live(pup).timer_due(:wake)).to eq(Time.zone.parse("2026-12-09 10:00"))
+    end
+
+    it "sends nothing when the event is off, and can't be sent from the page" do
+      at("08:00")
+      pup = instance(napper, "Pup")
+      switch(napper, "events", "toggle", true)
+      expect(live(pup).fire!(:toggle)).to be(false)
+      expect(live(pup).state(:sleep)).to eq("awake")
+      expect(live(pup).view[:events]).to eq([{ name: "toggle", ready: false, disabled: true }])
+      switch(napper, "events", "toggle", false)
+      expect(live(pup).fire!(:toggle)).to be(true)
     end
   end
 

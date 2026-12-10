@@ -34,6 +34,7 @@ class Api::Ios::DevicesController < Api::Ios::BaseController
       turn_on:     params[:turn_on],
       unavailable: params.key?(:unavailable) ? Array(params[:unavailable]) : nil,
     )
+    opened_build
     render json: current_device.serialize
   end
 
@@ -44,6 +45,18 @@ class Api::Ios::DevicesController < Api::Ios::BaseController
   end
 
   private
+
+  # When the build this device runs was made, so an install it was waiting on comes off.
+  def opened_build
+    return if params[:built_at].blank?
+
+    AppDevices::Installs.built!(
+      current_device.user,
+      app:      current_device.app_key,
+      device:   AppDevices::Installs.device_for(current_device),
+      built_at: params[:built_at],
+    )
+  end
 
   # A push token belongs to one install. A reinstall signs in as a new
   # device with the same token, and the old row would otherwise push to it

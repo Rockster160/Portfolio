@@ -27,4 +27,19 @@ RSpec.describe "Forms that keep autofill", type: :request do
     expect(response.body).to include("change-password-fields")
     expect(response.body).not_to include("data-allow-autofill")
   end
+
+  # The task editor and the builder pages have layouts of their own, without the
+  # site's main script, so they load the autofill one by itself.
+  it "turns it off on the task editor and the builder pages", :aggregate_failures do
+    user = create(:user)
+    user.update!(password: "password123", password_confirmation: "password123")
+    post login_path, params: { user: { username: user.username, password: "password123" } }
+    MealBuilder.create!(user: user, name: "Food", items: [])
+
+    get new_jil_task_path
+    expect(response.body).to match(%r{<script src="/assets/no_autofill[^"]*\.js"})
+
+    get meal_builder_path("food")
+    expect(response.body).to match(%r{<script src="/assets/no_autofill[^"]*\.js"})
+  end
 end

@@ -194,6 +194,7 @@ Rails.application.routes.draw do
 
       get :device, to: "devices#show"
       patch :device, to: "devices#update"
+      post :builds, to: "builds#create"
       post "device/test_push", to: "devices#test_push"
 
       get :catalog, to: "catalog#show"
@@ -237,6 +238,9 @@ Rails.application.routes.draw do
       post :alexa, controller: :alexa
 
       resources :buddy_usages, only: [:create]
+
+      # A change to an app names the devices it needs installing on (bin/ios <app> needs).
+      resources :app_installs, only: :create
 
       # What Byte is doing in the background, reported by whatever is doing it.
       # `:key` is the caller's own name for the work rather than an id, because

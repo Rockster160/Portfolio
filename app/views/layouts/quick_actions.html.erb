@@ -18,6 +18,7 @@
   <% end %>
   <%= stylesheet_link_tag "quick_actions", media: "all" %>
   <script defer type="module" src="/quick_actions.js"></script>
+  <%= javascript_include_tag "no_autofill", defer: true %>
   <%= yield :head %>
   <% if content_for? :favicon %>
     <%= yield :favicon %>
