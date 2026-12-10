@@ -739,9 +739,11 @@ export function initBuddyTimers({
   // ---- public surface -----------------------------------------------------
 
   return {
-    // Initial + reconnect hydrate. Any timer already fired when we load counts
-    // as acknowledged (the person was away and got a push) — confirm it quietly
-    // rather than starting the alarm.
+    // Initial + reconnect hydrate. A timer that went off and nobody has
+    // acknowledged rings, however it was found: only a tap acknowledges one, and
+    // a page opening or reconnecting by itself (a window coming back to the
+    // front, the socket waking up) is nobody tapping. A tap from before the
+    // reload still counts (`silenced` outlives it).
     async hydrate() {
       if (!active) return;
       try {
@@ -751,15 +753,6 @@ export function initBuddyTimers({
         timers.clear();
         (data.timers || []).forEach((t) => timers.set(t.id, t));
 
-        // Anything already past its end_at when we load went off while they
-        // were away — the push covered it — so it's silenced rather than blared
-        // at them on open. One already FIRED can be confirmed outright; one the
-        // server hasn't caught up with yet waits, same as a local ack.
-        // Anything already past its end_at when we load went off while they
-        // were away — the push covered it — so it's silenced rather than blared
-        // at them on open. syncAlarm confirms the ones the server has already
-        // fired and holds the rest until it catches up.
-        ringingTimers().forEach((t) => silenced.add(t.id));
         render();
         ensureTicking();
         syncAlarm();

@@ -251,11 +251,8 @@ out.after_drag_requests = [...requests];
 // ---- tapping a chip that is RINGING ---------------------------------------
 // It used to pause, which left a countdown with nowhere to go parked at zero.
 //
-// The ring has to ARRIVE rather than be hydrated: one already past its end_at
-// when the app opens counts as acknowledged (the person was away and got a
-// push), so it never starts the alarm and never arms the ack. Reaching it by
-// broadcast is the real path — the countdown crossing zero while somebody is
-// looking at it.
+// The ring ARRIVES here, by broadcast: the countdown crossing zero while
+// somebody is looking at it.
 await reset();
 fetchPlan = () => ({ ok: true, json: async () => ({}) });
 stack.applyBroadcast({ data: { timer: ringingPayload() } });
@@ -286,6 +283,28 @@ tap(container.children[0]);
 await new Promise((r) => setTimeout(r, 0));
 out.fired_tap_requests = [...requests].sort();
 out.after_fired_tap = view();
+
+// ---- a ring found on loading ----------------------------------------------
+// Loading the page (or a socket reconnecting) is nobody tapping: a timer that
+// went off and was never acknowledged rings, and waits for a tap.
+pendingTimeouts.length = 0;
+fetchPlan = (url) => ({
+  ok:   true,
+  json: async () => (
+    url === "/buddy/timers"
+      ? { page_id: 2, timers: [ringingPayload({ fired_at: new Date(Date.now() - 1_000).toISOString() })] }
+      : {}
+  ),
+});
+requests.length = 0;
+await stack.hydrate();
+await new Promise((r) => setTimeout(r, 0));
+out.hydrated_ring_requests = [...requests];
+out.hydrated_ack_armed = Object.keys(docListeners);
+fetchPlan = () => ({ ok: true, json: async () => ({ ...timerPayload(), started_at: null, end_at: null }) });
+docListeners.pointerdown?.({ target: {} });
+await new Promise((r) => setTimeout(r, 0));
+out.hydrated_tap_requests = [...requests];
 
 // ---- tapping a chip that is still COUNTING --------------------------------
 await reset();

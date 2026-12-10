@@ -97,9 +97,6 @@ RSpec.describe "Buddy timer cancel" do
   # timer 94 has the pause in `log_trackers` at 00:00:22, three seconds after
   # its end_at, and the cancel that actually got rid of it four minutes later.
   describe "tapping the chip that is ringing" do
-    # The ring has to ARRIVE. One already past its end_at when the app opens
-    # counts as acknowledged, so it never starts the alarm — hydrating a
-    # ringing timer would test a tap on a chip nothing is armed around.
     it "is a real ring, with the acknowledge handler armed" do
       expect(result["ack_armed_while_ringing"]).to eq(["pointerdown"])
       expect(result["ringing_state"].length).to eq(1)
@@ -121,6 +118,19 @@ RSpec.describe "Buddy timer cancel" do
         ["DELETE /buddy/timers/94", "POST /buddy/timers/94/confirm"],
       )
       expect(result["after_fired_tap"]).to be_empty
+    end
+  end
+
+  # A page opening, or its socket reconnecting, is nobody tapping, so a timer
+  # found already ringing keeps ringing everywhere until somebody does.
+  describe "a timer found ringing when the page loads" do
+    it "rings and waits for a tap, acknowledging nothing by itself", :aggregate_failures do
+      expect(result["hydrated_ring_requests"]).to eq(["GET /buddy/timers"])
+      expect(result["hydrated_ack_armed"]).to eq(["pointerdown"])
+    end
+
+    it "is acknowledged by a tap" do
+      expect(result["hydrated_tap_requests"]).to include("POST /buddy/timers/94/confirm")
     end
   end
 
