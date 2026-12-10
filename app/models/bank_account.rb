@@ -33,6 +33,10 @@ class BankAccount < ApplicationRecord
     credit:     3,
     loan:       4,
     investment: 5,
+    # Money held by a payment app rather than a bank, which nothing will ever
+    # sync: what lands on one comes from the app's own emails, and has already
+    # happened by the time it does.
+    wallet:     6,
   }, default: :unknown
 
   # Cards and loans carry a negative balance, so these split the sheet.

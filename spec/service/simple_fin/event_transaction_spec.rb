@@ -244,6 +244,99 @@ RSpec.describe SimpleFin::EventTransaction do
     end
   end
 
+  describe "Venmo" do
+    let!(:wallet) { BankAccount.create!(name: "Venmo", kind: :wallet) }
+    let(:sent) { 1.day.ago.change(usec: 0) }
+
+    # As the Jil task reading Venmo's emails writes it: the person as the
+    # merchant, the note as the event's notes, and the account the email names
+    # as its payment method.
+    def venmo(amount: 50, account: "(...2363)", at: sent, merchant: "Eve Murton")
+      ActionEvent.create!(
+        user: user, name: "Transaction", timestamp: at, notes: "Gas",
+        data: {
+          amount:   amount,
+          account:  account,
+          merchant: merchant,
+          category: "people",
+          source:   "venmo",
+        }
+      )
+    end
+
+    def chase_alert(at: sent + 6.hours)
+      alert(amount: 50, account: "(...2363)", merchant: "VENMO", category: "people", at: at)
+    end
+
+    it "puts a payment from the balance on the wallet, settled" do
+      row = described_class.sync(venmo(account: "Venmo"))
+
+      expect(row.bank_account).to eq(wallet)
+      expect(row.amount_cents).to eq(-5_000)
+      expect(row.payee).to eq("Eve Murton")
+      expect(row.display_memo).to eq("Gas")
+      expect(row).not_to be_clearing
+    end
+
+    it "puts money received on the wallet as a deposit" do
+      row = described_class.sync(venmo(account: "Venmo", amount: -20, merchant: "Lisa Lopez"))
+
+      expect(row.bank_account).to eq(wallet)
+      expect(row.amount_cents).to eq(2_000)
+    end
+
+    # An account-less search for a $50 bank row would find any $50 charge.
+    it "never links a wallet payment to a bank row" do
+      stranger = BankTransaction.create!(
+        simplefin_id: "TRN-9", bank_account: card, transacted_at: sent, amount_cents: -5_000,
+      )
+
+      row = described_class.sync(venmo(account: "Venmo"))
+
+      expect(row).not_to eq(stranger)
+      expect(stranger.reload.action_event_id).to be_nil
+    end
+
+    it "puts a payment from the bank on checking, pending" do
+      row = described_class.sync(venmo)
+
+      expect(row.bank_account).to eq(checking)
+      expect(row).to be_clearing
+    end
+
+    it "folds the later Chase alert into the Venmo row" do
+      row = described_class.sync(venmo)
+
+      expect { described_class.sync(chase_alert) }.not_to(change(BankTransaction, :count))
+      expect(row.reload.payee).to eq("Eve Murton")
+      expect(row.transacted_at).to eq(sent)
+    end
+
+    it "takes over a Chase alert that got there first" do
+      chase_row = described_class.sync(chase_alert(at: sent - 1.minute))
+      event = venmo
+
+      expect { described_class.sync(event) }.not_to(change(BankTransaction, :count))
+      expect(chase_row.reload.action_event).to eq(event)
+      expect(chase_row.payee).to eq("Eve Murton")
+    end
+
+    it "leaves a Chase alert for a different amount alone" do
+      described_class.sync(venmo(amount: 20))
+
+      expect { described_class.sync(chase_alert) }.to(change(BankTransaction, :count).by(1))
+    end
+
+    it "is one row once the bank posts the transfer" do
+      row = described_class.sync(venmo)
+      described_class.sync(chase_alert)
+
+      expect(
+        described_class.claim(bank_account: checking, amount_cents: -5_000, occurred_at: sent + 1.day),
+      ).to eq(row)
+    end
+  end
+
   describe ".forget" do
     it "takes the row with it when the row was only ever the alert" do
       event = alert
