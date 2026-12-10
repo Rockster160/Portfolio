@@ -36,6 +36,8 @@ module AppDevices
     # The dashboard reads `{ phone: { value:, time: } }` and marks a reading
     # older than 12 hours as stale. The trigger names the same slot, so a
     # listener can build a key from `device` whatever the app record is called.
+    # `full` is the device's own word for it, which a Mac holding at its
+    # charge limit says well short of 100.
     def battery
       slot = (data[:device].to_s.strip.downcase.presence || device.battery_key.to_s)
       slot = slot.parameterize(separator: "_")
@@ -49,6 +51,7 @@ module AppDevices
         value:    data[:level].to_f.round,
         time:     (pressed_at.to_f * 1000).round,
         charging: charging,
+        full:     (true if data[:state].to_s == "full"),
         name:     data[:name].presence,
       }.compact)
     end

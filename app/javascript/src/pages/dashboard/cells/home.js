@@ -238,9 +238,11 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
     let level = "▁▂▃▄▅▆▇█"[char];
     let reported_at = data.time ? new Date(data.time) : new Date(0);
     let is_stale = Time.now() - reported_at > Time.hours(12);
+    // Full is blue, at 100 or wherever the device says it's done charging.
+    let is_full = data.full || val >= 100;
     let battery_color = is_stale
       ? dash_colors.grey
-      : val == 100
+      : is_full
         ? dash_colors.rocco
         : battery_color_scale(val).hex;
     // The device itself goes yellow while it's on the charger, leaving the
