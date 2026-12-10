@@ -85,6 +85,15 @@ RSpec.describe Buddy::BoardYell do
       expect(sounds).to eq("dinner" => [[400, 392.0, 0.9, "sine"], [200, 0, 0, nil]], "other" => nil)
     end
 
+    it "repeats its sound only when asked, and only when it has one" do
+      yell!(sound: [[400, 392, 0.9, "sine"]], repeat: true)
+      yell!(key: "once", sound: [[400, 392, 0.9, "sine"]])
+      yell!(key: "quiet", repeat: true)
+
+      repeats = described_class.yells(kitchen.reload).transform_values { |y| y["repeat"] }
+      expect(repeats).to eq("dinner" => true, "once" => nil, "quiet" => nil)
+    end
+
     it "replaces the words under a standing key rather than adding a second" do
       yell!(body: "Dinner in 5")
       yell!(body: "Dinner's ready")

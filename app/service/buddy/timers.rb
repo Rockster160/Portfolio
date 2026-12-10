@@ -502,6 +502,17 @@ module Buddy
       # chip appearing is the whole news.
       return start_scheduled!(timer) if scheduled(timer)
 
+      # An alarm aimed at a board goes off as the pet yelling there. The
+      # countdown was only how the moment arrived, so it goes now rather than
+      # sitting at 0:00, and anything riding it carries on.
+      if Buddy::Alarms.board?(timer)
+        gated = Buddy::ProposalBuilder.waiting_on?(timer)
+        Buddy::Alarms.fired_on_board!(timer)
+        stop!(timer, released: true)
+        Buddy::ProposalBuilder.resume_after!(timer) if gated
+        return
+      end
+
       conversation = Buddy::CompanionRelay.conversation_for(timer.user)
       return if conversation.nil?
 

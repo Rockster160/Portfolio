@@ -57,27 +57,39 @@ module Buddy
 
     # Yells on every board `name` points at. A leading emoji in `body` becomes
     # the icon when no `icon` is given. Saying it again under a standing key
-    # replaces its words and starts it over. Returns the boards it reached.
-    def yell!(user:, board:, key:, body:, icon: nil, sound: nil, minutes: nil)
+    # replaces its words and starts it over. `repeat` plays `sound` again and
+    # again until the yell stops, rather than once as it starts. Returns the
+    # boards it reached.
+    def yell!(user:, board:, key:, body:, icon: nil, sound: nil, minutes: nil, repeat: false)
+      boards = boards_for(user, board)
+      boards.each do |target|
+        yell_on!(target, key: key, body: body, icon: icon, sound: sound, minutes: minutes, repeat: repeat)
+      end
+      boards.select { |target| yells(target).key?(key.to_s.strip) }
+    end
+
+    # The same as `yell!`, on one board already in hand. Returns the board, or
+    # nil when there was nothing to yell.
+    def yell_on!(target, key:, body:, icon: nil, sound: nil, minutes: nil, repeat: false)
       key = key.to_s.strip
       glyph, text = ::Buddy::BoardList.split_glyph(body.to_s.strip)
-      return [] if key.empty? || text.blank?
+      return if key.empty? || text.blank?
 
-      icon = icon.to_s.strip.presence || glyph
+      notes = ::Buddy::BoardSound.notes(sound).presence
       now = Time.current
       expires_at = now + minutes.to_f.minutes if minutes.to_f.positive?
       entry = {
         "body"       => text,
-        "icon"       => icon,
-        "sound"      => ::Buddy::BoardSound.notes(sound).presence,
+        "icon"       => icon.to_s.strip.presence || glyph,
+        "sound"      => notes,
+        "repeat"     => (true if notes && repeat),
         "raised_at"  => now.iso8601(3),
         "expires_at" => expires_at&.iso8601(3),
       }.compact
 
-      boards_for(user, board).each do |target|
-        write!(target) { |yells| yells.merge(key => entry) }
-        BuddyBoardYellExpireWorker.perform_at(expires_at, target.id, key, entry["raised_at"]) if expires_at
-      end
+      write!(target) { |yells| yells.merge(key => entry) }
+      BuddyBoardYellExpireWorker.perform_at(expires_at, target.id, key, entry["raised_at"]) if expires_at
+      target
     end
 
     # Stops the yell under `key` on every board `user` may open. Returns the

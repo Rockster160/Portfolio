@@ -213,7 +213,8 @@ class Jil::Methods::Buddy < Jil::Methods::Base
   # behind it. A leading emoji (or `icon`) shows big. `board` is a board's name
   # or its pet's name, or "all" for every board this task's owner can open - a
   # blank or unknown name yells nowhere, returns false, and lists the boards it
-  # knows in the output. `sound` plays once as it starts; `minutes` stops it on its own.
+  # knows in the output. `sound` plays once as it starts, or over and over until
+  # it stops with `repeat`; `minutes` stops it on its own.
   # It also stops on `resolve` with the same key, or a tap on the pet.
   def yell(key, message, options=nil)
     opts = options.to_h
@@ -225,6 +226,7 @@ class Jil::Methods::Buddy < Jil::Methods::Base
       icon:    opts[:icon],
       sound:   opts[:sound],
       minutes: opts[:minutes],
+      repeat:  opts[:repeat].present?,
     )
     if boards.empty? && ::Buddy::BoardYell.boards_for(@jil.user, opts[:board]).empty?
       names = ::Buddy::BoardYell.board_labels(@jil.user).join(", ").presence || "none"
