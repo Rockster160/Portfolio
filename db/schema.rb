@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_10_181811) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1967,6 +1967,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
     t.datetime "written_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "pending"
     t.index ["user_id", "key"], name: "index_reading_keys_on_user_id_and_key", unique: true
     t.index ["user_id", "key"], name: "index_reading_keys_on_user_id_and_key_prefix", opclass: { key: :text_pattern_ops }
   end
@@ -1978,6 +1979,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_09_194204) do
     t.decimal "threshold"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.decimal "minimum"
+    t.decimal "maximum"
+    t.decimal "spike"
     t.index ["user_id", "pattern"], name: "index_reading_rules_on_user_id_and_pattern", unique: true
   end
 

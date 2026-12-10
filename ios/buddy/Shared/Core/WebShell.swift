@@ -315,12 +315,18 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
 /// (`AppPages.opensKeyboard`). WebKit only shows the keyboard for a field that was tapped, unless
 /// the web view's input delegate (`_WKInputDelegate`, which isn't public) allows a focus from the
 /// page's own script.
+///
+/// On a Mac every focus is allowed: there's no keyboard to bring up, and a field focused from
+/// script without it is focused only as far as the page knows. Letters still land there, but Space
+/// and the cursor go astray.
 @MainActor
 private final class FocusPolicy: NSObject {
+  static let allowsEveryFocus = ProcessInfo.processInfo.isMacCatalystApp
+
   /// Answers with a `_WKFocusStartsInputSessionPolicy`: 0 decides as usual, 1 allows.
   @objc(_webView:decidePolicyForFocusedElement:)
   func decidePolicy(_ webView: WKWebView, focusedElement: AnyObject) -> Int {
-    webView.url.map(AppPages.opensKeyboard) == true ? 1 : 0
+    Self.allowsEveryFocus || webView.url.map(AppPages.opensKeyboard) == true ? 1 : 0
   }
 }
 

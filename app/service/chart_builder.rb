@@ -7,9 +7,20 @@ class ChartBuilder
   NEGATIVE_COLOR = "#3987e5".freeze
 
   # A reading in the shape the event code paths read: `timestamp` for where
-  # it starts, `until` for the last time it was confirmed, and `name` the key's
-  # label so a prefix splits into one series per key.
-  ReadingPoint = ::Struct.new(:id, :timestamp, :until, :value, :name, :kind, keyword_init: true) do
+  # it starts, `until` for how long it holds, and `name` the key's label so a
+  # prefix splits into one series per key. `seen` is the last report of it,
+  # which a key's latest row holds past, up to now.
+  ReadingPoint = ::Struct.new(
+    :id,
+    :timestamp,
+    :until,
+    :seen,
+    :value,
+    :name,
+    :kind,
+    :key,
+    keyword_init: true,
+  ) do
     def notes = ""
     def data = {}
     def flag? = kind == :boolean
@@ -39,17 +50,21 @@ class ChartBuilder
 
   def call
     @chart.user.timezone {
-      defs = series_defs
+      all_defs = series_defs
+      flags = outlines(all_defs)
+      defs = all_defs - flags.values
       edges = shade_edges(defs)
       datasets = defs.map.with_index { |sdef, idx|
         band = band?(sdef)
+        flag = flags[sdef]
         {
-          label:  sdef[:label],
-          data:   series_data(sdef, band),
-          band:   (true if band),
-          spans:  (band_spans(sdef) if band),
-          edge:   (true if edges.include?(sdef)),
-          latest: (latest(sdef) unless band),
+          label:   sdef[:label],
+          data:    flagged_data(series_data(sdef, band), flag),
+          band:    (true if band),
+          spans:   (band_spans(sdef) if band),
+          edge:    (true if edges.include?(sdef)),
+          latest:  (latest(sdef) unless band),
+          flagged: (true if flag && latest(flag).to_f.positive?),
           # User-defined color for this series wins, then a semantic color (sign),
           # then the validated categorical palette.
           color: @chart.color_for(sdef[:label]).presence || sdef[:color] || PALETTE[idx % PALETTE.size],
@@ -127,27 +142,51 @@ class ChartBuilder
   end
 
   # Rows at a key, or at every key under a prefix, whose span touches the
-  # range. A row held since before the range began still belongs in it.
+  # range. A row held since before the range began still belongs in it, and a
+  # key's latest row holds to now: a source that only reports a change has
+  # said nothing new since.
+  #
+  # `key = Value` asks whether the key says that value (or any of a comma
+  # list), so a state like a charger's plots as yes/no.
   def load_readings(query)
     @loaded ||= {}
     @loaded[[:readings, query]] ||= (
-      keys = ::ReadingKey.where(user: @chart.user).under(query)
+      prefix, wanted = query.to_s.split("=", 2).map(&:strip)
+      wanted = wanted&.split(",")&.map(&:strip)
+      keys = ::ReadingKey.where(user: @chart.user).under(prefix)
       scope = ::Reading.where(reading_key: keys).includes(:reading_key).chronological
-      scope = scope.overlapping(range) if range
-      scope.filter_map { |reading|
-        value = reading.plotted
-        next if value.nil?
-
-        ReadingPoint.new(
-          id:        reading.id,
-          timestamp: reading.recorded_at,
-          until:     reading.last_seen_at,
-          value:     value,
-          name:      reading.reading_key.name.presence || self.class.key_label(reading.key, query),
-          kind:      reading.reading_key.kind.to_sym,
-        )
-      }
+      scope = held_in_range(scope, keys) if range
+      scope.filter_map { |reading| reading_point(reading, prefix, wanted) }
     )
+  end
+
+  def reading_point(reading, prefix, wanted)
+    value = (wanted ? matched(reading, wanted) : reading.plotted)
+    return if value.nil?
+
+    reading_key = reading.reading_key
+    latest = reading_key.open_reading_id == reading.id
+    ReadingPoint.new(
+      id:        reading.id,
+      timestamp: reading.recorded_at,
+      until:     (latest ? [reading.last_seen_at, ::Time.current].max : reading.last_seen_at),
+      seen:      reading.last_seen_at,
+      value:     value,
+      name:      reading_key.name.presence || self.class.key_label(reading.key, prefix),
+      kind:      (wanted ? :boolean : reading_key.kind.to_sym),
+      key:       reading.key,
+    )
+  end
+
+  def matched(reading, wanted)
+    wanted.include?(reading.value.to_s) ? 1.0 : 0.0
+  end
+
+  # Rows touching the range, and each key's latest row from before it,
+  # however long ago it was last reported, since it still holds.
+  def held_in_range(scope, keys)
+    latest = scope.where(id: keys.select(:open_reading_id)).where(recorded_at: ..range.last)
+    scope.overlapping(range).or(latest)
   end
 
   # An unnamed key in a legend, said as what tells it apart from the rest of the
@@ -343,10 +382,11 @@ class ChartBuilder
 
   # Epoch-ms [from, to] pairs, clipped to the range. A true row holds until the
   # row after it says otherwise, since a report only comes when something
-  # changes; the last one holds until it was last confirmed.
+  # changes; the last one holds until it was last confirmed. True rows back to
+  # back (a charger starting, then charging) are one span.
   def band_spans(sdef)
     points = sdef[:events].sort_by(&:timestamp)
-    points.each_with_index.filter_map { |point, idx|
+    spans = points.each_with_index.filter_map { |point, idx|
       next unless point.value.positive?
 
       from = [point.timestamp, range&.first].compact.max
@@ -354,6 +394,13 @@ class ChartBuilder
       next if to <= from
 
       [from.to_i * 1000, to.to_i * 1000]
+    }
+    spans.each_with_object([]) { |span, joined|
+      if joined.any? && span.first <= joined.last.last
+        joined.last[1] = [joined.last.last, span.last].max
+      else
+        joined << span
+      end
     }
   end
 
@@ -451,7 +498,8 @@ class ChartBuilder
   end
 
   # A row is a value held from `timestamp` to `until`, so it draws as a flat
-  # run between the two rather than a single dot, clipped to the range.
+  # run between the two rather than a single dot, clipped to the range. The
+  # stretch a latest row holds past its last report ends on a `held` point.
   def reading_point_data(sdef)
     sdef[:events].flat_map { |point|
       from = [point.timestamp, range&.first].compact.max
@@ -459,8 +507,46 @@ class ChartBuilder
       next [] if to < from
 
       value = signed(value_for(point), sdef)
-      ends = (to > from ? [from, to] : [from])
-      ends.map { |time| { x: time.to_i * 1000, y: value } }
+      seen = point.seen.clamp(from, to)
+      ends = [from, seen].uniq.map { |time| { x: time.to_i * 1000, y: value } }
+      ends << { x: to.to_i * 1000, y: value, held: true } if to > seen
+      ends
+    }
+  end
+
+  # --- Outlines: a yes/no series marking its own line rather than shading ---
+
+  # The yes/no series that mark a line instead of shading, keyed by that line.
+  # A chart that names which series shade sends every other one to the line
+  # beside it, the one whose key shares its parent: `device.mac.charging`
+  # marks `device.mac.battery`. One with no such line is keyed by itself, so
+  # it isn't drawn at all.
+  def outlines(defs)
+    return {} unless @chart.readings? && @chart.bands.present?
+
+    flags = defs.select { |sdef| band?(sdef) && !@chart.band_label?(sdef[:label]) }
+    lines = defs - flags
+    flags.each_with_object({}) { |flag, marked|
+      parent = series_parent(flag)
+      line = lines.find { |sdef| parent && !marked.key?(sdef) && series_parent(sdef) == parent }
+      marked[line || flag] = flag
+    }
+  end
+
+  def series_parent(sdef)
+    keys = sdef[:events].map(&:key).uniq
+    keys.first&.rpartition(".")&.first if keys.one?
+  end
+
+  # A line's points while its flag was true, ringed by the client.
+  def flagged_data(data, flag)
+    return data if flag.nil?
+
+    spans = band_spans(flag)
+    data.map { |point|
+      next point unless point.is_a?(::Hash)
+
+      spans.any? { |from, to| point[:x].between?(from, to) } ? point.merge(flag: true) : point
     }
   end
 

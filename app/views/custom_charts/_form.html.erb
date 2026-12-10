@@ -105,6 +105,11 @@
         <%= text_area_tag "custom_chart[config][shades]", @chart.settings[:shades], rows: 2, placeholder: "Main = Main low .. Main high" %>
       </div>
 
+      <div class="cc-field">
+        <%= label_tag nil, "Shade only these yes/no series — one per line; any other rings its own line's dots in gold while it's true" %>
+        <%= text_area_tag "custom_chart[config][bands]", @chart.settings[:bands], rows: 2, placeholder: "Every yes/no series shades" %>
+      </div>
+
       <div class="cc-field cc-form-row">
         <div>
           <%= label_tag nil, "Bucket" %>

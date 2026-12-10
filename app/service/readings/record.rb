@@ -44,25 +44,53 @@ module Readings
 
     private
 
+    # A value the rule rules out is dropped, and a spike is held back until a
+    # later report agrees with it. Everything else goes through as it came.
     def write(reading_key, value)
+      rule = reading_key.rule
+      return nil if rule&.outside?(value, reading_key.kind)
+      return store(reading_key, value, @at) if rule.nil? || !spikes?(reading_key, rule)
+
+      pending = reading_key.pending
+      reading_key.update!(pending: nil) if pending
+      held = pending && pending["value"].to_f
+      if held && !rule.spike?(held, value, reading_key.kind)
+        # Two reports in a row say it: the jump was real, from when it began.
+        store(reading_key, held, ::Time.zone.parse(pending["at"]))
+      elsif rule.spike?(reading_key.open_reading.value, value, reading_key.kind)
+        reading_key.update!(pending: { value: value, at: @at.iso8601(6) })
+        return nil
+      end
+
+      store(reading_key, value, @at)
+    end
+
+    # Spikes are judged against the open row, and only for reports that move
+    # it forward; a late or backfilled value is stored as it is.
+    def spikes?(reading_key, rule)
+      open = reading_key.open_reading
+      rule.spike.present? && open.present? && @at >= open.last_seen_at
+    end
+
+    def store(reading_key, value, at)
       open = reading_key.open_reading
       rule = reading_key.rule
       same = open.present? && rule.present? && rule.same?(open, value, reading_key.kind)
 
       result = (
-        if same && @at.between?(open.recorded_at, open.last_seen_at)
+        if same && at.between?(open.recorded_at, open.last_seen_at)
           # Inside the span and saying the same thing: a source re-announcing a
           # sample it already sent, still stamped with that sample's time. The
           # row already holds it, so counting it again would only inflate
           # `count`.
           Result.new(reading: open, extended: true)
-        elsif open.nil? || @at >= open.last_seen_at
-          same ? extend!(open) : open!(reading_key, value)
+        elsif open.nil? || at >= open.last_seen_at
+          same ? extend!(open, at) : open!(reading_key, value, at)
         else
           # Older than the open row, or a different value inside its span. Kept
           # as a row of its own so a late or backfilled value can't rewrite a
           # span already recorded.
-          Result.new(reading: insert(reading_key, value), extended: false)
+          Result.new(reading: insert(reading_key, value, at), extended: false)
         end
       )
 
@@ -70,18 +98,18 @@ module Readings
       result
     end
 
-    def extend!(open)
-      open.update!(last_seen_at: @at, count: open.count + 1)
+    def extend!(open, at)
+      open.update!(last_seen_at: at, count: open.count + 1)
       Result.new(reading: open, extended: true)
     end
 
-    def open!(reading_key, value)
-      reading = insert(reading_key, value)
+    def open!(reading_key, value, at)
+      reading = insert(reading_key, value, at)
       reading_key.update!(open_reading: reading)
       Result.new(reading: reading, extended: false)
     end
 
-    def insert(reading_key, value)
+    def insert(reading_key, value, at)
       columns = (
         case reading_key.kind.to_sym
         when :number then { number: value }
@@ -90,7 +118,7 @@ module Readings
         when :point then { lat: value[0], lng: value[1] }
         end
       )
-      reading_key.readings.create!(**columns, recorded_at: @at, last_seen_at: @at)
+      reading_key.readings.create!(**columns, recorded_at: at, last_seen_at: at)
     end
 
     # Two writers can reach a new key at once; the loser finds the winner's row.

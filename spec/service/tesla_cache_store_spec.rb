@@ -472,8 +472,31 @@ RSpec.describe TeslaCacheStore do
       # Endpoint polled first (older), then telemetry pushes a live update.
       described_class.record_endpoint(charge_state: { battery_level: 30, charging_state: "Disconnected" })
       described_class.record_telemetry(ChargeState: "Enable")
-      expect(car_data.dig(:charging, :state)).to eq("Enable")
+      expect(car_data.dig(:charging, :state)).to eq("Starting")
       expect(car_data.dig(:charging, :active)).to be(true)
+    end
+
+    it "says telemetry's charger steps in the car's own words" do
+      words = %w[Startup QualifyLineConfig WaitForLineVoltage Enable Charging Shutdown Complete]
+      said = words.map { |word|
+        described_class.record_telemetry(ChargeState: word)
+        car_data.dig(:charging, :state)
+      }
+
+      expect(said).to eq(%w[Starting Starting Starting Starting Charging Stopped Complete])
+    end
+
+    it "reads a fresh telemetry Idle as the endpoint's resting state, or stopped while it says charging" do
+      described_class.record_endpoint(charge_state: { battery_level: 90, charging_state: "Disconnected" })
+      travel_to(1.minute.from_now) { described_class.record_telemetry(ChargeState: "Idle") }
+      unplugged = car_data[:charging].slice(:state, :active)
+
+      described_class.record_endpoint(charge_state: { battery_level: 90, charging_state: "Charging" })
+      travel_to(2.minutes.from_now) { described_class.record_telemetry(ChargeState: "Idle") }
+      plugged = car_data[:charging].slice(:state, :active)
+
+      expect(unplugged).to eq(state: "Disconnected", active: false)
+      expect(plugged).to eq(state: "Stopped", active: false)
     end
 
     it "fresh endpoint wins over stale telemetry (unplug: tel goes silent at Idle, endpoint later polls Disconnected)" do

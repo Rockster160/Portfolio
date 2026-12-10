@@ -4,6 +4,9 @@
 import { registerBrokenAxis } from "./broken_axis.js"
 
 const MARKER_COLOR = "rgba(250, 178, 25, 0.85)"
+// The ring on a line's dots while the yes/no series beside it is true, and on
+// its legend swatch while it still is.
+export const FLAG_COLOR = "#e8b931"
 
 export function fmtValue(v, unit) {
   if (v === null || v === undefined) { return "—" }
@@ -66,7 +69,13 @@ export function chartConfig(payload) {
   // Yes/no readings draw as shading behind the lines (bandPlugin), not as data.
   const shown = (payload.datasets || []).filter(function(ds) { return !ds.band })
   const datasets = shown.map(function(ds) {
-    const base = { label: ds.label, data: ds.data, backgroundColor: ds.color, borderColor: ds.color }
+    const base = {
+      label: ds.label,
+      data: ds.data,
+      backgroundColor: ds.color,
+      borderColor: ds.color,
+      hidden: !!ds.hidden,
+    }
     if (asLine && ds.edge) {
       // The low and high a shade fills between: a faint outline, still in the tooltip.
       base.borderWidth = 1
@@ -76,9 +85,24 @@ export function chartConfig(payload) {
       base.fill = false
       base.spanGaps = false
     } else if (asLine) {
+      const point = function(ctx) { return (ds.data || [])[ctx.dataIndex] || {} }
+      // Drop the dots on dense series so the line itself stays readable, but
+      // keep every flagged one, since the ring is the point of it.
+      const dense = ds.data && ds.data.length > 80
       base.borderWidth = 2
-      // Drop the dots on dense series so the line itself stays readable.
-      base.pointRadius = (ds.data && ds.data.length > 80) ? 0 : 3
+      base.pointRadius = function(ctx) {
+        const raw = point(ctx)
+        if (raw.flag) { return 4 }
+        return (dense || raw.held) ? 0 : 3
+      }
+      base.pointBorderColor = function(ctx) { return point(ctx).flag ? FLAG_COLOR : ds.color }
+      base.pointBorderWidth = function(ctx) { return point(ctx).flag ? 2.5 : 1 }
+      // Past its last report a value is only assumed to hold: dashed and faint.
+      const held = function(ctx) { return ((ds.data || [])[ctx.p1DataIndex] || {}).held }
+      base.segment = {
+        borderDash: function(ctx) { return held(ctx) ? [4, 4] : undefined },
+        borderColor: function(ctx) { return held(ctx) ? withAlpha(ds.color, 0.45) : undefined },
+      }
       base.tension = 0.15
       base.fill = false
       base.spanGaps = false
@@ -178,7 +202,7 @@ function bandPlugin(payload) {
   return {
     id: "ccBands",
     beforeDatasetsDraw: function(c) {
-      const bands = (payload.datasets || []).filter(function(ds) { return ds.band })
+      const bands = (payload.datasets || []).filter(function(ds) { return ds.band && !ds.hidden })
       if (!bands.length || !payload.time_axis) { return }
       const area = c.chartArea
       const xScale = c.scales.x
@@ -204,7 +228,7 @@ function areaPlugin(payload) {
   return {
     id: "ccAreas",
     beforeDatasetsDraw: function(c) {
-      const areas = (payload.areas || []).filter(function(area) { return area.steps })
+      const areas = (payload.areas || []).filter(function(area) { return area.steps && !area.hidden })
       if (!areas.length || !payload.time_axis) { return }
       const box = c.chartArea
       const xScale = c.scales.x

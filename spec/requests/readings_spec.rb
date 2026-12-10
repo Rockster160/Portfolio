@@ -82,5 +82,17 @@ RSpec.describe "Readings", type: :request do
       delete reading_rule_path(rule), as: :json, headers: auth
       expect(ReadingRule.count).to eq(0)
     end
+
+    it "saves a rule's range and spike, and clears one left blank", :aggregate_failures do
+      limits = { pattern: "hass.humidity", mode: "changed", minimum: "0", maximum: "100", spike: "" }
+      post reading_rules_path, params: { reading_rule: limits }, as: :json, headers: auth
+      expect(response.parsed_body).to include("minimum" => 0.0, "maximum" => 100.0, "spike" => nil)
+
+      rule = ReadingRule.find_by!(user: user)
+      backwards = { minimum: "100", maximum: "0" }
+      patch reading_rule_path(rule), params: { reading_rule: backwards }, as: :json, headers: auth
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(rule.reload.maximum.to_f).to eq(100.0)
+    end
   end
 end

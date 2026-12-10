@@ -109,7 +109,7 @@
       <div class="panel-setting-label">List</div>
       <%= select_tag "#{name}[action][value]",
         options_for_select(@catalog[:lists].map { |list| [list.name, list.id.to_s] }, action["value"]),
-        id: nil, include_blank: "Choose…" %>
+        id: nil, include_blank: "Choose…", data: { hot_link_list: true } %>
     </div>
     <div data-hot-link-for="list_toggle">
       <div class="panel-setting-label">Item<%= render "app_devices/info", label: "Item", text: "Checked off, or unchecked if it already is. Added when the list doesn't have it." %></div>
@@ -135,7 +135,7 @@
       <div class="panel-setting-label">List</div>
       <%= select_tag "#{name}[action][value]",
         options_for_select(@catalog[:lists].map { |list| [list.name, list.id.to_s] }, action["value"]),
-        id: nil, include_blank: "Choose…" %>
+        id: nil, include_blank: "Choose…", data: { hot_link_list: true } %>
     </div>
     <div data-hot-link-for="prompt">
       <div class="panel-setting-label">Question<%= render "app_devices/info", label: "Question", text: "Asked when the hot link is tapped. The answer is what's sent." %></div>

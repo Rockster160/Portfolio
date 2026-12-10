@@ -19,6 +19,21 @@ class TeslaCacheStore
 
   INVALID_SENTINEL = "<invalid>".freeze
   TRANSIENT_CHARGE_STATES = ["ClearFaults"].freeze
+  # `charging.state` is always in the car's own words, whichever source
+  # answered: telemetry reports the charger's internal steps instead, which
+  # read here as the step of a charge they belong to.
+  TELEMETRY_CHARGE_STATES = {
+    "Startup"            => "Starting",
+    "SystemConfig"       => "Starting",
+    "QualifyLineConfig"  => "Starting",
+    "WaitForLineVoltage" => "Starting",
+    "Enable"             => "Starting",
+    "Shutdown"           => "Stopped",
+    "Fault"              => "Stopped",
+  }.freeze
+  # Not charging. Which of these it is only the endpoint can say: telemetry's
+  # "Idle" is any of them.
+  RESTING_CHARGE_STATES = ["Disconnected", "Complete", "Stopped", "NoPower"].freeze
   BAR_TO_PSI = 14.504
 
   # Telemetry fields where Tesla actively pushes `<invalid>` on sensor-offline
@@ -369,9 +384,8 @@ class TeslaCacheStore
       #     stale in the OTHER direction after a plug-in.
       # Resolution: use whichever source has the more recent timestamp.
       # Ties or missing timestamps favor telemetry (usually the live source).
-      tel_state = tel[:ChargeState]
-      tel_state = nil if TRANSIENT_CHARGE_STATES.include?(tel_state)
       ep_state  = ep.dig(:charge_state, :charging_state)
+      tel_state = telemetry_charge_state(tel[:ChargeState], ep_state)
 
       state = if tel_fresher?(sec_ts[:charging], ep_ts)
         tel_state || ep_state
@@ -383,13 +397,23 @@ class TeslaCacheStore
       cs = ep[:charge_state] || {}
       {
         state:    state,
-        active:   ["Disconnected", "Complete", "Idle", "NoPower"].exclude?(state),
+        active:   RESTING_CHARGE_STATES.exclude?(state),
         rate_mph: cs[:charge_rate]&.to_f,
         amps:     cs[:charger_actual_current],
         voltage:  cs[:charger_voltage],
         eta_min:  cs[:minutes_to_full_charge],
         ts:       sec_ts[:charging] || cs[:timestamp],
       }.compact
+    end
+
+    # Telemetry's charger step in the car's words. "Idle" is whichever resting
+    # state the endpoint last saw, or plugged in and not charging when the
+    # endpoint still thinks it is.
+    def telemetry_charge_state(state, ep_state)
+      return nil if state.nil? || TRANSIENT_CHARGE_STATES.include?(state)
+      return (RESTING_CHARGE_STATES.include?(ep_state) ? ep_state : "Stopped") if state == "Idle"
+
+      TELEMETRY_CHARGE_STATES.fetch(state, state)
     end
 
     def compose_drive(ep, tel, sec_ts, field_ts, ep_ts, prev_drive=nil)

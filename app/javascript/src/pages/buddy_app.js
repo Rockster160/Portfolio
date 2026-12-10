@@ -1,6 +1,7 @@
 import Sortable from "../../jil/Sortable.min.js"
 import { bindIconStack } from "../icon_stack"
 import { loadIconPool, renderIconValue } from "../icon_picker"
+import { createSearchPicker } from "../prompt_search"
 
 // The apps' pages. Inside Buddy, `window.BuddyNative` is set before the page
 // loads and `buddy` is a message handler whose replies come back as promises;
@@ -908,9 +909,36 @@ $(document).ready(function() {
       if (label) label.textContent = labels[kind] || "Value"
     }
 
+    // A list is picked by searching for it with the shared search picker. The
+    // select stays, hidden, as the field that's sent, and a pick is its change.
+    // A row copied from another is given a picker of its own.
+    function searchLists(row) {
+      row.querySelectorAll("[data-hot-link-list]").forEach(function(select) {
+        const copied = select.parentNode.querySelector(".psearch")
+        if (copied) copied.remove()
+        select.classList.add("hidden")
+        const chosen = select.selectedOptions[0]
+        const picker = createSearchPicker({
+          config:   {
+            placeholder: "Search lists…",
+            options:     Array.from(select.options).filter(function(option) { return option.value }).map(function(option) {
+              return { id: option.value, title: option.text }
+            }),
+          },
+          value:    chosen && chosen.value ? { id: chosen.value, title: chosen.text } : null,
+          onChange: function(pick) {
+            select.value = pick ? pick.id : ""
+            select.dispatchEvent(new Event("change", { bubbles: true }))
+          },
+        })
+        select.after(picker)
+      })
+    }
+
     hotLinks.querySelectorAll("[data-hot-link]").forEach(function(row) {
       showFields(row)
       bindIcon(row)
+      searchLists(row)
     })
 
     // The list saves as it's edited, all of it each time since its order is
@@ -1001,6 +1029,7 @@ $(document).ready(function() {
           saved.appendChild(fresh)
           showFields(fresh)
           bindIcon(fresh)
+          searchLists(fresh)
         }
       })
     }
@@ -1031,6 +1060,7 @@ $(document).ready(function() {
         settle(reply.hot_links || [])
         keepInstead(reply.hot_links || [])
         placed(reply.places)
+        regroup()
         syncApp()
       }).catch(failed).finally(function() {
         if (changed) changed.classList.remove("is-saving")
@@ -1046,13 +1076,15 @@ $(document).ready(function() {
       evt.preventDefault()
       save()
     })
-    // A search narrows what's offered and is never saved, and an icon's file
-    // saves once it's cropped into an upload.
-    $(hotLinks).on("change", "input:not([data-place-search], [data-icon-file]), select, textarea", function() {
+    // A search narrows what's offered and is never saved (a picked list saves
+    // through its own select), and an icon's file saves once it's cropped into
+    // an upload.
+    $(hotLinks).on("change", "input:not([data-place-search], [data-icon-file], .psearch-input), select, textarea", function() {
       const row = this.closest("[data-hot-link]")
       if (this.matches("[data-hot-link-kind]")) {
         showFields(row)
         drawPicker(row.querySelector("[data-hot-link-folder]"))
+        regroup()
       }
       if (this.matches("[data-hot-link-hold-kind]")) showHoldFields(row)
       if (this.matches("[data-hot-link-hold-to-run], [data-hot-link-voice-send]")) showFields(row)
@@ -1067,13 +1099,20 @@ $(document).ready(function() {
     })
     $(hotLinks).on("click", "[data-hot-link-toggle]", function(evt) {
       if (dragged || evt.target.closest(".buddy-app-hot-link-grip")) return
+      const count = evt.target.closest("[data-hot-link-folder-open]")
+      if (count) {
+        toggleFolder(this.closest("[data-hot-link]"))
+        return
+      }
 
       const open = this.getAttribute("aria-expanded") !== "true"
       this.setAttribute("aria-expanded", String(open))
       this.closest("[data-hot-link]").querySelector("[data-hot-link-editor]").hidden = !open
     })
     $(hotLinks).on("click", "[data-hot-link-remove]", function() {
+      // A removed folder's links go back to the list where it was.
       this.closest("[data-hot-link]").remove()
+      regroup()
       save()
     })
 
@@ -1088,12 +1127,15 @@ $(document).ready(function() {
       forceFallback:     true,
       fallbackOnBody:    false,
       fallbackTolerance: 0,
-      onStart:           function() { dragged = true },
+      onStart:           function(evt) {
+        dragged = true
+        const box = childrenOf(evt.item)
+        if (box) box.hidden = true
+      },
       onMove:            function(evt) { return !evt.related.hasAttribute("data-hot-link-new") },
       onEnd:             function(evt) {
         setTimeout(function() { dragged = false }, 0)
-        const fresh = saved.querySelector("[data-hot-link-new]")
-        if (fresh) saved.appendChild(fresh)
+        regroup()
         if (evt.oldIndex !== evt.newIndex) save()
       },
     })
@@ -1365,6 +1407,7 @@ $(document).ready(function() {
         return input
       }))
       drawPicker(picker)
+      regroup()
       save(picker)
     }
 
@@ -1420,6 +1463,148 @@ $(document).ready(function() {
       })
     }
     placed()
+
+    // In the library a folder's links sit under it, out of the way until its
+    // count is tapped, so a folder of drinks is one row. A link in several
+    // folders sits under the first of them in the list, and a folder never
+    // under one it holds. Only a row out of place moves, so a field being typed
+    // in keeps its focus. Saved in the order shown, each folder's links after it.
+    const openFolders = new Set()
+
+    function linkId(row) {
+      return row.querySelector("[name$='[id]']").value
+    }
+
+    function rowFor(id) {
+      return Array.from(saved.querySelectorAll("[data-hot-link]")).find(function(row) { return linkId(row) === id })
+    }
+
+    function childrenOf(row) {
+      const id = linkId(row)
+      return id ? saved.querySelector("[data-hot-link-children='" + id + "']") : null
+    }
+
+    function regroup() {
+      const rows = Array.from(saved.querySelectorAll("[data-hot-link]")).filter(function(row) {
+        return linkId(row)
+      })
+      const byId = Object.fromEntries(rows.map(function(row) { return [linkId(row), row] }))
+      const parent = {}
+      const holds = {}
+      const above = function(folder, id) {
+        for (let up = folder; up; up = parent[up]) if (up === id) return true
+        return false
+      }
+      rows.forEach(function(row) {
+        const picker = row.querySelector("[data-hot-link-folder]")
+        if (!picker || row.querySelector("[data-hot-link-kind]").value !== "folder") return
+
+        const folder = linkId(row)
+        const runs = new Set(pickable(picker).map(function(link) { return link.id }))
+        holds[folder] = pickedIds(picker).filter(function(id) {
+          if (!runs.has(id) || !byId[id] || id in parent || above(folder, id)) return false
+
+          parent[id] = folder
+          return true
+        })
+      })
+
+      const boxes = {}
+      const order = []
+      function lay(row) {
+        const id = linkId(row)
+        const held = holds[id] || []
+        const nodes = [row]
+        drawCount(row, held.length)
+        if (held.length === 0) return nodes
+
+        const box = childrenOf(row) || element("div", "buddy-app-hot-link-children")
+        box.dataset.hotLinkChildren = id
+        box.hidden = !openFolders.has(id)
+        boxes[id] = box
+        order.push([box, held.flatMap(function(child) { return lay(byId[child]) })])
+        return nodes.concat(box)
+      }
+      const top = rows.filter(function(row) { return !(linkId(row) in parent) }).flatMap(lay)
+      const fresh = saved.querySelector("[data-hot-link-new]")
+      if (fresh) top.push(fresh)
+
+      // Innermost first (each folder's links are laid before it is), so a link
+      // moving into a folder has left the list above before the rows around it
+      // are checked.
+      order.forEach(function([box, nodes]) { arrange(box, nodes) })
+      arrange(saved, top)
+      saved.querySelectorAll("[data-hot-link-children]").forEach(function(box) {
+        if (boxes[box.dataset.hotLinkChildren] !== box) box.remove()
+      })
+      Object.values(boxes).forEach(sortFolder)
+    }
+
+    function arrange(container, nodes) {
+      nodes.forEach(function(node, index) {
+        if (container.children[index] !== node) container.insertBefore(node, container.children[index] || null)
+      })
+    }
+
+    // How many links a folder holds, on its row, tapped to show them.
+    function drawCount(row, size) {
+      const summary = row.querySelector("[data-hot-link-toggle]")
+      let count = summary && summary.querySelector("[data-hot-link-folder-open]")
+      if (size === 0 || !summary) {
+        if (count) count.remove()
+        return
+      }
+      if (!count) {
+        count = element("span", "buddy-app-hot-link-count")
+        count.dataset.hotLinkFolderOpen = ""
+        summary.querySelector(".panel-setting-text").after(count)
+      }
+      count.textContent = String(size)
+      count.setAttribute("aria-expanded", String(openFolders.has(linkId(row))))
+      count.setAttribute("aria-label", (openFolders.has(linkId(row)) ? "Hide " : "Show ") + "the " + size + " in this folder")
+    }
+
+    function toggleFolder(row) {
+      const id = linkId(row)
+      if (openFolders.has(id)) openFolders.delete(id)
+      else openFolders.add(id)
+      regroup()
+    }
+
+    // Dragging a folder's links among themselves is the folder's own order,
+    // the same as dragging them in its editor.
+    function sortFolder(box) {
+      if (box.sorting) return
+
+      box.sorting = true
+      Sortable.create(box, {
+        animation:         150,
+        handle:            ".buddy-app-hot-link-grip",
+        draggable:         "[data-hot-link]",
+        ghostClass:        "buddy-app-hot-link-ghost",
+        forceFallback:     true,
+        fallbackOnBody:    false,
+        fallbackTolerance: 0,
+        onStart:           function(evt) {
+          dragged = true
+          const inner = childrenOf(evt.item)
+          if (inner) inner.hidden = true
+        },
+        onEnd:             function() {
+          setTimeout(function() { dragged = false }, 0)
+          const row = rowFor(box.dataset.hotLinkChildren)
+          const picker = row && row.querySelector("[data-hot-link-folder]")
+          if (!picker) return regroup()
+
+          const shown = Array.from(box.children).filter(function(node) {
+            return node.matches("[data-hot-link]")
+          }).map(linkId)
+          let next = 0
+          pick(picker, pickedIds(picker).map(function(id) { return shown.includes(id) ? shown[next++] : id }))
+        },
+      })
+    }
+    regroup()
 
     function pickerOf(node) {
       return node.closest("[data-hot-link-place], [data-hot-link-folder]")

@@ -36,7 +36,10 @@
     .chart-wrapper { background-color: #161B22; border-radius: 6px; padding: 16px; height: 360px; position: relative; }
 
     .cc-legend { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 20px; }
-    .cc-legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .cc-legend-row { display: flex; align-items: center; gap: 8px; background: none; border: 0; padding: 0; font: inherit; font-size: 13px; }
+    button.cc-legend-row { cursor: pointer; }
+    .cc-legend-off { opacity: 0.4; }
+    .cc-legend-off .cc-legend-label { text-decoration: line-through; }
     .cc-legend-label { color: #C9D1D9; }
     .cc-legend-total { color: #8B949E; font-variant-numeric: tabular-nums; }
     .cc-swatch { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
