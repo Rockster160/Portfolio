@@ -60,7 +60,7 @@ class Jil::TasksController < ApplicationController
   end
 
   def new
-    @task = current_user.tasks.new
+    @task = current_user.tasks.new(listener: params[:listener].presence)
 
     render "form", layout: "jil"
   end

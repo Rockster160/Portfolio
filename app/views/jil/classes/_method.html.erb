@@ -1,0 +1,30 @@
+<%# One method: its signature as a row, and the form that opens in its place. %>
+<% path = "methods.#{index}" %>
+<% task = @functions.find { |item| item.name == method["task"] } %>
+<% args, cast = sm_method_signature(task) %>
+<div class="sm-item">
+  <div class="sm-item-row" data-sm-toggle="<%= path %>" role="button" tabindex="0" aria-expanded="false">
+    <span class="sm-mono sm-spacer sm-sig-line"><% if method["on"] == "class" %><span class="sm-ty"><%= @klass.name %></span><% end %>.<strong><%= method["name"] %></strong>(<%= sm_args_html(args) %>)</span>
+    <span class="sm-mono sm-small sm-t3">→ <span class="sm-ty"><%= cast %></span></span>
+    <span class="sm-t3 sm-small"><%= method["task"] %></span>
+  </div>
+  <div class="sm-item-form" data-sm-panel="<%= path %>" hidden>
+    <div class="sm-fields">
+      <%= sm_field("Name", id: sm_id("#{path}.name"), info: "Starts lowercase; letters, digits and _. Jil calls it like .#{JilClassesHelper::NAME_EXAMPLES[:method]}().") do %>
+        <input type="text" id="<%= sm_id("#{path}.name") %>" class="sm-input sm-mono sm-name" value="<%= method["name"] %>" placeholder="<%= JilClassesHelper::NAME_EXAMPLES[:method] %>" data-sm-field="<%= path %>.name" autocomplete="off" autocapitalize="off">
+      <% end %>
+      <%= sm_field("Task", id: sm_id("#{path}.task"), css: "sm-field-wide") do %>
+        <select id="<%= sm_id("#{path}.task") %>" class="sm-input" data-sm-field="<%= path %>.task"><%= options_for_select((@functions.map(&:name) | [method["task"]]).compact_blank, method["task"]) %></select>
+      <% end %>
+      <%= sm_field("On") do %>
+        <span class="sm-seg" role="group" aria-label="On the instance or the class">
+          <% ["instance", "class"].each do |on| %>
+            <label><input type="radio" name="<%= path %>-on" value="<%= on %>" data-sm-field="<%= path %>.on" <%= "checked" if method["on"] == on %>><span><%= on %></span></label>
+          <% end %>
+        </span>
+      <% end %>
+      <% if task %><a class="sm-small sm-open-link" href="<%= jil_task_path(task) %>">Open task</a><% end %>
+    </div>
+    <%= render "jil/classes/form_actions", key: path, path: path, confirm: "Remove the method #{method["name"]}?" %>
+  </div>
+</div>

@@ -534,6 +534,7 @@ module Buddy
       parts << context_guide_block
       parts << not_wired_block(user)
       parts << household_block(user)
+      parts << machines_block(user)
       parts << routines_block(user)
       parts << memories_block(user)
       parts << situation_block(user) unless briefing
@@ -649,6 +650,38 @@ module Buddy
       User.where(id: ids).sort_by { |u| u.first_name.to_s }
     end
 
+    # The household's Jil instances by name and what each one's machines are,
+    # so a question about one reaches read_state rather than an answer
+    # pieced together from the event history. Names and machines only: the
+    # states change by the minute and are read when asked.
+    def machines_block(user)
+      return nil unless Buddy::Features.enabled?(user, :jil)
+
+      objects = Buddy::Machines.instances(user).sort_by(&:name)
+      return nil if objects.empty?
+
+      lines = objects.map { |object|
+        machines = object.spec.machines.map { |machine|
+          "#{machine["name"]} (#{machine["states"].pluck("name").join(" / ")})"
+        }
+        "- **#{object.name}** - #{machines.join(", ")}"
+      }
+      <<~TXT
+        ## What the house tracks
+
+        Each of these keeps its own state: which state each of its machines is in and since when, and the timers running on it with the time each is due. `read_state` reads it, and `change_state` sends it an event or moves, skips or sets one of its timers.
+
+        #{lines.join("\n")}
+
+        **Anything about one of these is answered from `read_state`, every time** - whether it's asleep, out, open, hungry or quiet, and when the next thing on it is due. Never from events in the history, from something said earlier in the thread, or from a time worked out in your head.
+
+        **Something they tell you HAPPENED is still logged the way it always has been.** "She's napping", "she's up", "she's down for the night", "she ate" are each logged as an event, the same as before this list existed: their automations read the log and move the state from it, so sending the matching event as well would move it twice. `change_state` is for when they ask for the state itself to change and there's nothing that happened to log - "unquiet her", "skip the next nap", "push her wake-up back 15".
+      TXT
+    rescue StandardError => e
+      Buddy::Errors.report(section: "personality.machines_block", exception: e, user: user)
+      nil
+    end
+
     # Everything else Buddy might need comes from get_context on demand. This
     # block is only the values needed on EVERY turn.
     def at_glance_block(at_glance)
@@ -762,8 +795,8 @@ module Buddy
         - **`jil_triggers`** - index of the person's enabled Jil automations you can fire via `run_jil_task`, with `data` built from the listener. Each entry has `{ id, name, listener, description? }`, where `listener` is the pattern that fires it and its scope is the part before the first `:`. Match on the DESCRIPTION where there is one, since it says what the automation actually does - **but roughly half of them have none**, and for those the name and the listener are all there is, so read both rather than passing over a row because it looks thin. Request when the person asks for something automation-shaped ("chill mode", "prep printer", "turn on fan high", "toggle lily lamp"), then fuzzy-match. **This is where a named device or appliance lives** - the printer, the lights, the fan, the car, the garage - so a short phrase about one of those comes HERE first, before you consider anything else. Descriptions are written to cover the whole job and may cover several steps of it, so read one before adding a second call. If nothing on the list plausibly matches, say so honestly - don't invent a task that doesn't exist.
         - **`jil_functions`** - index of the person's enabled Jil FUNCTION tasks callable via `run_jil_task`, with arguments in `args`. Each entry has `{ id, name, signature, description }`. The signature is raw Jil (e.g. `function("Temp" TAB Numeric BR "Dest" TAB String)::Boolean`) and shows the arg names + types; the description says what it actually does, so match on THAT rather than name similarity. Two different shapes of request should send you here:
           - **Commands** - something that needs typed args ("start the car and set it to 72 heading home", "blink the desk light red", "adjust filament by 0.1mm"). Fuzzy-match, then pass the values in `args` keyed by lowercase_snake_case of the signature arg names. Ask a short follow-up if a required arg is missing rather than guessing values.
-          - **Status questions** - "did we leave the laundry gate open?", "is the doggy door shut?", "is the car locked?", "what's the kennel sensor say?", "is the puppy napping?", "when's Whisper due up?". These READ a device, or something the house keeps track of, instead of changing it. Pass `expect_result: true` so what the function returns comes back to you, then answer with the real state. Only do this with a function whose description says it CHECKS or REPORTS - one that opens/closes/sets/turns something changes the world, and firing it to answer a question can physically move a blind or unlock a door. And only ever call a name that's literally on the list; if nothing there reads what they asked about, say you don't have that wired.
-          **Never tell them you can't check something physical until you've looked here.** Telling them a gate or a door can't be verified from here is simply wrong when a function covers it, and you have no way of knowing it doesn't without requesting this section first. Any question about the state of a door, gate, sensor, light, switch, fan, blinds, the car, or where the animals are up to means you request `jil_functions` BEFORE you say anything about what you can or can't see. The dog's nap is one of these: whether she's up, down, or asleep for the night is tracked, so it is looked up rather than guessed at or answered from what somebody mentioned earlier in the thread. **What comes back is a state and the NEXT change, and the next change is the answer.** That is what was being asked; when it last changed is background, worth a line only if they ask for it. **How to read the rest of it is on the function's own `description`** - the fields it answers in, which of them are already worked out for you, and what a given marker means. Read that before you phrase anything, rather than reasoning about the field names.
+          - **Status questions** - "did we leave the laundry gate open?", "is the doggy door shut?", "is the car locked?", "what's the kennel sensor say?". These READ a device, or something the house keeps track of, instead of changing it. Pass `expect_result: true` so what the function returns comes back to you, then answer with the real state. Only do this with a function whose description says it CHECKS or REPORTS - one that opens/closes/sets/turns something changes the world, and firing it to answer a question can physically move a blind or unlock a door. And only ever call a name that's literally on the list; if nothing there reads what they asked about, say you don't have that wired.
+          **Never tell them you can't check something physical until you've looked here.** Telling them a gate or a door can't be verified from here is simply wrong when a function covers it, and you have no way of knowing it doesn't without requesting this section first. Any question about the state of a door, gate, sensor, light, switch, fan, blinds, the car, or where the animals are up to means you request `jil_functions` BEFORE you say anything about what you can or can't see. Anything listed under **What the house tracks** is read with `read_state` instead - when the dog is listed there, whether she's up, napping or down for the night is kept on her, so it is looked up rather than guessed at or answered from what somebody mentioned earlier in the thread. **What comes back is a state and the NEXT change, and the next change is the answer.** That is what was being asked; when it last changed is background, worth a line only if they ask for it. **How to read the rest of it is on the function's own `description`** - the fields it answers in, which of them are already worked out for you, and what a given marker means. Read that before you phrase anything, rather than reasoning about the field names.
 
           **A field describing OUR plumbing is there to shape how you say a thing, never to be said.** Whether something is on a timer, cached, or computed decides whether a time is "usually around" or "at" - it is not a fact about their day, and read out as one it becomes a claim they will hear as bigger than it is.
         - **`device_states`** - the last thing every sensor in the house said, each `{ device, state, ago, stale?, battery? }`. Doors, gates, the doggy door, the kennel, the doorbell, the driveway, the printer. The thermostats are here too: a `Main Thermostat` / `Upstairs Thermostat` row's `state` is the temperature inside, with `humidity`, the `mode` and `setpoint` it's set to, and `running` for what the unit is doing this minute. "What's the house temp?" is answered from that row - never by calling the thermostat function, which SETS it.

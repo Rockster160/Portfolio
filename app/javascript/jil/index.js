@@ -537,6 +537,7 @@ document.addEventListener("click", function (evt) {
             }
             return {
               text: `${method.text}`,
+              title: method.note,
               upcoming: method.upcoming,
               callback: () => {
                 let statement = new Statement({

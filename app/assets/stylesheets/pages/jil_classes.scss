@@ -1,0 +1,395 @@
+// Jil classes, their machine builder and an instance's live page. Panel styles
+// in the dark palette whatever the account's setting, since the Jil blocks
+// drawn here only read on dark.
+
+body.sm-body { background: $blue-d5; margin: 0; }
+
+.panel-app.sm-app {
+  color-scheme: dark;
+  --panel-bg:        #{$blue-d5};
+  --panel-surface:   #001a40;
+  --panel-surface-2: #0c2550;
+  --panel-surface-3: #1f3a66;
+  --panel-line:      #1f2a44;
+  --panel-text:      #{$grey-light};
+  --panel-text-2:    #b4c2d3;
+  --panel-text-3:    #8094ad;
+  --panel-accent:    #2563eb;
+  --panel-good:      #16a34a;
+  --sm-edge:         #2e4a7a;
+  --sm-arrow:        #5d7398;
+  --sm-link:         #7fb0ff;
+  --sm-type:         #E5C07B;
+
+  font-size: 15px;
+
+  a { color: var(--sm-link); text-decoration: none; }
+  .sm-mono { font-family: Menlo, ui-monospace, SFMono-Regular, monospace; }
+  .sm-t2 { color: var(--panel-text-2); }
+  .sm-t3 { color: var(--panel-text-3); }
+  .sm-small { font-size: 13px; }
+  .sm-spacer { flex: 1 1 0; }
+  .sm-ty { color: var(--sm-type); }
+
+  .panel-section-title { position: relative; }
+  .sm-page { max-width: 1240px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px 40px; }
+  .sm-page-narrow { max-width: 560px; }
+
+  .sm-header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 16px;
+    h1 { font-size: 26px; font-weight: 700; }
+  }
+  // An instance's header keeps its buttons on the one line: a long name
+  // shortens, and the class name gives way on a phone.
+  .sm-header-tight {
+    flex-wrap: nowrap;
+    h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    > * { flex-shrink: 0; }
+    > h1, > .sm-spacer { flex-shrink: 1; }
+    @media (max-width: 480px) {
+      gap: 8px;
+      h1 { font-size: 22px; }
+      > .sm-spacer { display: none; }
+      > .sm-spacer + * { margin-left: auto; }
+    }
+  }
+  .sm-back {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px;
+    border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2); color: var(--panel-text); font-weight: 650;
+  }
+  .sm-back-icon { width: 40px; padding: 0; justify-content: center; }
+  .sm-header form.button_to { margin: 0; }
+  .sm-delete { color: var(--panel-text-3) !important; cursor: pointer; }
+  .sm-delete:hover { color: var(--panel-danger) !important; border-color: var(--panel-danger); }
+
+  .sm-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  // The first column in the page sits on the right, so it stays on top once
+  // the columns stack on a phone.
+  .sm-cols-reverse { flex-direction: row-reverse; }
+  // Columns made of titled sections: each title's own margin spaces them.
+  .sm-flow { gap: 0; }
+  .sm-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .sm-aside { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+
+  .sm-card {
+    background: var(--panel-surface); border: 1px solid var(--panel-line); border-radius: 16px; padding: 16px;
+    display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  }
+  .sm-card-head {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 4px; position: relative;
+    .panel-section-title { margin: 0; flex: 1 1 0; }
+  }
+  .sm-subhead { display: flex; align-items: center; gap: 8px; position: relative; }
+  .sm-subhead .panel-section-title { margin: 6px 0 0; flex: 1 1 0; }
+
+  .sm-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; position: relative;
+    background: var(--panel-surface-2); border: 1px solid var(--panel-surface-3); border-radius: 12px; color: inherit;
+  }
+  a.sm-row:active { opacity: 0.7; }
+  .sm-row-selected { border-color: var(--panel-accent); }
+  .sm-row-name { min-width: 96px; font-weight: 700; }
+  .sm-row-stack { flex-direction: column; align-items: stretch; }
+  .sm-row-body { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .sm-stack { display: flex; flex-direction: column; gap: 8px; }
+  // Positioned, so an ⓘ note in the line opens under it.
+  .sm-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; position: relative; }
+  .sm-paste {
+    summary { margin: 0; cursor: pointer; }
+    form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  }
+
+  .sm-chip {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px;
+    background: var(--panel-surface); border: 1px solid var(--panel-surface-3); font-size: 13px; white-space: nowrap;
+    font-family: Menlo, ui-monospace, monospace; color: var(--panel-text);
+  }
+  .sm-chip-group { border-style: dashed; border-color: var(--sm-edge); }
+  .sm-chip-off { opacity: 0.5; }
+  .sm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sm-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+  .sm-code {
+    font-family: Menlo, ui-monospace, monospace; font-size: 12px; background: var(--panel-surface-2);
+    border: 1px solid var(--panel-surface-3); border-radius: 6px; padding: 2px 6px; color: var(--panel-text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+
+  .sm-add {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px;
+    border: 1px dashed var(--sm-edge); font-size: 13px; font-weight: 600; --btn-fg: var(--sm-link); white-space: nowrap;
+  }
+  .sm-x {
+    width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 18px; --btn-fg: var(--panel-text-3); flex: none;
+    &:hover { --btn-fg: var(--panel-danger); }
+  }
+  .sm-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px;
+    border-radius: 12px; border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2);
+    font-weight: 650; --btn-fg: var(--panel-text); color: var(--panel-text);
+  }
+  .sm-pill {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2);
+    font-size: 13px; font-weight: 650; --btn-fg: var(--panel-text);
+  }
+  .sm-go {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; width: 100%;
+    border-radius: 12px; border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2);
+    font-family: Menlo, ui-monospace, monospace; font-size: 13px; font-weight: 650; --btn-fg: var(--panel-text);
+    &:active { background: var(--panel-accent); }
+  }
+  .sm-go-list { display: flex; flex-wrap: wrap; gap: 8px; form { flex: 1 1 30%; display: flex; } }
+  .sm-inline { display: inline-flex; margin: 0; }
+
+  // Compact inputs: the panel's full-width inputs, sized to sit in a row.
+  input[type="text"].sm-input, input[type="number"].sm-input, input[type="datetime-local"].sm-input,
+  select.sm-input {
+    width: auto !important; min-width: 0; padding: 6px 10px !important; font-size: 14px !important;
+    border-radius: 10px !important; background: var(--panel-surface-2) !important; color: var(--panel-text) !important;
+    border: 1px solid var(--panel-surface-3) !important;
+  }
+  // Element-qualified so they outrank the compact rule above, which they follow.
+  input[type="datetime-local"].sm-input { color-scheme: dark; max-width: 210px; }
+  input.sm-input.sm-mono, select.sm-input { font-family: Menlo, ui-monospace, monospace !important; }
+  input.sm-input.sm-name { width: 150px !important; font-weight: 700 !important; }
+  input.sm-input.sm-short { width: 90px !important; }
+  .sm-input.sm-wide { flex: 1 1 160px; }
+  input.sm-input.sm-invalid, select.sm-input.sm-invalid { border-color: var(--panel-danger) !important; }
+  input[type="color"].sm-color {
+    width: 28px; height: 28px; padding: 0; border: 1px solid var(--panel-surface-3); border-radius: 8px;
+    background: none; flex: none; cursor: pointer;
+  }
+  .sm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--panel-text-2); }
+  .sm-check input { accent-color: var(--panel-accent); }
+
+  .sm-seg {
+    display: inline-flex; background: var(--panel-surface-2); border: 1px solid var(--panel-surface-3);
+    border-radius: 10px; padding: 2px; gap: 2px;
+    label { display: flex; }
+    input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+    span {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 28px;
+      padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 650; color: var(--panel-text-2); cursor: pointer;
+    }
+    input:checked + span { background: var(--panel-accent); color: #fff; }
+  }
+
+  .sm-adder {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; position: relative;
+  }
+  // A section's title keeps its ⓘ beside it; its add button sits at the far end.
+  .sm-card-head .panel-section-title, .sm-subhead .panel-section-title { flex: 0 0 auto; }
+  .sm-subhead .sm-add { margin-left: auto; }
+
+  // A part shows as a read-only row; tapping it opens its form in its place.
+  .sm-item {
+    background: var(--panel-surface-2); border: 1px solid var(--panel-surface-3); border-radius: 12px;
+    min-width: 0;
+  }
+  .sm-item.sm-open { border-color: var(--panel-accent); }
+  .sm-item-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px;
+    cursor: pointer; border-radius: 12px; min-width: 0;
+    &:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: -2px; }
+  }
+  .sm-item-row.sm-grid { display: grid; }
+  .sm-item-form {
+    display: flex; flex-direction: column; gap: 10px; padding: 12px; border-top: 1px solid var(--panel-surface-3);
+  }
+  .sm-item-form[hidden], .sm-new[hidden] { display: none; }
+  .sm-new {
+    display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px;
+    background: var(--panel-surface-2); border: 1px solid var(--panel-accent);
+  }
+  .sm-form-actions { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+  .sm-remove { font-size: 13px; font-weight: 650; --btn-fg: var(--panel-danger); padding: 6px 2px; }
+  .sm-done {
+    display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 10px;
+    background: var(--panel-surface-3); font-size: 13px; font-weight: 650; --btn-fg: var(--panel-text);
+  }
+  .sm-add[aria-expanded="true"] { border-style: solid; border-color: var(--panel-accent); }
+  .sm-list-head { font-size: 13px; color: var(--panel-text-3); padding: 0 13px; }
+  .sm-mode { min-width: 44px; }
+  .sm-sig-line { overflow-wrap: anywhere; min-width: 0; }
+  .sm-open-link { align-self: center; padding-bottom: 8px; }
+  .sm-inspector-head {
+    display: flex; align-items: center; gap: 10px;
+    h2 { font-size: 20px; font-weight: 700; }
+  }
+
+  // A field: its label above it, the label's ⓘ beside the label. The ⓘ's note
+  // spans the field, so the field is what it is positioned against.
+  .sm-field { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .sm-field-wide { flex: 1 1 180px; select { width: 100% !important; } }
+  .sm-field-head { display: flex; align-items: center; min-height: 20px; }
+  .sm-field-label { font-size: 12px; font-weight: 650; color: var(--panel-text-3); letter-spacing: 0.02em; }
+  // The row, not the field, is what an ⓘ note spans, so a note beside a
+  // narrow field isn't squeezed to that field's width.
+  .sm-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; width: 100%; position: relative; }
+  .sm-fields > .sm-field { position: static; }
+  .panel-info-tip { white-space: pre-line; }
+  .sm-header + .panel-section-title { margin-top: 4px; }
+
+  // Rows of compact inputs under one row of column headings.
+  .sm-grid { display: grid; gap: 6px 8px; align-items: center; }
+  .sm-grid-head { position: relative; padding: 0 2px; }
+  .sm-row.sm-grid { display: grid; }
+  .sm-grid-values { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 0 12px; }
+  .sm-grid-parts {
+    grid-template-columns: 28px minmax(60px, 110px) minmax(90px, 1fr) minmax(90px, 170px) 28px;
+  }
+  .sm-grid-routes { grid-template-columns: minmax(80px, 170px) 14px minmax(80px, 170px) 28px; }
+  .sm-grid-routes-machine { grid-template-columns: 64px minmax(80px, 170px) 14px minmax(80px, 170px) 28px; }
+  .sm-grid input.sm-input, .sm-grid select.sm-input { width: 100% !important; }
+  .sm-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .sm-checkbox { width: 18px; height: 18px; margin: 0; accent-color: var(--panel-accent); }
+
+  // The app's duration box, its readback under it in the panel's colors.
+  .sm-duration { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  input.sm-input.sm-duration-input { width: 150px !important; }
+  .sm-grid .sm-duration, .sm-cell .sm-duration { flex: 1 1 auto; }
+  .sm-grid input.sm-input.sm-duration-input, .sm-cell input.sm-input.sm-duration-input { width: 100% !important; }
+  .byte-arg-read { font-size: 12px; line-height: 1.3; color: var(--sm-link); }
+  .byte-arg-read[data-unreadable="true"] { color: var(--panel-danger); }
+  .sm-setting .sm-duration { align-items: flex-end; }
+
+  .sm-errors { margin-bottom: 12px; }
+  .sm-errors ul { margin: 0; padding-left: 18px; }
+
+  // The machine builder's diagram.
+  .sm-diagram-wrap {
+    overflow-x: auto; background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 12px;
+  }
+  .sm-diagram { position: relative; margin: 0 auto; }
+  .sm-diagram svg { position: absolute; left: 0; top: 0; }
+  .sm-node {
+    position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 12px;
+    background: var(--panel-surface-2); border: 1.5px solid var(--sm-edge); border-radius: 14px; color: var(--panel-text);
+    overflow: hidden;
+  }
+  .sm-node-name { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .sm-node-current { border: 2px solid var(--panel-accent); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25); }
+  .sm-node-selected { background: #123068; }
+  .sm-node-here { font-size: 12px; color: var(--sm-link); font-weight: 650; }
+  .sm-any {
+    position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    border: 1.5px dashed var(--sm-edge); font-size: 10px; color: var(--panel-text-3); background: var(--panel-surface);
+  }
+  .sm-label {
+    position: absolute; transform: translate(-50%, -50%); font-family: Menlo, ui-monospace, monospace; font-size: 11px;
+    color: var(--panel-text-2); background: var(--panel-surface); border: 1px solid var(--panel-surface-3);
+    border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+  }
+  .sm-group { position: absolute; border: 1.5px dashed var(--sm-edge); border-radius: 18px; pointer-events: none; }
+  .sm-group-label { transform: none; color: var(--panel-text); border-color: var(--sm-edge); }
+
+  .sm-tabs {
+    display: inline-flex; flex-wrap: wrap; background: var(--panel-surface-2); border-radius: 12px; padding: 3px; gap: 3px;
+    a {
+      display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 9px;
+      font-family: Menlo, ui-monospace, monospace; font-size: 13px; font-weight: 600; color: var(--panel-text-2);
+    }
+    .sm-tab-on { background: var(--panel-accent); color: #fff; }
+  }
+
+  // "In the Jil editor": method signatures grouped by where they come from.
+  .sm-from { font-size: 12px; font-weight: 650; color: var(--panel-text-3); margin: 12px 2px 2px; }
+  .sm-from:first-of-type { margin-top: 2px; }
+  .sm-sig {
+    display: flex; align-items: center; gap: 8px; padding: 5px 2px; position: relative;
+    font-family: Menlo, ui-monospace, monospace; font-size: 12.5px; border-top: 1px solid var(--panel-line);
+    overflow-wrap: anywhere;
+  }
+  .sm-from + .sm-sig { border-top: 0; }
+  .sm-sig-cast { white-space: nowrap; }
+  .sm-sig .panel-info-tip { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+
+  // A task listening to a trigger, its code as the Jil editor draws it.
+  .sm-trigger { display: flex; flex-direction: column; gap: 8px; }
+  .sm-trigger-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .sm-task { border: 1px solid var(--panel-surface-3); border-radius: 12px; overflow: hidden; background: var(--panel-surface-2); }
+  .sm-task-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
+  .sm-task > summary { list-style: none; cursor: pointer; &::-webkit-details-marker { display: none; } }
+
+  .sm-timeline { position: relative; padding: 6px 14px; }
+  .sm-tl { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .sm-tl-time { width: 104px; text-align: right; font-weight: 650; flex: none; font-size: 14px; white-space: nowrap; }
+  .sm-tl-on { background: rgba(37, 99, 235, 0.14); border-radius: 10px; margin: 0 -8px; padding: 8px; }
+
+  // The live page's rows.
+  .sm-list { background: var(--panel-surface); border: 1px solid var(--panel-line); border-radius: 14px; }
+  .sm-r {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 44px; padding: 8px 14px;
+    & + .sm-r { border-top: 1px solid var(--panel-line); }
+  }
+  .sm-r-name { flex: 1 1 0; font-weight: 650; min-width: 0; }
+  .sm-r-controls { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  details.sm-r > summary {
+    list-style: none; cursor: pointer; flex: 1 1 100%; align-items: center; min-height: 28px;
+    &::-webkit-details-marker { display: none; }
+    &::after { content: "›"; font-size: 20px; line-height: 1; color: var(--panel-text-3); transition: transform 0.15s; }
+  }
+  details.sm-r[open] > summary::after { transform: rotate(90deg); }
+  // A closed <details> still lays out its empty content box, which a flex row
+  // would space out below the summary, so these rows are blocks.
+  details.sm-r { display: block; }
+  details.sm-r > .sm-r-controls { margin-top: 10px; }
+
+  textarea.sm-copy {
+    font-family: Menlo, monospace !important; font-size: 11.5px !important; line-height: 1.6;
+    background: #21374F !important; border-color: #4F677F !important; color: #ABB2BF !important;
+    white-space: pre; min-height: 320px;
+  }
+}
+
+// Jil blocks in the editor's own look, read-only.
+.sm-jil {
+  background: #21374F; padding: 2px 10px 6px; font-family: Menlo, monospace; color: #ABB2BF;
+
+  .statement {
+    position: relative; margin: 5px 0; border: 1px solid #4F677F; border-radius: 5px; background: #013080;
+    padding: 14px 12px 12px 25px;
+  }
+  .statement.commented { opacity: 0.5; filter: grayscale(0.8) brightness(0.9); }
+  .obj-info { position: absolute; top: 2px; left: 20px; font-size: 10px; white-space: nowrap; }
+  .obj-data { position: absolute; right: 4px; bottom: 1px; font-size: 10px; }
+  .obj-type { color: #E5C07B; }
+  .obj-varname { color: #61AFEF; }
+  .obj-args { display: flex; flex-wrap: wrap; align-items: center; margin-top: 5px; font-size: 12px; min-height: 10px; }
+  .obj-input {
+    display: inline-block; margin: 3px 1px; border: 1px solid #4F677F; border-radius: 4px; background: #6481A1;
+    color: #f0f0f0; font-size: 12px; height: 18px; line-height: 16px; padding: 0 4px; max-width: 220px;
+    min-width: 30px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .obj-ref { color: #9fd0ff; }
+  .content {
+    position: relative; width: 100%; min-height: 10px; padding-left: 4px;
+    &::before {
+      content: ""; position: absolute; left: -5px; top: 0; width: 2px; height: 100%;
+      border: 1px solid #4F677F; border-right: none;
+    }
+  }
+  .inline-comment { margin: 4px 0; padding: 2px 8px; font-size: 12px; font-style: italic; color: rgba(211, 211, 211, 0.55); }
+  .statement:has(> .obj-args:empty) {
+    padding-top: 8px; padding-bottom: 8px;
+    .obj-info { position: relative; top: 0; left: 0; font-size: 13px; }
+    .obj-args { display: none; }
+  }
+}
+
+// An instance's "Change state" dialog, in the site's modal and this page's
+// dark panel look. The modal's own h3 rule is blue and centered, so the title
+// is set back here.
+.modal-content.sm-dialog {
+  width: 520px;
+  text-align: left;
+
+  .panel-dialog-title { color: var(--panel-text); font-size: 20px; text-align: left; margin: 0; flex: 1 1 0; }
+  .sm-dialog-head { display: flex; align-items: center; gap: 10px; }
+  .sm-dialog-head + .panel-section-title { margin-top: 14px; }
+  .sm-list > form { margin: 0; }
+  .sm-list > form + form { border-top: 1px solid var(--panel-line); }
+  .sm-event { width: 100%; text-align: left; cursor: pointer; border-radius: 14px; }
+  .sm-event:hover { background: var(--panel-surface-2); }
+}

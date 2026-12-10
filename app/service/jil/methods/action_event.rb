@@ -112,7 +112,7 @@ class Jil::Methods::ActionEvent < Jil::Methods::Base
   end
 
   def timestamp(timestamp)
-    return if timestamp.year.negative? # Invalid date should just leave blank
+    return if timestamp.nil? || timestamp.year.negative? # Invalid date should just leave blank
 
     { timestamp: timestamp }
   end

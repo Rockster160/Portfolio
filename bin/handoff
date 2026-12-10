@@ -48,8 +48,9 @@ BYTE_ENV  = {
 }.freeze
 # Never sent, whatever else is in the tree.
 SECRET_RX = %r{(\A|/)\.env(\.|\z)|\.(pem|key|p12)\z|credentials}i
-# A prodExec stamps this into a script's first lines when it runs.
-RAN_RX    = /Executed/
+# A prodExec stamps this into a script's first lines when it runs. A devExec
+# stamps `DEV: Executed`, which says nothing about production, so it still goes.
+RAN_RX    = /PROD(UCTION)?: Executed/
 
 def fail!(message)
   warn("handoff: #{message}")

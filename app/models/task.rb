@@ -249,7 +249,8 @@ class Task < ApplicationRecord
       ].join
     }.join("\n")
 
-    (funcs + "\n" + ::Jil::Schema.for(user, keep: keep, source: source)).html_safe
+    classes = ::StateMachines::Schema.for(user)
+    (funcs + "\n" + ::Jil::Schema.for(user, keep: keep, source: source) + classes).html_safe
   end
 
   # Classes this task's code actually calls — the `Tesla` in

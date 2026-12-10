@@ -419,8 +419,9 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
       first_row.push(Text.grey(" [ico ti ti-fa-bank]?"));
     }
 
-    // Bins location (from the `bins` Jil cache, fed by a HASS sensor): at the
-    // curb (out) vs. back by the house. Same line as the bank/cameras.
+    // Bins location (the `Bins` Jil machine's settled place, fed by a HASS
+    // sensor): at the curb (out) vs. back by the house. Same line as the
+    // bank/cameras.
     let bins = cell.data.bins?.location;
     if (bins === "curb") {
       first_row.push(Text.orange(" [ico ti ti-fa-trash]Curb"));

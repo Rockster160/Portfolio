@@ -2,14 +2,18 @@ class Jil::Methods::Date < Jil::Methods::Base
   TIME_INDICES = %w[wday mday yday zday].freeze
   TIMEPIECES = %w[second minute hour day week month year].freeze
 
+  # Nothing, or something that isn't a date, stays nothing, so a date that was
+  # never set reads as false and the methods below hand back nothing for it.
   def cast(value)
+    return if value.blank?
+
     case value
     when Numeric then value < 10**10 ? Time.zone.at(value) : Time.zone.at(value / 1000.to_f)
     when String then value.in_time_zone(@jil.user.timezone)
     else value.to_datetime.in_time_zone(@jil.user.timezone)
     end
   rescue Date::Error, TypeError, NoMethodError
-    DateTime.new.in_time_zone(@jil.user.timezone)
+    nil
   end
 
   def init(line)
@@ -22,11 +26,12 @@ class Jil::Methods::Date < Jil::Methods::Base
 
   def piece(date, timepiece)
     return unless timepiece.gsub(/s$/, "").in?(TIMEPIECES + TIME_INDICES)
+    return if (date = cast(date)).nil?
 
     if timepiece == "zday"
-      cast(date).to_date.jd
+      date.to_date.jd
     else
-      cast(date).send(timepiece)
+      date.send(timepiece)
     end
   end
 
@@ -70,24 +75,28 @@ class Jil::Methods::Date < Jil::Methods::Base
 
   def adjust(date, direction, duration)
     return unless direction.in?(["+", "-"])
+    return if (date = cast(date)).nil?
 
-    cast(date).send(direction, duration.to_f)
+    date.send(direction, duration.to_f)
   end
 
   def add(date, num, timepiece)
     return unless timepiece.gsub(/s$/, "").in?(TIMEPIECES)
+    return if (date = cast(date)).nil?
 
-    cast(date) + @jil.cast(num, :Numeric).send(timepiece)
+    date + @jil.cast(num, :Numeric).send(timepiece)
   end
 
   def subtract(date, num, timepiece)
     return unless timepiece.gsub(/s$/, "").in?(TIMEPIECES)
+    return if (date = cast(date)).nil?
 
-    cast(date) - @jil.cast(num, :Numeric).send(timepiece)
+    date - @jil.cast(num, :Numeric).send(timepiece)
   end
 
   def round(date, direction, interval)
-    date = cast(date)
+    return if (date = cast(date)).nil?
+
     direction = direction.to_sym
     interval = interval.gsub(/s$/, "").to_sym
 
@@ -112,7 +121,7 @@ class Jil::Methods::Date < Jil::Methods::Base
   end
 
   def format(date, str)
-    cast(date).strftime(str.to_s)
+    cast(date)&.strftime(str.to_s)
   end
 end
 

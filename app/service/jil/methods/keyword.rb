@@ -26,6 +26,10 @@ class Jil::Methods::Keyword < Jil::Methods::Base
     when :Key then @ctx[:key]
     when :Index then @ctx[:index]
     when :Value, :Object then @ctx[:value]
+    # The instance a class method was called on (Jil::Methods::StateObject).
+    when :Self
+      input = @jil.input_data
+      input.is_a?(::Hash) ? ::JilObject.find_by(id: input[:self], user_id: @jil.user.id) : nil
     else
       evalarg(line.arg) if line.args.present?
     end

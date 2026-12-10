@@ -513,6 +513,7 @@ export default class Statement {
     let methodObj = this.schemaMethod(new_method);
     if (methodObj) {
       this.scope = methodObj.scope;
+      if (methodObj.note) { this.node.querySelector(".obj-info").title = methodObj.note; }
       methodObj.parsedArgs().forEach((item) => argsContainer.appendChild(item));
       if (methodObj.upcoming) {
         this.addError("Method is not yet implemented.");
@@ -679,6 +680,7 @@ export default class Statement {
       ].map((method) => {
         return {
           text: `#${method.name}`,
+          title: method.note,
           upcoming: method.upcoming,
           callback: () => {
             const statement = new Statement({

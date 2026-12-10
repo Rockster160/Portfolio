@@ -1,0 +1,80 @@
+<% content_for :title, "Classes" %>
+<% content_for(:body_classes) { "sm-body" } %>
+<div class="panel-app sm-app">
+  <div class="sm-page">
+    <header class="sm-header">
+      <a class="sm-back sm-back-icon" href="<%= jil_tasks_path %>" aria-label="Tasks">‹</a>
+      <h1>Classes</h1>
+    </header>
+
+    <%# The side column comes first, so New is on top once the columns stack on a phone. %>
+    <div class="sm-cols sm-cols-reverse">
+      <aside class="sm-aside sm-flow">
+        <h2 class="panel-section-title">New</h2>
+        <div class="sm-stack">
+          <%= form_with url: jil_classes_path, method: :post, local: true, class: "sm-card" do %>
+            <div class="sm-fields">
+              <%= sm_field("Name", id: "sm-new-name", info: "One word starting with a capital letter: letters and digits, no spaces, like Pet or LaundryGate. Jil calls it by this name: Pet.find(\"Whisper\").") do %>
+                <input type="text" id="sm-new-name" name="name" class="sm-input sm-mono sm-name" placeholder="Pet" required pattern="[A-Z][A-Za-z0-9]*" title="One word starting with a capital letter, like Pet" autocomplete="off" autocapitalize="words">
+              <% end %>
+              <%= sm_field("Kind", info: "class: your own Jil type, with values, methods that run your Jil tasks, and state machines if it needs them.\nmachine: one set of states on its own, like a door that's open or closed.") do %>
+                <div class="sm-seg" role="group" aria-label="Kind">
+                  <label><input type="radio" name="kind" value="standard" checked><span>class</span></label>
+                  <label><input type="radio" name="kind" value="machine"><span>machine</span></label>
+                </div>
+              <% end %>
+              <button type="submit" class="sm-add">+ Create</button>
+            </div>
+          <% end %>
+
+          <details class="sm-card sm-paste">
+            <summary class="panel-section-title">Paste as Jil</summary>
+            <%= form_with url: paste_jil_classes_path, method: :post, local: true do %>
+              <textarea name="text" class="sm-copy" required aria-label="Class as Jil"></textarea>
+              <div class="sm-line">
+                <span class="sm-spacer"></span>
+                <%= render "app_devices/info", label: "Paste as Jil", text: "Text from a class's Copy as Jil. A class with the same name is replaced." %>
+                <button type="submit" class="sm-btn">Paste</button>
+              </div>
+            <% end %>
+          </details>
+        </div>
+      </aside>
+
+      <div class="sm-main sm-flow">
+        <% [[:standard, "Classes", "Your own Jil types. Each can have values, methods that run Jil tasks, and state machines; every instance keeps its own values and state."], [:machine, "Machines", "A single set of states with its own instances, like a door that's open or closed. Its instances read their state with .state."]].each do |kind, title, info| %>
+          <% list = @classes.select { |klass| klass.kind.to_sym == kind } %>
+          <section>
+            <h2 class="panel-section-title"><%= title %><%= render "app_devices/info", label: title, text: info %></h2>
+            <div class="sm-card">
+              <% if list.empty? %>
+                <div class="panel-empty">None yet</div>
+              <% end %>
+              <% list.each do |klass| %>
+                <% colors = sm_state_colors(klass.spec) %>
+                <a class="sm-row" href="<%= jil_class_path(klass) %>">
+                  <strong class="sm-mono sm-row-name"><%= klass.name %></strong>
+                  <span class="sm-row-body sm-t3 sm-small">
+                    <%= pluralize(klass.jil_objects.size, "instance") %>
+                  </span>
+                </a>
+                <% klass.jil_objects.sort_by(&:name).each do |object| %>
+                  <a class="sm-row" href="<%= jil_object_path(object) %>" style="margin-left: 18px;">
+                    <span class="sm-mono sm-row-name"><%= object.name %></span>
+                    <span class="sm-row-body">
+                      <% klass.spec.machines.each do |machine| %>
+                        <% state = object.state_of(machine["name"]) %>
+                        <% next if state.nil? %>
+                        <span class="sm-chip"><span class="sm-dot" style="background: <%= colors[state] %>;"></span><%= state %></span>
+                      <% end %>
+                    </span>
+                  </a>
+                <% end %>
+              <% end %>
+            </div>
+          </section>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

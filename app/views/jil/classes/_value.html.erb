@@ -1,0 +1,48 @@
+<%# One value: its row, and the form that opens in its place. %>
+<% path = "values.#{index}" %>
+<% default = value["default"] %>
+<% shown = sm_default_text(value) %>
+<div class="sm-item">
+  <div class="sm-item-row sm-grid sm-grid-values" data-sm-toggle="<%= path %>" role="button" tabindex="0" aria-expanded="false">
+    <strong class="sm-mono"><%= value["name"] %></strong>
+    <span class="sm-ty sm-mono sm-small"><%= value["type"] %></span>
+    <span class="<%= shown ? "sm-t2" : "sm-t3" %>"><%= shown || "none" %></span>
+  </div>
+  <div class="sm-item-form" data-sm-panel="<%= path %>" hidden>
+    <div class="sm-fields">
+      <%= sm_field("Name", id: sm_id("#{path}.name"), info: JilClassesHelper::NAME_INFO) do %>
+        <input type="text" id="<%= sm_id("#{path}.name") %>" class="sm-input sm-mono sm-name" value="<%= value["name"] %>" placeholder="<%= JilClassesHelper::NAME_EXAMPLES[:value] %>" data-sm-field="<%= path %>.name" data-sm-rename="value" autocomplete="off" autocapitalize="off">
+      <% end %>
+      <%= sm_field("Type", id: sm_id("#{path}.type")) do %>
+        <select id="<%= sm_id("#{path}.type") %>" class="sm-input" data-sm-field="<%= path %>.type"><%= options_for_select(StateMachines::Definition::VALUE_TYPES, value["type"]) %></select>
+      <% end %>
+      <% case value["type"] %>
+      <% when "boolean" %>
+        <%= sm_field("Default", id: sm_id("#{path}.default")) do %>
+          <input type="checkbox" id="<%= sm_id("#{path}.default") %>" class="sm-checkbox" data-sm-field="<%= path %>.default" <%= "checked" if default %>>
+        <% end %>
+      <% when "date" %>
+        <%= sm_field("Default", id: sm_id("#{path}.default")) do %>
+          <input type="datetime-local" id="<%= sm_id("#{path}.default") %>" class="sm-input" value="<%= sm_parse(default)&.strftime("%Y-%m-%dT%H:%M") %>" data-sm-field="<%= path %>.default">
+        <% end %>
+      <% when "duration" %>
+        <%= sm_field("Default", id: sm_id("#{path}.default"), info: JilClassesHelper::DURATION_INFO) do %>
+          <%= sm_duration_input(id: sm_id("#{path}.default"), label: "Default", value: default, field: "#{path}.default") %>
+        <% end %>
+      <% when "schedule" %>
+        <%= sm_field("Default", id: sm_id("#{path}.default"), info: "Times of day as HH:MM, with spaces between.") do %>
+          <input type="text" id="<%= sm_id("#{path}.default") %>" class="sm-input sm-mono" value="<%= Array.wrap(default).join(" ") %>" placeholder="09:00 19:00" data-sm-field="<%= path %>.default" autocomplete="off" autocapitalize="off">
+        <% end %>
+      <% when "number" %>
+        <%= sm_field("Default", id: sm_id("#{path}.default")) do %>
+          <input type="text" inputmode="decimal" id="<%= sm_id("#{path}.default") %>" class="sm-input sm-mono sm-short" value="<%= default %>" placeholder="3" data-sm-field="<%= path %>.default" autocomplete="off">
+        <% end %>
+      <% else %>
+        <%= sm_field("Default", id: sm_id("#{path}.default")) do %>
+          <input type="text" id="<%= sm_id("#{path}.default") %>" class="sm-input" value="<%= default %>" placeholder="text" data-sm-field="<%= path %>.default" autocomplete="off">
+        <% end %>
+      <% end %>
+    </div>
+    <%= render "jil/classes/form_actions", key: path, path: path, prune: "value:#{value["name"]}", confirm: "Remove the value #{value["name"]}?" %>
+  </div>
+</div>

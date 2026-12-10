@@ -45,6 +45,8 @@ export default class Schema {
       // inside the description - "(or all for every board)" - took every word before it in as
       // an argument, and each of those was sent as `undefined`.
       const item = line.replace(/\s+\/\/\s.*$/, "")
+      // What the method does, shown when it is picked or hovered.
+      const note = line.match(/\s\/\/\s(.*)$/)?.[1]?.trim()
       let match
       if (match = item.match(/(\*?)\[([A-Z][_a-zA-Z0-9]*)\](?:::([\w-]+))?/)) {
         current = this.types[match[2]] || new Schema(match[2])
@@ -62,6 +64,7 @@ export default class Schema {
           args: args,
           returntype: cast || current.name,
           upcoming: !!item.match(/^\s*\!/),
+          note: note,
         }))
       } else if (match = (item.match(/^\s*\!?\#/) && `${current.name}.${item.replace(/  \!?#/, "")}`.match(Schema.funcRegex()))) {
         const { methodname, args, cast } = match.groups
@@ -72,6 +75,7 @@ export default class Schema {
           args: args,
           returntype: cast || current.name,
           upcoming: !!item.match(/^\s*\!/),
+          note: note,
         }))
       } else if (match = (item.match(/^\s*\!?\./) && `${current.name}.${item.replace(/  \!?\./, "")}`.match(Schema.funcRegex()))) {
         const { methodname, args, cast } = match.groups
@@ -82,6 +86,7 @@ export default class Schema {
           args: args,
           returntype: cast || current.name,
           upcoming: !!item.match(/^\s*\!/),
+          note: note,
         }))
       }
     })

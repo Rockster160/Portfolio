@@ -84,6 +84,12 @@ module Buddy
       # A person's hot links and the places showing them, both columns on the
       # person. Only ever `updated`, and only those two columns are put back.
       "HotLinks"              => "User",
+      # A Jil instance a tool sent an event to or moved a timer on. Only ever
+      # `updated`, with the whole `data` column: states, checks and timers
+      # are worked out together, so putting one back alone would leave the
+      # rest describing a state it isn't in. The wake-up trigger the engine
+      # moved is a ScheduledTrigger, which the same walk puts back itself.
+      "JilObject"             => "JilObject",
     }.freeze
 
     # Models where undoing a create HIDES the row instead of deleting it, and

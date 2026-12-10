@@ -56,6 +56,7 @@ class Jil
       section
       sms
       startup
+      state-machine
       task
       tell
       temperature

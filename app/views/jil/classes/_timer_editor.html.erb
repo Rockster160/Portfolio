@@ -1,0 +1,86 @@
+<%# One timer's settings, each saved as it changes. `follow` is this page's address with {value} where the timer's name goes, so a rename stays on it. %>
+<% index = @spec.timers.index(timer) %>
+<% path = "timers.#{index}" %>
+<% at = timer["at"] || {} %>
+<% from_value = @spec.value(at["from"]) %>
+<% durations = sm_duration_names(@spec) %>
+<% duration_info = JilClassesHelper::DURATION_INFO %>
+<section class="sm-card">
+  <div class="sm-card-head">
+    <a class="sm-back sm-back-icon" href="<%= back %>" aria-label="Back">‹</a>
+    <h2 class="sm-mono sm-spacer" style="font-size: 20px;"><%= timer["name"] %></h2>
+    <span class="sm-t3 sm-small">timer</span>
+  </div>
+  <div class="panel-settings">
+    <%= sm_setting("Name", id: sm_id("#{path}.name"), info: JilClassesHelper::NAME_INFO) do %>
+      <input type="text" id="<%= sm_id("#{path}.name") %>" class="sm-input sm-mono sm-name" value="<%= timer["name"] %>" placeholder="<%= JilClassesHelper::NAME_EXAMPLES[:timer] %>" data-sm-field="<%= path %>.name" data-sm-rename="timer" data-sm-follow="<%= follow %>" autocomplete="off" autocapitalize="off">
+    <% end %>
+    <%= sm_setting("Armed while", id: sm_id("#{path}.while"), info: JilClassesHelper::ARMED_INFO) do %>
+      <select id="<%= sm_id("#{path}.while") %>" class="sm-input" data-sm-field="<%= path %>.while"><%= sm_condition_options(@spec, timer["while"]) %></select>
+    <% end %>
+    <%= sm_setting("Measured from", id: sm_id("#{path}.at.from"), info: "entered is when Armed while began; or another timer, or a date or schedule value.") do %>
+      <select id="<%= sm_id("#{path}.at.from") %>" class="sm-input" data-sm-field="<%= path %>.at.from">
+        <%= options_for_select(
+          [["entered", "entered"]] +
+            (@spec.timers - [timer]).map { |other| [other["name"], other["name"]] } +
+            @spec.values.select { |value| value["type"].in?(["date", "schedule"]) }.map { |value| [value["name"], value["name"]] },
+          at["from"],
+        ) %>
+      </select>
+    <% end %>
+    <%= sm_setting("Before or after") do %>
+      <span class="sm-seg" role="group" aria-label="Before or after">
+        <label><input type="radio" name="<%= path %>-sign" value="-" data-sm-field="<%= path %>.at.sign" <%= "checked" if at["sign"] == "-" %>><span>−</span></label>
+        <label><input type="radio" name="<%= path %>-sign" value="+" data-sm-field="<%= path %>.at.sign" <%= "checked" if at["sign"] != "-" %>><span>+</span></label>
+      </span>
+    <% end %>
+    <%= sm_setting("By", id: sm_id("#{path}.at.amount"), info: duration_info) do %>
+      <%= sm_duration_input(id: sm_id("#{path}.at.amount"), label: "By", value: at["amount"], field: "#{path}.at.amount", names: durations) %>
+    <% end %>
+    <% if from_value&.dig("type") == "schedule" %>
+      <%= sm_setting("Gap", id: sm_id("#{path}.at.gap"), info: "For a schedule: times closer than this to when it started are skipped.") do %>
+        <%= sm_duration_input(id: sm_id("#{path}.at.gap"), label: "Gap", value: at["gap"], field: "#{path}.at.gap", names: durations) %>
+      <% end %>
+      <%= sm_setting("Every time on the list", id: sm_id("#{path}.each_slot"), info: "Goes off at each time in the schedule while armed, not just the first.") do %>
+        <input type="checkbox" id="<%= sm_id("#{path}.each_slot") %>" class="sm-checkbox" data-sm-field="<%= path %>.each_slot" <%= "checked" if timer["each_slot"] %>>
+      <% end %>
+    <% elsif from_value&.dig("type") == "date" %>
+      <%= sm_setting("Otherwise", id: sm_id("#{path}.at.fallback.amount"), info: "If the date is empty or already past, this long after entered instead.") do %>
+        <%= sm_duration_input(id: sm_id("#{path}.at.fallback.amount"), label: "Otherwise", value: at.dig("fallback", "amount"), field: "#{path}.at.fallback.amount", names: durations) %>
+      <% end %>
+    <% end %>
+    <%= sm_setting("Repeat every", id: sm_id("#{path}.every"), info: "Blank goes off once.") do %>
+      <%= sm_duration_input(id: sm_id("#{path}.every"), label: "Repeat every", value: timer["every"], field: "#{path}.every", names: durations) %>
+    <% end %>
+    <%= sm_setting("Only when", id: sm_id("#{path}.only_when"), info: "If it comes due while this isn't true, it waits and goes off the moment it is.") do %>
+      <select id="<%= sm_id("#{path}.only_when") %>" class="sm-input" data-sm-field="<%= path %>.only_when"><%= sm_condition_options(@spec, timer["only_when"]) %></select>
+    <% end %>
+    <%= sm_setting("Then send", id: sm_id("#{path}.send"), info: "An event to send when it goes off.") do %>
+      <select id="<%= sm_id("#{path}.send") %>" class="sm-input" data-sm-field="<%= path %>.send"><%= options_for_select(JilClassesHelper::BLANK_OPTION + @spec.events.pluck("name").map { |name| [name, name] }, timer["send"]) %></select>
+    <% end %>
+  </div>
+  <div class="sm-subhead"><span class="panel-section-title">Fires</span></div>
+  <%= render "jil/classes/trigger", listener: @listeners.listener(@target, :timer, timer["name"]), tasks: @listeners.tasks_for(@target, :timer, timer["name"]) %>
+  <% if @view %>
+    <% record = @view[:timers].find { |item| item[:name] == timer["name"] } %>
+    <% if record && record[:armed] %>
+      <% siblings = @spec.timers.select { |other| other["while"] == timer["while"] }.pluck("name") %>
+      <% rows = @view[:timers].select { |item| item[:armed] && item[:name].in?(siblings) }.sort_by { |item| sm_parse(item[:due] || item[:fired_at]) || Time.current } %>
+      <div class="sm-subhead"><span class="panel-section-title"><span class="sm-mono" style="text-transform: none;"><%= timer["while"] || "always" %></span> for <span class="sm-mono" style="text-transform: none;"><%= @object.name %></span> now</span></div>
+      <div class="sm-list sm-timeline">
+        <% rows.each do |item| %>
+          <% spec_timer = @spec.timer(item[:name]) %>
+          <div class="sm-tl<%= " sm-tl-on" if item[:name] == timer["name"] %>">
+            <span class="sm-tl-time<%= " sm-t3" if item[:due].blank? %>"><%= item[:due].present? ? sm_time(item[:due]) : sm_time(item[:fired_at]) %></span>
+            <strong class="sm-mono" style="min-width: 100px;"><%= item[:name] %></strong>
+            <span class="sm-t3 sm-small"><%= item[:due].blank? ? "fired" : (item[:waiting] ? "waiting" : sm_describe_at(spec_timer)) %></span>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+  <div class="sm-line">
+    <span class="sm-spacer"></span>
+    <button type="button" class="panel-btn panel-btn-danger" data-sm-remove="<%= path %>" data-sm-prune="timer:<%= timer["name"] %>" data-sm-confirm="Remove the timer <%= timer["name"] %>?" data-sm-then="<%= back %>">Remove timer</button>
+  </div>
+</section>

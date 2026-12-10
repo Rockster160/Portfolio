@@ -1,0 +1,11 @@
+<%# One `state-machine` listener and every task listening on it. %>
+<div class="sm-trigger">
+  <div class="sm-trigger-head">
+    <span class="sm-code"><%= listener %></span>
+    <span class="sm-spacer"></span>
+    <a class="sm-add" href="<%= new_jil_task_path(listener: listener) %>">+ Task</a>
+  </div>
+  <% tasks.each do |task| %>
+    <%= render "jil/classes/task", task: task, note: nil %>
+  <% end %>
+</div>
