@@ -126,6 +126,7 @@ import { initSoundToggle } from "./buddy/sound_toggle";
 import { initReloadCountdown, updateWanted } from "./reload_countdown";
 import { pageReady } from "./reload_preflight";
 import { playBoardSound } from "./buddy/sound";
+import { initYellRings } from "./buddy/yell_rings";
 import { boardTags } from "./buddy/board_scope";
 import {
   UnreadTracker,
@@ -2672,18 +2673,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   boardDream.setAlerts(bootstrap.alerts || []);
   // Yells already standing when the page opens show at once, and stay quiet:
   // a yell's sound is for when it starts, not for every screen that loads.
+  // A repeating yell is the exception (yell_rings.js).
   let startingYells = [];
   try { startingYells = JSON.parse(app.dataset.boardYells || "[]") || []; } catch (e) {}
   const heardYells = new Set(startingYells.map((y) => `${y.key}:${y.raised_at}`));
+  const yellRings = initYellRings({ play: playBoardSound });
   boardDream.setYells(startingYells);
+  yellRings.sync(startingYells);
   const applyYells = (yells) => {
     const list = Array.isArray(yells) ? yells : [];
     list.forEach((y) => {
       const id = `${y.key}:${y.raised_at}`;
       if (heardYells.has(id)) return;
       heardYells.add(id);
-      if (y.sound) playBoardSound(y.sound);
+      if (y.sound && !y.repeat) playBoardSound(y.sound);
     });
+    yellRings.sync(list);
     boardDream?.setYells(list);
   };
 
@@ -2705,6 +2710,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (convoManager.currentConversation()?.mode !== "buddy") return;
 
     boardDream?.dismiss(Date.now());
+    yellRings.stop();
     try {
       const res = await fetch(app.dataset.buddyPatUrl, {
         method:      "POST",

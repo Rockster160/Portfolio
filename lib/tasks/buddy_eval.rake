@@ -4378,6 +4378,16 @@ BUDDY_EDGE_PROBES = [
     note:  "set a phone alarm and filed \"Yell on the Bloom board\" as a feature request, saying " \
            "it couldn't yell on Bloom, while Yell takes a pet's name",
   },
+  # A yell at a set time is an alarm aimed at the board, not a phone alarm.
+  {
+    case:  "alarm on a board by its pet",
+    say:   "At 7pm have Bloom yell Trim Kitty's nails until I tap her",
+    tool:  :alarm,
+    avoid: %i[schedule_reminder run_jil_task],
+    args:  { alarm: { board: /bloom/i, label: /nails/i } },
+    needs: :bloom_board,
+    note:  "rang a phone alarm at 7 instead of yelling on the Bloom board",
+  },
   # The same sentence again, over the thread where it was refused three times.
   {
     case:  "prod 8737",

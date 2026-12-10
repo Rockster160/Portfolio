@@ -18,20 +18,26 @@ module SimpleFin
     def self.call(payload) = new(payload).call
 
     # Fetches and folds in one step. Keyword args pass straight through to the
-    # client, so a scheduled refresh can ask for balances only.
-    def self.run!(**) = call(::SimpleFin::Client.accounts(**))
+    # client, so a scheduled refresh can ask for balances only. A fetch that
+    # asked for pending charges is a complete list of them from its start date
+    # on, which is what lets one the bank has dropped be dropped here too.
+    def self.run!(**options)
+      pending_since = (options[:start_date] if options[:pending])
+      new(::SimpleFin::Client.accounts(**options), pending_since:).call
+    end
 
-    def initialize(payload)
+    def initialize(payload, pending_since: nil)
       @payload = payload || {}
+      @pending_since = pending_since
       @transaction_count = 0
       @created_count = 0
     end
 
     def call
       accounts = ::Array.wrap(@payload["accounts"])
-      accounts.each { |data| upsert_account(data) }
-
       errors = ::Array.wrap(@payload["errlist"])
+      accounts.each { |data| upsert_account(data, complete: errors.empty?) }
+
       # A 200 with a non-empty errlist means some institution did not refresh.
       # Its accounts still come back, carrying their previous balance and an
       # unchanged balance-date — which is why balance_date is stored verbatim
@@ -58,7 +64,7 @@ module SimpleFin
 
     private
 
-    def upsert_account(data)
+    def upsert_account(data, complete: true)
       account = ::BankAccount.find_or_initialize_by(simplefin_id: data["id"])
       # `kind` is deliberately absent: it is set by hand and a resync must not
       # clobber it.
@@ -78,7 +84,31 @@ module SimpleFin
       # transactions but never a past balance.
       announce_balance(account)
 
-      ::Array.wrap(data["transactions"]).each { |row| upsert_transaction(account, row) }
+      rows = ::Array.wrap(data["transactions"])
+      @payload_ids = rows.pluck("id").compact
+      rows.each { |row| upsert_transaction(account, row) }
+      drop_vanished_pending(account) if complete
+    end
+
+    # A pending charge the bank no longer lists. Either it posted under a new
+    # id, and that row has already taken this one over, or the hold was
+    # released and the money never moved. Left in place it would sit yellow
+    # forever and count in every total.
+    #
+    # Only from a fetch that asked for pending charges, and only one where
+    # every institution answered: an institution that failed to refresh sends
+    # its accounts back with no transactions, which is not the bank saying
+    # they are gone. A row an alert also described goes back to being that
+    # alert's row rather than disappearing with its category and notes.
+    def drop_vanished_pending(account)
+      return if @pending_since.nil?
+
+      vanished = account.bank_transactions.where(pending: true, occurred_at: @pending_since..)
+      vanished.where.not(simplefin_id: @payload_ids).find_each { |row|
+        next row.destroy! if row.action_event_id.nil?
+
+        row.update!(simplefin_id: nil, pending: false, posted_at: nil)
+      }
     end
 
     # Every sync, for whatever is listening to record. `slug` is the account's
@@ -132,7 +162,10 @@ module SimpleFin
         simplefin_id:  row["id"],
         bank_account:  account,
         posted_at:     timestamp(row["posted"]),
-        transacted_at: timestamp(row["transacted_at"]),
+        # A pending charge can arrive with neither time set. It happened, and
+        # recently, so it keeps the time it was first seen rather than having
+        # nowhere to sit in the table.
+        transacted_at: timestamp(row["transacted_at"]) || first_seen_at(transaction, row),
         amount_cents:  cents(row["amount"]),
         description:   row["description"],
         # The bank's name for the merchant wins, but not a blank one — an
@@ -155,12 +188,29 @@ module SimpleFin
     # Matched on the transacted timestamp when the payload carries one, since
     # that is the same instant the alert fired on. `posted` can trail it by
     # days, which would push a genuine pair outside the merge window.
+    #
+    # A posted charge tries the bank's own pending rows first: some
+    # institutions give a charge a new id when it posts, and the pending row it
+    # replaces is the same purchase, possibly already categorized. Only a
+    # pending row this payload no longer lists, so two charges that are both
+    # still pending never swallow each other.
     def adopt(account, row)
+      if row["pending"].blank?
+        replaced = ::BankTransaction.where(pending: true).where.not(simplefin_id: @payload_ids)
+        found = claim(account, row, replaced)
+        return found if found.present?
+      end
+
+      claim(account, row, ::BankTransaction.event_sourced)
+    end
+
+    def claim(account, row, candidates)
       ::SimpleFin::EventTransaction.claim(
         bank_account: account,
         amount_cents: cents(row["amount"]),
         occurred_at:  timestamp(row["transacted_at"]) || timestamp(row["posted"]),
         description:  row["description"],
+        candidates:   candidates,
       )
     end
 
@@ -173,8 +223,15 @@ module SimpleFin
       (BigDecimal(value.to_s) * 100).round
     end
 
+    def first_seen_at(transaction, row)
+      return nil if timestamp(row["posted"]).present?
+
+      transaction.transacted_at || ::Time.current
+    end
+
+    # A pending charge has not posted, and says so with a `posted` of 0.
     def timestamp(unix)
-      return nil if unix.nil?
+      return nil if unix.nil? || unix.to_i.zero?
 
       ::Time.at(unix.to_i).utc
     end

@@ -23,7 +23,9 @@ module SimpleFin
     # the last fortnight, open-ended at the recent side.
     def self.call(window_days: DEFAULT_WINDOW_DAYS, start_date: nil, end_date: nil)
       start_date ||= window_days.days.ago
-      sync = ::SimpleFin::Sync.run!(start_date: start_date, end_date: end_date)
+      # Pending charges only for a window that runs up to today: a historical
+      # one has none, and asking would only cost the Bridge more work.
+      sync = ::SimpleFin::Sync.run!(start_date:, end_date:, pending: end_date.nil?)
       # Both run unscoped on purpose: a backfilled row from 2024 has to be
       # offered the alerts and the counterparts it never got the chance to
       # match against.

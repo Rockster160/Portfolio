@@ -170,6 +170,15 @@ RSpec.describe SimpleFin::Sync do
       expect(result.accounts).to eq(1)
       expect(BankAccount.count).to eq(1)
     end
+
+    it "asks for pending charges when told to" do
+      since = 14.days.ago
+      allow(SimpleFin::Client).to receive(:accounts).and_return(payload([account_data]))
+
+      described_class.run!(start_date: since, pending: true)
+
+      expect(SimpleFin::Client).to have_received(:accounts).with(start_date: since, pending: true)
+    end
   end
 
   # The alert arrives first and the bank clears the same purchase up to four
@@ -281,6 +290,83 @@ RSpec.describe SimpleFin::Sync do
       post!("-25.00")
 
       expect(BankTransaction.count).to eq(2)
+    end
+  end
+
+  describe "pending charges" do
+    let(:since) { 14.days.ago }
+    let(:at) { 1.day.ago.to_i }
+
+    def pending_row(overrides={})
+      transaction_data({ "id" => "PND-1", "pending" => true, "posted" => 0, "transacted_at" => at }.merge(overrides))
+    end
+
+    def sync(rows, errlist: [])
+      described_class.new(
+        payload([account_data("transactions" => rows)], errlist: errlist), pending_since: since
+      ).call
+    end
+
+    it "keeps one with no times at all, at the time it was first seen" do
+      freeze_time {
+        sync([pending_row("transacted_at" => nil)])
+
+        row = BankTransaction.last
+        expect(row.posted_at).to be_nil
+        expect(row.transacted_at).to eq(Time.current)
+      }
+    end
+
+    it "becomes the posted charge when the bank gives it a new id" do
+      sync([pending_row])
+      BankTransaction.last.update!(category: "groceries")
+
+      sync([transaction_data("id" => "TRN-9", "posted" => 1.hour.ago.to_i, "transacted_at" => at)])
+
+      expect(BankTransaction.count).to eq(1)
+      row = BankTransaction.last
+      expect(row.simplefin_id).to eq("TRN-9")
+      expect(row).not_to be_pending
+      expect(row.category).to eq("groceries")
+    end
+
+    it "never lets one pending charge swallow another of the same amount" do
+      sync([pending_row, pending_row("id" => "PND-2")])
+
+      expect(BankTransaction.where(pending: true).count).to eq(2)
+    end
+
+    it "drops one the bank stopped listing" do
+      sync([pending_row])
+
+      expect { sync([]) }.to(change(BankTransaction, :count).by(-1))
+    end
+
+    it "hands one an alert described back to the alert" do
+      sync([pending_row])
+      event = ActionEvent.create!(user: User.me, name: "Transaction", timestamp: Time.zone.at(at))
+      BankTransaction.last.update!(action_event: event)
+
+      sync([])
+
+      row = BankTransaction.last
+      expect(row.simplefin_id).to be_nil
+      expect(row).not_to be_pending
+      expect(row.action_event).to eq(event)
+    end
+
+    it "keeps them when an institution failed to refresh" do
+      sync([pending_row])
+
+      expect { sync([], errlist: [{ "code" => "gen.auth" }]) }.not_to(change(BankTransaction, :count))
+    end
+
+    it "keeps them on a fetch that did not ask for pending charges" do
+      sync([pending_row])
+
+      expect {
+        described_class.call(payload([account_data("transactions" => [])]))
+      }.not_to(change(BankTransaction, :count))
     end
   end
 
