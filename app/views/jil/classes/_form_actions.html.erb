@@ -1,0 +1,11 @@
+<%# The foot of an open row's form: removing it, and closing the form back to its row. Changes save as they're made, so closing is all Done does. %>
+<% prune = local_assigns[:prune] %>
+<% confirm = local_assigns[:confirm] %>
+<% after = local_assigns[:after] %>
+<div class="sm-form-actions">
+  <% if local_assigns[:path] %>
+    <button type="button" class="sm-remove" data-sm-remove="<%= path %>"<% if prune %> data-sm-prune="<%= prune %>"<% end %><% if confirm %> data-sm-confirm="<%= confirm %>"<% end %><% if after %> data-sm-then="<%= after %>"<% end %>><%= local_assigns[:label] || "Remove" %></button>
+  <% end %>
+  <span class="sm-spacer"></span>
+  <button type="button" class="sm-done" data-sm-toggle="<%= key %>">Done</button>
+</div>

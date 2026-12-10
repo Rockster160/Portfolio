@@ -1,0 +1,8 @@
+<details class="sm-task" open>
+  <summary class="sm-task-head">
+    <strong class="sm-spacer"><%= task.name %></strong>
+    <% if note %><span class="sm-code"><%= note %></span><% end %>
+    <a class="sm-small" href="<%= jil_task_path(task) %>">Open</a>
+  </summary>
+  <div class="sm-jil"><%= render "jil/classes/statements", lines: sm_jil_lines(task.code) %></div>
+</details>

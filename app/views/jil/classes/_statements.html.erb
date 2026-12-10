@@ -1,0 +1,12 @@
+<%# A task's lines as the Jil editor draws them, read-only. obj-args stays free of whitespace so an argument-less block reads as :empty. %>
+<% lines.each do |line| %>
+  <% if line.inline_comment? %>
+    <div class="inline-comment">## <%= line.inline_comment %></div>
+  <% else %>
+    <div class="statement<%= " commented" if line.commented? %>">
+      <div class="obj-info"><span class="obj-varname"><%= line.varname %></span> = [<span class="<%= line.objname.to_s.match?(/\A[A-Z]/) ? "obj-type" : "obj-varname" %>"><%= line.objname %></span>.<%= line.methodname %>]</div>
+      <div class="obj-args"><% line.args.each do |arg| %><% if arg.is_a?(Array) %><div class="content"><%= render "jil/classes/statements", lines: arg %></div><% else %><% text, ref = sm_jil_arg(arg) %><span class="obj-input<%= " obj-ref" if ref %>"><%= text %></span><% end %><% end %></div>
+      <div class="obj-data">→<span class="obj-type"><%= line.cast %></span></div>
+    </div>
+  <% end %>
+<% end %>

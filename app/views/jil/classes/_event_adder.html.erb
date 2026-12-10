@@ -1,0 +1,15 @@
+<%# The form "+ Event" opens: a new event with its first route. On a machine's page the route is that machine's. %>
+<% route = machine ? { from: "$from", to: "$to", machine: machine } : { from: "$from", to: "$to" } %>
+<div class="sm-new" data-sm-panel="new-event" hidden>
+  <div class="sm-adder" data-sm-add="events" data-sm-shape="<%= { name: "$name", routes: [route] }.to_json %>">
+    <%= sm_field("Name", id: "sm-new-event-name", info: JilClassesHelper::NAME_INFO) do %>
+      <input type="text" id="sm-new-event-name" class="sm-input sm-mono sm-name" name="name" required placeholder="<%= JilClassesHelper::NAME_EXAMPLES[:event] %>" autocomplete="off" autocapitalize="off">
+    <% end %>
+    <%= sm_field("From", id: "sm-new-event-from", info: JilClassesHelper::FROM_INFO) do %>
+      <select id="sm-new-event-from" class="sm-input" name="from" required><%= options_for_select(JilClassesHelper::BLANK_OPTION) %><%= sm_from_options(@spec, machine, nil) %></select>
+    <% end %>
+    <%= sm_field("To", id: "sm-new-event-to") do %>
+      <select id="sm-new-event-to" class="sm-input" name="to" required><%= options_for_select(JilClassesHelper::BLANK_OPTION) %><%= sm_to_options(@spec, machine, nil) %></select>
+    <% end %>
+  </div>
+</div>

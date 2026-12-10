@@ -854,6 +854,19 @@ Rails.application.routes.draw do
     resources :user_cache, path: :cache
     resources :gpt_presets, path: :gpt, except: :show
     resources :secrets, only: [:index, :create, :edit, :update, :destroy]
+    resources :classes, only: [:index, :show, :create, :update, :destroy] do
+      get "machines/:machine", action: :machine, on: :member, as: :machine
+      post :paste, on: :collection
+    end
+    resources :objects, only: [:show, :create, :destroy] do
+      member do
+        post :fire
+        post :force
+        post :value
+        post :reset
+        post :timer
+      end
+    end
   end
   get "t/:id" => "jil/tasks#trigger", as: :task_trigger
   get "r/:id" => "jil/scan_runs#show", as: :task_scan_run
