@@ -11,6 +11,7 @@ struct RootView: View {
       .background(SitePalette.current(scheme).page.ignoresSafeArea())
       .ignoresSafeArea(edges: .bottom)
       .overlay(alignment: .top) { LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button) }
+      .overlay(alignment: .top) { BusyNote(responsiveness: model.responsiveness, palette: SitePalette.current(scheme)) }
   }
 }
 

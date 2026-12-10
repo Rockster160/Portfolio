@@ -20,8 +20,16 @@ final class FeatureManager {
 
   /// The server's settings, as just fetched. Options can change while a feature stays on, so the
   /// ones that read them are restarted too.
+  ///
+  /// Settings that come back the same, as they almost always do, change nothing here: restarting
+  /// location, the Siri phrases and the widgets each time is main-thread work, and a launch fetches
+  /// the settings more than once.
   func apply(features: Set<Feature>, preferences: Preferences, hotLinks: [HotLink], watchOnly: [HotLink], places: HotLink.Places) {
     let before = enabled
+    let preferencesChanged = preferences != Preferences.current
+    let linksChanged = hotLinks != HotLink.all || watchOnly != HotLink.watchOnly || places != HotLink.places
+    guard features != before || preferencesChanged || linksChanged else { return }
+
     enabled = features
     Feature.enabled = features
     Preferences.current = preferences
@@ -30,11 +38,12 @@ final class FeatureManager {
     HotLink.places = places
     for feature in features.subtracting(before) { start(feature) }
     for feature in before.subtracting(features) { stop(feature) }
-    if features.contains(.location), before.contains(.location) { LocationService.shared.start() }
+    if preferencesChanged, features.contains(.location), before.contains(.location) { LocationService.shared.start() }
     QuickActions.refresh()
     WatchLink.shared.update()
-    // Siri learns hot link and routine names only when told the list changed.
-    BuddyShortcuts.updateAppShortcutParameters()
+    // Siri learns hot link and routine names only when told the list changed. Being told sends it
+    // asking every picker for its suggestions, so it's told only then.
+    if linksChanged { BuddyShortcuts.updateAppShortcutParameters() }
     WidgetCenter.shared.reloadAllTimelines()
   }
 

@@ -56,8 +56,32 @@ struct Catalog: Codable, Equatable {
 
   @discardableResult
   static func refresh() async throws -> Catalog {
-    let catalog = try await APIClient.shared.get("api/ios/catalog", as: Catalog.self)
-    cached = catalog
+    try await CatalogFetch.shared.fetch()
+  }
+}
+
+/// One fetch of the catalog at a time, and its answer for anyone else asking within a few seconds:
+/// when Siri's phrases are refreshed, iOS asks every picker for its suggestions at once, which was
+/// a dozen requests for the same list.
+private actor CatalogFetch {
+  static let shared = CatalogFetch()
+
+  /// Long enough to cover one round of iOS asking, short enough that a change on the site shows
+  /// up on the next look.
+  private static let fresh: TimeInterval = 10
+
+  private var running: Task<Catalog, Error>?
+  private var last: (catalog: Catalog, at: Date)?
+
+  func fetch() async throws -> Catalog {
+    if let last, Date().timeIntervalSince(last.at) < Self.fresh { return last.catalog }
+    if let running { return try await running.value }
+    let task = Task { try await APIClient.shared.get("api/ios/catalog", as: Catalog.self) }
+    running = task
+    defer { running = nil }
+    let catalog = try await task.value
+    last = (catalog, Date())
+    if catalog != Catalog.cached { Catalog.cached = catalog }
     return catalog
   }
 }

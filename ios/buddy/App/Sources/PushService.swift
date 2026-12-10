@@ -134,8 +134,43 @@ enum DeviceSync {
     var appIcon: String?
   }
 
+  @MainActor private static var current: Task<Void, Never>?
+  @MainActor private static var following: Task<Void, Never>?
+  @MainActor private static var followingTurnOn: Set<Feature> = []
+
+  /// One sync at a time. A launch asks from several places at once (coming to the front, the push
+  /// token arriving, the Live Activity token, the page opening); one asked for while another is
+  /// out waits for a single sync after it, which carries every feature they asked to turn on and
+  /// whatever changed meanwhile.
+  @MainActor
   static func push(turnOn: [Feature] = []) async {
     guard Session.isSignedIn else { return }
+    guard let current else {
+      await run(turnOn: Set(turnOn))
+      return
+    }
+    followingTurnOn.formUnion(turnOn)
+    if following == nil {
+      following = Task {
+        await current.value
+        let features = followingTurnOn
+        followingTurnOn = []
+        following = nil
+        await run(turnOn: features)
+      }
+    }
+    await following?.value
+  }
+
+  @MainActor
+  private static func run(turnOn: Set<Feature>) async {
+    let task = Task { await send(turnOn: Array(turnOn)) }
+    current = task
+    await task.value
+    if current == task { current = nil }
+  }
+
+  private static func send(turnOn: [Feature]) async {
     let (deviceName, kind, model, osVersion) = await MainActor.run {
       (DeviceKind.deviceName, DeviceKind.current, DeviceKind.model, UIDevice.current.systemVersion)
     }

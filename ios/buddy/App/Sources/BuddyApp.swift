@@ -46,6 +46,7 @@ final class AppModel: ObservableObject {
 
   let shell: WebShell
   let progress: PageProgress
+  let responsiveness: Responsiveness
   @Published private(set) var signedIn = Session.isSignedIn
   var route: DeepLink.Route? {
     didSet { if let route { apply(route) } }
@@ -58,6 +59,7 @@ final class AppModel: ObservableObject {
   init() {
     shell = WebShell { name, args in try await AppBridge.handle(name, args) }
     progress = PageProgress(webView: shell.webView)
+    responsiveness = Responsiveness(webView: shell.webView)
     shell.handleAppURL = { AppModel.shared.handle(url: $0) }
     shell.openExternally = { UIApplication.shared.open($0) }
     shell.sessionExpired = { AppModel.shared.reloadPage() }
@@ -85,8 +87,11 @@ final class AppModel: ObservableObject {
     UNUserNotificationCenter.current().setBadgeCount(0)
     Task {
       await QuickActions.performPending()
-      _ = try? await Catalog.refresh()
-      BuddyShortcuts.updateAppShortcutParameters()
+      // Siri's routine and list names come from the catalog, so it's told only when that changed.
+      let before = Catalog.cached
+      if let fresh = try? await Catalog.refresh(), fresh != before {
+        BuddyShortcuts.updateAppShortcutParameters()
+      }
       await DeviceSync.push()
       await FeatureManager.shared.syncAll(reason: "foreground")
       WidgetCenter.shared.reloadAllTimelines()
