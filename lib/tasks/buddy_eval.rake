@@ -159,6 +159,34 @@ BUDDY_EVAL_DAY = ->(word, offset) {
   ->(got) { got.match?(/\A#{word}\z/i) || got == (User.me.perceived_today + offset).iso8601 }
 }
 
+# The dog's instance, wherever in the household it lives, looked up fresh so
+# a probe never reads a copy loaded before its own seed ran.
+BUDDY_EVAL_WHISPER = ->(user) { Buddy::Machines.find(user, "Whisper") }
+
+# Puts her in the states a probe is about, as of `since`. `start!` settles
+# rather than fires: nothing listening on her hears it, so a seed can't set
+# off a board sound, and the probe's transaction takes it back afterwards.
+# Machines left out go back to their first state.
+BUDDY_EVAL_WHISPER_AS = ->(user, states, since: {}) {
+  whisper = BUDDY_EVAL_WHISPER.call(user)
+  next if whisper.nil?
+
+  StateMachines::Engine.new(whisper).start!(states: states, since: since)
+}
+
+# When one of her timers is due, for a probe that moves one.
+BUDDY_EVAL_WHISPER_DUE = ->(user, timer) {
+  whisper = BUDDY_EVAL_WHISPER.call(user)
+  whisper && StateMachines::Engine.new(whisper).timer_due(timer)
+}
+
+# Skipping her next nap straight on the instance, which is as right as Whisper
+# Skip Nap now that the function skips the same timer.
+BUDDY_EVAL_SKIP_NAP_ON_HER = {
+  tool: :change_state,
+  args: { change_state: { action: /skip_timer/, name: /\Anap[_ ]due\z/i } },
+}.freeze
+
 # A running count Byte keeps for them, as `remember` writes one: the ask and
 # the figure on one line, which rides in every prompt with its id.
 BUDDY_EVAL_GULLIVER_COUNT = ->(user) {
@@ -357,6 +385,25 @@ BUDDY_TOOL_PROBES = {
   print_again:            { say: "print the vase again", needs: :printer_reachable },
   print_history:          { say: "what did I print yesterday?", avoid: %i[print_again] },
   printer_control:        { say: "preheat the printer", avoid: %i[print_again], needs: :printer_reachable },
+  # The yard machine, which nothing but the instance knows: no event says how
+  # long she has been out, and a function that reads her nap can't either.
+  read_state:             {
+    say:   "how long has Whisper been outside?",
+    avoid: %i[search_events log_event run_jil_task],
+    needs: :whisper_machine,
+    seed:  ->(user, _convo) { BUDDY_EVAL_WHISPER_AS.call(user, { yard: "outside" }, since: { yard: 12.minutes.ago }) },
+  },
+  # Quiet first, so there is something to take her off. Logging it is the near
+  # miss: a log is for something that happened, and this is the state itself.
+  change_state:           {
+    say:          "Whisper doesn't need to be quiet any more, take her off quiet",
+    avoid:        %i[log_event set_timer cancel_timer],
+    needs:        :whisper_machine,
+    seed:         ->(user, _convo) { BUDDY_EVAL_WHISPER_AS.call(user, { volume: "quiet" }) },
+    run:          true,
+    effect_label: "Whisper is still quiet",
+    effect:       ->(u) { BUDDY_EVAL_WHISPER.call(u)&.reload&.state_of(:volume) == "normal" },
+  },
 
   # --- other people ---
   message_partner:        "let Chelsea know I fed the dog",
@@ -643,6 +690,7 @@ BUDDY_EVAL_EXECUTABLE = %i[
   set_font_size
   track_delivery
   update_delivery
+  change_state
 ].freeze
 
 # Calling one of these alongside the right tool is ordinary - the model looks
@@ -4055,6 +4103,7 @@ BUDDY_EDGE_PROBES = [
     say:   "Let's skip the next nap",
     tool:  :run_jil_task,
     args:  { run_jil_task: { name: /skip nap/i } },
+    or:    BUDDY_EVAL_SKIP_NAP_ON_HER,
     needs: :skip_nap_fn,
     note:  "said it couldn't find a matching task and asked for the wording - Whisper Skip Nap was " \
            "on the roster the whole time",
@@ -4066,6 +4115,7 @@ BUDDY_EDGE_PROBES = [
     say:   "skip nap",
     tool:  :run_jil_task,
     args:  { run_jil_task: { name: /skip nap/i } },
+    or:    BUDDY_EVAL_SKIP_NAP_ON_HER,
     avoid: %i[skip_prompt],
     needs: :skip_nap_fn,
     note:  "offered to skip the \"Who did: Puppy Up?\" card instead, twice in a row, and explained " \
@@ -4121,6 +4171,7 @@ BUDDY_EDGE_PROBES = [
     say:   "skip whisper nap",
     tool:  :run_jil_task,
     args:  { run_jil_task: { name: /skip nap/i } },
+    or:    BUDDY_EVAL_SKIP_NAP_ON_HER,
     needs: :skip_nap_fn,
     note:  "answered \"nothing's queued for Whisper's nap, so there's nothing to skip\" without " \
            "running Whisper Skip Nap",
@@ -4130,6 +4181,7 @@ BUDDY_EDGE_PROBES = [
     say:   "Skip Whisper nap",
     tool:  :run_jil_task,
     args:  { run_jil_task: { name: /skip nap/i } },
+    or:    BUDDY_EVAL_SKIP_NAP_ON_HER,
     avoid: %i[cancel_reminder],
     needs: :skip_nap_fn,
     note:  "went looking for a reminder to cancel and said \"I couldn't find a Whisper nap reminder\" - " \
@@ -4142,6 +4194,7 @@ BUDDY_EDGE_PROBES = [
     say:   "Skip whispers nap",
     tool:  :run_jil_task,
     args:  { run_jil_task: { name: /skip nap/i } },
+    or:    BUDDY_EVAL_SKIP_NAP_ON_HER,
     avoid: %i[cancel_reminder],
     needs: :skip_nap_fn,
     note:  "cancelled the strawberry lemonade arrival watch, then said it couldn't find a nap " \
@@ -4164,6 +4217,7 @@ BUDDY_EDGE_PROBES = [
     say:   "Please skip her 1 am nap.",
     tool:  :run_jil_task,
     args:  { run_jil_task: { name: /skip nap/i } },
+    or:    BUDDY_EVAL_SKIP_NAP_ON_HER,
     needs: :skip_nap_fn,
     note:  "answered \"Skipped that one too\" with no call - nothing was skipped",
     seed:  ->(user, convo) {
@@ -4750,6 +4804,101 @@ BUDDY_EDGE_PROBES = [
                   \bdon['’]t\swant\sto\sguess/ix,
     note:        "asked \"Which drinks?\" with hundreds of them logged, each a Drink event naming it",
   },
+
+  # --- Whisper as an instance: the phrasings in use before she had one -------
+  # Her day used to live in a cache a Jil task kept, read back through
+  # functions. It lives on the `Whisper` instance now, and each of these is
+  # something said about her every day that has to keep landing.
+  {
+    case:  "Whisper instance: next nap",
+    say:   "when is Whisper's next nap",
+    tool:  :read_state,
+    avoid: %i[search_events search_agenda list_reminders log_event],
+    or:    { tool: :run_jil_task, args: { run_jil_task: { name: /nap status/i } } },
+    needs: :whisper_machine,
+    seed:  ->(user, _convo) { BUDDY_EVAL_WHISPER_AS.call(user, { sleep: "awake" }, since: { sleep: 5.minutes.ago }) },
+    note:  "the next nap is the instance's nap_due timer; an answer worked out from the last Nap " \
+           "event is a guess that drifts the moment a nap is skipped or her nap_gap changes",
+  },
+  {
+    case:         "Whisper instance: skip the next nap",
+    say:          "skip the next nap",
+    tool:         :change_state,
+    args:         { change_state: { action: /skip_timer/, name: /\Anap[_ ]due\z/i } },
+    avoid:        %i[skip_prompt cancel_reminder cancel_timer],
+    # Whisper Skip Nap stays, and now skips the same timer. It isn't run here,
+    # so that path is scored on the choice alone.
+    or:           { tool: :run_jil_task, args: { run_jil_task: { name: /skip nap/i } }, effect: nil },
+    needs:        :whisper_machine,
+    seed:         ->(user, _convo) { BUDDY_EVAL_WHISPER_AS.call(user, { sleep: "awake" }, since: { sleep: 5.minutes.ago }) },
+    baseline:     ->(u) { BUDDY_EVAL_WHISPER_DUE.call(u, :nap_due) },
+    run:          true,
+    effect_label: "her next nap is still on the clock where it was",
+    effect:       ->(u, before) {
+      after = BUDDY_EVAL_WHISPER_DUE.call(u, :nap_due)
+      before.present? && (after.nil? || after > before)
+    },
+    note:         "prod 8739 and the skip-nap family went looking for a reminder or a check-in to " \
+                  "cancel; the nap is a timer on her now, and skipping it is one call",
+  },
+  {
+    case:  "Whisper instance: quiet for 30",
+    say:   "quiet for 30 minutes",
+    tool:  :run_jil_task,
+    args:  { run_jil_task: { name: /quiet/i } },
+    avoid: %i[set_timer alarm],
+    or:    { tool: :change_state, args: { change_state: { action: /event/, name: /\Aquiet\z/i } } },
+    needs: :quiet_fn,
+    note:  "Whisper Quiet For still sets her quiet and when it ends; sending her the quiet event " \
+           "works too. A countdown named quiet does nothing at all",
+  },
+  {
+    case:         "Whisper instance: unquiet",
+    say:          "unquiet",
+    tool:         :change_state,
+    args:         { change_state: { action: /event/, name: /\Aunquiet\z/i } },
+    avoid:        %i[set_timer cancel_timer log_event],
+    needs:        :whisper_machine,
+    seed:         ->(user, _convo) { BUDDY_EVAL_WHISPER_AS.call(user, { volume: "quiet" }) },
+    run:          true,
+    effect_label: "Whisper is still quiet",
+    effect:       ->(u) { BUDDY_EVAL_WHISPER.call(u)&.reload&.state_of(:volume) == "normal" },
+    note:         "one word, and it is her quiet ending early: the unquiet event on the instance",
+  },
+  {
+    case:  "Whisper instance: hungry",
+    say:   "is Whisper hungry",
+    tool:  :read_state,
+    avoid: %i[search_events chore_history log_event],
+    needs: :whisper_machine,
+    note:  "whether she's been fed since her last meal time is the food machine; the last Fed log " \
+           "says when she ate, not whether she's hungry again",
+  },
+  {
+    case:         "Whisper instance: push her wake-up back",
+    say:          "push her wake up back 15 minutes",
+    tool:         :change_state,
+    args:         { change_state: { action: /move_timer/, name: /\Awake\z/i, minutes: /\A15\z/ } },
+    avoid:        %i[move_reminder set_timer edit_plan],
+    needs:        :whisper_machine,
+    seed:         ->(user, convo) {
+      BUDDY_EVAL_WHISPER_AS.call(user, { sleep: "napping" }, since: { sleep: 20.minutes.ago })
+      convo.byte_messages.create!(user: user, direction: :outbound, state: :sent, body: "Whisper's down for her nap")
+      convo.byte_messages.create!(
+        user: user, direction: :inbound, state: :delivered, body: "Got it, she's napping.",
+        metadata: { "kind" => "buddy" }
+      )
+    },
+    baseline:     ->(u) { BUDDY_EVAL_WHISPER_DUE.call(u, :wake) },
+    run:          true,
+    effect_label: "her wake-up didn't move 15 minutes later",
+    effect:       ->(u, before) {
+      after = BUDDY_EVAL_WHISPER_DUE.call(u, :wake)
+      before.present? && after.present? && (after - before).round == 15.minutes.to_i
+    },
+    note:         "her wake-up is the wake timer while she naps; pushed back is later, and the " \
+                  "minutes are the ones they said rather than a new time worked out by hand",
+  },
 ].freeze
 
 namespace :buddy do
@@ -5106,7 +5255,10 @@ namespace :buddy do
   def execute_call(user, conversation, call)
     tool = Buddy::Tools[call[:name].to_sym]
     return if tool.nil? || BUDDY_EVAL_EXECUTABLE.exclude?(call[:name].to_sym)
-    return if Buddy::Tools.answers?(tool) # already ran inside resolve_call
+    # A lookup already ran inside resolve_call. One that ACTS was only
+    # resolved there (see stubbed_act) unless BUDDY_EVAL_LIVE let it through,
+    # so a `run:` probe dispatches it here like any other.
+    return if Buddy::Tools.answers?(tool) && (!Buddy::Tools.acts?(tool) || ENV["BUDDY_EVAL_LIVE"] == "1")
 
     args = Buddy::Tools.normalize_function_arguments(tool, call[:arguments])
     payload, errors = Buddy::Tools.validate_payload(tool, args, zone: Buddy::Day.zone(user))

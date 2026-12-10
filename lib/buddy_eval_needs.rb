@@ -180,6 +180,16 @@ module BuddyEvalNeeds
     # A copy from before its args were labeled gives the model no keys to send.
     venmo_fn:             { label: "the Venmo function with labeled args", check: ->(u) { jil(u, /"Note" TAB String/) && jil(u, /venmo/i) } },
     skip_nap_fn:          { label: "the Whisper Skip Nap function", check: ->(u) { jil(u, /skip nap/i) } },
+    # The machines the Whisper probes seed and read, not only an instance by
+    # that name: one from before `yard` or the nap timer existed can't answer.
+    whisper_machine:      {
+      label: "a Whisper instance with sleep, yard, food and volume machines",
+      check: ->(u) {
+        spec = Buddy::Machines.find(u, "Whisper")&.spec
+        spec.present? && %w[sleep yard food volume].all? { |machine| spec.machine(machine) } &&
+          spec.timer("nap_due").present? && spec.timer("wake").present?
+      },
+    },
     yell_fn:              { label: "the board Yell function", check: ->(u) { jil(u, /\Ayell\z|"Board" TAB String/i) } },
     # "Yell on Cobalt Dishes" only splits into a board and a message when Cobalt
     # names a board, by its own name or by the pet on it.

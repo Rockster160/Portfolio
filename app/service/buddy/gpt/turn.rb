@@ -493,7 +493,9 @@ module Buddy
         return resolve_failure(outcome[:error]) unless outcome[:ok]
         return resolve_failure("#{tool[:name]} returned nothing readable") unless outcome[:data].is_a?(Hash)
 
-        outcome[:data].merge(status: :answered, note: ANSWER_NOTE)
+        # An undo descriptor is for Undo, which dispatch has already handed it
+        # to, and holds a whole row the model has no use for.
+        outcome[:data].except(:revert, :reverts).merge(status: :answered, note: ANSWER_NOTE)
       end
 
       # Args that describe HOW MUCH or WHEN rather than WHAT. Two calls differing

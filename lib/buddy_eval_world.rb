@@ -101,8 +101,15 @@ class BuddyEvalWorld
         return false if record.nil?
 
         # A blob's `destroy` drops the row and leaves its file in storage;
-        # `purge` takes both.
-        record.is_a?(ActiveStorage::Blob) ? record.purge : record.destroy!
+        # `purge` takes both. An instance goes through its engine, which takes
+        # its scheduled wake-up with it.
+        if record.is_a?(ActiveStorage::Blob)
+          record.purge
+        elsif record.is_a?(JilObject)
+          StateMachines::Engine.new(record).destroy!
+        else
+          record.destroy!
+        end
       end
       true
     rescue StandardError => e
@@ -115,6 +122,106 @@ class BuddyEvalWorld
 
   # A plan id no reply will ever have: real ones are `p` and a message id.
   EVAL_PLAN_ID = "p900000001".freeze
+
+  # Pet as the plan for her lays it out: the class holds what any dog would
+  # have, and only what reads another instance is Whisper's own.
+  PET = {
+    values:   [
+      { name: "nap_length", type: "duration", default: "2h" },
+      { name: "nap_gap", type: "duration", default: "1h30m" },
+      { name: "nap_times", type: "schedule", default: "12:00 17:00 22:00" },
+      { name: "meal_times", type: "schedule", default: "09:00 19:00" },
+      { name: "fed_gap", type: "duration", default: "3h" },
+      { name: "potty_every", type: "duration", default: "2h" },
+      { name: "quiet_until", type: "date" },
+      { name: "quiet_length", type: "duration", default: "30m" },
+    ],
+    machines: [
+      { name: "sleep", states: %w[awake napping overnight] },
+      { name: "yard", states: %w[inside outside] },
+      { name: "place", states: %w[home gone] },
+      { name: "food", states: %w[fed hungry] },
+      { name: "volume", states: %w[normal quiet] },
+    ],
+    events:   [
+      {
+        name:     "nap_toggle",
+        cooldown: "15s",
+        routes:   [
+          { from: "awake", to: "napping" },
+          { from: "napping", to: "awake" },
+          { from: "overnight", to: "awake" },
+        ],
+      },
+      { name: "nap_hold", routes: [{ from: "awake", to: "overnight" }, { from: "napping", to: "overnight" }] },
+      { name: "nap", routes: [{ from: "awake", to: "napping" }] },
+      { name: "bedtime", routes: [{ from: "awake", to: "overnight" }, { from: "napping", to: "overnight" }] },
+      { name: "wake_up", routes: [{ from: "napping", to: "awake" }, { from: "overnight", to: "awake" }] },
+      { name: "go_out", routes: [{ from: "inside", to: "outside" }] },
+      { name: "come_in", routes: [{ from: "outside", to: "inside" }] },
+      { name: "door", routes: [{ from: "inside", to: "outside" }, { from: "outside", to: "inside" }] },
+      {
+        name:   "leave",
+        routes: [
+          { from: "home", to: "gone" },
+          { from: "napping", to: "awake" },
+          { from: "overnight", to: "awake" },
+        ],
+      },
+      { name: "come_home", routes: [{ from: "gone", to: "home" }] },
+      { name: "get_hungry", routes: [{ from: "fed", to: "hungry" }] },
+      { name: "fed", routes: [{ from: "hungry", to: "fed" }, { from: "fed", to: "fed" }] },
+      { name: "quiet", routes: [{ from: "normal", to: "quiet" }, { from: "quiet", to: "quiet" }] },
+      { name: "unquiet", routes: [{ from: "quiet", to: "normal" }] },
+    ],
+    checks:   [
+      { name: "asleep", mode: "any", parts: [{ is: "napping" }, { is: "overnight" }] },
+      { name: "around", parts: [{ is: "awake" }, { is: "home" }] },
+      { name: "settled", parts: [{ check: "around", held: "2m" }, { is: "normal" }] },
+      { name: "wants_food", parts: [{ is: "hungry" }, { check: "around" }] },
+    ],
+    timers:   [
+      { name: "nap_due", while: "awake", at: { from: "nap_times", gap: "nap_gap" }, only_when: "settled" },
+      { name: "nap_ring", while: "awake", at: { from: "nap_due" }, every: "5m", only_when: "settled" },
+      { name: "free_fae", while: "napping", at: { amount: "5m" } },
+      { name: "wake", while: "napping", at: { amount: "nap_length" } },
+      { name: "take_cover", while: "napping", at: { from: "wake", sign: "-", amount: "5m" } },
+      { name: "wake_ring", while: "napping", at: { from: "wake" }, every: "5m", only_when: "normal" },
+      { name: "potty", while: "inside", at: { amount: "potty_every" }, only_when: "settled" },
+      {
+        name:  "get_hungry_at",
+        while: "fed",
+        send:  "get_hungry",
+        at:    { from: "meal_times", gap: "fed_gap" },
+      },
+      {
+        name:      "hungry_alarm",
+        while:     "wants_food",
+        at:        { amount: "45m" },
+        every:     "45m",
+        only_when: "normal",
+      },
+      {
+        name:  "quiet_ends",
+        while: "quiet",
+        send:  "unquiet",
+        at:    { from: "quiet_until", fallback: { amount: "quiet_length" } },
+      },
+    ],
+  }.freeze
+
+  # What reads the Kennel and the LaundryGate is hers rather than every dog's.
+  WHISPER = {
+    checks: [
+      { name: "roaming", parts: [{ check: "around" }, { instance: "Kennel", is: "open" }] },
+      { name: "loose", parts: [{ check: "roaming" }, { instance: "LaundryGate", is: "open" }] },
+      { name: "kenneled", parts: [{ check: "around" }, { instance: "Kennel", is: "closed" }] },
+    ],
+    timers: [
+      { name: "gate_chime", while: "loose", at: { amount: "5m" }, every: "5m" },
+      { name: "kennel_alarm", while: "kenneled", at: { amount: "4h" }, every: "15m", only_when: "normal" },
+    ],
+  }.freeze
 
   def initialize(user)
     @user   = user
@@ -136,6 +243,7 @@ class BuddyEvalWorld
     links!
     deliveries!
     jil_tasks!
+    machines!
     prompts!
     inventory!
     photos!
@@ -790,6 +898,32 @@ class BuddyEvalWorld
     command_slot!
   rescue StandardError => e
     warn "[eval world] no jil tasks: #{e.message}"
+  end
+
+  # The dog as an instance, and the two machines her checks read. Each is
+  # looked up by name across the household first: theirs is the one every
+  # probe should be about, and a second Whisper would make "is Whisper
+  # hungry" a question with two answers. Built after the standalone machines,
+  # so her `roaming` and `loose` checks find them on her first settle.
+  def machines!
+    return unless defined?(JilObject)
+
+    instance!("Kennel", klass!("Kennel", kind: :machine, definition: { states: %w[closed open] }))
+    instance!("LaundryGate", klass!("LaundryGate", kind: :machine, definition: { states: %w[closed open] }))
+    instance!("Whisper", klass!("Pet", definition: PET), definition: WHISPER)
+  rescue StandardError => e
+    warn "[eval world] no state machines: #{e.message}"
+  end
+
+  def klass!(name, definition:, kind: :standard)
+    found = JilClass.where(user_id: user.chore_household_user_ids).find_by("lower(name) = ?", name.downcase)
+    reuse(found) { JilClass.create!(user: user, name: name, kind: kind, definition: definition) }
+  end
+
+  def instance!(name, klass, definition: {})
+    reuse(Buddy::Machines.find(user, name)) {
+      StateMachines::Engine.create!(klass.user, klass, name, definition: definition)
+    }
   end
 
   # A button whose task leaves a key for Buddy, so "set the hall button to
