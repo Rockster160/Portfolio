@@ -1,7 +1,7 @@
 class Users::SessionsController < ApplicationController
   skip_before_action :verify_authenticity_token
   skip_before_action :show_guest_banner
-  before_action :unauthorize_user, :set_invitation_token, except: [:destroy, :become],
+  before_action :unauthorize_user, :set_invitation_token, except: [:destroy, :become, :unbecome],
     unless: :guest_account?
   before_action :authorize_user_or_guest, only: [:destroy]
 
@@ -29,12 +29,21 @@ class Users::SessionsController < ApplicationController
     redirect_to login_path
   end
 
+  # Already viewing as someone, the admin behind it can switch straight to
+  # somebody else.
   def become
-    return head(:forbidden) unless current_user&.admin?
+    return head(:forbidden) unless (impersonator || current_user)&.admin?
 
     target = User.find(params[:id])
-    sign_in(target)
-    redirect_to(params[:return_to].presence || root_path, notice: "Now viewing as #{target.username || target.id}")
+    start_impersonating(target)
+    redirect_to(navigable_path(params[:return_to]) || root_path, notice: "Now viewing as #{target.username || target.id}")
+  end
+
+  def unbecome
+    return redirect_to(root_path) unless impersonating?
+
+    stop_impersonating
+    redirect_to(navigable_path(params[:return_to]) || root_path)
   end
 
   private

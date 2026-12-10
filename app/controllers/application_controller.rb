@@ -1,12 +1,12 @@
 class ApplicationController < ActionController::Base
-  include SerializeHelper, AuthHelper
+  include SerializeHelper, AuthHelper, ImpersonationHelper
 
   # Prevent CSRF attacks by raising an exception.
   # For APIs, you may want to use :null_session instead.
   protect_from_forgery with: :exception, if: -> {
     !current_user&.perma_safe?
   } # Hack- skip CSRF for trusted household members (User::PERMA_SAFE_IDS)
-  helper_method :current_user, :user_signed_in?, :guest_account?
+  helper_method :current_user, :user_signed_in?, :guest_account?, :impersonating?, :impersonator
 
   # skip_before_action :pretty_logit # Defined by gem
   # before_action :pretty_logit, if: -> { user_signed_in? } # Only log for signed in users

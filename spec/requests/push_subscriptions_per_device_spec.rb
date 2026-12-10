@@ -163,4 +163,18 @@ RSpec.describe "Push subscription registration", type: :request do
     expect(response).to have_http_status(:bad_request)
     expect(byte_subs).to be_empty
   end
+
+  # Signed in as someone else on this browser earlier, then back as yourself:
+  # their notifications stop coming here.
+  it "takes the browser off whoever it was registered to before", :aggregate_failures do
+    other = create(:user)
+    earlier = other.push_subs.create!(channel: :byte, endpoint: desktop, auth: "a", p256dh: "p", registered_at: 1.day.ago)
+    elsewhere = other.push_subs.create!(channel: :byte, endpoint: phone, auth: "a", p256dh: "p", registered_at: 1.day.ago)
+
+    subscribe(desktop)
+
+    expect(other.all_push_subs_for_channel(:byte)).to eq([elsewhere])
+    expect(earlier.reload.retired_at).to be_present
+    expect(user.all_push_subs_for_channel(:byte).pluck(:endpoint)).to eq([desktop])
+  end
 end

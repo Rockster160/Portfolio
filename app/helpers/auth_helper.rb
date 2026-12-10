@@ -181,28 +181,55 @@ module AuthHelper
     sign_in @user
   end
 
+  # Signing out is the browser leaving that person, so the notifications it
+  # signed up for on their behalf stop with it. Signing back in brings them
+  # back: each page that sends them registers again when it loads.
   def sign_out
-    session[:user_id] = nil
-    session[:current_user_id] = nil
+    retire_browser_push_subs!
+    clear_session
+  end
+
+  def sign_in(user)
+    retire_browser_push_subs!
+    start_session(user)
+  end
+
+  # The subscriptions this browser registered in this session, so signing out
+  # can find them: the server has nothing else that says which rows are this
+  # browser's.
+  def remember_browser_push_sub(push_sub)
+    session[:push_sub_ids] = Array(session[:push_sub_ids]) | [push_sub.id]
+  end
+
+  def retire_browser_push_subs!
+    ids = Array(session[:push_sub_ids]) + Array(session[:impersonator_push_sub_ids])
+    return if ids.empty?
+
+    UserPushSubscription.where(id: ids).find_each { |sub|
+      sub.update!(registered_at: nil, retired_at: Time.current)
+    }
+  end
+
+  def clear_session
     session.clear
 
     safe_set_cookie(:user_id, nil)
     safe_set_cookie(:current_user_id, nil)
 
-    @_current_user = nil
+    @current_user = nil
   end
 
-  def sign_in(user)
+  def start_session(user)
     # Regenerating the session on login clears everything, including the
     # post-login destination the login actions redirect to right after. Carry
     # it across the reset so `redirect_to previous_url` lands where the user was
     # headed instead of falling back to /lists.
     forwarding_url = session[:forwarding_url]
-    sign_out
+    clear_session
     session[:forwarding_url] = forwarding_url if forwarding_url.present?
     session[:current_user_id] = user.id
-    cookies.signed[:current_user_id] = user.id
-    @_current_user = user
+    safe_set_cookie(:current_user_id, user.id)
+    @current_user = user
   end
 
   def auth_from_headers

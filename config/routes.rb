@@ -324,6 +324,7 @@ Rails.application.routes.draw do
     post :login,        controller: :sessions,      action: :create
     get :logout,        controller: :sessions,      action: :destroy
     delete :logout,     controller: :sessions,      action: :destroy
+    get :unbecome,      controller: :sessions,      action: :unbecome
     get "become/:id",   controller: :sessions,      action: :become, as: :become_user
     get :register,      controller: :registrations, action: :new
     post :register,     controller: :registrations, action: :create

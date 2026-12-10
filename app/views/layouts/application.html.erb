@@ -36,6 +36,7 @@
 <body class="ctr-<%= controller_name %> act-<%= action_name %> <%= content_for :body_classes %>">
   <%= content_tag(:div, "[#{Rails.env.upcase}]", class: "env-banner") unless Rails.env.production? %>
   <%= render 'layouts/flashes' %>
+  <%= render "layouts/impersonation_bar" %>
   <%= yield :modals %>
   <%= render partial: "layouts/guest_banner" if @show_guest_banner %>
   <%= yield %>

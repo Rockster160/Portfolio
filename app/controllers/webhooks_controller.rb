@@ -1059,6 +1059,8 @@ class WebhooksController < ApplicationController
     # user = jwt_user(request.headers["UserJWT"])
     Rails.logger.info("Sub version 2! #{current_user&.username}")
     return head :ok if !user_signed_in? || current_user.guest?
+    # This browser is the admin's, so it signs up for nobody else's alerts.
+    return head :ok if impersonating?
 
     Rails.logger.info("Signed in!")
     keys = push_subscription_keys
@@ -1095,11 +1097,18 @@ class WebhooksController < ApplicationController
       endpoint:      endpoint,
       device_id:     device_id || push_sub.device_id,
       registered_at: Time.current,
+      retired_at:    nil,
       **keys,
     })
     Rails.logger.info("Initialized!")
 
     if push_sub.save
+      # An endpoint is one browser, signed in as one person at a time. Signed
+      # in as someone else earlier, it would otherwise keep getting their
+      # notifications alongside its own.
+      taken = UserPushSubscription.where(endpoint: endpoint).where.not(user_id: current_user.id)
+      taken.find_each { |sub| sub.update!(registered_at: nil, retired_at: Time.current) }
+      remember_browser_push_sub(push_sub)
       Rails.logger.info("Saved!")
       head :ok
     else
@@ -1109,7 +1118,7 @@ class WebhooksController < ApplicationController
   end
 
   def push_notification_unsubscribe
-    return head :ok unless user_signed_in?
+    return head :ok if !user_signed_in? || impersonating?
 
     channel   = params[:channel].presence || :jarvis
     endpoint  = params[:endpoint].to_s
