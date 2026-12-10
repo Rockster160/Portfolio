@@ -261,6 +261,12 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   opacity: 0.4;
 }
 
+// A folder a dragged link will join when it's let go.
+.buddy-app-hot-link.is-drop-target {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px var(--panel-accent);
+}
+
 .panel-app [data-place-results] {
   margin-top: 8px;
 }

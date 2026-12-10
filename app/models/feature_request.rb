@@ -112,6 +112,28 @@ class FeatureRequest < ApplicationRecord
     ::User.me
   end
 
+  # Takes in another live request about the same missing piece: its text goes
+  # under this one's, this one is retitled to name every ask it now holds, and
+  # the other is deleted. A card sent for the other says where it went, since
+  # tapping it would otherwise find nothing. A request a build has started on
+  # is left alone, because that build's PR is about it by id.
+  def merge!(other, title:)
+    raise ArgumentError, "can't merge a request into itself" if other.id == id
+
+    live = [self, other].all? { |row| row.status_open? || row.status_planned? }
+    raise ArgumentError, "only live requests merge" unless live
+    raise ArgumentError, "request #{other.id} has a build" if other.feature_builds.exists?
+
+    transaction do
+      update!(title: title, body: [body.strip, other.body.strip].join("\n\n"))
+      Buddy::FeatureRequests.cards(other).find_each { |action|
+        Buddy::MessageButtons.outcome!(action.byte_message, "Merged into #{title}")
+      }
+      other.destroy!
+    end
+    self
+  end
+
   # The build this request was last handed to, if any.
   def latest_build
     feature_builds.max_by(&:created_at)

@@ -94,8 +94,9 @@ module AppDevices
       @pressed_at ||= (Time.zone.parse(params[:pressed_at].to_s) rescue nil) || Time.current
     end
 
-    # Two copies racing each other meet at the unique index; the loser reports
-    # the winner's row.
+    # Two copies racing each other: the loser reports the winner's row. One that
+    # checks after the winner has saved is stopped by the uuid validation, and
+    # one that checks while the winner is still saving, by the unique index.
     def create_submission
       AppDeviceSubmission.create!(
         app_device: device,
@@ -109,6 +110,10 @@ module AppDevices
         source:     params[:source].to_s.presence,
       )
     rescue ActiveRecord::RecordNotUnique
+      nil
+    rescue ActiveRecord::RecordInvalid => e
+      raise unless e.record.errors.of_kind?(:uuid, :taken)
+
       nil
     end
 

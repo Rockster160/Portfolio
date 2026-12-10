@@ -15,6 +15,40 @@ RSpec.describe "Buddy app submissions", type: :request do
     post "/api/ios/submissions", params: { id: SecureRandom.uuid, source: "test", **body }, headers: headers, as: :json
   end
 
+  describe "two copies of one press arriving together" do
+    it "answers the later one with the first one's result", :aggregate_failures do
+      id = SecureRandom.uuid
+      AppDeviceSubmission.create!(
+        app_device: device,
+        user:       user,
+        uuid:       id,
+        kind:       "trigger",
+        key:        "ios_battery",
+        status:     "processed",
+        pressed_at: Time.current,
+      )
+      # The later copy looked before the first had saved, and saves after it has.
+      looked = false
+      allow(AppDeviceSubmission).to(receive(:find_by).and_wrap_original { |original, *args|
+        next original.call(*args) if looked
+
+        looked = true
+        nil
+      })
+
+      post "/api/ios/submissions", params: {
+        id:   id,
+        kind: "trigger",
+        key:  "ios_battery",
+        data: { level: 100 },
+      }, headers: headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include("duplicate" => true)
+      expect(Jil).not_to have_received(:trigger)
+    end
+  end
+
   describe "a command" do
     it "runs once with the time it was pressed, however many times it arrives", :aggregate_failures do
       allow(Jarvis).to receive(:command).and_return("Logged Water")
