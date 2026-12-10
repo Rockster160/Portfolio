@@ -9,9 +9,9 @@ RSpec.describe GamePlay::Stats do
     )
   }
 
-  def roll!(player, value, at:)
-    play.game_rolls.create!(
-      player_name: player, player_index: 0, value: value, dice: "2d6",
+  def roll!(player, value, at:, dice: "2d6", game: play)
+    game.game_rolls.create!(
+      player_name: player, player_index: 0, value: value, dice: dice,
       rolled_at: at, client_uuid: SecureRandom.uuid
     )
   end
@@ -44,6 +44,41 @@ RSpec.describe GamePlay::Stats do
 
       expect(stats[:turn_times][:per_player]["Rocco"]).to eq(60.0)
       expect(stats[:turn_times][:per_player]["Chelsea"]).to eq(120.0)
+    end
+
+    it "runs the last turn of a finished game to its end" do
+      roll!("Rocco", 7, at: Time.zone.parse("2026-01-01 10:00:00"))
+      roll!("Chelsea", 5, at: Time.zone.parse("2026-01-01 10:01:00"))
+      play.update!(status: :finished, ended_at: Time.zone.parse("2026-01-01 10:04:00"))
+
+      stats = described_class.for_play(play)
+
+      expect(stats[:turn_times][:per_player]["Chelsea"]).to eq(180.0)
+    end
+
+    it "keeps a one-off roll of another die inside the turn it was rolled in" do
+      roll!("Rocco", 7, at: Time.zone.parse("2026-01-01 10:00:00"))
+      roll!("Rocco", 14, at: Time.zone.parse("2026-01-01 10:01:00"), dice: "1d20")
+      roll!("Chelsea", 5, at: Time.zone.parse("2026-01-01 10:02:00"))
+
+      stats = described_class.for_play(play)
+
+      expect(stats[:turn_times][:per_player]).to eq("Rocco" => 120.0)
+    end
+
+    it "doesn't count the time between two games as a turn" do
+      later = user.game_plays.create!(
+        name: "Catan", client_uuid: SecureRandom.uuid, started_at: Time.current,
+        players: [{ "name" => "Rocco" }, { "name" => "Chelsea" }], settings: { "dice" => "2d6" }
+      )
+      roll!("Rocco", 7, at: Time.zone.parse("2026-01-01 10:00:00"))
+      roll!("Chelsea", 5, at: Time.zone.parse("2026-01-01 10:01:00"))
+      roll!("Rocco", 9, at: Time.zone.parse("2026-01-02 10:00:00"), game: later)
+      roll!("Chelsea", 6, at: Time.zone.parse("2026-01-02 10:02:00"), game: later)
+
+      stats = described_class.new(rolls: GameRoll.ordered.to_a, dice: "2d6").send(:turn_times)
+
+      expect(stats[:per_player]).to eq("Rocco" => 90.0)
     end
   end
 

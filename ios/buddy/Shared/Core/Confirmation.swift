@@ -74,7 +74,7 @@ enum Confirmation {
   }
 
   private static func logged(_ thing: String) -> String {
-    pick(["Got it, \(thing) is logged!", "Logged \(thing). Nice!", "Noted: \(thing)."])
+    pick(["Got it, \(thing) is logged!", "Copy! \(thing) is logged.", "Noted: \(thing)."])
   }
 
   /// What a server reply says was logged: the notes when there are some ("Cherry Pepsi Zero"),
