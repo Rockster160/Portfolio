@@ -115,6 +115,24 @@ class BankTransaction < ApplicationRecord
   # never will, so anything asking "has SimpleFIN caught up yet" must not count
   # them as a yes.
   scope :imported, -> { where.not(upstream_id: nil) }
+  # Money that has moved but not finished moving: what the bank itself still
+  # calls pending, and what an alert reported that the bank has yet to. An
+  # alert row stops counting once it is older than the window a bank row could
+  # still arrive in, because a handful never get one (a cancelled hold, a card
+  # closed before the feed existed) and those are not going to clear.
+  #
+  # A wallet's rows are never waiting on anything: the app's email is its
+  # record, and no bank will report them.
+  scope :clearing, -> {
+    awaiting = event_sourced.where(
+      upstream_id: nil,
+      occurred_at: ::SimpleFin::EventMatcher::WINDOW.ago..,
+    )
+    awaiting = awaiting.where(bank_account_id: nil).or(
+      awaiting.where.not(bank_account_id: ::BankAccount.wallet.select(:id)),
+    )
+    where(pending: true).or(awaiting)
+  }
   scope :paired, -> { where.not(transfer_counterpart_id: nil) }
   scope :unpaired, -> { where(transfer_counterpart_id: nil) }
 
@@ -238,8 +256,9 @@ class BankTransaction < ApplicationRecord
     none
   }
 
+  # Reads `clearing`, so what the search finds is what the table colors.
   scope :search_pending, ->(*qs) {
-    where(pending: boolean_terms(qs))
+    boolean_terms(qs).include?(true) ? clearing : where.not(id: clearing.select(:id))
   }
 
   scope :search_linked, ->(*qs) {
@@ -269,6 +288,18 @@ class BankTransaction < ApplicationRecord
   end
 
   def voided? = voided_at?
+
+  # The row-level answer to `clearing`, without a query.
+  def clearing?
+    return true if pending?
+    return false if simplefin_id.present? || upstream_id.present? || wallet?
+
+    occurred_at.present? && occurred_at >= ::SimpleFin::EventMatcher::WINDOW.ago
+  end
+
+  def wallet?
+    bank_account&.wallet? || false
+  end
 
   # Boolean in, timestamp out, so a caller never has to know the column holds a
   # time. Re-marking an already-voided row leaves the original stamp alone —

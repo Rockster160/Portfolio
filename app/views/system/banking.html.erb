@@ -660,7 +660,7 @@
         <tbody>
           <% @transactions.each do |transaction| %>
             <tr data-row data-url="<%= system_bank_transaction_path(transaction) %>"
-                class="<%= "voided" if transaction.voided? %>">
+                class="<%= class_names(voided: transaction.voided?, clearing: transaction.clearing?, wallet: transaction.wallet?) %>">
               <td class="tick">
                 <input type="checkbox" name="transaction_ids[]"
                        value="<%= transaction.id %>" form="bank-bulk-form">
@@ -693,8 +693,9 @@
                           class: ["acct", ("unattributed" if unattributed)],
                           title: ("The alert this came from named no account" if unattributed)) %>
                   <% end %>
-                  <% if transaction.pending? %>
-                    <em class="tag pending">pending</em>
+                  <% if transaction.clearing? %>
+                    <em class="tag pending"
+                        title="<%= transaction.pending? ? "The bank lists this as pending" : "Reported by an alert — the bank hasn't posted it yet" %>">pending</em>
                   <% end %>
                   <%# The arrow already says "transfer", and says where to. The chip is
                       for the hand-flagged ones, which have no counterpart to point at. %>
@@ -1482,6 +1483,13 @@
       white-space: nowrap;
     }
     .bank-table td.payee .tag.pending { color: #F5B041; background: rgba(245, 176, 65, 0.13); }
+    /* The whole row reads as not-yet-settled at a glance, not just its chip:
+       the name and the money are what the eye lands on. Paid from a wallet is
+       its own color, because that money never touches a bank at all. */
+    .bank-table tr.clearing td.payee .name,
+    .bank-table tr.clearing td.right { color: #F5B041; }
+    .bank-table tr.wallet td.payee .name,
+    .bank-table tr.wallet td.right { color: #5DADE2; }
     .bank-table td.payee .tag.xfer { color: #94A3B8; background: rgba(148, 163, 184, 0.13); }
     /* Quiet until wanted: it sits on most Amazon rows, so it must not read as
        a status the way `pending` does. */

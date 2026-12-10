@@ -114,6 +114,22 @@ RSpec.describe BankTransaction, ".query" do
       )
     end
 
+    it "finds by pending what the table shows as pending" do
+      wallet = BankAccount.create!(name: "Venmo", kind: :wallet)
+      alerted = BankTransaction.create!(
+        bank_account: card, transacted_at: 1.hour.ago, amount_cents: -2_000, payee: "Kiitos",
+      )
+      BankTransaction.create!(
+        bank_account: card, transacted_at: 30.days.ago, amount_cents: -900, payee: "Never posted",
+      )
+      BankTransaction.create!(
+        bank_account: wallet, transacted_at: 1.hour.ago, amount_cents: -5_000, payee: "Eve",
+      )
+
+      expect(found("pending:true")).to contain_exactly(orphan, alerted)
+      expect(found("pending:false")).not_to include(orphan, alerted)
+    end
+
     # Asserted well clear of the boundary in both directions. Whether `>` on a
     # bare date resolves to the start or the end of that day is the tokenizer's
     # business, and pinning it here would test that rather than this.
