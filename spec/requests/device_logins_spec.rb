@@ -53,6 +53,58 @@ RSpec.describe "Device logins", type: :request do
     end
   end
 
+  describe "GET /account/device_login/:id/status" do
+    def status_of(token)
+      get device_login_status_path(token)
+      response.parsed_body["status"]
+    end
+
+    it "reports live, then used once the code signs another device in" do
+      sign_in_as(user)
+      get device_login_path
+      token = DeviceLoginToken.find_by(user: user)
+
+      expect(status_of(token)).to eq("live")
+
+      token.consume!
+
+      expect(status_of(token)).to eq("used")
+    end
+
+    it "reports expired" do
+      sign_in_as(user)
+      get device_login_path
+      token = DeviceLoginToken.find_by(user: user)
+      token.update!(expires_at: 1.second.ago)
+
+      expect(status_of(token)).to eq("expired")
+    end
+
+    it "reports replaced once a newer code has been issued" do
+      sign_in_as(user)
+      get device_login_path
+      token = DeviceLoginToken.find_by(user: user)
+      get device_login_path
+
+      expect(status_of(token)).to eq("replaced")
+    end
+
+    it "does not reveal another user's token" do
+      other = DeviceLoginToken.issue!(create(:user))
+      sign_in_as(user)
+
+      expect(status_of(other)).to eq("replaced")
+    end
+
+    it "requires a signed in user" do
+      token = DeviceLoginToken.issue!(user)
+
+      get device_login_status_path(token)
+
+      expect(response).to redirect_to(login_path)
+    end
+  end
+
   describe "GET /scan/:token" do
     it "signs the visitor in and burns the token" do
       token = DeviceLoginToken.issue!(user)
@@ -92,6 +144,16 @@ RSpec.describe "Device logins", type: :request do
       post login_path, params: { user: { username: user.username, password: token.code } }
 
       expect(response).to have_http_status(:redirect)
+      expect(token.reload).to be_used
+      expect(session_user).to eq(user)
+    end
+
+    it "accepts the code with a space typed in the middle" do
+      token = DeviceLoginToken.issue!(user)
+      spaced = "#{token.code[0, 3]} #{token.code[3, 3]}"
+
+      post login_path, params: { user: { username: user.username, password: spaced } }
+
       expect(token.reload).to be_used
       expect(session_user).to eq(user)
     end
