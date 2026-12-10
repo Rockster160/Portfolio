@@ -6,6 +6,7 @@
 #  key             :text             not null
 #  kind            :integer          not null
 #  name            :text
+#  pending         :jsonb
 #  unit            :text
 #  writer_type     :string
 #  written_at      :datetime

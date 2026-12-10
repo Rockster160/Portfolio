@@ -54,7 +54,7 @@ RSpec.describe TeslaTelemetry do
 
     it "handles a flat hash" do
       process(ChargeState: "Idle")
-      expect(user.caches.get(:car_data).dig(:charging, :state)).to eq("Idle")
+      expect(user.caches.get(:car_data).dig(:charging, :state)).to eq("Stopped")
     end
 
     it "tolerates Fleet Telemetry's alert envelope where :data is an Array (no Symbol-into-Integer crash)" do

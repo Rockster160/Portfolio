@@ -101,6 +101,7 @@ class CustomChartsController < ApplicationController
         :y_min,
         :y_max,
         :shades,
+        :bands,
       ],
     )
     permitted[:config] = permitted[:config].to_h if permitted[:config].present?

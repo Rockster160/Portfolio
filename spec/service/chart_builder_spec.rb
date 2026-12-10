@@ -646,6 +646,7 @@ RSpec.describe ChartBuilder do
     end
 
     it "splits a prefix into one series per key and counts a held value in every day it spans" do
+      reading("tesla.tire_pressure.front_right", 41, at: tz.local(2026, 1, 3, 8))
       held = { at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 3, 8) }
       reading("tesla.tire_pressure.front_left", 42, **held)
       reading("tesla.tire_pressure.front_right", 40, at: tz.local(2026, 1, 2, 8))
@@ -661,22 +662,39 @@ RSpec.describe ChartBuilder do
       series = result[:datasets].to_h { |dataset| [dataset[:label], dataset[:data]] }
       expect(series).to eq(
         "Front left"  => [42.0, 42.0, 42.0],
-        "Front right" => [nil, 40.0, nil],
+        "Front right" => [nil, 40.0, 41.0],
       )
     end
 
     it "draws a held value as a flat run from where it starts to where it was last seen" do
       reading("phone.battery", 80, at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 1, 9))
+      reading("phone.battery", 70, at: tz.local(2026, 1, 1, 10), until_at: tz.local(2026, 1, 1, 11))
 
       result = described_class.new(
         chart(query: "phone.battery", source: :readings, metric: :avg, bucket: :none),
         start_at: "2026-01-01", end_at: "2026-01-01",
       ).call
 
-      expect(result[:datasets].first[:data]).to eq([
+      expect(result[:datasets].first[:data].first(2)).to eq([
         { x: tz.local(2026, 1, 1, 8).to_i * 1000, y: 80.0 },
         { x: tz.local(2026, 1, 1, 9).to_i * 1000, y: 80.0 },
       ])
+    end
+
+    it "holds a key's latest value past its last report, to now, as a held stretch" do
+      travel_to(tz.local(2026, 1, 1, 15)) {
+        reading("thermostat.upstairs.temperature", 66, at: tz.local(2025, 12, 28, 8))
+
+        result = described_class.new(
+          chart(query: "thermostat.upstairs", source: :readings, metric: :avg, bucket: :none),
+          start_at: "2026-01-01", end_at: "2026-01-01",
+        ).call
+
+        expect(result[:datasets].sole[:data]).to eq([
+          { x: tz.local(2026, 1, 1).to_i * 1000, y: 66.0 },
+          { x: tz.local(2026, 1, 1, 15).to_i * 1000, y: 66.0, held: true },
+        ])
+      }
     end
 
     describe "yes/no readings" do
@@ -728,6 +746,23 @@ RSpec.describe ChartBuilder do
         expect(result[:stats]).to include(low: 30.0, high: 60.0, average: 45.0)
       end
 
+      it "rings another device's dots while it charges, and shades only the ones named" do
+        reading("device.mac.battery", 76, at: tz.local(2026, 1, 1, 7), until_at: tz.local(2026, 1, 1, 9))
+        reading("device.mac.battery", 80, at: tz.local(2026, 1, 1, 10), until_at: tz.local(2026, 1, 1, 12))
+        reading("device.mac.charging", true, at: tz.local(2026, 1, 1, 8), until_at: tz.local(2026, 1, 1, 12))
+        datasets = build(bucket: :none, bands: "Phone charging\n")[:datasets]
+        mac = datasets.find { |dataset| dataset[:label] == "Mac battery" }
+
+        expect(datasets.pluck(:label)).not_to include("Mac charging")
+        expect(datasets.find { |dataset| dataset[:label] == "Phone charging" }).to include(band: true)
+        expect(mac[:flagged]).to be(true)
+        expect(mac[:data].map { |point| [point[:x], point[:flag]] }.first(3)).to eq([
+          [ms(7), nil],
+          [ms(9), true],
+          [ms(10), true],
+        ])
+      end
+
       it "stays a number when bucketed" do
         charging = build(bucket: :day, metric: :max)[:datasets].find { |dataset|
           dataset[:label] == "Phone charging"
@@ -738,9 +773,31 @@ RSpec.describe ChartBuilder do
       end
     end
 
+    it "shades a state while it says one of the values asked for" do
+      reading("tesla.charge_state", "Starting", at: tz.local(2026, 1, 1, 8))
+      reading("tesla.charge_state", "Charging", at: tz.local(2026, 1, 1, 9))
+      reading("tesla.charge_state", "Complete", at: tz.local(2026, 1, 1, 11), until_at: tz.local(2026, 1, 1, 12))
+      reading("tesla.battery", 80, at: tz.local(2026, 1, 1, 8))
+
+      result = described_class.new(
+        chart(
+          query:   "",
+          source:  :readings,
+          queries: "Battery = tesla.battery\nCharging = tesla.charge_state = Charging, Starting\n",
+          bucket:  :none,
+        ),
+        start_at: "2026-01-01", end_at: "2026-01-01",
+      ).call
+      charging = result[:datasets].find { |dataset| dataset[:label] == "Charging" }
+
+      ms = ->(hour) { tz.local(2026, 1, 1, hour).to_i * 1000 }
+      expect(charging).to include(band: true, spans: [[ms[8], ms[11]]])
+    end
+
     describe "shades" do
       def at(hour) = tz.local(2026, 1, 1, hour)
       def ms(hour) = at(hour).to_i * 1000
+      def ends = at(0).end_of_day.to_i * 1000
 
       let(:queries) {
         <<~TXT
@@ -780,7 +837,7 @@ RSpec.describe ChartBuilder do
           high:   "Main high",
           latest: [64.0, 70.0],
         )
-        expect(area[:steps]).to eq([[ms(8), ms(10), 64.0, 70.0]])
+        expect(area[:steps]).to eq([[ms(8), ends, 64.0, 70.0]])
       end
 
       it "holds each side until its next reading, as a target stays set until it changes" do

@@ -298,3 +298,42 @@ html.buddy-this-device .buddy-app-elsewhere-device {
   border-radius: 10px;
   background: var(--panel-surface-2);
 }
+
+// A folder's links in the library, under it and set in, shown while its count
+// is open.
+.buddy-app-hot-link-children {
+  margin-left: 18px;
+  padding-left: 12px;
+  border-left: 2px solid var(--panel-line);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.buddy-app-hot-link + .buddy-app-hot-link-children,
+.buddy-app-hot-link-children + .buddy-app-hot-link {
+  border-top: 1px solid var(--panel-line);
+}
+
+// How many links a folder holds, on its row: tapped, they show under it.
+.buddy-app-hot-link-count {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid var(--panel-line);
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--panel-text-2);
+  cursor: pointer;
+
+  &::after {
+    content: "▾";
+    display: inline-block;
+    margin-left: 4px;
+    transition: transform 0.15s;
+  }
+
+  &[aria-expanded="true"]::after {
+    transform: rotate(180deg);
+  }
+}

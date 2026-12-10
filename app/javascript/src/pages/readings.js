@@ -113,7 +113,14 @@ $(document).ready(function() {
         busy(fields(row), true)
         const url = creating ? rules.dataset.createUrl : row.dataset.readingRule
         request(url, creating ? "POST" : "PATCH", { reading_rule: values }).then(function(reply) {
-          saved = { pattern: reply.pattern, mode: reply.mode, threshold: reply.threshold }
+          saved = {
+            pattern: reply.pattern,
+            mode: reply.mode,
+            threshold: reply.threshold,
+            minimum: reply.minimum,
+            maximum: reply.maximum,
+            spike: reply.spike,
+          }
           write(row, saved)
           if (creating) settle(row, reply.id)
         }).catch(function(error) {

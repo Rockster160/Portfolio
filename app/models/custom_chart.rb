@@ -57,6 +57,7 @@ class CustomChart < ApplicationRecord
     y_min:          nil,
     y_max:          nil,
     shades:         "",
+    bands:          "",
   }.freeze
 
   # A symbolized, default-filled view of the jsonb config.
@@ -115,6 +116,16 @@ class CustomChart < ApplicationRecord
 
       { label: label, low: low, high: high }
     }
+  end
+
+  # The yes/no series that shade the chart, one label per line. Blank shades
+  # every one; otherwise any other yes/no series marks its own line instead.
+  def bands
+    settings[:bands].to_s.lines.map(&:strip).compact_blank
+  end
+
+  def band_label?(label)
+    bands.any? { |band| self.class.normalize_label(band) == self.class.normalize_label(label) }
   end
 
   # Name of a Jil `function()::Hash` task returning { "Series label" => "#hex" }.

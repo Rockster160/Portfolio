@@ -1,4 +1,4 @@
-import { chartConfig as buildConfig, bandDuration, fmtValue, markerColor, markerPx, withAlpha } from "../support/chart_config.js"
+import { chartConfig as buildConfig, bandDuration, fmtValue, markerColor, markerPx, withAlpha, FLAG_COLOR } from "../support/chart_config.js"
 
 $(document).ready(function() {
   if ($(".ctr-custom_charts").length == 0) { return }
@@ -86,9 +86,36 @@ $(document).ready(function() {
     const latest = area.latest || []
     const range = latest[0] == null || latest[1] == null ? "" :
       fmtValue(latest[0], unit) + "–" + fmtValue(latest[1], unit)
-    return '<div class="cc-legend-row"><span class="cc-swatch" style="background-color:' +
+    return legendRow(area.label, '<span class="cc-swatch" style="background-color:' +
       escapeHtml(withAlpha(area.color, 0.45)) + '"></span><span class="cc-legend-label">' +
-      escapeHtml(area.label) + '</span><span class="cc-legend-total">' + range + "</span></div>"
+      escapeHtml(area.label) + '</span><span class="cc-legend-total">' + range + "</span>")
+  }
+
+  // A legend row hides its series when clicked, and shows it again on a second
+  // click. Which ones are hidden lasts until the page reloads, across ranges.
+  const hiddenLabels = new Set()
+
+  function legendRow(label, inner) {
+    const off = hiddenLabels.has(label) ? " cc-legend-off" : ""
+    return '<button type="button" class="cc-legend-row' + off + '" data-cc-toggle="' +
+      escapeHtml(label) + '" aria-pressed="' + (off ? "false" : "true") + '">' + inner + "</button>"
+  }
+
+  function applyHidden(payload) {
+    const areas = payload.areas || []
+    const hiddenEdges = new Set()
+    areas.forEach(function(area) {
+      area.hidden = hiddenLabels.has(area.label)
+      if (area.hidden) { hiddenEdges.add(area.low); hiddenEdges.add(area.high) }
+    })
+    ;(payload.datasets || []).forEach(function(ds) {
+      ds.hidden = hiddenLabels.has(ds.label) || (ds.edge && hiddenEdges.has(ds.label))
+    })
+  }
+
+  function swatchStyle(ds) {
+    const ring = ds.flagged ? ";box-shadow:0 0 0 2.5px " + FLAG_COLOR : ""
+    return "background-color:" + escapeHtml(ds.color) + ring
   }
 
   function renderLegend(payload) {
@@ -114,10 +141,18 @@ $(document).ready(function() {
       return legendValue(b) - legendValue(a)
     })
     el.innerHTML = rows.map(function(ds) {
-      return '<div class="cc-legend-row"><span class="cc-swatch" style="background-color:' +
-        escapeHtml(ds.color) + '"></span><span class="cc-legend-label">' + escapeHtml(ds.label) +
-        '</span><span class="cc-legend-total">' + legendText(ds, payload.unit) + "</span></div>"
+      return legendRow(ds.label, '<span class="cc-swatch" style="' + swatchStyle(ds) +
+        '"></span><span class="cc-legend-label">' + escapeHtml(ds.label) +
+        '</span><span class="cc-legend-total">' + legendText(ds, payload.unit) + "</span>")
     }).concat(areaRows, markRows).join("")
+    el.querySelectorAll("[data-cc-toggle]").forEach(function(row) {
+      row.addEventListener("click", function() {
+        const label = row.dataset.ccToggle
+        if (hiddenLabels.has(label)) { hiddenLabels.delete(label) } else { hiddenLabels.add(label) }
+        renderLegend(currentPayload)
+        draw(currentPayload)
+      })
+    })
   }
 
   function totalPoints(payload) {
@@ -159,6 +194,11 @@ $(document).ready(function() {
       setEmpty(null)
     }
 
+    draw(payload)
+  }
+
+  function draw(payload) {
+    applyHidden(payload)
     if (chart) { chart.destroy() }
     chart = new Chart(canvas, buildConfig(payload))
   }

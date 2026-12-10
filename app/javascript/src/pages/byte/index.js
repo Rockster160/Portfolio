@@ -3587,8 +3587,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   // focused from script (Reply, or typing before clicking into it) is focused
   // as far as the page knows but not as far as the web view does: letters
   // still land, and Space is kept back to scroll the page. Only where there is
-  // no touch screen, since a phone's keyboard autocorrects on Space.
-  const macKeyboard = navigator.maxTouchPoints === 0 || window.BuddyNative?.mac === true;
+  // no touch screen, since a phone's keyboard autocorrects on Space. A Mac app
+  // that focuses those fields fully (`scriptFocusTypes`) types its own spaces:
+  // one put in by hand there sends the cursor back to the start of the field.
+  const macKeyboard =
+    (navigator.maxTouchPoints === 0 || window.BuddyNative?.mac === true) &&
+    window.BuddyNative?.scriptFocusTypes !== true;
   document.addEventListener("keydown", (e) => {
     if (!macKeyboard || e.key !== " " || e.defaultPrevented || e.isComposing) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;

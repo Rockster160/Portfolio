@@ -111,4 +111,64 @@ RSpec.describe Readings::Record do
     expect { record("Tesla Tires", 1, start) }.to raise_error(Readings::Invalid, /lowercase/)
     expect(ReadingKey.count).to eq(0)
   end
+
+  describe "a rule's range and spike" do
+    def limits(pattern, **limits)
+      ReadingRule.create!(user: user, pattern: pattern, mode: :delta, threshold: 2, **limits)
+    end
+
+    it "drops a number outside the range and leaves the open row as it was" do
+      limits("hass.humidity", minimum: 0, maximum: 100)
+      record("hass.humidity.main", 40, start)
+
+      expect(record("hass.humidity.main", -124, start + 1.minute)).to be_nil
+      record("hass.humidity.main", 40.5, start + 2.minutes)
+
+      expect(rows("hass.humidity.main").map { |row| [row.value, row.last_seen_at] }).to eq(
+        [[40.0, start + 2.minutes]],
+      )
+    end
+
+    it "ignores a jump the next report doesn't repeat" do
+      limits("hass.temperature", spike: 15)
+      record("hass.temperature.desk", 68, start)
+      record("hass.temperature.desk", 20, start + 1.minute)
+      record("hass.temperature.desk", 68.5, start + 2.minutes)
+
+      expect(rows("hass.temperature.desk").map(&:value)).to eq([68.0])
+      expect(ReadingKey.find_by!(key: "hass.temperature.desk").pending).to be_nil
+    end
+
+    it "keeps a jump the next report agrees with, from when it began" do
+      limits("hass.temperature", spike: 15)
+      record("hass.temperature.garage", 68, start)
+      record("hass.temperature.garage", 30, start + 1.minute)
+      record("hass.temperature.garage", 31, start + 5.minutes)
+
+      spans = rows("hass.temperature.garage").map { |row|
+        [row.value, row.recorded_at, row.last_seen_at]
+      }
+      expect(spans).to eq(
+        [[68.0, start, start], [30.0, start + 1.minute, start + 5.minutes]],
+      )
+    end
+
+    it "holds a second jump when the first one wasn't repeated" do
+      limits("hass.temperature", spike: 15)
+      record("hass.temperature.desk", 68, start)
+      record("hass.temperature.desk", 20, start + 1.minute)
+      record("hass.temperature.desk", 100, start + 2.minutes)
+
+      expect(rows("hass.temperature.desk").map(&:value)).to eq([68.0])
+      expect(ReadingKey.find_by!(key: "hass.temperature.desk").pending["value"]).to eq(100.0)
+    end
+
+    it "never holds back a yes or no" do
+      ReadingRule.create!(user: user, pattern: "device", mode: :changed, spike: 1, minimum: 5)
+      record("device.phone.charging", true, start)
+      record("device.phone.charging", false, start + 1.minute)
+
+      expect(rows("device.phone.charging").map(&:value)).to eq([true, false])
+    end
+  end
 end

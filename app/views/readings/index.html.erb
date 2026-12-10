@@ -55,7 +55,7 @@
     <% end %>
 
     <h2 class="panel-section-title">
-      Rules<%= render "app_devices/info", label: "Rules", text: "A rule on a key or a prefix decides when a new value is worth a row of its own. A value the rule calls the same extends the last row instead. The longest matching prefix wins; a key with no rule keeps every reading." %>
+      Rules<%= render "app_devices/info", label: "Rules", text: "A rule on a key or a prefix decides when a new value is worth a row of its own. A value the rule calls the same extends the last row instead. The longest matching prefix wins; a key with no rule keeps every reading. Lowest and Highest drop any number outside them. A number that jumps by Spike or more is held until the next report: kept if that report agrees with it, dropped if it doesn't." %>
     </h2>
     <div class="panel-settings readings-rules" data-reading-rules data-create-url="<%= reading_rules_path %>">
       <% (@rules + [::ReadingRule.new]).each do |rule| %>
@@ -72,6 +72,14 @@
           <% else %>
             <span class="panel-row-action" aria-hidden="true"></span>
           <% end %>
+          <div class="readings-rule-limits">
+            <input type="number" name="minimum" value="<%= rule.minimum&.to_f %>" step="any"
+              aria-label="Lowest a real value can be" placeholder="Lowest">
+            <input type="number" name="maximum" value="<%= rule.maximum&.to_f %>" step="any"
+              aria-label="Highest a real value can be" placeholder="Highest">
+            <input type="number" name="spike" value="<%= rule.spike&.to_f %>" step="any" min="0"
+              aria-label="A jump this big waits for a second report" placeholder="Spike">
+          </div>
         </div>
       <% end %>
     </div>
