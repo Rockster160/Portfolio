@@ -103,6 +103,13 @@ RSpec.describe "Buddy app submissions", type: :request do
       submit(kind: "trigger", key: "ios_battery", data: { device: "phone", level: 42, charging: true })
 
       expect(user.caches.dig(:battery, :phone)).to include(value: 42, charging: true)
+      expect(user.caches.dig(:battery, :phone)).not_to have_key(:full)
+    end
+
+    it "marks a battery full when the device says so, whatever its level" do
+      submit(kind: "trigger", key: "ios_battery", data: { device: "mac", level: 79, state: "full" })
+
+      expect(user.caches.dig(:battery, :mac)).to include(value: 79, full: true)
     end
 
     it "files a reading that doesn't name its device under the kind of device that sent it" do
