@@ -39,6 +39,11 @@ module SimpleFin
     # merchant.
     MERCHANT_KEY_MIN = 6
 
+    # What the Jil task reading Venmo's emails puts in `source`, and what a
+    # Chase alert calls a transfer out to Venmo.
+    VENMO_SOURCE = :venmo
+    VENMO_MERCHANT = /\AVENMO\z/i
+
     class << self
       # The one entry point, called from ActionEventNotifier for every add and
       # change. Idempotent, and a no-op for anything that is not a Transaction
@@ -49,11 +54,18 @@ module SimpleFin
         existing = ::BankTransaction.find_by(action_event_id: event.id)
         return update!(existing, event) if existing.present?
 
-        matched = ::SimpleFin::EventMatcher.link_event(event)
-        return update!(matched, event) if matched.present?
+        # A wallet's money never reaches a bank feed, so there is nothing there
+        # to match, and an account-less search would find a stranger's twin.
+        unless account_for(event)&.wallet?
+          matched = ::SimpleFin::EventMatcher.link_event(event)
+          return update!(matched, event) if matched.present?
+        end
 
         twin = duplicate_alert_row(event)
         return update!(twin, event) if twin.present?
+
+        venmo = venmo_pair(event)
+        return venmo if venmo.present?
 
         create!(event)
       end
@@ -108,17 +120,26 @@ module SimpleFin
       # See EventMatcher.nearest for why proximity is trustworthy here.
       #
       # Failing an exact amount, a tipped one: see `tipped`.
-      def claim(bank_account:, amount_cents:, occurred_at:, description: nil)
+      #
+      # `candidates` widens or narrows what may be claimed. Sync passes the
+      # bank's own pending rows through here too, since a charge that posts
+      # under a new id is the same purchase it reported as pending.
+      def claim(
+        bank_account:,
+        amount_cents:,
+        occurred_at:,
+        description: nil,
+        candidates: ::BankTransaction.event_sourced)
         return nil if amount_cents.nil? || occurred_at.blank?
 
-        scope = ::BankTransaction.event_sourced.where(
+        scope = candidates.where(
           amount_cents: amount_cents,
           occurred_at:  merge_window(occurred_at),
         )
 
         exact = closest(scope.where(bank_account_id: bank_account&.id), occurred_at)
         exact ||= closest(scope.where(bank_account_id: nil), occurred_at)
-        exact || tipped(bank_account, amount_cents, occurred_at, description)
+        exact || tipped(bank_account, amount_cents, occurred_at, description, candidates)
       end
 
       # The alert row for a charge that posted larger than it was authorized.
@@ -131,13 +152,13 @@ module SimpleFin
       # the same, it must be spending, the alert must be smaller by no more
       # than TIP_CEILING, and the alert's merchant must be the start of the
       # bank's description.
-      def tipped(bank_account, amount_cents, occurred_at, description)
+      def tipped(bank_account, amount_cents, occurred_at, description, candidates)
         key = merchant_key(description)
         return nil if bank_account.nil? || !amount_cents.negative?
         return nil if key.length < MERCHANT_KEY_MIN
 
         smallest = (BigDecimal(amount_cents) / TIP_CEILING).floor
-        scope = ::BankTransaction.event_sourced.where(
+        scope = candidates.where(
           bank_account_id: bank_account.id,
           amount_cents:    (amount_cents + 1)..smallest,
           occurred_at:     merge_window(occurred_at),
@@ -190,11 +211,66 @@ module SimpleFin
       # names no account, and two more name cards that were closed before
       # SimpleFIN was connected — for those the honest answer is that the row
       # does not know, not that it is probably checking.
+      #
+      # An account string with no digits in it is matched on the account's
+      # name instead: a wallet has no card number, so "Venmo" is how a Venmo
+      # email names the one it moved money in.
       def account_for(event)
-        last4 = ::BankAccount.last4_from(event.data&.dig("account"))
-        return nil if last4.blank?
+        named = event.data&.dig("account").to_s.strip
+        last4 = ::BankAccount.last4_from(named)
+        return ::BankAccount.find_by(last4: last4) if last4.present?
+        return nil if named.blank?
 
-        ::BankAccount.find_by(last4: last4)
+        ::BankAccount.where(
+          "LOWER(name) = :name OR LOWER(friendly_name) = :name", name: named.downcase
+        ).order(:id).first
+      end
+
+      # A Venmo payment funded from the bank is reported twice before the bank
+      # posts it: once by Venmo's own email, the moment it is sent, and once by
+      # the Chase alert for the transfer, hours later and saying only "VENMO".
+      # They are one row. Venmo's email names the person and carries the note,
+      # so it is the one that describes it, whichever arrives first.
+      #
+      # Returns the row the event now belongs to, or nil when it has no partner.
+      def venmo_pair(event)
+        if venmo_email?(event)
+          row = venmo_partner(event, from_venmo: false)
+          return nil if row.nil?
+
+          attrs = event_facts(event).merge(action_event: event, category: category_for(event))
+          row.update!(attrs.compact)
+          row
+        elsif event.data&.dig("merchant").to_s.match?(VENMO_MERCHANT)
+          # The Venmo row already holds everything this alert says, and better.
+          venmo_partner(event, from_venmo: true)
+        end
+      end
+
+      def venmo_email?(event)
+        event.data&.dig("source").to_s == VENMO_SOURCE.to_s
+      end
+
+      # The other half of a bank-funded Venmo payment: same account, same
+      # amount, inside the window the bank itself has to post it in, and
+      # reported by the other feed.
+      def venmo_partner(event, from_venmo:)
+        cents = amount_cents_for(event)
+        account = account_for(event)
+        return nil if cents.nil? || event.timestamp.blank? || account.nil? || account.wallet?
+
+        scope = ::BankTransaction.event_sourced.where(
+          bank_account_id: account.id,
+          amount_cents:    cents,
+          occurred_at:     merge_window(event.timestamp),
+        ).where.not(action_event_id: event.id)
+        rows = scope.includes(:action_event).select { |row|
+          venmo_row = row.action_event.present? && venmo_email?(row.action_event)
+          next venmo_row if from_venmo
+
+          !venmo_row && row.payee.to_s.match?(VENMO_MERCHANT)
+        }
+        closest(rows, event.timestamp)
       end
 
       private
