@@ -166,6 +166,9 @@ GEM
       bigdecimal
       rexml
     crass (1.0.8)
+    cronex (0.15.0)
+      tzinfo
+      unicode (>= 0.4.4.5)
     date (3.6.0)
     dentaku (3.5.4)
       bigdecimal
@@ -184,7 +187,7 @@ GEM
     erb (6.0.7)
     erubi (1.13.1)
     erubis (2.7.0)
-    et-orbi (1.2.11)
+    et-orbi (1.4.2)
       tzinfo
     event_stream_parser (1.0.0)
     exception_notification (5.0.1)
@@ -209,8 +212,8 @@ GEM
     ffi (1.17.2)
     font-awesome-rails (4.7.0.9)
       railties (>= 3.2, < 9.0)
-    fugit (1.5.3)
-      et-orbi (~> 1, >= 1.2.7)
+    fugit (1.14.0)
+      et-orbi (~> 1.4)
       raabro (~> 1.4)
     globalid (1.4.0)
       activesupport (>= 6.1)
@@ -369,9 +372,9 @@ GEM
     public_suffix (6.0.2)
     puma (5.6.4)
       nio4r (~> 2.0)
-    raabro (1.4.0)
+    raabro (1.5.0)
     racc (1.8.1)
-    rack (2.2.25)
+    rack (2.2.26)
     rack-attack (6.7.0)
       rack (>= 1.0, < 4)
     rack-protection (2.2.4)
@@ -516,9 +519,11 @@ GEM
       connection_pool (>= 2.2.5, < 3)
       rack (~> 2.0)
       redis (>= 4.5.0, < 5)
-    sidekiq-cron (1.9.0)
-      fugit (~> 1)
-      sidekiq (>= 4.2.1)
+    sidekiq-cron (2.4.0)
+      cronex (>= 0.13.0)
+      fugit (~> 1.8, >= 1.11.1)
+      globalid (>= 1.0.1)
+      sidekiq (>= 6.5.0)
     sidekiq-unique-jobs (7.1.33)
       brpoplpush-redis_script (> 0.1.1, <= 2.0.0)
       concurrent-ruby (~> 1.0, >= 1.0.5)
@@ -573,6 +578,7 @@ GEM
     uglifier (4.2.1)
       execjs (>= 0.3.0, < 3)
     underscore-rails (1.8.3)
+    unicode (0.4.4.5)
     unicode-display_width (3.2.0)
       unicode-emoji (~> 4.1)
     unicode-emoji (4.1.0)
@@ -634,7 +640,7 @@ DEPENDENCIES
   factory_bot_rails
   faker (= 2.21.0)
   font-awesome-rails (= 4.7.0.9)
-  fugit (= 1.5.3)
+  fugit (= 1.14.0)
   gmaps4rails (= 2.1.2)
   httparty (= 0.21.0)
   image_processing (~> 1.12)
@@ -676,7 +682,7 @@ DEPENDENCIES
   ruby-openai
   sass-rails (= 6.0.0)
   sidekiq (= 6.5.12)
-  sidekiq-cron (= 1.9.0)
+  sidekiq-cron (= 2.4.0)
   sidekiq-unique-jobs
   simplecov (= 0.21.2)
   sinatra (~> 2.2.3)
