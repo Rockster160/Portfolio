@@ -24,7 +24,7 @@ gem "puma", "5.6.4"
 gem "redis", "4.6.0"
 gem "redis-namespace", "1.8.2"
 gem "sidekiq", "6.5.12"
-gem "sidekiq-cron", "1.9.0"
+gem "sidekiq-cron", "2.4.0"
 gem "sinatra", "~> 2.2.3", require: nil
 gem "sprockets-rails", "3.4.2"
 gem "touchpunch-rails", "1.0.3"
@@ -38,7 +38,7 @@ gem "chroma", "0.2.0"
 gem "chronic", "0.10.2"
 gem "erubis", "2.7.0"
 gem "exception_notification", "5.0.1"
-gem "fugit", "1.5.3"
+gem "fugit", "1.14.0"
 # Normalizes Familiar image uploads (HEIC -> JPEG, downscale). Needs ImageMagick
 # with the heic delegate on the box; ImageNormalizer degrades gracefully
 # when it's missing rather than storing something no model can read.
