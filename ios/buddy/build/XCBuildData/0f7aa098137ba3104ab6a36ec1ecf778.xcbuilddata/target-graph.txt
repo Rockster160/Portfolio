@@ -1,0 +1,12 @@
+Target dependency graph (6 targets)
+Target 'Buddy' in project 'Buddy'
+➜ Explicit dependency on target 'BuddyWidgets' in project 'Buddy'
+➜ Explicit dependency on target 'BuddyNotificationService' in project 'Buddy'
+➜ Explicit dependency on target 'BuddyShare' in project 'Buddy'
+➜ Explicit dependency on target 'BuddyWatch' in project 'Buddy'
+Target 'BuddyWatch' in project 'Buddy'
+➜ Explicit dependency on target 'BuddyWatchWidgets' in project 'Buddy'
+Target 'BuddyWatchWidgets' in project 'Buddy' (no dependencies)
+Target 'BuddyShare' in project 'Buddy' (no dependencies)
+Target 'BuddyNotificationService' in project 'Buddy' (no dependencies)
+Target 'BuddyWidgets' in project 'Buddy' (no dependencies)

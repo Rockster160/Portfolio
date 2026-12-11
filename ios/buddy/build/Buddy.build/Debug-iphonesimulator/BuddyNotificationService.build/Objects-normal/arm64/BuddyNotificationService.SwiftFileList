@@ -1,0 +1,14 @@
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/APIClient.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/ActionRunner.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/AlarmIds.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/BuddyConfig.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Features.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/JSONValue.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Keychain.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Models.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/NotificationActions.swift
+/Users/zoro/code/Portfolio/ios/buddy/NotificationService/NotificationService.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Outbox.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/SharedStore.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/WatchContext.swift
+/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/WebShell.swift

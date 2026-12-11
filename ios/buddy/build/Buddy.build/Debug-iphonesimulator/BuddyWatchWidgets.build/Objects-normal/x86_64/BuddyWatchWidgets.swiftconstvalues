@@ -1,0 +1,473 @@
+[
+  {
+    "typeName": "BuddyWatchWidgets.WatchFolderEntity",
+    "mangledTypeName": "17BuddyWatchWidgets0B12FolderEntityV",
+    "kind": "struct",
+    "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+    "line": 24,
+    "conformances": [
+      "AppIntents.AppEntity",
+      "AppIntents.AppValue",
+      "AppIntents.DisplayRepresentable",
+      "Swift.Identifiable",
+      "AppIntents.PersistentlyIdentifiable",
+      "AppIntents.TypeDisplayRepresentable",
+      "AppIntents._IntentValue",
+      "Swift.Sendable",
+      "AppIntents.InstanceDisplayRepresentable",
+      "Swift.SendableMetatype",
+      "Foundation.CustomLocalizedStringResourceConvertible"
+    ],
+    "allConformances": [
+      {
+        "protocolName": "AppIntents.AppEntity",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.AppValue",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.DisplayRepresentable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.Identifiable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.PersistentlyIdentifiable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.TypeDisplayRepresentable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents._IntentValue",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.Sendable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.InstanceDisplayRepresentable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.SendableMetatype",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Foundation.CustomLocalizedStringResourceConvertible",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      }
+    ],
+    "associatedTypeAliases": [
+      {
+        "typeAliasName": "DefaultQuery",
+        "substitutedTypeName": "BuddyWatchWidgets.WatchFolderQuery",
+        "substitutedMangledTypeName": "17BuddyWatchWidgets0B11FolderQueryV"
+      },
+      {
+        "typeAliasName": "ID",
+        "substitutedTypeName": "Swift.String",
+        "substitutedMangledTypeName": "SS"
+      },
+      {
+        "typeAliasName": "ValueType",
+        "substitutedTypeName": "BuddyWatchWidgets.WatchFolderEntity",
+        "substitutedMangledTypeName": "17BuddyWatchWidgets0B12FolderEntityV"
+      },
+      {
+        "typeAliasName": "UnwrappedType",
+        "substitutedTypeName": "BuddyWatchWidgets.WatchFolderEntity",
+        "substitutedMangledTypeName": "17BuddyWatchWidgets0B12FolderEntityV"
+      },
+      {
+        "typeAliasName": "Specification",
+        "substitutedTypeName": "AppIntents.EmptyResolverSpecification<BuddyWatchWidgets.WatchFolderEntity>",
+        "substitutedMangledTypeName": "10AppIntents26EmptyResolverSpecificationVy17BuddyWatchWidgets0G12FolderEntityVG"
+      }
+    ],
+    "properties": [
+      {
+        "label": "id",
+        "type": "Swift.String",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 27,
+        "valueKind": "Runtime"
+      },
+      {
+        "label": "title",
+        "type": "Swift.String",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 28,
+        "valueKind": "Runtime"
+      },
+      {
+        "label": "icon",
+        "type": "Swift.String",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 29,
+        "valueKind": "Runtime"
+      },
+      {
+        "label": "typeDisplayRepresentation",
+        "type": "AppIntents.TypeDisplayRepresentation",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 25,
+        "valueKind": "RawLiteral",
+        "value": "Folder"
+      },
+      {
+        "label": "defaultQuery",
+        "type": "BuddyWatchWidgets.WatchFolderQuery",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 26,
+        "valueKind": "InitCall",
+        "value": {
+          "type": "BuddyWatchWidgets.WatchFolderQuery",
+          "arguments": []
+        }
+      },
+      {
+        "label": "displayRepresentation",
+        "type": "AppIntents.DisplayRepresentation",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "true",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 30,
+        "valueKind": "InitCall",
+        "value": {
+          "type": "AppIntents.DisplayRepresentation",
+          "arguments": [
+            {
+              "label": "title",
+              "type": "Foundation.LocalizedStringResource",
+              "valueKind": "InterpolatedStringLiteral",
+              "value": {
+                "segments": [
+                  {
+                    "valueKind": "RawLiteral",
+                    "value": ""
+                  },
+                  {
+                    "valueKind": "Runtime"
+                  },
+                  {
+                    "valueKind": "RawLiteral",
+                    "value": ""
+                  }
+                ]
+              }
+            },
+            {
+              "label": "subtitle",
+              "type": "Swift.Optional<Foundation.LocalizedStringResource>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "image",
+              "type": "Swift.Optional<AppIntents.DisplayRepresentation.Image>",
+              "valueKind": "InitCall",
+              "value": {
+                "type": "AppIntents.DisplayRepresentation.Image",
+                "arguments": [
+                  {
+                    "label": "systemName",
+                    "type": "Swift.String",
+                    "valueKind": "Runtime"
+                  },
+                  {
+                    "label": "isTemplate",
+                    "type": "Swift.Optional<Swift.Bool>",
+                    "valueKind": "NilLiteral"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "typeName": "BuddyWatchWidgets.WatchFolderQuery",
+    "mangledTypeName": "17BuddyWatchWidgets0B11FolderQueryV",
+    "kind": "struct",
+    "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+    "line": 41,
+    "conformances": [
+      "AppIntents.EntityQuery",
+      "AppIntents.DynamicOptionsProvider",
+      "AppIntents.PersistentlyIdentifiable",
+      "Swift.Sendable",
+      "AppIntents._SupportsAppDependencies",
+      "Swift.SendableMetatype",
+      "Swift.BitwiseCopyable"
+    ],
+    "allConformances": [
+      {
+        "protocolName": "AppIntents.EntityQuery",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.DynamicOptionsProvider",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.PersistentlyIdentifiable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.Sendable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents._SupportsAppDependencies",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.SendableMetatype",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.BitwiseCopyable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      }
+    ],
+    "associatedTypeAliases": [
+      {
+        "typeAliasName": "Entity",
+        "substitutedTypeName": "BuddyWatchWidgets.WatchFolderEntity",
+        "substitutedMangledTypeName": "17BuddyWatchWidgets0B12FolderEntityV"
+      },
+      {
+        "typeAliasName": "Result",
+        "substitutedTypeName": "Swift.Array<BuddyWatchWidgets.WatchFolderEntity>",
+        "substitutedMangledTypeName": "Say17BuddyWatchWidgets0B12FolderEntityVG"
+      },
+      {
+        "typeAliasName": "Result",
+        "substitutedTypeName": "Swift.Array<BuddyWatchWidgets.WatchFolderEntity>",
+        "substitutedMangledTypeName": "Say17BuddyWatchWidgets0B12FolderEntityVG"
+      },
+      {
+        "typeAliasName": "DefaultValue",
+        "substitutedTypeName": "BuddyWatchWidgets.WatchFolderEntity",
+        "substitutedMangledTypeName": "17BuddyWatchWidgets0B12FolderEntityV"
+      }
+    ],
+    "properties": []
+  },
+  {
+    "typeName": "BuddyWatchWidgets.HotLinksComplicationIntent",
+    "mangledTypeName": "17BuddyWatchWidgets26HotLinksComplicationIntentV",
+    "kind": "struct",
+    "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+    "line": 51,
+    "conformances": [
+      "AppIntents.WidgetConfigurationIntent",
+      "AppIntents.AppIntent",
+      "AppIntents.PersistentlyIdentifiable",
+      "AppIntents._SupportsAppDependencies",
+      "Swift.Sendable",
+      "Swift.SendableMetatype"
+    ],
+    "allConformances": [
+      {
+        "protocolName": "AppIntents.WidgetConfigurationIntent",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.AppIntent",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents.PersistentlyIdentifiable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "AppIntents._SupportsAppDependencies",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.Sendable",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      },
+      {
+        "protocolName": "Swift.SendableMetatype",
+        "conformanceDefiningModule": "BuddyWatchWidgets"
+      }
+    ],
+    "associatedTypeAliases": [
+      {
+        "typeAliasName": "NeverResult",
+        "substitutedTypeName": "Swift.Never",
+        "substitutedMangledTypeName": "s5NeverO"
+      },
+      {
+        "typeAliasName": "PerformResult",
+        "substitutedTypeName": "Swift.Never",
+        "substitutedMangledTypeName": "s5NeverO"
+      },
+      {
+        "typeAliasName": "SummaryContent",
+        "substitutedTypeName": "some AppIntents.ParameterSummary",
+        "substitutedMangledTypeName": "10AppIntents0A6IntentPAAE16parameterSummaryQrvpZQOy17BuddyWatchWidgets020HotLinksComplicationC0V_Qo_",
+        "opaqueTypeProtocolRequirements": [
+          "AppIntents.ParameterSummary"
+        ],
+        "opaqueTypeSameTypeRequirements": []
+      }
+    ],
+    "properties": [
+      {
+        "label": "_folder",
+        "type": "AppIntents.IntentParameter<Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>>",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 54,
+        "valueKind": "InitCall",
+        "value": {
+          "type": "AppIntents.IntentParameter<Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>>",
+          "arguments": [
+            {
+              "label": "title",
+              "type": "Foundation.LocalizedStringResource",
+              "valueKind": "RawLiteral",
+              "value": "Folder"
+            },
+            {
+              "label": "description",
+              "type": "Swift.Optional<Foundation.LocalizedStringResource>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "default",
+              "type": "Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "requestValueDialog",
+              "type": "Swift.Optional<AppIntents.IntentDialog>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "requestDisambiguationDialog",
+              "type": "Swift.Optional<AppIntents.IntentDialog>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "inputConnectionBehavior",
+              "type": "AppIntents.InputConnectionBehavior",
+              "valueKind": "Runtime"
+            }
+          ]
+        }
+      },
+      {
+        "label": "title",
+        "type": "Foundation.LocalizedStringResource",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "true",
+        "isComputed": "false",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 52,
+        "valueKind": "RawLiteral",
+        "value": "Hot Links"
+      },
+      {
+        "label": "folder",
+        "type": "Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "true",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 54,
+        "valueKind": "InitCall",
+        "value": {
+          "type": "AppIntents.IntentParameter<Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>>",
+          "arguments": [
+            {
+              "label": "title",
+              "type": "Foundation.LocalizedStringResource",
+              "valueKind": "RawLiteral",
+              "value": "Folder"
+            },
+            {
+              "label": "description",
+              "type": "Swift.Optional<Foundation.LocalizedStringResource>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "default",
+              "type": "Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "requestValueDialog",
+              "type": "Swift.Optional<AppIntents.IntentDialog>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "requestDisambiguationDialog",
+              "type": "Swift.Optional<AppIntents.IntentDialog>",
+              "valueKind": "NilLiteral"
+            },
+            {
+              "label": "inputConnectionBehavior",
+              "type": "AppIntents.InputConnectionBehavior",
+              "valueKind": "Runtime"
+            }
+          ]
+        },
+        "propertyWrappers": [
+          {
+            "type": "AppIntents.IntentParameter",
+            "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+            "line": 54,
+            "arguments": [
+              {
+                "label": "title",
+                "type": "Foundation.LocalizedStringResource",
+                "valueKind": "RawLiteral",
+                "value": "Folder"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "label": "$folder",
+        "type": "AppIntents.IntentParameter<Swift.Optional<BuddyWatchWidgets.WatchFolderEntity>>",
+        "mangledTypeName": "n/a - deprecated",
+        "isStatic": "false",
+        "isComputed": "true",
+        "file": "/Users/zoro/code/Portfolio/ios/buddy/WatchWidgets/Sources/BuddyWatchWidgets.swift",
+        "line": 54,
+        "valueKind": "Runtime"
+      }
+    ]
+  }
+]

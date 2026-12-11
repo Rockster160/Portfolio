@@ -1,0 +1,289 @@
+{
+  "" : {
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgets-primary.dia",
+    "emit-module-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgets-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgets-primary-emit-module.dia",
+    "pch" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgets-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgets-primary.swiftdeps"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/APIClient.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/APIClient~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/ActionRunner.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ActionRunner~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/AlarmIds.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AlarmIds~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/BuddyConfig.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyConfig~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Features.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Features~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/JSONValue.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/JSONValue~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Keychain.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Keychain~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Models.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Models~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/NotificationActions.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/NotificationActions~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/Outbox.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Outbox~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/SharedStore.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SharedStore~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/WatchContext.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WatchContext~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Core/WebShell.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WebShell~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Intents/Entities.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Entities~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Intents/TimerIntents.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerIntents~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Intents/WidgetIntents.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetIntents~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/LiveActivity/TimerActivityAttributes.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerActivityAttributes~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Views/SiteStyle.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/SiteStyle~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Shared/Views/Styling.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/Styling~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/AgendaWidget.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/AgendaWidget~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/BoardWidget.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BoardWidget~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/BuddyWidgetBundle.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/BuddyWidgetBundle~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/ButtonsWidget.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ButtonsWidget~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/HotLinksWidget.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/HotLinksWidget~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/ListWidget.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/ListWidget~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/PanelWidget.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/PanelWidget~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/TimerLiveActivity.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/TimerLiveActivity~partial.swiftmodule"
+  },
+  "/Users/zoro/code/Portfolio/ios/buddy/Widgets/Sources/WidgetSupport.swift" : {
+    "const-values" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.swiftconstvalues",
+    "dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.d",
+    "diagnostics" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.dia",
+    "index-unit-output-path" : "/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.o",
+    "llvm-bc" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.bc",
+    "object" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.o",
+    "swift-dependencies" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport.swiftdeps",
+    "swiftmodule" : "/Users/zoro/code/Portfolio/ios/buddy/build/Buddy.build/Debug-iphonesimulator/BuddyWidgets.build/Objects-normal/x86_64/WidgetSupport~partial.swiftmodule"
+  }
+}
