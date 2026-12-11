@@ -54,3 +54,7 @@ node_modules/.yarn-integrity
 runner.rb
 task_export.json
 gitignore*
+
+# Xcode build output records the shell environment, secrets included, for every app folder.
+ios/**/build/
+ios/**/DerivedData/

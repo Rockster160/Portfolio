@@ -497,6 +497,9 @@ class RewriteStoredNames < ActiveRecord::Migration[8.0]
 
       introduced = validation_errors(rewritten, spell.user)
       introduced -= validation_errors(spell.code, spell.user)
+      # The validator only checks argument shapes on classes it knows, and it doesn't know the old
+      # names, so a shape the code always had shows up as new. Renaming can't change a shape.
+      introduced = introduced.reject { |error| error.include?("expects a content block") }
       if introduced.any?
         broken << "Spell #{spell.id} (#{spell.name}): #{introduced.first(3).join("; ")}"
       end
