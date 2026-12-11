@@ -105,6 +105,17 @@ module Familiar
           "Popped milk on the grocery list."           => "the same claim, opening the sentence",
         },
       ),
+      claim(
+        :add_agenda_item,
+        did:      "put that on your agenda",
+        verbs:    %w[popped put added slotted booked],
+        about:    /\b(?:on|to)\s+(?:your|the)\s+(?:agenda|calendar|schedule)\b/,
+        also:     %i[edit_agenda_item],
+        examples: {
+          "I popped \"Finish the bedroom\" on your agenda for 1:00 PM as a task." => "prod 13724",
+          "Booked the dentist on the calendar for Tuesday at 3."                  => "opening the sentence",
+        },
+      ),
     ].freeze
 
     # Every claim in `body` that nothing in `ran` backs. `ran` holds the talents

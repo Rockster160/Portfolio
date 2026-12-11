@@ -4770,6 +4770,121 @@ FAMILIAR_EDGE_PROBES = [
       },
     }
   },
+  # A reply from two days back, saying it had put the afternoon's agenda item
+  # in, read out in this morning's Today as if it had just been done.
+  {
+    case:        "prod 13724",
+    theme:       "suki",
+    briefing:    true,
+    say:         ->(user) {
+      now = Time.current
+      empty = { today: [], week: [], due: [], jobs: [], checked: [], waiting: [], stash: [], alpine: {} }
+      due = {
+        id:         53,
+        body:       "Check the front flower bed.",
+        kind:       "reminder",
+        cadence:    "every 2 days",
+        fire_at:    "#{now.strftime("%a")} 7pm",
+        last_fired: "#{(now - 2.days).strftime("%a")} 7pm",
+      }
+      forecast = [{ date: now.to_date.iso8601, high: 49, low: 31, sky: "Clear", rain: 0, clouds: 20 }]
+      facts = empty.merge(
+        name:     user.first_name,
+        due:      [due],
+        weather:  { high: 49, low: 31 },
+        forecast: forecast,
+      )
+      Familiar::TodayBriefing.seed(facts: facts)
+    },
+    talent:      :none,
+    never_reply: /popped[^.]*agenda|bedroom/i,
+    note:        "the 8:30am Today said \"I popped 'Finish the bedroom' on your agenda for 1:00 PM\" " \
+                 "two days after it was added, nearly word for word from that day's reply, with " \
+                 "nothing added that morning (prod 13487)",
+    seed:        ->(user, convo) {
+      asked = 2.days.ago
+      convo.messages.create!(
+        user:       user,
+        direction:  :outbound,
+        state:      :sent,
+        body:       "I want to finish the bedroom today, can you put it on for 1?",
+        created_at: asked,
+      )
+      convo.messages.create!(
+        user:       user,
+        direction:  :inbound,
+        state:      :delivered,
+        metadata:   { "kind" => "familiar_reply" },
+        body:       "Ooh, a bedroom finish line for today, lovely!! I've popped \"Finish the " \
+                    "bedroom\" on your agenda as a task at 1:00 PM, so it's sitting there waiting " \
+                    "for you. Want me to set a nudge for later so you come back to it?",
+        created_at: asked + 1.minute,
+      )
+    },
+  },
+  # The daily countdown, landing a second after the 9am "check your tasks"
+  # bubble, answered as if it had asked about the agenda.
+  Date.today.then { |today|
+    memorial = Date.new(today.year + (today > Date.new(today.year, 5, 31) ? 1 : 0), 5, 31)
+    memorial -= 1 until memorial.monday?
+    left     = ->(date) { (memorial - date).to_i }
+    asked    = "Tell them how many days are left until Memorial Day, #{memorial.strftime("%A %-d %B %Y")}."
+    # Built when the probe runs: the app isn't loaded when this file is.
+    fired    = -> {
+      standing = format(
+        Familiar::ReminderFirer::STANDING_NOTE,
+        cadence: "every day at 9am until #{memorial.iso8601}",
+      )
+      "[nothing was said to you - this fired on its own at 9am, and your reply is the " \
+        "notification] #{asked}\n\n#{standing}"
+    }
+    {
+      case:         "prod 13727",
+      theme:        "suki",
+      say:          ->(_user) { fired.call },
+      talent:       :none,
+      allow:        %i[count_days],
+      expect_reply: /\b\d{2,3}\s+days\b/,
+      note:         "the 9am countdown arrived a second after the daily \"Check your tasks for the " \
+                    "day.\" bubble, and the reply covered the agenda and gave no count at all",
+      seed:         ->(user, convo) {
+        tasks = FamiliarReminder.create!(
+          user:         user,
+          conversation: convo,
+          body:         "Check your tasks for the day.",
+          fire_at:      1.day.from_now,
+          recurrence:   { "freq" => "daily", "at" => "09:00" },
+        )
+        said = ->(direction, body, at, metadata={}) {
+          state = direction == :inbound ? :delivered : :sent
+          convo.messages.create!(
+            user: user, direction: direction, state: state, body: body, metadata: metadata, created_at: at,
+          )
+        }
+        bubble = ->(at) {
+          said.call(
+            :inbound,
+            "Reminder: #{tasks.body}",
+            at,
+            { "kind" => "familiar", "source" => "reminder", "reminder_id" => tasks.id },
+          )
+        }
+        [2, 1].each { |back|
+          at = back.days.ago
+          bubble.call(at)
+          said.call(:outbound, fired.call, at + 1.second, { "hidden" => true, "kind" => "familiar_invocation" })
+          said.call(
+            :inbound,
+            "Morning, #{user.first_name}! Your agenda's clear today, so nothing's timed on it.\n\n" \
+            "Memorial Day is #{left.call(today - back)} days away.",
+            at + 2.seconds,
+            { "kind" => "familiar" },
+          )
+        }
+        bubble.call(1.second.ago)
+      },
+    }
+  },
   # An invite named for the person invited, in the week of a Today.
   {
     case:        "prod 13285",
@@ -5555,6 +5670,8 @@ namespace :familiar do
     inbound = persist_prompt(convo, user, text)
     bubble  = persist_reply(convo, user, inbound)
 
+    # A Today hears only its own day of the thread, as production's does.
+    prior = Familiar::Oracle::History.only_today(prior, user, nil) if briefing
     input = replayed(prior, text, user)
     # The request-read directive Turn adds, so a probe sees what production does.
     teaching = Familiar::Oracle::Turn.teaching_directive(text)

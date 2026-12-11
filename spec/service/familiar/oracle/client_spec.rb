@@ -315,6 +315,16 @@ RSpec.describe Familiar::Oracle::Client do
       expect(result[:error]).to match(/no text and no tool calls/)
     end
 
+    it "reports a rejection whose body isn't JSON" do
+      stub_request(:post, endpoint).to_return(
+        status:  502,
+        body:    "<html>Bad Gateway</html>",
+        headers: { "Content-Type" => "text/html" },
+      )
+
+      expect(run).to include(ok: false, error: a_string_matching(/502/))
+    end
+
     it "surfaces an explicit stream error" do
       stub_sse(sse(text_delta("partial"), { type: "error", message: "context length exceeded" }))
 

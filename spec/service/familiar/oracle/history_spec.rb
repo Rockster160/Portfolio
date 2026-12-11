@@ -717,6 +717,38 @@ RSpec.describe Familiar::Oracle::History do
   # two rows above the seed - stripped from the facts by
   # Familiar::Oracle::ContextTalent#without_ritual_reminders and handed straight back
   # by the replay.
+  # A briefing's facts are built fresh. A reply from an earlier day replayed
+  # above them gets repeated as this morning's news.
+  describe "a briefing" do
+    let(:morning) { Familiar::Day.zone(user).local(2026, 12, 10, 8, 30) }
+
+    before do
+      travel_to(morning - 2.days) {
+        said("Popped \"Finish the bedroom\" on your agenda for 1:00 PM.", direction: :inbound, kind: "familiar")
+      }
+      travel_to(morning - 10.minutes) { said("Leaves at 8, then?", direction: :inbound, kind: "familiar") }
+    end
+
+    it "hears only the day it opens" do
+      travel_to(morning) {
+        expect(build(briefing: true)).to eq([{ role: :assistant, content: "Leaves at 8, then?" }])
+      }
+    end
+
+    it "still has the evening before when it's opened after midnight" do
+      travel_to(morning.beginning_of_day - 1.hour) { said("Late one", direction: :inbound, kind: "familiar") }
+      travel_to(morning.beginning_of_day + 1.hour) {
+        expect(build(briefing: true).pluck(:content)).to include("Late one")
+      }
+    end
+
+    it "leaves an ordinary turn the whole thread" do
+      travel_to(morning) {
+        expect(build.pluck(:content).join).to include("Finish the bedroom")
+      }
+    end
+  end
+
   describe "reminders that already fired, on a briefing turn" do
     def rang(reminder, body)
       said(

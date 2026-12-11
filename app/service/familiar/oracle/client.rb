@@ -314,9 +314,19 @@ module Familiar
       end
 
       def describe(exception)
-        body = exception.respond_to?(:response) ? exception.response : nil
-        detail = body.is_a?(Hash) ? body.dig(:body, "error", "message") : nil
+        detail = api_error(exception)&.dig("message")
         detail.presence || "#{exception.class}: #{exception.message}"
+      end
+
+      # The `error` object a rejected request came back with, or nil. A body
+      # that isn't JSON (a proxy's error page) is left as the String it arrived
+      # as, and digging into that raises inside the stream's rescue, losing the
+      # rejection and the check for an unusable account with it.
+      def api_error(exception)
+        response = exception.respond_to?(:response) ? exception.response : nil
+        body = response[:body] if response.is_a?(Hash)
+        error = body["error"] if body.is_a?(Hash)
+        error.is_a?(Hash) ? error : nil
       end
 
       # Is this the ACCOUNT being unusable, as opposed to one request going
@@ -344,7 +354,7 @@ module Familiar
         return :outage if ACCOUNT_STATUSES.include?(status)
         return nil unless (400..499).cover?(status)
 
-        quota_kind(response.dig(:body, "error"))
+        quota_kind(api_error(exception))
       end
 
       # A spent balance can also come back inside a stream that opened fine, as

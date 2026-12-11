@@ -18,7 +18,7 @@ module Familiar
   module Errors
     module_function
 
-    SLACK_CHANNEL = "#zygy-alerts".freeze
+    SLACK_CHANNEL = "#portfolio".freeze
 
     def report(section:, exception:, user: nil, extra: {})
       # Log + Slack wrapped in their own rescue: reporting a failure

@@ -71,6 +71,9 @@ RSpec.describe Familiar::Claims do
       "Sent you the link.",
       "I set a timer for 10 minutes.",
       "I've added Generate images to the feature list.",
+      "Chelsea added it to her agenda.",
+      "The 1pm is on your agenda.",
+      "Popped it on your agenda for 1?",
     ].each do |honest|
       expect(described_class.unbacked(honest, ran: Set.new)).to be_empty, "false positive: #{honest}"
     end

@@ -116,6 +116,7 @@ module Familiar
         rows = without_audit_notes(scope(conversation, upto))
         rows = drop_stale_quick_actions(rows, upto)
         rows = Familiar::Oracle::RetriedRequest.without_old_answers(rows, upto)
+        rows = only_today(rows, conversation.user, upto) if briefing
         rows = without_routine_reminders(rows) if briefing
         described = descriptions_for(rows)
         today = today_start(conversation.user, upto)
@@ -149,6 +150,17 @@ module Familiar
 
           [{ role: :developer, content: day_line(days[index], today) }, item]
         }
+      end
+
+      # A briefing is about the day it opens, so it hears only that day's
+      # thread. Its facts block is built fresh, and a reply from an earlier day
+      # replayed above it gets repeated as news, whatever the day lines and the
+      # "went off" bracket say about it: an agenda item added days ago reads as
+      # added this morning. Days are the ones the day lines use, so a Today
+      # tapped after midnight still has the evening before it.
+      def only_today(rows, user, upto)
+        today = Familiar::Day.today(user, now: upto&.created_at)
+        rows.select { |msg| said_on(msg, user) >= today }
       end
 
       def said_on(message, user)
