@@ -66,12 +66,12 @@ bike
 
 Keeps everything you'd want from the event — the travel band, the
 leave-by reminder, the drive-time estimate — and stops the car being part
-of it. The Jil travel tasks (390 "Agenda Travel Prepare", 392 "Agenda
+of it. The Arcana travel spells (390 "Agenda Travel Prepare", 392 "Agenda
 Travel Nav Home") read `overrides.bike` off the item at fire time and skip
 `Tesla.start`.
 
 That skip is about more than a wasted preheat. `Tesla.start` loads a
-**route**, and both tasks pass `keepRoute(true)` — so a route for a ride
+**route**, and both spells pass `keepRoute(true)` — so a route for a ride
 the car never takes sits there and makes the *next* event's nav decide
 the car is already going somewhere and leave it alone.
 

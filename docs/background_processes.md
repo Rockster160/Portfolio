@@ -1,10 +1,10 @@
 # Background processes — the strip in the corner of the hero
 
-What Byte is doing while nobody is watching it: a line of job applications
+What the familiar is doing while nobody is watching it: a line of job applications
 being filled in on the Mac, an inbound email being read, anything else that
 takes minutes and happens somewhere else.
 
-Each one is a chip pinned to the **top-right** of the Buddy hero, opposite the
+Each one is a chip pinned to the **top-right** of the Familiar hero, opposite the
 timers. It carries a name, a count (`Preparing 3/13`), the step it is on, a
 fill along its bottom edge, and up to four **links** — the job, the queue it
 came out of, the email being read. The × on a chip clears it.
@@ -40,7 +40,7 @@ DELETE /api/v1/background_processes/:key    clear it
 ```
 
 Authenticate with `Authorization: Bearer <api key>` (what jobhunt already uses
-for the board) or `X-Byte-Secret` (what the Mac's Byte server already uses).
+for the board) or `X-Mac-Agent-Secret` (what the Mac's Byte server already uses).
 A secret-authenticated caller may name a `user_id`; an API key is always its
 own owner. Every response is wrapped: `{"data": {...}}`.
 
@@ -122,7 +122,7 @@ them leaves the ones already there alone.
 
 ### It has to fit in the corner of a screen
 
-The strip overlays Buddy, and the whole point of him is that he is visible. So
+The strip overlays the familiar, and the whole point of him is that he is visible. So
 the size is enforced, not left to the callers:
 
 * **`name` is cut to 20 characters, `detail` to 32** — on write, in the model,
@@ -212,7 +212,7 @@ RailsClient.background_clear(user_id: USER_ID, key: "mail:watcher:#{rowid}")
 
 ### It replaced jobhunt's announcements
 
-Every one of these used to be a message in the Byte thread, and between them
+Every one of these used to be a message in the Familiar thread, and between them
 they were noise: `needs_you` fired four times for one Fieldwire form in an hour
 because each question asked again was another message, and the line's
 `review_ready` had been switched off in config altogether — so the one thing

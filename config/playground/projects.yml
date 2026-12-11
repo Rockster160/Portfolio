@@ -2,18 +2,18 @@
 # PlaygroundProject for what each key means. About page content for a project
 # lives in config/playground/about/<slug>.yml.
 
-- slug: byte
-  title: "Byte & Buddy"
+- slug: familiar
+  title: "Arcana Familiar"
   year: 2026
   access: :owner
-  gate: :byte_access?
-  path: :byte_root
-  subdomain: :byte
+  gate: :familiar_access?
+  path: :familiar_root
+  subdomain: :familiar
   showcase: true
-  description: "A household chat app with an AI assistant inside it. Buddy turns plain sentences into real tool calls: timers, reminders, routines, lists, check-ins, and things worth remembering."
+  description: "A household chat app with an AI assistant inside it. The familiar turns plain sentences into real actions: timers, reminders, rituals, lists, check-ins, and things worth remembering."
 
-- slug: jarvis
-  title: "Jarvis"
+- slug: speak
+  title: "Incantation"
   year: 2022
   access: :owner
   showcase: true
@@ -32,7 +32,7 @@
   year: 2026
   access: :guest
   path: :day
-  description: "An offline-first calendar PWA. Custom scheduling, day, week, and month views, travel-time chaining, fully connected to Jil for event starts, ends, and triggering pre-event scripts."
+  description: "An offline-first calendar PWA. Custom scheduling, day, week, and month views, travel-time chaining, fully connected to Arcana for event starts, ends, and invoking pre-event spells."
 
 - slug: chores
   title: "Chores"
@@ -111,18 +111,18 @@
   path: :inventory
   description: "Nested boxes for tracking what's packed where, with search that reaches all the way down. Connect QR labels to sticker onto boxes to quickly scan and see what's inside or find which room and box a specific item is located in."
 
-- slug: jil
-  title: "J.I.L."
+- slug: arcana
+  title: "Arcana"
   year: 2024
   access: :account
-  path: :jil
-  description: "A visual language for automations. \"No code\" style workflow builder that connects the rest of the app all together. Every event has triggers and is queryable and creatable within Jil."
+  path: :arcana
+  description: "A visual language for automations. \"No code\" style workflow builder that connects the rest of the app all together. Every event invokes spells and is queryable and creatable within Arcana."
 
-- slug: questions
-  title: "Questions"
+- slug: summons
+  title: "Summons"
   year: 2024
   access: :guest
-  path: :prompts
+  path: :summons_index
   description: ""
   hidden: true
 
@@ -147,11 +147,11 @@
   path: :climbs
   description: "Log bouldering sessions and track your all-time average, recents, and personal best by day. Quick integrations for tracking climbs by a single press on a smart watch."
 
-- slug: schedules
-  title: "Schedules"
+- slug: vows
+  title: "Vows"
   year: 2023
   access: :guest
-  path: :scheduled_tasks
+  path: :vows
   description: "Everything queued to run, when it last fired, and what tripped it."
   hidden: true
 
@@ -182,7 +182,7 @@
   year: 2022
   access: :public
   path: :blockly
-  description: "Google's Blockly wired up as a visual scripting scratchpad — the prototype that became Jil's editor."
+  description: "Google's Blockly wired up as a visual scripting scratchpad — the prototype that became Arcana's editor."
   hidden: true
 
 - slug: calculator
@@ -264,7 +264,7 @@
   year: 2018
   access: :admin
   path: :emails
-  description: "Inbound mail, parsed and searchable, feeding the automation triggers that watch for it."
+  description: "Inbound mail, parsed and searchable, feeding the spells attuned to it."
   hidden: true
 
 - slug: lists

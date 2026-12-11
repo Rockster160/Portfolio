@@ -2,11 +2,11 @@
 
 How to schedule something against a moment that **moves**.
 
-A cron says "6am". Sunset isn't 6am — it drifts a minute a day, and the number you'd have to write down changes. An anchor is a named time you feed from a Jil task, and anything scheduled against it re-resolves whenever you feed it again.
+A prophecy says "6am". Sunset isn't 6am — it drifts a minute a day, and the number you'd have to write down changes. An anchor is a named time you feed from a spell, and anything scheduled against it re-resolves whenever you feed it again.
 
 ```
-Anchor.set("sun:sunset", at, "2026-08-19")     # a task writes the time
-cron: sun:sunset-5m                            # a task runs 5 minutes before it
+Anchor.set("sun:sunset", at, "2026-08-19")     # a spell writes the time
+prophecy: sun:sunset-5m                        # a spell runs 5 minutes before it
 ```
 
 Nothing in Ruby knows what "sunset" means. `trash:pickup`, `school:bell`, `tide:high` work exactly the same way the moment you write one — there is no list of allowed anchors to add yourself to.
@@ -19,11 +19,11 @@ domain:event
 
 Lowercase letters, digits and underscores on each side of the colon. It's normalized (downcased, trimmed) on save, and unique per user. That's the whole rule — `sun:sunset` and `shift_2:start` are equally valid.
 
-An anchor exists independently of whether it currently has any times on it. That matters: a cron naming an anchor with nothing upcoming stays **valid** and starts working again the moment you feed it. Only a key that was never created is an error.
+An anchor exists independently of whether it currently has any times on it. That matters: a prophecy naming an anchor with nothing upcoming stays **valid** and starts working again the moment you feed it. Only a key that was never created is an error.
 
-## Using one in a cron
+## Using one in a prophecy
 
-Put the expression in a task's **Cron** field. It composes with real crons through the existing `|`, and the soonest still wins:
+Put the expression in a spell's **Prophecy** field. It composes with real prophecies through the existing `|`, and the soonest still wins:
 
 ```
 sun:sunset-5m                    5 minutes before the next sunset
@@ -59,7 +59,7 @@ trash:pickup[week 32]            spaces are fine
 sun:sunset[-5m]-1h               an identifier that looks like an offset, and a real offset
 ```
 
-A pinned expression is a **one-shot**. Once that occurrence is past there is no next one and it stops resolving, so the task's next run goes blank. That's deliberate — but it means you don't want a pinned cron on a task you expect to keep firing.
+A pinned expression is a **one-shot**. Once that occurrence is past there is no next one and it stops resolving, so the spell's next run goes blank. That's deliberate — but it means you don't want a pinned prophecy on a spell you expect to keep firing.
 
 ### Several anchors at once
 
@@ -67,12 +67,12 @@ A pinned expression is a **one-shot**. Once that occurrence is past there is no 
 
 ```
 sun:sunset-5m | trash:pickup-1h              two anchors
-sun:sunset-5m | trash:pickup-1h | 0 6 * * *  two anchors and a cron
+sun:sunset-5m | trash:pickup-1h | 0 6 * * *  two anchors and a prophecy
 ```
 
-The soonest wins, and the task re-resolves when **either** anchor moves.
+The soonest wins, and the spell re-resolves when **either** anchor moves.
 
-## Feeding an anchor from Jil
+## Feeding an anchor from Arcana
 
 ```
 at = Date.new(2026, 8, 19, 20, 24)::Date
@@ -89,51 +89,51 @@ a = Anchor.set("sun:sunset", at, "2026-08-19")::Anchor
 | `Anchor.next(expression)` | The next time, offsets and pins included. |
 | `Anchor.list` | Every anchor you have. |
 | `Anchor.prune(key)` | Trim history now (writes do this anyway). |
-| `Anchor.trigger(expr, name, scope, data)` | Schedule a trigger against one occurrence. |
-| `Anchor.untrigger(expr, name)` | Remove it again. |
+| `Anchor.vow(expr, name, scope, data)` | Make a vow against one occurrence. |
+| `Anchor.release(expr, name)` | Remove it again. |
 
 ### The identifier is what makes a refresh safe
 
 Writing the **same identifier** replaces that occurrence. Writing **no identifier** appends a new one.
 
-So a task that restates the same eight days every hour should pass the date as the identifier — it converges on eight rows instead of piling up 192 a day. Reach for the un-identified form only when each write really is a new, distinct moment.
+So a spell that restates the same eight days every hour should pass the date as the identifier — it converges on eight rows instead of piling up 192 a day. Reach for the un-identified form only when each write really is a new, distinct moment.
 
 ### Feeding several days
 
 ```
-day = Global.get("day")::Hash
+day = Universal.get("day")::Hash
 at = day.get("sunset")::Date
 id = at.format("%Y-%m-%d")::String
 a = Anchor.set("sun:sunset", at, id)::Anchor
 ```
 
-## Triggers, and when to use one instead
+## Vows, and when to use one instead
 
-A **cron** is the right tool for "every sunset, forever" — it re-arms itself and needs nothing feeding it. `Anchor.trigger` is for one occurrence at a time: a pre-event reminder, a leave-by alert, anything you schedule in response to something rather than on repeat.
+A **prophecy** is the right tool for "every sunset, forever" — it re-arms itself and needs nothing feeding it. `Anchor.vow` is for one occurrence at a time: a pre-event reminder, a leave-by alert, anything you schedule in response to something rather than on repeat.
 
 ```
-s = Anchor.trigger("sun:sunset-5m", "porch-lights", "porch_lights", {})::Schedule
+s = Anchor.vow("sun:sunset-5m", "porch-lights", "porch_lights", {})::Vow
 ```
 
-That fires the `porch_lights` listener five minutes before the next sunset, with whatever data you pass reaching the task as its input. It's keyed by (occurrence, name), so calling it again for the same occurrence updates that row rather than stacking another (and un-fires it, if it had already run, so a moved occurrence can bring it round again) — and different names on the same occurrence stay separate.
+That fires the `porch_lights` attunement five minutes before the next sunset, with whatever data you pass reaching the spell as its input. It's keyed by (occurrence, name), so calling it again for the same occurrence updates that row rather than stacking another (and un-fires it, if it had already run, so a moved occurrence can bring it round again) — and different names on the same occurrence stay separate.
 
 It refuses to schedule a moment that has already gone by, rather than creating something that fires the instant it exists.
 
-The trigger is bound to the **occurrence**, so if that time later moves the trigger moves with it — and won't fire at the time it was originally set for. If the occurrence is deleted, the trigger goes with it.
+The vow is bound to the **occurrence**, so if that time later moves the vow moves with it — and won't fire at the time it was originally set for. If the occurrence is deleted, the vow goes with it.
 
 ## What happens when a time moves
 
 Writing an occurrence re-resolves everything hanging off it, immediately:
 
-- **Cron tasks** are re-saved, so `next_trigger_at` is recomputed from the new answer. They don't wait until their next run to notice.
-- **Derived triggers** follow the specific occurrence they were bound to.
-- **A move into the past removes the trigger** rather than letting it fire the instant it lands — the same answer `Anchor.trigger` gives when asked to create one there. Only a trigger the write actually *moved* is affected; one that is simply due and waiting on the runner is left alone.
+- **Prophecy spells** are re-saved, so `next_cast_at` is recomputed from the new answer. They don't wait until their next run to notice.
+- **Derived vows** follow the specific occurrence they were bound to.
+- **A move into the past removes the vow** rather than letting it fire the instant it lands — the same answer `Anchor.vow` gives when asked to create one there. Only a vow the write actually *moved* is affected; one that is simply due and waiting on the runner is left alone.
 
-This is the reason anchors are worth a record rather than a cron string. A cron resolves once and is then a fixed stamp; an anchor keeps the question, so a forecast that shifts three minutes at 4pm moves tonight's 8:19pm task to 8:22pm without anyone re-running anything.
+This is the reason anchors are worth a record rather than a prophecy string. A prophecy resolves once and is then a fixed stamp; an anchor keeps the question, so a forecast that shifts three minutes at 4pm moves tonight's 8:19pm spell to 8:22pm without anyone re-running anything.
 
-A trigger is bound to an **occurrence**, not to the anchor. An anchor may be hourly, daily or weekly, so there is no "near enough" window that's right for all of them — the identity is. If the occurrence is deleted, its pending triggers go with it.
+A vow is bound to an **occurrence**, not to the anchor. An anchor may be hourly, daily or weekly, so there is no "near enough" window that's right for all of them — the identity is. If the occurrence is deleted, its pending vows go with it.
 
-Already-started triggers are left alone; their automation is underway.
+Already-started vows are left alone; their automation is underway.
 
 ## How long times are kept
 
@@ -141,9 +141,9 @@ Past occurrences are kept **by count, not by age** — the last 10 per anchor.
 
 Counting rather than ageing is deliberate. A fixed window like "7 days" keeps 168 rows for an hourly anchor and loses last week's for a weekly one. Keeping the last 10 always spans 10 of that anchor's own intervals, whatever they are.
 
-Past ones are kept at all because a **positive** offset fires after the moment: `sun:sunset+1h` is still pending an hour later, and the occurrence it's bound to has to still be there. An occurrence a pending trigger is bound to is never pruned, however old it is.
+Past ones are kept at all because a **positive** offset fires after the moment: `sun:sunset+1h` is still pending an hour later, and the occurrence it's bound to has to still be there. An occurrence a pending vow is bound to is never pruned, however old it is.
 
-Pruning happens on write, so a feeder that runs regularly needs no cleanup task.
+Pruning happens on write, so a feeder that runs regularly needs no cleanup spell.
 
 ## When it isn't understood
 
@@ -151,52 +151,52 @@ Two different kinds of wrong, treated differently on purpose.
 
 ### Unreadable — blocks the save
 
-No amount of setting things up later makes these mean anything, and a cron that can't be read resolves to nothing, which is indistinguishable from a task with no schedule. It would just quietly stop running. So the save is rejected and says why:
+No amount of setting things up later makes these mean anything, and a prophecy that can't be read resolves to nothing, which is indistinguishable from a spell with no schedule. It would just quietly stop running. So the save is rejected and says why:
 
 | You wrote | You get |
 |---|---|
 | `sun:sunset-5` | `couldn't read the offset … like sun:sunset-5m (units: s, m, h, d, w)` |
 | `not a cron` | `couldn't read "not a cron" as a cron or an anchor` |
 
-The check only runs when the cron actually changes, so an older task with an unreadable cron can still stamp `last_trigger_at` after a run. Otherwise it would stay pending and re-run in a loop.
+The check only runs when the prophecy actually changes, so an older spell with an unreadable prophecy can still stamp `last_cast_at` after a run. Otherwise it would stay pending and re-run in a loop.
 
 ### Not there yet — warns, and saves
 
-An anchor that doesn't exist is a **warning**, not an error. Writing the task before its feeder is a perfectly reasonable order to work in, and blocking it would force everyone to build in one particular sequence:
+An anchor that doesn't exist is a **warning**, not an error. Writing the spell before its feeder is a perfectly reasonable order to work in, and blocking it would force everyone to build in one particular sequence:
 
 ```
 school:bell doesn't exist yet. Known anchors: sun:sunset, trash:pickup
 ```
 
-The task saves, the warning appears on save, and nothing else happens. If the cron names several anchors, it schedules off whichever ones *are* ready and warns about the rest — so `trash:pickup-1h | school:bell-15m` runs off pickup while bell is still hypothetical.
+The spell saves, the warning appears on save, and nothing else happens. If the prophecy names several anchors, it schedules off whichever ones *are* ready and warns about the rest — so `trash:pickup-1h | school:bell-15m` runs off pickup while bell is still hypothetical.
 
-The moment the anchor is created and fed, the task picks it up with no edit: feeding an anchor re-resolves every cron that names it. The warning stops appearing on its own.
+The moment the anchor is created and fed, the spell picks it up with no edit: feeding an anchor re-resolves every prophecy that names it. The warning stops appearing on its own.
 
 ### Confirming it worked
 
-The **Next run** column on the task row shows the resolved time and how far off it is. A dash means nothing resolved — either every anchor it names is still empty, or it's a placeholder waiting on one.
+The **Next run** column on the spell row shows the resolved time and how far off it is. A dash means nothing resolved — either every anchor it names is still empty, or it's a placeholder waiting on one.
 
-## The weather cache
+## The weather crystal
 
-The **Weather Refresh** task is the one fetch everything else reads. Hourly, or
-on demand via the `weather-refresh` trigger, it stores the whole OpenWeather
-payload in the `weather` cache and writes the `sun:sunrise` / `sun:sunset`
+The **Weather Refresh** spell is the one fetch everything else reads. Hourly, or
+on demand via the `weather-refresh` invocation, it stores the whole OpenWeather
+payload in the `weather` crystal and writes the `sun:sunrise` / `sun:sunset`
 occurrences from that same response:
 
 ```
-user_caches["weather"] = { forecast: <full onecall body>, fetched_at: <iso8601> }
+crystals["weather"] = { forecast: <full onecall body>, fetched_at: <iso8601> }
 ```
 
-`WeatherService` reads it before considering a fetch of its own, so Buddy's
+`WeatherService` reads it before considering a fetch of its own, so the familiar's
 `check_weather`, the Today briefing and anything else are quoting the same
 numbers rather than three independently-timed fetches. Reading it costs nothing
 and bills nobody, so unlike a live fetch it works outside production too. It's
-home-only — a named place still has to be looked up — and a cache older than
+home-only — a named place still has to be looked up — and a crystal older than
 three hours is ignored rather than trusted, so a feeder that has actually
-stopped doesn't leave Buddy quoting yesterday.
+stopped doesn't leave the familiar quoting yesterday.
 
 `hourly` is deliberately NOT excluded from the request. The dashboard cell needs
-per-hour icons and temps, and the point of one shared cache is that a single
+per-hour icons and temps, and the point of one shared crystal is that a single
 fetch serves everybody.
 
 ### Reaching the dashboard
@@ -205,16 +205,16 @@ The cell doesn't fetch — it subscribes to the `weather` Monitor channel, the
 same way the calendar and printer cells do:
 
 ```
-Weather Refresh ──> weather cache ──> Monitor.refresh("weather")
-                                             │
-                                   Weather Monitor  (listener monitor:weather)
-                                             │
-                                   Monitor.broadcast("weather", …)
-                                             │
-                                      the dashboard cell
+Weather Refresh ──> weather crystal ──> Monitor.refresh("weather")
+                                               │
+                                     Weather Monitor  (attunement monitor:weather)
+                                               │
+                                     Monitor.broadcast("weather", …)
+                                               │
+                                        the dashboard cell
 ```
 
-**Weather Monitor** is the only thing that broadcasts, and it reads the cache
+**Weather Monitor** is the only thing that broadcasts, and it reads the crystal
 rather than fetching. That matters twice: the hourly refresh nudges it after
 writing, and the cell's `resync()` on connect lands there too — so a dashboard
 opening at 3pm gets the 3pm forecast immediately instead of waiting for the top
@@ -227,7 +227,7 @@ stayed on the server as a side effect — the browser has no reason to hold it, 
 
 ## Anchors the app feeds itself
 
-Three domains don't need a Jil task. `AnchorFeedWorker` restates them every five minutes from what the app already knows, so a rule can be hung off something on the calendar without anybody writing a feeder first.
+Three domains don't need a spell. `AnchorFeedWorker` restates them every five minutes from what the app already knows, so a rule can be hung off something on the calendar without anybody writing a feeder first.
 
 ```
 agenda:start          every upcoming item, by its id
@@ -235,7 +235,7 @@ agenda:end            the same items' end times
 agenda:leave          the travel-derived leave-by, where a drive is known
 agenda:<any word>     items whose name — or whose calendar's name — contains that word
 chore:<any word>      the days a chore comes round, by its name, short name or an alias
-trigger:start         one-off triggers the person scheduled by hand
+vow:start             one-off vows the person made by hand
 ```
 
 The key is the subscription. `agenda:interview` exists because somebody made a rule about interviews, and the feeder fills whatever keys are there; `agenda:dentist` works the same way the moment it is created, with no code change. An underscore in the word reads as a space, so `agenda:parent_teacher` matches "Parent teacher conference".
@@ -273,9 +273,9 @@ Two things are different here from the other domains. The day a chore **comes ro
 
 Completion is not a filter here either, for the same reason as everywhere else: a daily chore comes round today whether or not it's been ticked, and the condition is what keeps the nudge quiet.
 
-Any other domain is left alone by the feeder. `sun:sunset` is fed by a task, and nothing here will empty it or invent it.
+Any other domain is left alone by the feeder. `sun:sunset` is fed by a spell, and nothing here will empty it or invent it.
 
-## Buddy and Byte
+## Familiar
 
 `check_anchor` gives the assistant read access:
 
@@ -284,13 +284,13 @@ Any other domain is left alone by the feeder. `sun:sunset` is fed by a task, and
 
 That's enough for "when's sunset?", "when do the bins go out?", and for reasoning that needs the time to answer something else ("do I have time for a walk before dark?").
 
-`schedule_reminder`'s `anchor` argument is the write side, and the only one: "half an hour before any interview" is `agenda:interview-30m`, and the reminder keeps the expression rather than the minute, so it moves when the interview does. A key in an app-fed domain is created on the spot (`Anchor.subscribe!`) because the key is the subscription; a key in any other domain has to exist already, since a feeder is a task you write deliberately and an empty key would resolve to nothing forever.
+`schedule_reminder`'s `anchor` argument is the write side, and the only one: "half an hour before any interview" is `agenda:interview-30m`, and the reminder keeps the expression rather than the minute, so it moves when the interview does. A key in an app-fed domain is created on the spot (`Anchor.subscribe!`) because the key is the subscription; a key in any other domain has to exist already, since a feeder is a spell you write deliberately and an empty key would resolve to nothing forever.
 
-A standing rule does not need an example of the thing to exist. With nothing booked it parks — no `fire_at` at all — and arms itself when the next occurrence appears, which is the occurrence telling it rather than anything polling. It parks again after firing if there is still nothing ahead. That is only safe while a parked rule is visible, so `ReminderPresenter` says what it is waiting on in place of a time ("30 minutes before the next interview · nothing on it yet") and `Buddy::Context` lists it, so a second copy of the same rule doesn't get set on top of one nobody can see. A **pinned** expression is refused instead: it names one occurrence, and that occurrence not being there is a mistake rather than a wait.
+A standing rule does not need an example of the thing to exist. With nothing booked it parks — no `fire_at` at all — and arms itself when the next occurrence appears, which is the occurrence telling it rather than anything polling. It parks again after firing if there is still nothing ahead. That is only safe while a parked rule is visible, so `ReminderPresenter` says what it is waiting on in place of a time ("30 minutes before the next interview · nothing on it yet") and `Familiar::Context` lists it, so a second copy of the same rule doesn't get set on top of one nobody can see. A **pinned** expression is refused instead: it names one occurrence, and that occurrence not being there is a mistake rather than a wait.
 
 ## See also
 
-- `docs/jil_listener_syntax.md` — listeners, the other half of what makes a task fire
+- `docs/arcana_attunement_syntax.md` — attunements, the other half of what makes a spell fire
 - `app/models/anchor.rb` — resolution, propagation and retention
 - `app/service/anchor_expression.rb` — the expression grammar
 - `app/service/anchor_feeder.rb` — the app-fed domains above

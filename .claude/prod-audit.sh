@@ -14,7 +14,7 @@
 #
 #   read  — `.claude/prod-query.sh`, i.e. `claude_readonly`, SELECT and nothing
 #           else. No write access to production, and none wanted.
-#   mark  — `POST /byte/conversations/:id/read` over HTTPS, the same endpoint
+#   mark  — `POST /familiar/conversations/:id/read` over HTTPS, the same endpoint
 #           the app itself calls when you open a thread. So it is `mark_read!`
 #           for real: `last_read_at` only, no `updated_at` bump, and it
 #           broadcasts to every device the way opening it on the phone does.
@@ -41,8 +41,8 @@ query() { PROD_QUERY_FLAGS="-A -t" bash .claude/prod-query.sh "$1"; }
 if [ "$ARG" = "--list" ]; then
   query "SELECT m.id || '  ' || to_char(m.created_at, 'YYYY-MM-DD HH24:MI') || ' UTC  ' ||
            length(m.body) || ' chars'
-         FROM byte_messages m
-         JOIN byte_conversations c ON c.id = m.byte_conversation_id
+         FROM messages m
+         JOIN conversations c ON c.id = m.conversation_id
          WHERE c.name = '${CONVO}' AND m.direction = 1
          ORDER BY m.id DESC LIMIT 30;"
   exit 0
@@ -55,13 +55,13 @@ esac
 # The companion side of the thread. The person side is the hidden seed asking
 # for the audit, which is a lot of tokens and nothing anyone wants to read.
 query "SELECT m.body
-       FROM byte_messages m
-       JOIN byte_conversations c ON c.id = m.byte_conversation_id
+       FROM messages m
+       JOIN conversations c ON c.id = m.conversation_id
        WHERE c.name = '${CONVO}' AND m.direction = 1
        ORDER BY m.id DESC
        OFFSET ${ARG} LIMIT 1;"
 
-CONVO_ID=$(query "SELECT id FROM byte_conversations WHERE name = '${CONVO}' ORDER BY id LIMIT 1;" | tr -d '[:space:]')
+CONVO_ID=$(query "SELECT id FROM conversations WHERE name = '${CONVO}' ORDER BY id LIMIT 1;" | tr -d '[:space:]')
 case "$CONVO_ID" in
   ''|*[!0-9]*) echo "" >&2; echo "could not find a \"${CONVO}\" conversation to mark read" >&2; exit 1 ;;
 esac
@@ -76,7 +76,7 @@ fi
 
 # --fail so a 401/404 is a non-zero exit rather than a body printed as success.
 STATUS=$(curl -sS --fail-with-body -o /dev/null -w '%{http_code}' \
-  -X POST "${HOST}/byte/conversations/${CONVO_ID}/read" \
+  -X POST "${HOST}/familiar/conversations/${CONVO_ID}/read" \
   -H "Authorization: Bearer ${API_KEY}" 2>&1) || {
   echo "" >&2
   echo "read it, but marking it read failed (HTTP ${STATUS})" >&2
