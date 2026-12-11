@@ -13,9 +13,9 @@
 #  chore_household_id :bigint
 #
 class HouseholdGlossaryTerm < ApplicationRecord
-  include Undoable
+  include Dispellable
 
-  undoable label: ->(row) { "#{row.term} glossary entry" }
+  dispellable label: ->(row) { "#{row.term} glossary entry" }
 
   belongs_to :chore_household
 

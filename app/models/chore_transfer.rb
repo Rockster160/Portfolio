@@ -11,17 +11,17 @@
 #  to_user_id     :bigint           not null
 #
 class ChoreTransfer < ApplicationRecord
-  include Jilable
+  include Castable
 
   belongs_to :from_user, class_name: "User"
   belongs_to :to_user,   class_name: "User"
 
-  # Jil triggers fire for BOTH endpoints so a listener on either user
+  # Invoked for BOTH endpoints so a spell attuned to either user
   # can react. Direction is in the payload (outgoing for the sender,
   # incoming for the recipient). Scope: `:chore_transfer`.
-  after_create_commit  :fire_jil_create_trigger
-  after_update_commit  :fire_jil_update_trigger
-  after_destroy_commit :fire_jil_destroy_trigger
+  after_create_commit  :invoke_created
+  after_update_commit  :invoke_updated
+  after_destroy_commit :invoke_destroyed
   after_create_commit  :notify_recipient
 
   # History search via the app-wide `.query(q)` scope.
@@ -38,7 +38,7 @@ class ChoreTransfer < ApplicationRecord
   validate :recipient_is_in_household
   validate :amount_within_sender_balance
 
-  def jil_attrs(action:, viewer:)
+  def arcana_attrs(action:, viewer:)
     direction = viewer&.id == from_user_id ? :outgoing : :incoming
     counterparty = direction == :outgoing ? to_user : from_user
     {
@@ -56,21 +56,21 @@ class ChoreTransfer < ApplicationRecord
 
   private
 
-  def fire_jil_create_trigger
+  def invoke_created
     fire_for_both(:created)
   end
 
-  def fire_jil_update_trigger
+  def invoke_updated
     fire_for_both(:updated)
   end
 
-  def fire_jil_destroy_trigger
+  def invoke_destroyed
     fire_for_both(:destroyed)
   end
 
   def fire_for_both(action)
     [from_user, to_user].compact.uniq.each do |viewer|
-      ::Jil.trigger(viewer, :chore_transfer, with_jil_attrs(jil_attrs(action: action, viewer: viewer)))
+      ::Arcana.invoke(viewer, :chore_transfer, with_arcana_attrs(arcana_attrs(action: action, viewer: viewer)))
     end
   end
 

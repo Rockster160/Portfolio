@@ -97,7 +97,7 @@ RSpec.describe Timer do
     it "resets a counter to reset_value and a dial to step 0" do
       counter = create(:timer, user: user, kind: :counter, duration_ms: nil, value: 7, reset_value: 0)
       dial = create(:timer, user: user, kind: :dial, duration_ms: nil, dial_step_index: 3,
-                            dial_config: { sections: [{ name: "a" }, { name: "b" }] })
+        dial_config: { sections: [{ name: "a" }, { name: "b" }] })
       counter.reset!
       dial.reset!
       expect(counter.value).to eq(0)
@@ -123,7 +123,7 @@ RSpec.describe Timer do
         duration_ms: nil,
         dial_config: { sections: [{ name: "Prep" }, { name: "Swarm" }, { name: "Settle" }] },
         callbacks:   [
-          { id: "x",
+          { id:   "x",
             when: { type: "dial_step", section: "Swarm" },
             then: { type: "chain", target_timer_id: target.id, op: "increment", by: 1 } },
         ])
@@ -148,10 +148,10 @@ RSpec.describe Timer do
 
     it "silently no-ops on an unknown section name" do
       timer = create(:timer,
-        user:        user,
-        kind:        :dial,
-        duration_ms: nil,
-        dial_config: { sections: [{ name: "Prep" }, { name: "Swarm" }] },
+        user:            user,
+        kind:            :dial,
+        duration_ms:     nil,
+        dial_config:     { sections: [{ name: "Prep" }, { name: "Swarm" }] },
         dial_step_index: 1)
       expect { timer.goto_dial_section!("Nowhere") }.not_to change { timer.reload.dial_step_index }
     end
@@ -244,10 +244,10 @@ RSpec.describe Timer do
       timer.dispatch_then(type: :push)
     end
 
-    it "fires jil trigger" do
-      allow(::Jil).to receive(:trigger)
-      timer.dispatch_then(type: :jil, trigger: "test_scope")
-      expect(::Jil).to have_received(:trigger).with(user, :test_scope, hash_including(timer_id: timer.id), auth: :trigger)
+    it "invokes Arcana" do
+      allow(::Arcana).to receive(:invoke)
+      timer.dispatch_then(type: :arcana, invoke: "test_scope")
+      expect(::Arcana).to have_received(:invoke).with(user, :test_scope, hash_including(timer_id: timer.id), auth: :invoke)
     end
 
     it "chains :increment to a counter or a dial target, broadcasting the target" do

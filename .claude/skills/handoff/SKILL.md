@@ -34,12 +34,12 @@ The builder takes it from there, as it does any build:
 
 - It names the branch.
 - It commits the work as Byte in logical groups, unrelated changes included.
-- It opens the PR as ByteSlime, and Byte shows the build's card and progress.
+- It opens the PR as ByteSlime, and Familiar shows the build's card and progress.
 - It sends the scripts to /system/production_scripts.
 - It answers PR comments using the conversation.
 - It lands the PR when you approve it.
 
-If `BYTE_BUILD_ID` is set, this session is a Feature Builder or a `/q`. Its
+If `FAMILIAR_BUILD_ID` is set, this session is a Feature Builder or a `/q`. Its
 work goes out with `builder-pr open`, so say so and stop.
 
 ## Attribution
@@ -138,6 +138,6 @@ with git, `gh` or a commit of your own.
 Two lines:
 
 - The build it started, or the open build it added to, and that its link,
-  questions and PR arrive in the primary Buddy thread.
+  questions and PR arrive in the primary Familiar thread.
 - That this checkout no longer has the work. Name any file it left because
   it changed after the snapshot.

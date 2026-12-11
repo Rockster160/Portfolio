@@ -20,7 +20,7 @@ class Api::Ios::SessionsController < Api::Ios::BaseController
     return redirect_to(target.start_with?("/") ? target : "/") unless target.match?(%r{\Ahttps?://})
 
     uri = URI.parse(target) rescue nil
-    base = request.host.sub(/\A(www|byte)\./, "")
+    base = request.host.sub(/\A(www|familiar)\./, "")
     allowed = uri&.host.present? && (uri.host == base || uri.host.end_with?(".#{base}"))
     allowed ? redirect_to(target, allow_other_host: true) : redirect_to("/")
   end

@@ -8,7 +8,7 @@ RSpec.describe ListChanges do
     }
   }
 
-  before { allow(::Jil).to receive(:trigger) }
+  before { allow(::Arcana).to receive(:invoke) }
 
   def list_change(**attrs)
     { uuid: SecureRandom.uuid, list_id: list.id, pressed_at: Time.current.iso8601(3) }.merge(attrs)
@@ -49,16 +49,16 @@ RSpec.describe ListChanges do
     expect(item.reload).to be_deleted
   end
 
-  it "fires the item trigger a tick in the list page fires" do
+  it "invokes the item scope a tick in the list page invokes" do
     item = list.list_items.create!(name: "Butter")
 
     apply(kind: "check", item: item.id.to_s)
 
-    expect(::Jil).to have_received(:trigger).with(
+    expect(::Arcana).to have_received(:invoke).with(
       user,
       :item,
       hash_including(id: item.id, action: :removed),
-      hash_including(auth: :trigger),
+      hash_including(auth: :invoke),
     )
   end
 

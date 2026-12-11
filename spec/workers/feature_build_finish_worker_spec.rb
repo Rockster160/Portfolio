@@ -6,7 +6,7 @@ RSpec.describe FeatureBuildFinishWorker do
   before { allow(described_class).to receive(:perform_in) }
 
   it "finishes the build once the Mini has cleaned up" do
-    stub_request(:post, %r{/byte/builder\z}).with(
+    stub_request(:post, %r{/familiar/builder\z}).with(
       body: hash_including("action" => "finish", "build_id" => build.id, "merged" => true),
     ).to_return(status: 200, body: "{}")
 

@@ -7,7 +7,7 @@ require "chunky_png"
 # Scoped to Glimmer: Byte's face is an overlay on a separate body layer, and Moss
 # and Suki bake their characters at their own framings.
 RSpec.describe "Glimmer face assets" do
-  faces = Rails.root.glob("app/assets/images/buddy/glimmer/face_*.png").sort
+  faces = Rails.root.glob("app/assets/images/familiar/glimmer/face_*.png").sort
 
   # Alpha over this counts as drawn — the art carries a faint glow halo that
   # would otherwise stretch every bounding box to the full canvas.

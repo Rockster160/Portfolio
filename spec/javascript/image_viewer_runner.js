@@ -6,7 +6,7 @@ import {
   nextScale,
   clampScale,
   focalPan,
-} from "../../app/javascript/src/pages/byte/image_viewer.js";
+} from "../../app/javascript/src/pages/familiar/image_viewer.js";
 
 // Where the point that was under the fingers ends up once the zoom lands —
 // which is the invariant the whole thing exists for, so it's what the spec

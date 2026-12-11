@@ -97,14 +97,14 @@ class QuestsController < ApplicationController
     render json: { rev: @board.rev }
   end
 
-  # kind :event creates an ActionEvent (with every listener it would wake from
+  # kind :event creates an ActionEvent (with every attunement it would wake from
   # any other source) and answers its id, which is what undo hands back. An
   # ISO `timestamp` backdates it, as a finished workout does to when it began;
   # without one it is now.
-  # kind :trigger fires a Jil trigger written the way an app trigger is
+  # kind :invocation invokes a scope written the way an app invocation is
   # (`remove-item name:Turnips`): the scope, with any `key:value` after it
-  # laid over the quest's own data. Its undo is the same trigger with
-  # `action: :undo`, since a trigger has nothing to delete.
+  # laid over the quest's own data. Its undo is the same invocation with
+  # `action: :undo`, since an invocation has nothing to delete.
   def hook
     payload = request.request_parameters
     data = payload["data"].is_a?(Hash) ? payload["data"] : {}
@@ -121,11 +121,11 @@ class QuestsController < ApplicationController
 
       notify(event, :added)
       render json: { event_id: event.id }
-    when :trigger
-      scope, from_trigger = ::Jil::TriggerString.parse(payload["trigger"])
+    when :invocation
+      scope, from_scope = ::Arcana::InvokeString.parse(payload["invoke"])
       return head(:unprocessable_entity) if scope.blank?
 
-      jil_trigger(scope, data.deep_merge(from_trigger))
+      invoke_scope(scope, data.deep_merge(from_scope))
       render json: { ok: true }
     else
       head :unprocessable_entity
@@ -144,11 +144,11 @@ class QuestsController < ApplicationController
 
   private
 
-  # Every channel a Jil task the person can run answers on, offered when a
+  # Every channel a spell the person can run answers on, offered when a
   # monitor card is set up.
   def monitor_channels
-    tasks = current_user.accessible_tasks.active.enabled.where("listener ILIKE 'monitor:%'")
-    tasks.filter_map { |task| task.monitor.to_s.split.first }.uniq.sort
+    spells = current_user.accessible_spells.active.enabled.where("attunement ILIKE 'monitor:%'")
+    spells.filter_map { |spell| spell.monitor.to_s.split.first }.uniq.sort
   end
 
   def set_board
@@ -171,6 +171,6 @@ class QuestsController < ApplicationController
   end
 
   def notify(event, action)
-    ::ActionEventNotifier.notify(current_user, event, action, auth: jil_auth_type, auth_id: jil_auth_id)
+    ::ActionEventNotifier.notify(current_user, event, action, auth: arcana_auth_type, auth_id: arcana_auth_id)
   end
 end

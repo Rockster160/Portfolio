@@ -5,7 +5,7 @@
   zone = current_user.timezone
   stamp = ->(time) { time ? time.in_time_zone(zone).strftime("%b %-d, %-I:%M %p") : "—" }
   parse = ->(iso) { Time.zone.parse(iso.to_s) if iso.present? }
-  thread_url = ->(conversation) { byte_root_url(subdomain: :byte, conversation_id: conversation.id) }
+  thread_url = ->(conversation) { familiar_root_url(subdomain: :familiar, conversation_id: conversation.id) }
   builds_by_id = @builds.index_by(&:id)
   kind_label = {
     audit:     "Daily audit",

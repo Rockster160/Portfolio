@@ -18,7 +18,7 @@ class ChoreStreak < ApplicationRecord
   # Recompute a chore's streak after a completion is removed (an undo). Walks
   # back day-by-day from the last paid completion in the chore family, counting
   # consecutive days. Extracted from ChoreCompletionsController so the app's
-  # tap-undo AND Buddy's undo share ONE streak-rebuild path (see
+  # tap-undo AND the familiar's dispel share ONE streak-rebuild path (see
   # ChoreCompletionUndoer). No-op when there's no streak row for the chore.
   def self.rebuild_for!(user, chore)
     credit_id = chore.parent_chore_id || chore.id

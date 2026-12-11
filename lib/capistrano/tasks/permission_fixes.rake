@@ -29,7 +29,7 @@ namespace :deploy do
   #
   # 2026-08-04 was exactly that. `find` walked shared/tmp/cache/bootsnap while
   # the app it had just restarted was writing compile-cache temp files into it;
-  # one vanished between readdir and stat; find exited 1; cap aborted; and Byte
+  # one vanished between readdir and stat; find exited 1; cap aborted; and Familiar
   # announced a failed deploy for a release that had shipped perfectly. Hence
   # both halves of this - `shared/tmp` is pruned because it is pids, sockets
   # and caches whose ownership means nothing and whose contents churn under an

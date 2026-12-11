@@ -1,6 +1,6 @@
 // Shared icon picker (app/javascript/src/icon_picker.js). Mounts itself on
 // document.body from any page, so it carries its OWN palette rather than
-// reading a page's variables — `--bs-*` is scoped to `.byte-app` and
+// reading a page's variables — `--bs-*` is scoped to `.familiar-app` and
 // `--chores-*` to the chores page, and a component that only works inside one
 // of them isn't shared. Overridable per page through the `--ipick-*` vars.
 //

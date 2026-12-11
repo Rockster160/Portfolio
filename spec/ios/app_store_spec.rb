@@ -1,5 +1,5 @@
 require "tmpdir"
-require_relative "../../ios/buddy/app_store"
+require_relative "../../ios/familiar/app_store"
 require_relative "../../ios/script/app_store/testflight"
 require_relative "../../ios/script/app_store/release"
 
@@ -35,8 +35,8 @@ RSpec.describe AppStore do
     }
   }
   let(:home) { Dir.mktmpdir("app-store") }
-  let(:config) { AppStore::BUDDY }
-  let(:app) { { id: "app1", type: "apps", attributes: { bundleId: "com.ardesian.buddy" } } }
+  let(:config) { AppStore::FAMILIAR }
+  let(:app) { { id: "app1", type: "apps", attributes: { bundleId: "com.ardesian.arcana-familiar" } } }
   let(:build) {
     attributes = {
       version:                 "7",
@@ -110,7 +110,7 @@ RSpec.describe AppStore do
     connect = talk(["y"]) { flow.connect }
 
     expect(connect).to be_a(AppStore::Connect)
-    saved = JSON.parse(File.read(File.join(home, "buddy.json")))
+    saved = JSON.parse(File.read(File.join(home, "familiar.json")))
     expect(saved).to include("key_id" => "SHARED1", "issuer_id" => "iss")
   end
 
@@ -137,7 +137,7 @@ RSpec.describe AppStore do
 
     run(AppStore::TestFlight.new(config), connect, ["y", "Try the widget", "y", ""])
 
-    group = { name: "Buddy team", isInternalGroup: true, hasAccessToAllBuilds: true }
+    group = { name: "Familiar team", isInternalGroup: true, hasAccessToAllBuilds: true }
     tester = { email: "pat@example.com", firstName: "Pat", lastName: "Lee" }
     expect(connect.writes).to contain_exactly(
       [:update, :builds, "build7", { usesNonExemptEncryption: false }, {}],
@@ -153,7 +153,7 @@ RSpec.describe AppStore do
   end
 
   it "fills in a first version's listing and review details from the answers and submits it" do
-    File.write(File.join(home, "buddy.json"), JSON.generate(done: %w[app_privacy pricing unlisted]))
+    File.write(File.join(home, "familiar.json"), JSON.generate(done: %w[app_privacy pricing unlisted]))
     version = { id: "v1", type: "appStoreVersions", attributes: { versionString: "1.0" } }
     version[:attributes][:appVersionState] = "PREPARE_FOR_SUBMISSION"
     english = ->(id) { [{ id: id, attributes: { locale: "en-US" } }] }

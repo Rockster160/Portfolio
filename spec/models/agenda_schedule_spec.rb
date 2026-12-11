@@ -2,30 +2,30 @@
 #
 # Table name: agenda_schedules
 #
-#  id                   :bigint           not null, primary key
-#  agenda_id            :bigint           not null
-#  name                 :string           not null
-#  kind                 :integer          not null
-#  start_time           :time             not null
-#  duration_minutes     :integer
-#  starts_on            :date             not null
-#  until_on             :date
-#  recurrence           :jsonb            not null
-#  notes                :text
-#  location             :string
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  color                :string
-#  trigger_expression   :text
-#  occurrence_count     :integer
-#  external_uid         :text
-#  external_etag        :text
-#  external_updated_at  :datetime
-#  all_day              :boolean          default(FALSE), not null
-#  metadata             :jsonb            not null
-#  arrive_early_minutes :integer          default(0), not null
-#  travel_by            :string           default("car"), not null
-#  travel_nav_address   :string
+#  id                    :bigint           not null, primary key
+#  all_day               :boolean          default(FALSE), not null
+#  arrive_early_minutes  :integer          default(0), not null
+#  color                 :string
+#  duration_minutes      :integer
+#  external_etag         :text
+#  external_uid          :text
+#  external_updated_at   :datetime
+#  invocation_expression :text
+#  kind                  :integer          not null
+#  location              :string
+#  metadata              :jsonb            not null
+#  name                  :string           not null
+#  notes                 :text
+#  occurrence_count      :integer
+#  recurrence            :jsonb            not null
+#  start_time            :time             not null
+#  starts_on             :date             not null
+#  travel_by             :string           default("car"), not null
+#  travel_nav_address    :string
+#  until_on              :date
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  agenda_id             :bigint           not null
 #
 
 require "rails_helper"
@@ -265,7 +265,7 @@ RSpec.describe AgendaSchedule do
         end
       end
 
-      it "preserves item-only metadata keys (e.g. Jil-cached) when schedule metadata changes" do
+      it "preserves item-only metadata keys (e.g. Arcana-cached) when schedule metadata changes" do
         Timecop.freeze(Time.zone.local(2026, 5, 13, 8, 0)) do
           sched = build_schedule(
             kind:             "event",
@@ -289,26 +289,26 @@ RSpec.describe AgendaSchedule do
       end
     end
 
-    describe "Jil trigger lifecycle" do
-      def trigger_capture
-        triggered = []
-        allow(::Jil).to receive(:trigger) { |_user, scope, data, **|
-          triggered << [scope, data[:action]]
+    describe "Arcana invocation lifecycle" do
+      def invocation_capture
+        invoked = []
+        allow(::Arcana).to receive(:invoke) { |_user, scope, data, **|
+          invoked << [scope, data[:action]]
         }
-        triggered
+        invoked
       end
 
       it "fires :created and :updated, and not on a metadata-only update" do
-        triggered = trigger_capture
+        invoked = invocation_capture
         sched = build_schedule(recurrence: { "freq" => "daily" })
-        expect(triggered).to include([:agenda_schedule, :created])
+        expect(invoked).to include([:agenda_schedule, :created])
 
-        triggered.clear
+        invoked.clear
         sched.update!(metadata: { travel_minutes: 12 })
-        expect(triggered).to be_empty
+        expect(invoked).to be_empty
 
         sched.update!(name: "Renamed")
-        expect(triggered).to include([:agenda_schedule, :updated])
+        expect(invoked).to include([:agenda_schedule, :updated])
       end
     end
 
@@ -337,11 +337,11 @@ RSpec.describe AgendaSchedule do
     describe "#build_phantom (metadata inheritance)" do
       it "copies the schedule's metadata and arrive_early_minutes onto every phantom" do
         sched = build_schedule(
-          recurrence: { "freq" => "daily" },
-          starts_on: Date.current,
-          location: "123 Main St",
+          recurrence:           { "freq" => "daily" },
+          starts_on:            Date.current,
+          location:             "123 Main St",
           arrive_early_minutes: 12,
-          metadata: { travel_minutes: 33, travel_location: "123 Main St" },
+          metadata:             { travel_minutes: 33, travel_location: "123 Main St" },
         )
         phantom = sched.build_phantom(Date.current + 1)
         expect(phantom).to be_phantom
@@ -521,7 +521,7 @@ RSpec.describe AgendaSchedule do
       expect(agenda_payloads { sched.update!(name: "Standup, moved") }).not_to be_empty
     end
 
-    # JilScheduleWorker walks every schedule once a minute.
+    # ProphecyWorker walks every schedule once a minute.
     it "stays quiet on a save that changed nothing" do
       sched = create(:agenda_schedule, agenda: agenda)
 

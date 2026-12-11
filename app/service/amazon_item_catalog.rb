@@ -2,13 +2,13 @@
 # reuse a previously-resolved short name (from ChatGPT or a manual rename) so we
 # don't re-call the API and so user renames stick across future orders.
 #
-# Backed by MeCache, keyed by ASIN:
+# Backed by MeCrystal, keyed by ASIN:
 #   {
 #     "B000T9YBT8" => { name: "Sprite", listed_name: "Sprite Zero, 12 fl oz, 12 Pack", full_name: "..." },
 #     ...
 #   }
 class AmazonItemCatalog
-  CACHE_KEY = :amazon_item_catalog
+  CRYSTAL_KEY = :amazon_item_catalog
   # Amazon ASINs are 10 alphanumeric chars starting with a letter (usually B0…).
   # Placeholder rows use their order_id as item_id (`\d{3}-\d{7}-\d{7}`) and
   # manually-added items use `CUSTOM-…` - neither belongs in the per-SKU cache.
@@ -19,11 +19,11 @@ class AmazonItemCatalog
   end
 
   def self.all
-    # MeCache backs to a JSONB column via SafeJsonSerializer, which symbolizes
+    # MeCrystal backs to a JSONB column via SafeJsonSerializer, which symbolizes
     # every parsed key. The catalog's outer keys are ASINs (e.g. "B0FDLFSZ1S")
     # which come back as symbols after a round-trip - normalize to strings so
     # get/set lookups by ASIN work consistently before and after persistence.
-    (MeCache.get(CACHE_KEY) || {}).transform_keys(&:to_s)
+    (MeCrystal.get(CRYSTAL_KEY) || {}).transform_keys(&:to_s)
   end
 
   def self.get(asin)
@@ -46,7 +46,7 @@ class AmazonItemCatalog
     entry[:listed_name] = listed_name.to_s if listed_name.present?
     entry[:full_name]   = full_name.to_s   if full_name.present?
     catalog[asin.to_s] = entry
-    MeCache.set(CACHE_KEY, catalog)
+    MeCrystal.set(CRYSTAL_KEY, catalog)
     entry
   end
 end

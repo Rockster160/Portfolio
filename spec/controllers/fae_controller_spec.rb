@@ -7,12 +7,12 @@ RSpec.describe FaeController, type: :controller do
 
   before { sign_in user }
 
-  def button_task(monitor, name)
-    Task.create!(
-      user:     user,
-      name:     name,
-      listener: "monitor::fae-btn-#{monitor}",
-      code:     "x = String.new(\"noop\")::String\n",
+  def button_spell(monitor, name)
+    Spell.create!(
+      user:       user,
+      name:       name,
+      attunement: "monitor::fae-btn-#{monitor}",
+      code:       "x = String.new(\"noop\")::String\n",
     )
   end
 
@@ -28,20 +28,20 @@ RSpec.describe FaeController, type: :controller do
     end
 
     # The buttons are created in prod by lib/scripts/fae_chore_buttons.rb, so
-    # their ids aren't knowable here — the page keys off the monitor listener
+    # their ids aren't knowable here — the page keys off the monitor attunement
     # and renders them in BUTTON_MONITORS order regardless of id order.
-    it "renders the button tasks in BUTTON_MONITORS order, not id order" do
+    it "renders the button spells in BUTTON_MONITORS order, not id order" do
       described_class::BUTTON_MONITORS.reverse.each_with_index { |monitor, idx|
-        button_task(monitor, "Button #{idx}")
+        button_spell(monitor, "Button #{idx}")
       }
 
       get :show
       expect(rendered_monitors).to eq(described_class::BUTTON_MONITORS.map { |m| "fae-btn-#{m}" })
     end
 
-    it "skips buttons not created yet and monitor tasks that aren't Fae buttons" do
-      button_task(:"laundry-mine", "Fae Laundry (Mine)")
-      Task.create!(user: user, name: "Other", listener: "monitor::something-else", code: "")
+    it "skips buttons not created yet and monitor spells that aren't Fae buttons" do
+      button_spell(:"laundry-mine", "Fae Laundry (Mine)")
+      Spell.create!(user: user, name: "Other", attunement: "monitor::something-else", code: "")
 
       get :show
       expect(rendered_monitors).to eq(["fae-btn-laundry-mine"])

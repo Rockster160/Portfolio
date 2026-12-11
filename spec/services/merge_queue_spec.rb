@@ -19,7 +19,7 @@ RSpec.describe MergeQueue do
   end
 
   before {
-    allow(ByteLocal).to receive(:builder) { |action, build_id:, **|
+    allow(MacAgent).to receive(:builder) { |action, build_id:, **|
       handed << build_id if action == :land
       true
     }
@@ -66,7 +66,7 @@ RSpec.describe MergeQueue do
   end
 
   it "doesn't count a hand-off the Mini never took" do
-    allow(ByteLocal).to receive(:builder).and_return(false)
+    allow(MacAgent).to receive(:builder).and_return(false)
 
     described_class.approve!(first)
 

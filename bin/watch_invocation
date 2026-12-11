@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+
+printf "\e[31mThis has moved to \e[33;4m/Users/zoro/code/scripts/helpers/watch_invocation.sh\e[0m\n"

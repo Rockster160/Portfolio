@@ -8,7 +8,7 @@ Start a Feature Builder for the change this conversation has been about, or for
 `$ARGUMENTS` when it names one. The builder is a fresh Claude session with none
 of this conversation: the brief you write is everything it knows.
 
-If this session has `BYTE_BUILD_ID` set, it is a Feature Builder itself: say so
+If this session has `FAMILIAR_BUILD_ID` set, it is a Feature Builder itself: say so
 and stop.
 
 ## 1. Write the brief
@@ -31,7 +31,7 @@ invent answers to fill **Open**: a builder that asks is better than one that
 builds a guess.
 
 Pick a title of two to six words naming what is being built. It is the build's
-name in Byte, in the Claude app and on its branch.
+name in Familiar, in the Claude app and on its branch.
 
 ## 2. Start it
 
@@ -42,5 +42,5 @@ bin/feature-build --title "<title>" --file tmp/feature_brief.md
 ## 3. Reply
 
 Say the build has started, with its title, and that its link, its questions and
-its PR arrive in the primary Buddy thread. Keep it to two lines. If the script
+its PR arrive in the primary Familiar thread. Keep it to two lines. If the script
 failed, say what it printed.

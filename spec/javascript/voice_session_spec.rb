@@ -5,7 +5,7 @@ require "rails_helper"
 RSpec.describe "Voice session notes (JS-side)" do
   let(:bundle) {
     out = Rails.root.join("tmp/spec_voice_session.mjs").to_s
-    source = Rails.root.join("app/javascript/src/pages/byte/voice/session.js").to_s
+    source = Rails.root.join("app/javascript/src/pages/familiar/voice/session.js").to_s
     esbuild = Rails.root.join("node_modules/.bin/esbuild").to_s
     _, stderr, status = Open3.capture3(
       esbuild,
@@ -46,10 +46,10 @@ RSpec.describe "Voice session notes (JS-side)" do
         let cuts = 0;
         const calls = [];
         globalThis.window = {
-          BuddyNative: true,
+          FamiliarNative: true,
           addEventListener(name, fn) { (listeners[name] ||= []).push(fn); },
           removeEventListener() {},
-          webkit: { messageHandlers: { buddy: { postMessage: ({ name, args }) => {
+          webkit: { messageHandlers: { familiar: { postMessage: ({ name, args }) => {
             if (name === "voiceCut") cuts += 1;
             if (name === "voiceCall") {
               const style = globalThis.pressedCall;
@@ -82,7 +82,7 @@ RSpec.describe "Voice session notes (JS-side)" do
         const voice = initVoice({
           composer: el(), input: el(), avatar: el(), panel: el(),
           prefs: { interview: ["interview mode"], stop: ["stop listening"], pause_ms: 300 },
-          conversation: () => ({ buddy_name: "Byte", mode: "buddy" }),
+          conversation: () => ({ familiar_name: "Byte", mode: "familiar" }),
           send: async () => ({ id: 1 }),
           withdraw: async () => ({ withdrawn: false }),
           notes: {
@@ -96,7 +96,7 @@ RSpec.describe "Voice session notes (JS-side)" do
           },
         });
         const say = (text, runs = null) => {
-          (listeners["buddy:voice"] || []).forEach((fn) => fn({ detail: { type: "partial", text, runs } }));
+          (listeners["familiar:voice"] || []).forEach((fn) => fn({ detail: { type: "partial", text, runs } }));
         };
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const hide = () => {
@@ -104,10 +104,10 @@ RSpec.describe "Voice session notes (JS-side)" do
           documentListeners.visibilitychange.forEach((fn) => fn());
         };
         const endCall = () => {
-          (listeners["buddy:call"] || []).forEach((fn) => fn({ detail: { type: "end" } }));
+          (listeners["familiar:call"] || []).forEach((fn) => fn({ detail: { type: "end" } }));
         };
         const stopped = (error) => {
-          (listeners["buddy:voice"] || []).forEach((fn) => fn({ detail: { type: "stopped", error } }));
+          (listeners["familiar:voice"] || []).forEach((fn) => fn({ detail: { type: "stopped", error } }));
         };
 
         if (#{start}) {
@@ -289,7 +289,7 @@ RSpec.describe "Voice session notes (JS-side)" do
         say("And that's the team");
         await wait(400);
       JS
-      stored: { "byte-voice-notes-open" => open.to_json },
+      stored: { "familiar-voice-notes-open" => open.to_json },
       start:  false,
     )
 
@@ -303,12 +303,12 @@ RSpec.describe "Voice session notes (JS-side)" do
     stale = { session: "s-old", style: "meeting", at: 1.hour.ago.to_i * 1000 }
     result = run(
       "await wait(50);",
-      stored: { "byte-voice-notes-open" => stale.to_json },
+      stored: { "familiar-voice-notes-open" => stale.to_json },
       start:  false,
     )
     stopped = run(
       "await wait(50);",
-      stored: { "byte-voice-notes-open" => { session: "s-done", finishing: true }.to_json },
+      stored: { "familiar-voice-notes-open" => { session: "s-done", finishing: true }.to_json },
       start:  false,
     )
 

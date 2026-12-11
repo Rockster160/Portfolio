@@ -5,7 +5,7 @@
 
 import QuestRules from "./rules";
 import { bindIconStack, suggestIconFromName } from "../../icon_stack";
-import { createSearchPicker } from "../../prompt_search";
+import { createSearchPicker } from "../../summons_search";
 
 const CONDITION_OPS = [
   ["done", "is done"], ["not_done", "isn't done"],
@@ -199,12 +199,12 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
       ];
     },
     hooks(h) {
-      const kind = select("kind", [["event", "Log event"], ["trigger", "Fire trigger"]], h.kind || "event");
-      const label = el("input", { type: "text", "data-k": "label", value: (h.kind === "trigger" ? h.trigger : h.name) || "" });
+      const kind = select("kind", [["event", "Log event"], ["invocation", "Invoke"]], h.kind || "event");
+      const label = el("input", { type: "text", "data-k": "label", value: (h.kind === "invocation" ? h.invoke : h.name) || "" });
       const notes = el("input", { type: "text", "data-k": "notes", placeholder: "Notes — {n} is the count", value: h.notes || "" });
       const syncKind = () => {
-        label.placeholder = kind.value === "trigger" ? "Trigger name" : "Event name (quest name if blank)";
-        notes.classList.toggle("hidden", kind.value === "trigger");
+        label.placeholder = kind.value === "invocation" ? "Scope" : "Event name (quest name if blank)";
+        notes.classList.toggle("hidden", kind.value === "invocation");
       };
       kind.addEventListener("change", syncKind);
       syncKind();
@@ -237,11 +237,11 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
       }
       if (kind === "effects") return readEffect(v);
       const hook = { on: v("on"), kind: v("kind") };
-      if (hook.kind === "trigger") hook.trigger = v("label").trim();
+      if (hook.kind === "invocation") hook.invoke = v("label").trim();
       else { hook.name = v("label").trim(); hook.notes = v("notes").trim(); }
       return hook;
     }).filter(r => {
-      if (kind === "hooks") return r.kind === "event" || r.trigger;
+      if (kind === "hooks") return r.kind === "event" || r.invoke;
       return r.item && (kind !== "effects" || r.kind !== "add" || r.amount);
     });
   }

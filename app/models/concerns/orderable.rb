@@ -26,7 +26,7 @@ module Orderable
 
     # ordereable :sort_order
     # ordereable sort_order: :asc
-    # ordereable sort_order: :desc, scope: -> { task.owner.tasks }
+    # ordereable sort_order: :desc, scope: -> { spell.owner.spells }
     def self.orderable(opts={})
       set_scope = opts.delete(:scope)
       orderable_by(opts) if opts.present?

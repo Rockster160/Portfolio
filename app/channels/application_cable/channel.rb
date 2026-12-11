@@ -1,7 +1,7 @@
 module ApplicationCable
   class Channel < ActionCable::Channel::Base
     # Actions that only look - redraw a view, keep presence - and so are never
-    # something a person did, even when the redraw runs a task.
+    # something a person did, even when the redraw casts a spell.
     class_attribute :passive_actions, instance_writer: false, default: []
 
     def subscribed

@@ -84,7 +84,7 @@
         </div>
         <div class="form-actions">
           <button type="button" class="ghost" data-quick-rotation title="Track which of a set turns up each day">Rotation…</button>
-          <button type="button" class="ghost" data-quick-monitor title="Show what a Jil task sends on a monitor channel">Monitor…</button>
+          <button type="button" class="ghost" data-quick-monitor title="Show what a spell sends on a monitor channel">Monitor…</button>
           <button type="button" class="ghost" data-quick-advanced>Advanced…</button>
           <button type="submit" class="primary">Add</button>
         </div>
@@ -276,7 +276,7 @@
                    data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
             <span class="field-hint">
               <code>{Label}</code>, <code>{Label:Numeric}</code>, <code>{Label:Date}</code> or
-              <code>{Label:Select [a, b]}</code>. A hook's blank notes log the answer; a trigger gets <code>values</code>.
+              <code>{Label:Select [a, b]}</code>. A hook's blank notes log the answer; an invocation gets <code>values</code>.
             </span>
           </div>
 
@@ -284,7 +284,7 @@
             <label class="field-label">Hooks</label>
             <div class="quests-rows" data-rows="hooks"></div>
             <button type="button" class="quests-add-row" data-add-row="hooks">+ Hook</button>
-            <span class="field-hint">A trigger gets <code>quest</code>, <code>count</code>, <code>target</code>, <code>action</code> (tap / complete / undo), plus any <code>key:value</code> written after its name, like <code>remove-item name:Turnips</code>.</span>
+            <span class="field-hint">An invocation gets <code>quest</code>, <code>count</code>, <code>target</code>, <code>action</code> (tap / complete / undo), plus any <code>key:value</code> written after its name, like <code>remove-item name:Turnips</code>.</span>
           </div>
         </details>
 
@@ -373,7 +373,7 @@
     </template>
   </div>
 
-  <%# ---------- Monitor: what a Jil task broadcasts, as a card ---------- %>
+  <%# ---------- Monitor: what a spell broadcasts, as a card ---------- %>
   <div class="chores-modal-backdrop hidden" data-monitor-modal>
     <div class="chores-modal chore-edit-modal">
       <div class="modal-head">
@@ -405,7 +405,7 @@
         <div class="form-section">
           <label class="field-label">Channel</label>
           <span class="field-hint">
-            The Jil task listening on <code>monitor::channel</code> runs when the board opens.
+            The spell attuned to <code>monitor::channel</code> is cast when the board opens.
             Its content shows as text, and a <code>chart</code> in its data is drawn under it.
           </span>
           <input type="text" data-monitor-field="channel" list="quests-monitor-channels" placeholder="turnips" required

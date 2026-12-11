@@ -8,7 +8,7 @@ RSpec.describe SpendingHealth do
   let(:zone) { ActiveSupport::TimeZone["America/Denver"] }
   let(:account) { BankAccount.create!(name: "Checking", kind: :checking) }
 
-  before { allow(::Jil).to receive(:trigger) }
+  before { allow(::Arcana).to receive(:invoke) }
 
   def spend(at, cents, **attrs)
     BankTransaction.create!(
@@ -90,7 +90,7 @@ RSpec.describe SpendingHealth do
 
   describe ".gpt_credit" do
     def usage(at, micros, **attrs)
-      BuddyUsage.create!({
+      FamiliarUsage.create!({
         user: user, model: "gpt-5.4-mini", env: :production, cost_micros: micros, created_at: at,
       }.merge(attrs))
     end
@@ -129,10 +129,10 @@ RSpec.describe SpendingHealth do
       expect(described_class.gpt_credit[:balance_micros]).to eq(19_800_000)
     end
 
-    it "leaves out a Jil call made on someone else's key" do
+    it "leaves out an Arcana call made on someone else's key" do
       charge(Time.utc(2026, 10, 1), 1_612, "OPENAI")
-      usage(Time.utc(2026, 10, 2), 300_000, kind: :jil)
-      usage(Time.utc(2026, 10, 2), 200_000, kind: :jil, user: User.me)
+      usage(Time.utc(2026, 10, 2), 300_000, kind: :arcana)
+      usage(Time.utc(2026, 10, 2), 200_000, kind: :arcana, user: User.me)
 
       expect(described_class.gpt_credit[:balance_micros]).to eq(19_800_000)
     end
@@ -154,7 +154,7 @@ RSpec.describe SpendingHealth do
 
         described_class.refresh!(user: user)
 
-        expect(user.caches.get(:spending)).to(eq({
+        expect(user.crystals.get(:spending)).to(eq({
           budget_cents:      described_class::MONTHLY_CENTS,
           balance_cents:     nil,
           balance_goal:      described_class::BALANCE_GOAL,
@@ -163,8 +163,8 @@ RSpec.describe SpendingHealth do
           caffeine:          { "2026-09-13": 200 },
           gpt:               {},
         }))
-        expect(::Jil).to have_received(:trigger).with(
-          user, :monitor, { channel: :spending, refresh: true }, auth: :trigger
+        expect(::Arcana).to have_received(:invoke).with(
+          user, :monitor, { channel: :spending, refresh: true }, auth: :invoke
         )
       end
     end
@@ -174,10 +174,10 @@ RSpec.describe SpendingHealth do
 
       described_class.refresh!(user: user)
 
-      expect(user.caches.get(:spending)[:balance_cents]).to eq(3_858_000)
+      expect(user.crystals.get(:spending)[:balance_cents]).to eq(3_858_000)
     end
 
-    # A sync that found nothing must not run the task again — the cell would
+    # A sync that found nothing must not cast the spell again — the cell would
     # flash for a figure that did not move.
     it "stays quiet when nothing moved" do
       travel_to(zone.local(2026, 9, 13, 10)) do
@@ -186,7 +186,7 @@ RSpec.describe SpendingHealth do
 
         described_class.refresh!(user: user)
 
-        expect(::Jil).to have_received(:trigger).once
+        expect(::Arcana).to have_received(:invoke).once
       end
     end
   end

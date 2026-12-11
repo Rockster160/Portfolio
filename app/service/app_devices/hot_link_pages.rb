@@ -8,7 +8,7 @@ module AppDevices
     # A page scrolls, so it holds more than the watch.
     MAX = 40
     # What a press on a page can send: what its links run, and a log's take-back.
-    PRESS_KINDS = [:command, :buddy, :trigger, :task, :routine, :list_toggle, :log, :unlog].freeze
+    PRESS_KINDS = [:command, :familiar, :invocation, :spell, :ritual, :list_toggle, :log, :unlog].freeze
 
     def all(user)
       Array(user.hot_link_pages)

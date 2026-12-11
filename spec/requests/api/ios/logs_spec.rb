@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app log times", type: :request do
+RSpec.describe "Familiar app log times", type: :request do
   let(:user) { User.me }
   let(:token) { AppDevice.issue!(user, name: "Phone").last }
 

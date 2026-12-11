@@ -102,7 +102,7 @@ RSpec.describe "Quest board", type: :request do
   end
 
   describe "hooks" do
-    it "logs an ActionEvent that wakes event listeners, and deletes it on undo" do
+    it "logs an ActionEvent that wakes event attunements, and deletes it on undo" do
       allow(::ActionEventNotifier).to receive(:notify)
 
       expect {
@@ -152,25 +152,25 @@ RSpec.describe "Quest board", type: :request do
       }
     end
 
-    it "fires a named trigger with the quest's data" do
-      allow(::Jil).to receive(:trigger)
+    it "invokes a named scope with the quest's data" do
+      allow(::Arcana).to receive(:invoke)
 
-      post "/quests/hooks", params: { kind: :trigger, trigger: "mushrooms_done", data: { count: 5 } }, as: :json
+      post "/quests/hooks", params: { kind: :invocation, invoke: "mushrooms_done", data: { count: 5 } }, as: :json
 
       expect(response.parsed_body).to eq("ok" => true)
-      expect(::Jil).to have_received(:trigger).with(user, "mushrooms_done", { "count" => 5 }, anything)
+      expect(::Arcana).to have_received(:invoke).with(user, "mushrooms_done", { "count" => 5 }, anything)
     end
 
-    it "reads a trigger written with data, like an app trigger, on top of the quest's data" do
-      allow(::Jil).to receive(:trigger)
+    it "reads an invocation written with data, like an app's, on top of the quest's data" do
+      allow(::Arcana).to receive(:invoke)
 
       post "/quests/hooks", params: {
-        kind:    :trigger,
-        trigger: "remove-item name:Turnips",
-        data:    { count: 1, action: :complete },
+        kind:   :invocation,
+        invoke: "remove-item name:Turnips",
+        data:   { count: 1, action: :complete },
       }, as: :json
 
-      expect(::Jil).to have_received(:trigger).with(
+      expect(::Arcana).to have_received(:invoke).with(
         user,
         "remove-item",
         { "count" => 1, "action" => "complete", "name" => "Turnips" },

@@ -35,10 +35,10 @@ module CaffeineIntake
     # means an AT TIME ZONE dance around a column that carries no zone, and it
     # is a handful of rows.
     def buckets(user)
-      zone = ::Buddy::Day.zone(user)
-      today = ::Buddy::Day.today(user)
-      from = ::Buddy::Day.range(user, date: today - LOOKBACK_DAYS).first
-      to = ::Buddy::Day.range(user, date: today).last
+      zone = ::Familiar::Day.zone(user)
+      today = ::Familiar::Day.today(user)
+      from = ::Familiar::Day.range(user, date: today - LOOKBACK_DAYS).first
+      to = ::Familiar::Day.range(user, date: today).last
 
       scope = user.action_events.where(timestamp: from...to)
       scope = scope.where("(data->>:key) IS NOT NULL", key: DATA_KEY)
@@ -46,7 +46,7 @@ module CaffeineIntake
         mg = data[DATA_KEY].to_i
         next if mg.zero?
 
-        key = ::Buddy::Day.perceived_date(at.in_time_zone(zone)).to_s
+        key = ::Familiar::Day.perceived_date(at.in_time_zone(zone)).to_s
         acc[key] = acc.fetch(key, 0) + mg
       }
     end

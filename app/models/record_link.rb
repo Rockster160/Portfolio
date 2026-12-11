@@ -20,9 +20,9 @@
 #  user_id            :bigint           not null
 #
 class RecordLink < ApplicationRecord
-  include Undoable
+  include Dispellable
 
-  undoable label: ->(link) { "#{link.summary} link" }
+  dispellable label: ->(link) { "#{link.summary} link" }
 
   belongs_to :user
 
@@ -227,7 +227,7 @@ class RecordLink < ApplicationRecord
 
   # A scope means a different thing per kind and nothing at all on most of them:
   # an event's notes, a list item's list, and on an agenda target the single
-  # word "overdue" (which widens the sweep past today, reproducing Jil task
+  # word "overdue" (which widens the sweep past today, reproducing spell
   # 370). Silently ignoring one somebody set is how a link ends up not doing
   # what the row plainly says it does.
   AGENDA_SCOPES = %w[overdue].freeze

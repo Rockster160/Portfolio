@@ -1,0 +1,80 @@
+<% content_for :title, "Archetypes" %>
+<% content_for(:body_classes) { "ench-body" } %>
+<div class="panel-app ench-app">
+  <div class="ench-page">
+    <header class="ench-header">
+      <a class="ench-back ench-back-icon" href="<%= arcana_spells_path %>" aria-label="Spells">‹</a>
+      <h1>Archetypes</h1>
+    </header>
+
+    <%# The side column comes first, so New is on top once the columns stack on a phone. %>
+    <div class="ench-cols ench-cols-reverse">
+      <aside class="ench-aside ench-flow">
+        <h2 class="panel-section-title">New</h2>
+        <div class="ench-stack">
+          <%= form_with url: arcana_archetypes_path, method: :post, local: true, class: "ench-card" do %>
+            <div class="ench-fields">
+              <%= ench_field("Name", id: "ench-new-name", info: "One word starting with a capital letter: letters and digits, no spaces, like Pet or LaundryGate. Arcana calls it by this name: Pet.find(\"Whisper\").") do %>
+                <input type="text" id="ench-new-name" name="name" class="ench-input ench-mono ench-name" placeholder="Pet" required pattern="[A-Z][A-Za-z0-9]*" title="One word starting with a capital letter, like Pet" autocomplete="off" autocapitalize="words">
+              <% end %>
+              <%= ench_field("Kind", info: "archetype: your own Arcana type, with traits, methods that run your spells, and enchantments if it needs them.\nenchantment: one set of forms on its own, like a door that's open or closed.") do %>
+                <div class="ench-seg" role="group" aria-label="Kind">
+                  <label><input type="radio" name="kind" value="standard" checked><span>archetype</span></label>
+                  <label><input type="radio" name="kind" value="enchantment"><span>enchantment</span></label>
+                </div>
+              <% end %>
+              <button type="submit" class="ench-add">+ Create</button>
+            </div>
+          <% end %>
+
+          <details class="ench-card ench-paste">
+            <summary class="panel-section-title">Paste as Arcana</summary>
+            <%= form_with url: paste_arcana_archetypes_path, method: :post, local: true do %>
+              <textarea name="text" class="ench-copy" required aria-label="Archetype as Arcana"></textarea>
+              <div class="ench-line">
+                <span class="ench-spacer"></span>
+                <%= render "app_devices/info", label: "Paste as Arcana", text: "Text from an archetype's Copy as Arcana. An archetype with the same name is replaced." %>
+                <button type="submit" class="ench-btn">Paste</button>
+              </div>
+            <% end %>
+          </details>
+        </div>
+      </aside>
+
+      <div class="ench-main ench-flow">
+        <% [[:standard, "Archetypes", "Your own Arcana types. Each can have traits, methods that run spells, and enchantments; every instance keeps its own traits and forms."], [:enchantment, "Enchantments", "A single set of forms with its own instances, like a door that's open or closed. Its instances read their form with .form."]].each do |kind, title, info| %>
+          <% list = @archetypes.select { |archetype| archetype.kind.to_sym == kind } %>
+          <section>
+            <h2 class="panel-section-title"><%= title %><%= render "app_devices/info", label: title, text: info %></h2>
+            <div class="ench-card">
+              <% if list.empty? %>
+                <div class="panel-empty">None yet</div>
+              <% end %>
+              <% list.each do |archetype| %>
+                <% colors = ench_form_colors(archetype.spec) %>
+                <a class="ench-row" href="<%= arcana_archetype_path(archetype) %>">
+                  <strong class="ench-mono ench-row-name"><%= archetype.name %></strong>
+                  <span class="ench-row-body ench-t3 ench-small">
+                    <%= pluralize(archetype.instances.size, "instance") %>
+                  </span>
+                </a>
+                <% archetype.instances.sort_by(&:name).each do |object| %>
+                  <a class="ench-row" href="<%= arcana_instance_path(object) %>" style="margin-left: 18px;">
+                    <span class="ench-mono ench-row-name"><%= object.name %></span>
+                    <span class="ench-row-body">
+                      <% archetype.spec.enchantments.each do |enchantment| %>
+                        <% form_name = object.form_of(enchantment["name"]) %>
+                        <% next if form_name.nil? %>
+                        <span class="ench-chip"><span class="ench-dot" style="background: <%= colors[form_name] %>;"></span><%= form_name %></span>
+                      <% end %>
+                    </span>
+                  </a>
+                <% end %>
+              <% end %>
+            </div>
+          </section>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

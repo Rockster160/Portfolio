@@ -250,7 +250,7 @@ RSpec.describe TeslaControl do
     let(:ctrl) { TeslaControl.new(user) }
 
     before do
-      user.caches.set(TeslaSwitch::CACHE_KEY, {})
+      user.crystals.set(TeslaSwitch::CRYSTAL_KEY, {})
       allow(SlackNotifier).to receive(:notify)
       allow(TeslaCommand).to receive(:broadcast)
     end

@@ -5,7 +5,7 @@
 #        bash .claude/prod-errors.sh 72       # the last 72 hours
 #
 # The same rows the Daily Audit's last section and /system/errors are built
-# from (see ErrorReport + ByteDailyAudit#errors_block), for the times the
+# from (see ErrorReport + DailyAudit#errors_block), for the times the
 # question comes up here rather than in a browser. A null `channel` means the failure was
 # recorded and never announced anywhere, which makes it the kind nobody has
 # seen; the sample row id is there to open one up:

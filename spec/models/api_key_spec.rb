@@ -12,8 +12,8 @@ RSpec.describe ApiKey do
 
     # The whole reason this method exists. `enabled` was a column three separate
     # `find_by(key:)` calls never looked at, so hitting "disable" on a leaked key
-    # changed a boolean and nothing else — it still opened /jil/trigger, the
-    # websocket, and the byte webhooks.
+    # changed a boolean and nothing else — it still opened /arcana/invoke, the
+    # websocket, and the familiar webhooks.
     it "refuses a key that's been disabled" do
       key = user.api_keys.create!(name: "Old laptop")
       key.update!(enabled: false)

@@ -6,7 +6,7 @@ require "rails_helper"
 #
 # Nothing was writing it wrongly. Nothing was writing it at all. Four service
 # workers call `setAppBadge(data.count)` on a push and that was the only code in
-# the app that ever touched the icon; the one page-side painter (Byte's) ran off
+# the app that ever touched the icon; the one page-side painter (Familiar's) ran off
 # its unread tracker's `onChange`, and opening the app with nothing unread is
 # not a change from nothing unread. So a badge a push left behind had no path
 # back to zero — not opening the app, not reading the thread, not anything the

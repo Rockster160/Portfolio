@@ -47,7 +47,7 @@ class BackgroundProcess < ApplicationRecord
 
   # THE CHIP IS A CORNER OF A SCREEN, NOT A LINE IN A LOG.
   #
-  # It sits over Buddy, and the whole point of him is that he is visible. So
+  # It sits over the familiar, and the whole point of it is that it is visible. So
   # the text is cut HERE rather than trusted to the callers or left to CSS: a
   # reporter three repos away writing "Left Fieldwire by Hilti filled but not
   # sent — 2 required fields came back empty" has no idea how wide the hero is,
@@ -78,10 +78,10 @@ class BackgroundProcess < ApplicationRecord
 
   PARKED = %i[waiting failed].freeze
 
-  # A chip can stand for a STATE somebody is in rather than work going on (Jil's
-  # `Buddy.miniAlert`). Those may carry a colour, sit at the front of the strip,
-  # and fire a Jil trigger when the person taps their ×, so clearing the chip is
-  # also the way out of whatever it stands for. A second trigger, `tap`, fires
+  # A chip can stand for a STATE somebody is in rather than work going on (Arcana's
+  # `Familiar.miniOmen`). Those may carry a colour, sit at the front of the strip,
+  # and invoke Arcana when the person taps their ×, so clearing the chip is
+  # also the way out of whatever it stands for. A second invocation, `tap`, runs
   # on a tap of the chip itself, for one with something to do there rather than
   # somewhere to go. Named colours are the ones worth
   # having on a dark hero; a hex is taken as given.
@@ -124,7 +124,7 @@ class BackgroundProcess < ApplicationRecord
     kept = {
       "color"    => self.class.color_for(given["color"]),
       "pinned"   => (given["pinned"] == true || given["pinned"].to_s == "true" if given.key?("pinned")),
-      "trigger"  => given["trigger"].to_s.strip.presence,
+      "invoke"   => given["invoke"].to_s.strip.presence,
       "data"     => hash_for(given["data"]),
       "tap"      => given["tap"].to_s.strip.presence,
       "tap_data" => hash_for(given["tap_data"]),
@@ -143,12 +143,12 @@ class BackgroundProcess < ApplicationRecord
     COLORS[color] || (color if color.match?(HEX_RX))
   end
 
-  # The person let go of it by hand. A chip raised with a trigger fires it, as
-  # whoever's task raised it, so the state it stands for can end with it.
-  # Clearing it from code (`Buddy.clearMiniAlert`, a script finishing) is not
+  # The person let go of it by hand. A chip raised with an invocation invokes it, as
+  # whoever's spell raised it, so the state it stands for can end with it.
+  # Clearing it from code (`Familiar.clearMiniOmen`, a script finishing) is not
   # this, and fires nothing.
   def dismissed!(by:)
-    fire(metadata["trigger"], metadata["data"], "dismissed_by" => by&.username)
+    fire(metadata["invoke"], metadata["data"], "dismissed_by" => by&.username)
   end
 
   # A tap on the chip itself, for one raised with `tap`. Returns whether there
@@ -185,14 +185,14 @@ class BackgroundProcess < ApplicationRecord
     )
   end
 
-  def fire(trigger, data, extra)
-    return false if trigger.blank?
+  def fire(scope, data, extra)
+    return false if scope.blank?
 
     owner = ::User.find_by(id: metadata["owner_id"]) || user
-    ::Jil.trigger(owner, trigger, data.to_h.merge("key" => key, **extra), auth: :trigger)
+    ::Arcana.invoke(owner, scope, data.to_h.merge("key" => key, **extra), auth: :invoke)
     true
   rescue StandardError => e
-    Rails.logger.warn("[BackgroundProcess] #{key} trigger #{trigger} failed: #{e.class}: #{e.message}")
+    Rails.logger.warn("[BackgroundProcess] #{key} invoking #{scope} failed: #{e.class}: #{e.message}")
     false
   end
 

@@ -326,7 +326,7 @@ class AgendaItemsController < ApplicationController
     old_sched = @item.agenda_schedule
     return render(json: { errors: ["No recurrence schedule on this item."] }, status: :unprocessable_entity) if old_sched.blank?
 
-    zone           = ::ActiveSupport::TimeZone[@item.user.timezone] || Time.zone
+    zone = ::ActiveSupport::TimeZone[@item.user.timezone] || Time.zone
     # For a detached row, the pattern anchor is the row's ORIGINAL
     # position in the parent series — `original_start_at` — not where it
     # currently sits. The current position was a one-off exception; the
@@ -423,19 +423,19 @@ class AgendaItemsController < ApplicationController
     end
 
     tail = landing_agenda.agenda_schedules.new(
-      name:                 old_sched.name,
-      kind:                 old_sched.kind,
-      color:                old_sched.color,
-      duration_minutes:     new_duration_minutes,
-      all_day:              old_sched.all_day,
-      arrive_early_minutes: old_sched.arrive_early_minutes,
-      travel_by:            old_sched.travel_by,
-      location:             old_sched.location,
-      notes:                old_sched.notes,
-      trigger_expression:   old_sched.trigger_expression,
-      recurrence:           shifted_recurrence,
-      start_time:           wall_clock,
-      starts_on:            new_date,
+      name:                  old_sched.name,
+      kind:                  old_sched.kind,
+      color:                 old_sched.color,
+      duration_minutes:      new_duration_minutes,
+      all_day:               old_sched.all_day,
+      arrive_early_minutes:  old_sched.arrive_early_minutes,
+      travel_by:             old_sched.travel_by,
+      location:              old_sched.location,
+      notes:                 old_sched.notes,
+      invocation_expression: old_sched.invocation_expression,
+      recurrence:            shifted_recurrence,
+      start_time:            wall_clock,
+      starts_on:             new_date,
     )
     tail.save!
 
@@ -555,7 +555,7 @@ class AgendaItemsController < ApplicationController
 
     occurrence_date = @item.occurrence_date
     # The occurrences follow the rule — AgendaSchedule#move_items_with_series!,
-    # which is where it has to live now that Buddy moves series too.
+    # which is where it has to live now that the familiar moves series too.
     sched.update!(agenda_id: target.id)
     # The original @item row may have been destroyed by
     # `regenerate_future!` during the preceding series update — re-resolve
@@ -681,11 +681,11 @@ class AgendaItemsController < ApplicationController
   # Local → Google. Insert upstream first, then commit the local re-parent
   # + external_* fields. Transactionally so the phantom materialization
   # rolls back if Google rejects the insert.
-  # Tasks and triggers can't live in Google agendas (Google only holds
+  # Tasks and invocations can't live in Google agendas (Google only holds
   # events), so the row is coerced to :event during the move. The
   # update-action's kind guard catches the case where the user passed an
   # explicit `kind` param — this catches the silent path where they only
-  # changed `agenda_id` and the existing kind was task/trigger.
+  # changed `agenda_id` and the existing kind was task/invocation.
   def cross_source_move_local_to_google!(target:)
     ActiveRecord::Base.transaction do
       @item.materialize!({}) if @item.phantom?
@@ -714,7 +714,7 @@ class AgendaItemsController < ApplicationController
     source.managed_externally? != target.managed_externally?
   end
 
-  # Shared with Buddy's `edit_agenda_item`, so a change made by asking lands the
+  # Shared with the familiar's `edit_agenda_item`, so a change made by asking lands the
   # same row as one made by dragging. See AgendaOccurrence.
   def materialize_with(attrs)
     AgendaOccurrence.apply!(@item, attrs)
@@ -884,7 +884,7 @@ class AgendaItemsController < ApplicationController
     end
   end
 
-  # Fan a Buddy heads-up out to the other people on a shared agenda when the
+  # Fan a familiar heads-up out to the other people on a shared agenda when the
   # actor opted in via the "Notify others" checkbox. No-op unless the flag is
   # set AND the agenda actually has other members.
   def notify_others!(item, agenda, action)
@@ -903,7 +903,7 @@ class AgendaItemsController < ApplicationController
     raw = params.require(:agenda_item).permit(
       :agenda_id, :name, :kind, :color, :local_color, :start_at, :end_at, :all_day,
       :notes, :location, :travel_nav_address, :arrive_early_minutes, :travel_by, :completed_at,
-      :trigger_expression, :client_mutation_id
+      :invocation_expression, :client_mutation_id
     )
 
     # Time fields cross the wire as integer epoch seconds (UTC) so the FE
@@ -940,7 +940,7 @@ class AgendaItemsController < ApplicationController
       :travel_nav_address,
       :arrive_early_minutes,
       :travel_by,
-      :trigger_expression,
+      :invocation_expression,
       :all_day,
       recurrence: [:freq, :interval, :unit, :by_set_pos, { by_day: [], by_month_day: [], excluded_dates: [] }],
     )
@@ -988,7 +988,7 @@ class AgendaItemsController < ApplicationController
     attrs[:arrive_early_minutes] = item_params[:arrive_early_minutes] if item_params.key?(:arrive_early_minutes)
     attrs[:travel_by] = item_params[:travel_by] if item_params.key?(:travel_by)
     attrs[:color] = item_params[:color] if item_params[:color].present?
-    attrs[:trigger_expression] = item_params[:trigger_expression] if item_params.key?(:trigger_expression)
+    attrs[:invocation_expression] = item_params[:invocation_expression] if item_params.key?(:invocation_expression)
     attrs[:all_day] = item_params[:all_day] if item_params.key?(:all_day)
     # item_params has already coerced start_at / end_at to Time. The
     # schedule's `start_time` column is a wall-clock time-of-day, so
@@ -1042,7 +1042,7 @@ class AgendaItemsController < ApplicationController
     return if @item.respond_to?(:phantom?) && @item.phantom?
 
     render json: {
-      errors: ["Stale write — server has a newer version of this item."],
+      errors:  ["Stale write — server has a newer version of this item."],
       current: @item.serialize.merge(editable: @item.agenda.editable_by?(current_user)),
     }, status: :conflict
   rescue ArgumentError

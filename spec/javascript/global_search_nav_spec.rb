@@ -2,7 +2,7 @@ require "rails_helper"
 
 # The keyboard half of the search-everything box: which hit up/down lands on,
 # what Enter opens, and which keys open the overlay.
-RSpec.describe "Global search keyboard navigation" do # rubocop:disable RSpec/DescribeClass
+RSpec.describe "Universal search keyboard navigation" do # rubocop:disable RSpec/DescribeClass
   let(:result) {
     JsRunner.eval_module(
       <<~JS,

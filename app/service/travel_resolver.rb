@@ -8,7 +8,7 @@
 #   :phone — where the PERSON is. Three things report it: the geofence, the
 #            car's Bluetooth away from home, and a pairing the car has
 #            corroborated by driving off (TeslaTelemetry#carrying_him?). Only
-#            this source announces, because every listener on `travel:` (the
+#            this source announces, because every attunement on `travel:` (the
 #            garage verify, the TODO ping, the queued arrival commands) is
 #            about the PERSON being gone, not the car being gone.
 #   :tesla — where the CAR is. Recorded and queryable, never announced. A
@@ -17,8 +17,8 @@
 #            before: `ActionEvent.search("departed data_source:tesla")`
 #            minus the ones that also carry `phone`.
 #
-# The caller decides what to do with `announce` — see task 54, which is the
-# single Jil funnel every source arrives through.
+# The caller decides what to do with `announce` — see spell 54, which is the
+# single Arcana funnel every source arrives through.
 class TravelResolver
   extend DistanceHelper
 
@@ -29,7 +29,7 @@ class TravelResolver
 
   # The words each reporter uses for the same two things. The geofence
   # automation says `arrived`, the Bluetooth one says `arrive`. None of that
-  # should reach the ActionEvent name, which is what every `travel:` listener
+  # should reach the ActionEvent name, which is what every `travel:` attunement
   # matches on.
   ACTIONS = {
     depart:   :departed,
@@ -102,9 +102,9 @@ class TravelResolver
   BLUETOOTH_WORDS = %w[depart arrive].freeze
 
   class << self
-    # Returns the shape task 54 reads: what was recorded, and whether it is
+    # Returns the shape spell 54 reads: what was recorded, and whether it is
     # this reporter's place to say so. Nil when there is nothing to record at
-    # all — an action word we don't know, or a report we're deaf to. Task 54
+    # all — an action word we don't know, or a report we're deaf to. Spell 54
     # walks through a nil without raising; it runs on every Bluetooth edge in
     # the house, so that path is the common one, not the exception.
     def record(payload, user: ::User.me)
@@ -205,7 +205,7 @@ class TravelResolver
 
       step, detail = attempt.result
       ::TravelArrivalWorker.perform_async(user.id, detail) if step == :confirm
-      ::Jil.trigger(user, :trytravel, detail, auth: :trigger, auth_id: user.id) if step == :depart
+      ::Arcana.invoke(user, :trytravel, detail, auth: :invoke, auth_id: user.id) if step == :depart
     end
 
     def motion_departure(user, here, moving, accuracy)
@@ -239,9 +239,9 @@ class TravelResolver
       pending = pending_arrival(user)
       return unless pending && pending[:token] == token
 
-      # A local, so the payload can't be read as `Jil.trigger`'s own keywords.
+      # A local, so the payload can't be read as `Arcana.invoke`'s own keywords.
       payload = pending[:payload].merge(confirmed: true)
-      ::Jil.trigger(user, :trytravel, payload, auth: :trigger, auth_id: user.id)
+      ::Arcana.invoke(user, :trytravel, payload, auth: :invoke, auth_id: user.id)
     end
 
     # Where they are as far as anything listening knows, kept apart from where
@@ -303,12 +303,12 @@ class TravelResolver
       token = ::SecureRandom.hex(8)
       payload = data.except(:confirmed).merge(timestamp: at.iso8601(3)).as_json
       pending = { token: token, loc: coord.map(&:to_f), payload: payload }
-      user.caches.dig_set(:travel, :pending_arrival, pending)
+      user.crystals.dig_set(:travel, :pending_arrival, pending)
       ::TravelArrivalWorker.perform_in(ARRIVAL_GRACE, user.id, token)
     end
 
     def pending_arrival(user)
-      pending = user.caches.dig(:travel, :pending_arrival)
+      pending = user.crystals.dig(:travel, :pending_arrival)
       pending.presence&.to_h&.deep_symbolize_keys
     end
 
@@ -320,10 +320,10 @@ class TravelResolver
     end
 
     def forget_pending!(user)
-      user.caches.dig_set(:travel, :pending_arrival, nil)
+      user.crystals.dig_set(:travel, :pending_arrival, nil)
     end
 
-    # The shape task 54 reads, for an arrival that is waiting: nothing was
+    # The shape spell 54 reads, for an arrival that is waiting: nothing was
     # written, so there is nothing to announce yet.
     def held(action, source, name, coord)
       {
@@ -391,7 +391,7 @@ class TravelResolver
     # It lives here rather than at the two places that report Bluetooth,
     # because both of them reach this one — the live post through
     # LocationCache, and the same automation's queued line replayed through
-    # task 185 whenever the phone was out of signal.
+    # spell 185 whenever the phone was out of signal.
     #
     # The same storm happens anywhere the car is parked, so a pairing on the
     # spot they last arrived at, with no departure since, is refused as well.

@@ -15,11 +15,11 @@
 #
 # One change an interaction made, with what was there before and after.
 #
-# `record` is a row on an Undoable model; `device` is the state of something
-# in the house or the car, through an Undo::Devices adapter; `one_way` is
+# `record` is a row on a Dispellable model; `device` is the state of something
+# in the house or the car, through a Dispel::Devices adapter; `one_way` is
 # something that can't be taken back (a print, a text) and is kept only so the
-# reply can say so; `descriptor` is a Buddy tool's own `revert:` for a model
-# that isn't on the allowlist yet, put back through Buddy::Reverter.
+# reply can say so; `descriptor` is a familiar talent's own `revert:` for a model
+# that isn't on the allowlist yet, put back through Familiar::Reverter.
 class InteractionEffect < ApplicationRecord
   belongs_to :interaction
 
@@ -32,6 +32,6 @@ class InteractionEffect < ApplicationRecord
 
   def record_class
     klass = target_type.safe_constantize
-    klass if ::Undoable.allowed?(klass)
+    klass if ::Dispellable.allowed?(klass)
   end
 end

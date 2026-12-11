@@ -274,7 +274,7 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
     }
   }
 
-  // Thermostats — one line for both zones, fed by the `thermostat` Jil cache
+  // Thermostats — one line for both zones, fed by the `thermostat` crystal
   // that Home Assistant pushes into (`hass-sensor` for the temperature,
   // `hass-hvac` for what the unit is doing).
   //
@@ -411,7 +411,7 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
       });
     }
 
-    // Bank balance (from the `bank` Jil cache) — floored to the thousand and
+    // Bank balance (from the `bank` crystal) — floored to the thousand and
     // suffixed with "k" (e.g. 14,798 → "14k"). Occupies the slot the Storage
     // camera used to hold.
     let amount = cell.data.bank?.amount;
@@ -421,7 +421,7 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
       first_row.push(Text.grey(" [ico ti ti-fa-bank]?"));
     }
 
-    // Bins location (the `Bins` Jil machine's settled place, fed by a HASS
+    // Bins location (the `Bins` enchantment's settled form, fed by a HASS
     // sensor): at the curb (out) vs. back by the house. Same line as the
     // bank/cameras.
     let bins = cell.data.bins?.location;
@@ -650,10 +650,10 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
     });
 
     // Anything typed into this cell that isn't an order or the garage is a
-    // Jarvis command — thermostat commands included.
-    cell.jarvis_socket = new CellWS(
+    // spoken command — thermostat commands included.
+    cell.speak_socket = new CellWS(
       cell,
-      Server.socket("JarvisChannel", function () {}),
+      Server.socket("IncantationChannel", function () {}),
     );
   };
 
@@ -681,12 +681,12 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
     started: function () {
       cell.amz_socket.reopen();
       cell.device_battery_socket.reopen();
-      cell.jarvis_socket.reopen();
+      cell.speak_socket.reopen();
     },
     stopped: function () {
       cell.amz_socket.close();
       cell.device_battery_socket.close();
-      cell.jarvis_socket.close();
+      cell.speak_socket.close();
     },
     commands: {
       quiet: function () {
@@ -767,11 +767,11 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
           request: msg.match(/\b(open|close|toggle)\b/)[0],
         });
       } else {
-        // Everything else is a Jarvis command. Thermostat phrasings land on
-        // the `Thermostat Command` Jil task, which runs ahead of the Jarvis
+        // Everything else is a spoken command. Thermostat phrasings land on
+        // the `Thermostat Command` spell, which runs ahead of the Incantation
         // action chain — so "cool upstairs" and "set the house to 72" work
         // here exactly as they do over SMS or Alexa.
-        cell.jarvis_socket.send({ action: "command", words: msg });
+        cell.speak_socket.send({ action: "command", words: msg });
       }
     },
   });

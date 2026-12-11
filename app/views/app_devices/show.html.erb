@@ -1,6 +1,6 @@
 <% content_for :title, @device.name %>
-<div class="panel-app" data-buddy-device="<%= @device.id %>">
-  <div class="panel-page" data-buddy-settings="<%= app_device_path(@device) %>">
+<div class="panel-app" data-familiar-device="<%= @device.id %>">
+  <div class="panel-page" data-familiar-settings="<%= app_device_path(@device) %>">
     <header class="panel-topbar">
       <a class="panel-icon-btn" data-back href="<%= app_devices_path %>" aria-label="All devices">‹</a>
       <h1><%= @device.name %></h1>
@@ -16,11 +16,11 @@
     <p class="panel-hint"><%= detail.compact.join(" · ") %></p>
 
     <% app = @device.app_key %>
-    <% if app == :buddy %>
+    <% if app == :familiar %>
       <nav class="panel-settings panel-nav">
         <a class="panel-nav-row" href="<%= app_hot_links_path %>">Hot links</a>
         <a class="panel-nav-row" href="<%= app_briefing_path %>">Briefing</a>
-        <a class="panel-nav-row buddy-app-this-device-only" href="<%= app_commands_path %>">Queue</a>
+        <a class="panel-nav-row familiar-app-this-device-only" href="<%= app_commands_path %>">Queue</a>
       </nav>
 
       <div class="panel-settings">
@@ -48,17 +48,17 @@
       <%# Asked for and not allowed yet: on as far as anyone asking is concerned,
          saying where to allow it, and switched on by itself once it is. %>
       <% waiting = !permitted && @device.waiting?(feature.key) %>
-      <div class="panel-settings" id="feature-<%= feature.key %>" <%= "data-buddy-waiting" if waiting %>>
+      <div class="panel-settings" id="feature-<%= feature.key %>" <%= "data-familiar-waiting" if waiting %>>
         <label class="panel-setting">
           <span class="panel-setting-text">
             <span class="panel-setting-title"><%= feature.title %></span><%= render "app_devices/info", label: feature.title, text: feature.info_for(app) %>
             <% if waiting %>
-              <span class="panel-setting-sub" data-buddy-permission-note>Waiting for permission</span>
+              <span class="panel-setting-sub" data-familiar-permission-note>Waiting for permission</span>
             <% elsif !permitted %>
               <% if @device.permission(feature.key) == :denied %>
-                <span class="panel-setting-sub" data-buddy-permission-note>Denied in Settings</span>
+                <span class="panel-setting-sub" data-familiar-permission-note>Denied in Settings</span>
               <% else %>
-                <span class="panel-setting-sub buddy-app-elsewhere-device" data-buddy-permission-note>Allow in the app first</span>
+                <span class="panel-setting-sub familiar-app-elsewhere-device" data-familiar-permission-note>Allow in the app first</span>
               <% end %>
             <% end %>
           </span>
@@ -68,15 +68,15 @@
 
         <%# Outside the label, so a tap on the words is only ever a tap on the words. %>
         <% if waiting %>
-          <p class="panel-hint" data-buddy-waiting-hint><%= feature.waiting_for %></p>
+          <p class="panel-hint" data-familiar-waiting-hint><%= feature.waiting_for %></p>
         <% end %>
         <% unless permitted %>
-          <button type="button" class="panel-btn panel-btn-primary panel-btn-block buddy-app-this-device-only"
-            data-buddy-allow="<%= feature.key %>"><%= waiting ? "Check again" : "Allow" %></button>
+          <button type="button" class="panel-btn panel-btn-primary panel-btn-block familiar-app-this-device-only"
+            data-familiar-allow="<%= feature.key %>"><%= waiting ? "Check again" : "Allow" %></button>
         <% end %>
 
         <%# Shown before iOS answers, so Allow opens the options straight away. %>
-        <div class="buddy-app-feature-options" data-buddy-options <%= "hidden" unless permitted %>>
+        <div class="familiar-app-feature-options" data-familiar-options <%= "hidden" unless permitted %>>
           <% feature.options_for(app).each do |option| %>
             <% value = @device.preference(option.key) %>
             <% name = "preferences[#{option.key}]" %>
@@ -135,25 +135,25 @@
             <div class="panel-buttons">
               <% feature.tasks.each do |task| %>
                 <span class="panel-info-anchor">
-                  <button type="button" class="panel-btn" data-buddy-post="<%= run_app_device_path(@device, task: task.key) %>"
-                    data-buddy-task="<%= task.key %>"><%= task.label %></button><%= render "app_devices/info", label: task.label, text: task.info %>
+                  <button type="button" class="panel-btn" data-familiar-post="<%= run_app_device_path(@device, task: task.key) %>"
+                    data-familiar-task="<%= task.key %>"><%= task.label %></button><%= render "app_devices/info", label: task.label, text: task.info %>
                 </span>
               <% end %>
               <% feature.tests_for(app).each do |check| %>
                 <span class="panel-info-anchor">
-                  <button type="button" class="panel-btn" data-buddy-post="<%= test_push_app_device_path(@device, kind: check.key) %>"><%= check.label %></button><%= render "app_devices/info", label: check.label, text: check.info %>
+                  <button type="button" class="panel-btn" data-familiar-post="<%= test_push_app_device_path(@device, kind: check.key) %>"><%= check.label %></button><%= render "app_devices/info", label: check.label, text: check.info %>
                 </span>
               <% end %>
             </div>
           <% end %>
         </div>
 
-        <% if feature.triggers.any? %>
+        <% if feature.invocations.any? %>
           <details class="panel-advanced">
-            <summary>Jil triggers</summary>
-            <% feature.triggers.each do |trigger| %>
-              <code class="panel-code"><%= trigger.example %></code>
-              <p class="panel-hint"><%= trigger.summary %></p>
+            <summary>Invocations</summary>
+            <% feature.invocations.each do |invocation| %>
+              <code class="panel-code"><%= invocation.example %></code>
+              <p class="panel-hint"><%= invocation.summary %></p>
             <% end %>
           </details>
         <% end %>

@@ -1,22 +1,22 @@
 class WebhooksController < ApplicationController
   skip_before_action :verify_authenticity_token
   # Whoever is on the other end - HASS, a text, a Shortcut - each thing a
-  # webhook sets off opens its own interaction: words through Jarvis are the
-  # person's, a Jil trigger is the background's.
+  # webhook sets off opens its own interaction: words through Incantation are the
+  # person's, an invocation is the background's.
   skip_around_action :open_interaction
   # A GitHub payload is the whole PR, every time. Logged it would bury
   # everything else that request wrote.
   before_action :post_params, except: [:report, :github]
-  before_action :none_unless_user, only: [:jil, :command]
+  before_action :none_unless_user, only: [:invoke, :command]
   before_action :none_unless_admin, only: [:battery, :report, :speak, :tesla_local, :sms]
   skip_before_action :pretty_logit, only: [:report] # Lots of data here
 
   # How long a press stays claimed. Long enough to cover any caller that keeps
   # retrying, short enough that a button pressed twice on purpose still needs
   # two distinct `pressed_at` values, which it always has.
-  TRIGGER_REPLAY_WINDOW = 15.minutes
+  INVOKE_REPLAY_WINDOW = 15.minutes
 
-  PUBLIC_WEBHOOK_LISTENER = "webhook:public".freeze
+  PUBLIC_WEBHOOK_ATTUNEMENT = "webhook:public".freeze
 
   def jenkins
     head :ok
@@ -80,73 +80,74 @@ class WebhooksController < ApplicationController
     render json: params
   end
 
-  # /jil/webhook
+  # /arcana/webhook
   def command
   end
 
-  # /jil/webhook
-  def jil_webhook
+  # /arcana/webhook
+  def arcana_webhook
     json_params.each do |key, data|
-      jil_trigger(key, data)
+      invoke_scope(key, data)
     end
 
     head :ok
   end
 
-  # /jil/trigger/:trigger?
-  def jil
-    if json_params.key?(:trigger)
-      scope, from_scope = ::Jil::TriggerString.parse(json_params[:trigger])
-      data = json_params[:data].presence || json_params.except(:trigger).deep_merge(from_scope)
-      jil_trigger(scope, data) unless replayed_trigger?(scope, data)
+  # /arcana/invoke/:scope
+  # The scope can be named in the path, as `?scope=`, or as a `scope` key in the body.
+  def invoke
+    if json_params.key?(:scope)
+      scope, from_scope = ::Arcana::InvokeString.parse(json_params[:scope])
+      data = json_params[:data].presence || json_params.except(:scope).deep_merge(from_scope)
+      invoke_scope(scope, data) unless replayed_invocation?(scope, data)
     else
-      json_params.each do |trigger, data|
-        jil_trigger(trigger, data) unless replayed_trigger?(trigger, data)
+      json_params.each do |scope, data|
+        invoke_scope(scope, data) unless replayed_invocation?(scope, data)
       end
     end
 
     head :ok
   end
 
-  # /webhooks/jil
-  # Signed in, any of your own tasks. Not signed in, only a task whose listener
+  # /arcana/cast
+  # Signed in, any of your own spells. Not signed in, only a spell whose attunement
   # is `webhook:public` - for a service that signs its body but can't log in.
-  # Nothing here checks that signature: the task does, from `headers` and the
+  # Nothing here checks that signature: the spell does, from `headers` and the
   # raw `body` (String.hmac), so it has to refuse what it can't verify.
-  def execute_task
-    return execute_public_task unless user_signed_in?
+  def cast_spell
+    return cast_public_spell unless user_signed_in?
 
-    task = current_user.tasks.active.enabled.find_by(uuid: params[:uuid])
+    spell = current_user.spells.active.enabled.find_by(uuid: params[:uuid])
 
-    if task.present?
-      exe = task.match_run(
+    if spell.present?
+      exe = spell.match_run(
         :webhook, webhook_data,
-        force: true, auth: jil_auth_type, auth_id: jil_auth_id
+        force: true, auth: arcana_auth_type, auth_id: arcana_auth_id
       )
 
       if exe.nil?
         render json: {
           data:   nil,
-          task:   nil,
-          notice: "Task found, but input data does not match listener.",
+          spell:  nil,
+          notice: "Spell found, but input data does not match its attunement.",
         }
       else
-        render json: { data: task.last_result, task: task.serialize_with_execution }
+        render json: { data: spell.last_result, spell: spell.serialize_with_cast_log }
       end
     else
-      render json: { data: nil, task: nil, notice: "No task found by that uuid." },
+      render json: { data: nil, spell: nil, notice: "No spell found by that uuid." },
         status: :not_found
     end
   end
 
-  # Only the task's return value goes back. An anonymous caller is not shown the
-  # task, and an unknown uuid looks the same as a refused one.
-  def execute_public_task
-    task = ::Task.active.enabled.find_by(uuid: params[:uuid], listener: PUBLIC_WEBHOOK_LISTENER)
-    return head :no_content if task.nil?
+  # Only the spell's return value goes back. An anonymous caller is not shown the
+  # spell, and an unknown uuid looks the same as a refused one.
+  def cast_public_spell
+    spell = ::Spell.active.enabled.find_by(uuid: params[:uuid], attunement: PUBLIC_WEBHOOK_ATTUNEMENT)
+    return head :no_content if spell.nil?
 
-    task.match_run(:webhook, webhook_data, force: true, auth: :webhook)
-    render json: { data: task.last_result }
+    spell.match_run(:webhook, webhook_data, force: true, auth: :webhook)
+    render json: { data: spell.last_result }
   end
 
   def tesla_local
@@ -278,7 +279,7 @@ class WebhooksController < ApplicationController
       User.me.list_by_name(:TODO).remove("#{params[:monitorFriendlyName]} DOWN")
     end
 
-    ::Jil.trigger(User.me, :monitor, { channel: :uptime, refresh: true })
+    ::Arcana.invoke(User.me, :monitor, { channel: :uptime, refresh: true })
 
     head :no_content
   end
@@ -289,7 +290,7 @@ class WebhooksController < ApplicationController
       data.is_a?(Hash) ? data.merge(timestamp: now) : data
     }
 
-    ::Jil.trigger(User.me, :monitor, { channel: :uptime, report: stamped })
+    ::Arcana.invoke(User.me, :monitor, { channel: :uptime, report: stamped })
 
     head :no_content
   end
@@ -302,12 +303,12 @@ class WebhooksController < ApplicationController
     SmsWorker.perform_async("3852599640", params[:text])
   end
 
-  # Callback from the local Mac Byte server. Two entry points; both
-  # authenticate via X-Byte-Secret and accept either JSON or
+  # Callback from the Mac agent. Two entry points; both
+  # authenticate via X-Mac-Agent-Secret and accept either JSON or
   # multipart/form-data (files[] for attachments).
   #
-  # POST /webhooks/byte         — create a new inbound message
-  # PATCH /webhooks/byte/:id    — update an existing message
+  # POST /webhooks/familiar         — create a new inbound message
+  # PATCH /webhooks/familiar/:id    — update an existing message
   #                                     (streaming chunks, late attachments,
   #                                     terminal state transitions)
   #
@@ -318,8 +319,8 @@ class WebhooksController < ApplicationController
   #   files[]=@chart.png, files[]=@log.txt
   #
   # Update accepts a subset of fields; metadata merges (never replaces).
-  def byte_create
-    return head :unauthorized unless byte_authorized?
+  def familiar_create
+    return head :unauthorized unless familiar_authorized?
 
     user_id = params[:user_id].presence || User.me.id
     user = User.find_by(id: user_id)
@@ -327,17 +328,17 @@ class WebhooksController < ApplicationController
 
     body     = params[:body].to_s
     files    = Array(params[:files]).compact_blank
-    metadata = byte_metadata(params)
+    metadata = familiar_metadata(params)
     metadata[:in_reply_to] = params[:in_reply_to] if params[:in_reply_to].present?
 
     return head :bad_request if body.empty? && files.empty?
 
     state = (params[:state].presence || :delivered).to_sym
-    state = :delivered unless ByteMessage.states.key?(state.to_s)
+    state = :delivered unless Message.states.key?(state.to_s)
 
-    conversation = byte_resolve_conversation(user)
+    conversation = familiar_resolve_conversation(user)
 
-    message = conversation.byte_messages.create!(
+    message = conversation.messages.create!(
       user:         user,
       direction:    :inbound,
       state:        state,
@@ -347,19 +348,19 @@ class WebhooksController < ApplicationController
     )
     message.files.attach(files) if files.any?
 
-    # NOTE: Buddy processing lives in byte_update, not here — this endpoint
+    # NOTE: Familiar processing lives in familiar_update, not here — this endpoint
     # fires on the initial "..." streaming placeholder before the reply
     # exists. Processing here would flip the pet expression too early.
-    byte_broadcast(user, message)
-    byte_notify(user, message)
+    familiar_broadcast(user, message)
+    familiar_notify(user, message)
 
     render json: message.as_wire, status: :ok
   end
 
-  def byte_update
-    return head :unauthorized unless byte_authorized?
+  def familiar_update
+    return head :unauthorized unless familiar_authorized?
 
-    message = ByteMessage.find_by(id: params[:id])
+    message = Message.find_by(id: params[:id])
     return head :not_found if message.blank?
 
     if params.key?(:body)
@@ -368,7 +369,7 @@ class WebhooksController < ApplicationController
 
     if params[:state].present?
       new_state = params[:state].to_sym
-      if ByteMessage.states.key?(new_state.to_s)
+      if Message.states.key?(new_state.to_s)
         message.state = new_state
         message.delivered_at = Time.current if new_state == :delivered && message.delivered_at.blank?
       end
@@ -376,7 +377,7 @@ class WebhooksController < ApplicationController
 
     if params[:metadata].present?
       # Merge, don't replace — other writers' fields must survive.
-      incoming = byte_metadata(params)
+      incoming = familiar_metadata(params)
       message.metadata = (message.metadata || {}).merge(incoming.stringify_keys)
     end
 
@@ -394,28 +395,28 @@ class WebhooksController < ApplicationController
       message.update_column(:created_at, Time.current)
     end
 
-    # Buddy marker/mood/expression processing runs HERE (on finalize), not
-    # in byte_create — the initial byte_create fires with body "..." from
+    # Familiar marker/mood/expression processing runs HERE (on finalize), not
+    # in familiar_create — the initial familiar_create fires with body "..." from
     # the streaming placeholder, which would prematurely flip the pet to
-    # :neutral before Buddy has even replied. Only fire when the message
-    # settles to :delivered and belongs to a buddy conversation.
-    if message.state == "delivered" && message.saved_change_to_state? && message.byte_conversation&.buddy?
-      buddy_process_reply(message.user, message.byte_conversation, message)
+    # :neutral before Familiar has even replied. Only fire when the message
+    # settles to :delivered and belongs to a familiar conversation.
+    if message.state == "delivered" && message.saved_change_to_state? && message.conversation&.familiar?
+      familiar_process_reply(message.user, message.conversation, message)
     end
 
     # The pre-standup brief finished writing. It runs in its own claude thread
     # because only a claude thread reaches the Mac, but it is read in the
-    # primary buddy one — settling to `delivered` is the only signal there is
+    # primary familiar one — settling to `delivered` is the only signal there is
     # that the session is done, since the row is created as "…" and updated as
     # it streams. Ignores anything that isn't that report; see #forward!.
     if message.state == "delivered" && message.saved_change_to_state?
-      ::ByteStandupPrep.forward!(message)
+      ::StandupPrep.forward!(message)
       # And the same for the pre-interview brief, which rides the same
       # mechanism for the same reason: the research happens in a claude thread
       # because that is the only one that reaches the Mac, and what comes back
       # is filed against the application and pushed as a link. Ignores
       # anything that is not that report; see #submit!.
-      ::ByteInterviewPrep.submit!(message)
+      ::InterviewBrief.submit!(message)
     end
 
     # Detect Anthropic usage-cap errors coming back through the failed-
@@ -423,64 +424,64 @@ class WebhooksController < ApplicationController
     # If we can parse a reset time, flip the user to sleeping and rewrite
     # the body to the friendly in-character sleeping reply so the user
     # sees "Byte is sleeping" instead of the raw error.
-    if message.byte_conversation&.buddy? && %w[failed delivered].include?(message.state)
-      reset_at = ::Buddy::SleepGuard.parse_reset_time(message.body, default_tz: message.user.timezone)
+    if message.conversation&.familiar? && %w[failed delivered].include?(message.state)
+      reset_at = ::Familiar::SleepGuard.parse_reset_time(message.body, default_tz: message.user.timezone)
       if reset_at
-        ::Buddy::SleepGuard.sleep_until!(message.user, reset_at)
+        ::Familiar::SleepGuard.sleep_until!(message.user, reset_at)
         message.update!(
-          body:     ::Buddy::SleepGuard.sleeping_reply_body(message.user, message.byte_conversation),
+          body:     ::Familiar::SleepGuard.sleeping_reply_body(message.user, message.conversation),
           state:    :delivered,
-          metadata: (message.metadata || {}).merge("kind" => "buddy", "source" => "sleep_guard"),
+          metadata: (message.metadata || {}).merge("kind" => "familiar", "source" => "sleep_guard"),
         )
       end
     end
 
-    byte_broadcast(message.user, message)
-    byte_notify(message.user, message) if message.state == "delivered" && message.saved_change_to_state?
+    familiar_broadcast(message.user, message)
+    familiar_notify(message.user, message) if message.state == "delivered" && message.saved_change_to_state?
 
     render json: message.as_wire, status: :ok
   end
 
-  # Mac (or any other originator) creates a Byte action-request. Persists
-  # the ByteAction record, creates the accompanying action-request message
+  # Mac (or any other originator) creates a conversation action-request. Persists
+  # the ConversationAction record, creates the accompanying action-request message
   # in the target conversation, broadcasts it, and returns the wire form
   # so the caller can correlate its blocking wait with the request_id.
-  def byte_create_action
-    return head :unauthorized unless byte_authorized?
+  def familiar_create_action
+    return head :unauthorized unless familiar_authorized?
 
     user_id = params[:user_id].presence || User.me.id
     user    = User.find_by(id: user_id)
     return head :not_found if user.blank?
 
-    convo = byte_resolve_conversation(user)
+    convo = familiar_resolve_conversation(user)
     return head :not_found if convo.nil?
 
-    incoming    = byte_metadata(params)
+    incoming    = familiar_metadata(params)
     request_id  = params[:request_id].presence || SecureRandom.uuid
     kind        = normalized_action_kind(params[:kind])
     tool_name   = params[:tool_name].to_s.presence
-    tool_input  = byte_json_field(params[:tool_input]) || {}
-    buttons     = byte_json_field(params[:buttons]) || []
+    tool_input  = familiar_json_field(params[:tool_input]) || {}
+    buttons     = familiar_json_field(params[:buttons]) || []
     # For AskUserQuestion, the hook forwards a structured `questions`
     # array so the client can render stacked sections (one per question).
     # Falls back to nil when the action is a plain permission/plan.
-    questions   = byte_json_field(params[:questions])
+    questions   = familiar_json_field(params[:questions])
     multi       = ActiveModel::Type::Boolean.new.cast(params[:multi_select])
     expires_at  = parse_expiry(params[:expires_in], params[:expires_at])
 
-    action = ByteAction.create!(
-      user:              user,
-      byte_conversation: convo,
-      request_id:        request_id,
-      kind:              kind,
-      tool_name:         tool_name,
-      tool_input:        tool_input,
-      buttons:           buttons,
-      multi_select:      !!multi,
-      expires_at:        expires_at,
+    action = ConversationAction.create!(
+      user:         user,
+      conversation: convo,
+      request_id:   request_id,
+      kind:         kind,
+      talent_name:  tool_name,
+      talent_input: tool_input,
+      buttons:      buttons,
+      multi_select: !!multi,
+      expires_at:   expires_at,
     )
 
-    message = convo.byte_messages.create!(
+    message = convo.messages.create!(
       user:         user,
       direction:    :inbound,
       state:        :delivered,
@@ -490,8 +491,8 @@ class WebhooksController < ApplicationController
         action_request_id: request_id,
         action_kind:       kind.to_s,
         action_state:      :pending,
-        tool_name:         tool_name,
-        tool_input:        tool_input,
+        talent_name:       tool_name,
+        talent_input:      tool_input,
         buttons:           buttons,
         questions:         questions,
         multi_select:      !!multi,
@@ -501,20 +502,20 @@ class WebhooksController < ApplicationController
       }.compact.merge(incoming.symbolize_keys.except(:action_state)),
       delivered_at: Time.current,
     )
-    action.update!(byte_message_id: message.id)
+    action.update!(message_id: message.id)
 
     MonitorChannel.broadcast_to(user, {
-      id:      :byte,
-      channel: :byte,
+      id:      :familiar,
+      channel: :familiar,
       data:    { kind: :message, message: message.as_wire },
     })
 
     # Action requests (permission, plan, question) are TIME-SENSITIVE —
     # Claude is blocked waiting for the user's tap. If the user has
-    # walked away from Byte, push a notification so they know to come
-    # back. byte_notify itself checks presence and skips when the user
+    # walked away from the Familiar app, push a notification so they know to come
+    # back. familiar_notify itself checks presence and skips when the user
     # is currently in-app.
-    byte_notify(user, message)
+    familiar_notify(user, message)
 
     render json: {
       request_id: action.request_id,
@@ -525,16 +526,16 @@ class WebhooksController < ApplicationController
 
   # Mac → Rails conversation metadata update (e.g. cwd changed after cd,
   # claude_session_id changed after /adopt). Secret-auth like the other
-  # byte webhooks; performs a MERGE (not replace) so multi-writer keys
+  # Mac agent webhooks; performs a MERGE (not replace) so multi-writer keys
   # coexist.
-  def byte_update_conversation
-    return head :unauthorized unless byte_authorized?
+  def familiar_update_conversation
+    return head :unauthorized unless familiar_authorized?
 
-    convo = ByteConversation.find_by(id: params[:id])
+    convo = Conversation.find_by(id: params[:id])
     return head :not_found if convo.nil?
 
     if params[:metadata].present?
-      incoming = byte_metadata(params).stringify_keys
+      incoming = familiar_metadata(params).stringify_keys
       convo.update!(metadata: (convo.metadata || {}).merge(incoming))
     end
 
@@ -543,8 +544,8 @@ class WebhooksController < ApplicationController
     end
 
     MonitorChannel.broadcast_to(convo.user, {
-      id:      :byte,
-      channel: :byte,
+      id:      :familiar,
+      channel: :familiar,
       data:    { kind: :conversation, event: :updated, conversation: convo.as_wire },
     })
 
@@ -556,22 +557,22 @@ class WebhooksController < ApplicationController
   # because the whole point of caching it is that the answer has to be there
   # when the Mac isn't.
   #
-  # Each Mac names itself (BYTE_HOST in its launchd job). One that doesn't is
+  # Each Mac names itself in its launchd job. One that doesn't is
   # the laptop, which is the only one that reported before there were two.
-  def byte_workspaces
-    return head :unauthorized unless byte_authorized?
+  def mac_workspaces
+    return head :unauthorized unless familiar_authorized?
 
-    machine = params[:machine].to_s.presence_in(ByteConversation.machines.keys) || :laptop
-    paths   = ByteWorkspaces.replace!(params[:paths], machine: machine)
+    machine = params[:machine].to_s.presence_in(Conversation.machines.keys) || :laptop
+    paths   = MacWorkspaces.replace!(params[:paths], machine: machine)
     render json: { ok: true, count: paths.length }
   end
 
   # The Mini saying which Claude sessions are working on Portfolio, whenever
   # that changes and every two minutes while any are (~/code/Byte/claude_census.rb).
-  def byte_claude_sessions
-    return head :unauthorized unless byte_authorized?
+  def familiar_claude_sessions
+    return head :unauthorized unless familiar_authorized?
 
-    machine = params[:machine].to_s.presence_in(ByteConversation.machines.keys) || :mini
+    machine = params[:machine].to_s.presence_in(Conversation.machines.keys) || :mini
     sessions = params.permit(sessions: FeatureBuilder::SESSION_FIELDS)[:sessions].to_a.map(&:to_h)
     listed = FeatureBuilder.report_sessions!(machine: machine, sessions: sessions)
     render json: { ok: true, count: listed.length }
@@ -579,8 +580,8 @@ class WebhooksController < ApplicationController
 
   # What the Mini read off Amazon's order pages (~/code/Byte/amazon_reader.rb),
   # applied in a job of its own (AmazonReadResultWorker).
-  def byte_amazon_orders
-    return head :unauthorized unless byte_authorized?
+  def familiar_amazon_orders
+    return head :unauthorized unless familiar_authorized?
 
     payload = JSON.parse(request.raw_post) rescue nil
     return head :bad_request unless payload.is_a?(Hash)
@@ -592,11 +593,11 @@ class WebhooksController < ApplicationController
   end
 
   # A build handed over by a Claude session on the Mini (`bin/feature-build`),
-  # with the brief that session wrote. It speaks in the owner's primary Buddy
+  # with the brief that session wrote. It speaks in the owner's primary familiar
   # thread, the same as one started from a feature request, or on the card of
   # the `/q` that handed it over (`from_build_id`).
-  def byte_create_build
-    return head :unauthorized unless byte_authorized?
+  def familiar_create_build
+    return head :unauthorized unless familiar_authorized?
 
     request_text = params[:request].to_s.strip
     return render json: { error: :"request is empty" }, status: :bad_request if request_text.empty?
@@ -605,7 +606,7 @@ class WebhooksController < ApplicationController
     user = quick&.user || User.me
     build = FeatureBuilder.launch!(
       user:         user,
-      conversation: quick&.byte_conversation || ByteConversation.for_self_initiated(user),
+      conversation: quick&.conversation || Conversation.for_self_initiated(user),
       request:      request_text,
       title:        params[:title],
       parent:       quick,
@@ -621,8 +622,8 @@ class WebhooksController < ApplicationController
 
   # The Mini on a `/feature` build: up and running with its link, its PR, or
   # why it couldn't start (~/code/Byte/builder.rb).
-  def byte_update_build
-    return head :unauthorized unless byte_authorized?
+  def familiar_update_build
+    return head :unauthorized unless familiar_authorized?
 
     build = FeatureBuild.find_by(id: params[:id])
     return head :not_found if build.nil?
@@ -631,31 +632,31 @@ class WebhooksController < ApplicationController
     render json: { ok: true, status: build.status }
   end
 
-  # A Claude session on the Mini handing a Jil change to the drafter
-  # (`bin/jil-draft`), the way Buddy's change_jil_task does. The card lands in
+  # A Claude session on the Mini handing a spell change to the scribe
+  # (`bin/spell-draft`), the way the familiar's change_spell talent does. The card lands in
   # the thread the session speaks in, and nothing changes until it's approved.
-  def byte_create_jil_draft
-    return head :unauthorized unless byte_authorized?
+  def familiar_create_spell_draft
+    return head :unauthorized unless familiar_authorized?
 
     request_text = params[:request].to_s.strip
     return render json: { error: :"request is empty" }, status: :bad_request if request_text.empty?
 
     build = FeatureBuild.find_by(id: params[:build_id]) if params[:build_id].present?
     user = build&.user || User.me
-    draft = JilDrafts.hand_over!(
+    draft = Scribe.hand_over!(
       user:          user,
-      conversation:  build&.byte_conversation || ByteConversation.for_self_initiated(user),
+      conversation:  build&.conversation || Conversation.for_self_initiated(user),
       request:       request_text,
-      task_words:    params[:task],
-      branch_schema: (branch_jil_schema if build),
+      spell_words:   params[:spell],
+      branch_schema: (branch_arcana_schema if build),
     )
-    render json: { ok: true, id: draft.id, title: draft.title, task_id: draft.task_id }
+    render json: { ok: true, id: draft.id, title: draft.title, spell_id: draft.spell_id }
   end
 
   # A Feature Builder session writing a production script (`builder-pr script`
   # on the Mini). It waits on the owner's approval like any other.
-  def byte_create_production_script
-    return head :unauthorized unless byte_authorized?
+  def familiar_create_production_script
+    return head :unauthorized unless familiar_authorized?
 
     build = FeatureBuild.find_by(id: params[:build_id])
     if (replaced = FeatureBuilder.replaced_script(build, params[:title].to_s))
@@ -683,8 +684,8 @@ class WebhooksController < ApplicationController
     render json: { ok: false, error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
   end
 
-  def byte_update_production_script
-    return head :unauthorized unless byte_authorized?
+  def familiar_update_production_script
+    return head :unauthorized unless familiar_authorized?
 
     script = ProductionScript.find_by(id: params[:id])
     return head :not_found if script.nil?
@@ -715,24 +716,24 @@ class WebhooksController < ApplicationController
     render json: { ok: true, outcome: outcome }
   end
 
-  # Read-only agenda lookup for Buddy. Accepts either a symbolic `range`
+  # Read-only agenda lookup for the familiar. Accepts either a symbolic `range`
   # (today / tomorrow / weekend / week / upcoming) or a free-form `q`
   # (mirrors AgendaItem search syntax). Returns a compact text summary
   # that the LLM can drop straight into a reply — pre-formatted in the
   # user's timezone as 12h AM/PM so we don't rely on the model to do
   # timezone math (it gets it wrong).
-  def byte_agenda
-    return head :unauthorized unless byte_authorized?
+  def familiar_agenda
+    return head :unauthorized unless familiar_authorized?
 
     user = User.find_by(id: params[:user_id].presence || User.me.id)
     return head :not_found if user.blank?
 
     scope = AgendaItem.where(agenda_id: user.accessible_agendas.select(:id))
-    label = byte_agenda_scope(scope, user, params[:range], params[:q])
+    label = familiar_agenda_scope(scope, user, params[:range], params[:q])
     return render json: { error: :"unknown range" }, status: :bad_request if label.nil?
 
     items = label[:scope].order(:start_at).limit(50)
-    lines = items.map { |it| byte_format_agenda_line(it, user) }
+    lines = items.map { |it| familiar_format_agenda_line(it, user) }
     body  = lines.empty? ? "no items in that range." : lines.join("\n")
 
     render json: { range: label[:name], count: items.length, body: body }
@@ -740,8 +741,8 @@ class WebhooksController < ApplicationController
 
   # What the Feature Builder waits on the owner for, for the Mini's dashboard (NeedsYou),
   # with the Claude plan's usage it draws beside it.
-  def byte_needs_you
-    return head :unauthorized unless byte_authorized?
+  def familiar_needs_you
+    return head :unauthorized unless familiar_authorized?
 
     render json: {
       needs_you: NeedsYou.call(User.me),
@@ -752,65 +753,65 @@ class WebhooksController < ApplicationController
 
   # For the laptop's git hook after a pull: the merge commits of `repo`
   # (owner/name) it's still waiting to have.
-  def byte_pulls
-    return head :unauthorized unless byte_authorized?
+  def familiar_pulls
+    return head :unauthorized unless familiar_authorized?
 
     shas = FeatureBuild.to_pull.where(repo: params[:repo].to_s).pluck(:merge_sha)
     render json: { shas: shas }
   end
 
   # The hook again, with the ones its checkout has now.
-  def byte_pulled
-    return head :unauthorized unless byte_authorized?
+  def familiar_pulled
+    return head :unauthorized unless familiar_authorized?
 
     builds = FeatureBuilder.pulled!(params[:repo].to_s, params[:shas])
     render json: { pulled: builds.map(&:id) }
   end
 
-  # The mirror of byte_create: a message FROM the person, injected from off-web
-  # (the Mac `tell` CLI, a cron job, a Jil bash step). byte_create posts as
-  # Byte; this posts as them and gets a real Buddy turn back, exactly as if
+  # The mirror of familiar_create: a message FROM the person, injected from off-web
+  # (the Mac `tell` CLI, a cron job, a spell's bash step). familiar_create posts as
+  # the Mac; this posts as them and gets a real familiar turn back, exactly as if
   # they'd typed it in the PWA — same stash capture, same timer fast path, same
-  # sleep queue, because it goes through the same ByteMessageIntake.
+  # sleep queue, because it goes through the same MessageIntake.
   #
-  # Targets their default Buddy conversation unless `conversation_id` says
-  # otherwise. Refuses a non-Buddy conversation: a CLI has no business steering
+  # Targets their default familiar conversation unless `conversation_id` says
+  # otherwise. Refuses any other conversation: a CLI has no business steering
   # a claude/bash thread on the Mac that spawned it.
-  def byte_say
-    return head :unauthorized unless byte_authorized?
+  def familiar_say
+    return head :unauthorized unless familiar_authorized?
 
     user = User.find_by(id: params[:user_id].presence || User.me.id)
     return head :not_found if user.blank?
 
-    conversation = byte_say_conversation(user)
-    return render json: { error: :"no buddy conversation" }, status: :not_found if conversation.nil?
-    return render json: { error: :"not a buddy conversation" }, status: :unprocessable_entity unless conversation.buddy?
+    conversation = familiar_say_conversation(user)
+    return render json: { error: :"no familiar conversation" }, status: :not_found if conversation.nil?
+    return render json: { error: :"not a familiar conversation" }, status: :unprocessable_entity unless conversation.familiar?
 
-    message = ByteMessageIntake.call(
+    message = MessageIntake.call(
       user:         user,
       conversation: conversation,
       body:         params[:body].to_s,
-      metadata:     byte_metadata(params).symbolize_keys.reverse_merge(source: :cli),
+      metadata:     familiar_metadata(params).symbolize_keys.reverse_merge(source: :cli),
     )
     return render json: { error: :"empty body" }, status: :bad_request if message.nil?
 
     render json: message.as_wire, status: :created
   end
 
-  # POST /webhooks/byte/job_mail — job mail the Mac watcher found, handed over
+  # POST /webhooks/familiar/job_mail — job mail the Mac watcher found, handed over
   # as a VERDICT rather than as a finished message.
   #
   # The watcher reads the personal Gmail, where the replies from actual people
   # arrive: the recruiter naming a time, the coordinator confirming it. What it
   # cannot know is whether the company is already on the board — that lives
   # here. So it sends what it decided and the card it would have posted, and
-  # Buddy::JobMailOffer picks between speaking an offer and posting the card.
+  # Familiar::JobMailOffer picks between speaking an offer and posting the card.
   #
-  # Before this, the watcher posted the card itself through /webhooks/byte and
+  # Before this, the watcher posted the card itself through /webhooks/familiar and
   # there was no offer on that side at all; every beat it announced got typed
   # onto the board by hand a few minutes later.
-  def byte_job_mail
-    return head :unauthorized unless byte_authorized?
+  def familiar_job_mail
+    return head :unauthorized unless familiar_authorized?
 
     user = User.find_by(id: params[:user_id].presence || User.me.id)
     return head :not_found if user.blank?
@@ -836,11 +837,11 @@ class WebhooksController < ApplicationController
       triage:      verdict.compact.merge(job: true, at: Time.current.iso8601),
     )
 
-    message = Buddy::JobMailOffer.call(
+    message = Familiar::JobMailOffer.call(
       user:        user,
       verdict:     verdict,
       card:        params[:card].to_s,
-      metadata:    byte_metadata(params).symbolize_keys.reverse_merge(
+      metadata:    familiar_metadata(params).symbolize_keys.reverse_merge(
         kind: :system, self_initiated: true, source: :job_mail_watcher,
       ),
       occurred_at: occurred_at,
@@ -848,20 +849,20 @@ class WebhooksController < ApplicationController
       body:        params[:body].presence,
       outgoing:    outgoing,
     )
-    return render json: { error: :"no buddy conversation" }, status: :not_found if message.nil?
+    return render json: { error: :"no familiar conversation" }, status: :not_found if message.nil?
     # A reminder is filed on the row and says nothing, so there is no message.
     return render json: { filed: :reminder, job_note_id: message.id }, status: :created if message.is_a?(JobNote)
 
     render json: message.as_wire, status: :created
   end
 
-  # POST /webhooks/byte/mail — something done to a mail in Mail.app that only
+  # POST /webhooks/familiar/mail — something done to a mail in Mail.app that only
   # the Mac can see, such as a flag. The mail is kept the way job mail is, so
-  # there is an Email row to link to, and the `mail` Jil trigger fires with
+  # there is an Email row to link to, and `mail` is invoked with
   # `action:` set to the event. Rails decides nothing further: what a flag
-  # turns into belongs to whichever task listens for `mail:action::flagged`.
-  def byte_mail
-    return head :unauthorized unless byte_authorized?
+  # turns into belongs to whichever spell is attuned to `mail:action::flagged`.
+  def familiar_mail
+    return head :unauthorized unless familiar_authorized?
 
     user = User.find_by(id: params[:user_id].presence || User.me.id)
     return head :not_found if user.blank?
@@ -870,10 +871,10 @@ class WebhooksController < ApplicationController
     email = Emails::StoreRaw.call(user: user, raw: decoded_mail(params[:raw_b64]))
     return render json: { error: :"mail not stored" }, status: :unprocessable_entity if email.nil?
 
-    ::Jil.trigger(user, :mail, {
+    ::Arcana.invoke(user, :mail, {
       action:  params[:event].to_s.to_sym,
       id:      email.id,
-      # A task naming something after the subject would otherwise name it "".
+      # A spell naming something after the subject would otherwise name it "".
       subject: email.subject.presence || "(no subject)",
       from:    email.from_display,
       url:     Rails.application.routes.url_helpers.email_url(id: email.id),
@@ -892,8 +893,8 @@ class WebhooksController < ApplicationController
     Base64.decode64(encoded.to_s).presence
   end
 
-  # POST /webhooks/byte/photo — a picture from the house, straight into the
-  # Buddy thread. The doorbell camera when the bell goes; a snapshot off any of
+  # POST /webhooks/familiar/photo — a picture from the house, straight into the
+  # familiar thread. The doorbell camera when the bell goes; a snapshot off any of
   # the others.
   #
   # Home Assistant posts the JPEG ITSELF rather than handing over a URL for us
@@ -905,22 +906,22 @@ class WebhooksController < ApplicationController
   # Deliberately not a model turn. There is nothing to reason about — they want
   # to see who is at the door, and a GPT call sitting between the bell and the
   # picture would cost seconds to add nothing.
-  def byte_photo
-    user = byte_photo_user
+  def familiar_photo
+    user = familiar_photo_user
     return head :unauthorized if user.nil?
 
-    conversation = byte_say_conversation(user)
-    return render json: { error: :"no buddy conversation" }, status: :not_found if conversation.nil?
-    return render json: { error: :"not a buddy conversation" }, status: :unprocessable_entity unless conversation.buddy?
+    conversation = familiar_say_conversation(user)
+    return render json: { error: :"no familiar conversation" }, status: :not_found if conversation.nil?
+    return render json: { error: :"not a familiar conversation" }, status: :unprocessable_entity unless conversation.familiar?
 
-    images = ByteImageIntake.call(params[:files])
+    images = ImageIntake.call(params[:files])
     return render json: { error: images.error }, status: :unprocessable_entity unless images.ok?
 
-    meta = byte_metadata(params).symbolize_keys
+    meta = familiar_metadata(params).symbolize_keys
 
     # `source` means two different things on either side of this door. The frame
-    # shape uses it for live-vs-recording; Byte uses it for provenance — photo,
-    # cli, watch — and ByteDailyAudit queries that vocabulary directly, as does
+    # shape uses it for live-vs-recording; a message uses it for provenance — photo,
+    # cli, watch — and DailyAudit queries that vocabulary directly, as does
     # the client (api.js). A frame arrives carrying both senses at once, so the
     # camera's is moved under its own key. Keyed off `camera` rather than off the
     # value, so a caller labelling provenance by hand (`source: "hass"`, no
@@ -935,12 +936,12 @@ class WebhooksController < ApplicationController
     # landed. Preferring it to the generic fallback means a ring arrives saying
     # what it is rather than "📷 New photo".
     caption = params[:body].to_s.strip.presence || meta[:note].to_s.strip
-    message = ::Buddy::CompanionDelivery.deliver_plain(
+    message = ::Familiar::CompanionDelivery.deliver_plain(
       user:         user,
       conversation: conversation,
       text:         caption,
       files:        images.blobs,
-      metadata:     meta.reverse_merge(kind: :buddy, source: :photo),
+      metadata:     meta.reverse_merge(kind: :familiar, source: :photo),
       push_title:   caption.presence || "📷 New photo",
     )
 
@@ -988,7 +989,7 @@ class WebhooksController < ApplicationController
   DOORBELL_SHARE_USER_ID = 58_128 # Alchemibluum (Chelsea)
 
   def share_doorbell!(message, user, params)
-    meta = byte_metadata(params).with_indifferent_access
+    meta = familiar_metadata(params).with_indifferent_access
     return unless doorbell_ring?(meta)
 
     recipient = User.find_by(id: DOORBELL_SHARE_USER_ID)
@@ -996,7 +997,7 @@ class WebhooksController < ApplicationController
     # in her thread, and a share would show it to her twice.
     return if recipient.nil? || recipient.id == user.id
 
-    ByteMessageShare.share_with!(message, to: recipient)
+    MessageShare.share_with!(message, to: recipient)
   end
 
   # Who the picture is for, and the only thing standing between the outside
@@ -1005,18 +1006,18 @@ class WebhooksController < ApplicationController
   #
   # The Mac bridge holds the shared secret and speaks FOR whoever it names, so
   # `user_id` is its to pass — that's the existing contract every other
-  # `webhooks/byte/*` action runs on. An API key is not a bearer of authority
+  # `webhooks/familiar/*` action runs on. An API key is not a bearer of authority
   # over the house, it IS a person: whoever holds it gets their own thread and
   # `user_id` is ignored, because a key that could name somebody else is a key
   # that can put a photo of a stranger's front door into their pocket.
   #
   # Header auth only, deliberately. This controller skips CSRF verification, so
   # honoring a session cookie here would mean any page anybody happens to visit
-  # could post into their Byte thread. `current_user` only reads headers when
+  # could post into their familiar thread. `current_user` only reads headers when
   # `HTTP_AUTHORIZATION` is present (see AuthHelper), and the blank check is what
   # keeps it that way rather than trusting that to stay true.
-  def byte_photo_user
-    return User.find_by(id: params[:user_id].presence || User.me.id) if byte_authorized?
+  def familiar_photo_user
+    return User.find_by(id: params[:user_id].presence || User.me.id) if familiar_authorized?
     return nil if request.headers["HTTP_AUTHORIZATION"].blank?
 
     user = current_user
@@ -1025,25 +1026,25 @@ class WebhooksController < ApplicationController
     user
   end
 
-  # Explicit id wins; otherwise their most recent Buddy thread, falling back to
-  # the default. `ByteConversation.default_for` can hand back a claude thread
-  # for the owner, which is not what "send this to Byte" means.
-  def byte_say_conversation(user)
+  # Explicit id wins; otherwise their most recent familiar thread, falling back to
+  # the default. `Conversation.default_for` can hand back a claude thread
+  # for the owner, which is not what "send this to the familiar" means.
+  def familiar_say_conversation(user)
     id = params[:conversation_id].presence
-    return user.byte_conversations.find_by(id: id) if id
+    return user.conversations.find_by(id: id) if id
 
     # `ordered` rather than a bare last_message_at DESC: Postgres sorts NULLs
-    # FIRST on a descending order, so a Buddy thread that was created and never
+    # FIRST on a descending order, so a familiar thread that was created and never
     # used would quietly capture every message sent this way. The wall tablet
     # captures it for the same reason and is excluded for the same reason.
-    ByteConversation.for_self_initiated(user) || ByteConversation.default_for(user)
+    Conversation.for_self_initiated(user) || Conversation.default_for(user)
   end
 
-  # Weather passthrough for Buddy — server holds WEATHER_APIKEY.
+  # Weather passthrough for the familiar — server holds WEATHER_APIKEY.
   # No location param support yet: uses the home coords the dashboard
   # already uses. Returns a compact one-liner suitable for chat.
-  def byte_weather
-    return head :unauthorized unless byte_authorized?
+  def familiar_weather
+    return head :unauthorized unless familiar_authorized?
 
     body = WeatherService.summary
     return render json: { error: :"weather unavailable" }, status: :service_unavailable if body.blank?
@@ -1052,8 +1053,9 @@ class WebhooksController < ApplicationController
   end
 
   def push_notification_subscribe
-    Rails.logger.info("Received subscription request! [#{current_user&.username}] (#{request.headers["JarvisPushVersion"].inspect})")
-    return head :ok unless request.headers["JarvisPushVersion"].to_s == "2"
+    version = request.headers["IncantationPushVersion"].presence
+    Rails.logger.info("Received subscription request! [#{current_user&.username}] (#{version.inspect})")
+    return head :ok unless version.to_s == "2"
 
     # return head :ok unless request.headers["UserJWT"].present?
     # user = jwt_user(request.headers["UserJWT"])
@@ -1064,7 +1066,7 @@ class WebhooksController < ApplicationController
 
     Rails.logger.info("Signed in!")
     keys = push_subscription_keys
-    channel   = params[:channel].presence || :jarvis
+    channel   = params[:channel].presence || :speak
     endpoint  = params[:endpoint].to_s
     device_id = params[:device_id].to_s.presence
 
@@ -1120,7 +1122,7 @@ class WebhooksController < ApplicationController
   def push_notification_unsubscribe
     return head :ok if !user_signed_in? || impersonating?
 
-    channel   = params[:channel].presence || :jarvis
+    channel   = params[:channel].presence || :speak
     endpoint  = params[:endpoint].to_s
     device_id = params[:device_id].to_s.presence
 
@@ -1164,33 +1166,33 @@ class WebhooksController < ApplicationController
     params.permit(:auth, :p256dh).to_h.symbolize_keys
   end
 
-  # Buddy replies no longer arrive through this controller — they are built,
-  # streamed, and finalized in-process by Buddy::GPT::Turn, which owns tool
+  # Familiar replies no longer arrive through this controller — they are built,
+  # streamed, and finalized in-process by Familiar::Oracle::Turn, which owns talent
   # dispatch, proposal building, and expression settling.
   #
-  # This remains only as a safety net for a Buddy-conversation message that
+  # This remains only as a safety net for a familiar-conversation message that
   # somehow lands via the Mac webhook (a stale Mac process still holding a
   # message id from before the cutover). It settles the pet so the thinking
   # overlay can't stick, and says so loudly in the log.
-  def buddy_process_reply(_user, _conversation, message)
-    conversation = message.byte_conversation
+  def familiar_process_reply(_user, _conversation, message)
+    conversation = message.conversation
     Rails.logger.warn(
-      "[Buddy] reply arrived via the Mac webhook for conversation=#{conversation.id} " \
-      "message=#{message.id}. Buddy runs in Rails now; this path should be dead.",
+      "[Familiar] reply arrived via the Mac webhook for conversation=#{conversation.id} " \
+      "message=#{message.id}. Familiar runs in Rails now; this path should be dead.",
     )
-    Buddy::ExpressionState.settle!(conversation)
+    Familiar::ExpressionState.settle!(conversation)
   rescue StandardError => e
-    Rails.logger.warn("[Buddy] reply-processing failed: #{e.class}: #{e.message}")
+    Rails.logger.warn("[Familiar] reply-processing failed: #{e.class}: #{e.message}")
     # Even on error, don't leave the pet frozen thinking forever.
-    Buddy::ExpressionState.settle!(message.byte_conversation) rescue nil
+    Familiar::ExpressionState.settle!(message.conversation) rescue nil
   end
 
   def normalized_action_kind(raw)
     sym = raw.to_s.downcase.to_sym
-    ByteAction.kinds.key?(sym.to_s) ? sym : :permission
+    ConversationAction.kinds.key?(sym.to_s) ? sym : :permission
   end
 
-  def byte_json_field(raw)
+  def familiar_json_field(raw)
     return raw if raw.is_a?(Array) || raw.is_a?(Hash)
     return raw.to_unsafe_h if raw.respond_to?(:to_unsafe_h)
 
@@ -1205,7 +1207,7 @@ class WebhooksController < ApplicationController
     end
   end
 
-  def byte_agenda_scope(base, user, range, query)
+  def familiar_agenda_scope(base, user, range, query)
     q = query.to_s.strip
     return { name: q, scope: AgendaItem.query(q).where(id: base.select(:id)) } if q.present?
 
@@ -1235,7 +1237,7 @@ class WebhooksController < ApplicationController
     end
   end
 
-  def byte_format_agenda_line(item, user)
+  def familiar_format_agenda_line(item, user)
     tz = user.timezone
     start = item.start_at&.in_time_zone(tz)
     return "- #{item.name} (no time)" if start.nil?
@@ -1255,19 +1257,19 @@ class WebhooksController < ApplicationController
     }
   end
 
-  # The build branch's schema.txt that `bin/jil-draft` sends along, kept only
-  # when it differs from the deployed one: that's when the task can use
+  # The build branch's schema.txt that `bin/spell-draft` sends along, kept only
+  # when it differs from the deployed one: that's when the spell can use
   # something the branch adds.
-  def branch_jil_schema
+  def branch_arcana_schema
     text = params[:schema].to_s
     return nil if text.strip.empty?
-    return nil if text == File.read(Jil::Validator.schema_path)
+    return nil if text == File.read(Arcana::Validator.schema_path)
 
     text
   end
 
-  def byte_authorized?
-    ByteLocal.valid_secret?(request.headers["X-Byte-Secret"])
+  def familiar_authorized?
+    MacAgent.valid_secret?(request.headers["X-Mac-Agent-Secret"])
   end
 
   # Prefer an explicit conversation_id (Mac echoes back what we passed
@@ -1283,17 +1285,17 @@ class WebhooksController < ApplicationController
   # no prompt above it.
   #
   # So a hint is now checked rather than obeyed. Nothing reaching this
-  # controller is ever a Buddy turn — the in-Rails turn does not route through
-  # these webhooks at all (see the ByteNotifier note below) — so a hint naming a
+  # controller is ever a familiar turn — the in-Rails turn does not route through
+  # these webhooks at all (see the MessageNotifier note below) — so a hint naming a
   # companion thread is not a bad guess but an impossible answer, and the one
   # thing we can rule out without knowing anything else about the message. Only
   # the hints are held to that; where an unrouted message goes is the fallback's
   # question, and the answer there is the person's primary thread whether or not
   # it happens to be a companion.
-  def byte_resolve_conversation(user)
-    byte_routable(user.byte_conversations.find_by(id: params[:conversation_id].presence)) ||
-      byte_routable(byte_reply_parent(user)&.byte_conversation) ||
-      byte_fallback_conversation(user)
+  def familiar_resolve_conversation(user)
+    familiar_routable(user.conversations.find_by(id: params[:conversation_id].presence)) ||
+      familiar_routable(familiar_reply_parent(user)&.conversation) ||
+      familiar_fallback_conversation(user)
   end
 
   # How old the message being answered may be. A reply is an answer to something
@@ -1304,52 +1306,52 @@ class WebhooksController < ApplicationController
   # with.
   REPLY_MAX_AGE = 6.hours
 
-  def byte_reply_parent(user)
+  def familiar_reply_parent(user)
     reply_id = params[:in_reply_to].presence
-    parent   = reply_id && user.byte_messages.find_by(id: reply_id)
+    parent   = reply_id && user.messages.find_by(id: reply_id)
     return nil if parent.nil? || parent.created_at < REPLY_MAX_AGE.ago
 
     parent
   end
 
   # A thread this controller is allowed to write into. Companion threads belong
-  # to Buddy and reach it by another path entirely.
-  def byte_routable(conversation)
-    return nil if conversation.nil? || conversation.buddy?
+  # to the familiar and reach it by another path entirely.
+  def familiar_routable(conversation)
+    return nil if conversation.nil? || conversation.familiar?
 
     conversation
   end
 
   # Where a message goes when neither hint survived: the PRIMARY thread, the one
-  # the account has actually settled on (ByteConversation.primary_for). It is a
+  # the account has actually settled on (Conversation.primary_for). It is a
   # decision rather than a race, which is the whole property wanted here —
-  # ByteConversation.default_for is "whichever thread was active most recently",
+  # Conversation.default_for is "whichever thread was active most recently",
   # a moving target and the reason a stray message can land anywhere at all.
   #
   # Matching by name was the first attempt and it silently stopped matching: the
-  # main thread is `Byte`, and Byte is a companion, so a scope excluding buddy
+  # main thread is `Byte`, and Byte is a companion, so a scope excluding familiar
   # mode ruled out the very thread it was looking for and every `byte "..."` from
   # the CLI fell through to `.first` — the newest thread of any kind. That is how
   # a "alert" test message ended up in a Claude thread named Memory.
   #
   # The primary thread being a companion is not the same thing as a hint naming
-  # one: `byte_routable` still refuses to be STEERED into a companion by the Mac,
+  # one: `familiar_routable` still refuses to be STEERED into a companion by the Mac,
   # so a mis-addressed reply lands here, in the person's own main thread, rather
   # than in whichever pet the Mac happened to name.
   FALLBACK_NAME = "Byte".freeze
 
-  def byte_fallback_conversation(user)
-    ByteConversation.primary_for(user) || byte_named_conversation(user)
+  def familiar_fallback_conversation(user)
+    Conversation.primary_for(user) || familiar_named_conversation(user)
   end
 
   # No companion thread at all on the account — an unusual shape, but the one the
   # webhook can still be reached in, so it keeps the old answer.
-  def byte_named_conversation(user)
-    scope = user.byte_conversations.active.real.ordered.where.not(mode: :buddy)
-    scope.find_by(name: FALLBACK_NAME) || scope.first || ByteConversation.default_for(user)
+  def familiar_named_conversation(user)
+    scope = user.conversations.active.real.ordered.where.not(mode: :familiar)
+    scope.find_by(name: FALLBACK_NAME) || scope.first || Conversation.default_for(user)
   end
 
-  def byte_metadata(params)
+  def familiar_metadata(params)
     raw = params[:metadata]
     return {} if raw.blank?
     return raw.to_unsafe_h if raw.respond_to?(:to_unsafe_h)
@@ -1358,26 +1360,26 @@ class WebhooksController < ApplicationController
     JSON.parse(raw.to_s) rescue {}
   end
 
-  def byte_broadcast(user, message)
+  def familiar_broadcast(user, message)
     MonitorChannel.broadcast_to(user, {
-      id:      :byte,
-      channel: :byte,
+      id:      :familiar,
+      channel: :familiar,
       data:    { kind: :message, message: message.as_wire },
     })
   end
 
-  # Extracted to ByteNotifier so the in-Rails Buddy turn — which never routes
+  # Extracted to MessageNotifier so the in-Rails familiar turn — which never routes
   # through this controller — pushes with identical framing and presence rules.
-  def byte_notify(user, message)
-    ByteNotifier.notify(user, message)
+  def familiar_notify(user, message)
+    MessageNotifier.notify(user, message)
   end
 
-  # The listener grammar, read backwards: `garage:direction:open` is the
-  # trigger a task listening on `garage:direction:open` would want.
+  # The attunement grammar, read backwards: `garage:direction:open` is the
+  # invocation a spell attuned to `garage:direction:open` would want.
   #
-  # It exists because a Shortcut has no other way to say it. The "Jil Trigger"
+  # It exists because a Shortcut has no other way to say it. The invoke
   # shortcut hands over exactly one string, and until now that whole string
-  # became the scope — so `garage:direction:open` triggered a scope literally
+  # became the scope — so `garage:direction:open` invoked a scope literally
   # named "garage:direction:open" and matched nothing, silently, with a 200
   # back. Anything with a payload had to go through the dictionary branch and
   # know the scope twice, once in the path and once in the body.
@@ -1388,12 +1390,12 @@ class WebhooksController < ApplicationController
   #   watch-action a:b:c d:e      -> "watch-action", { "a" => { "b" => "c" }, "d" => "e" }
   #
   # A scope with no colons parses to itself and an empty payload, which is what
-  # every current caller sends — including the path form, where `trigger` comes
+  # every current caller sends — including the path form, where `scope` comes
   # off the URL and can't contain a colon in the first place.
   # The same event arriving again, rather than a second one.
   #
   # Home Assistant's `rest_command` gives up around ten seconds and re-sends,
-  # and the work behind a trigger runs INLINE in this request - five Jil tasks
+  # and the work behind an invocation runs INLINE in this request - five spells
   # for a single button press, which can take eleven seconds. The retry then
   # goes all the way through: two `action_events` sharing a timestamp to the
   # microsecond, and two attribution cards for one event.
@@ -1406,14 +1408,14 @@ class WebhooksController < ApplicationController
   #
   # `unless_exist` is SET NX on Redis, so the claim is atomic and two requests
   # in flight together cannot both take it.
-  def replayed_trigger?(scope, data)
+  def replayed_invocation?(scope, data)
     return false unless data.is_a?(Hash)
 
     stamp = data[:pressed_at].presence
     return false if stamp.blank?
 
-    key = ["jil_trigger", scope, data[:device_id], data[:type], stamp].join(":")
-    !Rails.cache.write(key, true, expires_in: TRIGGER_REPLAY_WINDOW, unless_exist: true)
+    key = ["arcana_invocation", scope, data[:device_id], data[:type], stamp].join(":")
+    !Rails.cache.write(key, true, expires_in: INVOKE_REPLAY_WINDOW, unless_exist: true)
   end
 
   def json_params
@@ -1444,7 +1446,7 @@ class WebhooksController < ApplicationController
     {}
   end
 
-  # What a webhook task reads. `body` is the request exactly as sent, because a
+  # What a webhook spell reads. `body` is the request exactly as sent, because a
   # signature is over those bytes and re-serialized params never match them.
   # Credentials stay out of `headers`.
   def webhook_data

@@ -45,17 +45,17 @@ RSpec.describe ChoreCreditButton do
       expect(described_class.tag_names).to eq(["Shared"])
     end
 
-    it "matches on ANY of several groups, and a board watching any of them" do
+    it "matches on ANY of several groups, and a hearth watching any of them" do
       b = button(tags: ["Shared", "Kitchen"]).tap(&:save!)
       expect(described_class.tagged("kitchen")).to include(b)
-      expect(described_class.for_board(["Garage", "shared"])).to include(b)
+      expect(described_class.for_hearth(["Garage", "shared"])).to include(b)
       expect(described_class.tagged("Garage")).not_to include(b)
     end
   end
 
-  describe "#board_item" do
+  describe "#hearth_item" do
     it "draws as a stateless credit circle carrying its colour and targets" do
-      item = button.board_item
+      item = button.hearth_item
       expect(item[:kind]).to eq(:credit)
       expect(item[:short_name]).to eq("Dishes, by mate")
       expect(item[:color]).to eq("#6366F1")
@@ -70,13 +70,13 @@ RSpec.describe ChoreCreditButton do
       )
       chore.update!(icon: "hicon:#{icon.id}")
 
-      expect(button.board_item).to include(icon: "data:image/png;base64,AAAA", icon_kind: :image)
+      expect(button.hearth_item).to include(icon: "data:image/png;base64,AAAA", icon_kind: :image)
     end
 
     it "falls back to its label's first letter when the chore has no icon" do
       chore.update!(icon: nil)
 
-      expect(button.board_item).to include(icon: nil, icon_kind: :empty)
+      expect(button.hearth_item).to include(icon: nil, icon_kind: :empty)
     end
   end
 end

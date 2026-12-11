@@ -61,23 +61,23 @@ RSpec.describe "Folders and pages", type: :request do
     expect(response.body).to include("Every command I keep")
   end
 
-  describe "a [jil:ID] section" do
-    let(:task) { create(:task, user: user, code: code) }
+  describe "a [arcana:ID] section" do
+    let(:spell) { create(:spell, user: user, code: code) }
     let(:code) {
-      <<~'JIL'
-        params = Global.params()::Hash
+      <<~'ARCANA'
+        params = Universal.params()::Hash
         name = params.get("name")::String
         content = String.new("**Spool** #{name}")::String
         result = Hash.new({
           r1 = Keyval.new("title", "Filaments")::Keyval
           r2 = Keyval.new("content", content)::Keyval
         })::Hash
-        ret = Global.return(result)::Hash
-      JIL
+        ret = Universal.return(result)::Hash
+      ARCANA
     }
 
-    it "comes back as the task's content, rendered, with the params it was given" do
-      get "/jil/p/#{task.id}.json", params: { name: "PLA" }
+    it "comes back as the spell's content, rendered, with the params it was given" do
+      get "/arcana/scrolls/#{spell.id}.json", params: { name: "PLA" }
 
       expect(response.parsed_body["title"]).to eq("Filaments")
       expect(response.parsed_body["html"]).to include("<strong>Spool</strong> PLA")

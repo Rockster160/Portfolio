@@ -1,17 +1,17 @@
 ---
 tagline: Agenda is an offline-first calendar app with shared, synced views, tasks,
-  events, and automation triggers.
+  events, and invocations that run automations.
 body: |
   Agenda is a calendar app that works as a phone-installed web app and keeps functioning without a signal. It shows day, week, and month views across color-coded agendas, can sync with Google Calendar, and can use event times to run automations.
 
   ## What it solves
   Agenda brings tasks, events, recurring schedules, and calendar sharing into one app. It is designed to keep usable data available offline, then sync changes when connection returns.
 
-  It also reduces manual scheduling work by supporting quick add entry, travel-time estimates between events, and triggers that fire automations when an item is due.
+  It also reduces manual scheduling work by supporting quick add entry, travel-time estimates between events, and invocations that fire automations when an item is due.
 
   ## Features
   - **Day, week, and month views** It shows the same agenda data in day list, week list, month grid, and week time grid layouts.
-  - **Tasks, events, and triggers** It supports checkable tasks, timed events, and trigger items that can run automations when due.
+  - **Tasks, events, and invocations** It supports checkable tasks, timed events, and invocation items that can run automations when due.
   - **Recurring schedules** It handles daily, weekly, and monthly-style recurrence with intervals, weekdays, month days, nth weekday rules, and end limits.
   - **Single-occurrence editing** It lets changes apply to one occurrence or to the whole recurring series.
   - **Quick Add parsing** It accepts natural-language entries such as relative times, dates, and durations.
@@ -24,7 +24,7 @@ body: |
   ## How to use it
   1. Open Agenda and wait for the store to load the initial data.
   2. Use the day, week, month, or week grid view to review scheduled items.
-  3. Add items with Quick Add or by creating tasks, events, triggers, or recurring schedules.
+  3. Add items with Quick Add or by creating tasks, events, invocations, or recurring schedules.
   4. Edit a single occurrence or the full recurring series when changing a repeated item.
   5. Organize items into agendas and assign colors or sharing permissions as needed.
   6. Connect Google Calendar if calendar sync is needed.

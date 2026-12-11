@@ -1,0 +1,30 @@
+<%# One method: its signature as a row, and the form that opens in its place. %>
+<% path = "methods.#{index}" %>
+<% spell = @sigils.find { |item| item.name == method["spell"] } %>
+<% args, cast = ench_method_signature(spell) %>
+<div class="ench-item">
+  <div class="ench-item-row" data-ench-toggle="<%= path %>" role="button" tabindex="0" aria-expanded="false">
+    <span class="ench-mono ench-spacer ench-sig-line"><% if method["on"] == "class" %><span class="ench-ty"><%= @archetype.name %></span><% end %>.<strong><%= method["name"] %></strong>(<%= ench_args_html(args) %>)</span>
+    <span class="ench-mono ench-small ench-t3">→ <span class="ench-ty"><%= cast %></span></span>
+    <span class="ench-t3 ench-small"><%= method["spell"] %></span>
+  </div>
+  <div class="ench-item-form" data-ench-panel="<%= path %>" hidden>
+    <div class="ench-fields">
+      <%= ench_field("Name", id: ench_id("#{path}.name"), info: "Starts lowercase; letters, digits and _. Arcana calls it like .#{ArchetypesHelper::NAME_EXAMPLES[:method]}().") do %>
+        <input type="text" id="<%= ench_id("#{path}.name") %>" class="ench-input ench-mono ench-name" value="<%= method["name"] %>" placeholder="<%= ArchetypesHelper::NAME_EXAMPLES[:method] %>" data-ench-field="<%= path %>.name" autocomplete="off" autocapitalize="off">
+      <% end %>
+      <%= ench_field("Spell", id: ench_id("#{path}.spell"), css: "ench-field-wide") do %>
+        <select id="<%= ench_id("#{path}.spell") %>" class="ench-input" data-ench-field="<%= path %>.spell"><%= options_for_select((@sigils.map(&:name) | [method["spell"]]).compact_blank, method["spell"]) %></select>
+      <% end %>
+      <%= ench_field("On") do %>
+        <span class="ench-seg" role="group" aria-label="On the instance or the archetype">
+          <% ["instance", "class"].each do |on| %>
+            <label><input type="radio" name="<%= path %>-on" value="<%= on %>" data-ench-field="<%= path %>.on" <%= "checked" if method["on"] == on %>><span><%= on == "class" ? "archetype" : on %></span></label>
+          <% end %>
+        </span>
+      <% end %>
+      <% if spell %><a class="ench-small ench-open-link" href="<%= arcana_spell_path(spell) %>">Open spell</a><% end %>
+    </div>
+    <%= render "arcana/archetypes/form_actions", key: path, path: path, confirm: "Remove the method #{method["name"]}?" %>
+  </div>
+</div>

@@ -29,7 +29,7 @@ RSpec.describe Chore do
 
     # 3am is still yesterday to a chore, so a wave-off made at 11pm has to
     # survive until the 4am cutoff rather than expiring at midnight. Getting
-    # this wrong puts the chore back on the board in the middle of the night.
+    # this wrong puts the chore back on the hearth in the middle of the night.
     it "survives midnight and ends at the 4am cutoff" do
       day = Date.new(2026, 10, 10)
       chore.dismissed_until = day
@@ -74,7 +74,7 @@ RSpec.describe Chore do
       expect(described_class.tagged("Workshop")).to eq([])
     end
 
-    it "matches a chore on ANY of its groups, and a board watching any of them" do
+    it "matches a chore on ANY of its groups, and a hearth watching any of them" do
       multi = create(:chore, created_by_user: user, name: "Vacuum", tags: ["Home", "Chores"])
 
       expect(described_class.tagged("home")).to include(multi)

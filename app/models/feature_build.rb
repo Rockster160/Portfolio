@@ -2,40 +2,40 @@
 #
 # Table name: feature_builds
 #
-#  id                   :bigint           not null, primary key
-#  approved_at          :datetime
-#  asked_at             :datetime
-#  branch               :string
-#  closed_itself        :boolean          default(FALSE), not null
-#  closed_reason        :text
-#  deployed_at          :datetime
-#  error                :text
-#  feedback             :jsonb            not null
-#  finished_at          :datetime
-#  held                 :boolean          default(FALSE), not null
-#  kind                 :integer          default("feature"), not null
-#  landing_at           :datetime
-#  merge_sha            :string
-#  planned_at           :datetime
-#  pr_number            :integer
-#  pr_url               :string
-#  pulled_at            :datetime
-#  question             :text
-#  queue_position       :integer
-#  rc_url               :string
-#  repo                 :string           default("Rockster160/Portfolio"), not null
-#  request              :text             not null
-#  setup_after_merge    :boolean          default(FALSE), not null
-#  status               :integer          default("starting"), not null
-#  title                :string           not null
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  byte_conversation_id :bigint
-#  byte_message_id      :bigint
-#  feature_request_id   :bigint
-#  parent_id            :bigint
-#  session_id           :string
-#  user_id              :bigint           not null
+#  id                 :bigint           not null, primary key
+#  approved_at        :datetime
+#  asked_at           :datetime
+#  branch             :string
+#  closed_itself      :boolean          default(FALSE), not null
+#  closed_reason      :text
+#  deployed_at        :datetime
+#  error              :text
+#  feedback           :jsonb            not null
+#  finished_at        :datetime
+#  held               :boolean          default(FALSE), not null
+#  kind               :integer          default("feature"), not null
+#  landing_at         :datetime
+#  merge_sha          :string
+#  planned_at         :datetime
+#  pr_number          :integer
+#  pr_url             :string
+#  pulled_at          :datetime
+#  question           :text
+#  queue_position     :integer
+#  rc_url             :string
+#  repo               :string           default("Rockster160/Portfolio"), not null
+#  request            :text             not null
+#  setup_after_merge  :boolean          default(FALSE), not null
+#  status             :integer          default("starting"), not null
+#  title              :string           not null
+#  created_at         :datetime         not null
+#  updated_at         :datetime         not null
+#  conversation_id    :bigint
+#  feature_request_id :bigint
+#  message_id         :bigint
+#  parent_id          :bigint
+#  session_id         :string
+#  user_id            :bigint           not null
 #
 
 # One `/feature` request: a Claude session on the Mini, in its own worktree and
@@ -43,7 +43,7 @@
 # ByteSlime PR. The Mini runs it (~/code/Byte/builder.rb); this is the record of
 # it, and the handle GitHub's comments find their way back through.
 #
-# `byte_message` is the one system message in the thread it was asked from. It
+# `message` is the one system message in the thread it was asked from. It
 # is rewritten as the build moves - starting, then the link to the session -
 # rather than followed by more of them. Its PR opening moves it to the bottom
 # of the thread (FeatureBuilder.move_card!), so that news pushes.
@@ -59,8 +59,8 @@
 # work rather than one card per session.
 class FeatureBuild < ApplicationRecord
   belongs_to :user
-  belongs_to :byte_conversation, optional: true
-  belongs_to :byte_message, optional: true
+  belongs_to :conversation, optional: true
+  belongs_to :message, optional: true
   # Set when it was started from a row on /system/feature_requests.
   belongs_to :feature_request, optional: true
   belongs_to :parent, class_name: "FeatureBuild", optional: true
@@ -216,7 +216,7 @@ class FeatureBuild < ApplicationRecord
 
   def repaint_card
     FeatureBuilder.repaint!(self)
-    FeatureBuilder.repaint!(parent) if parent && parent.byte_message_id != byte_message_id
+    FeatureBuilder.repaint!(parent) if parent && parent.message_id != message_id
   end
 
   def latest_child

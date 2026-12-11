@@ -4,7 +4,7 @@
 //
 // The browser's `(pointer: fine)` answers that everywhere but the Mac app,
 // whose web view reports the coarse pointer a phone does. The app says it's on
-// a Mac instead (`BuddyNative.mac`), and marks the page `buddy-mac` before it
+// a Mac instead (`FamiliarNative.mac`), and marks the page `familiar-mac` before it
 // draws, which is what the stylesheets use in the same places.
 export function hasKeyboard(query = "(pointer: fine)") {
   if (inMacApp()) return true;
@@ -14,5 +14,5 @@ export function hasKeyboard(query = "(pointer: fine)") {
 
 // Inside the Mac app, where every click is a mouse or trackpad's.
 export function inMacApp() {
-  return window.BuddyNative?.mac === true || window.ListsNative?.mac === true;
+  return window.FamiliarNative?.mac === true || window.ListsNative?.mac === true;
 }

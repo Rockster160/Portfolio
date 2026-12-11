@@ -77,7 +77,7 @@ RSpec.describe "the quest board rules (JS-side)" do
       expect(cases[:mush_dec1_2am]).to be(true)
     end
 
-    it "fires its completion trigger only on the tap that finishes it" do
+    it "fires its completion invocation only on the tap that finishes it" do
       expect(cases[:mush_hooks]).to eq(first: 0, last: [["mushrooms_done", "complete"]])
     end
 

@@ -363,7 +363,7 @@ module Transcripts
     # ---- the call, and what comes back ---------------------------------------
 
     def ask(input)
-      result = Buddy::GPT::Client.new(model: MODEL).stream(
+      result = Familiar::Oracle::Client.new(model: MODEL).stream(
         instructions: input,
         input:        [{ role: :user, content: [{ type: :input_text, text: "Split it." }] }],
       )

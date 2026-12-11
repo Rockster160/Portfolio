@@ -17,11 +17,11 @@ RSpec.describe AgendaItemsController, type: :controller do
         expect {
           post :create, params: {
             agenda_item: {
-              agenda_id:           agenda.id,
-              name:                "Coffee",
-              kind:                "task",
-              start_at:            Time.current.to_i,
-              client_mutation_id:  mid,
+              agenda_id:          agenda.id,
+              name:               "Coffee",
+              kind:               "task",
+              start_at:           Time.current.to_i,
+              client_mutation_id: mid,
             },
           }, format: :json
         }.to change(AgendaItem, :count).by(1)
@@ -34,11 +34,11 @@ RSpec.describe AgendaItemsController, type: :controller do
         expect {
           post :create, params: {
             agenda_item: {
-              agenda_id:           agenda.id,
-              name:                "Coffee (retry — should dedupe)",
-              kind:                "task",
-              start_at:            Time.current.to_i,
-              client_mutation_id:  mid,
+              agenda_id:          agenda.id,
+              name:               "Coffee (retry — should dedupe)",
+              kind:               "task",
+              start_at:           Time.current.to_i,
+              client_mutation_id: mid,
             },
           }, format: :json
         }.not_to change(AgendaItem, :count)
@@ -66,11 +66,11 @@ RSpec.describe AgendaItemsController, type: :controller do
         mid = SecureRandom.uuid
         post :create, params: {
           agenda_item: {
-            agenda_id:           agenda.id,
-            name:                "X",
-            kind:                "task",
-            start_at:            Time.current.to_i,
-            client_mutation_id:  mid,
+            agenda_id:          agenda.id,
+            name:               "X",
+            kind:               "task",
+            start_at:           Time.current.to_i,
+            client_mutation_id: mid,
           },
         }, format: :json
         body = JSON.parse(response.body)
@@ -291,7 +291,7 @@ RSpec.describe AgendaItemsController, type: :controller do
     describe "POST #create" do
       # `at_least` because the row announces itself on commit as well — see
       # AgendaItem#broadcast_agenda_refresh, which is what makes a create from
-      # Byte or a script reach an open page. The controller keeps its own
+      # the familiar or a script reach an open page. The controller keeps its own
       # broadcast for the paths that skip callbacks on purpose (`update_all`
       # on a series move), so a controller create says it twice. The client
       # coalesces both into one delta.
@@ -543,9 +543,9 @@ RSpec.describe AgendaItemsController, type: :controller do
           phantom = "p-#{event_sched.id}-#{Date.current.iso8601}"
 
           patch :update, params: {
-            id:    phantom,
-            scope: :series,
-            agenda_item: {
+            id:              phantom,
+            scope:           :series,
+            agenda_item:     {
               name: "Bday", kind: "event", all_day: true,
               start_at: Time.current.to_i, end_at: (Time.current + 1.day).to_i,
             },
@@ -682,8 +682,8 @@ RSpec.describe AgendaItemsController, type: :controller do
 
         expect {
           patch :update, params: {
-            id:    cutoff_phantom,
-            scope: :future,
+            id:          cutoff_phantom,
+            scope:       :future,
             agenda_item: {
               start_at: new_start.to_i,
               end_at:   new_end.to_i,
@@ -708,8 +708,8 @@ RSpec.describe AgendaItemsController, type: :controller do
 
         new_start = zone.local(cutoff_date.year, cutoff_date.month, cutoff_date.day, 11, 0)
         patch :update, params: {
-          id:    cutoff_phantom,
-          scope: :future,
+          id:          cutoff_phantom,
+          scope:       :future,
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
         }, format: :json
 
@@ -736,8 +736,8 @@ RSpec.describe AgendaItemsController, type: :controller do
         new_start = zone.local(target_thu.year, target_thu.month, target_thu.day, 17, 30)
 
         patch :update, params: {
-          id:    phantom_id,
-          scope: :future,
+          id:          phantom_id,
+          scope:       :future,
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 180.minutes).to_i },
         }, format: :json
 
@@ -763,8 +763,8 @@ RSpec.describe AgendaItemsController, type: :controller do
         new_start = zone.local(target_22nd.year, target_22nd.month, target_22nd.day, 10, 0)
 
         patch :update, params: {
-          id:    phantom_id,
-          scope: :future,
+          id:          phantom_id,
+          scope:       :future,
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
         }, format: :json
 
@@ -792,8 +792,8 @@ RSpec.describe AgendaItemsController, type: :controller do
 
         new_start = zone.local(cutoff_date.year, cutoff_date.month, cutoff_date.day, 11, 0)
         patch :update, params: {
-          id:    cutoff_phantom,
-          scope: :future,
+          id:          cutoff_phantom,
+          scope:       :future,
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
         }, format: :json
 
@@ -821,8 +821,8 @@ RSpec.describe AgendaItemsController, type: :controller do
         new_start = zone.local(second_wed.year, second_wed.month, second_wed.day, 10, 0)
 
         patch :update, params: {
-          id:    phantom_id,
-          scope: :future,
+          id:          phantom_id,
+          scope:       :future,
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 60.minutes).to_i },
         }, format: :json
 
@@ -850,8 +850,8 @@ RSpec.describe AgendaItemsController, type: :controller do
         ).at_least(:once)
 
         patch :update, params: {
-          id:    detached.id,
-          scope: :future,
+          id:          detached.id,
+          scope:       :future,
           agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
         }, format: :json
       end
@@ -876,8 +876,8 @@ RSpec.describe AgendaItemsController, type: :controller do
 
         expect {
           patch :update, params: {
-            id:    detached.id,
-            scope: :future,
+            id:          detached.id,
+            scope:       :future,
             agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
           }, format: :json
         }.to change { agenda.agenda_schedules.count }.by(1)
@@ -933,8 +933,8 @@ RSpec.describe AgendaItemsController, type: :controller do
           target_thursday = target_friday - 1
           thu_start = zone.local(target_thursday.year, target_thursday.month, target_thursday.day, 16, 15)
           patch :update, params: {
-            id:    detached.id,
-            scope: :future,
+            id:          detached.id,
+            scope:       :future,
             agenda_item: { start_at: thu_start.to_i, end_at: (thu_start + 180.minutes).to_i },
           }, format: :json
 
@@ -988,8 +988,8 @@ RSpec.describe AgendaItemsController, type: :controller do
         target_thursday = target_friday - 1
         thu_start = zone.local(target_thursday.year, target_thursday.month, target_thursday.day, 16, 15)
         patch :update, params: {
-          id:    detached.id,
-          scope: :future,
+          id:          detached.id,
+          scope:       :future,
           agenda_item: { start_at: thu_start.to_i, end_at: (thu_start + 180.minutes).to_i },
         }, format: :json
 
@@ -1009,8 +1009,8 @@ RSpec.describe AgendaItemsController, type: :controller do
         mon_start = zone.local(target_monday.year, target_monday.month, target_monday.day, 14, 0)
 
         patch :update, params: {
-          id:    next_phantom,
-          scope: :future,
+          id:          next_phantom,
+          scope:       :future,
           agenda_item: { start_at: mon_start.to_i, end_at: (mon_start + 180.minutes).to_i },
         }, format: :json
 
@@ -1039,8 +1039,8 @@ RSpec.describe AgendaItemsController, type: :controller do
 
         expect {
           patch :update, params: {
-            id:    detached.id,
-            scope: :future,
+            id:          detached.id,
+            scope:       :future,
             agenda_item: { start_at: new_start.to_i, end_at: (new_start + 30.minutes).to_i },
           }, format: :json
         }.not_to change { agenda.agenda_schedules.count }
@@ -1063,7 +1063,7 @@ RSpec.describe AgendaItemsController, type: :controller do
     }
     let(:gcal_agenda) {
       create(:agenda, user: user, source: :google, external_id: "cal-rsvp",
-             google_account: google_account)
+        google_account: google_account)
     }
     let(:local_agenda) { create(:agenda, user: user) }
     let(:api) { instance_double(Oauth::GoogleApi) }
@@ -1303,7 +1303,7 @@ RSpec.describe AgendaItemsController, type: :controller do
     }
     let(:gcal_agenda) {
       create(:agenda, user: user, source: :google, external_id: "cal-rt",
-             google_account: google_account)
+        google_account: google_account)
     }
     let(:local_agenda) { create(:agenda, user: user) }
     let(:api) { instance_double(Oauth::GoogleApi) }
@@ -1404,12 +1404,12 @@ RSpec.describe AgendaItemsController, type: :controller do
       }
       let!(:item) {
         gcal_agenda.agenda_items.create!(
-          kind:               :event,
-          name:               "Standup",
-          agenda_schedule:    sched,
-          start_at:           Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 0),
-          end_at:             Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 30),
-          external_uid:       "evt-series-1_inst-1",
+          kind:            :event,
+          name:            "Standup",
+          agenda_schedule: sched,
+          start_at:        Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 0),
+          end_at:          Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 30),
+          external_uid:    "evt-series-1_inst-1",
         )
       }
 
@@ -1468,12 +1468,12 @@ RSpec.describe AgendaItemsController, type: :controller do
       }
       let!(:item) {
         gcal_agenda.agenda_items.create!(
-          kind:               :event,
-          name:               "Standup",
-          agenda_schedule:    sched,
-          start_at:           Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 0),
-          end_at:             Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 30),
-          external_uid:       "evt-series-rrule_inst-1",
+          kind:            :event,
+          name:            "Standup",
+          agenda_schedule: sched,
+          start_at:        Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 0),
+          end_at:          Time.zone.local(Date.current.year, Date.current.month, Date.current.day, 9, 30),
+          external_uid:    "evt-series-rrule_inst-1",
         )
       }
 

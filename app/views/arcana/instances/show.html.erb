@@ -1,0 +1,179 @@
+<% content_for :title, @object.name %>
+<% content_for(:body_classes) { "ench-body" } %>
+<% colors = ench_form_colors(@spec) %>
+<% standalone = @spec.standalone? %>
+<% ready = @view[:shifts].select { |shift| shift[:ready] }.pluck(:name) %>
+<div class="panel-app ench-app">
+  <div class="ench-page">
+    <header class="ench-header ench-header-tight">
+      <a class="ench-back ench-back-icon" href="<%= arcana_archetype_path(@archetype, instance: @object.name) %>" aria-label="Back to <%= @archetype.name %>">‹</a>
+      <h1 class="ench-mono"><%= @object.name %></h1>
+      <span class="ench-t3 ench-mono ench-small ench-spacer"><%= @archetype.name %></span>
+      <button type="button" class="ench-back" data-modal="#ench-change">Change form</button>
+      <%= ench_delete_button(@object.name, arcana_instance_path(@object), confirm: "Delete #{@object.name}? Its timers stop.") %>
+    </header>
+
+    <div class="ench-cols">
+      <div class="ench-main ench-flow">
+        <section>
+          <h2 class="panel-section-title"><%= standalone ? "Form" : "Enchantments" %></h2>
+          <div class="ench-list">
+            <% @view[:enchantments].each do |enchantment| %>
+              <a class="ench-r" href="<%= enchantment_arcana_archetype_path(@archetype, enchantment: enchantment[:name], instance: @object.name) %>" style="color: inherit;">
+                <% unless standalone %><span class="ench-mono" style="min-width: 64px; font-weight: 700;"><%= enchantment[:name] %></span><% end %>
+                <span class="ench-dot" style="background: <%= colors[enchantment[:form]] %>;"></span>
+                <span class="ench-mono ench-spacer"><%= enchantment[:form] %></span>
+                <span class="ench-t3 ench-small"><%= ench_ago(enchantment[:since]) %></span>
+              </a>
+            <% end %>
+          </div>
+        </section>
+
+        <% if @view[:signs].any? %>
+          <section>
+            <h2 class="panel-section-title">Signs<%= render "app_devices/info", label: "Signs", text: "Bright ones are true right now, faded ones false. Hover one for how long." %></h2>
+            <div class="ench-chips">
+              <% @view[:signs].sort_by { |sign| sign[:holds] ? 0 : 1 }.each do |sign| %>
+                <span class="ench-chip ench-mono <%= "ench-chip-off" unless sign[:holds] %>" title="<%= sign[:holds] ? "true" : "false" %> for <%= ench_ago(sign[:since]) %>">
+                  <span class="ench-dot" style="background: <%= sign[:holds] ? "var(--panel-good)" : "var(--panel-text-3)" %>;"></span><%= sign[:name] %>
+                </span>
+              <% end %>
+            </div>
+          </section>
+        <% end %>
+
+        <% if @view[:traits].any? %>
+          <section>
+            <h2 class="panel-section-title">Traits<%= render "app_devices/info", label: "Traits", text: "Tap one to change it for this instance. Changed ones are brighter; reset puts one back to the archetype's default." %></h2>
+            <div class="ench-list">
+              <% @view[:traits].each do |trait| %>
+                <% if trait[:type] == "boolean" %>
+                  <%= form_with url: trait_arcana_instance_path(@object), method: :post, local: true, class: "ench-r" do %>
+                    <input type="hidden" name="name" value="<%= trait[:name] %>">
+                    <label for="ench-trait-<%= trait[:name] %>" class="ench-mono ench-r-name"><%= trait[:name] %></label>
+                    <input type="hidden" name="value" value="false">
+                    <input type="checkbox" id="ench-trait-<%= trait[:name] %>" name="value" value="true" class="panel-switch" <%= "checked" if trait[:value] %> data-ench-autosubmit>
+                  <% end %>
+                  <% next %>
+                <% end %>
+                <details class="ench-r">
+                  <summary class="ench-line">
+                    <span class="ench-mono ench-r-name"><%= trait[:name] %></span>
+                    <span class="ench-mono <%= trait[:changed] ? "" : "ench-t2" %>"><%= ench_trait_text(trait) %></span>
+                  </summary>
+                  <div class="ench-r-controls">
+                    <%= form_with url: trait_arcana_instance_path(@object), method: :post, local: true, class: "ench-inline" do %>
+                      <input type="hidden" name="name" value="<%= trait[:name] %>">
+                      <% case trait[:type] %>
+                      <% when "date" %>
+                        <input type="datetime-local" name="value" class="ench-input" value="<%= ench_parse(trait[:value])&.strftime("%Y-%m-%dT%H:%M") %>" data-ench-autosubmit aria-label="<%= trait[:name] %>">
+                      <% when "duration" %>
+                        <input type="hidden" name="value" value="">
+                        <%= ench_duration_input(id: "ench-trait-#{trait[:name]}", label: trait[:name], value: trait[:value], autosubmit: true) %>
+                      <% when "schedule" %>
+                        <input type="text" name="value" class="ench-input ench-mono" value="<%= Array.wrap(trait[:value]).join(" ") %>" placeholder="09:00 19:00" data-ench-autosubmit aria-label="<%= trait[:name] %>" autocomplete="off" autocapitalize="off">
+                      <% else %>
+                        <input type="text" name="value" class="ench-input ench-mono" value="<%= trait[:value] %>" data-ench-autosubmit aria-label="<%= trait[:name] %>" autocomplete="off" autocapitalize="off">
+                      <% end %>
+                    <% end %>
+                    <% if trait[:changed] %>
+                      <%= button_to "reset", reset_arcana_instance_path(@object), params: { name: trait[:name] }, class: "ench-pill", form: { data: { turbo: false } }, "aria-label": "Back to the default" %>
+                    <% end %>
+                  </div>
+                </details>
+              <% end %>
+            </div>
+          </section>
+        <% end %>
+      </div>
+
+      <aside class="ench-aside ench-flow">
+        <% running = @view[:timers].select { |timer| timer[:armed] } %>
+        <% if @view[:timers].any? %>
+          <section>
+            <h2 class="panel-section-title">Timers<%= render "app_devices/info", label: "Timers", text: "The timers running now. Tap one to move, set, skip or restart it." %></h2>
+            <% if running.empty? %>
+              <div class="ench-list"><div class="ench-r ench-t3">None running</div></div>
+            <% else %>
+            <div class="ench-list">
+              <% running.each do |timer| %>
+                <% spec_timer = @spec.timer(timer[:name]) %>
+                <details class="ench-r">
+                  <summary class="ench-line">
+                    <span class="ench-mono ench-r-name"><%= timer[:name] %></span>
+                    <% if timer[:due].present? %>
+                      <span style="font-weight: 650;"><%= ench_time(timer[:due]) %></span>
+                      <% if timer[:waiting] %><span class="ench-t3 ench-small">waiting</span><% end %>
+                      <% if spec_timer["every"] %><span class="ench-t2 ench-small">every <%= ench_duration(spec_timer["every"]) %></span><% end %>
+                    <% elsif timer[:fired_at].present? %>
+                      <span class="ench-t3 ench-small">fired <%= ench_time(timer[:fired_at]) %></span>
+                    <% elsif timer[:skipped] %>
+                      <span class="ench-t3 ench-small">skipped</span>
+                    <% else %>
+                      <span class="ench-t3 ench-small">off</span>
+                    <% end %>
+                  </summary>
+                  <div class="ench-r-controls">
+                    <% if timer[:due].present? %>
+                      <%= button_to "−15m", timer_arcana_instance_path(@object), params: { name: timer[:name], do: :earlier }, class: "ench-pill", form: { data: { turbo: false } } %>
+                      <%= button_to "+15m", timer_arcana_instance_path(@object), params: { name: timer[:name], do: :later }, class: "ench-pill", form: { data: { turbo: false } } %>
+                    <% end %>
+                    <% if timer[:armed] %>
+                      <%= form_with url: timer_arcana_instance_path(@object), method: :post, local: true, class: "ench-inline" do %>
+                        <input type="hidden" name="name" value="<%= timer[:name] %>">
+                        <input type="hidden" name="do" value="set">
+                        <label for="ench-set-<%= timer[:name] %>" class="ench-t3 ench-small" style="align-self: center; margin-right: 6px;">Set time</label>
+                        <input type="datetime-local" id="ench-set-<%= timer[:name] %>" name="at" class="ench-input" value="<%= ench_parse(timer[:due])&.strftime("%Y-%m-%dT%H:%M") %>" data-ench-autosubmit>
+                      <% end %>
+                    <% end %>
+                    <%= button_to "Skip", timer_arcana_instance_path(@object), params: { name: timer[:name], do: :skip }, class: "ench-pill", form: { data: { turbo: false } } %>
+                    <% if timer[:armed] && !@spec.timer(spec_timer.dig("at", "from")) %>
+                      <%= button_to "Restart", timer_arcana_instance_path(@object), params: { name: timer[:name], do: :restart }, class: "ench-pill", form: { data: { turbo: false } } %>
+                    <% end %>
+                  </div>
+                </details>
+              <% end %>
+            </div>
+            <% end %>
+          </section>
+        <% end %>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<% content_for :modals do %>
+  <div class="modal modal-wrapper hidden" id="ench-change" tabindex="-1">
+    <div class="modal-content panel-app panel-dialog ench-app ench-dialog" role="dialog" aria-labelledby="ench-change-title">
+      <div class="ench-dialog-head">
+        <h3 class="panel-dialog-title ench-mono" id="ench-change-title"><%= @object.name %></h3>
+        <button type="button" class="ench-back ench-back-icon" data-dismiss="#ench-change" aria-label="Close">×</button>
+      </div>
+
+      <h4 class="panel-section-title">Send a shift<%= render "app_devices/info", label: "Send a shift", text: "Moves the enchantments the way the shift's routes say, and its invocations run, the same as a spell sending it." %></h4>
+      <% if ready.empty? %>
+        <div class="panel-empty">No shift can happen from where things stand</div>
+      <% else %>
+        <div class="ench-list">
+          <% ready.each do |shift| %>
+            <%= button_to shift_arcana_instance_path(@object), params: { shift: shift }, class: "ench-r ench-shift", form: { data: { turbo: false } } do %>
+              <span class="ench-mono ench-r-name"><%= shift %></span>
+              <span class="ench-t3 ench-small ench-mono"><%= ench_route_now(@spec, @object, shift) %></span>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+
+      <h4 class="panel-section-title">Correct a form<%= render "app_devices/info", label: "Correct a form", text: "Puts an enchantment straight into a form, whatever the shifts allow. Its invocations run and its timers start over." %></h4>
+      <div class="ench-list">
+        <% @view[:enchantments].each do |enchantment| %>
+          <%= form_with url: force_arcana_instance_path(@object), method: :post, local: true, class: "ench-r" do %>
+            <input type="hidden" name="enchantment" value="<%= enchantment[:name] %>">
+            <label for="ench-force-<%= enchantment[:name] %>" class="ench-mono ench-r-name"><%= standalone ? "form" : enchantment[:name] %></label>
+            <select id="ench-force-<%= enchantment[:name] %>" name="form" class="ench-input ench-mono" data-ench-autosubmit><%= options_for_select(@spec.enchantment(enchantment[:name])["forms"].pluck("name"), enchantment[:form]) %></select>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

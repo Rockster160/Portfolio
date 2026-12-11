@@ -9,9 +9,9 @@ class AppHotLinksController < ApplicationController
     @pages = AppDevices::HotLinkPages.all(current_user)
     @page_places = AppDevices::HotLinkPages.places(current_user)
     @catalog = {
-      tasks:    current_user.accessible_tasks.active.enabled.order(:name).reject(&:function?),
-      routines: current_user.buddy_routines.where(enabled: true).order(:position),
-      lists:    current_user.lists.order(:name),
+      spells:  current_user.accessible_spells.active.enabled.order(:name).reject(&:sigil?),
+      rituals: current_user.rituals.where(enabled: true).order(:position),
+      lists:   current_user.lists.order(:name),
     }
   end
 

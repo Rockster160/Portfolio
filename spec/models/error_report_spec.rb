@@ -12,15 +12,15 @@ RSpec.describe ErrorReport do
   describe ".record!" do
     it "writes the failure, who hit it, and where it was reported from" do
       row = described_class.record!(
-        section: "buddy.turn", exception: boom("nope"), user: user, extra: { tool: :set_timer },
+        section: "familiar.turn", exception: boom("nope"), user: user, extra: { talent: :set_timer },
       )
 
-      expect(row.section).to eq("buddy.turn")
+      expect(row.section).to eq("familiar.turn")
       expect(row.error_class).to eq("StandardError")
       expect(row.message).to eq("nope")
       expect(row.backtrace).to include("app/service/thing.rb:12")
       expect(row.user_id).to eq(user.id)
-      expect(row.extra).to eq({ "tool" => "set_timer" })
+      expect(row.extra).to eq({ "talent" => "set_timer" })
     end
 
     it "says where it came from: the side, the funnel, the environment and the build" do

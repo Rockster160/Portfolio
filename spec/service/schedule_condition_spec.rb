@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # Prod 42/43/44: three reminders an hour apart reading "Charge village car if
-# the chore isn't done yet." A BuddyReminder of kind `reminder` renders its body
+# the chore isn't done yet." A FamiliarReminder of kind `reminder` renders its body
 # and posts it, so the "if" was a sentence the person read rather than anything
 # the app evaluated — all three would arrive whether or not the car got charged,
 # and the second and third would arrive after they had.
@@ -212,19 +212,19 @@ RSpec.describe ScheduleCondition do
 
   # Anything they can wire, they can gate a schedule on: a sensor, a device, an
   # API, a calculation. The search sets can only ever cover rows in this app.
-  describe "asking one of their own Jil functions" do
-    let(:task) { instance_double(Task, name: "Is The Car Plugged In") }
+  describe "asking one of their own sigils" do
+    let(:sigil) { instance_double(Spell, name: "Is The Car Plugged In") }
 
-    def jil(over = {})
-      { kind: :jil, task: "Is The Car Plugged In", expect: :truthy }.merge(over)
+    def arcana(over = {})
+      { kind: :arcana, spell: "Is The Car Plugged In", expect: :truthy }.merge(over)
     end
 
     def answers(value)
-      allow(described_class).to receive(:resolve_task).and_return(task)
-      allow(task).to receive(:execute).and_return(instance_double(Execution, result: value))
+      allow(described_class).to receive(:resolve_spell).and_return(sigil)
+      allow(sigil).to receive(:execute).and_return(instance_double(CastLog, result: value))
     end
 
-    # A task that returns nothing has REPORTED nothing, and "no answer" must
+    # A sigil that returns nothing has REPORTED nothing, and "no answer" must
     # never read as "yes, go ahead" — that's the direction that fires things
     # nobody asked for.
     it "reads a yes or a plain value as truthy, and silence or a no-word as falsy" do
@@ -243,25 +243,25 @@ RSpec.describe ScheduleCondition do
       answers_by_word.each do |said, truthy|
         answers(said)
 
-        expect(described_class.met?(jil, user: user)).to be(truthy), said.inspect
-        expect(described_class.met?(jil(expect: :falsy), user: user)).to be(!truthy), said.inspect
+        expect(described_class.met?(arcana, user: user)).to be(truthy), said.inspect
+        expect(described_class.met?(arcana(expect: :falsy), user: user)).to be(!truthy), said.inspect
       end
     end
 
     it "refuses a polarity that belongs to the other kind" do
-      expect { described_class.met?(jil(expect: :missing), user: user) }.to raise_error(/truthy or falsy/)
+      expect { described_class.met?(arcana(expect: :missing), user: user) }.to raise_error(/truthy or falsy/)
     end
 
-    # Names re-resolve on every run, the way routine steps and reminder commands
-    # do, so a renamed task degrades to an unanswerable condition rather than
+    # Names re-resolve on every run, the way ritual steps and reminder commands
+    # do, so a renamed sigil degrades to an unanswerable condition rather than
     # quietly running the nearest thing to it.
     it "raises rather than running the nearest match when the name stops resolving" do
-      expect { described_class.met?(jil, user: user) }.to raise_error(/no Jil function matches/)
+      expect { described_class.met?(arcana, user: user) }.to raise_error(/no sigil matches/)
     end
   end
 
   # FeatureRequest 6, 4 Sep: "If I'm not home by 12:50, set Whisper Quiet for an
-  # hour." Byte set the 12:50 part, said it had no home-away check wired, and
+  # hour." The familiar set the 12:50 part, said it had no home-away check wired, and
   # was told "that's not what's needed at all" - an unconditional version of a
   # conditional instruction is a different instruction.
   describe "where the person is" do
@@ -313,8 +313,8 @@ RSpec.describe ScheduleCondition do
       expect(described_class.met?(where, user: user)).to be(false)
     end
 
-    # The same cascade `remind_when` resolves a travel watch through, so a
-    # condition and a watch agree about where somewhere is.
+    # The same cascade `remind_when` resolves a travel lookout through, so a
+    # condition and a lookout agree about where somewhere is.
     it "takes the way a person says a place" do
       place!("Chelsea", [40.5, -111.9])
       at([40.5, -111.9])

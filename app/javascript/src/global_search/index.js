@@ -1,5 +1,5 @@
 // One search box across every area: lists, chores, pages, timers, emails,
-// stash, memories, contacts, inventory.
+// stash, lore, contacts, inventory.
 //
 // Every `[data-global-search]` is wired the same way - the one in the overlay
 // the layout carries, and the one on the /search page. Results come from

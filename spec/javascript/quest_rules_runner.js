@@ -29,7 +29,7 @@ function board() {
   const mushrooms = Q.newItem({
     id: "mush", name: "Collect {n} mushrooms", target: { mode: "fixed", value: 5 },
     schedule: { days: [], months: [11], startDate: "", endDate: "", from: "", to: "" },
-    hooks: [{ on: "complete", kind: "trigger", trigger: "mushrooms_done" }],
+    hooks: [{ on: "complete", kind: "invocation", invoke: "mushrooms_done" }],
   });
   return { settings: { resetHour: 4 }, items: [wish, collect, shovel, rock, mushrooms], counts: {}, log: [] };
 }
@@ -117,7 +117,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
   cases.shovel.after_reset_undo = Q.countOf(b, shovel, nov4);
 }
 
-// Mushrooms: daily, November only; the trigger fires on the completing tap.
+// Mushrooms: daily, November only; the invocation fires on the completing tap.
 {
   const b = board();
   const mush = Q.findItem(b, "mush");
@@ -127,7 +127,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
   cases.mush_dec1_2am = Q.isVisible(b, mush, at(2026, 12, 1, 2));
   const first = Q.tap(b, mush, NOV4, 4);
   const last = Q.tap(b, mush, NOV4);
-  cases.mush_hooks = { first: first.hooks.length, last: last.hooks.map(h => [h.trigger, h.data.action]) };
+  cases.mush_hooks = { first: first.hooks.length, last: last.hooks.map(h => [h.invoke, h.data.action]) };
   cases.mush_tomorrow = Q.countOf(b, mush, Q.gameDate(at(2026, 11, 5, 12), 4));
 }
 
@@ -251,7 +251,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
     id: "all", name: "Talk to everyone",
     target: { mode: "auto", match: "all", conditions: ["ann", "bea", "cal"].map(item => ({ item, when: "today", op: "done" })) },
     effects: [{ on: "complete", kind: "add", item: "fifty", amount: 1 }],
-    hooks: [{ on: "complete", kind: "trigger", trigger: "talked_to_all" }],
+    hooks: [{ on: "complete", kind: "invocation", invoke: "talked_to_all" }],
   });
   const fifty = Q.newItem({ id: "fifty", name: "Talk to all for {n} days", reset: "never", target: { mode: "fixed", value: 50 } });
   const b = { settings: { resetHour: 4 }, counts: {}, log: [], items: [talk("ann"), talk("bea", [3]), talk("cal"), all, fifty] };
@@ -288,7 +288,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
 
   cases.batch = {
     partway, doneDay,
-    fired: fired.fired.map(e => e.hooks.map(h => [h.trigger, h.data.action])),
+    fired: fired.fired.map(e => e.hooks.map(h => [h.invoke, h.data.action])),
     again: again.fired.length + again.reversed.length,
     tap_auto: tapAuto,
     reversed: reversed.length, after_undo: afterUndo,
@@ -320,7 +320,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
     id: "enough", name: "Three gems", hidden: true,
     target: { mode: "auto", match: "all", conditions: [{ item: "gems", when: "today", op: ">=", value: 3 }] },
     effects: [{ on: "complete", kind: "add", item: "key", amount: 1 }],
-    hooks: [{ on: "complete", kind: "trigger", trigger: "gems_found" }],
+    hooks: [{ on: "complete", kind: "invocation", invoke: "gems_found" }],
   });
   const key = Q.newItem({ id: "key", name: "Key", hidden: true, target: { mode: "fixed", value: 1 } });
   const chest = Q.newItem({
@@ -338,7 +338,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
     after:   visibleIds(b, NOV4),
     gems:    Q.countOf(b, gems, day),
     key:     Q.isDone(b, key, day),
-    fired:   settled.fired.map(e => e.hooks.map(h => h.trigger)),
+    fired:   settled.fired.map(e => e.hooks.map(h => h.invoke)),
     unhid:   Q.isVisible(b, { ...gems, hidden: false }, NOV4),
   };
 }
@@ -404,7 +404,7 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
     hooks: [
       { on: "complete", kind: "event", name: "Turnips AM", notes: "" },
       { on: "complete", kind: "event", name: "Turnip log", notes: "AM {Price} bells, tap {n}" },
-      { on: "complete", kind: "trigger", trigger: "turnips" },
+      { on: "complete", kind: "invocation", invoke: "turnips" },
     ],
   });
   const plain = Q.newItem({

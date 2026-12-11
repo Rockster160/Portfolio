@@ -37,7 +37,7 @@ class TripState
 
   class << self
     def current(user=::User.me)
-      raw = user&.caches&.dig(KEY)
+      raw = user&.crystals&.dig(KEY)
       raw.is_a?(::Hash) ? raw.symbolize_keys : {}
     end
 
@@ -53,8 +53,8 @@ class TripState
         leg_index:      0,
         started_at:     ::Time.current.to_i,
       }
-      user.caches.set(KEY, payload)
-      fire_trigger(user, :"trip-started", payload.merge(next_stop: current_stop(user)))
+      user.crystals.set(KEY, payload)
+      invoke_spells(user, :"trip-started", payload.merge(next_stop: current_stop(user)))
       payload
     end
 
@@ -93,16 +93,16 @@ class TripState
       return nil if state.blank?
 
       state[:leg_index] = state[:leg_index].to_i + 1
-      user.caches.set(KEY, state)
+      user.crystals.set(KEY, state)
       next_dest = current_stop(user)
-      fire_trigger(user, :"trip-advanced", state.merge(next_stop: next_dest))
+      invoke_spells(user, :"trip-advanced", state.merge(next_stop: next_dest))
       state
     end
 
     def finish!(user=::User.me)
       state = current(user)
-      user.caches.set(KEY, {}) if state.present?
-      fire_trigger(user, :"trip-ended", state) if state.present?
+      user.crystals.set(KEY, {}) if state.present?
+      invoke_spells(user, :"trip-ended", state) if state.present?
       state
     end
 
@@ -132,7 +132,7 @@ class TripState
     # ends, precisely because the lat/lng left behind is stale. So the
     # section's presence IS the route, and nothing here has to re-derive it.
     def car_routing?(user: ::User.me)
-      user.caches.dig(:car_data, :trip).present?
+      user.crystals.dig(:car_data, :trip).present?
     end
 
     # Is Tesla's active navigation destination effectively the same place
@@ -143,7 +143,7 @@ class TripState
     def car_navigating_to?(destination, user: ::User.me)
       return false if destination.blank?
 
-      car_dest = user.caches.dig(:car_data, :trip, :destination)
+      car_dest = user.crystals.dig(:car_data, :trip, :destination)
       return false unless car_dest.is_a?(::Hash)
 
       car_lat = car_dest[:lat] || car_dest["lat"]
@@ -183,8 +183,8 @@ class TripState
     # is within ARRIVAL_THRESHOLD of the geocoded current-stop address.
     #
     # `reported_loc` is `[lat, lng]`; when nil, falls back to the Tesla
-    # telemetry coord at `user.caches[:car_data][:location]`. That's the
-    # canonical car-position source — `LocationCache` is Jarvis-API only
+    # telemetry coord at `user.crystals[:car_data][:location]`. That's the
+    # canonical car-position source — `LocationCache` is location-API only
     # and isn't populated by Tesla pushes.
     #
     # `AddressBook#geocode` returns a 2-element `[lat, lng]` array (not a
@@ -243,12 +243,12 @@ class TripState
       value.is_a?(::Array) && value.length == 2 && value.none?(&:blank?)
     end
 
-    # Forward to ::Jil.trigger with an explicit kwarg so Ruby 3 binds the
+    # Forward to ::Arcana.invoke with an explicit kwarg so Ruby 3 binds the
     # data hash to the `data=` positional arg (without explicit kwargs,
     # rspec-mocks' partial-double signature verifier misreads the trailing
     # hash as `**kwargs`).
-    def fire_trigger(user, scope, data)
-      ::Jil.trigger(user, scope, data, auth: :trigger)
+    def invoke_spells(user, scope, data)
+      ::Arcana.invoke(user, scope, data, auth: :invoke)
     end
 
     def leg_destination(user, index)
@@ -269,7 +269,7 @@ class TripState
     # — verified against the live prod cache. Returns nil if no location
     # has been recorded yet (e.g. brand-new user, telemetry not flowing).
     def car_coord(user)
-      loc = user.caches.dig(:car_data, :location)
+      loc = user.crystals.dig(:car_data, :location)
       return nil unless loc.is_a?(::Hash)
 
       lat = loc[:lat] || loc["lat"]

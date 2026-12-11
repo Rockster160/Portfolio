@@ -22,10 +22,10 @@ class CustomChartsController < ApplicationController
     render json: chart.build(**build_overrides)
   end
 
-  # Keeps a chart Buddy drew in the thread, exactly as it was drawn.
+  # Keeps a chart the familiar drew in the thread, exactly as it was drawn.
   def save_message
-    message = ByteMessage.where(user: current_user).find(params[:message_id])
-    chart   = ::Buddy::Charts.save!(current_user, message)
+    message = Message.where(user: current_user).find(params[:message_id])
+    chart   = ::Familiar::Charts.save!(current_user, message)
     render json: { id: chart.id, url: custom_chart_path(chart) }
   end
 
@@ -94,7 +94,7 @@ class CustomChartsController < ApplicationController
         :queries,
         :marker_query,
         :colors,
-        :colors_task,
+        :colors_sigil,
         :invert_sign,
         :break_outliers,
         :zero_based,

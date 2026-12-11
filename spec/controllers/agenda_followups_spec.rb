@@ -38,7 +38,7 @@ RSpec.describe "Agenda source, preferences and resync", type: :request do
       expect(response).to be_successful
       body = JSON.parse(response.body)
       expect(body["hidden_agenda_ids"]).to eq([])
-      expect(body["hide_completed"]).to eq({ "task" => false, "event" => false, "trigger" => false })
+      expect(body["hide_completed"]).to eq({ "task" => false, "event" => false, "invocation" => false })
       expect(body["hide_tentative"]).to be(false)
     end
 
@@ -48,7 +48,7 @@ RSpec.describe "Agenda source, preferences and resync", type: :request do
         params: {
           agenda_preference: {
             hidden_agenda_ids: [agenda.id],
-            hide_completed:    { task: true, event: false, trigger: false },
+            hide_completed:    { task: true, event: false, invocation: false },
             hide_tentative:    true,
           },
         }, as: :json

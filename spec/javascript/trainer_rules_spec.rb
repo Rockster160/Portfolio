@@ -32,7 +32,7 @@ RSpec.describe "the trainer board rules (JS-side)" do
 
   it "logs a finished workout backdated to its first set, with what was done" do
     expect(out[:finish]).to eq(minutes: 42, sets: 5, total: 7)
-    event, trigger = out[:payloads]
+    event, invocation = out[:payloads]
     expect(event).to eq(
       kind:      "event",
       name:      "Workout",
@@ -45,8 +45,8 @@ RSpec.describe "the trainer board rules (JS-side)" do
         source:    "trainer",
       },
     )
-    expect(trigger).to include(kind: "trigger", trigger: "workout_logged")
-    expect(trigger[:data]).to include(workout: "Full-body", minutes: 42, action: "finish")
+    expect(invocation).to include(kind: "invocation", invoke: "workout_logged")
+    expect(invocation[:data]).to include(workout: "Full-body", minutes: 42, action: "finish")
     expect(out[:found]).to be(true)
   end
 

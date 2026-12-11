@@ -124,7 +124,7 @@ class ListChanges
     item.checked_at = pressed_at
     item.checked = checked
     item.save! if item.changed?
-    item.notify_jil(item.deleted? ? :removed : :added) unless was_deleted == item.deleted?
+    item.notify_arcana(item.deleted? ? :removed : :added) unless was_deleted == item.deleted?
     [item, :applied]
   end
 
@@ -133,7 +133,7 @@ class ListChanges
     return [item, :invalid] unless field.in?(EDITABLE)
 
     item.update!(field => change[:value])
-    item.notify_jil(:changed)
+    item.notify_arcana(:changed)
     [item, :applied]
   end
 end

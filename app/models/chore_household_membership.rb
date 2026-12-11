@@ -22,18 +22,18 @@ class ChoreHouseholdMembership < ApplicationRecord
   # `users.chore_household_id` is a denormalized cache of this row so
   # chore endpoints can read the household without a join; the
   # membership row is the source of truth.
-  after_commit :sync_user_cache,  on: [:create, :update]
-  after_commit :clear_user_cache, on: :destroy
+  after_commit :sync_crystal,  on: [:create, :update]
+  after_commit :clear_crystal, on: :destroy
 
   private
 
-  def sync_user_cache
+  def sync_crystal
     return if user.chore_household_id == chore_household_id
 
     user.update_column(:chore_household_id, chore_household_id)
   end
 
-  def clear_user_cache
+  def clear_crystal
     return if user.nil?
     return if user.chore_household_id != chore_household_id
 

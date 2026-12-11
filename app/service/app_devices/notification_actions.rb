@@ -10,7 +10,7 @@ module AppDevices
 
     # iOS shows at most this many actions under a notification.
     MAX = 4
-    SINGLE_TAP_PROMPT_TYPES = %w[choices select chips scale checkbox].freeze
+    SINGLE_TAP_SUMMONS_TYPES = %w[choices select chips scale checkbox].freeze
 
     def for_message(message)
       meta = message.metadata.is_a?(Hash) ? message.metadata : {}
@@ -20,7 +20,7 @@ module AppDevices
       buttons = Array(meta["buttons"]).first(MAX)
       return {} if buttons.empty?
 
-      by_id = [Buddy::MessageButtons::TOOL_NAME, Buddy::CallAsk::TOOL_NAME].include?(meta["tool_name"])
+      by_id = [Familiar::MessageButtons::TALENT_NAME, Familiar::CallAsk::TALENT_NAME].include?(meta["talent_name"])
       return {} unless by_id || meta["kind"] == "action-request"
 
       actions = buttons.map { |button|
@@ -35,19 +35,19 @@ module AppDevices
       { actions: actions, answer: { kind: :action, request_id: request_id } }
     end
 
-    # A prompt with one question a tap can answer becomes buttons; one asking
+    # A summons with one question a tap can answer becomes buttons; one asking
     # for words gets a reply field.
-    def for_prompt(prompt)
-      options = Array.wrap(prompt.options).map { |option| option.to_h.stringify_keys }
+    def for_summons(summons)
+      options = Array.wrap(summons.options).map { |option| option.to_h.stringify_keys }
       questions = options.reject { |option| %w[hidden hint].include?(option["type"].to_s) }
-      return shortcuts_for(prompt, options) unless questions.one?
+      return shortcuts_for(summons, options) unless questions.one?
 
       question = questions.first
-      answer = { kind: :prompt, prompt_id: prompt.id, question: question["question"].to_s }
+      answer = { kind: :summons, summons_id: summons.id, question: question["question"].to_s }
       type = question["type"].to_s
 
       if %w[text textarea number].include?(type)
-        # Not "reply": that's the phone's own button for answering Buddy.
+        # Not "reply": that's the phone's own button for answering the familiar.
         reply = {
           id:          "prompt-reply",
           title:       "Reply",
@@ -56,7 +56,7 @@ module AppDevices
         }
         return { actions: [reply], answer: answer }
       end
-      return {} unless SINGLE_TAP_PROMPT_TYPES.include?(type)
+      return {} unless SINGLE_TAP_SUMMONS_TYPES.include?(type)
 
       choices = choices_for(question)
       return {} if choices.empty? || choices.length > MAX
@@ -73,7 +73,7 @@ module AppDevices
 
     # A form of several questions can still be settled from the lock screen by
     # a shortcut on one of them, shown or hidden, which answers it alone.
-    def shortcuts_for(prompt, options)
+    def shortcuts_for(summons, options)
       question = options.find { |option| Array(option["shortcuts"]).any? }
       return {} if question.nil?
 
@@ -86,7 +86,7 @@ module AppDevices
       }
       return {} if actions.empty?
 
-      answer = { kind: :prompt, prompt_id: prompt.id, question: question["question"].to_s }
+      answer = { kind: :summons, summons_id: summons.id, question: question["question"].to_s }
       { actions: actions, answer: answer }
     end
 

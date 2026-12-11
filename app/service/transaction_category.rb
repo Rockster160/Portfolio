@@ -2,13 +2,13 @@
 # merchant belongs to which category.
 #
 # It used to live in four places that had to be edited together — this module,
-# Jil task 453's merchant rules, the `choices` on the categorization Prompt,
+# Spell 453's merchant rules, the `choices` on the categorization Summons,
 # and CustomChart 4's color map. Adding a category meant remembering all four,
 # and `Extra Expense` is in the data exactly once because someone did not.
 #
-# Now Rails owns it and everything else derives: Jil reads it through
+# Now Rails owns it and everything else derives: Arcana reads it through
 # `TransactionCategory.all()` / `.colors()` / `.match()` (see
-# Jil::Methods::TransactionCategory) so the tasks no longer carry a copy, and
+# Arcana::Runes::TransactionCategory) so the spells no longer carry a copy, and
 # the chart's color map is generated from `chart_color_config` rather than
 # maintained alongside it.
 # rubocop:disable Metrics/ModuleLength -- almost all of it is MERCHANT_RULES, a
@@ -50,8 +50,8 @@ module TransactionCategory
   ALL = CATEGORIES.keys.sort_by(&:to_s).freeze
   DEFAULT = :other
 
-  # Which merchant means which category. Owned here rather than by a Jil task —
-  # a copy in Jil and a copy here is the exact problem this module exists to
+  # Which merchant means which category. Owned here rather than by a spell —
+  # a copy in Arcana and a copy here is the exact problem this module exists to
   # end.
   #
   # ORDER IS LOAD-BEARING. The first rule that matches wins, so the specific
@@ -62,7 +62,7 @@ module TransactionCategory
   #
   # Fragments rather than one long pattern per category, purely so a merchant
   # can be added as a single word on its own line. They are joined with `|`
-  # into exactly the alternation Jil held as one string.
+  # into exactly the alternation Arcana held as one string.
   #
   # Note the anchored ones (`\A...\z`): "JPMORGAN CHASE" alone is the mortgage,
   # but as a substring it would also swallow every other Chase line item.
@@ -369,7 +369,7 @@ module TransactionCategory
     ],
   }.freeze
 
-  # Compiled once. IGNORECASE and MULTILINE because that is exactly what Jil's
+  # Compiled once. IGNORECASE and MULTILINE because that is exactly what Arcana's
   # `to_regex` applied — without IGNORECASE the lowercase "direct deposit" rule
   # would stop matching, and the port would silently lose pay checks.
   MERCHANT_PATTERNS = MERCHANT_RULES.transform_values { |fragments|
@@ -1024,12 +1024,12 @@ module TransactionCategory
 
     # Which category a merchant name belongs to, or nil when no rule claims it.
     #
-    # NIL, not DEFAULT. Jil returned "other" for anything unmatched, which is
+    # NIL, not DEFAULT. Arcana returned "other" for anything unmatched, which is
     # right when a human is about to see the answer in a prompt they can
     # correct — and wrong when it is applied to thousands of rows unattended,
     # where it would bury every merchant nobody has written a rule for under a
     # category that looks deliberate. Callers that want the old behaviour say
-    # so; see Jil::Methods::TransactionCategory#match.
+    # so; see Arcana::Runes::TransactionCategory#match.
     def for_merchant(merchant)
       text = merchant.to_s
       return nil if text.blank?

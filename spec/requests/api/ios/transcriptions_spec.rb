@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app transcriptions", type: :request do
+RSpec.describe "Familiar app transcriptions", type: :request do
   let(:user) { User.me }
   let(:token) { AppDevice.issue!(user, name: "Watch").last }
   let(:headers) { { "Authorization" => "Bearer #{token}" } }
@@ -24,7 +24,7 @@ RSpec.describe "Buddy app transcriptions", type: :request do
 
     expect {
       post "/api/ios/transcriptions", params: { file: audio, prompt: "Remind me to" }, headers: headers
-    }.to change { BuddyUsage.voice_transcribe.count }.by(1)
+    }.to change { FamiliarUsage.voice_transcribe.count }.by(1)
 
     expect(response.parsed_body).to eq("text" => "buy milk")
     expect(transcriber).to have_received(:transcribe).with(

@@ -15,7 +15,7 @@
 #  user_id              :bigint           not null
 #
 class AgendaPreference < ApplicationRecord
-  KIND_KEYS = %w[task event trigger].freeze
+  KIND_KEYS = %w[task event invocation].freeze
 
   belongs_to :user
   # Where a new item goes when nobody names a calendar. Optional: nil means the
@@ -63,7 +63,7 @@ class AgendaPreference < ApplicationRecord
   end
 
   # SQL-level filter excluding rows matching ANY hide criterion. Used by
-  # Jil's `is:visible` token so the DB does the filtering — keeps LIMIT
+  # Arcana's `is:visible` token so the DB does the filtering — keeps LIMIT
   # accurate and avoids loading then-discarded rows into Ruby. Phantom
   # items (built in memory after SQL) still go through #item_hidden?.
   def apply_visible_scope(scope)
@@ -181,7 +181,7 @@ class AgendaPreference < ApplicationRecord
 
   # A default nobody can write to is worse than no default: every add would fail
   # or silently land elsewhere. Google-synced calendars are excluded for the same
-  # reason the add tools exclude them — they need the app's own sync flow.
+  # reason the add talents exclude them — they need the app's own sync flow.
   def validate_default_agenda_writable
     return if default_agenda_id.blank?
     return if user.nil?

@@ -1,5 +1,5 @@
 <% content_for :title, "Briefing" %>
-<% parts = Buddy::BriefingPrefs::PARTS.values.map { |part| "[#{part[:marker]}] #{part[:note]}" } %>
+<% parts = Familiar::BriefingPrefs::PARTS.values.map { |part| "[#{part[:marker]}] #{part[:note]}" } %>
 <div class="panel-app">
   <div class="panel-page" data-briefing-settings data-url="<%= app_briefing_path %>">
     <header class="panel-topbar">
@@ -13,18 +13,18 @@
           <%= label_tag "briefing-prompt", "Prompt" %><%= render "app_devices/info", label: "Prompt", text: "One line each, in the order you'd like them. Each part comes up only when it has something. #{parts.join(" ")} Anything else is an instruction in your words. Delete a line to leave it out; empty puts the defaults back. End any line with braces for how often: {25%} is a chance on each briefing, {max 1 per 3 days} or {max 2 per week} caps how many briefings it's in, and {weekdays}, {weekends}, {mon wed fri} or {cron: * * 1-5} limit the days. Combine them with a comma: {weekdays, 25%}." %>
         </div>
         <%= text_area_tag :prompt, @prompt, id: "briefing-prompt", rows: 10,
-          maxlength: Buddy::BriefingPrefs::PROMPT_MAX, data: { briefing_prompt: true } %>
+          maxlength: Familiar::BriefingPrefs::PROMPT_MAX, data: { briefing_prompt: true } %>
       </div>
-      <% if @tasks.any? %>
+      <% if @spells.any? %>
         <div>
           <div class="panel-setting-label">
-            <%= label_tag "briefing-task", "Search for a task" %><%= render "app_devices/info", label: "Search for a task", text: "Puts [jil:ID] in the prompt where the cursor was. The task runs as the briefing is written and what it returns goes in; returning nothing leaves the line out. Returning { prompt:, show: } puts show under the message as written, for a chart or table." %>
+            <%= label_tag "briefing-spell", "Search for a spell" %><%= render "app_devices/info", label: "Search for a spell", text: "Puts [arcana:ID] in the prompt where the cursor was. The spell is cast as the briefing is written and what it returns goes in; returning nothing leaves the line out. Returning { prompt:, show: } puts show under the message as written, for a chart or table." %>
           </div>
-          <%= search_field_tag :task, nil, id: "briefing-task", placeholder: "Search for a task", autocomplete: "off",
-            list: "briefing-tasks", data: { briefing_task: true } %>
-          <datalist id="briefing-tasks">
-            <% @tasks.each do |task| %>
-              <option value="<%= task.name %>" data-id="<%= task.id %>"></option>
+          <%= search_field_tag :spell, nil, id: "briefing-spell", placeholder: "Search for a spell", autocomplete: "off",
+            list: "briefing-spells", data: { briefing_spell: true } %>
+          <datalist id="briefing-spells">
+            <% @spells.each do |spell| %>
+              <option value="<%= spell.name %>" data-id="<%= spell.id %>"></option>
             <% end %>
           </datalist>
         </div>

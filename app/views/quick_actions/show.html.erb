@@ -1,15 +1,15 @@
 <% content_for(:head) do %>
-  <link rel="manifest" href="/jarvis.webmanifest">
+  <link rel="manifest" href="/speak.webmanifest">
 <% end %>
 
 <% content_for(:favicon) do %>
-  <link rel="apple-touch-icon" sizes="180x180" href="/jarvis_favicon/apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="32x32" href="/jarvis_favicon/favicon-32x32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/jarvis_favicon/favicon-16x16.png">
-  <link rel="shortcut icon" href="/jarvis_favicon/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/speak_favicon/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/speak_favicon/favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/speak_favicon/favicon-16x16.png">
+  <link rel="shortcut icon" href="/speak_favicon/favicon.ico">
   <meta name="msapplication-TileColor" content="#000712">
   <meta name="theme-color" content="#000712">
-  <meta name="apple-mobile-web-app-title" content="Jarvis">
+  <meta name="apple-mobile-web-app-title" content="Speak">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <% end %>
@@ -35,8 +35,8 @@
           <option value="buttons">Buttons</option>
           <option value="command">Command</option>
           <option value="page">Open Page</option>
-          <option value="monitor">task</option>
-          <option value="jarvis">Text Jarvis</option>
+          <option value="monitor">Monitor</option>
+          <option value="speak">Speak</option>
         </select>
 
         <div data-watches-selector="#widget-type" data-watches-value="!monitor">
@@ -58,34 +58,34 @@
         </div>
 
         <div data-watches-selector="#widget-type" data-watches-value="monitor">
-          <label for="task-id">*Task ID</label>
-          <input type="text" autocomplete="false" name="task-id" id="task-id" required=true>
+          <label for="spell-id">*Spell ID</label>
+          <input type="text" autocomplete="false" name="spell-id" id="spell-id" required=true>
 
           <label class="switch">
-            <input type="hidden" name="task-text-wrap" value="false">
-            <%= check_box_tag "task-text-wrap", true, true %>
+            <input type="hidden" name="spell-text-wrap" value="false">
+            <%= check_box_tag "spell-text-wrap", true, true %>
             <span class="slider"></span>
           </label>
-          <label for="task-text-wrap">Text Wrap</label> <br>
+          <label for="spell-text-wrap">Text Wrap</label> <br>
 
           <label class="switch">
-            <input type="hidden" name="task-center-text" value="false">
-            <%= check_box_tag "task-center-text", true, true %>
+            <input type="hidden" name="spell-center-text" value="false">
+            <%= check_box_tag "spell-center-text", true, true %>
             <span class="slider"></span>
           </label>
-          <label for="task-center-text">Center Text</label> <br>
+          <label for="spell-center-text">Center Text</label> <br>
 
           <label class="switch">
-            <input type="hidden" name="task-vert-center" value="false">
-            <%= check_box_tag "task-vert-center", true, true %>
+            <input type="hidden" name="spell-vert-center" value="false">
+            <%= check_box_tag "spell-vert-center", true, true %>
             <span class="slider"></span>
           </label>
-          <label for="task-vert-center">Vert Center Text</label> <br>
+          <label for="spell-vert-center">Vert Center Text</label> <br>
         </div>
 
         <div data-watches-selector="#widget-type" data-watches-value="!monitor">
-          <label for="non-monitor-task-id">Task ID</label>
-          <input type="text" autocomplete="false" name="task-id" id="non-monitor-task-id">
+          <label for="non-monitor-spell-id">Spell ID</label>
+          <input type="text" autocomplete="false" name="spell-id" id="non-monitor-spell-id">
           <small>When the given monitor executes, it will send data to this widget. Can be used for setting notifications.</small>
         </div>
 
@@ -93,16 +93,16 @@
           <small>When clicked, opens a modal that shows a sub-list of buttons that can be tied to other actions.</small>
         </div>
         <div data-watches-selector="#widget-type" data-watches-value="command">
-          <small>When clicked, will execute a command to Jarvis.</small>
+          <small>When clicked, speaks the command.</small>
         </div>
         <div data-watches-selector="#widget-type" data-watches-value="page">
           <small>When clicked, opens the given url in a new tab.</small>
         </div>
         <div data-watches-selector="#widget-type" data-watches-value="monitor">
-          <small>Displays the data returned from the specified JIL Monitor task. When clicked, triggers the Monitor with the value <span style="color: lime; font-size: small;">Pressed: true</span>. Will automatically update each time the task finishes running.</small>
+          <small>Displays the data returned from the specified Arcana Monitor spell. When clicked, casts the Monitor with the value <span style="color: lime; font-size: small;">Pressed: true</span>. Will automatically update each time the spell finishes casting.</small>
         </div>
-        <div data-watches-selector="#widget-type" data-watches-value="jarvis">
-          <small>When clicked, opens a messaging interface to chat back and forth with Jarvis.</small>
+        <div data-watches-selector="#widget-type" data-watches-value="speak">
+          <small>When clicked, opens a messaging interface to speak commands and read the replies.</small>
         </div>
 
         <input type="submit" name="submit" value="Add">

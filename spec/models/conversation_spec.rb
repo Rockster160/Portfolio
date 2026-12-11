@@ -1,0 +1,192 @@
+# == Schema Information
+#
+# Table name: conversations
+#
+#  id                :bigint           not null, primary key
+#  user_id           :bigint           not null
+#  name              :string
+#  mode              :integer          default("claude"), not null
+#  archived          :boolean          default(FALSE), not null
+#  metadata          :jsonb            not null
+#  last_message_at   :datetime
+#  created_at        :datetime         not null
+#  updated_at        :datetime         not null
+#  familiar_theme       :string           default("byte"), not null
+#  familiar_expression  :string           default("neutral"), not null
+#  familiar_sleep_until :datetime
+#  lore    :text
+#
+
+require "rails_helper"
+
+RSpec.describe Conversation, type: :model do
+  describe "the model" do
+    let(:user) { User.me }
+
+    it "files a conversation-less message under a stable per-user default" do
+      msg = user.messages.create!(body: "hi")
+      expect(msg.conversation.user_id).to eq(user.id)
+      expect(Conversation.default_for(user)).to eq(msg.conversation)
+      expect(user.messages.create!(body: "again").conversation).to eq(msg.conversation)
+    end
+
+    # The familiar:eval harness writes into its own thread, which leaves it with the
+    # newest last_message_at after every run — so without this, running an eval
+    # would change which thread the app opens into and where a conversation-less
+    # message lands.
+    describe "eval threads" do
+      let!(:real_convo) { user.conversations.create!(name: "Byte", mode: :familiar) }
+      let!(:eval_convo) {
+        user.conversations.create!(name: "Eval · Byte", mode: :familiar, metadata: { "eval" => true })
+      }
+
+      before { eval_convo.touch_activity(1.minute.from_now) }
+
+      it "never becomes the default, but stays listed and counts toward spend", :aggregate_failures do
+        expect(user.conversations.active.ordered.first).to eq(eval_convo)
+        expect(Conversation.default_for(user)).to eq(real_convo)
+        expect(user.messages.create!(body: "hi").conversation).to eq(real_convo)
+        expect(eval_convo.eval?).to be(true)
+        expect(real_convo.eval?).to be(false)
+
+        FamiliarUsage.create!(
+          user: user, kind: :eval, model: "gpt-5.4-mini",
+          input_tokens: 100, output_tokens: 10, cost_micros: 500,
+        )
+        expect(FamiliarUsage.since(1.hour.ago).spend_micros).to eq(500)
+      end
+    end
+
+    it "bumps last_message_at when a message is created" do
+      convo = user.conversations.create!(name: "chat", mode: :claude)
+      expect(convo.last_message_at).to be_nil
+      convo.messages.create!(user: user, body: "yo", direction: :inbound, state: :delivered)
+      convo.reload
+      expect(convo.last_message_at).to be_present
+    end
+
+    it "orders active conversations by most-recent activity" do
+      older = user.conversations.create!(name: "older", mode: :claude, last_message_at: 2.hours.ago)
+      newer = user.conversations.create!(name: "newer", mode: :claude, last_message_at: 5.minutes.ago)
+      expect(user.conversations.active.ordered.map(&:id).first(2)).to eq([newer.id, older.id])
+    end
+
+    it "excludes archived conversations from the active scope" do
+      live     = user.conversations.create!(name: "live",     mode: :claude)
+      archived = user.conversations.create!(name: "archived", mode: :claude, archived: true)
+      expect(user.conversations.active).to include(live)
+      expect(user.conversations.active).not_to include(archived)
+    end
+
+    it "names an unnamed familiar conversation after its theme's pet" do
+      convo = user.conversations.create!(mode: :familiar)
+      convo.update!(familiar_theme: "moss")
+      expect(convo.display_name).to eq("Moss")
+      expect(described_class.display_name_for("nonsense")).to eq("Byte")
+    end
+
+    describe ".default_theme_for" do
+      it "seeds Suki for Eve, Moss for Chelsea, and Byte for everyone else" do
+        expect(described_class.default_theme_for(instance_double(User, id: 4))).to eq(:suki)
+        expect(described_class.default_theme_for(instance_double(User, id: 58_128))).to eq(:moss)
+        expect(described_class.default_theme_for(instance_double(User, id: 999_999))).to eq(:byte)
+        expect(described_class.default_theme_for(nil)).to eq(:byte)
+      end
+    end
+  end
+
+  # The count used to live only in the page: a reload wiped it, and anything that
+  # arrived while the app was closed was never counted at all, because counting
+  # only happened in response to a live broadcast.
+  describe "unread" do
+    let(:user) { User.me }
+    let(:convo) { user.conversations.create!(mode: :familiar, name: "Byte", last_read_at: 1.hour.ago) }
+
+    def landed(at: 1.minute.ago, state: :delivered, direction: :inbound, metadata: {})
+      convo.messages.create!(
+        user: user, direction: direction, state: state, body: "hi",
+        created_at: at, metadata: metadata
+      )
+    end
+
+    describe "#unread_count" do
+      it "counts what arrived after the thread was last read" do
+        landed
+        landed
+
+        expect(convo.unread_count).to eq(2)
+      end
+
+      # A Claude turn re-broadcasts the same row as it streams, so counting
+      # mid-flight states counts one reply many times.
+      it "ignores old, in-flight, own and non-message rows", :aggregate_failures do
+        landed(at: 2.hours.ago)
+        %i[streaming pending queued].each { |state| landed(state: state) }
+        landed(direction: :outbound)
+        %w[familiar_activity action_chip familiar_invocation].each { |kind| landed(metadata: { "kind" => kind }) }
+        landed(metadata: { "hidden" => true })
+
+        expect(convo.unread_count).to eq(0)
+      end
+
+      it "counts a failure and anything a person would actually read" do
+        landed(state: :failed)
+        landed(metadata: { "kind" => "claude" })
+        landed(metadata: { "kind" => "familiar_relay" })
+
+        expect(convo.unread_count).to eq(3)
+      end
+
+      it "rides along on the wire payload" do
+        landed
+
+        expect(convo.as_wire[:unread_count]).to eq(1)
+      end
+    end
+
+    describe "#mark_read!" do
+      it "clears the count" do
+        landed
+        convo.mark_read!
+
+        expect(convo.reload.unread_count).to eq(0)
+      end
+
+      # It fires on every conversation switch. Going through callbacks would bump
+      # updated_at and shuffle the drawer ordering on a plain read.
+      it "does not disturb the thread's ordering" do
+        landed
+        before = convo.reload.updated_at
+        convo.mark_read!
+
+        expect(convo.reload.updated_at).to eq(before)
+      end
+
+      it "never moves the marker backwards" do
+        convo.mark_read!
+        marker = convo.reload.last_read_at
+        convo.mark_read!(2.hours.ago)
+
+        expect(convo.reload.last_read_at).to eq(marker)
+      end
+    end
+
+    # What the iOS home-screen badge shows, and what rides on the push.
+    describe ".unread_total_for" do
+      it "sums every thread the person can see" do
+        landed
+        other = user.conversations.create!(mode: :claude, name: "Work", last_read_at: 1.hour.ago)
+        other.messages.create!(user: user, direction: :inbound, state: :delivered, body: "x")
+
+        expect(described_class.unread_total_for(user)).to eq(2)
+      end
+
+      it "leaves archived threads out of it" do
+        landed
+        convo.update!(archived: true)
+
+        expect(described_class.unread_total_for(user)).to eq(0)
+      end
+    end
+  end
+end

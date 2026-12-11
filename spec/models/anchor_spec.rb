@@ -97,9 +97,9 @@ RSpec.describe Anchor do
       )
     end
 
-    # A task re-resolves the instant it fires. If resolution were inclusive it
-    # would hand back the occurrence just consumed, leaving next_trigger_at
-    # equal to now — JilRunnerWorker finds it pending again and loops.
+    # A spell re-resolves the instant it fires. If resolution were inclusive it
+    # would hand back the occurrence just consumed, leaving next_cast_at
+    # equal to now — VowRunnerWorker finds it pending again and loops.
     it "never returns the moment it was asked about" do
       fired = tz.local(2026, 8, 19, 20, 24)
 
@@ -185,13 +185,13 @@ RSpec.describe Anchor do
       expect(kept - ["upcoming"]).to match_array((0...described_class::KEEP_PAST).map { |i| "past-#{i}" })
     end
 
-    # A positive offset fires AFTER the moment, so a trigger can still be
+    # A positive offset fires AFTER the moment, so a vow can still be
     # pending against an occurrence that has already gone by.
-    it "does not drop one a pending trigger is still bound to" do
+    it "does not drop one a pending vow is still bound to" do
       travel_to(now) { anchor.set_occurrence(now - 100.hours, identifier: "ancient") }
       ancient = anchor.occurrences.find_by(identifier: "ancient")
-      user.scheduled_triggers.create!(
-        trigger: :late, name: :"late-one", anchor_occurrence: ancient,
+      user.vows.create!(
+        invoke: :late, name: :"late-one", anchor_occurrence: ancient,
         offset_seconds: 3_600, execute_at: ancient.occurs_at + 1.hour, data: {}
       )
 
@@ -204,74 +204,74 @@ RSpec.describe Anchor do
   describe "#propagate!" do
     let(:anchor) { anchor_for }
 
-    before { allow(Jil::Schedule).to receive(:update) }
+    before { allow(Arcana::Vows).to receive(:update) }
 
-    # A move that lands a trigger in the past removes it, so these have to be
+    # A move that lands a vow in the past removes it, so these have to be
     # moved from inside the day they're about.
     around { |example| travel_to(now) { example.run } }
 
-    def anchored_trigger(occurrence, offset: -300)
-      user.scheduled_triggers.create!(
-        trigger: :lights, name: :"porch-lights", anchor_occurrence: occurrence,
+    def anchored_vow(occurrence, offset: -300)
+      user.vows.create!(
+        invoke: :lights, name: :"porch-lights", anchor_occurrence: occurrence,
         offset_seconds: offset, execute_at: occurrence.occurs_at + offset, data: {}
       )
     end
 
-    it "moves a pending trigger onto the new time and reschedules its job" do
+    it "moves a pending vow onto the new time and reschedules its job" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "2026-08-19")
-      trigger = anchored_trigger(occurrence)
+      vow = anchored_vow(occurrence)
 
       anchor.set_occurrence(tz.local(2026, 8, 19, 20, 40), identifier: "2026-08-19")
 
-      expect(trigger.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 35))
-      expect(Jil::Schedule).to have_received(:update).with(having_attributes(id: trigger.id))
+      expect(vow.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 35))
+      expect(Arcana::Vows).to have_received(:update).with(having_attributes(id: vow.id))
     end
 
-    # The reason the trigger points at an occurrence rather than at the anchor:
+    # The reason the vow points at an occurrence rather than at the anchor:
     # a weekly anchor moving three days is still the same occurrence, and an
     # hourly one moving ten minutes must not be confused with the next.
     it "follows its own occurrence however far it moves" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "wk")
-      trigger = anchored_trigger(occurrence)
+      vow = anchored_vow(occurrence)
 
       anchor.set_occurrence(tz.local(2026, 8, 22, 20, 24), identifier: "wk")
 
-      expect(trigger.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 22, 20, 19))
+      expect(vow.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 22, 20, 19))
     end
 
     it "is unmoved by a different occurrence on the same anchor" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "a")
-      trigger = anchored_trigger(occurrence)
+      vow = anchored_vow(occurrence)
 
       anchor.set_occurrence(tz.local(2026, 8, 20, 20, 23), identifier: "b")
 
-      expect(trigger.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 19))
+      expect(vow.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 19))
     end
 
     it "goes away with the occurrence it was bound to" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "a")
-      trigger = anchored_trigger(occurrence)
+      vow = anchored_vow(occurrence)
 
       occurrence.destroy
 
-      expect(ScheduledTrigger.find_by(id: trigger.id)).to be_nil
+      expect(Vow.find_by(id: vow.id)).to be_nil
     end
 
-    it "leaves already-started triggers alone" do
+    it "leaves already-started vows alone" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "2026-08-19")
-      trigger = anchored_trigger(occurrence)
-      trigger.update_columns(started_at: Time.current)
+      vow = anchored_vow(occurrence)
+      vow.update_columns(started_at: Time.current)
 
       anchor.set_occurrence(tz.local(2026, 8, 19, 20, 40), identifier: "2026-08-19")
 
-      expect(trigger.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 19))
+      expect(vow.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 19))
     end
 
-    it "leaves triggers on other anchors alone" do
+    it "leaves vows on other anchors alone" do
       sunrise = user.anchors.create!(key: "sun:sunrise")
       elsewhere = sunrise.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "a")
-      other = user.scheduled_triggers.create!(
-        trigger: :wake, name: :"wake-up", anchor_occurrence: elsewhere,
+      other = user.vows.create!(
+        invoke: :wake, name: :"wake-up", anchor_occurrence: elsewhere,
         offset_seconds: 0, execute_at: elsewhere.occurs_at, data: {}
       )
 
@@ -280,34 +280,34 @@ RSpec.describe Anchor do
       expect(other.reload.execute_at).to be_within(1.second).of(tz.local(2026, 8, 19, 20, 24))
     end
 
-    it "removes a trigger the move puts in the past" do
+    it "removes a vow the move puts in the past" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "2026-08-19")
-      trigger = anchored_trigger(occurrence)
+      vow = anchored_vow(occurrence)
 
       anchor.set_occurrence(now - 1.hour, identifier: "2026-08-19")
 
-      expect(ScheduledTrigger.find_by(id: trigger.id)).to be_nil
+      expect(Vow.find_by(id: vow.id)).to be_nil
     end
 
     # Due and waiting on the runner is not something a write elsewhere on the
-    # anchor gets to cancel - only a row that write actually moved.
-    it "keeps a past-due trigger the write didn't move" do
+    # anchor gets to release - only a row that write actually moved.
+    it "keeps a past-due vow the write didn't move" do
       earlier = anchor.set_occurrence(now - 10.minutes, identifier: "earlier")
-      trigger = anchored_trigger(earlier, offset: 300)
+      vow = anchored_vow(earlier, offset: 300)
 
       anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "2026-08-19")
 
-      expect(trigger.reload.execute_at).to be_within(1.second).of(now - 5.minutes)
+      expect(vow.reload.execute_at).to be_within(1.second).of(now - 5.minutes)
     end
 
     it "settles rather than churning when the same time is restated" do
       occurrence = anchor.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "2026-08-19")
-      anchored_trigger(occurrence)
+      anchored_vow(occurrence)
 
       anchor.set_occurrence(tz.local(2026, 8, 19, 20, 40), identifier: "2026-08-19")
       anchor.set_occurrence(tz.local(2026, 8, 19, 20, 40), identifier: "2026-08-19")
 
-      expect(Jil::Schedule).to have_received(:update).once
+      expect(Arcana::Vows).to have_received(:update).once
     end
   end
 end

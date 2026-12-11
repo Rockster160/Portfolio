@@ -149,6 +149,6 @@ module MergeQueue
     nxt = queue.find { |build| build.approved_at && !build.held? }
     return if nxt.nil?
 
-    nxt.update!(landing_at: Time.current) if ByteLocal.builder(:land, build_id: nxt.id)
+    nxt.update!(landing_at: Time.current) if MacAgent.builder(:land, build_id: nxt.id)
   end
 end

@@ -5,24 +5,24 @@ require "rails_helper"
 RSpec.describe FeatureBuilder::BranchName do
   let(:request) {
     "Let's figure out a way to make the PWAs more dynamic. First off, the manifests " \
-      "need to be generated for each Buddy."
+      "need to be generated for each Familiar."
   }
   let(:build) {
     FeatureBuild.create!(user: User.me, title: FeatureBuild.title_for(request), request: request)
   }
 
   def answering(text, ok: true)
-    allow(Buddy::GPT::Client).to receive(:new).and_return(
-      instance_double(Buddy::GPT::Client, stream: { ok: ok, text: text, usage: {} }),
+    allow(Familiar::Oracle::Client).to receive(:new).and_return(
+      instance_double(Familiar::Oracle::Client, stream: { ok: ok, text: text, usage: {} }),
     )
   end
 
   it "names an audit's branch for what it is, without asking the model" do
-    allow(Buddy::GPT::Client).to receive(:new)
+    allow(Familiar::Oracle::Client).to receive(:new)
     build.update!(kind: :audit)
 
     expect(described_class.for(build)).to eq("audit")
-    expect(Buddy::GPT::Client).not_to have_received(:new)
+    expect(Familiar::Oracle::Client).not_to have_received(:new)
   end
 
   it "gives a quick session no branch" do
@@ -44,9 +44,9 @@ RSpec.describe FeatureBuilder::BranchName do
   end
 
   it "keeps no more than five words of a long answer" do
-    answering("make every buddy install manifest dynamic now")
+    answering("make every familiar install manifest dynamic now")
 
-    expect(described_class.for(build)).to eq("make-every-buddy-install-manifest")
+    expect(described_class.for(build)).to eq("make-every-familiar-install-manifest")
   end
 
   # The branch still gets cut when the model can't be reached, so a failed call
@@ -55,7 +55,7 @@ RSpec.describe FeatureBuilder::BranchName do
     answering("", ok: false)
     expect(described_class.for(build)).to eq("pwas-more-dynamic-first")
 
-    allow(Buddy::GPT::Client).to receive(:new).and_raise(StandardError, "down")
+    allow(Familiar::Oracle::Client).to receive(:new).and_raise(StandardError, "down")
     expect(described_class.for(build)).to eq("pwas-more-dynamic-first")
   end
 

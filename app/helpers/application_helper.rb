@@ -82,12 +82,12 @@ module ApplicationHelper
     end
   end
 
-  def execution_auth_link(execution)
-    label = execution.auth_label
-    record = execution.auth_record
+  def cast_log_auth_link(cast_log)
+    label = cast_log.auth_label
+    record = cast_log.auth_record
 
     case record
-    when ::Task   then link_to(label, jil_task_path(record.id), class: "auth-link task")
+    when ::Spell  then link_to(label, arcana_spell_path(record.id), class: "auth-link spell")
     when ::ApiKey then link_to(label, edit_api_key_path(record.id), class: "auth-link api-key")
     else label
     end
@@ -157,10 +157,10 @@ module ApplicationHelper
 
   # The layout's fallback icon. A bare "favicon" is looked up along the
   # controller's own view folders first, so a section with its own `_favicon`
-  # beside its views (dashboard, list_builders, ...) wears it. Jil's controllers
-  # each have their own folder under jil/, so the namespace points at the one
+  # beside its views (dashboard, list_builders, ...) wears it. Arcana's controllers
+  # each have their own folder under arcana/, so the namespace points at the one
   # they share.
   def favicon_partial
-    controller_path.start_with?("jil/") ? "jil/favicon" : "favicon"
+    controller_path.start_with?("arcana/") ? "arcana/favicon" : "favicon"
   end
 end

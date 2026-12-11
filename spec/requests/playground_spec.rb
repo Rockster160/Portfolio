@@ -32,9 +32,9 @@ RSpec.describe "Playground", type: :request do
     end
 
     it "sends a visitor on an app's own subdomain to the About page on the main site" do
-      host! "byte.example.com"
+      host! "familiar.example.com"
       get "/", headers: page_headers
-      expect(response).to redirect_to("http://example.com/playground/byte")
+      expect(response).to redirect_to("http://example.com/playground/familiar")
     end
 
     it "leaves a background fetch to the usual login handling" do
@@ -64,7 +64,7 @@ RSpec.describe "Playground", type: :request do
     end
 
     it "offers no Open at all for a project with no page" do
-      get "/playground/jarvis", headers: page_headers
+      get "/playground/speak", headers: page_headers
       expect(response.body).not_to include("btn is-open", "about-locked")
     end
 

@@ -59,7 +59,7 @@ RSpec.describe FeatureBuilder::Audit do
 
       expect(brief).to include(
         "Review the 6 hours from",
-        ByteDailyAudit.stamp(span.first),
+        DailyAudit.stamp(span.first),
         "prod-query.sh",
         "HARD RULES",
         "NOT FINDINGS",
@@ -69,13 +69,13 @@ RSpec.describe FeatureBuilder::Audit do
     end
 
     it "hands over the window's audit notes and errors" do
-      thread = user.byte_conversations.create!(name: :Buddy, mode: :buddy)
-      note = thread.byte_messages.create!(
+      thread = user.conversations.create!(name: :Familiar, mode: :familiar)
+      note = thread.messages.create!(
         user:       user,
         direction:  :outbound,
         state:      :sent,
         body:       "Note: that should have been a reminder",
-        metadata:   { kind: Buddy::AuditNotes::KIND },
+        metadata:   { kind: Familiar::AuditNotes::KIND },
         created_at: now - 1.hour,
       )
 

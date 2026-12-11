@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # A travel epoch left behind by a previous placement of the item. Every reader
-# formats these through Buddy::Clock, which prints a clock time and drops the
+# formats these through Familiar::Clock, which prints a clock time and drops the
 # date, so a stale one reads as a plausible time on the wrong day.
 RSpec.describe AgendaItem do
   let(:user)     { create(:user) }
@@ -32,7 +32,7 @@ RSpec.describe AgendaItem do
 
     expect(row.leave_at).to be_nil
     expect(row.home_at).to eq(Time.zone.at(row.end_at.to_i + 2794))
-    expect(Buddy::Context.send(:leave_by, row, user)).to be_nil
+    expect(Familiar::Context.send(:leave_by, row, user)).to be_nil
   end
 
   describe "an epoch that belongs to its event" do
@@ -47,7 +47,7 @@ RSpec.describe AgendaItem do
       row = item(good)
 
       expect(row.leave_at).to eq(Time.zone.at(good["leave_at"]))
-      expect(Buddy::Context.send(:leave_by, row, user, now: start_at - 1.hour)).to be_present
+      expect(Familiar::Context.send(:leave_by, row, user, now: start_at - 1.hour)).to be_present
     end
   end
 
@@ -74,8 +74,8 @@ RSpec.describe AgendaItem do
 
     expect(row.leave_at).to eq(Time.zone.at(row.travel_hash["leave_at"]))
 
-    said = Buddy::Context.send(:leave_by, row, user, now: start_at - 15.hours)
-    expect(said).to eq(Buddy::Clock.day_at(row.leave_at, zone: user.timezone))
+    said = Familiar::Context.send(:leave_by, row, user, now: start_at - 15.hours)
+    expect(said).to eq(Familiar::Clock.day_at(row.leave_at, zone: user.timezone))
     expect(said).to match(/\A[A-Z][a-z]{2} /) # "Sun 12:45am"
   end
 

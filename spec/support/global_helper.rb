@@ -21,8 +21,8 @@ module GlobalHelper
     ::Nokogiri::XML(fixture("#{path}.xml")).to_xml
   end
 
-  def jil_fixture(path)
-    fixture("jil/#{path}.jil")
+  def arcana_fixture(path)
+    fixture("arcana/#{path}.arcana")
   end
 
   def image_fixture(path)
@@ -33,7 +33,7 @@ module GlobalHelper
     ::Rails.root.join("spec/fixtures/#{path}").read
   end
 
-  def expect_successful_jil
+  def expect_successful_arcana
     if ctx[:error_line].present?
       load("/Users/zoro/.pryrc")
       source_puts [ctx[:error_line], ctx[:error]].compact.join("\n")

@@ -20,7 +20,7 @@ class FeatureBuilderFeedbackWorker
     return if prompt.nil?
 
     sent = build.feedback.length
-    return self.class.perform_in(RETRY_IN, build.id) unless ByteLocal.builder(:message, build_id: build.id, text: prompt)
+    return self.class.perform_in(RETRY_IN, build.id) unless MacAgent.builder(:message, build_id: build.id, text: prompt)
 
     # Anything that arrived while this was sending stays for the next one.
     build.with_lock { build.update!(feedback: build.feedback.drop(sent)) }

@@ -1,0 +1,37 @@
+<% title ||= spell.name %>
+<%
+  sigil_args_str = (spell.respond_to?(:sigil?) && spell.sigil?) ? spell.sigil_args_str : nil
+  wrapper_data = {}
+  wrapper_data.merge!(spell_id: spell.id, type: :monitor, monitor: spell.monitor) if spell.monitor?
+  if sigil_args_str.present?
+    wrapper_data.merge!(
+      spell_id:   spell.id,
+      spell_name: spell.name,
+      run_url:    cast_arcana_spell_path(spell),
+      sigil_args: sigil_args_str,
+    )
+  end
+%>
+<%= content_tag(:div, class: "execute-btn-wrapper", data: wrapper_data) do %>
+  <% if sigil_args_str.present? %>
+    <a href="#" class="execute-btn" role="button">
+      <div class="execute-btn-title"><%= title %><span class="execute-btn-args-hint" title="Asks for inputs">…</span></div>
+      <div class="execute-btn-subtext"></div>
+    </a>
+  <% else %>
+    <%= link_to cast_arcana_spell_path(spell, data: { execute: true }), method: :post, remote: true, class: "execute-btn" do %>
+      <div class="execute-btn-title"><%= title %></div>
+      <div class="execute-btn-subtext"></div>
+    <% end %>
+  <% end %>
+  <span class="execute-btn-base"></span>
+  <div class="message-wrapper"></div>
+<% end %>
+
+<% if sigil_args_str.present? && !@arcana_run_modal_setup_emitted %>
+  <% @arcana_run_modal_setup_emitted = true %>
+  <% content_for :after_body do %>
+    <script type="text/javascript">window.load_schema = <%= raw Spell.schema(current_user).to_str.to_json %>;</script>
+    <%= javascript_include_tag "arcana_run_modal", defer: true %>
+  <% end %>
+<% end %>

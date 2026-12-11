@@ -119,7 +119,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
   end
 
   it "opens the questions session in Claude" do
-    stub_request(:post, %r{/byte/builder\z}).with(
+    stub_request(:post, %r{/familiar/builder\z}).with(
       body: hash_including("action" => "questions"),
     ).to_return(status: 200, body: { ok: true, rc_url: "https://claude.ai/code/session_q" }.to_json)
 
@@ -130,7 +130,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
 
   describe "when the questions session can't be opened" do
     it "passes on why Claude didn't come up" do
-      stub_request(:post, %r{/byte/builder\z}).to_return(
+      stub_request(:post, %r{/familiar/builder\z}).to_return(
         status: 502,
         body:   { ok: false, error: "Claude exited before it was ready" }.to_json,
       )
@@ -142,7 +142,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
 
     it "says Byte needs a restart when it doesn't know the action" do
-      stub_request(:post, %r{/byte/builder\z}).to_return(
+      stub_request(:post, %r{/familiar/builder\z}).to_return(
         status: 404,
         body:   { ok: false, error: "no build 0 here" }.to_json,
       )
@@ -153,7 +153,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
 
     it "says the Mini didn't answer when it can't be reached" do
-      stub_request(:post, %r{/byte/builder\z}).to_raise(Errno::ECONNREFUSED)
+      stub_request(:post, %r{/familiar/builder\z}).to_raise(Errno::ECONNREFUSED)
 
       post system_claude_questions_path
 
@@ -170,7 +170,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
 
     it "starts a sign-in and hands back the page to approve it on" do
-      stub_request(:post, %r{/byte/sign_in\z}).with(
+      stub_request(:post, %r{/familiar/sign_in\z}).with(
         body: hash_including("action" => "start"),
       ).to_return(
         status: 200,
@@ -184,7 +184,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
 
     it "passes on the code and what the Mini said when it was refused" do
-      stub_request(:post, %r{/byte/sign_in\z}).with(
+      stub_request(:post, %r{/familiar/sign_in\z}).with(
         body: hash_including("action" => "code", "code" => "abc#def"),
       ).to_return(status: 422, body: { ok: false, error: "Invalid code" }.to_json)
 
@@ -195,7 +195,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
 
     it "says the Mini didn't answer when it can't be reached" do
-      stub_request(:post, %r{/byte/sign_in\z}).to_raise(Errno::ECONNREFUSED)
+      stub_request(:post, %r{/familiar/sign_in\z}).to_raise(Errno::ECONNREFUSED)
 
       post system_claude_sign_in_path, params: { step: :start }, as: :json
 
@@ -210,7 +210,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
   end
 
   it "asks the Mini to close a build's session" do
-    stop = stub_request(:post, %r{/byte/builder\z}).with(
+    stop = stub_request(:post, %r{/familiar/builder\z}).with(
       body: hash_including("action" => "stop", "build_id" => build.id),
     ).to_return(status: 200, body: "{}")
 
@@ -223,7 +223,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
 
   describe "canceling a build" do
     it "asks the Mini to close its PR and clean up, and finishes it" do
-      cancel = stub_request(:post, %r{/byte/builder\z}).with(
+      cancel = stub_request(:post, %r{/familiar/builder\z}).with(
         body: hash_including(
           "action"    => "cancel",
           "build_id"  => build.id,
@@ -241,7 +241,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     end
 
     it "leaves the build running when the Mini doesn't answer" do
-      stub_request(:post, %r{/byte/builder\z}).to_raise(Errno::ECONNREFUSED)
+      stub_request(:post, %r{/familiar/builder\z}).to_raise(Errno::ECONNREFUSED)
 
       post system_claude_cancel_path(id: build.id)
 
@@ -260,7 +260,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
   end
 
   describe "the merge queue" do
-    before { allow(ByteLocal).to receive(:builder).and_return(true) }
+    before { allow(MacAgent).to receive(:builder).and_return(true) }
 
     it "lists builds with an open PR in queue order, with what each is waiting on" do
       MergeQueue.enqueue!(build)
@@ -284,7 +284,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
       expect(MergeQueue.builds(user)).to eq([other, build])
       expect(MergeQueue.state(build.reload)).to eq(:held)
       expect(build.approved_at).to be_present
-      expect(ByteLocal).not_to have_received(:builder).with(:land, anything)
+      expect(MacAgent).not_to have_received(:builder).with(:land, anything)
     end
 
     it "shows the whole title, not the shortened one" do

@@ -1,6 +1,6 @@
 module AppDevices
   # Everything the phone app can do beyond showing the site, with the options
-  # each one takes and the Jil triggers its data arrives under. The device page
+  # each one takes and the invocations its data arrives under. The device page
   # renders straight from this.
   #
   # A `permission` feature needs iOS to allow it first. Asked for before it's
@@ -8,7 +8,7 @@ module AppDevices
   # itself once the app reports it allowed; after that it is configured here
   # like any other.
   #
-  # Each feature names the `apps` it's in (AppDevice::APPS), Buddy alone unless
+  # Each feature names the `apps` it's in (AppDevice::APPS), Familiar alone unless
   # it says otherwise, and a device only ever offers its own app's. An option or
   # a check can narrow that further. `info` is a string, or one per app.
   module Features
@@ -19,7 +19,7 @@ module AppDevices
       :permission,
       :waiting,
       :options,
-      :triggers,
+      :invocations,
       :tasks,
       :tests,
       :apps,
@@ -52,7 +52,7 @@ module AppDevices
     ) {
       def in?(app) = apps.nil? || apps.include?(app.to_s.to_sym)
     }
-    Trigger = Struct.new(:key, :summary, :example, keyword_init: true)
+    Invocation = Struct.new(:key, :summary, :example, keyword_init: true)
     Task = Struct.new(:key, :label, :info, keyword_init: true)
     # A push sent from the page to show that part works on the phone.
     Check = Struct.new(:key, :label, :info, :apps, keyword_init: true) {
@@ -60,16 +60,16 @@ module AppDevices
     }
 
     # Where a permission is allowed, when the feature doesn't say.
-    WAITING = "Allow it for Buddy in Settings. It switches on by itself once you're back in the app.".freeze
+    WAITING = "Allow it for Arcana Familiar in Settings. It switches on by itself once you're back in the app.".freeze
 
     # What each server channel sends to the phone as a notification.
     PUSH_CHANNELS = {
-      byte:    "Buddy",
-      timers:  "Timers",
-      agenda:  "Agenda",
-      chores:  "Chores",
-      whisper: "Whisper",
-      jarvis:  "Jarvis",
+      familiar: "Familiar",
+      timers:   "Timers",
+      agenda:   "Agenda",
+      chores:   "Chores",
+      whisper:  "Whisper",
+      speak:    "Speak",
     }.freeze
     LOCATION_MODES = {
       significant: "Significant",
@@ -81,8 +81,8 @@ module AppDevices
       Option.new(key: key, type: type, label: label, info: info, **)
     end
 
-    def self.trigger(key, summary, example)
-      Trigger.new(key: key, summary: summary, example: example)
+    def self.invocation(key, summary, example)
+      Invocation.new(key: key, summary: summary, example: example)
     end
 
     def self.task(key, label, info)
@@ -98,19 +98,19 @@ module AppDevices
         key:        :push,
         title:      "Push notifications",
         info:       {
-          buddy: "The server can send notifications to this phone, for the kinds picked below.",
-          lists: "The server can send notifications to this phone.",
+          familiar: "The server can send notifications to this phone, for the kinds picked below.",
+          lists:    "The server can send notifications to this phone.",
         },
         permission: true,
-        apps:       [:buddy, :lists],
+        apps:       [:familiar, :lists],
         options:    [
           option(
             :push_badges,
             :boolean,
             "Unread count",
-            "The app icon shows how many Buddy messages are unread, and their notifications " \
+            "The app icon shows how many Familiar messages are unread, and their notifications " \
             "clear once they're read anywhere.",
-            apps: [:buddy],
+            apps: [:familiar],
           ),
           option(
             :native_push_replaces_web_push,
@@ -118,7 +118,7 @@ module AppDevices
             "Turn off web push",
             "The kinds picked below stop going to the home-screen web app and browsers, so " \
             "each notification arrives once, here.",
-            apps: [:buddy],
+            apps: [:familiar],
           ),
           option(
             :push_channels,
@@ -127,7 +127,7 @@ module AppDevices
             "The kinds of notifications this phone gets. One left off still goes to the web " \
             "app and browsers.",
             choices: PUSH_CHANNELS,
-            apps:    [:buddy],
+            apps:    [:familiar],
           ),
         ],
         tests:      [
@@ -136,17 +136,18 @@ module AppDevices
             :badge,
             "Test unread count",
             "Puts a 1 on the app icon. Opening the app clears it.",
-            apps: [:buddy],
+            apps: [:familiar],
           ),
         ],
       ),
       Feature.new(
-        key:      :actionable_notifications,
-        title:    "Notification buttons",
-        info:     "A notification shows the buttons its message carries, like Yes or Snooze, so " \
-                  "it can be answered from the Lock Screen. Each press fires the trigger below.",
-        triggers: [
-          trigger(
+        key:         :actionable_notifications,
+        title:       "Notification buttons",
+        info:        "A notification shows the buttons its message carries, like Yes or Snooze, " \
+                     "so it can be answered from the Lock Screen. Each press invokes the " \
+                     "attunement below.",
+        invocations: [
+          invocation(
             :ios_notification_action,
             "A button was pressed",
             "ios_notification_action:action::yes",
@@ -175,7 +176,7 @@ module AppDevices
             :live_activities_push_to_start,
             :boolean,
             "Start when the app is closed",
-            "A timer started somewhere else, like in Buddy, shows here right away. Off, it " \
+            "A timer started somewhere else, like in Familiar, shows here right away. Off, it " \
             "shows the next time the app opens.",
           ),
         ],
@@ -205,33 +206,37 @@ module AppDevices
         ],
       ),
       Feature.new(
-        key:      :hot_links,
-        title:    "Hot links",
-        info:     "Buttons in the Hot Links widget, the app icon's long-press menu, Apple Watch " \
-                  "and the Shortcuts app. One list for every phone, edited under Hot links, " \
-                  "where each place picks its own.",
-        triggers: [
-          trigger(:ios_hot_link, "A trigger hot link was pressed", "ios_hot_link:name::Garage"),
+        key:         :hot_links,
+        title:       "Hot links",
+        info:        "Buttons in the Hot Links widget, the app icon's long-press menu, Apple " \
+                     "Watch and the Shortcuts app. One list for every phone, edited under Hot " \
+                     "links, where each place picks its own.",
+        invocations: [
+          invocation(
+            :ios_hot_link,
+            "An invocation hot link was pressed",
+            "ios_hot_link:name::Garage",
+          ),
         ],
       ),
       Feature.new(
         key:   :widgets,
         title: "Widgets",
         info:  {
-          buddy: "Home Screen and Lock Screen widgets for lists, the agenda, chore boards, " \
-                 "buttons, charts and hot links. Refresh redraws them now.",
-          lists: "Home Screen and Lock Screen buttons that each open a list, and a Control " \
-                 "Center button. Refresh redraws them now.",
+          familiar: "Home Screen and Lock Screen widgets for lists, the agenda, hearths, " \
+                    "buttons, charts and hot links. Refresh redraws them now.",
+          lists:    "Home Screen and Lock Screen buttons that each open a list, and a Control " \
+                    "Center button. Refresh redraws them now.",
         },
-        apps:  [:buddy, :lists],
+        apps:  [:familiar, :lists],
         tasks: [task(:refresh_widgets, "Refresh", "Redraws every widget on this phone now.")],
       ),
       Feature.new(
-        key:      :quick_commands,
-        title:    "Offline queue",
-        info:     "Commands and messages sent from widgets, Shortcuts and hot links wait on the " \
-                  "phone with no signal, then send in order once it's back.",
-        options:  [
+        key:         :quick_commands,
+        title:       "Offline queue",
+        info:        "Commands and messages sent from widgets, Shortcuts and hot links wait on " \
+                     "the phone with no signal, then send in order once it's back.",
+        options:     [
           option(
             :commands_show_confirmations,
             :boolean,
@@ -240,17 +245,17 @@ module AppDevices
             "there's no signal.",
           ),
         ],
-        triggers: [
-          trigger(:tell, "A queued command", "tell:/log water/"),
-          trigger(:ios_command, "Any command from the app", "ios_command:source::widget"),
+        invocations: [
+          invocation(:incant, "A queued command", "incant:/log water/"),
+          invocation(:ios_command, "Any command from the app", "ios_command:source::widget"),
         ],
       ),
       Feature.new(
-        key:      :battery,
-        title:    "Battery",
-        info:     "Sends this phone's battery level and whether it's charging each time either " \
-                  "changes.",
-        options:  [
+        key:         :battery,
+        title:       "Battery",
+        info:        "Sends this phone's battery level and whether it's charging each time " \
+                     "either changes.",
+        options:     [
           option(
             :battery_writes_dashboard,
             :boolean,
@@ -258,15 +263,19 @@ module AppDevices
             "This phone's level shows in the dashboard's battery cell.",
           ),
         ],
-        triggers: [
-          trigger(
+        invocations: [
+          invocation(
             :ios_battery,
             "Level or charging changed",
             "ios_battery:device::phone charging:true",
           ),
-          trigger(:ios_charging, "Plugged in or unplugged", "ios_charging:device::phone charging:true"),
+          invocation(
+            :ios_charging,
+            "Plugged in or unplugged",
+            "ios_charging:device::phone charging:true",
+          ),
         ],
-        tasks:    [
+        tasks:       [
           task(
             :send_battery,
             "Send now",
@@ -275,24 +284,24 @@ module AppDevices
         ],
       ),
       Feature.new(
-        key:        :bluetooth_battery,
-        title:      "Accessory batteries",
-        info:       "Sends the battery level of accessories this device can read: AirPods nearby, " \
-                    "a Pencil on an iPad, a Magic Trackpad, Keyboard or Mouse on a Mac, and " \
-                    "other Bluetooth accessories that report one.",
-        permission: true,
-        triggers:   [
-          trigger(:ios_battery, "An accessory's level changed", "ios_battery:device::airpods"),
+        key:         :bluetooth_battery,
+        title:       "Accessory batteries",
+        info:        "Sends the battery level of accessories this device can read: AirPods " \
+                     "nearby, a Pencil on an iPad, a Magic Trackpad, Keyboard or Mouse on a Mac, " \
+                     "and other Bluetooth accessories that report one.",
+        permission:  true,
+        invocations: [
+          invocation(:ios_battery, "An accessory's level changed", "ios_battery:device::airpods"),
         ],
       ),
       Feature.new(
-        key:        :location,
-        title:      "Location",
-        info:       "Sends this phone's position so Jil tasks can act on where you are.",
-        permission: true,
-        waiting:    "Allow Location for Buddy in Settings, set to Always. It switches on by " \
-                    "itself once you're back in the app.",
-        options:    [
+        key:         :location,
+        title:       "Location",
+        info:        "Sends this phone's position so spells can act on where you are.",
+        permission:  true,
+        waiting:     "Allow Location for Arcana Familiar in Settings, set to Always. It switches " \
+                     "on by itself once you're back in the app.",
+        options:     [
           option(
             :location_mode,
             :select,
@@ -318,7 +327,7 @@ module AppDevices
             :location_feeds_travel,
             :boolean,
             "Travel",
-            "Each arrival and departure also fires the travel trigger, the same as one from a " \
+            "Each arrival and departure also invokes travel, the same as one from a " \
             "Shortcut.",
           ),
           option(
@@ -331,24 +340,24 @@ module AppDevices
             step:    25,
           ),
         ],
-        triggers:   [
-          trigger(:ios_location, "A new position", "ios_location:kind::move"),
-          trigger(:ios_location, "Arrived or left", "ios_location:kind::visit action::arrived"),
-          trigger(
+        invocations: [
+          invocation(:ios_location, "A new position", "ios_location:kind::move"),
+          invocation(:ios_location, "Arrived or left", "ios_location:kind::visit action::arrived"),
+          invocation(
             :ios_location,
             "A saved place",
             "ios_location:kind::region action::departed place::Home",
           ),
-          trigger(:trytravel, "Arrivals and departures", "travel:action::arrived"),
+          invocation(:trytravel, "Arrivals and departures", "travel:action::arrived"),
         ],
       ),
       Feature.new(
-        key:        :health,
-        title:      "Workouts",
-        info:       "Sends each workout saved to Apple Health: its type, duration, calories, " \
-                    "distance and heart rate.",
-        permission: true,
-        options:    [
+        key:         :health,
+        title:       "Workouts",
+        info:        "Sends each workout saved to Apple Health: its type, duration, calories, " \
+                     "distance and heart rate.",
+        permission:  true,
+        options:     [
           option(
             :health_logs_workout_event,
             :boolean,
@@ -362,22 +371,22 @@ module AppDevices
             "Once a day, yesterday's steps, active calories, exercise minutes and sleep.",
           ),
         ],
-        triggers:   [
-          trigger(:ios_workout, "A workout was saved", "ios_workout:type::running"),
-          trigger(:event, "Logged as a Workout event", "event:name::Workout"),
-          trigger(:ios_health, "Daily totals", "ios_health:kind::daily"),
+        invocations: [
+          invocation(:ios_workout, "A workout was saved", "ios_workout:type::running"),
+          invocation(:event, "Logged as a Workout event", "event:name::Workout"),
+          invocation(:ios_health, "Daily totals", "ios_health:kind::daily"),
         ],
-        tasks:      [
+        tasks:       [
           task(:check_workouts, "Check now", "Sends any workouts saved since the last check."),
         ],
       ),
       Feature.new(
-        key:        :calendar,
-        title:      "Calendar",
-        info:       "Sends the events in this phone's calendars, then each one added, changed or " \
-                    "deleted.",
-        permission: true,
-        options:    [
+        key:         :calendar,
+        title:       "Calendar",
+        info:        "Sends the events in this phone's calendars, then each one added, changed " \
+                     "or deleted.",
+        permission:  true,
+        options:     [
           option(
             :calendar_days_back,
             :number,
@@ -404,8 +413,8 @@ module AppDevices
             source: :calendars,
           ),
         ],
-        triggers:   [trigger(:ios_calendar, "An event changed", "ios_calendar:action::added")],
-        tasks:      [
+        invocations: [invocation(:ios_calendar, "An event changed", "ios_calendar:action::added")],
+        tasks:       [
           task(:sync_calendar, "Sync", "Sends the events changed since the last sync."),
           task(
             :resend_calendar,
@@ -415,11 +424,11 @@ module AppDevices
         ],
       ),
       Feature.new(
-        key:        :reminders,
-        title:      "Reminders",
-        info:       "Sends the reminders in this phone's Reminders lists, then each change.",
-        permission: true,
-        options:    [
+        key:         :reminders,
+        title:       "Reminders",
+        info:        "Sends the reminders in this phone's Reminders lists, then each change.",
+        permission:  true,
+        options:     [
           option(
             :reminders_include_completed,
             :boolean,
@@ -435,24 +444,26 @@ module AppDevices
             source: :reminder_lists,
           ),
         ],
-        triggers:   [
-          trigger(
+        invocations: [
+          invocation(
             :ios_reminders,
             "A reminder changed",
             "ios_reminders:action::completed list::Groceries",
           ),
         ],
-        tasks:      [
+        tasks:       [
           task(:sync_reminders, "Sync", "Sends the reminders changed since the last sync."),
         ],
       ),
       Feature.new(
-        key:        :contacts,
-        title:      "Contacts",
-        info:       "Sends this phone's contacts, then each one added, changed or deleted.",
-        permission: true,
-        triggers:   [trigger(:ios_contacts, "A contact changed", "ios_contacts:action::updated")],
-        tasks:      [
+        key:         :contacts,
+        title:       "Contacts",
+        info:        "Sends this phone's contacts, then each one added, changed or deleted.",
+        permission:  true,
+        invocations: [
+          invocation(:ios_contacts, "A contact changed", "ios_contacts:action::updated"),
+        ],
+        tasks:       [
           task(:sync_contacts, "Sync", "Sends the contacts changed since the last sync."),
           task(
             :resend_contacts,
@@ -462,30 +473,31 @@ module AppDevices
         ],
       ),
       Feature.new(
-        key:      :share,
-        title:    "Share sheet",
-        info:     "Adds Buddy to the share sheet, sending a link, text or photo to Jil.",
-        triggers: [trigger(:ios_share, "Sent to Jil", "ios_share:kind::url")],
+        key:         :share,
+        title:       "Share sheet",
+        info:        "Adds Familiar to the share sheet, sending a link, text or photo to your " \
+                     "spells.",
+        invocations: [invocation(:ios_share, "Shared to Familiar", "ios_share:kind::url")],
       ),
       Feature.new(
         key:        :calls,
         title:      "Calls",
-        info:       "On a Mac: when another app starts using the mic, Buddy asks whether to " \
+        info:       "On a Mac: when another app starts using the mic, Familiar asks whether to " \
                     "listen as chat, notes, a meeting or an interview, and records both sides " \
                     "of the call for a full transcript. Needs notifications, the mic, and screen " \
                     "and audio recording.",
         permission: true,
-        waiting:    "Allow notifications and the mic when Buddy asks, and Buddy in System " \
-                    "Settings › Privacy & Security › Screen & System Audio Recording, then quit " \
-                    "and reopen Buddy. It switches on by itself.",
+        waiting:    "Allow notifications and the mic when Familiar asks, and Arcana Familiar in " \
+                    "System Settings › Privacy & Security › Screen & System Audio Recording, then " \
+                    "quit and reopen Familiar. It switches on by itself.",
       ),
     ].map { |feature|
       feature.options ||= []
-      feature.triggers ||= []
+      feature.invocations ||= []
       feature.tasks ||= []
       feature.tests ||= []
       feature.permission = !!feature.permission
-      feature.apps ||= [:buddy]
+      feature.apps ||= [:familiar]
       feature.freeze
     }.freeze
 

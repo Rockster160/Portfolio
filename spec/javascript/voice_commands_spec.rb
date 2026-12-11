@@ -3,7 +3,7 @@ require "rails_helper"
 # What each utterance in a hands-free session asks for, against the account's
 # default phrase lists.
 RSpec.describe "Voice session commands (JS-side)" do
-  let(:module_path) { Rails.root.join("app/javascript/src/pages/byte/voice/commands.js").to_s }
+  let(:module_path) { Rails.root.join("app/javascript/src/pages/familiar/voice/commands.js").to_s }
   let(:prefs) { User::VOICE_PHRASE_DEFAULTS }
 
   def decide(utterance, held: false, pending: false, notes: false, pet: "Byte")

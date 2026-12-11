@@ -5,17 +5,17 @@ module SimpleFin
   # AmazonEnrichment already matches a charge to a row on the board and writes
   # the order number onto it. What it wrote was a one-time copy, though: the
   # board's name at the instant the charge landed got frozen into the memo and
-  # into the categorization prompt's Notes box, and renaming the row afterwards
+  # into the categorization summons's Notes box, and renaming the row afterwards
   # — which is the entire point of the board being editable — left both saying
   # whatever the shipping email had guessed. The 21 Sep charge read
   # "item: Health Care" for a row that had been called "Pill Box" for a day,
-  # and so did the prompt sitting unanswered above it.
+  # and so did the summons sitting unanswered above it.
   #
   # So the link is live now, three ways round:
   #
   #   board renamed   -> every charge holding that order number takes the name
   #   note typed      -> the row on the board is renamed to match
-  #   prompt opened   -> its Notes box is filled from the board AT THAT MOMENT,
+  #   summons opened   -> its Notes box is filled from the board AT THAT MOMENT,
   #                      not from whatever was true when the alert arrived
   #
   # There is one name and the last writer owns it. That is what makes the two
@@ -23,34 +23,34 @@ module SimpleFin
   # way the two can disagree is a board rename, and a board rename is then the
   # most recent thing anybody said.
   #
-  # It rides the trigger bus rather than model callbacks for the reason
+  # It rides the invocation bus rather than model callbacks for the reason
   # RecordLinks::Propagator does: AmazonOrder is a cache-backed PORO with no
   # callbacks to hang anything off, and every writer — both email parsers, the
-  # dashboard channel, Buddy — already goes through AmazonOrder.save and out
+  # dashboard channel, the familiar — already goes through AmazonOrder.save and out
   # through DeliveryEvents.
   #
-  # Nothing here may raise into the write that triggered it. A charge, a prompt
+  # Nothing here may raise into the write that triggered it. A charge, a summons
   # answer and a delivery row are all worth more than the label on them.
   class AmazonNote
-    # The categorization prompt, and the box on it that holds the note. Both
-    # are set by Jil task 422 ("Transaction Categorize Prompt").
-    PROMPT_SOURCE = "transaction_categorize".freeze
+    # The categorization summons, and the box on it that holds the note. Both
+    # are set by spell 422 ("Transaction Categorize Prompt").
+    SUMMONS_SOURCE = "transaction_categorize".freeze
     NOTE_QUESTION = "Notes".freeze
 
     class << self
-      # One string comparison for every trigger that isn't ours. The ownership
-      # check is behind it rather than in front: the board lives under MeCache,
+      # One string comparison for every invocation that isn't ours. The ownership
+      # check is behind it rather than in front: the board lives under MeCrystal,
       # which is the OWNER's cache and nobody else's, and there is no per-user
       # delivery list to fall back to — so a feature granted by mistake must
       # not point somebody else's charges at his packages.
-      def dispatch(user, trigger, payload)
-        scope = trigger.to_s
-        return unless %w[prompt delivery].include?(scope)
-        return unless ::Buddy::Deliveries.available?(user)
+      def dispatch(user, invoked, payload)
+        scope = invoked.to_s
+        return unless %w[summons delivery].include?(scope)
+        return unless ::Familiar::Deliveries.available?(user)
 
-        scope == "prompt" ? on_prompt(payload) : on_delivery(payload)
+        scope == "summons" ? on_summons(payload) : on_delivery(payload)
       rescue ::StandardError => e
-        ::Rails.logger.warn("[SimpleFin::AmazonNote] #{trigger} failed: #{e.class}: #{e.message}")
+        ::Rails.logger.warn("[SimpleFin::AmazonNote] #{invoked} failed: #{e.class}: #{e.message}")
         nil
       end
 
@@ -74,7 +74,7 @@ module SimpleFin
       #
       # `name` starts life as a copy of `listed_name` — AmazonEmailParser does
       # `o.name ||= o.listed_name` — so a `name` that has diverged from it is
-      # one somebody typed, on the dashboard or through Buddy, and it beats
+      # one somebody typed, on the dashboard or through the familiar, and it beats
       # anything Amazon said. Failing that the product title, shortened,
       # because a title is at least the thing; `listed_name` ("item: Health
       # Care") is the department it was filed under.
@@ -163,45 +163,45 @@ module SimpleFin
           ::AmazonOrder.by_order(amazon["order_id"]).first
       end
 
-      def on_prompt(prompt)
-        return unless prompt.respond_to?(:params)
-        return unless prompt.params.to_h["source"].to_s == PROMPT_SOURCE
+      def on_summons(summons)
+        return unless summons.respond_to?(:params)
+        return unless summons.params.to_h["source"].to_s == SUMMONS_SOURCE
 
-        return fill_note!(prompt) if attr_of(prompt, :state).to_s == "load"
+        return fill_note!(summons) if attr_of(summons, :state).to_s == "load"
 
-        answered!(prompt) if attr_of(prompt, :status).to_s == "complete"
+        answered!(summons) if attr_of(summons, :status).to_s == "complete"
       end
 
-      # The Notes box, filled from the board as the prompt is OPENED. The page
-      # and Buddy::PromptForm both fire `prompt:state:load` and then re-read,
-      # which is the whole mechanism — task 422 writes a skeleton and the load
-      # listeners say what is actually in it. Idempotent, as every load
-      # listener has to be: re-firing sets the same default again.
+      # The Notes box, filled from the board as the summons is OPENED. The page
+      # and Familiar::SummonsForm both fire `summons:state:load` and then re-read,
+      # which is the whole mechanism — spell 422 writes a skeleton and the load
+      # attunements say what is actually in it. Idempotent, as every load
+      # attunement has to be: re-firing sets the same default again.
       # rubocop:disable Naming/PredicateMethod -- it writes; `?` would imply a query
-      def fill_note!(prompt)
-        note = note_for(charge_for(prompt))
+      def fill_note!(summons)
+        note = note_for(charge_for(summons))
         return false if note.blank?
 
-        options = Array(prompt.options).deep_dup
+        options = Array(summons.options).deep_dup
         question = options.find { |opt| opt.is_a?(::Hash) && opt["question"].to_s == NOTE_QUESTION }
         return false if question.nil? || question["default"].to_s == note
 
         question["default"] = note
-        prompt.update!(options: options)
+        summons.update!(options: options)
         true
       end
       # rubocop:enable Naming/PredicateMethod
 
-      def answered!(prompt)
-        note = prompt.response.to_h[NOTE_QUESTION].to_s.squish
+      def answered!(summons)
+        note = summons.response.to_h[NOTE_QUESTION].to_s.squish
         return false if note.blank?
 
-        transaction = charge_for(prompt)
+        transaction = charge_for(summons)
         return false if transaction.blank?
 
         # An Amazon charge carries the name in its own `memo` column, and
         # `display_memo` prefers that over the event's notes — so answering the
-        # prompt has to move it, or the answer sits invisible behind the name
+        # summons has to move it, or the answer sits invisible behind the name
         # the board had last week. Only for a charge that IS linked: on
         # anything else the memo stays empty on purpose and the note shows
         # through from the event, which is what `memo_from_event?` renders.
@@ -223,16 +223,16 @@ module SimpleFin
         push!(order)
       end
 
-      def charge_for(prompt)
-        event_id = prompt.params.to_h["action_event_id"]
+      def charge_for(summons)
+        event_id = summons.params.to_h["action_event_id"]
         return nil if event_id.blank?
 
         ::BankTransaction.find_by(action_event_id: event_id)
       end
 
-      # A trigger payload is either a flat hash (`delivery`) or the record
-      # itself carrying its execution attrs (`prompt`, where `state` / `status`
-      # ride along via Jilable#with_jil_attrs rather than in a hash beside it).
+      # An invocation payload is either a flat hash (`delivery`) or the record
+      # itself carrying its cast attrs (`summons`, where `state` / `status`
+      # ride along via Castable#with_arcana_attrs rather than in a hash beside it).
       def attr_of(payload, key)
         return payload[key] || payload[key.to_s] if payload.is_a?(::Hash)
 

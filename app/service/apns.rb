@@ -26,8 +26,8 @@ class Apns
   TIMEOUT = 10
   # Each app's env var and default topic.
   TOPICS = {
-    buddy: ["PORTFOLIO_APNS_TOPIC", "com.ardesian.buddy"],
-    lists: ["PORTFOLIO_APNS_LISTS_TOPIC", "com.ardesian.lists"],
+    familiar: ["PORTFOLIO_APNS_TOPIC", "com.ardesian.arcana-familiar"],
+    lists:    ["PORTFOLIO_APNS_LISTS_TOPIC", "com.ardesian.lists"],
   }.freeze
   # Statuses that mean the device token will never work again.
   DEAD_REASONS = [:BadDeviceToken, :Unregistered, :DeviceTokenNotForTopic, :ExpiredToken].freeze
@@ -45,8 +45,8 @@ class Apns
     end
 
     # An app's topic is its bundle id (AppDevice::APPS), each movable by env.
-    def topic(app=:buddy)
-      name, default = TOPICS.fetch(app.to_s.to_sym) { TOPICS[:buddy] }
+    def topic(app=:familiar)
+      name, default = TOPICS.fetch(app.to_s.to_sym) { TOPICS[:familiar] }
       ENV.fetch(name, default)
     end
 
@@ -63,7 +63,7 @@ class Apns
       collapse_id: nil,
       expiration: nil,
       topic_suffix: nil,
-      app: :buddy)
+      app: :familiar)
       return Result.new(status: 0, reason: :NoToken) if token.blank?
 
       env = environment.to_s == "development" ? :development : :production

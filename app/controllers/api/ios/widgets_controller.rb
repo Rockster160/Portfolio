@@ -23,7 +23,7 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
           important: list_item.important?,
         }
       },
-      buttons: task_buttons(params[:tasks]),
+      buttons: spell_buttons(params[:spells]),
     }
   end
 
@@ -52,23 +52,23 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
     }
   end
 
-  # One board's pet, or every board's with `all`.
-  def board
-    boards = ByteConversation.accessible_boards_for(current_user)
-    boards = boards.where(id: params[:id]) unless params[:id].to_s == "all"
-    boards = boards.to_a
-    raise ActiveRecord::RecordNotFound if boards.empty?
+  # One hearth's pet, or every hearth's with `all`.
+  def hearth
+    hearths = Conversation.accessible_hearths_for(current_user)
+    hearths = hearths.where(id: params[:id]) unless params[:id].to_s == "all"
+    hearths = hearths.to_a
+    raise ActiveRecord::RecordNotFound if hearths.empty?
 
     render json: {
       id:   params[:id].to_s,
-      name: boards.one? ? boards.first.display_name : "Boards",
-      url:  boards.one? ? byte_url("/board/#{boards.first.id}") : byte_url("/board"),
-      pets: boards.map { |board| pet_wire(board) },
+      name: hearths.one? ? hearths.first.display_name : "Hearths",
+      url:  hearths.one? ? familiar_url("/hearth/#{hearths.first.id}") : familiar_url("/hearth"),
+      pets: hearths.map { |hearth| pet_wire(hearth) },
     }
   end
 
   def buttons
-    render json: { buttons: task_buttons(params[:tasks]) }
+    render json: { buttons: spell_buttons(params[:spells]) }
   end
 
   def panels
@@ -91,10 +91,10 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
   # A pet face drawn as SVG, as a PNG a widget can show.
   def face
     theme = params[:theme].to_s
-    raise ActiveRecord::RecordNotFound unless Buddy::Themes.keys.map(&:to_s).include?(theme)
+    raise ActiveRecord::RecordNotFound unless Familiar::Themes.keys.map(&:to_s).include?(theme)
 
     expression = params[:expression].to_s.gsub(/[^\w-]/, "")
-    path = Rails.root.join("app/assets/images/buddy/#{theme}/face_#{expression}.svg")
+    path = Rails.root.join("app/assets/images/familiar/#{theme}/face_#{expression}.svg")
     raise ActiveRecord::RecordNotFound unless File.exist?(path)
 
     send_png(SvgRaster.png(File.read(path), width: params[:width] || 300))
@@ -135,24 +135,24 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
     }.compact
   end
 
-  def pet_wire(board)
-    expression = Buddy::BoardFace.for(board).presence || "neutral"
+  def pet_wire(hearth)
+    expression = Familiar::HearthFace.for(hearth).presence || "neutral"
     {
-      id:            board.id.to_s,
-      name:          board.buddy_name,
-      mood:          board.buddy_expression,
+      id:            hearth.id.to_s,
+      name:          hearth.familiar_name,
+      mood:          hearth.familiar_expression,
       expression:    expression,
-      image_url:     face_image_url(board.buddy_theme, expression),
-      thinking:      thinking_about(board),
-      thinking_icon: thinking_icon(board),
-      color:         Buddy::Themes.for(board.buddy_theme)[:color],
-      url:           byte_url("/board/#{board.id}"),
+      image_url:     face_image_url(hearth.familiar_theme, expression),
+      thinking:      thinking_about(hearth),
+      thinking_icon: thinking_icon(hearth),
+      color:         Familiar::Themes.for(hearth.familiar_theme)[:color],
+      url:           familiar_url("/hearth/#{hearth.id}"),
     }.compact
   end
 
   def face_image_url(theme, expression)
     # Through `helpers`: the face paths come from the asset pipeline's view helpers.
-    path = helpers.buddy_face_url(theme, expression)
+    path = helpers.familiar_face_url(theme, expression)
     return if path.blank?
     return absolute(path) unless path.to_s.end_with?(".svg")
 
@@ -160,49 +160,49 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
     absolute("/api/ios/widgets/faces/#{theme}/#{drawn}.png")
   end
 
-  # The board's speech bubble, strongest first: a yell, the most urgent item
+  # The hearth's speech bubble, strongest first: a yell, the most urgent item
   # on its list, then a dream raised for its groups.
-  def thinking_about(board)
-    yell = Buddy::BoardYell.wire(board).first
+  def thinking_about(hearth)
+    yell = Familiar::HearthYell.wire(hearth).first
     return yell["body"] if yell.present?
 
-    urgent = Buddy::BoardList.items(board).find { |wire|
+    urgent = Familiar::HearthList.items(hearth).find { |wire|
       wire[:priority].to_s == "very_high" && !wire[:checked]
     }
     return urgent[:name] if urgent
 
-    dream = Buddy::Alerts.dreams(board.user).find { |alert|
-      Buddy::BoardFace.overlap?(alert.groups, board.chore_tags)
+    dream = Familiar::Omens.dreams(hearth.user).find { |omen|
+      Familiar::HearthFace.overlap?(omen.groups, hearth.chore_tags)
     }
     dream&.body
   rescue StandardError
     nil
   end
 
-  def thinking_icon(board)
-    Buddy::BoardYell.wire(board).first&.dig("icon")
+  def thinking_icon(hearth)
+    Familiar::HearthYell.wire(hearth).first&.dig("icon")
   rescue StandardError
     nil
   end
 
-  # Jil tasks as buttons, each wearing what its monitor tile last said, so a
+  # Spells as buttons, each wearing what its monitor tile last said, so a
   # toggle shows its state the way the big buttons on a list do.
-  def task_buttons(ids)
+  def spell_buttons(ids)
     ids = ids.to_s.split(/[,|]/).map(&:strip).compact_blank
     return [] if ids.empty?
 
-    tasks = current_user.accessible_tasks.where(id: ids).index_by { |task| task.id.to_s }
+    spells = current_user.accessible_spells.where(id: ids).index_by { |spell| spell.id.to_s }
     ids.filter_map { |id|
-      task = tasks[id]
-      next if task.nil?
+      spell = spells[id]
+      next if spell.nil?
 
-      key = task.monitor && Jil::Methods::Monitor.widget_key(current_user, task.monitor)
+      key = spell.monitor && Arcana::Runes::Monitor.widget_key(current_user, spell.monitor)
       frame = key && Rails.cache.read(key)
       frame_data = frame.to_h.with_indifferent_access
       shown = frame_data[:data].to_h.with_indifferent_access
       {
-        id:     task.id.to_s,
-        name:   [shown[:label], shown[:text], frame_data[:result], task.name].find(&:present?),
+        id:     spell.id.to_s,
+        name:   [shown[:label], shown[:text], frame_data[:result], spell.name].find(&:present?),
         state:  frame_data[:result].presence,
         on:     shown.key?(:on) ? ActiveModel::Type::Boolean.new.cast(shown[:on]) : nil,
         style:  {
@@ -210,7 +210,7 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
           color:      shown[:textColor].presence,
           background: shown[:color].presence,
         }.compact,
-        action: { kind: :task, value: task.id.to_s },
+        action: { kind: :spell, value: spell.id.to_s },
       }.compact
     }
   end

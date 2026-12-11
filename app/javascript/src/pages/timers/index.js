@@ -89,7 +89,7 @@ function bootOwner(root) {
 
   const activeSlug = root.dataset.activePageSlug || null;
   // Always pull from the store rather than capturing once at boot — the
-  // page record can be updated via broadcast (e.g. a Jil task adding
+  // page record can be updated via broadcast (e.g. a spell adding
   // page buttons), and downstream consumers like the buttons row need
   // to see those updates.
   const getActivePage = () => activeSlug
@@ -330,8 +330,8 @@ function wireQuickRowLive(root, store, actions, activePageId) {
 
 // Page-level action buttons: a row of links rendered above the quick
 // pills, one per TimerPageButton on the active page. Each button is a
-// generic outbound link — typically pointing at a Jil page/form task
-// (`/jil/p/:id` / `/jil/f/:id`) but the model has no opinion, so
+// generic outbound link — typically pointing at an Arcana scroll or form
+// (`/arcana/scrolls/:id` / `/arcana/forms/:id`) but the model has no opinion, so
 // users can wire any URL they want.
 function wirePageButtons(root, store, getActivePage) {
   function repaint() {

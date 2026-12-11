@@ -13,9 +13,9 @@ require "rails_helper"
 #
 # So this reads both files and checks they still agree. No DOM, no browser —
 # the failure mode is a missing NAME, which is a text comparison.
-RSpec.describe "Buddy reminder editor field reset" do
-  let(:markup_path) { Rails.root.join("app/views/byte/show.html.erb") }
-  let(:script_path) { Rails.root.join("app/javascript/src/pages/byte/buddy/reminders.js") }
+RSpec.describe "Familiar reminder editor field reset" do
+  let(:markup_path) { Rails.root.join("app/views/familiar/show.html.erb") }
+  let(:script_path) { Rails.root.join("app/javascript/src/pages/familiar/reminders.js") }
 
   # Painted unconditionally on open, or structural (a button, a static label),
   # so they can't carry a stale value between rows. Plus the selects whose
@@ -29,11 +29,11 @@ RSpec.describe "Buddy reminder editor field reset" do
 
   def editor_markup
     html = markup_path.read
-    html[html.index("data-byte-reminder-edit")...html.index("data-byte-settings-modal")]
+    html[html.index("data-familiar-reminder-edit")...html.index("data-familiar-settings-modal")]
   end
 
   def declared_fields
-    editor_markup.scan(/data-byte-edit-([a-z-]+)/).flatten.uniq.sort
+    editor_markup.scan(/data-familiar-edit-([a-z-]+)/).flatten.uniq.sort
   end
 
   def reset_list(constant)
@@ -66,9 +66,9 @@ RSpec.describe "Buddy reminder editor field reset" do
   # `hidden` attribute's UA rule, so a flex container stays on screen when JS
   # hides it. Every container the editor toggles needs its own guard.
   it "guards each toggled container against the display/hidden trap" do
-    css = Rails.root.join("app/assets/stylesheets/pages/byte.scss").read
+    css = Rails.root.join("app/assets/stylesheets/pages/familiar.scss").read
 
-    %w[byte-edit-row byte-edit-repeat byte-edit-days byte-modal-label].each do |klass|
+    %w[familiar-edit-row familiar-edit-repeat familiar-edit-days familiar-modal-label].each do |klass|
       guarded = css.include?(".#{klass}[hidden]") || rule_block(css, klass).include?("&[hidden]")
 
       expect(guarded).to be(true),

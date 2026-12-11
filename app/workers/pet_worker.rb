@@ -1,4 +1,4 @@
-# Passes one thing to terminal-pet on the Mac - see ByteLocal.pet.
+# Passes one thing to terminal-pet on the Mac - see MacAgent.pet.
 #
 # Off the request on purpose: logging a drink or ticking a row must not wait on
 # a machine that is often asleep.
@@ -15,7 +15,7 @@ class PetWorker
   end
 
   def perform(verb, words=[])
-    result = ByteLocal.pet(verb, words)
+    result = MacAgent.pet(verb, words)
     return if result[:ok]
 
     PrettyLogger.info("[Pet] #{verb} #{words.join(" ")}: #{result[:reply] || result[:error]}")

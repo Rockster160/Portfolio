@@ -36,18 +36,18 @@ class ApplicationController < ActionController::Base
 
   private
 
-  def jil_trigger(scope, data={})
-    Jil.trigger(current_user, scope, data, auth: jil_auth_type, auth_id: jil_auth_id)
+  def invoke_scope(scope, data={})
+    Arcana.invoke(current_user, scope, data, auth: arcana_auth_type, auth_id: arcana_auth_id)
   end
 
-  def jil_auth_type
+  def arcana_auth_type
     return @auth_type if @auth_type
-    return :trigger if current_user.blank?
+    return :invoke if current_user.blank?
 
     current_user.guest? ? :guest : :userpass
   end
 
-  def jil_auth_id
+  def arcana_auth_id
     @auth_type_id || current_user&.id
   end
 
@@ -169,7 +169,7 @@ class ApplicationController < ActionController::Base
   end
 
   # Anything a signed-in person sends that can change something is one
-  # interaction, so "undo" can find it. A request carrying an API key is a
+  # interaction, so a dispel can find it. A request carrying an API key is a
   # machine (HASS, a script) and is background. Reading a page never opens one.
   def open_interaction(&)
     user = current_user

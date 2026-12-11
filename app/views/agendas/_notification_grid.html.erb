@@ -2,7 +2,7 @@
     Use either `form:` (fields_for inside a form_with) or omit it for
     standalone `data-notify-attr` inputs that the index page PATCHes. %>
 <% setting ||= AgendaNotificationSetting.new %>
-<% kinds      = %w[task event trigger] %>
+<% kinds      = %w[task event invocation] %>
 <% recurrence = %w[oneoff recurring] %>
 
 <div class="agenda-notif-grid">

@@ -1,5 +1,5 @@
 # Plain prompts on the server's own OpenAI key, for the site's own plumbing.
-# Anything a person sets up runs through Jil's GPT.connection and GPTRequest on
+# Anything a person sets up runs through Arcana's Oracle.connection and OracleRequest on
 # their key instead.
 module ChatGPT
   module_function
@@ -11,7 +11,7 @@ module ChatGPT
   def ask(str)
     response = client.chat(
       parameters: {
-        model:    GPTRequest::MODEL,
+        model:    OracleRequest::MODEL,
         messages: [{ role: "user", content: str }],
       },
     )

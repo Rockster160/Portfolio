@@ -8,23 +8,23 @@ class Api::Ios::CatalogController < Api::Ios::BaseController
   def show
     render json: {
       lists:                   lists,
-      tasks:                   tasks,
-      routines:                routines,
-      boards:                  boards,
+      spells:                  spells,
+      rituals:                 rituals,
+      hearths:                 hearths,
       panels:                  panels,
       agendas:                 agendas,
       conversations:           conversations,
       places:                  places,
-      primary_conversation_id: ByteConversation.primary_for(current_user)&.id,
+      primary_conversation_id: Conversation.primary_for(current_user)&.id,
       web_paths:               {
-        buddy:   byte_url("/"),
-        board:   byte_url("/board"),
-        agenda:  absolute("/agenda"),
-        lists:   absolute("/lists"),
-        timers:  absolute("/timers"),
-        prompts: absolute("/prompts"),
-        jil:     absolute("/jil/tasks"),
-        devices: absolute("/account/app_devices"),
+        familiar: familiar_url("/"),
+        hearth:   familiar_url("/hearth"),
+        agenda:   absolute("/agenda"),
+        lists:    absolute("/lists"),
+        timers:   absolute("/timers"),
+        summons:  absolute("/summons"),
+        arcana:   absolute("/arcana/spells"),
+        devices:  absolute("/account/app_devices"),
       },
     }
   end
@@ -47,22 +47,27 @@ class Api::Ios::CatalogController < Api::Ios::BaseController
     }
   end
 
-  def tasks
-    scope = current_user.accessible_tasks.active.enabled.order(:name)
-    scope.reject(&:function?).map { |task|
-      icon = task.monitor.present? ? "dot.radiowaves.left.and.right" : nil
-      item(task.id, task.name, subtitle: task.listener, icon: icon)
+  def spells
+    scope = current_user.accessible_spells.active.enabled.order(:name)
+    scope.reject(&:sigil?).map { |spell|
+      icon = spell.monitor.present? ? "dot.radiowaves.left.and.right" : nil
+      item(spell.id, spell.name, subtitle: spell.attunement, icon: icon)
     }
   end
 
-  def routines
-    routines = current_user.buddy_routines.where(enabled: true).order(:position)
-    routines.map { |routine| item(routine.id, routine.name, icon: routine.board_icon) }
+  def rituals
+    rituals = current_user.rituals.where(enabled: true).order(:position)
+    rituals.map { |ritual| item(ritual.id, ritual.name, icon: ritual.hearth_icon) }
   end
 
-  def boards
-    ByteConversation.accessible_boards_for(current_user).map { |board|
-      item(board.id, board.display_name, subtitle: board.buddy_name, icon: board.buddy_theme)
+  def hearths
+    Conversation.accessible_hearths_for(current_user).map { |hearth|
+      item(
+        hearth.id,
+        hearth.display_name,
+        subtitle: hearth.familiar_name,
+        icon:     hearth.familiar_theme,
+      )
     }
   end
 
@@ -74,16 +79,16 @@ class Api::Ios::CatalogController < Api::Ios::BaseController
   end
 
   def agendas
-    ids = Buddy::Context.agenda_source_map(current_user).keys
+    ids = Familiar::Context.agenda_source_map(current_user).keys
     Agenda.where(id: ids).order(:name).map { |agenda|
       item(agenda.id, agenda.name, color: agenda.color)
     }
   end
 
   def conversations
-    threads = current_user.byte_conversations.active.buddy.order(last_message_at: :desc)
+    threads = current_user.conversations.active.familiar.order(last_message_at: :desc)
     threads.map { |thread|
-      item(thread.id, thread.display_name, subtitle: thread.buddy_name, icon: thread.buddy_theme)
+      item(thread.id, thread.display_name, subtitle: thread.familiar_name, icon: thread.familiar_theme)
     }
   end
 

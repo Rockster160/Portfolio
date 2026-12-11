@@ -3,7 +3,7 @@
 // Everything here is scoped under `.record-links-page`, and the form controls
 // are styled explicitly rather than inherited. `components/forms.scss` styles
 // bare `input[type="text"]` with a dark slate `color` and NO background, which
-// is invisible on a dark panel — that is exactly how the old Byte drawer panel
+// is invisible on a dark panel — that is exactly how the old Familiar drawer panel
 // ended up showing "name is exactly" followed by what looked like empty space.
 // The values were always there; you just couldn't see them.
 

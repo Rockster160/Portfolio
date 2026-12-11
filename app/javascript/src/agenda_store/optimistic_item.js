@@ -80,7 +80,7 @@
       "post-travel-to":        "",
       "post-travel-minutes":   0,
       "post-arrive-at-epoch":  "",
-      "trigger-expression":    "",
+      "invocation-expression": "",
       "schedule":              "",
       "attendees":             "[]",
       "organizer":             "null",

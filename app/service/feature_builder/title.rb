@@ -19,7 +19,7 @@ module FeatureBuilder
 
     # The model's title for `text`, or nil when it gave none.
     def for(text, user:)
-      result = ::Buddy::GPT::Client.new(model: MODEL).stream(
+      result = ::Familiar::Oracle::Client.new(model: MODEL).stream(
         instructions: PROMPT,
         input:        [{ role: :user, content: [{ type: :input_text, text: text.to_s[0, MAX_CHARS] }] }],
       )
@@ -37,7 +37,7 @@ module FeatureBuilder
     end
 
     def record_usage(result, user)
-      ::BuddyUsage.record!(result, user: user, kind: :build_title)
+      ::FamiliarUsage.record!(result, user: user, kind: :build_title)
     rescue StandardError => e
       Rails.logger.warn("[FeatureBuilder::Title] usage record failed: #{e.class}: #{e.message}")
     end

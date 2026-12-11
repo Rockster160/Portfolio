@@ -274,7 +274,7 @@ const IconPool = (function () {
   }
 
   // Custom icons are written by NAME in prose (`[hicon Fae]`) — that's what a
-  // person, or Buddy, can actually type. Mirrors HouseholdIcon.normalize_name
+  // person, or the familiar, can actually type. Mirrors HouseholdIcon.normalize_name
   // on the server, which is what makes "Kitty Litter", "kitty-litter" and
   // "kitty_litter" the same icon on both sides. Deliberately NOT `normalize`
   // above: that one strips separators entirely for search scoring, where

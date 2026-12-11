@@ -162,7 +162,7 @@ class GameTemplate < ApplicationRecord
 
   def self.random_short_key
     loop {
-      candidate = Array.new(4) { ::Task::SHORT_KEY_CHARS.sample }.join
+      candidate = Array.new(4) { ::Spell::SHORT_KEY_CHARS.sample }.join
       break candidate unless exists?(short_key: candidate)
     }
   end

@@ -13,7 +13,7 @@ class ChoreHousehold < ApplicationRecord
 
   has_many :memberships,
     class_name: "ChoreHouseholdMembership",
-    dependent: :destroy
+    dependent:  :destroy
   has_many :members, through: :memberships, source: :user
   has_many :chores, dependent: :destroy
   has_many :icons, class_name: "HouseholdIcon", dependent: :destroy
@@ -30,7 +30,7 @@ class ChoreHousehold < ApplicationRecord
 
   # The member somebody meant by a bare name. First name exactly, then a
   # username it is contained in - the same two passes in the same order that
-  # Buddy::ToolContext#resolve_household_user has always used, moved here so
+  # Familiar::TalentContext#resolve_household_user has always used, moved here so
   # there is one answer to "who is <name>" rather than one per caller. Nil when
   # nobody goes by it, which the caller has to handle: reaching the wrong person
   # is worse than reaching nobody.

@@ -26,7 +26,7 @@ class AmzUpdatesChannel < ApplicationCable::Channel
       # so its contents (URLs full of digits) can't confuse time parsing.
       meta, name = parse_metadata(name)
 
-      sub, datetime = ::Jarvis::Times.extract_time(name, context: :future)
+      sub, datetime = ::Parsing::Times.extract_time(name, context: :future)
       name = name.gsub(sub, "") unless sub.nil?
 
       order ||= AmazonOrder.create(carrier: :manual) if json.key?(:add)

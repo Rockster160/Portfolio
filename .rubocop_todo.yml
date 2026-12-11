@@ -17,8 +17,8 @@ Layout/LineLength:
 # Configuration parameters: IgnoreLiteralBranches, IgnoreConstantBranches, IgnoreDuplicateElseBranch.
 Lint/DuplicateBranch:
   Exclude:
-    - 'app/service/jil/methods/array.rb'
-    - 'app/service/jil/methods/string.rb'
+    - 'app/service/arcana/methods/array.rb'
+    - 'app/service/arcana/methods/string.rb'
     - 'app/service/printer_notify.rb'
     - 'app/service/tokenizing/node.rb'
 
@@ -77,7 +77,7 @@ Lint/ShadowedException:
 # Configuration parameters: AllowComments, AllowNil.
 Lint/SuppressedException:
   Exclude:
-    - 'app/service/jil/methods/global.rb'
+    - 'app/service/arcana/methods/global.rb'
 
 # Offense count: 3
 Lint/UnreachableCode:
@@ -93,10 +93,10 @@ Lint/UnreachableCode:
 Lint/UnusedMethodArgument:
   Exclude:
     - 'app/models/slack_notifier.rb'
-    - 'app/service/jil/executor.rb'
+    - 'app/service/arcana/executor.rb'
     - 'app/service/money_bucket_json.rb'
     - 'app/service/tesla_control.rb'
-    - 'app/service/trigger_data.rb'
+    - 'app/service/invoke_data.rb'
 
 # Offense count: 3
 # This cop supports safe autocorrection (--autocorrect).
@@ -135,10 +135,10 @@ Naming/MethodName:
   Exclude:
     - 'app/concerns/memoizable.rb'
     - 'app/models/flash_card.rb'
-    - 'app/service/jil/methods/global.rb'
-    - 'app/service/jil/methods/monitor.rb'
-    - 'app/service/jil/methods/oauth.rb'
-    - 'app/service/jil/methods/whisper.rb'
+    - 'app/service/arcana/methods/global.rb'
+    - 'app/service/arcana/methods/monitor.rb'
+    - 'app/service/arcana/methods/oauth.rb'
+    - 'app/service/arcana/methods/whisper.rb'
     - 'app/service/number_parser.rb'
     - 'app/service/tesla_command.rb'
     - 'lib/tasks/generate_map.rake'
@@ -156,7 +156,7 @@ Naming/MethodParameterName:
 Naming/PredicateMethod:
   Exclude:
     - 'app/models/list_item.rb'
-    - 'app/service/jil/methods/email.rb'
+    - 'app/service/arcana/methods/email.rb'
     - 'app/service/tesla_control.rb'
 
 # Offense count: 1
@@ -167,7 +167,7 @@ Naming/PredicateMethod:
 # MethodDefinitionMacros: define_method, define_singleton_method
 Naming/PredicatePrefix:
   Exclude:
-    - 'app/service/jil/methods/list.rb'
+    - 'app/service/arcana/methods/list.rb'
 
 # Offense count: 14
 # Configuration parameters: EnforcedStyle, AllowedIdentifiers, AllowedPatterns, ForbiddenIdentifiers, ForbiddenPatterns.
@@ -191,7 +191,7 @@ Naming/VariableNumber:
 # Offense count: 1
 RSpec/BeforeAfterAll:
   Exclude:
-    - 'spec/services/jarvis_spec.rb'
+    - 'spec/services/speak_spec.rb'
 
 # Offense count: 35
 # Configuration parameters: Prefixes, AllowedPatterns.
@@ -199,14 +199,14 @@ RSpec/BeforeAfterAll:
 RSpec/ContextWording:
   Exclude:
     - 'spec/services/amazon_email_parser_spec.rb'
-    - 'spec/services/jarvis_spec.rb'
-    - 'spec/services/jil/executor_spec.rb'
-    - 'spec/services/jil/methods/action_event_spec.rb'
-    - 'spec/services/jil/methods/boolean_spec.rb'
-    - 'spec/services/jil/methods/global_spec.rb'
-    - 'spec/services/jil/methods/numeric_spec.rb'
-    - 'spec/services/jil/methods/string_spec.rb'
-    - 'spec/services/jil/parser_spec.rb'
+    - 'spec/services/speak_spec.rb'
+    - 'spec/services/arcana/executor_spec.rb'
+    - 'spec/services/arcana/methods/action_event_spec.rb'
+    - 'spec/services/arcana/methods/boolean_spec.rb'
+    - 'spec/services/arcana/methods/global_spec.rb'
+    - 'spec/services/arcana/methods/numeric_spec.rb'
+    - 'spec/services/arcana/methods/string_spec.rb'
+    - 'spec/services/arcana/parser_spec.rb'
     - 'spec/services/url_analyzer_spec.rb'
 
 # Offense count: 2
@@ -215,20 +215,20 @@ RSpec/ContextWording:
 # DisallowedExamples: works
 RSpec/ExampleWording:
   Exclude:
-    - 'spec/services/jil/methods/string_spec.rb'
+    - 'spec/services/arcana/methods/string_spec.rb'
 
 # Offense count: 1
 # This cop supports safe autocorrection (--autocorrect).
 RSpec/ExpectActual:
   Exclude:
-    - 'spec/services/jil/methods/array_spec.rb'
+    - 'spec/services/arcana/methods/array_spec.rb'
 
 # Offense count: 33
 # Configuration parameters: AssignmentOnly.
 RSpec/InstanceVariable:
   Exclude:
-    - 'spec/services/jarvis_spec.rb'
-    - 'spec/services/listener_spec.rb'
+    - 'spec/services/speak_spec.rb'
+    - 'spec/services/attunement_spec.rb'
 
 # Offense count: 17
 # Configuration parameters: EnforcedStyle, IgnoreSharedExamples.
@@ -258,9 +258,9 @@ RSpec/RepeatedExampleGroupDescription:
 RSpec/SpecFilePathFormat:
   Exclude:
     - 'spec/requests/alexa_spec.rb'
-    - 'spec/services/jil/methods/array_spec.rb'
-    - 'spec/services/jil/methods/function_spec.rb'
-    - 'spec/services/listener_spec.rb'
+    - 'spec/services/arcana/methods/array_spec.rb'
+    - 'spec/services/arcana/methods/function_spec.rb'
+    - 'spec/services/attunement_spec.rb'
     - 'spec/services/query_spec.rb'
 
 # Offense count: 3
@@ -268,7 +268,7 @@ RSpec/SpecFilePathFormat:
 RSpec/VerifiedDoubles:
   Exclude:
     - 'spec/services/amazon_email_parser_spec.rb'
-    - 'spec/services/jarvis_spec.rb'
+    - 'spec/services/speak_spec.rb'
 
 # Offense count: 2
 # Configuration parameters: Severity.
@@ -340,14 +340,14 @@ Rails/SkipsModelValidations:
     - 'app/models/avatar.rb'
     - 'app/models/bowler_set.rb'
     - 'app/models/bowling_set.rb'
-    - 'app/models/execution.rb'
+    - 'app/models/cast_log.rb'
     - 'app/models/user.rb'
     - 'app/models/user_list.rb'
 
 # Offense count: 1
 Rails/TimeZoneAssignment:
   Exclude:
-    - 'spec/services/jarvis_spec.rb'
+    - 'spec/services/speak_spec.rb'
 
 # Offense count: 4
 Rails/UniqueValidationWithoutIndex:
@@ -361,7 +361,7 @@ Rails/UniqueValidationWithoutIndex:
 # Configuration parameters: Severity.
 Rails/WhereNotWithMultipleConditions:
   Exclude:
-    - 'app/models/execution.rb'
+    - 'app/models/cast_log.rb'
 
 # Offense count: 1
 Security/Eval:
@@ -391,7 +391,7 @@ Style/BlockDelimiters:
     - 'lib/capistrano/tasks/sidekiq.rake'
     - 'lib/capistrano/tasks/write_commit_sha.rake'
     - 'lib/core_extensions/core_extensions.rb'
-    - 'proxy/listener.rb'
+    - 'proxy/attunement.rb'
 
 # Offense count: 11
 Style/ClassVars:
@@ -400,7 +400,7 @@ Style/ClassVars:
     - 'app/models/user.rb'
     - 'app/service/amazon_order.rb'
     - 'app/service/calculator.rb'
-    - 'app/service/jarvis.rb'
+    - 'app/service/incantation.rb'
 
 # Offense count: 3
 # This cop supports safe autocorrection (--autocorrect).
@@ -415,7 +415,7 @@ Style/EmptyElse:
 # Configuration parameters: AllowedVariables.
 Style/GlobalVars:
   Exclude:
-    - 'app/service/jil/executor.rb'
+    - 'app/service/arcana/executor.rb'
 
 # Offense count: 38
 # This cop supports safe autocorrection (--autocorrect).
@@ -441,7 +441,7 @@ Style/OptionalArguments:
 Style/OptionalBooleanParameter:
   Exclude:
     - 'app/models/concerns/color_generator.rb'
-    - 'app/service/jil/methods/action_event.rb'
+    - 'app/service/arcana/methods/action_event.rb'
     - 'app/service/scraper.rb'
     - 'app/service/tesla_command.rb'
     - 'app/service/tesla_control.rb'

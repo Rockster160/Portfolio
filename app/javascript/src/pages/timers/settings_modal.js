@@ -3,7 +3,7 @@
 // edit modal as "Save as template" instead. Saved rows have a
 // "Pin to row" button to promote to Quick.
 
-import Sortable from "../../../jil/Sortable.min.js";
+import Sortable from "../../../arcana/Sortable.min.js";
 import { defaultLabelForSeconds } from "./duration";
 import { setupAppIcon } from "../../app_icon";
 

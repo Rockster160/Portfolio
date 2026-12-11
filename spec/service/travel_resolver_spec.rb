@@ -208,7 +208,7 @@ RSpec.describe TravelResolver do
       expect(record(source: :phone)[:announce]).to be(true)
     end
 
-    # Everything listening on `travel:` — the garage verify, the TODO ping, the
+    # Everything attuned to `travel:` — the garage verify, the TODO ping, the
     # queued arrival commands — is about Rocco being gone, not the car.
     it "does not let the car" do
       expect(record(source: :tesla)[:announce]).to be(false)
@@ -362,7 +362,7 @@ RSpec.describe TravelResolver do
         confirmed << token
         described_class.confirm_arrival(User.find(user_id), token)
       }
-      allow(::Jil).to receive(:trigger) { |who, scope, payload, **|
+      allow(::Arcana).to receive(:invoke) { |who, scope, payload, **|
         described_class.record(payload, user: who) if scope == :trytravel
       }
     }
@@ -372,7 +372,7 @@ RSpec.describe TravelResolver do
     end
 
     def token
-      user.caches.dig(:travel, :pending_arrival, :token)
+      user.crystals.dig(:travel, :pending_arrival, :token)
     end
 
     it "waits, writing nothing, and is believed once the grace runs out", :aggregate_failures do
@@ -383,12 +383,12 @@ RSpec.describe TravelResolver do
         described_class::ARRIVAL_GRACE, user.id, token,
       )
 
-      happened = user.caches.dig(:travel, :pending_arrival, :payload, :timestamp)
+      happened = user.crystals.dig(:travel, :pending_arrival, :payload, :timestamp)
       travel_to(described_class::ARRIVAL_GRACE.from_now) { described_class.confirm_arrival(user, token) }
 
       event = user.action_events.sole
       expect([event.name, event.timestamp]).to eq(["arrived", Time.zone.parse(happened)])
-      expect(::Jil).to have_received(:trigger).with(
+      expect(::Arcana).to have_received(:invoke).with(
         user, :trytravel, hash_including(confirmed: true), anything,
       )
     end
@@ -396,7 +396,7 @@ RSpec.describe TravelResolver do
     it "announces the arrival it believes" do
       arrive
       results = []
-      allow(::Jil).to receive(:trigger) { |who, _scope, payload, **|
+      allow(::Arcana).to receive(:invoke) { |who, _scope, payload, **|
         results << described_class.record(payload, user: who)
       }
 
@@ -476,7 +476,7 @@ RSpec.describe TravelResolver do
     let(:results) { [] }
 
     before {
-      allow(::Jil).to receive(:trigger) { |who, scope, payload, **|
+      allow(::Arcana).to receive(:invoke) { |who, scope, payload, **|
         results << described_class.record(payload, user: who) if scope == :trytravel
       }
       allow(::LocationCache).to receive(:current_location_name) { |loc| loc == shop ? "Shop" : "Herriman" }

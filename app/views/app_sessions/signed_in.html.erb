@@ -1,9 +1,9 @@
 <% content_for :title, @app_name %>
-<div class="panel-app" data-buddy-signed-in="<%= {
+<div class="panel-app" data-familiar-signed-in="<%= {
   token:                   @token,
   device:                  { id: @device.id, name: @device.name },
   user:                    { id: @user.id, username: @user.username },
-  primary_conversation_id: ByteConversation.primary_for(@user)&.id,
+  primary_conversation_id: Conversation.primary_for(@user)&.id,
   dark_mode:               !!@user.dark_mode?,
 }.to_json %>">
   <div class="panel-page"></div>

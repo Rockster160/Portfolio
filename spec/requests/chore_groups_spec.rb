@@ -2,7 +2,7 @@ require "rails_helper"
 
 # The bulk group-mapping page: one row per chore with its groups editable in
 # place. The page itself only lists and gates; the save it fires is the ordinary
-# PATCH /chores/items/:id (tags_csv), covered in the chore/board specs.
+# PATCH /chores/items/:id (tags_csv), covered in the chore/hearth specs.
 RSpec.describe "Chore groups page", type: :request do
   let(:user) { create(:user) }
 

@@ -2,38 +2,38 @@
 #
 # Table name: agenda_schedules
 #
-#  id                   :bigint           not null, primary key
-#  all_day              :boolean          default(FALSE), not null
-#  arrive_early_minutes :integer          default(0), not null
-#  color                :string
-#  duration_minutes     :integer
-#  external_etag        :text
-#  external_uid         :text
-#  external_updated_at  :datetime
-#  kind                 :integer          not null
-#  location             :string
-#  metadata             :jsonb            not null
-#  name                 :string           not null
-#  notes                :text
-#  occurrence_count     :integer
-#  recurrence           :jsonb            not null
-#  start_time           :time             not null
-#  starts_on            :date             not null
-#  travel_by            :string           default("car"), not null
-#  travel_nav_address   :string
-#  trigger_expression   :text
-#  until_on             :date
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  agenda_id            :bigint           not null
+#  id                    :bigint           not null, primary key
+#  all_day               :boolean          default(FALSE), not null
+#  arrive_early_minutes  :integer          default(0), not null
+#  color                 :string
+#  duration_minutes      :integer
+#  external_etag         :text
+#  external_uid          :text
+#  external_updated_at   :datetime
+#  invocation_expression :text
+#  kind                  :integer          not null
+#  location              :string
+#  metadata              :jsonb            not null
+#  name                  :string           not null
+#  notes                 :text
+#  occurrence_count      :integer
+#  recurrence            :jsonb            not null
+#  start_time            :time             not null
+#  starts_on             :date             not null
+#  travel_by             :string           default("car"), not null
+#  travel_nav_address    :string
+#  until_on              :date
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  agenda_id             :bigint           not null
 #
 class AgendaSchedule < ApplicationRecord
-  include Jilable, Undoable, TravelBy
+  include Castable, Dispellable, TravelBy
 
   # The calendar sync stamps the ignored columns by itself. The dates the rule
   # drew are the series'; one somebody edited has been detached into a row of
   # its own.
-  undoable label: ->(schedule) { schedule.name },
+  dispellable label: ->(schedule) { schedule.name },
     ignore: [:external_etag, :external_updated_at],
     owns:   { agenda_items: ->(items) { items.where(detached_at: nil) } }
 
@@ -45,10 +45,10 @@ class AgendaSchedule < ApplicationRecord
   # Whatever the writer puts in is what the reader gets out, period.
   self.skip_time_zone_conversion_for_attributes = [:start_time]
 
-  KINDS = [:task, :event, :trigger].freeze
+  KINDS = [:task, :event, :invocation].freeze
   # The rule vocabulary itself lives in Recurrence, which owns the matching and
-  # is shared with BuddyReminder. Re-exported here because callers (the edit
-  # modal's option lists, Jil, specs) have always read them off this class.
+  # is shared with FamiliarReminder. Re-exported here because callers (the edit
+  # modal's option lists, Arcana, specs) have always read them off this class.
   FREQUENCIES  = Recurrence::FREQUENCIES
   WEEKDAY_KEYS = Recurrence::WEEKDAY_KEYS
   CUSTOM_UNITS = Recurrence::CUSTOM_UNITS
@@ -58,38 +58,38 @@ class AgendaSchedule < ApplicationRecord
   # materialized row (they're history) — we never destroy them after the
   # fact.
   #
-  # The window has to be wide enough that derived ScheduledTriggers (e.g.
+  # The window has to be wide enough that derived Vows (e.g.
   # "fire 5 minutes before this event") get created with a future
   # execute_at: AgendaItem creation fires :agenda_item, which runs the
-  # listener task, which calls Global.trigger_for to compute
+  # attuned spell, which calls Universal.vow_for to compute
   # execute_at = start_at + offset. If the item materializes too close to
-  # start_at, the derived trigger fires immediately at event-start.
+  # start_at, the derived vow fires immediately at event-start.
   MATERIALIZE_WINDOW = 30.hours
 
-  enum :kind, { task: 0, event: 1, trigger: 2 }
+  enum :kind, { task: 0, event: 1, invocation: 2 }
 
   # 50-year horizon for resolving occurrence_count → until_on. Plenty for any
   # realistic schedule and bounded so a bad rule can't loop forever.
   OCCURRENCE_SCAN_CAP = Recurrence::OCCURRENCE_SCAN_CAP
 
   before_save :sync_until_on_from_occurrence_count, if: -> { occurrence_count.present? }
-  # Not for a series an undo brings back: its occurrences come back after it
+  # Not for a series a dispel brings back: its occurrences come back after it
   # with their own ids, and drawing fresh ones first would double every date.
   after_save :materialize_upcoming!,
     if:     :saved_change_affecting_materialization?,
-    unless: -> { undo_write && previously_new_record? }
+    unless: -> { dispel_write && previously_new_record? }
   # A series that moves calendar takes its occurrences with it. Not part of
   # `saved_change_affecting_materialization?` because re-materializing is the
   # wrong tool: the rows are correct, they are just filed under the old
   # calendar, and rebuilding them would throw away any per-occurrence edits.
   #
   # It lived in AgendaItemsController#apply_agenda_move! as two lines that had
-  # to be remembered together, and the second caller (Buddy's edit_agenda_item)
+  # to be remembered together, and the second caller (the familiar's edit_agenda_item talent)
   # is what makes that a liability - a move that updates the rule alone puts
   # the series back on the old calendar the moment it materializes again, and
-  # an UNDO of the move does it too.
+  # a DISPEL of the move does it too.
   after_save :move_items_with_series!, if: :saved_change_to_agenda_id?
-  after_commit :fire_jil_trigger, on: [:create, :update]
+  after_commit :invoke_arcana, on: [:create, :update]
   after_commit :broadcast_agenda_refresh, on: [:create, :update]
 
   belongs_to :agenda
@@ -118,29 +118,29 @@ class AgendaSchedule < ApplicationRecord
   # accepts, so the edit-modal payload round-trips cleanly.
   def serialize_for_edit
     {
-      id:                   id,
-      kind:                 kind,
-      name:                 name,
-      freq:                 freq,
-      by_day:               Array(recurrence_data[:by_day]),
-      by_month_day:         Array(recurrence_data[:by_month_day]).map(&:to_i),
-      interval:             recurrence_data[:interval]&.to_i,
-      unit:                 recurrence_data[:unit],
-      by_set_pos:           recurrence_data[:by_set_pos]&.to_i,
-      starts_on:            starts_on&.iso8601,
-      until_on:             until_on&.iso8601,
-      occurrence_count:     occurrence_count,
-      start_time:           start_time&.strftime("%H:%M"),
-      duration_minutes:     duration_minutes,
-      all_day:              all_day,
-      color:                color,
-      location:             location,
-      travel_nav_address:   travel_nav_address,
-      arrive_early_minutes: arrive_early_minutes,
-      travel_by:            travel_by,
-      notes:                notes,
-      trigger_expression:   trigger_expression,
-      metadata:             metadata,
+      id:                    id,
+      kind:                  kind,
+      name:                  name,
+      freq:                  freq,
+      by_day:                Array(recurrence_data[:by_day]),
+      by_month_day:          Array(recurrence_data[:by_month_day]).map(&:to_i),
+      interval:              recurrence_data[:interval]&.to_i,
+      unit:                  recurrence_data[:unit],
+      by_set_pos:            recurrence_data[:by_set_pos]&.to_i,
+      starts_on:             starts_on&.iso8601,
+      until_on:              until_on&.iso8601,
+      occurrence_count:      occurrence_count,
+      start_time:            start_time&.strftime("%H:%M"),
+      duration_minutes:      duration_minutes,
+      all_day:               all_day,
+      color:                 color,
+      location:              location,
+      travel_nav_address:    travel_nav_address,
+      arrive_early_minutes:  arrive_early_minutes,
+      travel_by:             travel_by,
+      notes:                 notes,
+      invocation_expression: invocation_expression,
+      metadata:              metadata,
     }.compact
   end
 
@@ -155,32 +155,32 @@ class AgendaSchedule < ApplicationRecord
   # them without a Ruby roundtrip), and `updated_at` for delta race guards.
   def serialize_for_client
     {
-      id:                   id,
-      agenda_id:            agenda_id,
-      kind:                 kind,
-      name:                 name,
-      notes:                notes,
-      location:             location,
-      travel_nav_address:   travel_nav_address,
-      color:                color,
-      all_day:              all_day,
-      start_time:           start_time&.strftime("%H:%M"),
-      duration_minutes:     duration_minutes,
-      arrive_early_minutes: arrive_early_minutes,
-      travel_by:            travel_by,
-      trigger_expression:   trigger_expression,
-      metadata:             metadata,
-      starts_on:            starts_on&.iso8601,
-      until_on:             until_on&.iso8601,
-      occurrence_count:     occurrence_count,
-      freq:                 freq,
-      interval:             recurrence_data[:interval]&.to_i,
-      unit:                 recurrence_data[:unit],
-      by_day:               Array(recurrence_data[:by_day]),
-      by_month_day:         Array(recurrence_data[:by_month_day]).map(&:to_i),
-      by_set_pos:           recurrence_data[:by_set_pos]&.to_i,
-      excluded_dates:       excluded_dates.map(&:iso8601).sort,
-      updated_at:           updated_at&.to_i,
+      id:                    id,
+      agenda_id:             agenda_id,
+      kind:                  kind,
+      name:                  name,
+      notes:                 notes,
+      location:              location,
+      travel_nav_address:    travel_nav_address,
+      color:                 color,
+      all_day:               all_day,
+      start_time:            start_time&.strftime("%H:%M"),
+      duration_minutes:      duration_minutes,
+      arrive_early_minutes:  arrive_early_minutes,
+      travel_by:             travel_by,
+      invocation_expression: invocation_expression,
+      metadata:              metadata,
+      starts_on:             starts_on&.iso8601,
+      until_on:              until_on&.iso8601,
+      occurrence_count:      occurrence_count,
+      freq:                  freq,
+      interval:              recurrence_data[:interval]&.to_i,
+      unit:                  recurrence_data[:unit],
+      by_day:                Array(recurrence_data[:by_day]),
+      by_month_day:          Array(recurrence_data[:by_month_day]).map(&:to_i),
+      by_set_pos:            recurrence_data[:by_set_pos]&.to_i,
+      excluded_dates:        excluded_dates.map(&:iso8601).sort,
+      updated_at:            updated_at&.to_i,
     }
   end
 
@@ -216,13 +216,13 @@ class AgendaSchedule < ApplicationRecord
   # date" — whether the caller was the destroy controller, a Google sync
   # mirroring an upstream cancellation, or a series edit shifting the tail.
   # `sweep_materialized_on!` cancels any *non-detached* row on that date
-  # (leftover phantoms that Jil workers materialized ahead of time) so the
-  # agenda list, carryover, and derived ScheduledTriggers ("fire 45m
+  # (leftover phantoms that Arcana workers materialized ahead of time) so the
+  # agenda list, carryover, and derived Vows ("fire 45m
   # before") don't survive as ghosts. Detached overrides are skipped — they
   # represent an explicit user/Google-driven modification and are handled
   # by their own code paths (`handle_cancellation` destroys them directly,
   # `cancel_occurrence!` cancels self via its trailing update!).
-  # AgendaItem's after_update_commit purges the pending triggers when the
+  # AgendaItem's after_update_commit purges the pending invocations when the
   # status flips.
   def add_excluded_date!(date)
     target = date.to_date
@@ -275,21 +275,21 @@ class AgendaSchedule < ApplicationRecord
   # materialized all-day row.
   def build_phantom(date)
     AgendaItem.new(
-      agenda:               agenda,
-      agenda_schedule:      self,
-      kind:                 kind,
-      start_at:             occurrence_start_at(date),
-      end_at:               occurrence_end_at(date),
-      all_day:              all_day,
-      name:                 name,
-      notes:                notes,
-      location:             location,
-      travel_nav_address:   travel_nav_address,
-      arrive_early_minutes: arrive_early_minutes,
-      travel_by:            travel_by,
-      color:                color,
-      trigger_expression:   trigger_expression,
-      metadata:             metadata,
+      agenda:                agenda,
+      agenda_schedule:       self,
+      kind:                  kind,
+      start_at:              occurrence_start_at(date),
+      end_at:                occurrence_end_at(date),
+      all_day:               all_day,
+      name:                  name,
+      notes:                 notes,
+      location:              location,
+      travel_nav_address:    travel_nav_address,
+      arrive_early_minutes:  arrive_early_minutes,
+      travel_by:             travel_by,
+      color:                 color,
+      invocation_expression: invocation_expression,
+      metadata:              metadata,
     ).tap { |item| item.phantom = true }
   end
 
@@ -339,7 +339,7 @@ class AgendaSchedule < ApplicationRecord
   # Back-compat alias. Older callsites (controller + specs) expected a
   # destroy-and-recreate; we now upsert in materialize_upcoming! so the
   # same materialized rows survive a schedule edit, keeping their IDs +
-  # any per-item state (scheduled_triggers FKs, item-only metadata keys
+  # any per-item state (vows FKs, item-only metadata keys
   # the user diverged from the schedule on).
   def regenerate_future!
     materialize_upcoming!
@@ -362,12 +362,12 @@ class AgendaSchedule < ApplicationRecord
     occurrence_start_at(date) + duration_minutes.minutes
   end
 
-  # Materialize occurrences (all kinds — task, event, trigger) whose
+  # Materialize occurrences (all kinds — task, event, invocation) whose
   # start_at falls inside the next MATERIALIZE_WINDOW. Past occurrences
   # are kept as history; anything further out stays phantom until it
   # rolls into the window. Callers: (1) the after_save hook below, when a
-  # schedule's rule/start changes, (2) JilScheduleWorker on its periodic
-  # tick. Events get end_at + all_day from the schedule; tasks/triggers
+  # schedule's rule/start changes, (2) ProphecyWorker on its periodic
+  # tick. Events get end_at + all_day from the schedule; tasks/invocations
   # leave end_at nil.
   def materialize_upcoming!(through: MATERIALIZE_WINDOW.from_now)
     now = Time.current
@@ -433,34 +433,34 @@ class AgendaSchedule < ApplicationRecord
 
   private
 
-  # Mirrors AgendaItem#fire_jil_trigger so user tasks listening on
+  # Mirrors AgendaItem#invoke_arcana so spells attuned to
   # `:agenda_schedule` can react to lifecycle changes. The metadata-only
-  # short-circuit keeps Jil-side metadata writes (travel-time caching)
-  # from refiring the schedule task.
+  # short-circuit keeps Arcana-side metadata writes (travel-time caching)
+  # from re-running the schedule's spell.
   #
   # Reaches everyone the calendar is visible to, and carries `mine` / `owner`
-  # in the same spelling an item does — see Agenda#jil_trigger_viewers. A
+  # in the same spelling an item does — see Agenda#invocation_viewers. A
   # recurring thing on a partner's calendar is on the day exactly as much as a
   # one-off is, so there was never a reason for the series to be the half that
   # stayed invisible.
-  def fire_jil_trigger
+  def invoke_arcana
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]
     return if metadata_only_change?
 
     action = saved_change_to_id? ? :created : :updated
 
-    agenda.jil_trigger_viewers.each { |viewer|
-      # Same single-mutable-payload caveat as AgendaItem: `with_jil_attrs`
-      # returns `self`, and it holds only because matched tasks execute inline.
-      attrs = { action: action }.merge(agenda.jil_viewer_attrs(viewer))
-      ::Jil.trigger(viewer, :agenda_schedule, with_jil_attrs(attrs))
+    agenda.invocation_viewers.each { |viewer|
+      # Same single-mutable-payload caveat as AgendaItem: `with_arcana_attrs`
+      # returns `self`, and it holds only because matched spells execute inline.
+      attrs = { action: action }.merge(agenda.arcana_viewer_attrs(viewer))
+      ::Arcana.invoke(viewer, :agenda_schedule, with_arcana_attrs(attrs))
     }
   end
 
   # Same reason as AgendaItem#broadcast_agenda_refresh: an open Agenda repaints
   # off this broadcast, and a series is where the OCCURRENCES come from — the
   # week and month views draw phantoms straight off the rule. A repeat added by
-  # Byte whose first occurrence falls outside the 30-hour materialize window
+  # the familiar whose first occurrence falls outside the 30-hour materialize window
   # has no row to announce itself, so without this the page shows nothing at
   # all until the tab is focused.
   def broadcast_agenda_refresh
@@ -471,7 +471,7 @@ class AgendaSchedule < ApplicationRecord
   end
 
   # See AgendaItem#metadata_only_change? — same rationale: skip refire on
-  # no-op commits and on Jil-side metadata-only writes.
+  # no-op commits and on Arcana-side metadata-only writes.
   def metadata_only_change?
     return true if saved_changes.empty?
 
@@ -489,7 +489,7 @@ class AgendaSchedule < ApplicationRecord
     saved_change_to_starts_on? || saved_change_to_until_on? ||
       saved_change_to_recurrence? || saved_change_to_start_time? ||
       saved_change_to_kind? || saved_change_to_name? ||
-      saved_change_to_trigger_expression? ||
+      saved_change_to_invocation_expression? ||
       saved_change_to_duration_minutes? || saved_change_to_all_day? ||
       saved_change_to_location? || saved_change_to_travel_nav_address? ||
       saved_change_to_color? ||
@@ -501,24 +501,24 @@ class AgendaSchedule < ApplicationRecord
 
   def base_item_attrs(date)
     {
-      agenda:               agenda,
-      kind:                 kind,
-      name:                 name,
-      start_at:             occurrence_start_at(date),
-      end_at:               occurrence_end_at(date),
-      all_day:              all_day,
-      color:                color,
-      notes:                notes,
-      location:             location,
-      travel_nav_address:   travel_nav_address,
-      arrive_early_minutes: arrive_early_minutes,
-      travel_by:            travel_by,
-      trigger_expression:   trigger_expression,
+      agenda:                agenda,
+      kind:                  kind,
+      name:                  name,
+      start_at:              occurrence_start_at(date),
+      end_at:                occurrence_end_at(date),
+      all_day:               all_day,
+      color:                 color,
+      notes:                 notes,
+      location:              location,
+      travel_nav_address:    travel_nav_address,
+      arrive_early_minutes:  arrive_early_minutes,
+      travel_by:             travel_by,
+      invocation_expression: invocation_expression,
     }
   end
 
   # Per-key metadata propagation: schedule wins only where the item still
-  # matches the OLD schedule value. Lets a Jil hook that locally cached a
+  # matches the OLD schedule value. Lets a spell that locally cached a
   # different value on the item survive schedule edits to other keys.
   # No saved_change_to_metadata → no metadata changes to propagate.
   def merged_metadata_for(item_meta, old_meta, new_meta)

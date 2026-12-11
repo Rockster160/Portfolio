@@ -6,8 +6,8 @@ require "rails_helper"
 # 10:22:15 — while Rocco was inside the house and Chelsea was backing the car
 # out. The flap guard swallowed nine of those ten edges. The first had nothing
 # before it to be a flap against, so it recorded a departure (action_event
-# 52194) that stood unmatched for the rest of the day, and took Task 46
-# ("Departed House") and Task 50 ("Arrival Commands") with it.
+# 52194) that stood unmatched for the rest of the day, and took Spell 46
+# ("Departed House") and Spell 50 ("Arrival Commands") with it.
 #
 # At home the phone's own geofence answers this question, and answers it about
 # the PERSON. Bluetooth only pairs with the car, so at home it has nothing to
@@ -19,7 +19,7 @@ RSpec.describe LocationCache do
   let(:town) { [40.76379, -111.90071] }
   let(:book) { instance_double(AddressBook, home: instance_double(Address, loc: home)) }
 
-  # `Jil.trigger(user, scope, data = {}, auth:, auth_id:)` takes the payload
+  # `Arcana.invoke(user, scope, data = {}, auth:, auth_id:)` takes the payload
   # positionally, and every real caller passes it that way. A verifying double
   # reads a trailing hash against a signature that also has keywords and splits
   # it off as those keywords, rejecting a call Ruby itself is happy with.
@@ -27,12 +27,12 @@ RSpec.describe LocationCache do
 
   before do
     @fired = []
-    allow(::Jil).to receive(:trigger) { |_user, _scope, data| @fired << data }
+    allow(::Arcana).to receive(:invoke) { |_user, _scope, data| @fired << data }
     allow(User).to receive(:me).and_return(user)
     allow(user).to receive(:address_book).and_return(book)
     allow(described_class).to receive(:current_location_name).and_return("Home")
-    user.caches.dig_set(:driving, :is_driving, false)
-    user.caches.dig_set(:driving, :last_transition, nil)
+    user.crystals.dig_set(:driving, :is_driving, false)
+    user.crystals.dig_set(:driving, :last_transition, nil)
   end
 
   def actions
@@ -40,7 +40,7 @@ RSpec.describe LocationCache do
   end
 
   def parked_at(loc, name: "Home")
-    user.caches.dig_set(:driving, :recent_locations, [{ loc: loc, at: 1, name: name }])
+    user.crystals.dig_set(:driving, :recent_locations, [{ loc: loc, at: 1, name: name }])
   end
 
   # The garage rule itself lives in TravelResolver, because the same Shortcut

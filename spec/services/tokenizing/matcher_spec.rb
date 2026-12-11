@@ -117,18 +117,18 @@ RSpec.describe Tokenizing::Matcher do
 
     context "with regex (`~`, `:~`, `/.../`)" do
       it "matches a regex body via `:` + /.../ shorthand" do
-        expect(matches?("tell:/(open|close)/", { tell: "open the door" })).to be(true)
-        expect(matches?("tell:/(open|close)/", { tell: "lock the door" })).to be(false)
+        expect(matches?("incant:/(open|close)/", { incant: "open the door" })).to be(true)
+        expect(matches?("incant:/(open|close)/", { incant: "lock the door" })).to be(false)
       end
 
       it "exposes match_list from `/.../` regex" do
-        m = matcher("tell:/(open|close)/", { tell: "open the door" })
+        m = matcher("incant:/(open|close)/", { incant: "open the door" })
         expect(m.match?).to be(true)
         expect(m.match_data[:match_list]).to include("open")
       end
 
       it "exposes named_captures from `/.../` regex" do
-        m = matcher('tell:/(?<amount>\d+)\s*mg/', { tell: "take 180 mg" })
+        m = matcher('incant:/(?<amount>\d+)\s*mg/', { incant: "take 180 mg" })
         expect(m.match?).to be(true)
         expect(m.match_data[:named_captures][:amount]).to eq("180")
       end

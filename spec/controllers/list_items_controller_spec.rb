@@ -36,15 +36,15 @@ RSpec.describe ListItemsController, type: :controller do
     end
   end
 
-  # What the `item` trigger says happened has to match what happened to the
+  # What the `item` invocation says happened has to match what happened to the
   # record, not which route was used to do it. Checking a box in the app is a
   # PUT carrying `checked`, and it soft-deletes the item exactly as DELETE
   # does; reporting that as `changed` left an automation able to watch an item
   # arrive and never hear it leave.
-  describe "the item trigger's action" do
+  describe "the item invocation's action" do
     def fired
       actions = []
-      allow(Jil).to receive(:trigger) { |_user, scope, data, **_opts|
+      allow(Arcana).to receive(:invoke) { |_user, scope, data, **_opts|
         actions << data[:action] if scope == :item
       }
       yield

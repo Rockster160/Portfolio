@@ -4,7 +4,7 @@ RSpec.describe FeatureBuildSyncWorker do
   before { allow(described_class).to receive(:perform_in) }
 
   it "tells the Mini master moved" do
-    sync = stub_request(:post, %r{/byte/builder\z}).with(
+    sync = stub_request(:post, %r{/familiar/builder\z}).with(
       body: hash_including("action" => "sync"),
     ).to_return(status: 200, body: "{}")
 
@@ -15,7 +15,7 @@ RSpec.describe FeatureBuildSyncWorker do
   end
 
   it "tries a few more times while the Mini doesn't answer, then leaves it to the Mini" do
-    stub_request(:post, %r{/byte/builder\z}).to_return(status: 502)
+    stub_request(:post, %r{/familiar/builder\z}).to_return(status: 502)
 
     described_class.new.perform(2)
     described_class.new.perform(described_class::ATTEMPTS)

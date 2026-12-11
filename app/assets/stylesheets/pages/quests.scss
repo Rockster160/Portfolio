@@ -195,7 +195,7 @@ html.html-ctr-quests {
     font-size: 16px !important;
     line-height: 1;
   }
-  // The quest search (prompt_search.js) takes the row's full width, solid
+  // The quest search (summons_search.js) takes the row's full width, solid
   // over the modal, its box looking like the form's other fields.
   .quests-pick,
   .quests-target-pick {
@@ -414,7 +414,7 @@ html.html-ctr-quests {
   .qr-badge.due {
     color: #FACC15;
   }
-  // A monitor card: the task's text, then its chart. Faded while the task
+  // A monitor card: the spell's text, then its chart. Faded while the spell
   // works on a new one.
   .quests-monitor {
     transition: opacity 0.2s;
@@ -469,7 +469,7 @@ html.html-ctr-quests {
     opacity: 0.25;
     cursor: default;
   }
-  // The task's grouped rows: a small heading, then a rounded list.
+  // The spell's grouped rows: a small heading, then a rounded list.
   .qm-section {
     margin-top: 14px;
   }

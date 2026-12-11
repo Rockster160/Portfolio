@@ -1,8 +1,8 @@
 // Live readback under every duration box: type "1:32" and the line underneath
 // says "1h 32m · 92 minutes", which is what will actually be stored.
 //
-// Delegated from the document rather than bound per input, because the prompt
-// page rewrites its own fields on load (task 232 computes a shower Duration,
+// Delegated from the document rather than bound per input, because the summons
+// page rewrites its own fields on load (spell 232 computes a shower Duration,
 // 329 pulls one off the workout event) and a field that appeared after this ran
 // still has to answer.
 import {
@@ -11,7 +11,7 @@ import {
 } from "../support/parse_duration.js";
 
 function paintHint(input) {
-  const hint = input.parentElement?.querySelector(".prompt-duration-hint");
+  const hint = input.parentElement?.querySelector(".summons-duration-hint");
   if (!hint) return;
 
   const raw = input.value;
@@ -32,11 +32,11 @@ function paintHint(input) {
 }
 
 function paintAll() {
-  document.querySelectorAll(".prompt-duration-input").forEach(paintHint);
+  document.querySelectorAll(".summons-duration-input").forEach(paintHint);
 }
 
 document.addEventListener("input", (evt) => {
-  if (evt.target.classList?.contains("prompt-duration-input")) paintHint(evt.target);
+  if (evt.target.classList?.contains("summons-duration-input")) paintHint(evt.target);
 });
 
 document.addEventListener("DOMContentLoaded", paintAll);

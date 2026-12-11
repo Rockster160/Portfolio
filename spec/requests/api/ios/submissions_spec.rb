@@ -1,13 +1,13 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app submissions", type: :request do
+RSpec.describe "Familiar app submissions", type: :request do
   let(:user) { User.me }
   let(:device_and_token) { AppDevice.issue!(user, name: "Phone", features: ["battery", "health"]) }
   let(:device) { device_and_token.first }
   let(:headers) { { "Authorization" => "Bearer #{device_and_token.last}" } }
 
   before do
-    allow(Jil).to receive(:trigger).and_call_original
+    allow(Arcana).to receive(:invoke).and_call_original
     allow(WebPushNotifications).to receive(:send_to)
   end
 
@@ -22,7 +22,7 @@ RSpec.describe "Buddy app submissions", type: :request do
         app_device: device,
         user:       user,
         uuid:       id,
-        kind:       "trigger",
+        kind:       "invocation",
         key:        "ios_battery",
         status:     "processed",
         pressed_at: Time.current,
@@ -38,20 +38,20 @@ RSpec.describe "Buddy app submissions", type: :request do
 
       post "/api/ios/submissions", params: {
         id:   id,
-        kind: "trigger",
+        kind: "invocation",
         key:  "ios_battery",
         data: { level: 100 },
       }, headers: headers, as: :json
 
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body).to include("duplicate" => true)
-      expect(Jil).not_to have_received(:trigger)
+      expect(Arcana).not_to have_received(:invoke)
     end
   end
 
   describe "a command" do
     it "runs once with the time it was pressed, however many times it arrives", :aggregate_failures do
-      allow(Jarvis).to receive(:command).and_return("Logged Water")
+      allow(Incantation).to receive(:speak).and_return("Logged Water")
       id = SecureRandom.uuid
       pressed = "2026-11-20T07:02:00.000-07:00"
 
@@ -61,7 +61,7 @@ RSpec.describe "Buddy app submissions", type: :request do
         }, headers: headers, as: :json
       }
 
-      expect(Jarvis).to have_received(:command).once.with(user, "Log Water", at: Time.zone.parse(pressed))
+      expect(Incantation).to have_received(:speak).once.with(user, "Log Water", at: Time.zone.parse(pressed))
       expect(response.parsed_body).to include("duplicate" => true, "response" => "Logged Water", "status" => "processed")
       expect(AppDeviceSubmission.where(uuid: id).count).to eq(1)
     end
@@ -81,7 +81,7 @@ RSpec.describe "Buddy app submissions", type: :request do
   end
 
   describe "a press that waited for its answer" do
-    before { allow(Jarvis).to receive(:command).and_return("Opening") }
+    before { allow(Incantation).to receive(:speak).and_return("Opening") }
 
     it "is refused, not run, when it arrives after the phone gave up on it", :aggregate_failures do
       id = SecureRandom.uuid
@@ -89,14 +89,14 @@ RSpec.describe "Buddy app submissions", type: :request do
 
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body["error"]).to start_with("Not run: it arrived 2 minutes")
-      expect(Jarvis).not_to have_received(:command)
+      expect(Incantation).not_to have_received(:speak)
       expect(AppDeviceSubmission.where(uuid: id)).to be_none
     end
 
     it "still runs when sent later on purpose, without waiting" do
       submit(kind: "command", text: "Open the garage", pressed_at: 2.minutes.ago.iso8601)
 
-      expect(Jarvis).to have_received(:command)
+      expect(Incantation).to have_received(:speak)
     end
 
     it "runs when it arrives in time" do
@@ -106,71 +106,71 @@ RSpec.describe "Buddy app submissions", type: :request do
     end
   end
 
-  describe "a trigger" do
-    it "fires the trigger with the press time and device" do
-      submit(kind: "trigger", key: "ios_hot_link", data: { name: "Garage" }, pressed_at: "2026-11-20T07:02:00-07:00")
+  describe "an invocation" do
+    it "invokes with the press time and device" do
+      submit(kind: "invocation", key: "ios_hot_link", data: { name: "Garage" }, pressed_at: "2026-11-20T07:02:00-07:00")
 
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         user, "ios_hot_link", hash_including(name: "Garage", device: "Phone", pressed_at: "2026-11-20T07:02:00-07:00"),
-        auth: :trigger, auth_id: user.id
+        auth: :invoke, auth_id: user.id
       )
     end
 
-    it "reads a Shortcut's listener-shaped string as a scope and its data", :aggregate_failures do
-      submit(kind: "trigger", key: "garage:direction:open")
-      submit(kind: "trigger", key: "complete-chore name:\"8oz Water\" notes:\"Ice Water\"")
-      submit(kind: "trigger", key: "garage:direction:open", data: { direction: "close" })
+    it "reads a Shortcut's attunement-shaped string as a scope and its data", :aggregate_failures do
+      submit(kind: "invocation", key: "garage:direction:open")
+      submit(kind: "invocation", key: "complete-chore name:\"8oz Water\" notes:\"Ice Water\"")
+      submit(kind: "invocation", key: "garage:direction:open", data: { direction: "close" })
 
-      expect(Jil).to have_received(:trigger).with(
-        user, "garage", hash_including(direction: "open"), auth: :trigger, auth_id: user.id
+      expect(Arcana).to have_received(:invoke).with(
+        user, "garage", hash_including(direction: "open"), auth: :invoke, auth_id: user.id
       )
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         user, "complete-chore", hash_including(name: "8oz Water", notes: "Ice Water"), anything
       )
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         user, "garage", hash_including(direction: "close"), anything
       )
       expect(response.parsed_body).to include("response" => "Sent garage")
     end
 
     it "writes the battery where the dashboard reads it" do
-      submit(kind: "trigger", key: "ios_battery", data: { device: "phone", level: 42, charging: true })
+      submit(kind: "invocation", key: "ios_battery", data: { device: "phone", level: 42, charging: true })
 
-      expect(user.caches.dig(:battery, :phone)).to include(value: 42, charging: true)
-      expect(user.caches.dig(:battery, :phone)).not_to have_key(:full)
+      expect(user.crystals.dig(:battery, :phone)).to include(value: 42, charging: true)
+      expect(user.crystals.dig(:battery, :phone)).not_to have_key(:full)
     end
 
     it "marks a battery full when the device says so, whatever its level" do
-      submit(kind: "trigger", key: "ios_battery", data: { device: "mac", level: 79, state: "full" })
+      submit(kind: "invocation", key: "ios_battery", data: { device: "mac", level: 79, state: "full" })
 
-      expect(user.caches.dig(:battery, :mac)).to include(value: 79, full: true)
+      expect(user.crystals.dig(:battery, :mac)).to include(value: 79, full: true)
     end
 
     it "files a reading that doesn't name its device under the kind of device that sent it" do
       device.update!(platform: :macos)
-      submit(kind: "trigger", key: "ios_battery", data: { level: 64, charging: false })
+      submit(kind: "invocation", key: "ios_battery", data: { level: 64, charging: false })
 
-      expect(user.caches.dig(:battery, :mac)).to include(value: 64)
+      expect(user.crystals.dig(:battery, :mac)).to include(value: 64)
     end
 
     it "fires ios_battery naming the device the reading is for, not the app that sent it" do
       device.update!(name: "Roccos MBP", platform: :macos)
-      submit(kind: "trigger", key: "ios_battery", data: { device: "watch", name: "Apple Watch", level: 90 })
-      submit(kind: "trigger", key: "ios_battery", data: { level: 64 })
+      submit(kind: "invocation", key: "ios_battery", data: { device: "watch", name: "Apple Watch", level: 90 })
+      submit(kind: "invocation", key: "ios_battery", data: { level: 64 })
 
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         user, "ios_battery", hash_including(device: "watch", level: 90, device_id: device.id), anything
       )
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         user, "ios_battery", hash_including(device: "mac", level: 64), anything
       )
     end
 
     it "tells travel which saved place a geofence crossing belongs to" do
       data = { kind: "region", action: "arrived", place: "Herriman", place_id: "105", lat: 40.48, lng: -112.0 }
-      submit(kind: "trigger", key: "ios_location", data: data)
+      submit(kind: "invocation", key: "ios_location", data: data)
 
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         user, :trytravel, hash_including(action: "arrived", via: :geofence, place_id: "105"), anything
       )
     end
@@ -178,20 +178,20 @@ RSpec.describe "Buddy app submissions", type: :request do
     it "hands travel a move that says nothing about arriving or leaving, without a trip" do
       allow(TravelResolver).to receive(:ping)
       move = { kind: "move", lat: 40.48, lng: -112.0, speed: 12.5, accuracy: 30 }
-      submit(kind: "trigger", key: "ios_location", data: move)
+      submit(kind: "invocation", key: "ios_location", data: move)
 
       expect(TravelResolver).to have_received(:ping).with(user, [40.48, -112.0], speed: 12.5, accuracy: 30)
-      expect(Jil).not_to have_received(:trigger).with(user, :trytravel, anything, anything)
+      expect(Arcana).not_to have_received(:invoke).with(user, :trytravel, anything, anything)
     end
 
     it "fires ios_charging when the plug changes, and only then" do
       changes = []
-      allow(Jil).to receive(:trigger) { |_user, scope, payload, **|
+      allow(Arcana).to receive(:invoke) { |_user, scope, payload, **|
         changes << payload.slice(:device, :charging) if scope.to_s == "ios_charging"
       }
 
       [false, false, true, true, false].each { |charging|
-        submit(kind: "trigger", key: "ios_battery", data: { device: "watch", level: 80, charging: charging })
+        submit(kind: "invocation", key: "ios_battery", data: { device: "watch", level: 80, charging: charging })
       }
 
       expect(changes).to eq([{ device: "watch", charging: true }, { device: "watch", charging: false }])
@@ -199,9 +199,9 @@ RSpec.describe "Buddy app submissions", type: :request do
 
     it "leaves the dashboard alone when the device says not to" do
       device.update!(preferences: { battery_writes_dashboard: false })
-      submit(kind: "trigger", key: "ios_battery", data: { level: 42 })
+      submit(kind: "invocation", key: "ios_battery", data: { level: 42 })
 
-      expect(user.caches.get(:battery)).to be_empty
+      expect(user.crystals.get(:battery)).to be_empty
     end
 
     it "logs a workout as a Workout event once, however often HealthKit sends it", :aggregate_failures do
@@ -213,8 +213,8 @@ RSpec.describe "Buddy app submissions", type: :request do
         calories:         402.4,
         distance_miles:   3.1,
       }
-      submit(kind: "trigger", key: "ios_workout", data: workout)
-      submit(kind: "trigger", key: "ios_workout", data: workout)
+      submit(kind: "invocation", key: "ios_workout", data: workout)
+      submit(kind: "invocation", key: "ios_workout", data: workout)
 
       events = user.action_events.where(name: "Workout")
       expect(events.count).to eq(1)
@@ -231,7 +231,7 @@ RSpec.describe "Buddy app submissions", type: :request do
         data:      { "Calories" => "1080", "Distance" => "" },
       )
 
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid:             "w-climb",
         type:             "mixed_cardio",
         name:             "Mixed Cardio",
@@ -262,7 +262,7 @@ RSpec.describe "Buddy app submissions", type: :request do
         data:      { "Calories" => 155, "Duration" => "0:08:34", "duration" => "00:00:00" },
       )
 
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid: "w-run", type: "running", name: "Running", started_at: "2025-07-17T00:46:33Z",
         duration_minutes: 15.6, calories: 160
       })
@@ -275,7 +275,7 @@ RSpec.describe "Buddy app submissions", type: :request do
     it "titles a hand log that has none with the workout Health recorded" do
       logged = user.action_events.create!(name: "Workout", notes: "", timestamp: Time.zone.parse("2022-01-04T15:16:05Z"))
 
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid: "w-mixed", type: "mixed_cardio", name: "Mixed Cardio", started_at: "2022-01-04T15:02:15Z",
         duration_minutes: 53.9, calories: 542
       })
@@ -286,7 +286,7 @@ RSpec.describe "Buddy app submissions", type: :request do
     # The Workout Calorie Tracker asks about any Workout logged without
     # Calories, and a workout from Health is never one to ask about.
     it "takes a Health workout with no calorie reading as zero rather than leaving it open" do
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid: "w-short", type: "workout", started_at: "2025-08-23T22:35:36Z", duration_minutes: 0.2
       })
 
@@ -297,10 +297,10 @@ RSpec.describe "Buddy app submissions", type: :request do
       first = user.action_events.create!(name: "Workout", notes: "Beat Saber", timestamp: Time.zone.parse("2024-08-25T04:05:28Z"))
       second = user.action_events.create!(name: "Workout", notes: "Beat Saber", timestamp: Time.zone.parse("2024-08-25T05:13:48Z"))
 
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid: "w-a", started_at: "2024-08-25T04:05:23Z", ended_at: "2024-08-25T04:23:23Z", calories: 137
       })
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid: "w-b", started_at: "2024-08-25T04:31:27Z", ended_at: "2024-08-25T05:18:33Z", calories: 341
       })
 
@@ -312,31 +312,31 @@ RSpec.describe "Buddy app submissions", type: :request do
     it "still logs a Health workout with no hand-logged one near it" do
       user.action_events.create!(name: "Workout", notes: "Hike", timestamp: Time.zone.parse("2024-08-25T09:00:00Z"))
 
-      submit(kind: "trigger", key: "ios_workout", data: {
+      submit(kind: "invocation", key: "ios_workout", data: {
         uuid: "w-run", started_at: "2024-08-25T14:00:00Z", ended_at: "2024-08-25T14:30:00Z", calories: 300
       })
 
       expect(user.action_events.where(name: "Workout").count).to eq(2)
     end
 
-    it "fires one trigger per change of a batched contact sync and stores none of them", :aggregate_failures do
-      submit(kind: "trigger", key: "ios_contacts", data: {
+    it "invokes once per change of a batched contact sync and stores none of them", :aggregate_failures do
+      submit(kind: "invocation", key: "ios_contacts", data: {
         action:  "batch",
         changes: [
           { action: "added", contact: { id: "CN-1", name: "Eve", phones: ["(801) 555-0100"] } },
           { action: "added", contact: { id: "CN-2", name: "Kevin", emails: ["k@example.com"] } },
         ],
       })
-      submit(kind: "trigger", key: "ios_contacts", data: {
+      submit(kind: "invocation", key: "ios_contacts", data: {
         action: "updated", contact: { id: "CN-1", name: "Eve", nickname: "Evie" }
       })
 
       expect(user.contacts.where(apple_contact_id: ["CN-1", "CN-2"])).to be_empty
-      expect(Jil).to have_received(:trigger).with(user, "ios_contacts", anything, anything).exactly(3).times
+      expect(Arcana).to have_received(:invoke).with(user, "ios_contacts", anything, anything).exactly(3).times
     end
 
     it "saves a shared place as a new contact with its address" do
-      submit(kind: "trigger", key: "ios_contacts", data: {
+      submit(kind: "invocation", key: "ios_contacts", data: {
         action: "added", save: true, contact: { name: "Taco Spot", street: "1 Main St", lat: 40.5, lng: -111.9 }
       })
 
@@ -403,11 +403,11 @@ RSpec.describe "Buddy app submissions", type: :request do
   describe "a log" do
     let(:pressed) { 1.hour.ago.change(usec: 0) }
 
-    it "files the event at the press with its notes, and tells what watches events", :aggregate_failures do
+    it "files the event at the press with its notes, and invokes what's attuned to events", :aggregate_failures do
       submit(kind: "log", key: "Z", text: "Chelsea", pressed_at: pressed.iso8601)
 
       expect(user.action_events.last).to have_attributes(name: "Z", notes: "Chelsea", timestamp: pressed)
-      expect(Jil).to have_received(:trigger).with(user, :event, having_attributes(name: "Z"), any_args)
+      expect(Arcana).to have_received(:invoke).with(user, :event, having_attributes(name: "Z"), any_args)
     end
 
     it "takes back the newest log of that name from the minutes before the hold", :aggregate_failures do
@@ -444,7 +444,7 @@ RSpec.describe "Buddy app submissions", type: :request do
     before { allow(AppTimerPushWorker).to receive(:perform_async) }
 
     it "pauses and cancels the timer once it lands", :aggregate_failures do
-      timer = Buddy::Timers.create!(user: user, seconds: 600, label: "Pasta")
+      timer = Familiar::Timers.create!(user: user, seconds: 600, label: "Pasta")
 
       submit(kind: "timer", key: timer.id.to_s, text: "pause")
       expect(timer.reload).to be_paused
@@ -455,30 +455,30 @@ RSpec.describe "Buddy app submissions", type: :request do
   end
 
   describe "an answer" do
-    it "answers a prompt from a notification button and completes it", :aggregate_failures do
-      prompt = user.prompts.create!(question: "Feeling?", options: [{ type: "choices", question: "Mood", choices: ["Good", "Meh"] }])
+    it "answers a summons from a notification button and completes it", :aggregate_failures do
+      summons = user.summonses.create!(question: "Feeling?", options: [{ type: "choices", question: "Mood", choices: ["Good", "Meh"] }])
 
-      submit(kind: "answer", data: { prompt_id: prompt.id, question: "Mood", value: "Good" })
+      submit(kind: "answer", data: { summons_id: summons.id, question: "Mood", value: "Good" })
 
-      expect(prompt.reload.response).to eq("Mood" => "Good")
-      expect(Jil).to have_received(:trigger).with(user, :prompt, prompt, anything)
-      expect(Jil).to have_received(:trigger).with(user, :ios_notification_action, hash_including(prompt_id: prompt.id), anything)
+      expect(summons.reload.response).to eq("Mood" => "Good")
+      expect(Arcana).to have_received(:invoke).with(user, :summons, summons, anything)
+      expect(Arcana).to have_received(:invoke).with(user, :ios_notification_action, hash_including(summons_id: summons.id), anything)
     end
   end
 
-  describe "a Buddy message" do
+  describe "a Familiar message" do
     it "goes into the primary conversation and reads back its reply", :aggregate_failures do
-      conversation = user.byte_conversations.create!(mode: :buddy, name: "Byte")
-      allow(ByteMessageIntake).to(receive(:call).and_wrap_original { |_original, **args|
-        conversation.byte_messages.create!(user: user, direction: :outbound, state: :sent, body: args[:body])
+      conversation = user.conversations.create!(mode: :familiar, name: "Byte")
+      allow(MessageIntake).to(receive(:call).and_wrap_original { |_original, **args|
+        conversation.messages.create!(user: user, direction: :outbound, state: :sent, body: args[:body])
       })
 
-      submit(kind: "buddy", text: "hey")
+      submit(kind: "familiar", text: "hey")
       body = response.parsed_body
       message_id = body["message_id"]
-      expect(ByteMessageIntake).to have_received(:call).with(hash_including(conversation: conversation, body: "hey"))
+      expect(MessageIntake).to have_received(:call).with(hash_including(conversation: conversation, body: "hey"))
 
-      conversation.byte_messages.create!(
+      conversation.messages.create!(
         user: user, direction: :inbound, state: :delivered, body: "Hi!", metadata: { in_reply_to: message_id },
       )
       get "/api/ios/submissions/#{body["id"]}", headers: headers
@@ -494,7 +494,7 @@ RSpec.describe "Buddy app submissions", type: :request do
   end
 
   it "records a failure on the row instead of raising" do
-    submit(kind: "task", key: "999999")
+    submit(kind: "spell", key: "999999")
 
     expect(response.parsed_body).to include("status" => "failed")
   end

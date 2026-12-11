@@ -33,12 +33,12 @@ class Api::Ios::VoiceAudioController < Api::Ios::BaseController
     if fresh
       file = params.require(:file)
       audio.assign_attributes(
-        user:              current_user,
-        started_at:        Time.zone.parse(params.require(:started_at).to_s),
-        duration:          params[:duration].to_f,
-        style:             params[:style].presence,
-        side:              side,
-        byte_conversation: conversation,
+        user:         current_user,
+        started_at:   Time.zone.parse(params.require(:started_at).to_s),
+        duration:     params[:duration].to_f,
+        style:        params[:style].presence,
+        side:         side,
+        conversation: conversation,
       )
       audio.file.attach(file)
       audio.save!
@@ -58,15 +58,15 @@ class Api::Ios::VoiceAudioController < Api::Ios::BaseController
 
   def conversation
     @conversation ||= (
-      current_user.byte_conversations.active.buddy.find_by(id: params[:conversation_id]) ||
-      ByteConversation.primary_for(current_user)
+      current_user.conversations.active.familiar.find_by(id: params[:conversation_id]) ||
+      Conversation.primary_for(current_user)
     )
   end
 
   def recover(audio)
     return if conversation.nil?
 
-    Buddy::VoiceNotes.add!(
+    Familiar::VoiceNotes.add!(
       user:         current_user,
       conversation: conversation,
       session:      audio.session,

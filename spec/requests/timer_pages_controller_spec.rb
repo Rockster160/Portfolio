@@ -93,7 +93,7 @@ RSpec.describe TimerPagesController do
 
     it "copies the page's quick buttons and page buttons" do
       page.quick_buttons.create!(user: user, label: "5m", duration_seconds: 300)
-      page.page_buttons.create!(label: "Rules", target_url: "/jil/p/1")
+      page.page_buttons.create!(label: "Rules", target_url: "/arcana/scrolls/1")
 
       copy = user.timer_pages.find(duplicate!["id"])
       expect(copy.quick_buttons.map(&:label)).to eq(["5m"])

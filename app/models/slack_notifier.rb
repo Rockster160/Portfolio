@@ -97,7 +97,7 @@ module SlackNotifier
     )
   end
 
-  # Enough frames to see where it went wrong. A deep stack - Jil nests a frame
+  # Enough frames to see where it went wrong. A deep stack - Arcana nests a frame
   # per block - runs long enough that Slack splits the post, and the link in
   # the trailer goes to the row holding all of it.
   BACKTRACE_LINES = 12

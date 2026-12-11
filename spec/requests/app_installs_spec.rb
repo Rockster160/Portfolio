@@ -10,7 +10,7 @@ RSpec.describe "Installs a change is waiting on", type: :request do
 
   def items = list.list_items.reload.pluck(:name)
 
-  def needs(*devices, app: :buddy)
+  def needs(*devices, app: :familiar)
     post "/api/v1/app_installs", params: { app: app, devices: devices },
       headers: { "Authorization" => "Bearer #{api_key.key}" }
   end
@@ -30,20 +30,20 @@ RSpec.describe "Installs a change is waiting on", type: :request do
   it "lists only the devices a change names", :aggregate_failures do
     needs("mac")
     expect(response).to have_http_status(:ok)
-    expect(items).to contain_exactly("Install Buddy on Mac")
+    expect(items).to contain_exactly("Install Familiar on Mac")
 
     needs("watch")
-    expect(items).to contain_exactly("Install Buddy on Mac", "Install Buddy on Watch")
+    expect(items).to contain_exactly("Install Familiar on Mac", "Install Familiar on Watch")
   end
 
   it "lists every device the app is on for `all`" do
     needs("all")
 
     expect(items).to contain_exactly(
-      "Install Buddy on iPhone",
-      "Install Buddy on iPad",
-      "Install Buddy on Mac",
-      "Install Buddy on Watch",
+      "Install Familiar on iPhone",
+      "Install Familiar on iPad",
+      "Install Familiar on Mac",
+      "Install Familiar on Watch",
     )
   end
 
@@ -51,13 +51,13 @@ RSpec.describe "Installs a change is waiting on", type: :request do
     needs("mac", "iphone")
 
     opened(mac, 1.hour.ago)
-    expect(items).to contain_exactly("Install Buddy on Mac", "Install Buddy on iPhone")
+    expect(items).to contain_exactly("Install Familiar on Mac", "Install Familiar on iPhone")
 
     opened(mac, 1.minute.from_now)
-    expect(items).to contain_exactly("Install Buddy on iPhone")
+    expect(items).to contain_exactly("Install Familiar on iPhone")
 
     opened(ipad, 1.minute.from_now)
-    expect(items).to contain_exactly("Install Buddy on iPhone")
+    expect(items).to contain_exactly("Install Familiar on iPhone")
   end
 
   it "waits again on a device the next change names, even one already installed" do
@@ -67,7 +67,7 @@ RSpec.describe "Installs a change is waiting on", type: :request do
     needs("mac")
     opened(mac, 1.minute.ago)
 
-    expect(items).to contain_exactly("Install Buddy on Mac")
+    expect(items).to contain_exactly("Install Familiar on Mac")
   end
 
   it "clears the watch when it opens a newer build", :aggregate_failures do
@@ -75,7 +75,7 @@ RSpec.describe "Installs a change is waiting on", type: :request do
 
     watch_opened(1.minute.from_now)
     expect(response).to have_http_status(:ok)
-    expect(items).to contain_exactly("Install Buddy on iPhone")
+    expect(items).to contain_exactly("Install Familiar on iPhone")
   end
 
   it "keeps each app's installs to its own", :aggregate_failures do
@@ -84,7 +84,7 @@ RSpec.describe "Installs a change is waiting on", type: :request do
     needs("iphone")
 
     opened(lists_phone, 1.minute.from_now)
-    expect(items).to contain_exactly("Install Buddy on iPhone")
+    expect(items).to contain_exactly("Install Familiar on iPhone")
   end
 
   it "refuses a device the app isn't installed on, and a change naming none", :aggregate_failures do

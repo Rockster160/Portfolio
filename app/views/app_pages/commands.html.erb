@@ -1,43 +1,43 @@
 <% content_for :title, "Queue" %>
-<div class="panel-app" data-buddy-commands>
+<div class="panel-app" data-familiar-commands>
   <div class="panel-page">
     <header class="panel-topbar">
       <a class="panel-icon-btn" data-back href="<%= app_settings_path %>" aria-label="App Settings">‹</a>
       <h1>Queue</h1>
     </header>
 
-    <div class="buddy-app-only">
-      <form data-buddy-console>
+    <div class="familiar-app-only">
+      <form data-familiar-console>
         <div class="panel-settings">
-          <%= text_field_tag :text, nil, id: "buddy-console-text", autocomplete: "off", autocapitalize: "sentences" %>
+          <%= text_field_tag :text, nil, id: "familiar-console-text", autocomplete: "off", autocapitalize: "sentences" %>
           <div class="panel-segmented">
             <label><input type="radio" name="kind" value="command" checked><span>Command</span></label>
-            <label><input type="radio" name="kind" value="buddy"><span>Buddy</span></label>
+            <label><input type="radio" name="kind" value="familiar"><span>Familiar</span></label>
           </div>
           <label class="panel-setting">
             <span class="panel-setting-text">Wait for the reply<%= render "app_devices/info", label: "Wait for the reply", text: "Waits for the answer and shows it here. Off, it's sent, or queued when there's no signal." %></span>
             <input type="checkbox" name="inline" class="panel-switch" checked>
           </label>
           <button type="submit" class="panel-btn panel-btn-primary panel-btn-block">Send</button>
-          <div class="panel-rows" data-buddy-exchanges></div>
+          <div class="panel-rows" data-familiar-exchanges></div>
         </div>
       </form>
 
       <h2 class="panel-section-title">Waiting to send</h2>
       <div class="panel-card">
-        <div class="panel-rows" data-buddy-outbox></div>
+        <div class="panel-rows" data-familiar-outbox></div>
         <div class="panel-buttons panel-gap">
-          <button type="button" class="panel-btn" data-buddy-outbox-flush>Send now</button>
+          <button type="button" class="panel-btn" data-familiar-outbox-flush>Send now</button>
         </div>
       </div>
 
       <h2 class="panel-section-title">Activity</h2>
       <div class="panel-card">
-        <details class="panel-advanced" data-buddy-activity-details>
+        <details class="panel-advanced" data-familiar-activity-details>
           <summary>Show</summary>
-          <div class="panel-rows" data-buddy-activity></div>
+          <div class="panel-rows" data-familiar-activity></div>
           <div class="panel-buttons panel-gap">
-            <button type="button" class="panel-btn panel-btn-danger" data-buddy-activity-clear>Clear</button>
+            <button type="button" class="panel-btn panel-btn-danger" data-familiar-activity-clear>Clear</button>
           </div>
         </details>
       </div>

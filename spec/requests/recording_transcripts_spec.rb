@@ -6,13 +6,13 @@ RSpec.describe "Recording transcripts", type: :request do
   let(:user) { User.me }
   let(:token) { AppDevice.issue!(user, name: "Phone").last }
   let!(:convo) {
-    user.byte_conversations.create!(mode: :buddy, name: "Buddy", last_message_at: Time.current)
+    user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current)
   }
   let(:started) { 10.minutes.ago.change(usec: 0) }
-  let(:client) { instance_double(Buddy::GPT::Client) }
+  let(:client) { instance_double(Familiar::Oracle::Client) }
   let(:relayed) { [] }
   let(:summaries) { [] }
-  let(:mini) { { "X-Byte-Secret" => "secret" } }
+  let(:mini) { { "X-Mac-Agent-Secret" => "secret" } }
   let(:interview) {
     [
       { speaker: 1, start: 0.4, end: 3.0, text: "Thanks for making the time. Tell me about yourself." },
@@ -27,17 +27,17 @@ RSpec.describe "Recording transcripts", type: :request do
     allow_any_instance_of(ActiveStorage::Blob).to receive(:url) { |blob, **|
       "https://example.com/audio/#{blob.key}"
     }
-    allow(ByteLocal).to receive(:valid_secret?) { |given| given == "secret" }
-    allow(ByteLocal).to receive(:transcribe) { |payload| relayed << payload }
+    allow(MacAgent).to receive(:valid_secret?) { |given| given == "secret" }
+    allow(MacAgent).to receive(:transcribe) { |payload| relayed << payload }
     allow(RecordingTranscriptRelayWorker).to receive(:perform_in) { |_wait, id, version|
       RecordingTranscriptRelayWorker.new.perform(id, version)
     }
-    allow(BuddyVoiceNotesWorker).to receive(:perform_async) { |*args| summaries << args }
+    allow(FamiliarVoiceNotesWorker).to receive(:perform_async) { |*args| summaries << args }
     allow(MonitorChannel).to receive(:broadcast_to)
-    allow(WebPushNotifications).to receive(:send_to_byte)
-    allow(BuddyInterviewTipWorker).to receive(:perform_async)
+    allow(WebPushNotifications).to receive(:send_to_familiar)
+    allow(FamiliarInterviewTipWorker).to receive(:perform_async)
     allow(TranscriptSpeakersWorker).to receive(:perform_async)
-    allow(Buddy::GPT::Fallback).to receive(:reader).and_return(client)
+    allow(Familiar::Oracle::Fallback).to receive(:reader).and_return(client)
     allow(client).to receive(:stream).and_return(ok: true, text: "**About the role**: backend")
   end
 
@@ -72,7 +72,7 @@ RSpec.describe "Recording transcripts", type: :request do
   end
 
   def notes
-    convo.byte_messages.where("metadata ->> 'kind' = ?", Buddy::VoiceNotes::KIND)
+    convo.messages.where("metadata ->> 'kind' = ?", Familiar::VoiceNotes::KIND)
   end
 
   # The interview of 3 Dec: an hour on the phone, and the live transcript
@@ -92,8 +92,8 @@ RSpec.describe "Recording transcripts", type: :request do
     expect(made.metadata).to include("recording_id" => transcript.id, "style" => "interview")
     expect(summaries).to eq([[made.id, transcript.reload.version]])
 
-    BuddyVoiceNotesWorker.new.perform(*summaries.last)
-    reply = convo.byte_messages.where("metadata ->> 'notes_id' = ?", made.id.to_s).sole
+    FamiliarVoiceNotesWorker.new.perform(*summaries.last)
+    reply = convo.messages.where("metadata ->> 'notes_id' = ?", made.id.to_s).sole
     expect(reply.body).to include("About the role")
     expect(reply.metadata["from_recording"]).to be(true)
     expect(reply.metadata["notes_seconds"]).to eq(66)
@@ -103,17 +103,17 @@ RSpec.describe "Recording transcripts", type: :request do
   end
 
   it "replaces the summary written from the live lines with the one from the recording" do
-    Buddy::VoiceNotes.add!(user: user, conversation: convo, session: "s-1", text: "Tell me", style: :interview)
+    Familiar::VoiceNotes.add!(user: user, conversation: convo, session: "s-1", text: "Tell me", style: :interview)
     send_piece("p-1", started, last: 1)
-    Buddy::VoiceNotes.summarize!(notes.sole)
-    first = convo.byte_messages.where("metadata ->> 'notes_id' = ?", notes.sole.id.to_s).sole
+    Familiar::VoiceNotes.summarize!(notes.sole)
+    first = convo.messages.where("metadata ->> 'notes_id' = ?", notes.sole.id.to_s).sole
 
     allow(client).to receive(:stream).and_return(ok: true, text: "From the whole recording")
     answer(RecordingTranscript.sole, interview)
-    BuddyVoiceNotesWorker.new.perform(*summaries.last)
+    FamiliarVoiceNotesWorker.new.perform(*summaries.last)
 
     expect(first.reload.body).to eq("From the whole recording")
-    expect(convo.byte_messages.where("metadata ->> 'notes_id' = ?", notes.sole.id.to_s).count).to eq(1)
+    expect(convo.messages.where("metadata ->> 'notes_id' = ?", notes.sole.id.to_s).count).to eq(1)
   end
 
   it "asks again with everything when a piece arrives after it asked, and drops the older answer" do
@@ -134,7 +134,7 @@ RSpec.describe "Recording transcripts", type: :request do
     send_piece("p-1", started)
     expect(RecordingTranscript.count).to eq(0)
 
-    Buddy::VoiceNotes.finish!(user: user, session: "s-1")
+    Familiar::VoiceNotes.finish!(user: user, session: "s-1")
 
     expect(RecordingTranscript.sole).to have_attributes(session: "s-1", style: "interview")
     expect(relayed.length).to eq(1)
@@ -142,7 +142,7 @@ RSpec.describe "Recording transcripts", type: :request do
 
   it "keeps a plain notes summary from the live lines when they already hold the recording" do
     words = "Buy eggs and call the plumber about the leak under the sink"
-    Buddy::VoiceNotes.add!(user: user, conversation: convo, session: "s-1", text: words, style: :notes)
+    Familiar::VoiceNotes.add!(user: user, conversation: convo, session: "s-1", text: words, style: :notes)
     post "/api/ios/voice_audio",
       params:  {
         session:         "s-1",
@@ -177,10 +177,10 @@ RSpec.describe "Recording transcripts", type: :request do
     send_piece("p-1", started, last: 1)
     answer(RecordingTranscript.sole, interview)
     user.update!(password: "password123", password_confirmation: "password123")
-    host! "byte.example.com"
+    host! "familiar.example.com"
     post login_path, params: { user: { username: user.username, password: "password123" } }
 
-    get "/byte/voice_notes/#{notes.sole.id}", as: :json
+    get "/familiar/voice_notes/#{notes.sole.id}", as: :json
 
     recording = response.parsed_body["recording"]
     expect(recording["status"]).to eq("done")
@@ -251,7 +251,7 @@ RSpec.describe "Recording transcripts", type: :request do
       expect(recording.segments.pluck(:speaker)).to eq([1, 0, 1])
       expect(recording).to be_sided
 
-      BuddyVoiceNotesWorker.new.perform(*summaries.last)
+      FamiliarVoiceNotesWorker.new.perform(*summaries.last)
       expect(client).to have_received(:stream).with(
         hash_including(
           instructions: include('Lines labeled "Me" are the person'),
@@ -297,8 +297,8 @@ RSpec.describe "Recording transcripts", type: :request do
       answer(RecordingTranscript.sole, call, version: RecordingTranscript.sole.request!.version)
 
       made = notes.sole
-      reply = convo.byte_messages.where("metadata ->> 'notes_id' = ?", made.id.to_s).sole
-      expect(reply.body).to eq(Buddy::VoiceNotes::CHAT_TRANSCRIPT)
+      reply = convo.messages.where("metadata ->> 'notes_id' = ?", made.id.to_s).sole
+      expect(reply.body).to eq(Familiar::VoiceNotes::CHAT_TRANSCRIPT)
       expect(summaries).to be_empty
       expect(client).not_to have_received(:stream)
     end

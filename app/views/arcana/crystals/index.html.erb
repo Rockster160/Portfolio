@@ -1,0 +1,33 @@
+<div class="skinny-container lists-index-container">
+  <div class="btn-container">
+    <a href="<%= account_path %>" class="btn">Account</a>
+  </div>
+  <div class="lists-title">Crystals</div>
+  <div class="lists">
+    <div class="list-field">
+      <%= text_field_tag "crystal[name]", "", class: "filterable", placeholder: "Search Crystals" %>
+    </div>
+    <% @crystals.each do |crystal| %>
+      <div class="list-item-container">
+        <div class="list-item-config">
+          <%= content_tag :div, crystal.data.to_s.size, class: "category" %>
+        </div>
+        <!-- <div class="list-item-handle"><i class="fa fa-ellipsis-v"></i></div> -->
+        <a href="<%= arcana_crystal_path(crystal) %>" class="list-item">
+          <span class="item-name"><%= crystal.key %></span>
+          <div class="list-item-brief">
+            <div class="right-brief">
+              <% if crystal.updated_at.present? %>
+                Last Used:
+                <%= crystal.updated_at.in_time_zone(current_user.timezone)&.to_formatted_s(:compact_week_month_time).gsub(":00 ", "") %>
+                (<%= relative_time_in_words(crystal.updated_at) %>)
+              <% else %>
+                --Never Used--
+              <% end %>
+            </div>
+          </div>
+        </a>
+      </div>
+    <% end %>
+  </div>
+</div>

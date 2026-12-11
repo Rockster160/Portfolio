@@ -1,0 +1,9 @@
+<details class="ench-spell<%= " ench-spell-off" unless spell.enabled? %>" open>
+  <summary class="ench-spell-head">
+    <strong class="ench-spacer"><%= spell.name %></strong>
+    <% if note %><span class="ench-code"><%= note %></span><% end %>
+    <label class="ench-tick ench-small"><input type="checkbox" data-ench-spell-enabled="<%= arcana_spell_path(spell) %>" <%= "checked" if spell.enabled? %>>on</label>
+    <a class="ench-small" href="<%= arcana_spell_path(spell) %>">Open</a>
+  </summary>
+  <div class="ench-arcana"><%= render "arcana/archetypes/statements", lines: ench_arcana_lines(spell.code) %></div>
+</details>

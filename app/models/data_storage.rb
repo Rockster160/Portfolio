@@ -10,7 +10,7 @@
 #
 
 # This should only be used for TRUE global storage, such as `last_sha`
-# Personal storage should use UserCache
+# Personal storage should use Crystal
 class DataStorage < ApplicationRecord
   json_serialize :data, coder: ::BetterJsonSerializer
 

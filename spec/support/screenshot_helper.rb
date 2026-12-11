@@ -49,21 +49,21 @@ module ScreenshotHelper
   # Every page is served from a name under `localhost`, which Chrome always
   # resolves to this machine, so no hosts file or DNS is involved. It takes two
   # labels for Rails to see a subdomain on the second.
-  HOST      = "http://portfolio.localhost".freeze
-  BYTE_HOST = "http://byte.portfolio.localhost".freeze
+  HOST          = "http://portfolio.localhost".freeze
+  FAMILIAR_HOST = "http://familiar.portfolio.localhost".freeze
 
-  # Byte only answers on its own subdomain, so a Byte example starts here, as
+  # Familiar only answers on its own subdomain, so a Familiar example starts here, as
   # its first step. Keep each example on one host: signing in on the main site
-  # first leaves a second set of sign-in cookies that sends Byte to its about
+  # first leaves a second set of sign-in cookies that sends Familiar to its about
   # page instead.
-  def on_byte!(user)
-    Capybara.app_host = BYTE_HOST
+  def on_familiar!(user)
+    Capybara.app_host = FAMILIAR_HOST
     screenshot_sign_in(user)
   end
 
   PASSWORD = "password123".freeze
 
-  # Byte opens for its owner and nobody else (User#byte_access?). The test
+  # Familiar opens for its owner and nobody else (User#familiar_access?). The test
   # database's owner gets a password the form can type, inside the example's
   # transaction, so it is gone again when the example ends.
   def screenshot_owner

@@ -1,6 +1,6 @@
 // The search-everything box: an overlay any page can open, and the same box
 // inline on /search. Colours are its own so it reads the same over the light
-// pages and over Byte; dark pages get the dark set.
+// pages and over Familiar; dark pages get the dark set.
 .global-search-overlay {
   --gs-bg: #fff;
   --gs-text: #{$grey-dark};
@@ -21,7 +21,7 @@
 }
 
 .dark-mode .global-search-overlay,
-.ctr-byte .global-search-overlay {
+.ctr-familiar .global-search-overlay {
   --gs-bg: #1f2430;
   --gs-text: #e6e9ef;
   --gs-muted: #98a2b3;

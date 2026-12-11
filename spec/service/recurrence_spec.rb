@@ -4,7 +4,7 @@ require "rails_helper"
 #
 # AgendaSchedule's specs cover it through the calendar and
 # spec/javascript/recurrence_parity_spec.rb guards it against the JS port; this
-# is the one that says what the rules MEAN, including the shapes BuddyReminder
+# is the one that says what the rules MEAN, including the shapes FamiliarReminder
 # gained by sharing them.
 RSpec.describe Recurrence do
   # A Thursday, so weekday-anchored rules have something unambiguous to hang on.

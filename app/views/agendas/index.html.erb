@@ -112,9 +112,9 @@
             <div class="agenda-card-notif-axis"></div>
             <div class="agenda-card-notif-axis">One-off</div>
             <div class="agenda-card-notif-axis">Recurring</div>
-            <%# Google agendas only contain events; tasks/triggers never apply.
+            <%# Google agendas only contain events; tasks/invocations never apply.
                 Hide those rows so the user isn't toggling dead controls. %>
-            <% visible_kinds = agenda.google? ? %w[event] : %w[task event trigger] %>
+            <% visible_kinds = agenda.google? ? %w[event] : %w[task event invocation] %>
             <% visible_kinds.each do |kind| %>
               <div class="agenda-card-notif-kind"><%= kind.capitalize %>s</div>
               <% %w[oneoff recurring].each do |recurrence| %>

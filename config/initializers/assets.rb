@@ -13,11 +13,11 @@ Rails.application.config.assets.precompile += %w[support/*]
 Rails.application.config.assets.precompile += %w[pages/random/*]
 Rails.application.config.assets.precompile += %w[individual/**/*]
 Rails.application.config.assets.precompile += %w[quick_actions.css]
-# Jil specific JS
-Rails.application.config.assets.precompile += %w[jil.js]
-Rails.application.config.assets.precompile += %w[jil_run_modal.js]
+# Arcana specific JS
+Rails.application.config.assets.precompile += %w[arcana.js]
+Rails.application.config.assets.precompile += %w[arcana_run_modal.js]
 Rails.application.config.assets.precompile += %w[sortable_standalone.js]
-Rails.application.config.assets.precompile += %w[jil.css]
+Rails.application.config.assets.precompile += %w[arcana.css]
 # The shared icon square, for pages on the quick-actions layout
 Rails.application.config.assets.precompile += %w[icon_field.js]
 # Autofill off, for the layouts that skip application.js

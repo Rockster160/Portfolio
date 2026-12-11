@@ -12,7 +12,7 @@ RSpec.describe Oauth::GoogleApi do
   describe "token storage when bound to a GoogleAccount" do
     let(:api) { described_class.for_account(account) }
 
-    it "reads tokens from the GoogleAccount, not the cache" do
+    it "reads tokens from the GoogleAccount, not the crystal" do
       expect(api.access_token).to eq("old-access")
       expect(api.refresh_token).to eq("good-refresh")
     end
@@ -31,7 +31,7 @@ RSpec.describe Oauth::GoogleApi do
   describe "#auth on a bound account (refresh path)" do
     let(:api) { described_class.for_account(account) }
 
-    it "saves the refreshed access_token to the GoogleAccount, not to the cache" do
+    it "saves the refreshed access_token to the GoogleAccount, not to the crystal" do
       allow(Api).to receive(:post).and_return({
         access_token: "freshly-refreshed",
         expires_in:   3599,
@@ -40,7 +40,7 @@ RSpec.describe Oauth::GoogleApi do
 
       api.auth(grant_type: :refresh_token, refresh_token: account.refresh_token)
       expect(account.reload.access_token).to eq("freshly-refreshed")
-      # And the read-through goes through the column, not the cache.
+      # And the read-through goes through the column, not the crystal.
       expect(api.access_token).to eq("freshly-refreshed")
     end
 

@@ -1,4 +1,4 @@
-# The Buddy app's own pages: the command console and queue, the quick prompt
+# The Familiar app's own pages: the command console and queue, the quick prompt
 # and the share sheet. They're site pages like any other; what lives only on
 # the phone (the queue, what's being shared) the page reads from the app.
 class AppPagesController < ApplicationController
@@ -8,7 +8,7 @@ class AppPagesController < ApplicationController
   def commands; end
 
   # Opened by a hot link or widget that asks a question before it sends: the
-  # answer, after its prefix, goes as a command or a Buddy message. The page is
+  # answer, after its prefix, goes as a command or a message to the familiar. The page is
   # the same for every question, so the app keeps one copy and opens it without
   # a request.
   def compose

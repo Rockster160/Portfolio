@@ -1,7 +1,7 @@
 // Feeds the typed-duration fixtures through the real parser and prints the
 // results as JSON for duration_parse_spec.rb. Pure string -> number|null, no DOM.
 //
-// The same table is what the Jil `Parse Duration` function has to agree with —
+// The same table is what the Arcana `Parse Duration` function has to agree with —
 // that function is the one deciding what gets STORED, this one only says live
 // what it is about to do. A drift between them shows up as a box that promises
 // 92 minutes and records something else.

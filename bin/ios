@@ -3,10 +3,10 @@
 # project is generated, so a pull or a change that adds, moves or renames a
 # file, or edits project.yml, needs this before Xcode sees it.
 #
-#   bin/ios buddy          # and open it; Xcode already open reloads it by itself
-#   bin/ios lists build    # and compile for the simulator, printing errors and warnings
-#   bin/ios buddy check    # compile a copy of its own, leaving the real project alone
-#   bin/ios buddy needs mac watch   # list the devices a change needs installing on
+#   bin/ios familiar         # and open it; Xcode already open reloads it by itself
+#   bin/ios lists build      # and compile for the simulator, printing errors and warnings
+#   bin/ios familiar check   # compile a copy of its own, leaving the real project alone
+#   bin/ios familiar needs mac watch   # list the devices a change needs installing on
 #
 # `check` is for confirming the code compiles without touching what Xcode has
 # open: it generates <Name>Check.xcodeproj beside the real one and builds it in
@@ -31,14 +31,14 @@ app="$root/$name"
 # mac, watch, or all of them. Each comes off once that device opens a build made after this.
 if [[ "${2:-}" == "needs" ]]; then
   shift 2
-  if [[ -z "${JIL_API_KEY:-}" ]]; then
-    echo "JIL_API_KEY isn't set, so nothing was listed"
+  if [[ -z "${ARCANA_API_KEY:-}" ]]; then
+    echo "ARCANA_API_KEY isn't set, so nothing was listed"
     exit 1
   fi
   fields=(--data-urlencode "app=$name")
   for device in "$@"; do fields+=(--data-urlencode "devices[]=$device"); done
   reply="$(curl -sS --max-time 15 -X POST "${APP_INSTALLS_URL:-https://ardesian.com/api/v1/app_installs}" \
-    -H "Authorization: Bearer $JIL_API_KEY" -H "Accept: application/json" "${fields[@]}" \
+    -H "Authorization: Bearer $ARCANA_API_KEY" -H "Accept: application/json" "${fields[@]}" \
     -w $'\n%{http_code}')"
   status="${reply##*$'\n'}"
   body="${reply%$'\n'*}"

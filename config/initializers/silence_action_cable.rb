@@ -1,4 +1,4 @@
-# ActionCable broadcasts log the full payload at DEBUG. With Jil running, that
+# ActionCable broadcasts log the full payload at DEBUG. With Arcana running, that
 # floods the Rails log (5+ GB). Give AC its own logger filtered to WARN so real
 # errors still surface but routine broadcast chatter is dropped.
 Rails.application.config.after_initialize do

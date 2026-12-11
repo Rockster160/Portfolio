@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app widgets", type: :request do
+RSpec.describe "Familiar app widgets", type: :request do
   let(:user) { User.me }
   let(:token) { AppDevice.issue!(user, name: "Phone", widget_push_token: "w1", features: ["widgets"]).last }
   let(:headers) { { "Authorization" => "Bearer #{token}" } }
@@ -15,32 +15,32 @@ RSpec.describe "Buddy app widgets", type: :request do
     expect(response.parsed_body).to include("name" => "Groceries", "items" => [hash_including("name" => "Milk")])
   end
 
-  it "draws a board's pet with its face picture and its color, not a bare expression", :aggregate_failures do
-    board = user.byte_conversations.create!(
-      mode:            :buddy,
+  it "draws a hearth's pet with its face picture and its color, not a bare expression", :aggregate_failures do
+    hearth = user.conversations.create!(
+      mode:            :familiar,
       name:            "Home",
       last_message_at: Time.current,
-      metadata:        { "board" => true },
+      metadata:        { "hearth" => true },
     )
 
-    get "/api/ios/widgets/board/#{board.id}", headers: headers
+    get "/api/ios/widgets/hearth/#{hearth.id}", headers: headers
 
     pet = response.parsed_body["pets"].first
-    expect(pet["image_url"]).to match(%r{/buddy/byte/face_\w+.*\.png})
-    expect(pet["color"]).to eq(Buddy::Themes.for(:byte)[:color])
+    expect(pet["image_url"]).to match(%r{/familiar/byte/face_\w+.*\.png})
+    expect(pet["color"]).to eq(Familiar::Themes.for(:byte)[:color])
   end
 
-  it "shows a panel a Jil task wrote, with its SVG as a PNG url", :aggregate_failures do
+  it "shows a panel a spell wrote, with its SVG as a PNG url", :aggregate_failures do
     allow(AppWidgetReloadWorker).to receive(:perform_in)
     token
-    Jil::Executor.call(
+    ::Arcana.cast(
       user,
-      <<~JIL,
+      <<~ARCANA,
         panel = Widget.set("Garage Door", {
           kTitle = Keyval.new("title", "Garage")::Keyval
           kSvg = Keyval.new("svg", "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10' fill='red'/></svg>")::Keyval
         })::Hash
-      JIL
+      ARCANA
     )
 
     get "/api/ios/widgets/panels/garage_door", headers: headers
@@ -60,13 +60,13 @@ RSpec.describe "Buddy app widgets", type: :request do
   it "keeps a merge to the keys it names" do
     allow(AppWidgetReloadWorker).to receive(:perform_in)
     user.app_panels.create!(key: "door", content: { title: "Door", value: "Closed" })
-    Jil::Executor.call(
+    ::Arcana.cast(
       user,
-      <<~JIL,
+      <<~ARCANA,
         panel = Widget.merge("door", {
           kValue = Keyval.new("value", "Open")::Keyval
         })::Hash
-      JIL
+      ARCANA
     )
 
     expect(user.app_panels.find_by(key: "door").content).to eq("title" => "Door", "value" => "Open")

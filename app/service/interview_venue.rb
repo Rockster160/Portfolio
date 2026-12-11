@@ -9,7 +9,7 @@
 # Only ever fills a blank location. Whatever is already there was typed by a
 # person or put there deliberately, and is never second-guessed.
 #
-# ByteInterviewPrep::HeadsUp reads the address too: a row with one gets no
+# InterviewBrief::HeadsUp reads the address too: a row with one gets no
 # join link, because a link is no use to somebody already in the lobby.
 module InterviewVenue
   module_function

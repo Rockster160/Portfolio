@@ -1,12 +1,12 @@
 # The Mini's side of transcribing a recording (~/code/Byte/transcriptions.rb),
-# authenticated by the Byte secret like every other call from it.
+# authenticated by the Mac agent secret like every other call from it.
 class RecordingTranscriptsController < ApplicationController
   skip_before_action :verify_authenticity_token
   skip_around_action :open_interaction
   before_action :authorize_mac
 
   # Everything still waiting, with fresh links, for the Mini to work through
-  # when Byte starts: whatever couldn't reach it while it was off.
+  # when its Mac agent starts: whatever couldn't reach it while it was off.
   def waiting
     render json: { jobs: RecordingTranscript.still_waiting.order(:id).map(&:relay_payload) }
   end
@@ -30,6 +30,6 @@ class RecordingTranscriptsController < ApplicationController
   private
 
   def authorize_mac
-    head(:unauthorized) unless ByteLocal.valid_secret?(request.headers["X-Byte-Secret"])
+    head(:unauthorized) unless MacAgent.valid_secret?(request.headers["X-Mac-Agent-Secret"])
   end
 end

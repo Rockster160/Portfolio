@@ -21,7 +21,7 @@ class ListHtmlChannel < ApplicationCable::Channel
     was_deleted = item.deleted?
     item.update(attrs.slice(*RECEIVABLE))
 
-    item.notify_jil(transition(was_deleted, item))
+    item.notify_arcana(transition(was_deleted, item))
   end
 
   private

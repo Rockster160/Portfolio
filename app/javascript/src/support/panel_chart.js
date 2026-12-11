@@ -1,6 +1,6 @@
-// A chart a Jil task hands over, in the shape the phone's panel widget takes
+// A chart a spell hands over, in the shape the phone's panel widget takes
 // (Widget.set, Monitor data). PanelChart in
-// ios/buddy/Widgets/Sources/PanelWidget.swift reads the same keys, and the two
+// ios/familiar/Widgets/Sources/PanelWidget.swift reads the same keys, and the two
 // are kept drawing the same thing:
 //   kind      line, bar, area, point, gauge or ring
 //   points    [{ x, y, series }], a blank y a gap in its series

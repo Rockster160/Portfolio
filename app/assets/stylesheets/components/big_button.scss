@@ -1,4 +1,4 @@
-.task-trigger-btns {
+.spell-buttons {
   display: flex;
   justify-content: space-evenly;
   flex-wrap: wrap;
@@ -126,7 +126,7 @@
   }
 }
 
-.ctr-tasks.act-trigger {
+.ctr-spells.act-invoke {
   .execute-btn-wrapper {
     margin: 0 auto;
     margin-top: 20%;
@@ -146,7 +146,7 @@
   }
 }
 
-.trigger-pressed-at {
+.cast-at {
   margin-top: 50px;
   text-align: center;
   font-size: 1.1em;

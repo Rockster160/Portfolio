@@ -17,19 +17,19 @@ RSpec.describe DeployBanner do
     end
 
     it "shortens a long subject on a word and keeps the rule on both sides" do
-      shown = visible(described_class.line(time: time, subject: "#91 Boards can be named by the pet on them, in Jil yells and sounds and in timers"))
+      shown = visible(described_class.line(time: time, subject: "#91 Hearths can carry the pet on them, in Arcana omens and sounds and in timers"))
 
       expect(shown.length).to eq(74)
-      expect(shown).to include("· #91 Boards can be named by the pet on them, in Jil…")
+      expect(shown).to include("· #91 Hearths can carry the pet on them, in Arcana…")
       expect(shown).to match(/\A━{2,} .* ━{2,}\z/)
     end
   end
 
   describe ".subject" do
     it "names a PR merge by its number and title" do
-      message = "Merge pull request #92 from Rockster160/byte/37-x\n\nSet what a button does by telling Buddy\n"
+      message = "Merge pull request #92 from Rockster160/byte/37-x\n\nSet what a button does by telling Familiar\n"
 
-      expect(described_class.subject(message)).to eq("#92 Set what a button does by telling Buddy")
+      expect(described_class.subject(message)).to eq("#92 Set what a button does by telling Familiar")
     end
 
     it "names a branch merge by the last real commit under it" do

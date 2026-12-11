@@ -37,7 +37,7 @@ module AppDevices
         model: MODEL,
         usage: { input_tokens: usage["input_tokens"], output_tokens: usage["output_tokens"] },
       }
-      BuddyUsage.record!(result, user: user, kind: :voice_transcribe)
+      FamiliarUsage.record!(result, user: user, kind: :voice_transcribe)
     rescue StandardError => e
       Rails.logger.warn("[Transcribe] usage record failed: #{e.class}: #{e.message}")
     end

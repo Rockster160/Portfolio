@@ -1,14 +1,14 @@
-# The app installs a change is waiting on, one item each on the Claude list: "Install Buddy on
+# The app installs a change is waiting on, one item each on the Claude list: "Install Familiar on
 # Mac". Whoever changes an app names the devices the change reaches (`bin/ios <app> needs mac`),
 # so a change to how the Mac or the watch behaves waits only on that device. An item comes off once
 # its device opens a build made after the change.
 class AppDevices::Installs
   LIST = "Claude".freeze
   # The kinds of device each app is installed on from Xcode, by what they're called on the list.
-  # The watch runs Buddy's watch app, which can be installed on its own.
+  # The watch runs the Familiar watch app, which can be installed on its own.
   DEVICES = {
-    buddy: { iphone: "iPhone", ipad: "iPad", mac: "Mac", watch: "Watch" },
-    lists: { iphone: "iPhone", ipad: "iPad" },
+    familiar: { iphone: "iPhone", ipad: "iPad", mac: "Mac", watch: "Watch" },
+    lists:    { iphone: "iPhone", ipad: "iPad" },
   }.freeze
   # The kind of device each platform a device signs in with is.
   PLATFORM_DEVICES = { ios: :iphone, ipados: :ipad, macos: :mac }.freeze
@@ -25,8 +25,8 @@ class AppDevices::Installs
     @user = User.find(user.id)
   end
 
-  # `all` is every device the app is on: the kinds signed in to it, and Buddy's watch. Returns the
-  # names of every install waiting.
+  # `all` is every device the app is on: the kinds signed in to it, and the Familiar watch app.
+  # Returns the names of every install waiting.
   def needed!(app, devices)
     app = AppDevice.app_named(app)
     kinds = Array(devices).flat_map { |device| device.to_s.downcase.split(/[\s,]+/) }.compact_blank
@@ -73,7 +73,7 @@ class AppDevices::Installs
 
   def everywhere(app)
     signed_in = @user.app_devices.active.where(app: app).map { |device| self.class.device_for(device) }
-    signed_in << :watch if app == :buddy
+    signed_in << :watch if app == :familiar
     signed_in.compact.map(&:to_s)
   end
 

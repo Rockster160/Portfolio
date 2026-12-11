@@ -10,7 +10,7 @@ RSpec.describe WebPushNotifications do
 
   let!(:sub) {
     UserPushSubscription.create!(
-      user: user, channel: :byte, endpoint: "https://push/phone",
+      user: user, channel: :familiar, endpoint: "https://push/phone",
       p256dh: "k", auth: "a", registered_at: Time.current
     )
   }
@@ -24,21 +24,21 @@ RSpec.describe WebPushNotifications do
 
   describe "a push with nothing to show" do
     it "never leaves for a bare count" do
-      sent = payloads_pushed { described_class.send_to(user, { data: { count: 0 } }, channel: :byte) }
+      sent = payloads_pushed { described_class.send_to(user, { data: { count: 0 } }, channel: :familiar) }
 
       expect(sent).to be_empty
     end
 
     it "never leaves for a dismissal" do
       sent = payloads_pushed {
-        described_class.send_to(user, { dismiss: true, tag: "byte-1" }, channel: :byte)
+        described_class.send_to(user, { dismiss: true, tag: "familiar-1" }, channel: :familiar)
       }
 
       expect(sent).to be_empty
     end
 
     it "never leaves empty" do
-      sent = payloads_pushed { described_class.send_to(user, {}, channel: :byte) }
+      sent = payloads_pushed { described_class.send_to(user, {}, channel: :familiar) }
 
       expect(sent).to be_empty
     end
@@ -46,19 +46,19 @@ RSpec.describe WebPushNotifications do
 
   it "still carries the count on a push that shows something" do
     sent = payloads_pushed {
-      described_class.send_to(user, { title: "hi", data: { count: 2 } }, channel: :byte)
+      described_class.send_to(user, { title: "hi", data: { count: 2 } }, channel: :familiar)
     }
 
     expect(sent.map { |p| p.dig("data", "count") }).to eq([2])
   end
 
   it "goes out with a body and no title" do
-    sent = payloads_pushed { described_class.send_to(user, { body: "hello" }, channel: :byte) }
+    sent = payloads_pushed { described_class.send_to(user, { body: "hello" }, channel: :familiar) }
 
     expect(sent.pluck("body")).to eq(["hello"])
   end
 
-  describe "Jil dismiss" do
+  describe "Arcana dismiss" do
     let!(:whisper_sub) {
       UserPushSubscription.create!(
         user: user, channel: :whisper, endpoint: "https://push/whisper",
@@ -67,12 +67,12 @@ RSpec.describe WebPushNotifications do
     }
 
     it "sends nothing from either dismiss" do
-      code = <<~'JIL'
+      code = <<~'ARCANA'
         a = PushNotification.dismiss("tag-a")::Any
         b = Whisper.dismiss("tag-b")::Any
-      JIL
+      ARCANA
 
-      sent = payloads_pushed { Jil::Executor.call(user, code) }
+      sent = payloads_pushed { ::Arcana.cast(user, code) }
 
       expect(sent).to be_empty
     end

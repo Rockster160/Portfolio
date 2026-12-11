@@ -1,0 +1,242 @@
+<% content_for :title, @archetype.name %>
+<% content_for(:body_classes) { "ench-body" } %>
+<% colors = ench_form_colors(@spec) %>
+<% standalone = @spec.standalone? %>
+<% name_info = ArchetypesHelper::NAME_INFO %>
+<% examples = ArchetypesHelper::NAME_EXAMPLES %>
+<% durations = ench_duration_names(@spec) %>
+<% cross = @spec.shifts.each_with_index.reject { |shift, _| shift["routes"].pluck("enchantment").uniq.length == 1 } %>
+<div class="panel-app ench-app">
+  <div class="ench-page" data-ench-root data-ench-url="<%= arcana_archetype_path(@archetype) %>">
+    <script type="application/json" data-ench-definition><%= json_escape(@archetype.definition.to_json).html_safe %></script>
+    <datalist id="ench-duration-names"><% durations.each do |name| %><option value="<%= name %>"></option><% end %></datalist>
+    <header class="ench-header">
+      <a class="ench-back ench-back-icon" href="<%= arcana_archetypes_path %>" aria-label="Archetypes">‹</a>
+      <h1 class="ench-mono"><%= @archetype.name %></h1>
+      <span class="ench-t3 ench-small ench-spacer"><%= standalone ? "enchantment" : "archetype" %></span>
+      <%= ench_delete_button(@archetype.name, arcana_archetype_path(@archetype), confirm: "Delete #{@archetype.name} and its #{pluralize(@objects.length, "instance")}?") %>
+    </header>
+    <div data-ench-errors></div>
+
+    <div class="ench-cols">
+      <div class="ench-main">
+        <section class="ench-card">
+          <div class="ench-card-head">
+            <h2 class="panel-section-title">Traits</h2>
+            <%= render "app_devices/info", label: "Traits", text: "Settings every instance starts with. An instance can change its own until it is reset." %>
+            <span class="ench-spacer"></span>
+            <%= ench_add_button("new-trait", "+ Trait") %>
+          </div>
+          <div class="ench-new" data-ench-panel="new-trait" hidden>
+            <div class="ench-adder" data-ench-add="traits" data-ench-shape="<%= { name: "$name", type: "$type" }.to_json %>">
+              <%= ench_field("Name", id: "ench-new-trait-name", info: name_info) do %>
+                <input type="text" id="ench-new-trait-name" class="ench-input ench-mono ench-name" name="name" required placeholder="<%= examples[:trait] %>" autocomplete="off" autocapitalize="off">
+              <% end %>
+              <%= ench_field("Type", id: "ench-new-trait-type") do %>
+                <select id="ench-new-trait-type" class="ench-input" name="type" required><%= options_for_select(Enchantments::Definition::TRAIT_TYPES, "duration") %></select>
+              <% end %>
+            </div>
+          </div>
+          <% if @spec.traits.any? %>
+            <div class="ench-grid ench-grid-traits ench-list-head"><span>Name</span><span>Type</span><span>Default</span></div>
+          <% end %>
+          <% @spec.traits.each_with_index do |trait, index| %>
+            <%= render "arcana/archetypes/trait", trait: trait, index: index %>
+          <% end %>
+        </section>
+
+        <section class="ench-card">
+          <div class="ench-card-head">
+            <h2 class="panel-section-title">Methods</h2>
+            <%= render "app_devices/info", label: "Methods", text: "A sigil called as a method. On the instance it reads the instance as Keyword Self; on the archetype it is called on the archetype itself, like #{@archetype.name}.find." %>
+            <span class="ench-spacer"></span>
+            <%= ench_add_button("new-method", "+ Method") %>
+          </div>
+          <div class="ench-new" data-ench-panel="new-method" hidden>
+            <div class="ench-adder" data-ench-add="methods" data-ench-shape="<%= { name: "$name", spell: "$spell", on: "$on" }.to_json %>">
+              <%= ench_field("Name", id: "ench-new-method-name", info: "Starts lowercase; letters, digits and _. Arcana calls it like .#{examples[:method]}().") do %>
+                <input type="text" id="ench-new-method-name" class="ench-input ench-mono ench-name" name="name" required placeholder="<%= examples[:method] %>" autocomplete="off" autocapitalize="off">
+              <% end %>
+              <%= ench_field("Spell", id: "ench-new-method-spell", css: "ench-field-wide", info: "A spell whose attunement is function(…). Its arguments become the method's.") do %>
+                <select id="ench-new-method-spell" class="ench-input" name="spell" required><%= options_for_select(ArchetypesHelper::BLANK_OPTION + @sigils.map { |item| [item.name, item.name] }) %></select>
+              <% end %>
+              <%= ench_field("On") do %>
+                <span class="ench-seg" role="group" aria-label="On the instance or the archetype">
+                  <label><input type="radio" name="on" value="instance" checked><span>instance</span></label>
+                  <label><input type="radio" name="on" value="class"><span>archetype</span></label>
+                </span>
+              <% end %>
+            </div>
+          </div>
+          <% @spec.arcana_runes.each_with_index do |method, index| %>
+            <%= render "arcana/archetypes/method", method: method, index: index %>
+          <% end %>
+        </section>
+
+        <section class="ench-card">
+          <div class="ench-card-head">
+            <h2 class="panel-section-title"><%= standalone ? "Forms" : "Enchantments" %></h2>
+            <% unless standalone %>
+              <%= render "app_devices/info", label: "Enchantments", text: "A set of forms each instance moves between, like sleep: awake or napping. An archetype needs them only when it has forms to track." %>
+              <span class="ench-spacer"></span>
+              <%= ench_add_button("new-enchantment", "+ Enchantment") %>
+            <% end %>
+          </div>
+          <% unless standalone %>
+            <div class="ench-new" data-ench-panel="new-enchantment" hidden>
+              <div class="ench-adder" data-ench-add="enchantments" data-ench-shape="<%= { name: "$name", forms: [{ name: "$form" }] }.to_json %>">
+                <%= ench_field("Name", id: "ench-new-enchantment-name", info: name_info) do %>
+                  <input type="text" id="ench-new-enchantment-name" class="ench-input ench-mono ench-name" name="name" required placeholder="<%= examples[:enchantment] %>" autocomplete="off" autocapitalize="off">
+                <% end %>
+                <%= ench_field("First form", id: "ench-new-enchantment-form") do %>
+                  <input type="text" id="ench-new-enchantment-form" class="ench-input ench-mono ench-name" name="form" required placeholder="<%= examples[:form] %>" autocomplete="off" autocapitalize="off">
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+          <% @spec.enchantments.each do |enchantment| %>
+            <% forms = enchantment["forms"].pluck("name") %>
+            <% shifts = @spec.shifts.count { |shift| shift["routes"].any? { |route| route["enchantment"] == enchantment["name"] } } %>
+            <% timers = @spec.timers.count { |timer| timer["while"].in?(forms) } %>
+            <a class="ench-row" href="<%= enchantment_arcana_archetype_path(@archetype, enchantment: enchantment["name"]) %>">
+              <% unless standalone %><strong class="ench-mono ench-row-name"><%= enchantment["name"] %></strong><% end %>
+              <span class="ench-row-body">
+                <% enchantment["forms"].each do |form| %>
+                  <span class="ench-chip"><span class="ench-dot" style="background: <%= colors[form["name"]] %>;"></span><%= form["name"] %></span>
+                <% end %>
+                <% if forms.empty? %><span class="ench-t3 ench-small">no forms</span><% end %>
+                <% Archetypes::Diagram.new(@spec, enchantment["name"]).group_signs.each do |sign| %>
+                  <span class="ench-chip ench-chip-group"><%= sign["name"] %></span>
+                <% end %>
+              </span>
+              <span class="ench-t3 ench-small"><%= pluralize(shifts, "shift") %> · <%= pluralize(timers, "timer") %></span>
+            </a>
+          <% end %>
+        </section>
+
+        <%# Signs read forms, so they come with the first enchantment. %>
+        <% if @spec.form_names.any? || @spec.signs.any? %>
+          <section class="ench-card">
+            <div class="ench-card-head">
+              <h2 class="panel-section-title">Signs</h2>
+              <%= render "app_devices/info", label: "Signs", text: "True when all (or any) of its parts hold. Invokes on:: and off:: when it flips." %>
+              <span class="ench-spacer"></span>
+              <%= ench_add_button("new-sign", "+ Sign") %>
+            </div>
+            <div class="ench-new" data-ench-panel="new-sign" hidden>
+              <div class="ench-adder" data-ench-add="signs" data-ench-shape="<%= { name: "$name", mode: "all", parts: [{ _target: "$target" }] }.to_json %>">
+                <%= ench_field("Name", id: "ench-new-sign-name", info: name_info) do %>
+                  <input type="text" id="ench-new-sign-name" class="ench-input ench-mono ench-name" name="name" required placeholder="<%= examples[:sign] %>" autocomplete="off" autocapitalize="off">
+                <% end %>
+                <%= ench_field("Form or sign", id: "ench-new-sign-target") do %>
+                  <select id="ench-new-sign-target" class="ench-input" name="target" required><%= ench_target_options(@spec, nil) %></select>
+                <% end %>
+              </div>
+            </div>
+            <% @spec.signs.each_with_index do |sign, index| %>
+              <%= render "arcana/archetypes/sign", sign: sign, index: index %>
+            <% end %>
+          </section>
+        <% end %>
+
+        <% if !standalone && (@spec.enchantments.length > 1 || cross.any?) %>
+          <section class="ench-card">
+            <div class="ench-card-head">
+              <h2 class="panel-section-title">Shifts across enchantments</h2>
+              <%= render "app_devices/info", label: "Shifts across enchantments", text: "A shift with routes in more than one enchantment moves each of them at once. Shifts within one enchantment are on that enchantment's page." %>
+              <span class="ench-spacer"></span>
+              <%= ench_add_button("new-shift", "+ Shift") %>
+            </div>
+            <%= render "arcana/archetypes/shift_adder", enchantment: nil %>
+            <% cross.each do |shift, index| %>
+              <%= render "arcana/archetypes/shift", shift: shift, index: index, enchantment: nil %>
+            <% end %>
+          </section>
+        <% end %>
+
+        <section class="ench-card">
+          <div class="ench-card-head">
+            <h2 class="panel-section-title">Timers</h2>
+            <%= render "app_devices/info", label: "Timers", text: "A timer armed while a form holds is also on that enchantment's page." %>
+            <span class="ench-spacer"></span>
+            <%= ench_add_button("new-timer", "+ Timer") %>
+          </div>
+          <div class="ench-new" data-ench-panel="new-timer" hidden>
+            <div class="ench-adder" data-ench-add="timers" data-ench-shape="<%= { name: "$name", while: "$while" }.to_json %>">
+              <%= ench_field("Name", id: "ench-new-timer-name", info: name_info) do %>
+                <input type="text" id="ench-new-timer-name" class="ench-input ench-mono ench-name" name="name" required placeholder="<%= examples[:timer] %>" autocomplete="off" autocapitalize="off">
+              <% end %>
+              <%= ench_field("Armed while", id: "ench-new-timer-while", info: ArchetypesHelper::ARMED_INFO) do %>
+                <select id="ench-new-timer-while" class="ench-input" name="while"><%= ench_condition_options(@spec, nil) %></select>
+              <% end %>
+            </div>
+          </div>
+          <% @spec.timers.each do |timer| %>
+            <% enchantment_name = @spec.enchantment_of(timer["while"]) %>
+            <% href = enchantment_name ? enchantment_arcana_archetype_path(@archetype, enchantment: enchantment_name, form: timer["while"], timer: timer["name"], instance: @object&.name) : arcana_archetype_path(@archetype, timer: timer["name"], instance: @object&.name) %>
+            <a class="ench-row<%= " ench-row-selected" if @timer == timer %>" href="<%= href %>">
+              <strong class="ench-mono ench-row-name"><%= timer["name"] %></strong>
+              <span class="ench-row-body ench-t2 ench-small"><span class="ench-mono"><%= timer["while"] || "always" %></span> · <%= ench_describe_timer(timer) %></span>
+            </a>
+          <% end %>
+        </section>
+
+        <section class="ench-card">
+          <div class="ench-card-head">
+            <h2 class="panel-section-title">Instances</h2>
+            <span class="ench-spacer"></span>
+            <%= ench_add_button("new-instance", "+ Instance") %>
+          </div>
+          <div class="ench-new" data-ench-panel="new-instance" hidden>
+            <%= form_with url: arcana_instances_path, method: :post, local: true, class: "ench-adder" do %>
+              <input type="hidden" name="archetype_id" value="<%= @archetype.id %>">
+              <%= ench_field("Name", id: "ench-new-instance-name", info: "Starts with a letter; letters, digits and _. Arcana finds it by this name: #{@archetype.name}.find(\"Whisper\").") do %>
+                <input type="text" id="ench-new-instance-name" class="ench-input ench-mono ench-name" name="name" required placeholder="Whisper" autocomplete="off" autocapitalize="off">
+              <% end %>
+              <button type="submit" class="ench-done">Create</button>
+            <% end %>
+          </div>
+          <% @objects.each do |object| %>
+            <a class="ench-row" href="<%= arcana_instance_path(object) %>">
+              <strong class="ench-mono ench-row-name"><%= object.name %></strong>
+              <span class="ench-row-body">
+                <% @spec.enchantments.each do |enchantment| %>
+                  <% form_name = object.form_of(enchantment["name"]) %>
+                  <% next if form_name.nil? %>
+                  <span class="ench-chip"><span class="ench-dot" style="background: <%= colors[form_name] %>;"></span><%= form_name %></span>
+                <% end %>
+              </span>
+            </a>
+          <% end %>
+        </section>
+      </div>
+
+      <aside class="ench-aside">
+        <% if @timer %>
+          <%= render "arcana/archetypes/timer_editor", timer: @timer, back: arcana_archetype_path(@archetype, instance: @object&.name), follow: "#{arcana_archetype_path(@archetype)}?timer={value}" %>
+        <% end %>
+
+        <section class="ench-card" style="gap: 0;">
+          <div class="ench-card-head"><h2 class="panel-section-title">In the Arcana editor</h2></div>
+          <% Archetypes::EditorMethods.new(@archetype).groups.each do |group| %>
+            <div class="ench-from"><%= group.title %><% if group.code %> <span class="ench-mono"><%= group.code %></span><% end %></div>
+            <% group.rows.each do |row| %>
+              <div class="ench-sig">
+                <span><%= ench_signature(row, @archetype.name) %></span>
+                <span class="ench-spacer"></span>
+                <span class="ench-sig-cast">→<span class="ench-ty"><%= row.into %></span></span>
+                <% if row.note.present? %><%= render "app_devices/info", label: row.name, text: row.note %><% end %>
+              </div>
+            <% end %>
+          <% end %>
+        </section>
+
+        <details class="ench-card">
+          <summary class="panel-section-title" style="margin: 0; cursor: pointer;">Copy as Arcana</summary>
+          <textarea class="ench-copy" readonly data-ench-copy-text aria-label="<%= @archetype.name %> as Arcana"><%= Archetypes::CopyText.new(@archetype).text %></textarea>
+          <div class="ench-line"><span class="ench-spacer"></span><button type="button" class="ench-btn" data-ench-copy>Copy</button></div>
+        </details>
+      </aside>
+    </div>
+  </div>
+</div>

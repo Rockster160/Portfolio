@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe ActiveStorageSweepWorker do
   let(:user)  { User.me }
-  let(:convo) { user.byte_conversations.create!(mode: :buddy, name: "Buddy") }
+  let(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar") }
 
   def blob(created_at: 2.days.ago)
     travel_to(created_at) {
@@ -14,7 +14,7 @@ RSpec.describe ActiveStorageSweepWorker do
     }
   end
 
-  # /byte/uploads stores a blob the moment an image is picked, so a chip removed
+  # /familiar/uploads stores a blob the moment an image is picked, so a chip removed
   # from the tray or a composer walked away from leaves a file in S3 that no
   # record will ever point at. Rails has no built-in sweep for these.
   it "purges a blob no message ever claimed" do
@@ -25,7 +25,7 @@ RSpec.describe ActiveStorageSweepWorker do
   end
 
   it "leaves a blob a message is holding" do
-    message = convo.byte_messages.create!(user: user, direction: :outbound, state: :sent, body: "look")
+    message = convo.messages.create!(user: user, direction: :outbound, state: :sent, body: "look")
     message.files.attach(blob)
 
     expect { described_class.new.perform }.not_to change(ActiveStorage::Blob, :count)

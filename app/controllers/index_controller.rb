@@ -24,17 +24,17 @@ class IndexController < ApplicationController
     if from_user.present?
       return head :ok if opening_garage?(from_user, body)
 
-      tasks = ::Jil.trigger(from_user, :sms, { from: from_number, to: params["To"], body: body })
-      return head :ok if tasks.any?(&:stop_propagation?)
+      spells = ::Arcana.invoke(from_user, :sms, { from: from_number, to: params["To"], body: body })
+      return head :ok if spells.any?(&:counterspelled?)
 
       # TODO: If data has anything, interpret that and include with sms
-      response, data = Jarvis.command(from_user, body)
-      # Tell tasks that stop_propagation without returning a string mean
+      response, data = Incantation.speak(from_user, body)
+      # Spells that counterspell without returning a string mean
       # "handled silently" — no SMS reply.
       SmsWorker.perform_async(from_number, response) if response.present?
-      Jarvis.say("SMS from #{from_user.username}: #{body}")
+      Notify.say("SMS from #{from_user.username}: #{body}")
     else
-      Jarvis.say("SMS from #{from_number}: #{body}")
+      Notify.say("SMS from #{from_number}: #{body}")
       # SmsWorker.perform_async(from_number, "Sorry- I'm not sure who you are. Please log in and add your phone number before using SMS.")
     end
 
@@ -51,8 +51,8 @@ class IndexController < ApplicationController
     direction ||= :toggle if body.match?(/\b(toggle|garage)\b/)
     return false unless direction
 
-    Jarvis.command(User.me, "#{direction} the garage")
-    Jarvis.log("#{user.username} SMS: '#{body}' | #{direction} the garage")
+    Incantation.speak(User.me, "#{direction} the garage")
+    Notify.log("#{user.username} SMS: '#{body}' | #{direction} the garage")
     return true
   end
 

@@ -35,7 +35,7 @@ module AgendaTravelChain
   #   post_arrive_at         (int)     — epoch: end_at + post_travel_seconds
   #                                       (when the user arrives at post_travel_to)
   #   overrides              (hash)    — { nonav, notme, bike, before, after, from, to }
-  #                                       Echoed verbatim so the Jil travel tasks
+  #                                       Echoed verbatim so the travel spells
   #                                       read the SAME parse the chain used.
   #   travel_by              (string)  — "car" | "bike" | "walk": how this leg
   #                                       is travelled, the event's choice with
@@ -50,7 +50,7 @@ module AgendaTravelChain
 
     # Agenda-name fragments (case-insensitive) for calendars the user has
     # explicitly opted OUT of travel calculations. Mirrors the original
-    # task 388 check (`agendaName.contains?("oneclaimsolution")`). Add
+    # spell 388 check (`agendaName.contains?("oneclaimsolution")`). Add
     # entries here as the user opts more calendars out — or migrate to a
     # per-agenda flag later if the list grows.
     EXCLUDED_AGENDA_FRAGMENTS = %w[oneclaimsolution].freeze
@@ -116,7 +116,7 @@ module AgendaTravelChain
 
     # An event whose host agenda is on the user's opt-out list — e.g.
     # the OCS work calendar where events are virtual / on-site by default
-    # and travel triggers would be noise.
+    # and travel invocations would be noise.
     def excluded_agenda?(evt)
       name = evt.agenda&.name.to_s.downcase
       EXCLUDED_AGENDA_FRAGMENTS.any? { |frag| name.include?(frag) }
@@ -147,12 +147,12 @@ module AgendaTravelChain
 
     # Events whose previous run wrote `metadata["travel"]` but which no longer
     # qualify (location cleared, nonav added, all_day toggled, destroyed)
-    # need their stored chain pointers cleared so the calendar/triggers stop
+    # need their stored chain pointers cleared so the calendar/invocations stop
     # treating them as chain participants.
     #
     # Scoped to the candidate base (kind=event, all_day=false, has location)
-    # — non-event items (tasks, triggers) can legitimately carry travel
-    # metadata from Jil's task 388 and must not be stripped here.
+    # — non-event items (tasks, invocations) can legitimately carry travel
+    # metadata from spell 388 and must not be stripped here.
     def clear_dropouts(current)
       current_ids = current.map(&:id).to_set
       @user.accessible_agenda_items
@@ -192,9 +192,9 @@ module AgendaTravelChain
       return forget_resolution(evt) if res.nil?
 
       merge_travel_metadata(evt,
-        "location_address" => res[:address],
-        "location_lat"     => res[:lat],
-        "location_lng"     => res[:lng],
+        "location_address"     => res[:address],
+        "location_lat"         => res[:lat],
+        "location_lng"         => res[:lng],
         "location_fingerprint" => fp,
       )
     end
@@ -271,7 +271,7 @@ module AgendaTravelChain
     # the endpoints we compute against.
     #
     # In `backfill` mode the home-leg seconds come straight from each
-    # event's cached `travel_minutes` (the OLD task 388 wrote it as a
+    # event's cached `travel_minutes` (the OLD spell 388 wrote it as a
     # Home→event distance, and we assume travel is symmetric — burning a
     # fresh Google query just to confirm that on every event would torch
     # the Distance Matrix budget for no real gain). The fresh A→B drive
@@ -298,7 +298,7 @@ module AgendaTravelChain
         # time wouldn't accommodate the user arriving at to: and driving
         # onward to B.
         a_via = @resolver.travel_seconds(a_out, a_to, at: a.end_at)
-        via_b = @resolver.travel_seconds(a_to,   b_in, at: b.start_at)
+        via_b = @resolver.travel_seconds(a_to, b_in, at: b.start_at)
         return false if a_via.nil? || via_b.nil?
 
         leave_for_b_via = b.start_at.to_i - (b.arrive_early_minutes.to_i * 60) - via_b
@@ -485,18 +485,18 @@ module AgendaTravelChain
     end
 
     # When an occurrence's chain pointers change (linked ↔ unlinked, or
-    # re-linked to a different neighbour), Task 388 ("Agenda Travel
-    # Schedule") needs to re-evaluate which triggers this item should have.
+    # re-linked to a different neighbour), spell 388 ("Agenda Travel
+    # Schedule") needs to re-evaluate which vows this item should have.
     # write_metadata uses update_columns to avoid recursive self-fire, which
     # also bypasses after_commit — so we emit an explicit :agenda_item
-    # :updated here for the case where Task 388's downstream state needs to
+    # :updated here for the case where spell 388's downstream state needs to
     # update. Fingerprint short-circuit already guarantees we only land here
     # when something materially changed; this just narrows the broadcast to
-    # chain-state flips so we don't re-run Task 388 on every pure
+    # chain-state flips so we don't re-cast spell 388 on every pure
     # travel-seconds tweak.
     #
-    # BOTH pointers, not just the predecessor. Task 388 keys prepare/go/refresh
-    # off `chain_predecessor_id` and the drive-home trigger off
+    # BOTH pointers, not just the predecessor. Spell 388 keys prepare/go/refresh
+    # off `chain_predecessor_id` and the drive-home vow off
     # `chain_successor_id` — it REMOVES the drive-home while a successor exists.
     # An item that only loses its successor therefore has a nav-home to
     # re-create and, watching the predecessor alone, was never told to. Marking
@@ -505,7 +505,7 @@ module AgendaTravelChain
     def maybe_notify_chain_flip(evt, prev_ids, new_ids)
       return if prev_ids == new_ids
 
-      ::Jil.trigger(@user, :agenda_item, evt.with_jil_attrs(action: :updated))
+      ::Arcana.invoke(@user, :agenda_item, evt.with_arcana_attrs(action: :updated))
     end
 
     # Walks the incoming travel chain: from_for_drive → before[0] → … → event.
@@ -516,7 +516,7 @@ module AgendaTravelChain
     #
     # Backfill optimisation only applies when there are NO before: waypoints
     # and no override_from / pred — that's the "cached symmetric drive from
-    # home" shortcut that task 388 originally seeded.
+    # home" shortcut that spell 388 originally seeded.
     def build_incoming_legs(evt, from_for_drive, before_entries, pred:, override_from:)
       event_to = incoming_first_location(evt) if before_entries.empty?
       event_to ||= resolved_location(evt) || evt.location.to_s
@@ -616,18 +616,18 @@ module AgendaTravelChain
 
     def input_fingerprint(evt, _all_events, travel)
       payload = {
-        loc:      evt.location.to_s,
-        nav:      evt.travel_nav_address.to_s,
-        start:    evt.start_at.to_i,
-        end:      evt.end_at&.to_i,
-        early:    evt.arrive_early_minutes.to_i,
+        loc:       evt.location.to_s,
+        nav:       evt.travel_nav_address.to_s,
+        start:     evt.start_at.to_i,
+        end:       evt.end_at&.to_i,
+        early:     evt.arrive_early_minutes.to_i,
         overrides: travel["overrides"],
-        by:       travel["travel_by"],
-        chain:    [travel["chain_predecessor_id"], travel["chain_successor_id"]],
-        from:     travel["travel_from"],
-        drive:    travel["travel_seconds"],
-        post:     [travel["post_travel_to"], travel["post_travel_to_kind"], travel["post_travel_seconds"]],
-        home:     home_text,
+        by:        travel["travel_by"],
+        chain:     [travel["chain_predecessor_id"], travel["chain_successor_id"]],
+        from:      travel["travel_from"],
+        drive:     travel["travel_seconds"],
+        post:      [travel["post_travel_to"], travel["post_travel_to_kind"], travel["post_travel_seconds"]],
+        home:      home_text,
       }
       ::Digest::SHA256.hexdigest(payload.to_json)
     end

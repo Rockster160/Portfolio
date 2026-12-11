@@ -1,7 +1,7 @@
 # A truthy check that a scheduled thing carries and answers at FIRE time.
 #
 # "Charge the village car if the chore isn't done yet" used to be three
-# reminders an hour apart whose `if` was decorative: a BuddyReminder renders its
+# reminders an hour apart whose `if` was decorative: a FamiliarReminder renders its
 # body and posts it, so the condition was a sentence the person read rather than
 # anything the app evaluated. All three arrived whether or not the car got
 # charged.
@@ -14,26 +14,26 @@
 #     { kind: :search, find: :action_events, query: 'name:"Workout" is:today',
 #       expect: :missing }
 #
-#   JIL — run one of their own function tasks and read what it says. Anything
+#   ARCANA — cast one of their own sigils and read what it says. Anything
 #   they can wire, they can gate a schedule on: a sensor, a device, an API, a
 #   calculation:
 #
-#     { kind: :jil, task: "Is The Car Plugged In", expect: :truthy }
+#     { kind: :arcana, spell: "Is The Car Plugged In", expect: :truthy }
 #
 #   LOCATION — where the person is, right now:
 #
 #     { kind: :location, place: "home", expect: :away }
 #
 #   That one is for requests like "If I'm not home by 12:50, set Whisper
-#   Quiet for an hour." Without it Buddy sets the 12:50 part and reports that no
+#   Quiet for an hour." Without it the familiar sets the 12:50 part and reports that no
 #   home-away check is wired — and an unconditional version of a conditional
-#   request is a different request. It COULD have been written as a `jil`
+#   request is a different request. It COULD have been written as an `arcana`
 #   condition, and that is the tell that it should not have to be: a phone
 #   position is not a bespoke automation, it is a fact the app already keeps.
 #
 #   DEVICE — what a Home Assistant device last reported, off the state cache
-#   (Buddy::DeviceStates), for the same reason. Whether the garage is open is
-#   already known; asking a function to find out is ceremony:
+#   (Familiar::DeviceStates), for the same reason. Whether the garage is open is
+#   already known; asking a sigil to find out is ceremony:
 #
 #     { kind: :device, device: "Garage Door", state: "open", expect: :is }
 #
@@ -70,13 +70,13 @@
 #   * It doesn't accept an arbitrary model name. `SETS` is a whitelist, and each
 #     entry supplies its own base scope, because "which rows can this person ask
 #     about" is not a question the search syntax can answer.
-#   * It doesn't store a resolved task id for the Jil kind. The name re-resolves
-#     on every run, the same way a routine step and a reminder `command` do, so
-#     renaming a task degrades to an unanswerable condition rather than quietly
+#   * It doesn't store a resolved spell id for the Arcana kind. The name re-resolves
+#     on every run, the same way a ritual step and a reminder `command` do, so
+#     renaming a spell degrades to an unanswerable condition rather than quietly
 #     running the nearest thing to it.
 module ScheduleCondition
   # `near?` / `distance`, for the location kind. DistanceHelper is a plain
-  # module of instance methods - AddressBook and BuddyWatch include it,
+  # module of instance methods - AddressBook and Lookout include it,
   # LocationCache extends it - so there is no `DistanceHelper.near?` to call.
   extend DistanceHelper
 
@@ -112,10 +112,10 @@ module ScheduleCondition
     boxes:             ->(user) { Box.where(user_id: user.id) },
   }.freeze
 
-  KINDS   = %i[search jil location device time press all any].freeze
+  KINDS   = %i[search arcana location device time press all any].freeze
   EXPECTS = {
     search:   %i[found missing],
-    jil:      %i[truthy falsy],
+    arcana:   %i[truthy falsy],
     location: %i[at away],
     device:   %i[is is_not],
     time:     %i[inside outside],
@@ -137,10 +137,10 @@ module ScheduleCondition
   # everywhere else in the app rather than drawing a second, private boundary.
   AT_PLACE_THRESHOLD = 0.001
 
-  # What a Jil function has to come back with to count as NO. Everything else,
+  # What a sigil has to come back with to count as NO. Everything else,
   # including a number, a name or a sentence, is yes.
   #
-  # Blank is false because a task that returns nothing has reported nothing, and
+  # Blank is false because a sigil that returns nothing has reported nothing, and
   # "no answer" must never read as "yes, go ahead" - that's the direction that
   # fires things nobody asked for.
   FALSY = ["", "false", "0", "no", "nil", "null", "off", "none", "unknown"].freeze
@@ -156,7 +156,7 @@ module ScheduleCondition
 
   # True when the thing should go ahead.
   #
-  # Raises rather than guessing: an unknown set, a missing query, a task that
+  # Raises rather than guessing: an unknown set, a missing query, a sigil that
   # doesn't resolve are all authoring mistakes, and a condition that silently
   # reads as "yes" is a schedule that fires forever while looking like it's
   # being checked. Callers decide what an unanswerable check means for them -
@@ -183,7 +183,7 @@ module ScheduleCondition
     when :search
       exists = matches(data, user).exists?
       data[:expect] == :missing ? !exists : exists
-    when :jil
+    when :arcana
       truthy = truthy?(ran(data, user))
       data[:expect] == :falsy ? !truthy : truthy
     when :location
@@ -213,31 +213,31 @@ module ScheduleCondition
     scope.where(sql)
   end
 
-  # ---- the jil kind --------------------------------------------------------
+  # ---- the arcana kind --------------------------------------------------------
 
-  # Runs the function and returns whatever it said, as a string.
+  # Casts the sigil and returns whatever it said, as a string.
   #
-  # Same resolution `call_jil_function` uses, so a condition can only name a
-  # function the person has actually shared with Buddy - a schedule is not a
-  # back door to every task on the account.
+  # Same resolution `cast_sigil` uses, so a condition can only name a
+  # sigil the person has actually shared with the familiar - a schedule is not a
+  # back door to every spell on the account.
   def ran(data, user)
-    task = resolve_task(data[:task], user)
+    spell = resolve_spell(data[:spell], user)
     args = (data[:args] || {}).transform_keys(&:to_s)
     # Signature order, not key order - `condition` is a jsonb column and comes
-    # back sorted by key length. Same reasoning as call_jil_function.
-    input = args.empty? ? {} : args.merge("params" => task.function_params(args))
+    # back sorted by key length. Same reasoning as cast_sigil.
+    input = args.empty? ? {} : args.merge("params" => spell.sigil_params(args))
 
-    execution = task.execute(input, auth: :buddy, auth_id: user.id, trigger_scope: "buddy")
-    execution.respond_to?(:result) ? execution.result.to_s : ""
+    casting = spell.execute(input, auth: :familiar, auth_id: user.id, invoked_scope: "familiar")
+    casting.respond_to?(:result) ? casting.result.to_s : ""
   end
 
-  def resolve_task(name, user)
+  def resolve_spell(name, user)
     wanted = name.to_s.downcase.strip
-    scope  = user.accessible_tasks.buddy_visible.functions
+    scope  = user.accessible_spells.familiar_visible.sigils
     found = scope.detect { |t| t.name.downcase == wanted }
     found ||= scope.detect { |t| t.name.downcase.start_with?(wanted) }
     found ||= scope.detect { |t| t.name.downcase.include?(wanted) }
-    raise "no Jil function matches #{name.inspect}" if found.nil?
+    raise "no sigil matches #{name.inspect}" if found.nil?
 
     found
   end
@@ -278,7 +278,7 @@ module ScheduleCondition
   end
 
   # The half of a location check that can be wrong FOREVER: whether the place
-  # resolves at all. Both scheduling tools validate a condition on the way in
+  # resolves at all. Both scheduling talents validate a condition on the way in
   # and neither may run this kind - that needs a position the phone may not
   # have reported yet - so this is what they call instead.
   def validate_place!(condition, user)
@@ -321,7 +321,7 @@ module ScheduleCondition
   end
 
   # The keys that say a condition is there at all.
-  SIGNAL_KEYS = %i[find query task place device state after before days press of].freeze
+  SIGNAL_KEYS = %i[find query spell place device state after before days press of].freeze
 
   # Which kind a row is when it doesn't say. The model writes these as plain
   # objects - `{device:, state:}`, `{after: "22:00"}` - and naming the kind on
@@ -332,7 +332,7 @@ module ScheduleCondition
     return :device if data[:device].present?
     return :time if data.values_at(:after, :before, :days).any?(&:present?)
     return :location if data[:place].present? && data[:find].blank?
-    return :jil if data[:task].present?
+    return :arcana if data[:spell].present?
 
     :search
   end
@@ -360,7 +360,7 @@ module ScheduleCondition
   #
   # * a search runs, because a query that blows up in SQL or needed quoting
   #   is wrong now and will still be wrong at 9pm.
-  # * a Jil task resolves but is not called - asking a function isn't free,
+  # * a spell resolves but is not called - asking a sigil isn't free,
   #   and a reminder for next Tuesday would fire it today to prove it can.
   # * a place resolves but isn't checked - the phone may not have reported a
   #   position yet, and that's no argument against Tuesday's reminder.
@@ -375,7 +375,7 @@ module ScheduleCondition
 
     case data[:kind]
     when :search then met?(data, user: user)
-    when :jil then resolve_task(data[:task], user)
+    when :arcana then resolve_spell(data[:spell], user)
     when :location then validate_place!(data, user)
     when :device
       Device.state(data[:device], user)
@@ -401,10 +401,10 @@ module ScheduleCondition
     { find: find, query: data[:query].to_s.strip }
   end
 
-  def normalize_jil(data)
-    raise "a jil condition needs the name of a function to call" if data[:task].blank?
+  def normalize_arcana(data)
+    raise "an arcana condition needs the name of a sigil to cast" if data[:spell].blank?
 
-    { task: data[:task].to_s.strip, args: (data[:args].presence || {}).to_h }
+    { spell: data[:spell].to_s.strip, args: (data[:args].presence || {}).to_h }
   end
 
   # Defaults to home, because it is the place nearly every one of these is
@@ -438,8 +438,8 @@ module ScheduleCondition
     case data[:kind]
     when :search
       "#{data[:expect] == :missing ? "no" : "any"} #{data[:find].to_s.humanize.downcase} match `#{data[:query]}`"
-    when :jil
-      "**#{data[:task]}** comes back #{data[:expect] == :falsy ? "false" : "true"}"
+    when :arcana
+      "**#{data[:spell]}** comes back #{data[:expect] == :falsy ? "false" : "true"}"
     when :location
       "you're #{data[:expect] == :away ? "not at" : "at"} #{data[:place]}"
     when :device
@@ -457,18 +457,18 @@ module ScheduleCondition
 
   # A skip is invisible by design - nothing is posted, which is the point - and
   # invisible is exactly how a condition that's quietly wrong stays wrong. So a
-  # skipped fire leaves the same small pill any other tool leaves, with what was
+  # skipped fire leaves the same small pill any other talent leaves, with what was
   # checked on it.
   #
-  # Deliberately NOT a message: `buddy_activity` is dropped by both the unread
+  # Deliberately NOT a message: `familiar_activity` is dropped by both the unread
   # count and the push path, so a chip explains a silence without breaking it.
   def announce_skip!(user:, conversation:, condition:, subject:)
     return if conversation.nil?
 
-    Buddy::ActivityChip.post!(
+    Familiar::ActivityChip.post!(
       conversation: conversation,
       user:         user,
-      tool_name:    :schedule_condition,
+      talent_name:  :schedule_condition,
       ok:           false,
       body:         "Skipped **#{subject}**",
       detail:       describe(condition),

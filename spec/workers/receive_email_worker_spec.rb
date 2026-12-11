@@ -72,23 +72,23 @@ RSpec.describe ReceiveEmailWorker, type: :worker do
     end
   end
 
-  describe "the Venmo trigger" do
+  describe "the Venmo spell" do
     let(:bucket) { "ardesian-emails" }
     let(:object_key) { "venmo-chelsea-test-#{SecureRandom.hex(4)}" }
     let(:content) { fixture("venmo_chelsea_payment.eml") }
     let(:user) { ::User.me }
 
-    let!(:task) {
-      user.tasks.create!(
-        name: "Test Venmo Chelsea Payment",
-        listener: 'email:from:venmo subject:/Chelsea Haven paid you/',
-        enabled: true,
-        code: <<~'JIL'.strip,
-          *input = Global.input_data()::Email
-          email = Global.ref(input)::Email
+    let!(:spell) {
+      user.spells.create!(
+        name:       "Test Venmo Chelsea Payment",
+        attunement: 'email:from:venmo subject:/Chelsea Haven paid you/',
+        enabled:    true,
+        code:       <<~'ARCANA'.strip,
+          *input = Universal.input_data()::Email
+          email = Universal.ref(input)::Email
           subject = email.subject()::String
-          stop = Global.stop_propagation()::Boolean
-        JIL
+          stop = Universal.counterspell()::Boolean
+        ARCANA
       )
     }
 
@@ -99,17 +99,17 @@ RSpec.describe ReceiveEmailWorker, type: :worker do
       allow(SlackNotifier).to receive(:notify)
     end
 
-    after { task.destroy }
+    after { spell.destroy }
 
-    it "triggers the task when a matching Venmo email arrives" do
+    it "casts the spell when a matching Venmo email arrives" do
       ReceiveEmailWorker.new.perform(bucket, object_key, false)
       email = Email.last
       expect(email.subject).to eq("Chelsea Haven paid you $1.00")
 
-      results = ::Jil.trigger(user, :email, email)
-      triggered_names = results.map(&:name)
+      results = ::Arcana.invoke(user, :email, email)
+      cast_names = results.map(&:name)
 
-      expect(triggered_names).to include(task.name)
+      expect(cast_names).to include(spell.name)
     end
   end
 end

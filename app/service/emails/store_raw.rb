@@ -12,7 +12,7 @@ module Emails
   # the sender and a link back purely by being handed an `email_id`.
   #
   # Deliberately NOT ReceiveEmailWorker. That path is for mail nobody has seen:
-  # it fires the `email` Jil trigger, runs the Amazon and USPS parsers, posts to
+  # it invokes `email`, runs the Amazon and USPS parsers, posts to
   # Slack and hands the row to job triage. This mail has already been read in
   # Gmail and already been classified on the Mac, and running any of it again
   # would fire every automation hanging off the person's own inbox a second

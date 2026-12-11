@@ -29,7 +29,7 @@ RSpec.describe TranscriptCleanWorker do
   end
 
   it "tells him it can be read when it was the last pass over it" do
-    user.byte_conversations.create!(name: "Byte", mode: :buddy)
+    user.conversations.create!(name: "Byte", mode: :familiar)
     transcript.update!(
       tidied_at:    Time.current,
       debriefed_at: Time.current,
@@ -41,7 +41,7 @@ RSpec.describe TranscriptCleanWorker do
     }
 
     described_class.new.perform(transcript.id)
-    said = ByteConversation.for_self_initiated(user).byte_messages.order(:id).last
+    said = Conversation.for_self_initiated(user).messages.order(:id).last
 
     expect(said.metadata["source"]).to eq("transcript_ready")
     expect(said.body).to include(transcript.reading_url)
@@ -50,7 +50,7 @@ RSpec.describe TranscriptCleanWorker do
   # A recording the cleaning could make nothing of is not ready to read, so
   # nothing is said about it - the stamp is what the message is read off.
   it "says nothing when the pass could not write anything" do
-    user.byte_conversations.create!(name: "Byte", mode: :buddy)
+    user.conversations.create!(name: "Byte", mode: :familiar)
     transcript.update!(tidied_at: Time.current, debriefed_at: Time.current)
     allow(Transcripts::Clean).to receive(:call)
       .and_return(Transcripts::Clean::Result.new(ok: false, cleaned: 0, turns: 0, error: :unusable))

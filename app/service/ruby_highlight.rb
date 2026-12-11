@@ -2,8 +2,8 @@ require "ripper"
 
 # Ruby source as highlighted HTML, cut into segments so each heredoc body can be
 # drawn as a block of its own: plain code, then a heredoc, then code again.
-# A heredoc whose terminator names JIL is highlighted as Jil and checked with
-# Jil::Validator; any other heredoc is drawn as the string it is.
+# A heredoc whose terminator names ARCANA is highlighted as Arcana and checked with
+# Arcana::Validator; any other heredoc is drawn as the string it is.
 #
 # Ripper does the lexing, so it is Ruby's own reading of the file. Its tokens
 # come back in source order, heredoc bodies included, and join back into the
@@ -12,9 +12,9 @@ require "ripper"
 module RubyHighlight
   module_function
 
-  Segment = Struct.new(:kind, :html, :delimiter, :jil, :error, keyword_init: true) {
+  Segment = Struct.new(:kind, :html, :delimiter, :arcana, :error, keyword_init: true) {
     def heredoc? = kind == :heredoc
-    def jil? = jil
+    def arcana? = arcana
     def valid? = error.nil?
   }
 
@@ -129,14 +129,14 @@ module RubyHighlight
 
     def heredoc_segment(body, opener)
       body = body.chomp
-      jil = opener[:delimiter].match?(/JIL/i)
-      error = (jil_error(opener[:squiggly] ? dedent(body) : body) if jil)
-      html = jil ? JilHighlight.html(body) : RubyHighlight.span(:string, body)
-      Segment.new(kind: :heredoc, html: html, delimiter: opener[:delimiter], jil: jil, error: error)
+      arcana = opener[:delimiter].match?(/ARCANA/i)
+      error = (arcana_error(opener[:squiggly] ? dedent(body) : body) if arcana)
+      html = arcana ? ArcanaHighlight.html(body) : RubyHighlight.span(:string, body)
+      Segment.new(kind: :heredoc, html: html, delimiter: opener[:delimiter], arcana: arcana, error: error)
     end
 
-    def jil_error(body)
-      ::Jil::Validator.validate!(body)
+    def arcana_error(body)
+      ::Arcana::Validator.validate!(body)
       nil
     rescue StandardError => e
       e.message.presence || e.class.name

@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # Trip lifecycle + leg navigation. Most of the surface is read/write
-# against UserCache; the geofence cross-check stubs AddressBook +
+# against Crystal; the geofence cross-check stubs AddressBook +
 # LocationCache so the spec doesn't depend on Google.
 RSpec.describe TripState do
   let(:user) { create(:user) }
@@ -14,8 +14,8 @@ RSpec.describe TripState do
       metadata: {
         "travel" => {
           "travel_minutes" => 25,
-          "before_legs" => [
-            { "from" => "Home", "to" => "Costco",   "drive_seconds" => 600, "dwell_seconds" => 600 },
+          "before_legs"    => [
+            { "from" => "Home", "to" => "Costco", "drive_seconds" => 600, "dwell_seconds" => 600 },
             { "from" => "Costco", "to" => "Harmons", "drive_seconds" => 600, "dwell_seconds" => 300 },
             { "from" => "Harmons", "to" => "Office", "drive_seconds" => 600, "dwell_seconds" => 0   },
           ],
@@ -26,15 +26,15 @@ RSpec.describe TripState do
 
   before do
     allow(::AgendaTravelChainSyncWorker).to receive(:perform_async).and_return(nil)
-    allow(::Jil).to receive(:trigger)
+    allow(::Arcana).to receive(:invoke)
   end
 
   describe "lifecycle" do
     it "starts at leg_index 0 and fires :trip-started" do
       state = described_class.start!(item, user)
       expect(state).to include(agenda_item_id: item.id, leg_index: 0)
-      expect(::Jil).to have_received(:trigger).with(
-        user, :"trip-started", hash_including(agenda_item_id: item.id, leg_index: 0, next_stop: "Costco"), auth: :trigger,
+      expect(::Arcana).to have_received(:invoke).with(
+        user, :"trip-started", hash_including(agenda_item_id: item.id, leg_index: 0, next_stop: "Costco"), auth: :invoke,
       )
       expect(described_class.active?(user)).to be(true)
     end
@@ -43,8 +43,8 @@ RSpec.describe TripState do
       described_class.start!(item, user)
       described_class.advance!(user)
       expect(described_class.current(user)[:leg_index]).to eq(1)
-      expect(::Jil).to have_received(:trigger).with(
-        user, :"trip-advanced", hash_including(leg_index: 1, next_stop: "Harmons"), auth: :trigger,
+      expect(::Arcana).to have_received(:invoke).with(
+        user, :"trip-advanced", hash_including(leg_index: 1, next_stop: "Harmons"), auth: :invoke,
       )
     end
 
@@ -52,17 +52,17 @@ RSpec.describe TripState do
       described_class.start!(item, user)
       described_class.finish!(user)
       expect(described_class.active?(user)).to be(false)
-      expect(::Jil).to have_received(:trigger).with(user, :"trip-ended", hash_including(agenda_item_id: item.id), auth: :trigger)
+      expect(::Arcana).to have_received(:invoke).with(user, :"trip-ended", hash_including(agenda_item_id: item.id), auth: :invoke)
     end
 
-    it "advance! is a no-op (returns nil, no trigger) when there's no active trip" do
+    it "advance! is a no-op (returns nil, no invocation) when there's no active trip" do
       expect(described_class.advance!(user)).to be_nil
-      expect(::Jil).not_to have_received(:trigger).with(anything, /trip-/, anything, anything)
+      expect(::Arcana).not_to have_received(:invoke).with(anything, /trip-/, anything, anything)
     end
 
     it "finish! is silent when no trip is active" do
       described_class.finish!(user)
-      expect(::Jil).not_to have_received(:trigger).with(anything, /trip-/, anything, anything)
+      expect(::Arcana).not_to have_received(:invoke).with(anything, /trip-/, anything, anything)
     end
   end
 
@@ -169,9 +169,9 @@ RSpec.describe TripState do
       expect(described_class.arrived_at_current_stop?(user, reported_loc: [40.5, -111.9])).to be(false)
     end
 
-    it "falls back to user.caches[:car_data][:location] when no reported_loc is passed" do
+    it "falls back to user.crystals[:car_data][:location] when no reported_loc is passed" do
       allow(address_book).to receive(:geocode).with("Costco").and_return([40.5, -111.9])
-      user.caches.set(:car_data, { location: { lat: 40.5001, lng: -111.9001 } })
+      user.crystals.set(:car_data, { location: { lat: 40.5001, lng: -111.9001 } })
       expect(described_class.arrived_at_current_stop?(user)).to be(true)
     end
 
@@ -207,7 +207,7 @@ RSpec.describe TripState do
       # A contact-resolved destination must NOT hit geocode (geocode("Home")
       # never lands on the actual house — the bug this guards).
       expect(address_book).not_to receive(:geocode)
-      user.caches.set(:car_data, { location: { lat: 40.5001, lng: -111.9001 } })
+      user.crystals.set(:car_data, { location: { lat: 40.5001, lng: -111.9001 } })
       expect(described_class.car_at?("Home", user: user)).to be(true)
     end
 
@@ -215,7 +215,7 @@ RSpec.describe TripState do
       address = instance_double(Address, loc: [40.4830, -111.7504])
       allow(address_book).to receive(:address_in_phrase).with("Horsetail Falls, Alpine, UT").and_return(address)
       expect(address_book).not_to receive(:geocode)
-      user.caches.set(:car_data, { location: { lat: 40.4831, lng: -111.7505 } })
+      user.crystals.set(:car_data, { location: { lat: 40.4831, lng: -111.7505 } })
       expect(described_class.car_at?("Horsetail Falls, Alpine, UT", user: user)).to be(true)
     end
 
@@ -225,14 +225,14 @@ RSpec.describe TripState do
       # primary is what made the Car Wash auto-complete miss every visit.
       wash = saved_contact("CarWash", [40.508319, -112.026813], [40.413689, -111.908874])
       allow(address_book).to receive(:match_contact).with("Quick Quack").and_return(wash)
-      user.caches.set(:car_data, { location: { lat: 40.413712, lng: -111.908876 } })
+      user.crystals.set(:car_data, { location: { lat: 40.413712, lng: -111.908876 } })
       expect(described_class.car_at?("Quick Quack", user: user)).to be(true)
     end
 
     it "is false when the car is at neither branch of a multi-address contact" do
       wash = saved_contact("CarWash", [40.508319, -112.026813], [40.413689, -111.908874])
       allow(address_book).to receive(:match_contact).with("Quick Quack").and_return(wash)
-      user.caches.set(:car_data, { location: { lat: 40.480398, lng: -111.998186 } })
+      user.crystals.set(:car_data, { location: { lat: 40.480398, lng: -111.998186 } })
       expect(described_class.car_at?("Quick Quack", user: user)).to be(false)
     end
 
@@ -240,19 +240,19 @@ RSpec.describe TripState do
       contact = saved_contact("Vets", [40.5, -111.9])
       contact.addresses.create!(user: user, street: "No coords", lat: nil, lng: nil)
       allow(address_book).to receive(:match_contact).with("Vets").and_return(contact)
-      user.caches.set(:car_data, { location: { lat: 42.0, lng: -112.0 } })
+      user.crystals.set(:car_data, { location: { lat: 42.0, lng: -112.0 } })
       expect(described_class.car_at?("Vets", user: user)).to be(false)
     end
 
     it "is true when the car's cached coord is within ~500m of the geocoded destination" do
       allow(address_book).to receive(:geocode).with("Costco").and_return([40.5, -111.9])
-      user.caches.set(:car_data, { location: { lat: 40.5001, lng: -111.9001 } })
+      user.crystals.set(:car_data, { location: { lat: 40.5001, lng: -111.9001 } })
       expect(described_class.car_at?("Costco", user: user)).to be(true)
     end
 
     it "is false when the car is far from the destination" do
       allow(address_book).to receive(:geocode).with("Costco").and_return([40.5, -111.9])
-      user.caches.set(:car_data, { location: { lat: 42.0, lng: -112.0 } })
+      user.crystals.set(:car_data, { location: { lat: 42.0, lng: -112.0 } })
       expect(described_class.car_at?("Costco", user: user)).to be(false)
     end
 
@@ -263,7 +263,7 @@ RSpec.describe TripState do
 
     it "is false when geocoding returns nil" do
       allow(address_book).to receive(:geocode).with("Nowhere").and_return(nil)
-      user.caches.set(:car_data, { location: { lat: 40.5, lng: -111.9 } })
+      user.crystals.set(:car_data, { location: { lat: 40.5, lng: -111.9 } })
       expect(described_class.car_at?("Nowhere", user: user)).to be(false)
     end
 
@@ -283,19 +283,19 @@ RSpec.describe TripState do
 
     it "is true when the active trip destination is within ~500m of the candidate" do
       allow(address_book).to receive(:geocode).with("Costco").and_return([40.5, -111.9])
-      user.caches.set(:car_data, { trip: { destination: { lat: 40.5001, lng: -111.9001 } } })
+      user.crystals.set(:car_data, { trip: { destination: { lat: 40.5001, lng: -111.9001 } } })
       expect(described_class.car_navigating_to?("Costco", user: user)).to be(true)
     end
 
     it "is false when the active trip is heading somewhere else" do
       allow(address_book).to receive(:geocode).with("Costco").and_return([40.5, -111.9])
-      user.caches.set(:car_data, { trip: { destination: { lat: 42.0, lng: -112.0 } } })
+      user.crystals.set(:car_data, { trip: { destination: { lat: 42.0, lng: -112.0 } } })
       expect(described_class.car_navigating_to?("Costco", user: user)).to be(false)
     end
 
     it "is false when there's no active trip" do
       allow(address_book).to receive(:geocode).with("Costco").and_return([40.5, -111.9])
-      user.caches.set(:car_data, {})
+      user.crystals.set(:car_data, {})
       expect(described_class.car_navigating_to?("Costco", user: user)).to be(false)
     end
 
@@ -306,7 +306,7 @@ RSpec.describe TripState do
 
     it "is false when geocoding returns nil" do
       allow(address_book).to receive(:geocode).with("Nowhere").and_return(nil)
-      user.caches.set(:car_data, { trip: { destination: { lat: 40.5, lng: -111.9 } } })
+      user.crystals.set(:car_data, { trip: { destination: { lat: 40.5, lng: -111.9 } } })
       expect(described_class.car_navigating_to?("Nowhere", user: user)).to be(false)
     end
   end
@@ -315,25 +315,25 @@ RSpec.describe TripState do
   # before it retargets a drive the person is already following.
   describe ".car_routing?" do
     it "is true whenever there's an active trip section" do
-      user.caches.set(:car_data, { trip: { destination: { lat: 40.5, lng: -111.9 }, minutes_to_arrival: 12.0 } })
+      user.crystals.set(:car_data, { trip: { destination: { lat: 40.5, lng: -111.9 }, minutes_to_arrival: 12.0 } })
       expect(described_class.car_routing?(user: user)).to be(true)
     end
 
     it "is true regardless of WHERE the car is headed, without geocoding anything" do
       expect(user).not_to receive(:address_book)
-      user.caches.set(:car_data, { trip: { destination: { lat: 12.3, lng: 45.6 } } })
+      user.crystals.set(:car_data, { trip: { destination: { lat: 12.3, lng: 45.6 } } })
       expect(described_class.car_routing?(user: user)).to be(true)
     end
 
     # TeslaCacheStore#compose_trip drops the section outright when nav ends,
     # so absence is the signal — nothing here re-derives it from stale lat/lng.
     it "is false once nav has ended and the section is gone" do
-      user.caches.set(:car_data, { location: { lat: 40.5, lng: -111.9 } })
+      user.crystals.set(:car_data, { location: { lat: 40.5, lng: -111.9 } })
       expect(described_class.car_routing?(user: user)).to be(false)
     end
 
     it "is false with no car data at all" do
-      user.caches.set(:car_data, {})
+      user.crystals.set(:car_data, {})
       expect(described_class.car_routing?(user: user)).to be(false)
     end
   end

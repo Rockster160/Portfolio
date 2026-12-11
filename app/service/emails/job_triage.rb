@@ -1,6 +1,6 @@
 module Emails
   # Decides whether one inbound email is a real beat in the job search, and says
-  # so in the Buddy thread when it is.
+  # so in the familiar's thread when it is.
   #
   # The Mac's `job_mail_watcher.rb` already does this for the personal Gmail
   # account. This is the same judgement for mail arriving at the registered
@@ -113,7 +113,7 @@ module Emails
     rescue StandardError => e
       # An untriaged email is the situation before any of this existed. It is
       # never a reason to fail the job that queued it.
-      Buddy::Errors.report(
+      Familiar::Errors.report(
         section:   "emails.job_triage",
         exception: e,
         user:      email&.user,
@@ -168,7 +168,7 @@ module Emails
     # ---- the model ------------------------------------------------------------
 
     def classify(email)
-      result = Buddy::GPT::Client.new(model: MODEL).stream(
+      result = Familiar::Oracle::Client.new(model: MODEL).stream(
         instructions: instructions(email.user),
         input:        [{
           role:    :user,
@@ -233,10 +233,10 @@ module Emails
 
     # ---- delivery -------------------------------------------------------------
 
-    # The matched/unmatched fork lives in Buddy::JobMailOffer, because the Mac
+    # The matched/unmatched fork lives in Familiar::JobMailOffer, because the Mac
     # watcher's inbox reaches the same decision from the other side.
     def deliver(email, verdict)
-      Buddy::JobMailOffer.call(
+      Familiar::JobMailOffer.call(
         user:        email.user,
         verdict:     verdict,
         card:        card(email, verdict),
@@ -308,7 +308,7 @@ module Emails
     end
 
     def record_usage(result, user)
-      BuddyUsage.record!(result, user: user, kind: :job_triage)
+      FamiliarUsage.record!(result, user: user, kind: :job_triage)
     rescue StandardError => e
       Rails.logger.warn("[Emails::JobTriage] usage record failed: #{e.class}: #{e.message}")
     end

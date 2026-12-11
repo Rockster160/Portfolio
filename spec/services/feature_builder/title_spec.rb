@@ -2,13 +2,13 @@ require "rails_helper"
 
 RSpec.describe FeatureBuilder::Title do
   let(:request) {
-    "Again, I'd like the Byte responses to my feature builders to have a better title. " \
+    "Again, I'd like the Familiar responses to my feature builders to have a better title. " \
       "Instead of the whole prompt, let's summarize it."
   }
 
   def answering(text, ok: true)
-    allow(Buddy::GPT::Client).to receive(:new).and_return(
-      instance_double(Buddy::GPT::Client, stream: { ok: ok, text: text, usage: {} }),
+    allow(Familiar::Oracle::Client).to receive(:new).and_return(
+      instance_double(Familiar::Oracle::Client, stream: { ok: ok, text: text, usage: {} }),
     )
   end
 
@@ -33,7 +33,7 @@ RSpec.describe FeatureBuilder::Title do
   end
 
   it "gives nothing when the call raises" do
-    allow(Buddy::GPT::Client).to receive(:new).and_raise(StandardError, "down")
+    allow(Familiar::Oracle::Client).to receive(:new).and_raise(StandardError, "down")
 
     expect(described_class.for(request, user: User.me)).to be_nil
   end

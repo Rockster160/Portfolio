@@ -362,12 +362,12 @@ function hookFor(hook, item, count, target, times, action, answers = null) {
   const data = { quest: displayName(item, target), count, target, times: Math.max(1, times), action };
   if (answers) data.values = answers.values;
   return {
-    kind:    hook.kind,
-    name:    hook.name || "",
-    notes:   hookNotes(hook, count, answers),
-    trigger: hook.trigger || "",
+    kind:   hook.kind,
+    name:   hook.name || "",
+    notes:  hookNotes(hook, count, answers),
+    invoke: hook.invoke || "",
     data,
-    state:   "pending",
+    state:  "pending",
   };
 }
 

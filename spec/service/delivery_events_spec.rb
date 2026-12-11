@@ -1,11 +1,11 @@
 require "rails_helper"
 
-# `delivery:action:created|updated|delivered|delayed|cancelled|declined`, so a Jil task can react
+# `delivery:action:created|updated|delivered|delayed|cancelled|declined`, so a spell can react
 # to a package the way it reacts to a list item or a chore.
 #
 # AmazonOrder is a cache-backed PORO with no model callbacks, so this hangs off
 # the one thing every writer goes through — AmazonOrder.save. That covers the
-# email parsers, the dashboard channel and Buddy without any of them having to
+# email parsers, the dashboard channel and Familiar without any of them having to
 # announce themselves.
 RSpec.describe DeliveryEvents do
   let(:user) { User.me }
@@ -13,8 +13,8 @@ RSpec.describe DeliveryEvents do
   before do
     allow(MonitorChannel).to receive(:broadcast_to)
     allow(ActionCable.server).to receive(:broadcast)
-    allow(::Jil).to receive(:trigger)
-    MeCache.set(:amazon_deliveries, [])
+    allow(::Arcana).to receive(:invoke)
+    MeCrystal.set(:amazon_deliveries, [])
     AmazonOrder.clear
   end
 
@@ -34,13 +34,13 @@ RSpec.describe DeliveryEvents do
   end
 
   def stock!(rows)
-    MeCache.set(:amazon_deliveries, rows)
+    MeCrystal.set(:amazon_deliveries, rows)
     AmazonOrder.clear
   end
 
   def fired
     calls = []
-    allow(::Jil).to receive(:trigger) { |_u, scope, data| calls << [scope, data] }
+    allow(::Arcana).to receive(:invoke) { |_u, scope, data| calls << [scope, data] }
     yield
     calls
   end
@@ -173,8 +173,8 @@ RSpec.describe DeliveryEvents do
     end
   end
 
-  # What a Jil task's listener line does with the payload, end to end.
-  describe "a listener on it" do
+  # What a spell's attunement line does with the payload, end to end.
+  describe "an attunement on it" do
     def payload_for(&block)
       calls = fired(&block)
       calls.first.last
@@ -187,8 +187,8 @@ RSpec.describe DeliveryEvents do
         AmazonOrder.save
       }
 
-      expect(Jil::ListenerMatch.call("delivery:action:cancelled", :delivery, cancelled)).to be_truthy
-      expect(Jil::ListenerMatch.call("delivery:action:delivered", :delivery, cancelled)).to be_falsey
+      expect(Arcana::AttunementMatch.call("delivery:action:cancelled", :delivery, cancelled)).to be_truthy
+      expect(Arcana::AttunementMatch.call("delivery:action:delivered", :delivery, cancelled)).to be_falsey
     end
 
     it "matches on the name and carrier" do
@@ -198,8 +198,8 @@ RSpec.describe DeliveryEvents do
         AmazonOrder.save
       }
 
-      expect(Jil::ListenerMatch.call("delivery:action:delivered name:/desk/i", :delivery, delivered)).to be_truthy
-      expect(Jil::ListenerMatch.call("delivery:carrier::ups", :delivery, delivered)).to be_falsey
+      expect(Arcana::AttunementMatch.call("delivery:action:delivered name:/desk/i", :delivery, delivered)).to be_truthy
+      expect(Arcana::AttunementMatch.call("delivery:carrier::ups", :delivery, delivered)).to be_falsey
     end
   end
 
@@ -227,7 +227,7 @@ RSpec.describe DeliveryEvents do
     end
 
     # Re-parsing an email appends an id. That is not news about the package,
-    # and firing on it would make the trigger useless to listen on.
+    # and firing on it would make the invocation useless to attune to.
     it "says nothing when only the bookkeeping moved" do
       stock!([row])
 
@@ -251,18 +251,18 @@ RSpec.describe DeliveryEvents do
     end
   end
 
-  # A trigger that blows up must not take the write with it — the row is
+  # An invocation that blows up must not take the write with it — the row is
   # already saved by the time this runs.
-  it "keeps the save when the trigger raises" do
+  it "keeps the save when the invocation raises" do
     stock!([row])
-    allow(::Jil).to receive(:trigger).and_raise("boom")
+    allow(::Arcana).to receive(:invoke).and_raise("boom")
 
     AmazonOrder.reload.first.name = "Standing Desk"
     expect { AmazonOrder.save }.not_to raise_error
     expect(AmazonOrder.reload.first.name).to eq("Standing Desk")
   end
 
-  it "is a scope a listener is allowed to name" do
-    expect(Jil::ListenerMatch.known_scope?("delivery")).to be(true)
+  it "is a scope an attunement is allowed to name" do
+    expect(Arcana::AttunementMatch.known_scope?("delivery")).to be(true)
   end
 end

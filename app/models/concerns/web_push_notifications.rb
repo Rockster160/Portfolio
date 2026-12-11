@@ -1,4 +1,4 @@
-# WebPushNotifications.send_to(User.me, { title: "Hello, World", body: "This is a message from Jarvis" })
+# WebPushNotifications.send_to(User.me, { title: "Hello, World", body: "This is a message from Incantation" })
 # WebPushNotifications.send_to(User.me, { title: "Hello" }, channel: :whisper)
 # WebPushNotifications.broadcast_to_channel([user1, user2], { title: "Hello" }, channel: :whisper)
 # WebPushNotifications.send_to_whisper({ title: "Fed!" }) # sends to all whisper subscribers
@@ -7,7 +7,7 @@ module WebPushNotifications
   module_function
 
   # Everything this app pushes is somebody waiting on it: a message from their
-  # companion, a prompt, a reminder coming due, the cat wanting feeding. None
+  # companion, a summons, a reminder coming due, the cat wanting feeding. None
   # of it is background sync, and none of it is worth holding back.
   #
   # The gem's default is `Urgency: normal` and nothing overrode it. Every
@@ -32,18 +32,18 @@ module WebPushNotifications
   # It used to send to `primary_push_sub` alone — the most recently registered
   # subscription — which meant a person with a phone and a desktop PWA got their
   # notifications on exactly one of them, whichever they had most recently
-  # opened. Opening Byte on the Mac silently took the phone off the list, and
+  # opened. Opening Familiar on the Mac silently took the phone off the list, and
   # relay messages stopped arriving on the device that actually goes everywhere
   # with them.
   #
-  # `subscriptions:` narrows the fan-out. ByteNotifier uses it to drop the
+  # `subscriptions:` narrows the fan-out. MessageNotifier uses it to drop the
   # device that's already looking at the thread while still reaching the others,
   # which is the whole point of presence: mute the screen you're reading, not
   # the phone in your pocket.
-  def send_to(user, payload={}, channel: :jarvis, subscriptions: nil)
+  def send_to(user, payload={}, channel: :speak, subscriptions: nil)
     return "Failed to push - user not found" if user.blank?
 
-    ::Undo::Devices.one_way(:push, "the notification")
+    ::Dispel::Devices.one_way(:push, "the notification")
 
     # The phone app first: it is the one surface that can take a silent count
     # or a dismissal, which the web half below has to refuse.
@@ -141,13 +141,13 @@ module WebPushNotifications
   end
 
   def user_counts(user)
-    user.prompts.unanswered.reload.count
+    user.summonses.unanswered.reload.count
   end
 
   def format_payload(user, payload, channel)
     extra_data = payload.deep_symbolize_keys!.slice!(*payload_keys)
 
-    extra_data[:count] ||= user_counts(user) if channel.to_sym == :jarvis
+    extra_data[:count] ||= user_counts(user) if channel.to_sym == :speak
 
     payload[:data] ||= {}
     payload[:data].merge!(extra_data)
@@ -210,21 +210,21 @@ module WebPushNotifications
     User.where(id: web.select(:id)).or(User.where(id: AppDevice.pushable.select(:user_id)))
   end
 
-  # Convenience method for Byte notifications — sends to all subscribers
+  # Convenience method for Familiar notifications — sends to all subscribers
   # by default; pass `users:` to scope down.
-  def send_to_byte(payload={})
+  def send_to_familiar(payload={})
     payload = { title: payload } if payload.is_a?(::String)
     payload = payload.deep_symbolize_keys
     payload[:icon] ||= "/byte_favicon/byte-detail.png"
     payload[:data] ||= {}
-    payload[:data][:url] ||= "/byte"
+    payload[:data][:url] ||= "/familiar"
 
-    users = payload.delete(:users) || all_byte_subscribers
-    broadcast_to_channel(users, payload, channel: :byte)
+    users = payload.delete(:users) || all_familiar_subscribers
+    broadcast_to_channel(users, payload, channel: :familiar)
   end
 
-  def all_byte_subscribers
-    web = User.joins(:push_subs).where(user_push_subscriptions: { channel: :byte })
+  def all_familiar_subscribers
+    web = User.joins(:push_subs).where(user_push_subscriptions: { channel: :familiar })
     web = web.where.not(user_push_subscriptions: { registered_at: nil })
     with_app_devices(web)
   end

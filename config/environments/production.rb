@@ -106,7 +106,7 @@ Rails.application.configure do
     "https://ardesian.com",
     "https://whisper.ardesian.com",
     "https://fae.ardesian.com",
-    "https://byte.ardesian.com",
+    "https://familiar.ardesian.com",
   ]
   config.web_socket_server_url = "wss://ardesian.com/cable"
   config.action_cable.disable_request_forgery_protection = true

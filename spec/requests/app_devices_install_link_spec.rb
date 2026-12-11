@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app install link", type: :request do
+RSpec.describe "Familiar app install link", type: :request do
   def headers_for(user)
     { "Authorization" => "Bearer #{AppDevice.issue!(user, name: "Phone").last}" }
   end

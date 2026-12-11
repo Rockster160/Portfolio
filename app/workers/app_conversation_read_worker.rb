@@ -7,9 +7,9 @@ class AppConversationReadWorker
 
   def perform(user_id, conversation_id)
     user = User.find_by(id: user_id)
-    conversation = user&.byte_conversations&.find_by(id: conversation_id)
+    conversation = user&.conversations&.find_by(id: conversation_id)
     return if conversation.nil?
 
-    AppPush.conversation_read(user, conversation, ByteConversation.unread_total_for(user))
+    AppPush.conversation_read(user, conversation, Conversation.unread_total_for(user))
   end
 end

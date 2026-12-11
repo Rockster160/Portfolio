@@ -1,0 +1,24 @@
+<div class="skinny-container">
+  <div class="btn-container">
+    <a href="<%= arcana_ciphers_path %>" class="btn">&larr; Ciphers</a>
+    <%= link_to "Remove", arcana_cipher_path(@cipher), method: :delete, class: "btn danger pull-right", data: { confirm: "Remove #{@cipher.name_was}? Anything using it will fail until it's saved again." } %>
+  </div>
+  <%= form_tag arcana_cipher_path(@cipher), method: :patch, class: "basic" do %>
+    <div class="form-title">Edit Cipher</div>
+
+    <div class="form-fields">
+      <div class="form-field">
+        <%= label_tag :name, "Name" %>
+        <%= text_field_tag :name, @cipher.name, autocomplete: :off, data: { "1p-ignore": true, lpignore: true, bwignore: true } %>
+        <small>Anything that looks it up by the old name stops finding it.</small>
+      </div>
+      <div class="form-field">
+        <%= label_tag :value, "New value" %>
+        <%= text_field_tag :value, nil, placeholder: "Currently #{@cipher.hint} — leave blank to keep it", class: "text-security", autocomplete: :off, spellcheck: false, data: { "1p-ignore": true, lpignore: true, bwignore: true } %>
+      </div>
+    </div>
+    <div class="form-submission">
+      <%= submit_tag "Save" %>
+    </div>
+  <% end %>
+</div>

@@ -1,5 +1,5 @@
 # Writing a change to a Google-synced calendar back to Google, for every
-# caller that changes one: the calendar UI and Buddy's `edit_agenda_item`.
+# caller that changes one: the calendar UI and the familiar's `edit_agenda_item`.
 #
 # Google is written FIRST and the local row only after it accepts, so a
 # rejection leaves the two sides agreeing with each other. Every write that

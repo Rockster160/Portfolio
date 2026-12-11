@@ -1,0 +1,24 @@
+<div class="skinny-container lists-index-container">
+  <div class="btn-container">
+    <a href="<%= account_path %>" class="btn">Account</a>
+    <a href="<%= new_arcana_oracle_path %>" class="btn pull-right">New Oracle</a>
+  </div>
+  <div class="lists-title">Oracles</div>
+  <p class="text-center">
+    Requests are paid for by the OpenAI key you name in Oracle.connection — save it under
+    <a href="<%= arcana_ciphers_path %>">Ciphers</a>.
+  </p>
+
+  <div class="lists">
+    <% @oracles.each do |oracle| %>
+      <div class="list-item-container">
+        <a href="<%= edit_arcana_oracle_path(oracle) %>" class="list-item">
+          <span class="item-name"><%= oracle.name %></span>
+          <div class="list-item-brief">
+            <div class="right-brief"><%= oracle.instructions.truncate(80) %></div>
+          </div>
+        </a>
+      </div>
+    <% end %>
+  </div>
+</div>

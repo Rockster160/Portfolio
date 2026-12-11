@@ -1,0 +1,45 @@
+---
+tagline: Arcana is a block-based automation language and editor for spells, attunements,
+  and app workflows.
+body: |
+  Arcana is a custom automation language and editor built into the site. It lets spells run on prophecies, from app events, from webhooks, or on demand.
+
+  ## What it solves
+  Arcana connects actions across the site so changes in one place can set off work in another. It is used for workflows that need to read, create, and respond to records in the app.
+
+  It also gives a structured way to build automation without writing freeform code. Each line is chosen from a schema-driven set of blocks and can be rearranged, nested, and run from the editor.
+
+  ## Features
+  - **Block editor** Each statement is chosen from typed menus and can be dragged to reorder or nest.
+  - **Inline editing** Comments, keyboard navigation, and undo or redo are available in the editor.
+  - **Live run view** The current line highlights while the spell is cast, and output and errors stream in.
+  - **Many ways to invoke** Spells can start from prophecies, events, webhooks, Arcana-rendered scrolls, forms, or manual casts.
+  - **Attunement syntax** Attunements use a compact mini-language for matching app events.
+  - **Built-in types** The language includes strings, numbers, dates, hashes, arrays, control flow, and domain objects such as lists, chores, calendar items, events, contacts, email, SMS, push notifications, HTTP requests, websockets broadcasts, crystals, oracles, OAuth, and ciphers.
+  - **Sigils** Spells can declare parameters and be cast from other spells.
+  - **Organization tools** Spells can be grouped in nested tomes, searched, sorted, archived, duplicated, and shared read-only.
+  - **Logs** Each cast keeps code, input, output, and replay data, with a dashboard for cast volume over time.
+  - **Familiar access** Spells can be marked castable by the site’s AI familiar with a plain-language description.
+
+  ## How to use it
+  1. Open the spell list and choose a spell or create a new one.
+  2. In the editor, build each line by selecting statements and arranging them as needed.
+  3. Choose how it is invoked: a prophecy, an attunement, a webhook, a scroll, a form, or manual input.
+  4. Save the spell and use the cast control to test it.
+  5. Watch the live view for the active line, output, and any errors.
+  6. Review the logs, replay past casts, or organize the spell in tomes.
+
+  ## How it works
+  - Arcana uses a declarative schema that defines classes, methods, and arguments for the language and editor menus.
+  - The parser reads each line with a pattern that maps it to `Class.method(args)` form and can recurse into content blocks.
+  - The casting engine interprets spells with scoped variables, loop controls, iteration guards, line-level progress, and error capture.
+  - An app-wide event bus matches each invocation to the spells attuned to it and supports counterspells.
+  - Prophecies and vows are checked every minute, and due spells are queued to be cast.
+
+screenshots:
+- file: spells.jpg
+  viewport: desktop
+  caption: Spells, each with the attunement or prophecy that casts it.
+- file: editor.jpg
+  viewport: desktop
+  caption: The spell editor.

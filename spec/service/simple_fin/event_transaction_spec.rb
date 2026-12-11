@@ -16,7 +16,7 @@ RSpec.describe SimpleFin::EventTransaction do
     )
   }
 
-  # An alert as Jil writes it: amount POSITIVE for money spent, and an account
+  # An alert as Arcana writes it: amount POSITIVE for money spent, and an account
   # string that may or may not name anything.
   def alert(
     amount: 24.99,
@@ -130,7 +130,7 @@ RSpec.describe SimpleFin::EventTransaction do
   end
 
   # The bank sends one alert twice down two delivery paths. On 23 Aug that made
-  # two events, two categorize prompts and two ledger rows for one $19.33
+  # two events, two categorize summons and two ledger rows for one $19.33
   # charge, which is $19.33 off the projected balance until `balance_date`
   # moves past it. Six such pairs since February, all alert-sourced.
   describe "one alert delivered twice" do
@@ -158,7 +158,7 @@ RSpec.describe SimpleFin::EventTransaction do
     end
 
     # The second alert annotates the row the first one landed rather than being
-    # thrown away, so answering either categorize prompt still lands somewhere.
+    # thrown away, so answering either categorize summons still lands somewhere.
     it "lets the second copy annotate the row the first one made" do
       first  = described_class.sync(crunchy)
       second = described_class.sync(crunchy(second: 19))
@@ -248,7 +248,7 @@ RSpec.describe SimpleFin::EventTransaction do
     let!(:wallet) { BankAccount.create!(name: "Venmo", kind: :wallet) }
     let(:sent) { 1.day.ago.change(usec: 0) }
 
-    # As the Jil task reading Venmo's emails writes it: the person as the
+    # As the spell reading Venmo's emails writes it: the person as the
     # merchant, the note as the event's notes, and the account the email names
     # as its payment method.
     def venmo(amount: 50, account: "(...2363)", at: sent, merchant: "Eve Murton")

@@ -1,0 +1,59 @@
+<div class="spell-row" data-type="spell" data-id="<%= spell.id %>" data-name="<%= spell.name&.downcase %>" data-attunement="<%= spell.attunement.to_s.downcase %>" data-description="<%= spell.description.to_s.downcase %>" data-status="<%= spell.last_status || '' %>" data-last-cast="<%= spell.last_cast_at&.to_i || 0 %>" data-next-cast="<%= spell.next_cast_at&.to_i || 0 %>">
+  <div class="col-handle">
+    <% unless (defined?(shared) && shared) || spell.archived? %>
+      <span class="drag-handle"><i class="fa fa-ellipsis-v"></i></span>
+    <% end %>
+  </div>
+  <div class="col-name">
+    <a href="<%= arcana_spell_path(spell) %>"><%= spell.name.presence || "--" %></a>
+    <% if !spell.enabled? %>
+      <span class="badge badge-disabled">Disabled</span>
+    <% end %>
+    <% if spell.archived? %>
+      <span class="badge badge-archived">Archived</span>
+    <% end %>
+    <% if defined?(shared) && shared %>
+      <span class="badge badge-shared">Shared</span>
+    <% end %>
+    <% if spell.familiar_enabled? %>
+      <span class="badge badge-familiar" title="Familiar can cast this spell">Familiar</span>
+    <% end %>
+    <% if spell.description.present? %>
+      <div class="spell-description"><%= spell.description %></div>
+    <% end %>
+  </div>
+  <div class="col-when">
+    <% if spell.prophecy.present? %>
+      <span class="when-prophecy"><%= spell.prophecy %></span>
+    <% end %>
+    <% if spell.prophecy.present? && spell.attunement.present? %>
+      |
+    <% end %>
+    <% if spell.attunement.present? %>
+      <span class="when-attunement"><%= spell.attunement %></span>
+    <% end %>
+  </div>
+  <div class="col-status">
+    <% if spell.last_status.present? %>
+      <span class="status-badge <%= spell.last_status %>"><%= spell.last_status %></span>
+    <% else %>
+      <span class="status-badge none">--</span>
+    <% end %>
+  </div>
+  <div class="col-time">
+    <% if spell.last_cast_at.present? %>
+      <%= spell.last_cast_at.in_time_zone(current_user.timezone)&.to_formatted_s(:compact_week_month_time).gsub(":00 ", " ") %>
+      <div class="relative-time">(<%= relative_time_in_words(spell.last_cast_at) %>)</div>
+    <% else %>
+      --
+    <% end %>
+  </div>
+  <div class="col-time">
+    <% if spell.next_cast_at.present? %>
+      <%= spell.next_cast_at.in_time_zone(current_user.timezone)&.to_formatted_s(:compact_week_month_time).gsub(":00 ", " ") %>
+      <div class="relative-time">(<%= relative_time_in_words(spell.next_cast_at) %>)</div>
+    <% else %>
+      --
+    <% end %>
+  </div>
+</div>

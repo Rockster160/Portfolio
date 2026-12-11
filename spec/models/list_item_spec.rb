@@ -1,18 +1,18 @@
 require "rails_helper"
 
 RSpec.describe ListItem do
-  # What a list-item trigger carries, and therefore what a listener can filter
-  # on. Jil::ListenerMatch can only tell you a listener PARSES, never that its
+  # What a list-item invocation carries, and therefore what an attunement can filter
+  # on. Arcana::AttunementMatch can only tell you an attunement PARSES, never that its
   # keys exist in the payload. The model helpers and both list-item controllers
-  # all serialize through `jil_serialize`, so this covers all of them.
-  describe "the jil payload" do
+  # all serialize through `arcana_serialize`, so this covers all of them.
+  describe "the arcana payload" do
     let(:user)    { create(:user) }
     let(:list)    { create(:list, name: "Claude", user: user) }
     let!(:backend) { create(:section, list: list, name: "Ocs-Backend") }
     let!(:other)   { create(:section, list: list, name: "Portfolio") }
 
     def payload_for(section)
-      create(:list_item, list: list, name: ">qa-scoring Done", section: section).jil_serialize(action: :added)
+      create(:list_item, list: list, name: ">qa-scoring Done", section: section).arcana_serialize(action: :added)
     end
 
     # Rails drops a nil association from `include`, so the key is absent
@@ -25,29 +25,29 @@ RSpec.describe ListItem do
       expect(payload_for(nil)).not_to have_key("section")
     end
 
-    it "lets a section watch fire only for that section, and a list watch for anything on the list" do
-      watch = "item:action:added item:list:name:/^Claude$/ item:section:name:/^Ocs-Backend$/"
+    it "lets a section attunement fire only for that section, and a list one for anything on the list" do
+      section = "item:action:added item:list:name:/^Claude$/ item:section:name:/^Ocs-Backend$/"
       broad = "item:action:added item:list:name:/^Claude$/"
-      fires = ->(listener, section) { Jil::ListenerMatch.call(listener, :item, payload_for(section)) }
+      fires = ->(attunement, section) { Arcana::AttunementMatch.call(attunement, :item, payload_for(section)) }
 
-      expect(fires.call(watch, backend)).to be(true)
-      expect(fires.call(watch, other)).to be(false)
-      expect(fires.call(watch, nil)).to be(false)
+      expect(fires.call(section, backend)).to be(true)
+      expect(fires.call(section, other)).to be(false)
+      expect(fires.call(section, nil)).to be(false)
       expect(fires.call(broad, nil)).to be(true)
       expect(fires.call(broad, other)).to be(true)
     end
   end
 
-  # Item creation/removal through model paths (Jil List.add/toggle/remove, SMS,
-  # recipes, webhooks, list builders) must emit the same `:item` Jil trigger the
+  # Item creation/removal through model paths (Arcana List.add/toggle/remove, SMS,
+  # recipes, webhooks, list builders) must emit the same `:item` Arcana invocation the
   # list controllers fire for UI/API adds — attributed to the list owner.
-  describe "jil :item triggers from model paths" do
+  describe "Arcana :item invocations from model paths" do
     let(:user) { create(:user) }
     let(:list) { create(:list, user: user) }
     let(:fired) { [] }
 
     before {
-      allow(::Jil).to receive(:trigger) { |u, scope, data, **|
+      allow(::Arcana).to receive(:invoke) { |u, scope, data, **|
         fired << [u, scope, data.with_indifferent_access]
       }
     }
@@ -170,7 +170,7 @@ RSpec.describe ListItem do
       sent
     end
 
-    # A Jil task can hold one List and call `add` on it several times. The
+    # A Spell can hold one List and call `add` on it several times. The
     # first add loads `list_items` and the association memoizes, so later
     # snapshots must not broadcast that first read.
     it "reads the database, not the collection it loaded before the writes" do

@@ -7,19 +7,19 @@
 <% fresh = link.empty? %>
 <%# The icon is a symbol or anything the square holds; each control shows its own kind. %>
 <% symbol = AppDevices::HotLinkIcons.kind(icon) == :symbol %>
-<div class="buddy-app-hot-link" data-hot-link<%= " data-hot-link-new" if fresh %>
+<div class="familiar-app-hot-link" data-hot-link<%= " data-hot-link-new" if fresh %>
   data-instead="<%= link["instead"].to_h.to_json %>" style="--hot-link-color: <%= color %>">
   <% if fresh %>
-    <button type="button" class="buddy-app-hot-link-summary" data-hot-link-toggle data-hot-link-new-summary aria-expanded="false">
-      <span class="buddy-app-hot-link-badge buddy-app-hot-link-badge-new" aria-hidden="true">+</span>
+    <button type="button" class="familiar-app-hot-link-summary" data-hot-link-toggle data-hot-link-new-summary aria-expanded="false">
+      <span class="familiar-app-hot-link-badge familiar-app-hot-link-badge-new" aria-hidden="true">+</span>
       <span class="panel-setting-text"><span class="panel-setting-title">New hot link</span></span>
     </button>
   <% else %>
-    <button type="button" class="buddy-app-hot-link-summary" data-hot-link-toggle aria-expanded="false">
-      <span class="buddy-app-hot-link-grip" aria-hidden="true">⠿</span>
-      <span class="buddy-app-hot-link-badge" data-hot-link-badge>
+    <button type="button" class="familiar-app-hot-link-summary" data-hot-link-toggle aria-expanded="false">
+      <span class="familiar-app-hot-link-grip" aria-hidden="true">⠿</span>
+      <span class="familiar-app-hot-link-badge" data-hot-link-badge>
         <% if !symbol %>
-          <span class="buddy-app-hot-link-image"><%= icon_ref_tag(icon) %></span>
+          <span class="familiar-app-hot-link-image"><%= icon_ref_tag(icon) %></span>
         <% else %>
           <span class="panel-symbol" data-symbol="<%= icon %>"></span>
         <% end %>
@@ -30,7 +30,7 @@
       </span>
     </button>
   <% end %>
-  <div class="buddy-app-hot-link-editor" data-hot-link-editor hidden>
+  <div class="familiar-app-hot-link-editor" data-hot-link-editor hidden>
     <%= hidden_field_tag "#{name}[id]", link["id"], id: nil %>
     <div>
       <div class="panel-setting-label">Title</div>
@@ -40,7 +40,7 @@
       <div class="panel-setting-label">Subtitle<%= render "app_devices/info", label: "Subtitle", text: "Shown under the title in the app icon's long-press menu." %></div>
       <%= text_field_tag "#{name}[subtitle]", link["subtitle"], id: nil %>
     </div>
-    <div class="buddy-app-hot-link-look">
+    <div class="familiar-app-hot-link-look">
       <div>
         <div class="panel-setting-label">Icon<%= render "app_devices/info", label: "Icon", text: "An emoji, an icon or your own image in the square, or a symbol beside it." %></div>
         <%= render "shared/icon_stack", name: "#{name}[image]", value: (icon unless symbol), label: "Icon" %>
@@ -55,7 +55,7 @@
       </div>
       <div>
         <div class="panel-setting-label">Color<%= render "app_devices/info", label: "Color", text: "The ring around its button in the Hot Links widget." %></div>
-        <%= color_field_tag "#{name}[color]", color, id: nil, class: "buddy-app-color", data: { hot_link_color: true } %>
+        <%= color_field_tag "#{name}[color]", color, id: nil, class: "familiar-app-color", data: { hot_link_color: true } %>
       </div>
     </div>
     <div>
@@ -73,15 +73,15 @@
           <%= hidden_field_tag "#{name}[action][links][]", id, id: nil %>
         <% end %>
       </div>
-      <div class="buddy-app-hot-link-places buddy-app-hot-link-folder-links" data-hot-link-place-rows></div>
+      <div class="familiar-app-hot-link-places familiar-app-hot-link-folder-links" data-hot-link-place-rows></div>
       <div data-place-add>
         <div class="panel-setting-label">Add</div>
         <input type="search" placeholder="Search hot links" aria-label="Search hot links" data-place-search>
-        <div class="buddy-app-hot-link-places" data-place-results></div>
+        <div class="familiar-app-hot-link-places" data-place-results></div>
       </div>
     </div>
 
-    <div data-hot-link-for="command buddy trigger check_in open url">
+    <div data-hot-link-for="command familiar invocation check_in open url">
       <div class="panel-setting-label" data-hot-link-label></div>
       <%= text_field_tag "#{name}[action][value]", action["value"], id: nil, autocapitalize: "none" %>
     </div>
@@ -93,16 +93,16 @@
       <div class="panel-setting-label">Notes</div>
       <%= text_field_tag "#{name}[action][notes]", action["notes"], id: nil %>
     </div>
-    <div data-hot-link-for="task">
-      <div class="panel-setting-label">Task</div>
+    <div data-hot-link-for="spell">
+      <div class="panel-setting-label">Spell</div>
       <%= select_tag "#{name}[action][value]",
-        options_for_select(@catalog[:tasks].map { |task| [task.name, task.id.to_s] }, action["value"]),
+        options_for_select(@catalog[:spells].map { |spell| [spell.name, spell.id.to_s] }, action["value"]),
         id: nil, include_blank: "Choose…" %>
     </div>
-    <div data-hot-link-for="routine">
-      <div class="panel-setting-label">Routine</div>
+    <div data-hot-link-for="ritual">
+      <div class="panel-setting-label">Ritual</div>
       <%= select_tag "#{name}[action][value]",
-        options_for_select(@catalog[:routines].map { |routine| [routine.name, routine.id.to_s] }, action["value"]),
+        options_for_select(@catalog[:rituals].map { |ritual| [ritual.name, ritual.id.to_s] }, action["value"]),
         id: nil, include_blank: "Choose…" %>
     </div>
     <div data-hot-link-for="list_toggle">
@@ -118,16 +118,16 @@
     <div data-hot-link-for="prompt">
       <div class="panel-setting-label">Send to</div>
       <div class="panel-segmented">
-        <% [["buddy", "Buddy"], ["command", "Command"]].each do |value, text| %>
-          <label><%= radio_button_tag "#{name}[action][send_as]", value, (action["send_as"] || "buddy") == value, id: nil %><span><%= text %></span></label>
+        <% [["familiar", "Familiar"], ["command", "Command"]].each do |value, text| %>
+          <label><%= radio_button_tag "#{name}[action][send_as]", value, (action["send_as"] || "familiar") == value, id: nil %><span><%= text %></span></label>
         <% end %>
       </div>
     </div>
     <div data-hot-link-for="voice">
-      <div class="panel-setting-label">Send to<%= render "app_devices/info", label: "Send to", text: "On Apple Watch a tap opens the mic. Tap again when you're done, and what was said goes to Buddy, runs as a command, or is added to a list." %></div>
+      <div class="panel-setting-label">Send to<%= render "app_devices/info", label: "Send to", text: "On Apple Watch a tap opens the mic. Tap again when you're done, and what was said goes to your familiar, runs as a command, or is added to a list." %></div>
       <div class="panel-segmented">
-        <% [["buddy", "Buddy"], ["command", "Command"], ["list_toggle", "List"]].each do |value, text| %>
-          <label><%= radio_button_tag "#{name}[action][send_as]", value, (action["send_as"] || "buddy") == value, id: nil, data: { hot_link_voice_send: true } %><span><%= text %></span></label>
+        <% [["familiar", "Familiar"], ["command", "Command"], ["list_toggle", "List"]].each do |value, text| %>
+          <label><%= radio_button_tag "#{name}[action][send_as]", value, (action["send_as"] || "familiar") == value, id: nil, data: { hot_link_voice_send: true } %><span><%= text %></span></label>
         <% end %>
       </div>
     </div>
@@ -145,11 +145,11 @@
       <div class="panel-setting-label">Prefix<%= render "app_devices/info", label: "Prefix", text: "Added before the answer: with \"Remind me to \", answering \"call Mom\" sends \"Remind me to call Mom\"." %></div>
       <%= text_field_tag "#{name}[action][prefix]", action["prefix"], id: nil %>
     </div>
-    <div data-hot-link-for="task trigger">
-      <div class="panel-setting-label">Data (JSON)<%= render "app_devices/info", label: "Data", text: "Handed to the task or trigger, like {\"room\": \"office\"}." %></div>
+    <div data-hot-link-for="spell invocation">
+      <div class="panel-setting-label">Data (JSON)<%= render "app_devices/info", label: "Data", text: "Handed to the spell or invocation, like {\"room\": \"office\"}." %></div>
       <%= text_area_tag "#{name}[action][data]", action["data"].presence&.to_json, id: nil, rows: 2 %>
     </div>
-    <label class="panel-setting" data-hot-link-for="command log buddy prompt voice task routine trigger list_toggle">
+    <label class="panel-setting" data-hot-link-for="command log familiar prompt voice spell ritual invocation list_toggle">
       <span class="panel-setting-text">Wait for the reply<%= render "app_devices/info", label: "Wait for the reply", text: "Sends now and shows the answer. With no signal it fails and says so, with a button to send it later instead. Off, it waits in the queue until there's signal." %></span>
       <%= hidden_field_tag "#{name}[action][inline]", false, id: nil %>
       <%= check_box_tag "#{name}[action][inline]", true, action["inline"].to_s == "true", id: nil, class: "panel-switch" %>
@@ -161,27 +161,27 @@
       <%= check_box_tag "#{name}[hold_to_run]", true, link["hold_to_run"].to_s == "true", id: nil, class: "panel-switch", data: { hot_link_hold_to_run: true } %>
     </label>
 
-    <div data-hot-link-for="command buddy task routine trigger list_toggle" data-hot-link-hold>
+    <div data-hot-link-for="command familiar spell ritual invocation list_toggle" data-hot-link-hold>
       <div>
         <div class="panel-setting-label">When held (watch only)<%= render "app_devices/info", label: "When held", text: "What holding it on Apple Watch does, apart from a tap. Useful for undoing one. Widgets and the app icon's menu only take a tap." %></div>
         <%= select_tag "#{name}[hold][kind]",
           options_for_select(AppDevices::HotLinks::HOLD_KINDS.map { |key| [kinds[key], key] }, hold["kind"]),
           id: nil, include_blank: "Nothing", data: { hot_link_hold_kind: true } %>
       </div>
-      <div data-hot-link-hold-for="command buddy trigger">
+      <div data-hot-link-hold-for="command familiar invocation">
         <div class="panel-setting-label" data-hot-link-hold-label></div>
         <%= text_field_tag "#{name}[hold][value]", hold["value"], id: nil, autocapitalize: "none" %>
       </div>
-      <div data-hot-link-hold-for="task">
-        <div class="panel-setting-label">Task</div>
+      <div data-hot-link-hold-for="spell">
+        <div class="panel-setting-label">Spell</div>
         <%= select_tag "#{name}[hold][value]",
-          options_for_select(@catalog[:tasks].map { |task| [task.name, task.id.to_s] }, hold["value"]),
+          options_for_select(@catalog[:spells].map { |spell| [spell.name, spell.id.to_s] }, hold["value"]),
           id: nil, include_blank: "Choose…" %>
       </div>
-      <div data-hot-link-hold-for="routine">
-        <div class="panel-setting-label">Routine</div>
+      <div data-hot-link-hold-for="ritual">
+        <div class="panel-setting-label">Ritual</div>
         <%= select_tag "#{name}[hold][value]",
-          options_for_select(@catalog[:routines].map { |routine| [routine.name, routine.id.to_s] }, hold["value"]),
+          options_for_select(@catalog[:rituals].map { |ritual| [ritual.name, ritual.id.to_s] }, hold["value"]),
           id: nil, include_blank: "Choose…" %>
       </div>
     </div>

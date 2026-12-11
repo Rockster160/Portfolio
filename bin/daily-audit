@@ -2,8 +2,8 @@
 #
 # bin/daily-audit — open today's Daily Audit Claude session in this terminal.
 #
-# The nightly audit (ByteDailyAudit / DailyAuditWorker) runs as an ordinary
-# Claude-mode Byte conversation, so it leaves a real Claude Code session on
+# The nightly audit (DailyAudit / DailyAuditWorker) runs as an ordinary
+# Claude-mode conversation, so it leaves a real Claude Code session on
 # disk. This resumes it, which means you land in the same session that wrote the
 # report: the whole thing is already in context and you can just say "do the
 # first one" without pasting anything.
@@ -25,12 +25,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="$HOME/Library/Application Support/byte/state.json"
 CONVO_NAME="Daily Audit"
 
-# Byte runs `claude -p` with CLAUDE_CONFIG_DIR pinned to a per-profile directory
+# The Mac agent (~/code/Byte) runs `claude -p` with CLAUDE_CONFIG_DIR pinned to a per-profile directory
 # (~/code/.claude-personal for this repo), and sessions live under it. Resuming
 # without the same value sends `claude` looking in the default config dir, where
 # the session simply isn't — which surfaces as the very unhelpful
-# "No conversation found with session ID". Mirrors Byte's claude.rb.
-export CLAUDE_CONFIG_DIR="${BYTE_CLAUDE_CONFIG_DIR:-$HOME/code/.claude-personal}"
+# "No conversation found with session ID". Mirrors ~/code/Byte/claude.rb.
+export CLAUDE_CONFIG_DIR="${MAC_AGENT_CLAUDE_CONFIG_DIR:-$HOME/code/.claude-personal}"
 
 usage() { sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -39,7 +39,7 @@ case "${1:-}" in
 esac
 
 if [ ! -f "$STATE" ]; then
-  echo "No Byte state file at $STATE — has the Mac server ever run?" >&2
+  echo "No Mac agent state file at $STATE — has the Mac server ever run?" >&2
   exit 1
 fi
 
@@ -51,7 +51,7 @@ fi
 # database.
 lookup_convo_id() {
   cd "$ROOT" && bash .claude/prod-query.sh \
-    "COPY (SELECT id FROM byte_conversations
+    "COPY (SELECT id FROM conversations
            WHERE name = '$CONVO_NAME' ORDER BY id LIMIT 1) TO STDOUT;" 2>/dev/null | tr -d '[:space:]'
 }
 
@@ -71,7 +71,7 @@ esac
 case "$CONVO_ID" in
   ''|*[!0-9]*)
     echo "Couldn't find a \"$CONVO_NAME\" conversation in production." >&2
-    echo "If the audit has never run, kick one off with:  ByteDailyAudit.kick!" >&2
+    echo "If the audit has never run, kick one off with:  DailyAudit.kick!" >&2
     echo "Otherwise check the tunnel:  bash .claude/prod-query.sh 'SELECT 1'" >&2
     exit 1
     ;;
@@ -84,7 +84,7 @@ PROJECT_DIR="$CLAUDE_CONFIG_DIR/projects/$(echo "$ROOT" | tr '/' '-')"
 # column is null for a thread that has simply been running normally.
 #
 # Authoritative when it's there, and there is a window every morning when it
-# isn't. ByteDailyAudit.run! CLEARS this key before posting (a fresh session
+# isn't. DailyAudit.run! CLEARS this key before posting (a fresh session
 # each run is the point), and the Mac only writes the new one once the turn
 # finishes — which for an audit that reads a day of traffic is several minutes.
 # Run this script inside that window and the key is legitimately absent while
@@ -99,7 +99,7 @@ print(convo.get('claude_session_id') or '')
 )"
 
 # So fall back to the transcripts, which know the session from its first
-# second. Every audit opens with the same sentence (ByteDailyAudit.prompt), so
+# second. Every audit opens with the same sentence (DailyAudit.prompt), so
 # the newest transcript starting that way IS today's audit — no handoff
 # between two processes to get wrong, and it works while the run is still
 # going.
@@ -129,12 +129,12 @@ for path in glob.glob(os.path.join(sys.argv[1], '*.jsonl')):
 print(newest[1])
 " "$PROJECT_DIR" "You are the daily audit for this app."
   )"
-  [ -n "$SESSION_ID" ] && FROM_TRANSCRIPT=" (found on disk — Byte hasn't recorded it yet)"
+  [ -n "$SESSION_ID" ] && FROM_TRANSCRIPT=" (found on disk — the Mac agent hasn't recorded it yet)"
 fi
 
 if [ -z "$SESSION_ID" ]; then
   echo "No Daily Audit session found for conversation $CONVO_ID." >&2
-  echo "Normal before the very first audit; otherwise kick one off with:  ByteDailyAudit.kick!" >&2
+  echo "Normal before the very first audit; otherwise kick one off with:  DailyAudit.kick!" >&2
   echo "Transcripts were searched in: $PROJECT_DIR" >&2
   exit 1
 fi
@@ -146,9 +146,9 @@ fi
 
 TRANSCRIPT="$PROJECT_DIR/$SESSION_ID.jsonl"
 if [ ! -f "$TRANSCRIPT" ]; then
-  echo "Byte points at session $SESSION_ID but no transcript exists at:" >&2
+  echo "The Mac agent points at session $SESSION_ID but no transcript exists at:" >&2
   echo "  $TRANSCRIPT" >&2
-  echo "Check CLAUDE_CONFIG_DIR — Byte writes sessions under its own profile dir." >&2
+  echo "Check CLAUDE_CONFIG_DIR — the Mac agent writes sessions under its own profile dir." >&2
   exit 1
 fi
 

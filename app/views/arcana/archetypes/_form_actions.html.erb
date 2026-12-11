@@ -1,0 +1,11 @@
+<%# The foot of an open row's form: removing it, and closing the form back to its row. Changes save as they're made, so closing is all Done does. %>
+<% prune = local_assigns[:prune] %>
+<% confirm = local_assigns[:confirm] %>
+<% after = local_assigns[:after] %>
+<div class="ench-form-actions">
+  <% if local_assigns[:path] %>
+    <button type="button" class="ench-remove" data-ench-remove="<%= path %>"<% if prune %> data-ench-prune="<%= prune %>"<% end %><% if confirm %> data-ench-confirm="<%= confirm %>"<% end %><% if after %> data-ench-then="<%= after %>"<% end %>><%= local_assigns[:label] || "Remove" %></button>
+  <% end %>
+  <span class="ench-spacer"></span>
+  <button type="button" class="ench-done" data-ench-toggle="<%= key %>">Done</button>
+</div>

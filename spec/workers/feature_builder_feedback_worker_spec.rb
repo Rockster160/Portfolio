@@ -11,7 +11,7 @@ RSpec.describe FeatureBuilderFeedbackWorker do
   end
 
   it "types the gathered feedback into the session as one message" do
-    sent = stub_request(:post, %r{/byte/builder\z}).with(
+    sent = stub_request(:post, %r{/familiar/builder\z}).with(
       body: hash_including("action" => "message", "build_id" => build.id),
     ).to_return(status: 200, body: "{}")
     comment("Rename the method")

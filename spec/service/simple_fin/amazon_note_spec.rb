@@ -3,7 +3,7 @@ require "rails_helper"
 # The two-way binding between an Amazon charge's note and the name on the
 # delivery board. Before this, the name was copied once when the charge landed
 # and never again: renaming the row left the memo and the unanswered
-# categorization prompt both reading whatever the shipping email had guessed.
+# categorization summons both reading whatever the shipping email had guessed.
 RSpec.describe SimpleFin::AmazonNote do
   let(:user) { User.me }
   let!(:card) {
@@ -35,7 +35,7 @@ RSpec.describe SimpleFin::AmazonNote do
   end
 
   def stock!(rows)
-    MeCache.set(:amazon_deliveries, rows)
+    MeCrystal.set(:amazon_deliveries, rows)
     AmazonOrder.clear
   end
 
@@ -77,7 +77,7 @@ RSpec.describe SimpleFin::AmazonNote do
   end
 
   describe ".rename!" do
-    it "renames the row the charge paid for, and the delivery trigger carries it onto the charge" do
+    it "renames the row the charge paid for, and the delivery invocation carries it onto the charge" do
       stock!([row])
       transaction = charge
 
@@ -128,9 +128,9 @@ RSpec.describe SimpleFin::AmazonNote do
     end
   end
 
-  describe "the categorization prompt" do
-    def prompt_for(transaction, default: "item: Health Care")
-      Prompt.create!(
+  describe "the categorization summons" do
+    def summons_for(transaction, default: "item: Health Care")
+      Summons.create!(
         user:     user,
         question: "$7.1 at AMAZON MKTPLACE PMTS",
         params:   { "source" => "transaction_categorize", "action_event_id" => transaction.action_event_id },
@@ -147,44 +147,44 @@ RSpec.describe SimpleFin::AmazonNote do
       transaction
     end
 
-    it "fills the Notes box from the board as the prompt is opened" do
+    it "fills the Notes box from the board as the summons is opened" do
       stock!([row("name" => "Pill Box")])
-      prompt = prompt_for(event_for(charge))
+      summons = summons_for(event_for(charge))
 
-      described_class.dispatch(user, :prompt, prompt.with_jil_attrs(state: :load))
+      described_class.dispatch(user, :summons, summons.with_arcana_attrs(state: :load))
 
-      notes = prompt.reload.options.find { |o| o["question"] == "Notes" }
+      notes = summons.reload.options.find { |o| o["question"] == "Notes" }
       expect(notes["default"]).to eq("Pill Box")
     end
 
     it "leaves the box alone when the charge is on nothing the board holds" do
       stock!([])
-      prompt = prompt_for(event_for(charge), default: "")
+      summons = summons_for(event_for(charge), default: "")
 
-      described_class.dispatch(user, :prompt, prompt.with_jil_attrs(state: :load))
+      described_class.dispatch(user, :summons, summons.with_arcana_attrs(state: :load))
 
-      expect(prompt.reload.options.last["default"]).to eq("")
+      expect(summons.reload.options.last["default"]).to eq("")
     end
 
     it "renames the row from the note that was typed into it" do
       stock!([row])
       transaction = event_for(charge(memo: "item: Health Care"))
-      prompt = prompt_for(transaction)
-      prompt.update!(response: { "Category" => "health", "Notes" => "Pill Box" })
+      summons = summons_for(transaction)
+      summons.update!(response: { "Category" => "health", "Notes" => "Pill Box" })
 
-      described_class.dispatch(user, :prompt, prompt.with_jil_attrs(status: :complete))
+      described_class.dispatch(user, :summons, summons.with_arcana_attrs(status: :complete))
 
       AmazonOrder.clear
       expect(AmazonOrder.find("114-0471911-2289867").name).to eq("Pill Box")
       expect(transaction.reload.memo).to eq("Pill Box")
     end
 
-    it "ignores a prompt that is not the transaction one" do
+    it "ignores a summons that is not the transaction one" do
       stock!([row])
-      prompt = prompt_for(event_for(charge))
-      prompt.update!(params: { "source" => "plunge" }, response: { "Notes" => "Pill Box" })
+      summons = summons_for(event_for(charge))
+      summons.update!(params: { "source" => "plunge" }, response: { "Notes" => "Pill Box" })
 
-      described_class.dispatch(user, :prompt, prompt.with_jil_attrs(status: :complete))
+      described_class.dispatch(user, :summons, summons.with_arcana_attrs(status: :complete))
 
       AmazonOrder.clear
       expect(AmazonOrder.find("114-0471911-2289867").name).to eq("item: Health Care")
@@ -194,14 +194,14 @@ RSpec.describe SimpleFin::AmazonNote do
   it "does not point somebody else's companion at his packages" do
     stock!([row])
     other = User.create!(username: "notme-#{SecureRandom.hex(4)}", password: "abcd1234!", password_confirmation: "abcd1234!")
-    prompt = Prompt.create!(
+    summons = Summons.create!(
       user: other, question: "x",
       params: { "source" => "transaction_categorize", "action_event_id" => 1 },
       options: [{ "type" => "textarea", "question" => "Notes", "default" => "" }]
     )
 
     expect {
-      described_class.dispatch(other, :prompt, prompt.with_jil_attrs(state: :load))
-    }.not_to(change { prompt.reload.options })
+      described_class.dispatch(other, :summons, summons.with_arcana_attrs(state: :load))
+    }.not_to(change { summons.reload.options })
   end
 end

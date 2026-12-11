@@ -1,0 +1,374 @@
+<%= meta_title "Lore", include_name: false %>
+<%= meta_description "Everything the companions are holding." %>
+
+<%
+  # The query IS the filter state, so acting on one row carries all of it back
+  # in a single param rather than throwing away the search that found it.
+  filters = { q: @query.presence }
+%>
+
+<div class="lore-page" data-query-scope>
+  <div class="lists-title">
+    <small>Lore</small>
+  </div>
+
+  <form class="lore-filters basic" method="get" action="<%= system_lore_path %>">
+    <div class="lore-search">
+      <input type="search" name="q" value="<%= @query %>" data-query-input
+             data-query-initial="<%= @query %>"
+             placeholder="kind:followup who:eve severity&gt;50 -status:dropped">
+      <button type="submit" data-query-submit>Search</button>
+      <span class="lore-count"><%= @total %> total<%= ", showing #{@lore.size}" if @total > @lore.size %></span>
+    </div>
+  </form>
+
+  <% # Every chip is the same query with one term written in or taken back out,
+     # so the bar always says exactly what the list is showing. %>
+  <div class="lore-checks">
+    <div class="lore-group">
+      <span class="lore-group-label">Kind</span>
+      <% @kind_filters.each do |filter| %>
+        <a class="lore-check <%= "is-on" if filter[:active] %>"
+           data-query-chip data-query-field="kind" data-query-value="<%= filter[:value] %>"
+           href="<%= system_lore_path(q: filter[:query]) %>"><%= Lore.kind_label(filter[:value]) %></a>
+      <% end %>
+    </div>
+
+    <div class="lore-group">
+      <span class="lore-group-label">Status</span>
+      <% @status_filters.each do |filter| %>
+        <a class="lore-check <%= "is-on" if filter[:active] %>"
+           data-query-chip data-query-field="status" data-query-value="<%= filter[:value] %>"
+           href="<%= system_lore_path(q: filter[:query]) %>"><%= filter[:value].humanize %></a>
+      <% end %>
+    </div>
+
+    <% if @who_filters.many? %>
+      <div class="lore-group">
+        <span class="lore-group-label">Who</span>
+        <% @who_filters.each do |filter| %>
+          <a class="lore-check <%= "is-on" if filter[:active] %>"
+             data-query-chip data-query-field="who" data-query-value="<%= filter[:value] %>"
+             href="<%= system_lore_path(q: filter[:query]) %>"><%= filter[:value] %></a>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <% if @tag_filters.any? %>
+    <div class="lore-tags">
+      <% counts = @all_tags.to_h %>
+      <% @tag_filters.each do |filter| %>
+        <a class="lore-tag <%= "is-on" if filter[:active] %>"
+           data-query-chip data-query-field="tag" data-query-value="<%= filter[:value] %>"
+           href="<%= system_lore_path(q: filter[:query]) %>">
+          <%= filter[:value] %> <span><%= counts[filter[:value]] %></span>
+        </a>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if @lore.empty? %>
+    <p class="lore-empty">Nothing held yet.</p>
+  <% end %>
+
+  <div class="lore-list">
+    <% @lore.each do |entry| %>
+      <div class="lore-row is-<%= entry.status %>" data-lore-id="<%= entry.id %>">
+        <div class="lore-head">
+          <span class="lore-kind lore-kind-<%= entry.kind %>"><%= entry.kind_label %></span>
+          <span class="lore-id" title="Lore id">#<%= entry.id %></span>
+          <span class="lore-who"><%= @users[entry.user_id]&.first_name || "user ##{entry.user_id}" %></span>
+
+          <label class="lore-field" title="Severity, 0-100: how much this matters. 0 is trivia, 100 is the most serious thing they've said. Orders recall.">
+            <span>sev</span>
+            <input class="basic" type="number" min="0" max="100" value="<%= entry.severity %>" data-field="severity">
+          </label>
+          <label class="lore-field" title="Priority: the tie-breaker between two pieces of lore of equal severity, and the running order of the preferences loaded into every prompt.">
+            <span>pri</span>
+            <input class="basic" type="number" value="<%= entry.priority %>" data-field="priority">
+          </label>
+
+          <% unless entry.status_active? %>
+            <span class="lore-status lore-status-<%= entry.status %>"><%= entry.status.humanize %></span>
+          <% end %>
+
+          <span class="lore-dates">
+            <% # Labelled, because a bare date can't say whether it's when this
+               # was written, last read, or about to go away — and all three are
+               # here for different reasons. %>
+            <span title="Written on <%= entry.created_at %>">added <%= entry.created_at.to_date.to_fs(:short) %></span>
+            <% if entry.last_used_at %>
+              <span title="Last pulled into a prompt">· used <%= time_ago_in_words(entry.last_used_at) %> ago</span>
+            <% end %>
+            <% if entry.last_touched_at %>
+              <span title="Last edited or noted on">· touched <%= time_ago_in_words(entry.last_touched_at) %> ago</span>
+            <% end %>
+            <% if entry.relevant_at %>
+              <span class="is-future" title="Held back until this date">· wakes <%= entry.relevant_at.to_date.to_fs(:short) %></span>
+            <% end %>
+            <% if entry.expires_at %>
+              <span class="is-expiry" title="Stops being loaded after this">· expires <%= entry.expires_at.to_date.to_fs(:short) %></span>
+            <% end %>
+          </span>
+
+          <% if entry.check_in_at %>
+            <span class="lore-checkin" title="Scheduled check-in">
+              ⏰ <%= entry.check_in_at.in_time_zone(SystemController::SPEND_ZONE).strftime("%b %-d, %-I%P") %>
+              <button type="button" class="lore-mini" data-field="check_in_at">disarm</button>
+            </span>
+          <% end %>
+          <% if entry.checked_in_at %>
+            <span class="lore-asked" title="Last asked about">asked <%= time_ago_in_words(entry.checked_in_at) %> ago</span>
+          <% end %>
+        </div>
+
+        <textarea class="basic lore-content" data-field="content" rows="2"><%= entry.content %></textarea>
+
+        <div class="lore-foot">
+          <% if entry.category.present? %>
+            <span class="lore-cat" title="Which pile this was filed into"><%= entry.category_label %></span>
+          <% end %>
+          <input class="basic lore-tags-input" type="text" value="<%= entry.tag_list.join(', ') %>"
+                 data-field="tags" placeholder="tags, comma separated">
+
+          <span class="lore-saved" data-role="saved"></span>
+
+          <div class="lore-acts">
+            <% if entry.status_active? %>
+              <button type="button" class="lore-mini" data-field="status" data-value="dropped">drop</button>
+            <% else %>
+              <button type="button" class="lore-mini is-restore" data-field="status" data-value="active">restore</button>
+            <% end %>
+            <%= button_to "delete", system_lore_destroy_path(entry, **filters),
+                  method: :delete, class: "lore-delete", form_class: "lore-delete-form",
+                  form: { data: { confirm: "Delete ##{entry.id} for good?\n\n#{entry.content.truncate(140)}\n\nDrop keeps it and can be undone." } } %>
+          </div>
+
+          <% if entry.notes.any? %>
+            <details class="lore-notes">
+              <summary><%= pluralize(entry.notes.size, "note") %></summary>
+              <% entry.notes.each do |note| %>
+                <div class="lore-note <%= "is-mine" if note.from_companion? %>"><%= note.body %></div>
+              <% end %>
+            </details>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<script>
+  // Field-at-a-time saves. A full reload after every severity nudge would throw
+  // away scroll position on a long list, which is the whole reason to be here.
+  (function () {
+    const url = (id) => "<%= system_lore_path %>/" + id;
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+    function save(row, field, value) {
+      const flag = row.querySelector('[data-role="saved"]');
+      fetch(url(row.dataset.loreId), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": token, "Accept": "application/json" },
+        body: JSON.stringify({ [field]: value }),
+      }).then((res) => {
+        if (flag) {
+          flag.textContent = res.ok ? "saved" : "failed";
+          flag.className = "lore-saved " + (res.ok ? "is-ok" : "is-bad");
+          setTimeout(() => { flag.textContent = ""; }, 1500);
+        }
+        if (!res.ok) return;
+        if (field === "check_in_at") row.querySelector(".lore-checkin")?.remove();
+        // Dropping and restoring change how the row reads, so the row says so
+        // straight away rather than waiting for a reload that isn't coming.
+        if (field === "status") {
+          row.className = "lore-row is-" + value;
+          const btn = row.querySelector('[data-field="status"]');
+          const dropping = value === "dropped";
+          btn.textContent = dropping ? "restore" : "drop";
+          btn.dataset.value = dropping ? "active" : "dropped";
+          btn.classList.toggle("is-restore", dropping);
+        }
+      });
+    }
+
+    document.querySelectorAll(".lore-row").forEach((row) => {
+      row.querySelectorAll("[data-field]").forEach((el) => {
+        if (el.tagName === "BUTTON") {
+          el.addEventListener("click", () => save(row, el.dataset.field, el.dataset.value ?? ""));
+          return;
+        }
+        let last = el.value;
+        el.addEventListener("change", () => {
+          if (el.value === last) return;
+          last = el.value;
+          save(row, el.dataset.field, el.value);
+        });
+      });
+    });
+  })();
+</script>
+
+<%= content_for :head do %>
+  <style>
+    /* Inputs are `.basic` on purpose: forms.scss gives every unmarked input and
+       textarea `width: 100%`, `font-size: 18px` and a 2px border. Buttons can't
+       opt out the same way — `.dark-mode button` is a full blue capsule at
+       (0,1,1), so a reset has to be scoped under the page class AND carry
+       !important wherever the global rule does. Same shape as the note on
+       `.system-page .bank-bulk-open` in banking. */
+    .lore-page { max-width: 1100px; margin: 0 auto; padding: 12px; }
+
+    .lore-filters { margin-bottom: 12px; }
+    .lore-search { display: flex; gap: 8px; align-items: center; }
+    .lore-search input[type="search"] { flex: 1 1 auto; min-width: 0; margin: 0; }
+    .lore-page .lore-search button {
+      flex: 0 0 auto; margin: 0; padding: 8px 18px; font-size: 0.9em; font-weight: normal; border-radius: 5px;
+    }
+    .lore-count { opacity: 0.6; font-size: 0.85em; flex: 0 0 auto; white-space: nowrap; }
+    /* The list is still answering the previous question until Search is
+       pressed. Said quietly, on the button that resolves it. */
+    .lore-page.query-dirty .lore-count { opacity: 0.35; }
+    .lore-page.query-dirty .lore-search button {
+      box-shadow: 0 0 0 2px rgba(93, 173, 226, 0.55) !important;
+    }
+    .lore-page .lore-search button:disabled {
+      background-color: rgba(127, 127, 127, 0.22) !important;
+      color: #94A3B8 !important; opacity: 0.7;
+    }
+
+    .lore-checks { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-top: 8px; }
+    .lore-group { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .lore-group-label {
+      opacity: 0.45; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.06em; margin-right: 2px;
+    }
+    /* Chips rather than boxes: the same shape as the tag row underneath, which
+       is the other thing on this page that narrows the list. The native control
+       is hidden and the label carries the state. */
+    .lore-check {
+      display: inline-flex; align-items: center; cursor: pointer; user-select: none;
+      padding: 3px 10px; border-radius: 999px; font-size: 0.82em;
+      background: rgba(127, 127, 127, 0.14); opacity: 0.7;
+      border: 1px solid transparent; text-decoration: none; color: inherit;
+    }
+    .lore-check:hover { opacity: 0.95; }
+    .lore-check.is-on {
+      background: rgba(93, 173, 226, 0.28); border-color: rgba(93, 173, 226, 0.55); opacity: 1;
+    }
+
+    .lore-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .lore-tag {
+      font-size: 0.78em; padding: 2px 8px; border-radius: 999px;
+      background: rgba(127, 127, 127, 0.16); text-decoration: none; opacity: 0.85;
+    }
+    .lore-tag span { opacity: 0.5; }
+    .lore-tag.is-on { background: rgba(93, 173, 226, 0.35); opacity: 1; }
+
+    .lore-empty { opacity: 0.6; padding: 24px 0; }
+
+    .lore-list { display: flex; flex-direction: column; gap: 8px; }
+    .lore-row {
+      border: 1px solid rgba(127, 127, 127, 0.22); border-radius: 8px; padding: 8px 10px;
+    }
+    /* A row that isn't live dims as a whole rather than having one word struck
+       through, so it reads as "put aside" at a glance. */
+    .lore-row.is-dropped, .lore-row.is-done { opacity: 0.55; }
+    .lore-row.is-dropped { border-style: dashed; }
+
+    .lore-head, .lore-foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.82em; }
+    .lore-head { margin-bottom: 6px; }
+    .lore-foot { margin-top: 6px; }
+
+    .lore-kind { padding: 1px 7px; border-radius: 4px; text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.03em; }
+    .lore-kind-preference { background: rgba(245, 176, 65, 0.28); }
+    .lore-kind-followup   { background: rgba(236, 112, 99, 0.28); }
+    .lore-kind-stash      { background: rgba(88, 214, 141, 0.24); }
+    .lore-kind-concept    { background: rgba(93, 173, 226, 0.24); }
+
+    /* Selectable, because the reason to want it is to paste it into a script. */
+    .lore-id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0.5; user-select: all; }
+    .lore-who { font-weight: 600; }
+
+    .lore-field { display: inline-flex; align-items: center; gap: 4px; }
+    .lore-field > span { opacity: 0.55; text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.04em; }
+    .lore-field input {
+      width: 3.4em; padding: 2px 4px; font: inherit; text-align: center;
+      border: 1px solid rgba(127, 127, 127, 0.35); border-radius: 4px;
+      background: rgba(127, 127, 127, 0.08); color: inherit;
+    }
+
+    .lore-status { padding: 1px 7px; border-radius: 999px; background: rgba(127, 127, 127, 0.18); opacity: 0.8; }
+
+    /* Every date says which date it is. One bare "01 Aug" can't tell you
+       whether it was written, read or about to expire. */
+    .lore-dates { opacity: 0.5; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lore-dates .is-expiry { color: #F5B041; opacity: 0.9; }
+    .lore-dates .is-future { color: #5DADE2; opacity: 0.9; }
+    .lore-asked { opacity: 0.55; }
+    .lore-checkin { opacity: 0.9; }
+
+    .lore-content {
+      width: 100%; box-sizing: border-box; resize: vertical; font: inherit; line-height: 1.4;
+      padding: 6px 8px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 6px;
+      background: rgba(127, 127, 127, 0.06); color: inherit;
+    }
+
+    /* The pile a stashed thought was filed into, in front of the tags because
+       it is the same sort of thing: how the lore gets found again. */
+    .lore-cat {
+      flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; font-size: 0.95em;
+      background: rgba(174, 122, 197, 0.22); opacity: 0.9;
+    }
+    .lore-tags-input {
+      flex: 1 1 200px; min-width: 0; box-sizing: border-box; font: inherit; font-size: 0.95em;
+      padding: 4px 8px; border: 1px solid rgba(127, 127, 127, 0.25); border-radius: 6px;
+      background: transparent; color: inherit;
+    }
+    .lore-tags-input::placeholder { opacity: 0.4; }
+
+    /* Housekeeping controls, not the point of the page: plain text, same
+       baseline, and destructive-looking only where it destroys something.
+
+       `button_to` puts `class:` on the button and `form_class:` on the wrapper,
+       and the wrapper is a flex item with its own margins — `display: contents`
+       drops it out of the box tree so both buttons sit on one baseline.
+       `.dark-mode button` is (0,1,1) with `color: … !important`, so the reset
+       has to out-specify it rather than merely tie. */
+    .lore-acts { display: flex; gap: 10px; align-items: center; margin-left: auto; }
+    .lore-page .lore-delete-form { display: contents; margin: 0; }
+    .lore-page button.lore-mini,
+    .lore-page button.lore-delete {
+      margin: 0; border: 0; border-radius: 4px; padding: 2px 6px;
+      background: transparent !important; background-image: none !important;
+      box-shadow: none !important; text-shadow: none !important;
+      font: inherit; font-size: 0.95em; font-weight: normal; line-height: 1.4;
+      color: #94A3B8 !important; cursor: pointer; opacity: 0.85;
+    }
+    .lore-page button.lore-mini:hover {
+      color: #CBD5E1 !important; background: rgba(127, 127, 127, 0.16) !important;
+    }
+    .lore-page button.lore-mini.is-restore { color: #58D68D !important; }
+    .lore-page button.lore-delete:hover {
+      color: #EC7063 !important; background: rgba(236, 112, 99, 0.16) !important;
+    }
+    /* forms.scss nudges every button down 1px while held, which on a form using
+       `display: contents` shifts it out of line with its neighbour. */
+    .lore-page button.lore-mini:active,
+    .lore-page button.lore-delete:active { top: 0; }
+
+    .lore-notes { flex: 1 1 100%; }
+    .lore-note { padding: 4px 8px; margin-top: 4px; border-left: 2px solid rgba(127, 127, 127, 0.4); opacity: 0.85; }
+    .lore-note.is-mine { border-left-color: rgba(93, 173, 226, 0.7); font-style: italic; }
+
+    .lore-saved { font-size: 0.8em; }
+    .lore-saved.is-ok { color: #58D68D; }
+    .lore-saved.is-bad { color: #EC7063; }
+
+    @media (max-width: 720px) {
+      .lore-count { margin-left: 0; width: 100%; }
+      .lore-dates { margin-left: 0; flex: 1 1 100%; white-space: normal; }
+      .lore-acts { margin-left: auto; }
+    }
+  </style>
+<% end %>

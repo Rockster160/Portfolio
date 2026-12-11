@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# A wall screen (kiosk or board) taking an update without pulling the page out
+# A wall screen (kiosk or hearth) taking an update without pulling the page out
 # from under someone using it: a short countdown that any touch restarts, held
 # while something is open or the network is gone, and a pause that holds it for
 # good.

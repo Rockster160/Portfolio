@@ -7,8 +7,8 @@ RSpec.describe UspsEmailParser do
 
   before do
     AmazonOrder.clear
-    allow(MeCache).to receive(:get).and_call_original
-    allow(MeCache).to receive(:get).with(:amazon_deliveries).and_return([])
+    allow(MeCrystal).to receive(:get).and_call_original
+    allow(MeCrystal).to receive(:get).with(:amazon_deliveries).and_return([])
     allow(AmazonOrder).to receive(:save)
     allow(AmazonOrder).to receive(:broadcast)
   end

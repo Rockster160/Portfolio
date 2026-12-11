@@ -168,8 +168,8 @@ Metrics/BlockLength:
 Metrics/ModuleLength:
   Exclude:
     - "app/models/concerns/application_recordable.rb"
-    - "app/service/buddy/faces.rb" # the per-pet face emotion tables (HINTS + INDEX)
-    - "app/service/byte_interview_prep/brief.rb" # the pre-interview prompt; it is all prose
+    - "app/service/familiar/faces.rb" # the per-pet face emotion tables (HINTS + INDEX)
+    - "app/service/interview_brief/brief.rb" # the pre-interview prompt; it is all prose
     - "app/service/app_devices/hot_links.rb" # most of it is SYMBOLS, the icon table
 
 Metrics/PerceivedComplexity:

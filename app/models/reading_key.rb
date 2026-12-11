@@ -20,7 +20,7 @@
 class ReadingKey < ApplicationRecord
   belongs_to :user
   belongs_to :open_reading, class_name: "Reading", optional: true
-  # The last task or API key that wrote here, so the settings page can say
+  # The last spell or API key that wrote here, so the settings page can say
   # where a key's values come from.
   belongs_to :writer, polymorphic: true, optional: true
   has_many :readings, dependent: :delete_all
@@ -30,7 +30,7 @@ class ReadingKey < ApplicationRecord
   # unrelated keys that look like one.
   FORMAT = /\A[a-z0-9_]+(\.[a-z0-9_]+)*\z/
 
-  # Fixed by the first value written, so a task that starts sending "85%"
+  # Fixed by the first value written, so a spell that starts sending "85%"
   # fails instead of quietly turning a line of numbers into a list of labels.
   # Booleans are stored as 1/0 in `number` so they chart beside numbers.
   enum :kind, { number: 0, boolean: 1, state: 2, point: 3 }, prefix: :kind

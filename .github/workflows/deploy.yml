@@ -54,14 +54,17 @@ jobs:
         echo "::set-output name=author::$author"
         echo "::set-output name=message::$message"
 
+    # Runs while the release before this one is still live, so a release that
+    # can't answer it yet only leaves a warning: the deploy itself goes ahead.
     - name: Begin Deploy
       env:
         MESSAGE: ${{ steps.commit_info.outputs.message }}
       run: |
-        curl -X POST -H "Authorization: Bearer ${{ secrets.PORTFOLIO_ACCESS_KEY }}" \
+        curl -X POST --fail --silent --show-error -H "Authorization: Bearer ${{ secrets.PORTFOLIO_ACCESS_KEY }}" \
         -d "id=deploy&deploy=start&merge=${{ steps.commit_info.outputs.merge }}&sha=${{ steps.commit_info.outputs.sha }}&author=${{ steps.commit_info.outputs.author }}" \
         --data-urlencode "message=$MESSAGE" \
-        https://ardesian.com/jil/trigger/monitor
+        https://ardesian.com/arcana/invoke/monitor \
+        || echo "::warning::deploy-start ping never landed"
 
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
@@ -89,26 +92,27 @@ jobs:
     # A deploy reports success from TWO places, on purpose, and neither is
     # reliable alone. This hook knows the sha and the commit message but races
     # cap restarting Puma, so it 502s some of the time. The app's own `startup`
-    # Jil task fires `monitor` with `deploy: "success"` once the new Rails is
+    # Spell fires `monitor` with `deploy: "success"` once the new Rails is
     # genuinely up — the honest signal, and what flips the Deploy ActionEvent —
     # but it carries no sha, and it fires once per Puma worker.
     #
     # So a single deploy can emit three signals within a few seconds (prod
-    # 1320/1322/1323 were exactly that). Buddy::WatchMatcher::DEBOUNCE_WINDOWS
+    # 1320/1322/1323 were exactly that). Familiar::LookoutMatcher::DEBOUNCE_WINDOWS
     # collapses them, keeping the first — which is usually this one, and it's
     # the richest. Left un-retried for the same reason: if it loses the race,
-    # startup covers it.
+    # startup covers it, so a miss is a warning rather than a failed deploy.
     - name: Finish Deploy
       env:
         MESSAGE: ${{ steps.commit_info.outputs.message }}
       run: |
-        curl -X POST -H "Authorization: Bearer ${{ secrets.PORTFOLIO_ACCESS_KEY }}" \
+        curl -X POST --fail --silent --show-error -H "Authorization: Bearer ${{ secrets.PORTFOLIO_ACCESS_KEY }}" \
         -d "id=deploy&deploy=finished&merge=${{ steps.commit_info.outputs.merge }}&sha=${{ steps.commit_info.outputs.sha }}&author=${{ steps.commit_info.outputs.author }}" \
         --data-urlencode "message=$MESSAGE" \
-        https://ardesian.com/jil/trigger/deploy
+        https://ardesian.com/arcana/invoke/deploy \
+        || echo "::warning::deploy-finished ping never landed"
 
     # This one is NOT optional and has no fallback: a deploy that died never
-    # boots the new Rails, so the `startup` trigger never fires and this curl is
+    # boots the new Rails, so the `startup` spell never casts and this curl is
     # the only thing that can report it. It races the same restart, so retry
     # until Rails answers — but never fail the job over a lost ping.
     - name: Handle Deploy Failure
@@ -117,5 +121,5 @@ jobs:
         curl -X POST -H "Authorization: Bearer ${{ secrets.PORTFOLIO_ACCESS_KEY }}" \
         --retry 10 --retry-delay 6 --retry-all-errors --fail --silent --show-error \
         -d "id=deploy&deploy=failed&sha=${{ steps.commit_info.outputs.sha }}" \
-        https://ardesian.com/jil/trigger/monitor \
+        https://ardesian.com/arcana/invoke/monitor \
         || echo "::warning::deploy-failed ping never landed — Rails unreachable after retries"

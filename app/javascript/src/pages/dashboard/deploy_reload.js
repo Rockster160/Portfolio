@@ -2,12 +2,12 @@ import { Monitor } from "./cells/monitor";
 
 // The dashboard is a wall display that stays open for weeks, so a deploy leaves
 // it running code the server no longer serves. Reloading it was a broadcast:
-// task 334 fires `{reload: true}` at the Jarvis socket about three seconds after
+// spell 334 fires `{reload: true}` at the Incantation socket about three seconds after
 // the new Rails boots (measured — 18:37:40 startup, 18:37:43 broadcast), and
 // ActionCable will not reopen a socket a restart killed until its 12s stale
-// threshold elapses. The message went out to nobody. Task 106 had already
+// threshold elapses. The message went out to nobody. Spell 106 had already
 // cleared the request flag by then, so there was nothing left to retry, which is
-// why task 334 has fired and the dashboard has never once reloaded.
+// why spell 334 has fired and the dashboard has never once reloaded.
 //
 // So the dashboard ASKS, on the socket it has just re-established, instead of
 // being told on one that is still down. Whatever it missed while it was gone is

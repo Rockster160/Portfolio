@@ -7,7 +7,7 @@ RSpec.describe "Hot link pages", type: :request do
   let(:links) {
     [
       { id: "water", title: "Water", icon: "drop.fill", color: "#22c55e", action: { kind: "log", value: "Water" } },
-      { id: "garage", title: "Garage", action: { kind: "trigger", value: "garage:direction:open" } },
+      { id: "garage", title: "Garage", action: { kind: "invocation", value: "garage:direction:open" } },
       { id: "lists", title: "Lists", action: { kind: "open", value: "/lists" } },
       { id: "check", title: "Check in", action: { kind: "check_in", value: "mood" } },
       { id: "home", title: "Home", action: { kind: "folder", links: ["garage"] } },
@@ -80,10 +80,10 @@ RSpec.describe "Hot link pages", type: :request do
         id:      "say",
         title:   "Say",
         icon:    "🎙️",
-        action:  { kind: "voice", send_as: "buddy" },
+        action:  { kind: "voice", send_as: "familiar" },
         instead: { page["id"] => { action: { kind: "prompt", placeholder: "Say what?" } } },
       },
-      { id: "gear", title: "Gear", icon: "ti-fa-cog", action: { kind: "buddy", value: "Gear" } },
+      { id: "gear", title: "Gear", icon: "ti-fa-cog", action: { kind: "familiar", value: "Gear" } },
     ])
     AppDevices::HotLinkPages.save_links!(user, page["id"], ["say", "check", "gear"])
     AppDevices::HotLinkPages.save_links!(user, other["id"], ["say"])
@@ -135,20 +135,20 @@ RSpec.describe "Hot link pages", type: :request do
     expect(submission.source).to eq("hot_link_page")
   end
 
-  it "fires a trigger with the page it came from" do
+  it "invokes with the page it came from" do
     AppDevices::HotLinkPages.create!(user, "Kitchen")
-    allow(Jil).to receive(:trigger)
+    allow(Arcana).to receive(:invoke)
 
     post press_hot_link_page_path("kitchen"),
-      params:  { uuid: SecureRandom.uuid, kind: "trigger", key: "garage:direction:open" },
+      params:  { uuid: SecureRandom.uuid, kind: "invocation", key: "garage:direction:open" },
       headers: headers,
       as:      :json
 
-    expect(Jil).to have_received(:trigger).with(
+    expect(Arcana).to have_received(:invoke).with(
       user,
       "garage",
       hash_including(direction: "open", page: "Kitchen", source: "hot_link_page"),
-      auth:    :trigger,
+      auth:    :invoke,
       auth_id: user.id,
     )
   end

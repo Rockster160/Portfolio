@@ -21,7 +21,7 @@ module ProductionScripts
 
       supersede!(script) if updated
       step = updated ? "Changed, so it needs approving again" : "Needs your approval"
-      ::Buddy::CompanionDelivery.deliver_plain(
+      ::Familiar::CompanionDelivery.deliver_plain(
         user:         script.user,
         conversation: conversation,
         text:         body(script, step),
@@ -37,14 +37,14 @@ module ProductionScripts
       )
     end
 
-    # Where its build speaks, or the owner's primary Buddy thread.
+    # Where its build speaks, or the owner's primary familiar thread.
     def conversation_for(script)
-      target = script.feature_build&.byte_conversation
-      target = ByteConversation.for_self_initiated(script.user) if target.nil? || target.archived?
+      target = script.feature_build&.conversation
+      target = Conversation.for_self_initiated(script.user) if target.nil? || target.archived?
       target
     end
 
-    # What the message says without the card: the push, a copy, Buddy's history.
+    # What the message says without the card: the push, a copy, the familiar's history.
     def body(script, step)
       "**#{script.title}**\n#{step}\n[See the whole script](#{url(script)})"
     end
@@ -54,8 +54,8 @@ module ProductionScripts
     end
 
     def messages(script)
-      ByteMessage.where(user_id: script.user_id).where(
-        "byte_messages.metadata->>'kind' = ? AND byte_messages.metadata->>'production_script_id' = ?",
+      Message.where(user_id: script.user_id).where(
+        "messages.metadata->>'kind' = ? AND messages.metadata->>'production_script_id' = ?",
         KIND,
         script.id.to_s,
       )
@@ -90,8 +90,8 @@ module ProductionScripts
 
     def broadcast!(message)
       MonitorChannel.broadcast_to(message.user, {
-        id:      :byte,
-        channel: :byte,
+        id:      :familiar,
+        channel: :familiar,
         data:    { kind: :message, message: message.as_wire, update: true },
       })
     end
@@ -124,25 +124,25 @@ module ProductionScripts
     end
 
     # The highlighted code, laid out the way the script page lays it out: plain
-    # code, and each heredoc as a block of its own, a Jil one marked with
+    # code, and each heredoc as a block of its own, an Arcana one marked with
     # whether it validates.
     def code_html(code)
       RubyHighlight.segments(code).map { |segment|
         next "<pre>#{segment.html}</pre>" unless segment.heredoc?
 
-        classes = segment.jil? ? "ps-heredoc ps-jil" : "ps-heredoc"
-        "<div class=\"#{classes}\">#{jil_check(segment)}<pre>#{segment.html}</pre></div>"
+        classes = segment.arcana? ? "ps-heredoc ps-arcana" : "ps-heredoc"
+        "<div class=\"#{classes}\">#{arcana_check(segment)}<pre>#{segment.html}</pre></div>"
       }.join
     end
 
-    def jil_check(segment)
-      return "" unless segment.jil?
+    def arcana_check(segment)
+      return "" unless segment.arcana?
 
       if segment.valid?
-        "<details class=\"ps-check ps-valid\" title=\"Valid Jil\"><summary>✓</summary></details>"
+        "<details class=\"ps-check ps-valid\" title=\"Valid Arcana\"><summary>✓</summary></details>"
       else
         error = ERB::Util.html_escape(segment.error)
-        "<details class=\"ps-check ps-invalid\" title=\"Jil validation failed\"><summary>✗</summary>" \
+        "<details class=\"ps-check ps-invalid\" title=\"Arcana validation failed\"><summary>✗</summary>" \
           "<div class=\"ps-check-error\">#{error}</div></details>"
       end
     end

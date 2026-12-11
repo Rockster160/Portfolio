@@ -11,11 +11,11 @@
 # It also means a stale cache is still a CORRECT cache: a day nobody spent on
 # has no bucket, and a missing bucket reads as zero, which is what it was.
 #
-# Same publish route as SimpleFin::DashboardCache — write the key, trigger the
-# Jil task that owns the cell — so what the dashboard displays stays editable
+# Same publish route as SimpleFin::DashboardCache — write the key, invoke the
+# Spell that owns the cell — so what the dashboard displays stays editable
 # without a deploy.
 module SpendingHealth
-  CACHE_KEY = :spending
+  CRYSTAL_KEY = :spending
   # What a month's spending is measured against. Not derived from anything: it
   # is the number the household picked. The day and week budgets come off it —
   # a day is the month split evenly, a week is seven of those — so a 31-day
@@ -50,8 +50,8 @@ module SpendingHealth
   class << self
     def refresh!(user: ::User.me)
       data = payload(user)
-      previous = user.caches.get(CACHE_KEY)
-      user.caches.dig_set(CACHE_KEY, data)
+      previous = user.crystals.get(CRYSTAL_KEY)
+      user.crystals.dig_set(CRYSTAL_KEY, data)
 
       publish!(user) if previous.as_json != data.as_json
 
@@ -84,7 +84,7 @@ module SpendingHealth
     # What the OpenAI account holds, against what its auto-recharge fills it
     # back up to. OpenAI has no API for the balance, so it is worked out: full
     # at the last top-off, less every call since. Evals and localhost count:
-    # they arrive here from the laptop and spend the same credit. A Jil GPT
+    # they arrive here from the laptop and spend the same credit. An Oracle
     # call made on someone else's key is their bill, not this one.
     #
     # Empty until a top-off has been seen — without one there is nothing to
@@ -93,8 +93,8 @@ module SpendingHealth
       topped_up_at = gpt_topped_up_at
       return {} if topped_up_at.nil?
 
-      scope = ::BuddyUsage.billed.since(topped_up_at).where("model LIKE ?", "#{Buddy::GPT::Pricing::OPENAI_PREFIX}%")
-      scope = scope.where.not(kind: :jil).or(scope.where(kind: :jil, user: ::User.me))
+      scope = ::FamiliarUsage.billed.since(topped_up_at).where("model LIKE ?", "#{Familiar::Oracle::Pricing::OPENAI_PREFIX}%")
+      scope = scope.where.not(kind: :arcana).or(scope.where(kind: :arcana, user: ::User.me))
 
       {
         balance_micros: GPT_TOP_UP_MICROS - scope.spend_micros,
@@ -120,24 +120,24 @@ module SpendingHealth
     # — the mortgage and the lease were what a size cutoff was really keeping
     # off the bars, and those are filtered by what they ARE now.
     def buckets(user)
-      zone = ::Buddy::Day.zone(user)
-      today = ::Buddy::Day.today(user)
-      from = ::Buddy::Day.range(user, date: today.beginning_of_month - LOOKBACK_DAYS).first
-      to = ::Buddy::Day.range(user, date: today).last
+      zone = ::Familiar::Day.zone(user)
+      today = ::Familiar::Day.today(user)
+      from = ::Familiar::Day.range(user, date: today.beginning_of_month - LOOKBACK_DAYS).first
+      to = ::Familiar::Day.range(user, date: today).last
 
       scope = ::BankTransaction.countable.spending.where(occurred_at: from...to)
       scope = scope.where.not(category: BILL_CATEGORIES).or(scope.where(category: nil))
       rows = scope.pluck(:occurred_at, :amount_cents, :payee, :description)
       rows = rows.reject { |*, payee, description| LOAN_PATTERN.match?("#{payee} #{description}") }
       days = rows.each_with_object({}) { |(at, cents), acc|
-        key = ::Buddy::Day.perceived_date(at.in_time_zone(zone)).to_s
+        key = ::Familiar::Day.perceived_date(at.in_time_zone(zone)).to_s
         acc[key] = acc.fetch(key, 0) + cents.abs
       }
 
       { days: days }
     end
 
-    # Writing the cache key moves nothing on screen by itself — the Jil task
+    # Writing the crystal key moves nothing on screen by itself — the spell
     # listening on `monitor:spending` is what reads it and broadcasts, so
     # without this the cell only picks up a new figure the next time the
     # dashboard asks for the channel.
@@ -145,9 +145,9 @@ module SpendingHealth
     # `auth:` is passed explicitly so the data hash is not the trailing
     # argument; a bare trailing hash there is read as keyword arguments.
     def publish!(user)
-      ::Jil.trigger(user, :monitor, { channel: :spending, refresh: true }, auth: :trigger)
+      ::Arcana.invoke(user, :monitor, { channel: :spending, refresh: true }, auth: :invoke)
     rescue ::StandardError => e
-      # The buckets are already stored and correct. A task that fails while
+      # The buckets are already stored and correct. A spell that fails while
       # re-rendering the cell must not take a sync — or the alert that produced
       # it — down with it.
       ::Rails.logger.warn("[SpendingHealth] spending refresh failed: #{e.message}")

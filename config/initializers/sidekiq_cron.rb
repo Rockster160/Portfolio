@@ -36,7 +36,7 @@ every_3_hours_staggered = "37 */3 * * *"
 daily_4am = "0 4 * * * MST"
 # Early enough that a delivery's window for the day is on the dashboard by breakfast.
 daily_7am = "0 7 * * * MST"
-# Keep in step with ByteDailyAudit::BACKSTOP_HOUR — that's the constant the
+# Keep in step with DailyAudit::BACKSTOP_HOUR — that's the constant the
 # audit's own "have I waited long enough" check reads.
 daily_10am = "0 10 * * * MST"
 daily_9pm = "0 21 * * * MST"
@@ -55,17 +55,17 @@ cron_jobs = [
     cron:  daily_9pm,
   },
   {
-    name:  "Trigger Jil Cron",
-    class: "JilScheduleWorker",
+    name:  "Fulfill Prophecies And Vows",
+    class: "ProphecyWorker",
     cron:  every_minute,
   },
   {
-    name:  "Fire Due Agenda Triggers",
-    class: "FireDueAgendaTriggersWorker",
+    name:  "Fire Due Agenda Invocations",
+    class: "FireDueAgendaInvocationsWorker",
     cron:  every_minute,
   },
   {
-    # The supply side of every anchored reminder and cron. Five minutes rather
+    # The supply side of every anchored reminder and prophecy. Five minutes rather
     # than one: a feed is a no-op unless a time actually moved, and the only
     # thing waiting on it is a rule that fires minutes-to-days out.
     name:  "Feed Anchors",
@@ -78,13 +78,13 @@ cron_jobs = [
     cron:  every_minute,
   },
   {
-    name:  "Fire Due Buddy Reminders",
-    class: "BuddyReminderWorker",
+    name:  "Fire Due Familiar Reminders",
+    class: "FamiliarReminderWorker",
     cron:  every_minute,
   },
   {
-    name:  "Rest Buddy's Face After A Lull",
-    class: "BuddyExpressionResetWorker",
+    name:  "Rest The Familiar's Face After A Lull",
+    class: "FamiliarExpressionResetWorker",
     cron:  every_minute,
   },
   {
@@ -95,13 +95,13 @@ cron_jobs = [
     cron:  daily_7am,
   },
   {
-    name:  "Prune Expired Buddy Memories",
-    class: "BuddyMemoryPruneWorker",
+    name:  "Prune Expired Lore",
+    class: "LorePruneWorker",
     cron:  daily_4am,
   },
   {
-    name:  "Sweep Finished Buddy Reminders And Watches",
-    class: "BuddyReminderSweepWorker",
+    name:  "Sweep Finished Familiar Reminders And Lookouts",
+    class: "FamiliarReminderSweepWorker",
     cron:  daily_4am,
   },
   {
@@ -127,15 +127,15 @@ cron_jobs = [
   {
     # Hourly rather than daily: the gap between "they're not going to answer"
     # and being told is the whole cost here, and it's already three days.
-    name:  "Close Out Unanswered Buddy Questions",
-    class: "BuddyAwaitSweepWorker",
+    name:  "Close Out Unanswered Familiar Questions",
+    class: "FamiliarAwaitSweepWorker",
     cron:  every_hour,
   },
   {
     # Deliberately off the 4am slot — that hour already runs four jobs against
     # a Sidekiq concurrency of 5.
-    name:  "Archive Aged Executions",
-    class: "ExecutionArchiveWorker",
+    name:  "Archive Aged Cast Logs",
+    class: "CastLogArchiveWorker",
     cron:  daily_3am,
   },
   {
@@ -164,13 +164,13 @@ cron_jobs = [
   },
   {
     # The BACKSTOP, not the usual path. Ordinarily the audit is enqueued the
-    # moment the morning Today finishes writing (Buddy::GPT::Turn
+    # moment the morning Today finishes writing (Familiar::Oracle::Turn
     # #queue_daily_audit), so the report lands directly under the briefing.
     # This covers the day Today never came — asleep, no conversation, Sidekiq
     # backed up — and is a no-op on every other day, because run! is guarded by
     # `already_ran?`. Reviews the 24 hours ending whenever it runs; see
-    # ByteDailyAudit#window.
-    name:  "Daily Byte Audit Backstop",
+    # DailyAudit#window.
+    name:  "Daily Audit Backstop",
     class: "DailyAuditWorker",
     cron:  daily_10am,
   },
@@ -203,8 +203,8 @@ if Rails.env.production?
       cron:  daily_4am,
     },
     {
-      name:  "BuddyActivitySweep",
-      class: "BuddyActivitySweepWorker",
+      name:  "FamiliarActivitySweep",
+      class: "FamiliarActivitySweepWorker",
       cron:  daily_4am,
     },
   ]

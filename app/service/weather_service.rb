@@ -1,9 +1,9 @@
-# Fetches + formats compact weather for chat surfaces (Buddy's Today briefing,
-# the check_weather tool, the byte_weather endpoint). The parsed payload is
+# Fetches + formats compact weather for chat surfaces (the familiar's Today briefing,
+# the check_weather talent, the familiar_weather endpoint). The parsed payload is
 # cached ~15 min so we never bill OpenWeather per turn - weather doesn't move
 # faster than the dashboard's own 10-minute refresh, and one fetch feeds both
 # the current summary and the week outlook. Never raises: returns nil on any
-# failure so a weather hiccup can't break a Buddy turn.
+# failure so a weather hiccup can't break a familiar's turn.
 module WeatherService
   module_function
 
@@ -13,9 +13,9 @@ module WeatherService
   CACHE_TTL = 15.minutes
 
   # How old the shared forecast may be before we stop trusting it and fetch our
-  # own. Generous next to the Weather Refresh task's hourly cadence, so one
+  # own. Generous next to the Weather Refresh spell's hourly cadence, so one
   # missed run doesn't cost a billed fetch - but a feeder that has actually
-  # stopped doesn't leave Buddy quoting yesterday's weather either.
+  # stopped doesn't leave the familiar quoting yesterday's weather either.
   SHARED_TTL = 3.hours
 
   # Cached, parsed onecall payload (or nil). Match the AddressBook/traveltime
@@ -24,22 +24,22 @@ module WeatherService
     shared(lat, lng, user) || own(lat, lng)
   end
 
-  # The forecast the hourly Weather Refresh task already fetched. Reading it
+  # The forecast the hourly Weather Refresh spell already fetched. Reading it
   # costs nothing and bills nobody, so it comes first and works in every
-  # environment - and it means Buddy, Jil and the dashboard are all quoting the
+  # environment - and it means the familiar, Arcana and the dashboard are all quoting the
   # same numbers instead of three independently-timed fetches.
   #
-  # Home only: the cache holds one location, and a named place still has to be
+  # Home only: the crystal holds one location, and a named place still has to be
   # looked up.
   #
   # THE HOUSEHOLD'S, falling back to the person's own. It read only the calling
-  # user's cache, and the Weather Refresh task belongs to ONE user - so nobody
-  # else in the house has a cache to read. Three morning briefings then go out
-  # half an hour apart quoting different figures: one off the cache and the rest
+  # user's crystal, and the Weather Refresh spell belongs to ONE user - so nobody
+  # else in the house has a crystal to read. Three morning briefings then go out
+  # half an hour apart quoting different figures: one off the crystal and the rest
   # off their own live fetches, each billed a new forecast as the day moves.
   #
   # Same numbers for everyone is the whole point of a shared read, and it is
-  # sound here for the same reason the coordinates are: this cache is the HOME
+  # sound here for the same reason the coordinates are: this crystal is the HOME
   # point (see the `home?` guard above), which is one place for the whole
   # household. See reference_weather_home_is_one_point for the part of that
   # which is still open - the home itself is hardcoded.
@@ -50,13 +50,13 @@ module WeatherService
   end
 
   def held_forecast(user)
-    cache = user&.caches&.dig(:weather)
-    return nil if cache.blank?
+    crystal = user&.crystals&.dig(:weather)
+    return nil if crystal.blank?
 
-    fetched_at = cache[:fetched_at].presence&.then { |at| ::Time.zone.parse(at.to_s) }
+    fetched_at = crystal[:fetched_at].presence&.then { |at| ::Time.zone.parse(at.to_s) }
     return nil if fetched_at.nil? || fetched_at < SHARED_TTL.ago
 
-    cache[:forecast].presence&.deep_stringify_keys
+    crystal[:forecast].presence&.deep_stringify_keys
   rescue StandardError => e
     Rails.logger.warn("[WeatherService] shared read: #{e.class}: #{e.message}")
     nil
@@ -107,7 +107,7 @@ module WeatherService
   end
 
   # The bare figures behind `summary`, for a caller that has to COMPOSE a
-  # sentence rather than hand the prose over. Buddy::GPT::Turn puts the high and
+  # sentence rather than hand the prose over. Familiar::Oracle::Turn puts the high and
   # the low onto a briefing that went out without them, and it can't do that off
   # a formatted string it would have to parse back apart.
   def today_figures(lat: HOME_LAT, lng: HOME_LNG, user: nil)
@@ -151,8 +151,8 @@ module WeatherService
       lat:     lat,
       lon:     lng,
       units:   :imperial,
-      # Keep `hourly` — Buddy's plunge advisor reads per-hour rain timing +
-      # cloud cover from it (Buddy::PlungeAdvisor). `current` + `daily` still
+      # Keep `hourly` — the familiar's plunge advisor reads per-hour rain timing +
+      # cloud cover from it (Familiar::PlungeAdvisor). `current` + `daily` still
       # power summary/week_outlook; hourly is additive.
       exclude: "minutely,alerts",
       lang:    :en,

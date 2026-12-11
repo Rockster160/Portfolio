@@ -19,7 +19,7 @@ RSpec.describe TimersController do
     it "creates a countdown timer" do
       post timer_routes_items_path,
         params: { timer: { kind: :countdown, name: "Tea", duration_ms: 60_000 }, tab_id: "abc" },
-        as: :json
+        as:     :json
       expect(response).to have_http_status(:created)
       json = JSON.parse(response.body)
       expect(json.dig("timer", "kind")).to eq("countdown")
@@ -29,7 +29,7 @@ RSpec.describe TimersController do
     it "stores the full dial_config including all sections + subs" do
       payload = {
         timer: {
-          kind: :dial,
+          kind:        :dial,
           duration_ms: 1,
           dial_config: { sections: 8.times.map { |i| { name: "S#{i}", subs: %w[a b c] } } },
         },
@@ -47,7 +47,7 @@ RSpec.describe TimersController do
         post timer_routes_items_path,
           params: {
             start_immediately: "1",
-            timer: { kind: :countdown, name: "Quick", duration_ms: 60_000 },
+            timer:             { kind: :countdown, name: "Quick", duration_ms: 60_000 },
           }
       end
       expect(response).to redirect_to(timers_path)
@@ -87,7 +87,7 @@ RSpec.describe TimersController do
             ],
           },
         },
-        as: :json
+        as:     :json
 
       expect(response).to have_http_status(:ok)
       cb = timer.reload.callbacks.first
@@ -105,27 +105,27 @@ RSpec.describe TimersController do
     end
   end
 
-  describe "Buddy's timers" do
-    let!(:buddy_page) { Buddy::Timers.page_for(user) }
-    let!(:buddy_timer) { create(:timer, user: user, timer_page: buddy_page, name: "Pasta") }
+  describe "Familiar's timers" do
+    let!(:familiar_page) { Familiar::Timers.page_for(user) }
+    let!(:familiar_timer) { create(:timer, user: user, timer_page: familiar_page, name: "Pasta") }
     let!(:home_timer) { create(:timer, user: user, name: "Laundry") }
 
-    it "leaves Buddy's page and timers out of the timers app" do
+    it "leaves Familiar's page and timers out of the timers app" do
       get timers_sync_path, as: :json
       json = response.parsed_body
       expect(json["timers"].pluck("id")).to eq([home_timer.id])
-      expect(json["pages"].pluck("id")).not_to include(buddy_page.id)
+      expect(json["pages"].pluck("id")).not_to include(familiar_page.id)
     end
 
-    it "has no page to open at Buddy's slug" do
-      get timer_page_path(slug: Buddy::Timers::PAGE_SLUG)
+    it "has no page to open at Familiar's slug" do
+      get timer_page_path(slug: Familiar::Timers::PAGE_SLUG)
       expect(response).not_to have_http_status(:ok)
       expect(response.body).not_to include("Pasta")
     end
 
-    it "leaves the buddy slug free for a page of the person's own" do
-      theirs = user.timer_pages.create!(name: "Buddy", slug: "buddy")
-      get timer_page_path(slug: "buddy")
+    it "leaves the familiar slug free for a page of the person's own" do
+      theirs = user.timer_pages.create!(name: "Familiar", slug: "familiar")
+      get timer_page_path(slug: "familiar")
       expect(response).to have_http_status(:ok)
       get timers_sync_path, as: :json
       expect(response.parsed_body["pages"].pluck("id")).to include(theirs.id)
@@ -245,7 +245,7 @@ RSpec.describe TimersController do
           timer_page_id: page.id,
           timers:        names.map { |n| { kind: :counter, name: n, value: 0 }.merge(extra) },
         },
-        as: :json
+        as:     :json
     end
 
     it "creates one timer per row in a single request, the first name typed at the top" do
@@ -277,7 +277,7 @@ RSpec.describe TimersController do
             dial_config: { sections: [{ name: "Rocco", subs: [] }, { name: "Eve", subs: [] }], start_offset: 0 },
           }],
         },
-        as: :json
+        as:     :json
       expect(page.timers.first.dial_config["sections"].pluck("name")).to eq(%w[Rocco Eve])
     end
 
@@ -293,7 +293,7 @@ RSpec.describe TimersController do
       other = create(:timer_page, user: create(:user))
       post timer_routes_bulk_items_path,
         params: { timer_page_id: other.id, timers: [{ kind: :counter, name: "Nope" }] },
-        as: :json
+        as:     :json
       expect(response).not_to have_http_status(:created)
       expect(other.timers.count).to eq(0)
     end

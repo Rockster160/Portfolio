@@ -14,7 +14,7 @@ module IconPool
   #   * minimum match floor (`MIN_SCORE`)
   #
   # …port the same change to the JS file in the same commit. Otherwise
-  # server-side suggestion (Jil `Icon.suggest`, etc.) and client-side
+  # server-side suggestion (Arcana `Icon.suggest`, etc.) and client-side
   # suggestion (chore-modal title input) will drift apart.
   # ============================================================================
 
@@ -343,9 +343,9 @@ module IconPool
   end
 
   # Convenience for the common "I just want the emoji/class/data-URL
-  # string" caller — used by Jil method bindings. Custom household
+  # string" caller — used by Arcana runes. Custom household
   # icons return their `hicon:<id>` reference (not the raw data URL) so
-  # downstream writers (Jil `Chore.add`, etc.) store a pointer instead
+  # downstream writers (Arcana `Chore.add`, etc.) store a pointer instead
   # of duplicating the icon bytes onto every chore.
   def best_match_value(query, for_household: nil)
     row = best_match(query, for_household: for_household)

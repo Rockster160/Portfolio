@@ -1,11 +1,11 @@
-# Free-text GROUP tags on a record — the way a chore board gathers what it shows.
-# A record can carry several; a board can watch several; any shared tag is a match.
+# Free-text GROUP tags on a record — the way a hearth gathers what it shows.
+# A record can carry several; a hearth can watch several; any shared tag is a match.
 # Stored in a `tags` text[] column, matched case-insensitively ("Home" and "home"
 # are one group to everyone but the database), and normalized on write: trimmed,
 # blanks dropped, de-duped case-insensitively keeping the first spelling so the
 # picker reads the way it was typed.
 #
-# This is the board's own tagging, deliberately NOT the Tag/Taggable join used by
+# This is the hearth's own tagging, deliberately NOT the Tag/Taggable join used by
 # pages and contacts: those are global, lower-cased rows; a group here is just a
 # word a household files things under, and one nobody uses disappears by nobody
 # using it rather than by being deleted somewhere.
@@ -26,7 +26,7 @@ module GroupTaggable
       )
     }
 
-    # Every distinct tag in scope, for the form's datalist and the board picker,
+    # Every distinct tag in scope, for the form's datalist and the hearth picker,
     # de-duped case-insensitively and sorted by how it reads.
     scope :tag_names, -> {
       pluck(:tags).flatten.compact_blank.uniq(&:downcase).sort_by(&:downcase)

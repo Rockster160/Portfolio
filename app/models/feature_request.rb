@@ -2,16 +2,16 @@
 #
 # Table name: feature_requests
 #
-#  id                   :bigint           not null, primary key
-#  body                 :text             not null
-#  seen_at              :datetime
-#  status               :integer          default("open"), not null
-#  title                :string           not null
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  byte_conversation_id :bigint
-#  byte_message_id      :bigint
-#  user_id              :bigint           not null
+#  id              :bigint           not null, primary key
+#  body            :text             not null
+#  seen_at         :datetime
+#  status          :integer          default("open"), not null
+#  title           :string           not null
+#  created_at      :datetime         not null
+#  updated_at      :datetime         not null
+#  conversation_id :bigint
+#  message_id      :bigint
+#  user_id         :bigint           not null
 
 #
 # Something a companion was asked for and couldn't do.
@@ -29,13 +29,13 @@
 # the people hitting it rather than guessed at later.
 class FeatureRequest < ApplicationRecord
   belongs_to :user
-  belongs_to :byte_conversation, optional: true
-  belongs_to :byte_message,      optional: true
+  belongs_to :conversation, optional: true
+  belongs_to :message,      optional: true
   has_many :feature_builds, dependent: :nullify
 
   # The card the owner was sent shows where the request stands, however it got
   # there: its Approve button, the requests page, a build starting or merging.
-  after_update_commit -> { Buddy::FeatureRequests.repaint!(self) }, if: :saved_change_to_status?
+  after_update_commit -> { Familiar::FeatureRequests.repaint!(self) }, if: :saved_change_to_status?
 
   # open     - written down, nothing decided
   # planned  - going to happen
@@ -86,7 +86,7 @@ class FeatureRequest < ApplicationRecord
   end
 
   # Still never on a single shared word, whatever the share works out to - the
-  # lesson from BuddyReminder.cancelled_like, which matched on one and told
+  # lesson from FamiliarReminder.cancelled_like, which matched on one and told
   # somebody they'd switched off a reminder they had never had.
   def same_gap_as?(wanted)
     mine   = self.class.significant_words(title)
@@ -126,8 +126,8 @@ class FeatureRequest < ApplicationRecord
 
     transaction do
       update!(title: title, body: [body.strip, other.body.strip].join("\n\n"))
-      Buddy::FeatureRequests.cards(other).find_each { |action|
-        Buddy::MessageButtons.outcome!(action.byte_message, "Merged into #{title}")
+      Familiar::FeatureRequests.cards(other).find_each { |action|
+        Familiar::MessageButtons.outcome!(action.message, "Merged into #{title}")
       }
       other.destroy!
     end

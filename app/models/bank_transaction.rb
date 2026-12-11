@@ -320,7 +320,7 @@ class BankTransaction < ApplicationRecord
   # matters: an event exists for a fraction of rows and can never exist for the
   # historical backfill, so storing it only there is what made most of the
   # table uncategorizable. The mirror stays because the event is still what
-  # Jil's rules and the category chart read, and a row and its own alert
+  # Arcana's rules and the category chart read, and a row and its own alert
   # disagreeing about what a purchase was is the kind of split-brain that only
   # shows up as a wrong chart months later.
   #
@@ -361,7 +361,7 @@ class BankTransaction < ApplicationRecord
   end
 
   # SimpleFIN sends `memo` as an empty string on every Chase row, so the note
-  # worth showing is the one typed into the Prompt the alert raises — it lands
+  # worth showing is the one typed into the Summons the alert raises — it lands
   # on the ActionEvent as `notes` ("Mom Solder Iron", "Puppy Bed Treats"), and
   # 2,539 of 2,560 events have one.
   #

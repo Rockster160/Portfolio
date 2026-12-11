@@ -15,16 +15,16 @@ RSpec.describe AmazonEmailParser do
   include ActiveSupport::Testing::TimeHelpers
 
   CASES = [
-    {id: 50_638, subject: 'Shipped: "GOXAWEE Metal Stand Up Weed..."',                       order: "111-4126442-3377044", asins: ["B0GF24P6J3"],                    delivered: false, date_offset: 1, time_range: "4-8AM"},
-    {id: 50_641, subject: "Delivered: Your Amazon grocery items | Order: ⁦#111-5515311-2607449⁩", order: "111-5515311-2607449", asins: ["B000P6G12U"],                    delivered: true,  date_offset: 0, time_range: nil},
-    {id: 50_684, subject: 'Shipped: ⁦2⁩ "Red Raspberries, 6 oz" and ⁦1⁩ more item',          order: "114-5001928-1633007", asins: ["B000P6G12U", "B000P717MI"],      delivered: false, date_offset: 0, time_range: "5-10PM"},
-    {id: 50_685, subject: 'Ordered: "Amazon Basics Multipurpose..."',                         order: "111-0453665-0021069", asins: ["B01FV0F75G"],                    delivered: false, date_offset: 1, time_range: nil},
-    {id: 50_687, subject: "Delivered: Your Amazon grocery items | Order: ⁦#114-5001928-1633007⁩", order: "114-5001928-1633007", asins: ["B000P6G12U", "B000P717MI"],      delivered: true,  date_offset: 0, time_range: nil},
-    {id: 50_688, subject: 'Delivered: "Pet Botanics 10 oz. Pouch..." and ⁦1⁩ more item',     order: "114-3328324-3906607", asins: ["B00065VGWK", "B0144BMLFM"],      delivered: true,  date_offset: 0, time_range: nil},
+    {id: 50_638, subject: 'Shipped: "GOXAWEE Metal Stand Up Weed..."', order: "111-4126442-3377044", asins: ["B0GF24P6J3"], delivered: false, date_offset: 1, time_range: "4-8AM"},
+    {id: 50_641, subject: "Delivered: Your Amazon grocery items | Order: ⁦#111-5515311-2607449⁩", order: "111-5515311-2607449", asins: ["B000P6G12U"], delivered: true, date_offset: 0, time_range: nil},
+    {id: 50_684, subject: 'Shipped: ⁦2⁩ "Red Raspberries, 6 oz" and ⁦1⁩ more item', order: "114-5001928-1633007", asins: ["B000P6G12U", "B000P717MI"], delivered: false, date_offset: 0, time_range: "5-10PM"},
+    {id: 50_685, subject: 'Ordered: "Amazon Basics Multipurpose..."', order: "111-0453665-0021069", asins: ["B01FV0F75G"], delivered: false, date_offset: 1, time_range: nil},
+    {id: 50_687, subject: "Delivered: Your Amazon grocery items | Order: ⁦#114-5001928-1633007⁩", order: "114-5001928-1633007", asins: ["B000P6G12U", "B000P717MI"], delivered: true, date_offset: 0, time_range: nil},
+    {id: 50_688, subject: 'Delivered: "Pet Botanics 10 oz. Pouch..." and ⁦1⁩ more item', order: "114-3328324-3906607", asins: ["B00065VGWK", "B0144BMLFM"], delivered: true, date_offset: 0, time_range: nil},
     {id: 50_695, subject: 'Shipped: "Romeda 90 Pcs Ceiling Hooks..."',                        order: "111-3078388-1633869", asins: ["B0CJR8TQFT"],                    delivered: false, date_offset: 1, time_range: nil},
     {id: 50_711, subject: 'Delivered: "Romeda 90 Pcs Ceiling Hooks..."',                      order: "111-3078388-1633869", asins: ["B0CJR8TQFT"],                    delivered: true,  date_offset: 0, time_range: nil},
     {id: 50_714, subject: 'Shipped: "Strawberries, 1 Lb"',                                    order: "111-0023085-0653859", asins: ["B000P6J0SM"],                    delivered: false, date_offset: 1, time_range: "4-8AM"},
-    {id: 50_720, subject: "Delivered: Your Amazon grocery items | Order: ⁦#111-0023085-0653859⁩", order: "111-0023085-0653859", asins: ["B000P6J0SM"],                    delivered: true,  date_offset: 0, time_range: nil},
+    {id: 50_720, subject: "Delivered: Your Amazon grocery items | Order: ⁦#111-0023085-0653859⁩", order: "111-0023085-0653859", asins: ["B000P6J0SM"], delivered: true, date_offset: 0, time_range: nil},
     {id: 50_724, subject: 'Delivery update: "CELSIUS PEACH VIBE..." and ⁦1⁩ more item',       order: "114-4609559-9905031", asins: ["B07BY3HJPT", "B086ZL794C"],      delivered: false, date_offset: 3, time_range: nil},
     {id: 50_729, subject: "Delivered: Order ⁦# 111-9960600-8061807⁩",                         order: "114-4609559-9905031", asins: ["B086ZL794C", "B07BY3HJPT"],      delivered: true,  date_offset: 0, time_range: nil},
   ]
@@ -44,12 +44,12 @@ RSpec.describe AmazonEmailParser do
     allow(AmazonOrder).to receive(:broadcast).and_return(nil)
     allow(AmazonOrder).to receive(:save).and_return(nil)
     allow(RestClient).to receive(:get).and_return(nil)
-    allow(Jarvis).to receive(:cmd).and_return(nil)
+    allow(Incantation).to receive(:speak).and_return(nil)
     allow(ChatGPT).to receive(:short_names_from_orders) { |titles| Array.new(titles.size) { "ShortName" } }
     allow(SlackNotifier).to receive(:err).and_return(nil)
     allow(SlackNotifier).to receive(:notify).and_return(nil)
     allow_any_instance_of(AmazonEmailParser).to receive(:retrieve_full_name).and_return(nil)
-    # Catalog uses MeCache which persists across tests (real user backing). Isolate.
+    # Catalog uses MeCrystal which persists across tests (real user backing). Isolate.
     allow(AmazonItemCatalog).to receive(:all).and_return({})
     allow(AmazonItemCatalog).to receive(:set).and_return(nil)
   end
@@ -354,7 +354,7 @@ RSpec.describe AmazonEmailParser do
       rope     = AmazonOrder.find("114-7901614-0331459", "B0H2Y3S4DZ")
       premier  = AmazonOrder.find("114-7901614-0331459", "B0DFJP6LZF")
 
-      expect(rope.order_id_confirmed).to eq(true),   "Rope had an Ordered email — order_id is trustworthy"
+      expect(rope.order_id_confirmed).to eq(true), "Rope had an Ordered email — order_id is trustworthy"
       expect(premier.order_id_confirmed).to eq(false), "Premier Protein came only from a Shipped email — order_id may be a shipment id"
     end
 
@@ -386,7 +386,7 @@ RSpec.describe AmazonEmailParser do
 
     it "creates a placeholder keyed by order_id when the Ordered email has no product card, without flagging it" do
       calls = []
-      allow(Jarvis).to receive(:cmd) { |m| calls << m }
+      allow(Incantation).to receive(:speak) { |_user, m| calls << m }
       parse(51_048, subject_51048)
 
       placeholder = AmazonOrder.find("114-0583723-4455423", "114-0583723-4455423")
@@ -453,7 +453,7 @@ RSpec.describe AmazonEmailParser do
 
     it "creates a placeholder named from the subject when no items are known for the order, without flagging it" do
       calls = []
-      allow(Jarvis).to receive(:cmd) { |m| calls << m }
+      allow(Incantation).to receive(:speak) { |_user, m| calls << m }
       parse(51_382, subject_51382)
 
       placeholder = AmazonOrder.find("114-7377615-7161007", "114-7377615-7161007")
@@ -517,12 +517,12 @@ RSpec.describe AmazonEmailParser do
 
   describe "refund / cancellation / payment-declined emails" do
     it "refund email (50726) has no item card; parser flags it without creating items" do
-      jarvis_calls = []
-      allow(Jarvis).to receive(:cmd) { |msg| jarvis_calls << msg }
+      speak_calls = []
+      allow(Incantation).to receive(:speak) { |_user, msg| speak_calls << msg }
       parse(50_726, 'Advance refund issued for 5Aplusreprap Ender 3 Hotend... and 1 other item.')
 
       expect(AmazonOrder.all).to be_empty
-      expect(jarvis_calls.last).to match(/50726/)
+      expect(speak_calls.last).to match(/50726/)
     end
 
     it "payment-declined email (50704) tags item with status=:declined" do

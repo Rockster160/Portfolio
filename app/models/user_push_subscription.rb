@@ -4,7 +4,7 @@
 #
 #  id               :integer          not null, primary key
 #  auth             :string
-#  channel          :string           default("jarvis"), not null
+#  channel          :string           default("speak"), not null
 #  endpoint         :string
 #  endpoint_changes :integer          default(0), not null
 #  p256dh           :string
@@ -19,19 +19,19 @@
 
 # deprecated: sub_auth
 class UserPushSubscription < ApplicationRecord
-  CHANNELS = [:jarvis, :whisper, :agenda, :timers, :chores, :byte].freeze
+  CHANNELS = [:speak, :whisper, :agenda, :timers, :chores, :familiar].freeze
 
   belongs_to :user
 
   validates :channel, inclusion: { in: CHANNELS.map(&:to_s) }
 
   scope :for_channel, ->(channel) { where(channel: channel) }
-  scope :default_channel, -> { for_channel(:jarvis) }
+  scope :default_channel, -> { for_channel(:speak) }
   scope :whisper, -> { for_channel(:whisper) }
   scope :agenda, -> { for_channel(:agenda) }
   scope :timers, -> { for_channel(:timers) }
   scope :chores, -> { for_channel(:chores) }
-  scope :byte, -> { for_channel(:byte) }
+  scope :familiar, -> { for_channel(:familiar) }
 
   # before_save :set_sub_auth
 

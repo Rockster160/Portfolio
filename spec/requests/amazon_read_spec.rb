@@ -3,11 +3,11 @@ require "rails_helper"
 RSpec.describe "Reading Amazon orders on the Mini" do
   before {
     AmazonOrder.clear
-    allow(ByteLocal).to receive(:valid_secret?).and_return(false)
-    allow(ByteLocal).to receive(:valid_secret?).with("shh").and_return(true)
+    allow(MacAgent).to receive(:valid_secret?).and_return(false)
+    allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
   }
 
-  describe "POST /webhooks/byte/amazon_orders", type: :request do
+  describe "POST /webhooks/familiar/amazon_orders", type: :request do
     let(:payload) {
       { read_at: "2026-11-13T01:34:55Z", orders: [{ order_id: "111-4653427-0102644", shipments: [] }] }
     }
@@ -15,14 +15,14 @@ RSpec.describe "Reading Amazon orders on the Mini" do
     it "applies what the Mini read in a job of its own" do
       allow(AmazonReadResultWorker).to receive(:perform_async)
 
-      post "/webhooks/byte/amazon_orders", params: payload, as: :json, headers: { "X-Byte-Secret" => "shh" }
+      post "/webhooks/familiar/amazon_orders", params: payload, as: :json, headers: { "X-Mac-Agent-Secret" => "shh" }
 
       expect(response).to have_http_status(:ok)
       expect(AmazonReadResultWorker).to have_received(:perform_async).with(payload.deep_stringify_keys)
     end
 
     it "turns away a request without the secret" do
-      post "/webhooks/byte/amazon_orders", params: payload, as: :json
+      post "/webhooks/familiar/amazon_orders", params: payload, as: :json
 
       expect(response).to have_http_status(:unauthorized)
     end
@@ -41,16 +41,16 @@ RSpec.describe "Reading Amazon orders on the Mini" do
     }
 
     it "asks for the orders an email named and every order still on the way" do
-      allow(ByteLocal).to receive(:amazon_read).and_return(true)
+      allow(MacAgent).to receive(:amazon_read).and_return(true)
 
       described_class.new.perform(["111-4653427-0102644"])
 
-      expect(ByteLocal).to have_received(:amazon_read).with(["111-4653427-0102644", "114-2148205-6820263"])
+      expect(MacAgent).to have_received(:amazon_read).with(["111-4653427-0102644", "114-2148205-6820263"])
       expect(described_class).not_to have_received(:perform_in)
     end
 
     it "tries again a little later when the Mini doesn't answer, and then leaves it" do
-      allow(ByteLocal).to receive(:amazon_read).and_return(false)
+      allow(MacAgent).to receive(:amazon_read).and_return(false)
 
       described_class.new.perform([], 1)
       described_class.new.perform([], 3)
@@ -60,11 +60,11 @@ RSpec.describe "Reading Amazon orders on the Mini" do
   end
 
   describe AmazonFriendlyName do
-    let(:client) { instance_double(Buddy::GPT::Client) }
+    let(:client) { instance_double(Familiar::Oracle::Client) }
 
     before {
-      allow(Buddy::GPT::Client).to receive(:new).and_return(client)
-      allow(BuddyUsage).to receive(:record!)
+      allow(Familiar::Oracle::Client).to receive(:new).and_return(client)
+      allow(FamiliarUsage).to receive(:record!)
     }
 
     def answers(*names)

@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html style="height: 100%;" class="html-ctr-<%= controller_name %> html-act-<%= action_name %> <%= 'dark-mode' if !@skip_dark_mode && current_user.try(:dark_mode?) %>">
 <head>
-  <% page_title = content_for(:title) || "JARVIS" %>
-  <% description = content_for(:description) || "Jarvis actions" %>
+  <% page_title = content_for(:title) || "Speak" %>
+  <% description = content_for(:description) || "Quick actions" %>
   <title><%= page_title %></title>
   <%= action_cable_meta_tag %>
   <meta name="description" content="<%= description %>">

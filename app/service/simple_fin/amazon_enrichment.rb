@@ -160,8 +160,8 @@ module SimpleFin
       # category and notes, and this must not touch them.
       #
       # Written straight to `data` rather than through ActionEventNotifier: the
-      # notifier fires a :event Jil trigger, and stamping an id is not an event
-      # worth waking every watch and automation for.
+      # notifier invokes :event, and stamping an id is not an event
+      # worth waking every lookout and automation for.
       def stamp_event!(transaction, amazon)
         event = transaction.action_event
         return if event.blank?

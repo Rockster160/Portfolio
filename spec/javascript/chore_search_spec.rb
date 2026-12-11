@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# The one chore search every picker uses: the Chores page's box, and a board's
+# The one chore search every picker uses: the Chores page's box, and a hearth's
 # pin and credit-button pickers.
 RSpec.describe "Chore search" do
   let(:chores) {

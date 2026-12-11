@@ -3,13 +3,13 @@
 #   - Slack link in every Tesla error post (routes to /tesla/switch)
 #
 # When OFF, every entry point in TeslaControl / Oauth::TeslaApi /
-# Jil::Methods::Tesla short-circuits before making a network call. A single
+# Arcana::Runes::Tesla short-circuits before making a network call. A single
 # "Tesla is muted" reminder posts to Slack per UTC day so a forgotten mute
 # can't go unnoticed forever.
 module TeslaSwitch
   module_function
 
-  CACHE_KEY = :tesla_switch
+  CRYSTAL_KEY = :tesla_switch
   REMINDER_INTERVAL = 24.hours
 
   def enabled?  = !disabled?
@@ -55,12 +55,12 @@ module TeslaSwitch
   end
 
   def state
-    (User.me.caches.get(CACHE_KEY) || {}).symbolize_keys
+    (User.me.crystals.get(CRYSTAL_KEY) || {}).symbolize_keys
   end
 
   def write(patch)
     merged = state.merge(patch.symbolize_keys)
-    User.me.caches.set(CACHE_KEY, merged.stringify_keys)
+    User.me.crystals.set(CRYSTAL_KEY, merged.stringify_keys)
     merged
   end
 end

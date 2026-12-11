@@ -1,0 +1,32 @@
+<%= meta_title @spell.name, include_name: false %>
+<%= meta_description "Cast the #{@spell.name} spell." %>
+
+<div class="skinny-container lists-index-container">
+  <div class="btn-container flex-justify-space-between">
+    <a href="<%= arcana_spells_path %>" class="btn">All Spells</a>
+    <a href="<%= arcana_spell_path(@spell) %>" class="btn">Edit Spell</a>
+  </div>
+
+  <div class="list-title"><%= @spell.name %></div>
+
+  <div class="spell-buttons">
+    <%= render partial: "arcana/spells/invoke", locals: { spell: @spell, title: "Cast Now" } %>
+  </div>
+
+  <div class="cast-at" aria-live="polite"></div>
+</div>
+
+<script>
+  (function() {
+    const stamp = function(word, failed) {
+      const el = document.querySelector(".cast-at");
+      if (!el) return;
+      const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+      el.textContent = word + " at " + time;
+      el.classList.toggle("failed", failed);
+    };
+
+    document.addEventListener("execute:cast", function() { stamp("Cast", false) });
+    document.addEventListener("execute:failed", function() { stamp("Failed", true) });
+  })();
+</script>

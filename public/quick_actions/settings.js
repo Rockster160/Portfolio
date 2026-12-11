@@ -1,4 +1,4 @@
-import registerNotifications, { checkJarvisNotificationStatus } from "./push_subscribe.js";
+import registerNotifications, { checkIncantationNotificationStatus } from "./push_subscribe.js";
 
 const STATUS_LABEL = {
   registered: "Registered",
@@ -19,7 +19,7 @@ async function refreshNotificationStatus() {
   const button = document.querySelector("#register-notifications-btn");
   if (!wrapper || !button) return;
 
-  const status = await checkJarvisNotificationStatus();
+  const status = await checkIncantationNotificationStatus();
   wrapper.dataset.status = status;
   wrapper.querySelector(".status-text").textContent = STATUS_LABEL[status] || "Unknown";
 

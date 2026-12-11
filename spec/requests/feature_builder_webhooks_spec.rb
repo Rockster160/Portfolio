@@ -40,20 +40,20 @@ RSpec.describe "Feature Builder webhooks", type: :request do
     end
   end
 
-  describe "POST /webhooks/byte/builds" do
-    let!(:primary) { user.byte_conversations.create!(mode: :buddy, last_message_at: Time.current) }
+  describe "POST /webhooks/familiar/builds" do
+    let!(:primary) { user.conversations.create!(mode: :familiar, last_message_at: Time.current) }
 
     before {
-      allow(ByteLocal).to receive(:valid_secret?).and_return(false)
-      allow(ByteLocal).to receive(:valid_secret?).with("shh").and_return(true)
+      allow(MacAgent).to receive(:valid_secret?).and_return(false)
+      allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
       allow(FeatureBuildStartWorker).to receive(:perform_async)
     }
 
     def hand_over(params, secret: "shh")
-      post "/webhooks/byte/builds", params: params, as: :json, headers: { "X-Byte-Secret" => secret }
+      post "/webhooks/familiar/builds", params: params, as: :json, headers: { "X-Mac-Agent-Secret" => secret }
     end
 
-    it "starts a build with the brief, speaking in the primary Buddy thread" do
+    it "starts a build with the brief, speaking in the primary Familiar thread" do
       hand_over({ title: "Questions can build", request: "Add /feature to the Questions session." })
 
       expect(response).to have_http_status(:ok)
@@ -61,20 +61,20 @@ RSpec.describe "Feature Builder webhooks", type: :request do
       expect(build.title).to eq("Questions can build")
       expect(build.request).to eq("Add /feature to the Questions session.")
       expect(build.user).to eq(user)
-      expect(build.byte_conversation).to eq(primary)
-      expect(build.byte_message.body).to include("Starting a Feature Builder")
+      expect(build.conversation).to eq(primary)
+      expect(build.message.body).to include("Starting a Feature Builder")
       expect(FeatureBuildStartWorker).to have_received(:perform_async).with(build.id, nil)
     end
 
     it "speaks in the thread of the `/q` that handed it over" do
-      thread = user.byte_conversations.create!(name: :Other, mode: :buddy)
+      thread = user.conversations.create!(name: :Other, mode: :familiar)
       quick = FeatureBuild.create!(
-        user: user, byte_conversation: thread, title: "Q", request: "q", kind: :quick, status: :running,
+        user: user, conversation: thread, title: "Q", request: "q", kind: :quick, status: :running,
       )
 
       hand_over({ title: "Fix the gate", request: "Make it sound once.", from_build_id: quick.id })
 
-      expect(FeatureBuild.find(response.parsed_body["id"]).byte_conversation).to eq(thread)
+      expect(FeatureBuild.find(response.parsed_body["id"]).conversation).to eq(thread)
     end
 
     it "names it from the brief when no title is given" do
@@ -96,19 +96,19 @@ RSpec.describe "Feature Builder webhooks", type: :request do
     end
   end
 
-  describe "PATCH /webhooks/byte/builds/:id" do
+  describe "PATCH /webhooks/familiar/builds/:id" do
     let(:build) { FeatureBuild.create!(user: user, title: "Dark mode", request: "dark mode") }
 
     before {
-      allow(ByteLocal).to receive(:valid_secret?).and_return(false)
-      allow(ByteLocal).to receive(:valid_secret?).with("shh").and_return(true)
+      allow(MacAgent).to receive(:valid_secret?).and_return(false)
+      allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
     }
 
     it "takes the Mini's word on how a build is going" do
-      patch "/webhooks/byte/builds/#{build.id}",
+      patch "/webhooks/familiar/builds/#{build.id}",
         params:  { status: "running", rc_url: "https://claude.ai/code/session_abc", user_id: 99 },
         as:      :json,
-        headers: { "X-Byte-Secret" => "shh" }
+        headers: { "X-Mac-Agent-Secret" => "shh" }
 
       expect(response).to have_http_status(:ok)
       expect(build.reload).to be_status_running
@@ -117,26 +117,26 @@ RSpec.describe "Feature Builder webhooks", type: :request do
     end
 
     it "is turned away without the Mac's secret" do
-      patch "/webhooks/byte/builds/#{build.id}", params: { status: "failed" }, as: :json
+      patch "/webhooks/familiar/builds/#{build.id}", params: { status: "failed" }, as: :json
 
       expect(response).to have_http_status(:unauthorized)
       expect(build.reload).to be_status_starting
     end
   end
 
-  describe "POST /webhooks/byte/claude_sessions" do
-    let(:audit) { user.byte_conversations.create!(name: ByteDailyAudit::NAME, mode: :claude) }
+  describe "POST /webhooks/familiar/claude_sessions" do
+    let(:audit) { user.conversations.create!(name: DailyAudit::NAME, mode: :claude) }
 
     before {
-      allow(ByteLocal).to receive(:valid_secret?).and_return(false)
-      allow(ByteLocal).to receive(:valid_secret?).with("shh").and_return(true)
+      allow(MacAgent).to receive(:valid_secret?).and_return(false)
+      allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
     }
 
     def report(secret)
-      post "/webhooks/byte/claude_sessions",
+      post "/webhooks/familiar/claude_sessions",
         params:  { machine: "mini", sessions: [{ conversation_id: audit.id, kind: "turn", working: true }] },
         as:      :json,
-        headers: { "X-Byte-Secret" => secret }
+        headers: { "X-Mac-Agent-Secret" => secret }
     end
 
     it "puts the Mini's working sessions on the chip" do

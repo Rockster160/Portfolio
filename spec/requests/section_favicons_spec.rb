@@ -13,11 +13,11 @@ RSpec.describe "Section favicons", type: :request do
     response.body[%r{rel="shortcut icon" href="(/[a-z_]+)/favicon\.ico}, 1]
   end
 
-  it "gives Jil pages the Jil icon" do
-    ["/jil", "/jil/executions", "/jil/secrets", "/jil/health"].each do |path|
+  it "gives Arcana pages the Arcana icon" do
+    ["/arcana", "/arcana/logs", "/arcana/ciphers", "/arcana/health"].each do |path|
       get path
       expect(response).to have_http_status(:ok), path
-      expect(icon_dir).to eq("/jil_favicon"), path
+      expect(icon_dir).to eq("/arcana_favicon"), path
     end
   end
 

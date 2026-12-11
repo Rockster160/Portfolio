@@ -99,11 +99,11 @@ RSpec.describe SendDueAgendaNotificationsWorker do
     end
   end
 
-  describe "triggers" do
-    it "are skipped by default (notify_trigger=false out of the box)" do
+  describe "invocations" do
+    it "are skipped by default (notify_invocation=false out of the box)" do
       stub_push
-      create(:agenda_item, agenda: agenda, kind: :trigger, name: "GoodMorning",
-        trigger_expression: "goodMorning", start_at: 1.minute.ago)
+      create(:agenda_item, agenda: agenda, kind: :invocation, name: "GoodMorning",
+        invocation_expression: "goodMorning", start_at: 1.minute.ago)
       described_class.new.perform
       expect(WebPushNotifications).not_to have_received(:send_to)
     end
@@ -111,9 +111,9 @@ RSpec.describe SendDueAgendaNotificationsWorker do
     it "notify when the user has explicitly opted in" do
       stub_push
       AgendaNotificationSetting.create!(user: owner, agenda: agenda,
-        notify_trigger_oneoff: true)
-      create(:agenda_item, agenda: agenda, kind: :trigger, name: "GoodMorning",
-        trigger_expression: "goodMorning", start_at: 1.minute.ago)
+        notify_invocation_oneoff: true)
+      create(:agenda_item, agenda: agenda, kind: :invocation, name: "GoodMorning",
+        invocation_expression: "goodMorning", start_at: 1.minute.ago)
       described_class.new.perform
       expect(WebPushNotifications).to have_received(:send_to).once
     end
@@ -146,7 +146,7 @@ RSpec.describe SendDueAgendaNotificationsWorker do
     end
   end
 
-  describe ":agenda_event start / end Jil firing" do
+  describe ":agenda_event start / end Arcana firing" do
     let(:workout_agenda) {
       create(:agenda, user: owner, name: "Workout")
     }
@@ -158,11 +158,11 @@ RSpec.describe SendDueAgendaNotificationsWorker do
         name: "Squats", start_at: 1.minute.ago, end_at: 1.hour.from_now)
       task = create(:agenda_item, agenda: workout_agenda, kind: :task,
         name: "Stretch", start_at: 1.minute.ago)
-      allow(::Jil).to receive(:trigger)
+      allow(::Arcana).to receive(:invoke)
 
       described_class.new.perform
 
-      expect(::Jil).to have_received(:trigger).with(
+      expect(::Arcana).to have_received(:invoke).with(
         owner, :agenda_event,
         satisfy { |payload|
           payload.is_a?(AgendaItem) &&
@@ -171,7 +171,7 @@ RSpec.describe SendDueAgendaNotificationsWorker do
             payload[:agenda_name] == "Workout"
         }
       )
-      expect(::Jil).not_to have_received(:trigger).with(
+      expect(::Arcana).not_to have_received(:invoke).with(
         owner, :agenda_event, satisfy { |payload| payload.try(:id) == task.id }
       )
     end
@@ -183,11 +183,11 @@ RSpec.describe SendDueAgendaNotificationsWorker do
       already_ended = create(:agenda_item, agenda: workout_agenda, kind: :event,
         name: "Lunges", start_at: 1.hour.ago, end_at: 1.minute.ago,
         notified_at: 1.hour.ago, ended_fired_at: 30.seconds.ago)
-      allow(::Jil).to receive(:trigger)
+      allow(::Arcana).to receive(:invoke)
 
       described_class.new.perform
 
-      expect(::Jil).to have_received(:trigger).with(
+      expect(::Arcana).to have_received(:invoke).with(
         owner, :agenda_event,
         satisfy { |payload|
           payload.is_a?(AgendaItem) &&
@@ -197,7 +197,7 @@ RSpec.describe SendDueAgendaNotificationsWorker do
         }
       )
       expect(item.reload.ended_fired_at).to be_present
-      expect(::Jil).not_to have_received(:trigger).with(
+      expect(::Arcana).not_to have_received(:invoke).with(
         owner, :agenda_event, satisfy { |payload| payload.try(:id) == already_ended.id }
       )
     end
@@ -206,15 +206,15 @@ RSpec.describe SendDueAgendaNotificationsWorker do
       Timecop.freeze(Time.utc(2026, 5, 15, 12, 0)) do
         create(:agenda_item, agenda: workout_agenda, kind: :event,
           name: "Quick set", start_at: 30.seconds.ago, end_at: 1.minute.from_now)
-        allow(::Jil).to receive(:trigger)
+        allow(::Arcana).to receive(:invoke)
 
         described_class.new.perform # tick 1: started only
 
-        expect(::Jil).to have_received(:trigger).with(
+        expect(::Arcana).to have_received(:invoke).with(
           owner, :agenda_event,
           satisfy { |p| p[:action] == :started }
         ).once
-        expect(::Jil).not_to have_received(:trigger).with(
+        expect(::Arcana).not_to have_received(:invoke).with(
           owner, :agenda_event,
           satisfy { |p| p[:action] == :ended }
         )
@@ -223,7 +223,7 @@ RSpec.describe SendDueAgendaNotificationsWorker do
       Timecop.freeze(Time.utc(2026, 5, 15, 12, 5)) do
         described_class.new.perform # tick 2: ended
 
-        expect(::Jil).to have_received(:trigger).with(
+        expect(::Arcana).to have_received(:invoke).with(
           owner, :agenda_event,
           satisfy { |p| p[:action] == :ended }
         ).once
@@ -252,12 +252,12 @@ RSpec.describe SendDueAgendaNotificationsWorker do
         notified_at: 1.hour.ago,
         status:      :cancelled,
       )
-      allow(::Jil).to receive(:trigger)
+      allow(::Arcana).to receive(:invoke)
 
       described_class.new.perform
 
       expect(WebPushNotifications).not_to have_received(:send_to)
-      expect(::Jil).not_to have_received(:trigger)
+      expect(::Arcana).not_to have_received(:invoke)
       expect(starting.reload.notified_at).to be_nil
       expect(ending.reload.ended_fired_at).to be_nil
     end
@@ -288,11 +288,11 @@ RSpec.describe SendDueAgendaNotificationsWorker do
     end
   end
 
-  # The start-time fire a Buddy watch uses for "tell me when X is due". It is
+  # The start-time fire a lookout uses for "tell me when X is due". It is
   # reached through the `incomplete` scope above, so "and only if it isn't done
   # yet" is a property of the trigger rather than a condition anyone writes.
   describe "the agenda_event start fire" do
-    let(:listener) { "agenda_event:action:started name::Shower" }
+    let(:attunement) { "agenda_event:action:started name::Shower" }
 
     def shower(completed_at: nil)
       create(
@@ -308,22 +308,22 @@ RSpec.describe SendDueAgendaNotificationsWorker do
 
     before { stub_push }
 
-    it "fires for an item still open, carrying what a listener matches on" do
+    it "fires for an item still open, carrying what an attunement matches on" do
       shower
       fired = []
-      allow(::Jil).to receive(:trigger) { |_user, scope, payload| fired << [scope, payload] }
+      allow(::Arcana).to receive(:invoke) { |_user, scope, payload| fired << [scope, payload] }
 
       described_class.new.perform
 
       _scope, payload = fired.detect { |scope, _| scope == :agenda_event }
       expect(payload).to be_present
-      expect(::Jil::ListenerMatch.call(listener, "agenda_event", payload.serialize)).to be(true)
+      expect(::Arcana::AttunementMatch.call(attunement, "agenda_event", payload.serialize)).to be(true)
     end
 
     it "stays silent for one already marked complete" do
       shower(completed_at: 1.minute.ago)
 
-      expect(::Jil).not_to receive(:trigger)
+      expect(::Arcana).not_to receive(:invoke)
 
       described_class.new.perform
     end

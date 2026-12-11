@@ -26,19 +26,19 @@ class AgendaNotificationSettingsController < ApplicationController
     params.require(:agenda_notification_setting).permit(
       :notify_task_oneoff, :notify_task_recurring,
       :notify_event_oneoff, :notify_event_recurring,
-      :notify_trigger_oneoff, :notify_trigger_recurring,
+      :notify_invocation_oneoff, :notify_invocation_recurring,
     )
   end
 
   def serialize(setting)
     {
-      agenda_id:                setting.agenda_id,
-      notify_task_oneoff:       setting.notify_task_oneoff,
-      notify_task_recurring:    setting.notify_task_recurring,
-      notify_event_oneoff:      setting.notify_event_oneoff,
-      notify_event_recurring:   setting.notify_event_recurring,
-      notify_trigger_oneoff:    setting.notify_trigger_oneoff,
-      notify_trigger_recurring: setting.notify_trigger_recurring,
+      agenda_id:                   setting.agenda_id,
+      notify_task_oneoff:          setting.notify_task_oneoff,
+      notify_task_recurring:       setting.notify_task_recurring,
+      notify_event_oneoff:         setting.notify_event_oneoff,
+      notify_event_recurring:      setting.notify_event_recurring,
+      notify_invocation_oneoff:    setting.notify_invocation_oneoff,
+      notify_invocation_recurring: setting.notify_invocation_recurring,
     }
   end
 end

@@ -40,7 +40,7 @@ export function setupSettings({ root, getBoard, commit, flash }) {
     controls.setPills("autoFinish", settings.autoFinish ? "on" : "off");
     controls.setPills("logEvent", settings.log.event ? "on" : "off");
     input("eventName").value = settings.log.name || "";
-    input("trigger").value = settings.log.trigger || "";
+    input("invoke").value = settings.log.invoke || "";
     input("sets").value = settings.defaults.sets;
     input("reps").value = settings.defaults.reps;
     controls.setPills("load", settings.defaults.load);
@@ -71,7 +71,7 @@ export function setupSettings({ root, getBoard, commit, flash }) {
       log:        {
         event:   controls.getPills("logEvent") !== "off",
         name:    input("eventName").value.trim() || "Workout",
-        trigger: input("trigger").value.trim(),
+        invoke:  input("invoke").value.trim(),
       },
     };
     commit();

@@ -1,19 +1,19 @@
 require "rails_helper"
 
 # Locks in the natural-language contact-name normalization used by
-# Tesla.navigate, Jarvis voice, and any other caller that needs to resolve
+# Tesla.navigate, Incantation voice, and any other caller that needs to resolve
 # "Sarah", "Sarah's", "Sarah's house", "Sarahs" to the same Sarah contact.
 RSpec.describe AddressBook do
   describe ".name_variants" do
     {
-      "Sarah"           => %w[Sarah],
-      "Sarah's"         => ["Sarah's", "Sarah"],
-      "Sarah’s"         => ["Sarah’s", "Sarah"],            # curly apostrophe
-      "Sarah's house"   => ["Sarah's house", "Sarah"],
-      "Sarah's home"    => ["Sarah's home", "Sarah"],
-      "Sarah's place"   => ["Sarah's place", "Sarah"],
-      "Sarah’s house"   => ["Sarah’s house", "Sarah"],
-      "Sarahs"          => %w[Sarahs Sarah],
+      "Sarah"         => %w[Sarah],
+      "Sarah's"       => ["Sarah's", "Sarah"],
+      "Sarah’s"       => ["Sarah’s", "Sarah"],            # curly apostrophe
+      "Sarah's house" => ["Sarah's house", "Sarah"],
+      "Sarah's home"  => ["Sarah's home", "Sarah"],
+      "Sarah's place" => ["Sarah's place", "Sarah"],
+      "Sarah’s house" => ["Sarah’s house", "Sarah"],
+      "Sarahs"        => %w[Sarahs Sarah],
     }.then { |table|
       it "expands possessives, places and plurals back to the bare name" do
         table.each { |input, expected| expect(described_class.name_variants(input)).to eq(expected), input.inspect }

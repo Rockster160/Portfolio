@@ -23,7 +23,7 @@ module ProdApi
     Api.delete(url(path), params, headers.reverse_merge(authorization), opts)
   end
 
-  # A path segment is an identifier, so callers write it as one — `:buddy_usages`
+  # A path segment is an identifier, so callers write it as one — `:familiar_usages`
   # rather than a string. The Array branch has always taken symbols (`join`
   # stringifies), and this one raised on them.
   def url(path)

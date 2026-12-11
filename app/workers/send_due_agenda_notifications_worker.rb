@@ -1,9 +1,9 @@
-# Pushes due tasks/events (and opted-in triggers) to every accessing user.
-# Pairs with FireDueAgendaTriggersWorker which fires the trigger Jil/Jarvis
-# actions; this also fires :agenda_event lifecycle triggers (action::started
-# at start_at, action::ended at end_at) so Jil tasks can react to events
+# Pushes due tasks/events (and opted-in invocations) to every accessing user.
+# Pairs with FireDueAgendaInvocationsWorker which fires the invocation Arcana/Incantation
+# actions; this also invokes :agenda_event lifecycle scopes (action::started
+# at start_at, action::ended at end_at) so spells can react to events
 # crossing their start / end times — the Agenda-native replacement for the
-# legacy `calendar:action:started` / `:ended` triggers that used to be
+# legacy `calendar:action:started` / `:ended` invocations that used to be
 # emitted by Schedule records created from MacBook webhook ingest.
 class SendDueAgendaNotificationsWorker
   include Sidekiq::Worker
@@ -20,7 +20,7 @@ class SendDueAgendaNotificationsWorker
 
     # A cancelled row is a tombstone kept for sync, not something happening.
     # Stamping it here would also be an update, which re-fires :agenda_item
-    # and lets a task re-arm the triggers the cancel just purged.
+    # and lets a spell re-arm the vows the cancel just purged.
     AgendaItem
       .not_cancelled
       .where(kind: [:task, :event])
@@ -29,17 +29,17 @@ class SendDueAgendaNotificationsWorker
       .where(start_at: cutoff..now)
       .find_each { |item| notify_for(item) }
 
-    # Triggers skip `incomplete` because FireDueAgendaTriggersWorker
+    # Invocations skip `incomplete` because FireDueAgendaInvocationsWorker
     # auto-completes them after firing; `notified_at` is still the dedup.
     AgendaItem
       .not_cancelled
-      .trigger
+      .invocation
       .where(notified_at: nil)
       .where(start_at: cutoff..now)
       .find_each { |item| notify_for(item) }
 
     # Event-end firing: only events have a meaningful end_at and the
-    # `:agenda_event action::ended` semantics that downstream Jil tasks
+    # `:agenda_event action::ended` semantics that downstream spells
     # care about. Dedup via the dedicated `ended_fired_at` column so this
     # doesn't fight with `notified_at` (which already represents start-time).
     AgendaItem
@@ -68,16 +68,16 @@ class SendDueAgendaNotificationsWorker
   end
 
   def fire_started!(item)
-    ::Jil.trigger(
+    ::Arcana.invoke(
       item.user, :agenda_event,
-      item.with_jil_attrs(action: :started, agenda_name: item.agenda.name)
+      item.with_arcana_attrs(action: :started, agenda_name: item.agenda.name)
     )
   end
 
   def fire_ended!(item)
-    ::Jil.trigger(
+    ::Arcana.invoke(
       item.user, :agenda_event,
-      item.with_jil_attrs(action: :ended, agenda_name: item.agenda.name)
+      item.with_arcana_attrs(action: :ended, agenda_name: item.agenda.name)
     )
     item.update_columns(ended_fired_at: Time.current)
   rescue StandardError => e

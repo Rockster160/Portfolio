@@ -1,5 +1,5 @@
 # Restates everybody's anchors against the calendar and their hand-scheduled
-# triggers, so anything hung off one is holding a current answer. See
+# vows, so anything hung off one is holding a current answer. See
 # AnchorFeeder for what each key means.
 #
 # Only people who own an anchor are walked: the key is the subscription, so an

@@ -1,5 +1,5 @@
 <%# The Lists app's Opens to: a search over every list, saved as one is picked,
-  drawn by buddy_app.js from `fixed` and `lists`. The icon count is the picked
+  drawn by familiar_app.js from `fixed` and `lists`. The icon count is the picked
   list's, so it shows only while a list is picked. %>
 <% value = device.preference(:opens_to).to_s %>
 <div class="panel-settings" data-lists-opens-to="<%= app_device_path(device) %>" data-value="<%= value %>"
@@ -10,7 +10,7 @@
     </div>
     <input type="search" id="lists-opens-to" autocomplete="off" placeholder="Search lists"
       value="<%= AppDevices::ListOpensTo.name_for(current_user, value) %>" data-opens-search>
-    <div class="buddy-app-hot-link-places" data-opens-results hidden></div>
+    <div class="familiar-app-hot-link-places" data-opens-results hidden></div>
   </div>
   <label class="panel-setting" data-list-badge-row <%= "hidden" unless value.start_with?("list:") %>>
     <span class="panel-setting-text">Icon badge<%= render "app_devices/info", label: "Icon badge", text: "The app icon's badge shows how many items are left on the list it opens to. Needs push notifications allowed." %></span>

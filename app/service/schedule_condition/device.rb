@@ -1,6 +1,6 @@
 module ScheduleCondition
   # The `device` kind: what a Home Assistant device last reported, off the
-  # state cache Buddy::DeviceStates reads, compared with the state the rule
+  # state cache Familiar::DeviceStates reads, compared with the state the rule
   # names.
   module Device
     module_function
@@ -27,7 +27,7 @@ module ScheduleCondition
     # closed - staleness is a reason to word an answer carefully, never a
     # reason to say the state is unknown.
     def state(name, user)
-      row = ::Buddy::DeviceStates.find(user, name)
+      row = ::Familiar::DeviceStates.find(user, name)
       raise "no device called #{name.inspect} reports in" if row.nil?
       raise "#{row[:device]} hasn't reported a state" if row[:state].blank?
 

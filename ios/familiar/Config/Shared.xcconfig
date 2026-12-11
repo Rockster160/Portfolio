@@ -1,0 +1,19 @@
+// The one place to change identity. DEVELOPMENT_TEAM is the team that signs every
+// com.ardesian app (developer.apple.com → Membership); bin/testflight asks for it when blank.
+DEVELOPMENT_TEAM = 9FB25883J5
+FAMILIAR_BUNDLE_ID = com.ardesian.arcana-familiar
+FAMILIAR_APP_GROUP = group.com.ardesian.arcana-familiar
+// xcconfig treats "//" as a comment, so the scheme and host are joined through an empty variable.
+FAMILIAR_SLASH = /
+FAMILIAR_SERVER_URL = https:$(FAMILIAR_SLASH)/ardesian.com
+
+// Read through AppIdentity by the code shared with other apps (Shared/Core).
+APP_NAME = Arcana Familiar
+APP_SCHEME = familiar
+// The server files a sign-in under the app its user agent names.
+APP_USER_AGENT = ArcanaFamiliar
+APP_BRIDGE_NAME = familiar
+APP_KEYCHAIN_SERVICE = $(FAMILIAR_BUNDLE_ID)
+APP_BACKGROUND_SESSION_PREFIX = $(FAMILIAR_BUNDLE_ID).outbox
+
+#include? "Local.xcconfig"

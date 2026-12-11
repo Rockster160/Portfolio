@@ -90,27 +90,27 @@ class TimerSerializer
       )
     end
 
-    # A WAIT chip never rings (see Buddy::Timers::WAIT). The client decides that
+    # A WAIT chip never rings (see Familiar::Timers::WAIT). The client decides that
     # off `end_at`, seconds before the server's fire arrives, so it has to be
     # here rather than something looked up when the countdown ends.
-    base[:wait] = true if @t.countdown? && Buddy::Timers.wait?(@t)
+    base[:wait] = true if @t.countdown? && Familiar::Timers.wait?(@t)
 
-    # Where it shows besides the chat. A board's hero drops every timer not
-    # placed on it, and a household member's unless the board is shared. An
-    # "All" board keeps every Buddy timer, so it needs to know which are.
+    # Where it shows besides the chat. A hearth's hero drops every timer not
+    # placed on it, and a household member's unless the hearth is shared. An
+    # "All" hearth keeps every familiar timer, so it needs to know which are.
     if @t.countdown?
-      base[:buddy]        = @t.timer_page&.slug == Buddy::Timers::PAGE_SLUG
-      base[:user_id]      = @t.user_id
-      base[:board_id]     = Buddy::Timers.board_id(@t)
-      base[:board_groups] = Buddy::Timers.groups(@t)
+      base[:familiar]      = @t.timer_page&.slug == Familiar::Timers::PAGE_SLUG
+      base[:user_id]       = @t.user_id
+      base[:hearth_id]     = Familiar::Timers.hearth_id(@t)
+      base[:hearth_groups] = Familiar::Timers.groups(@t)
     end
 
     # A rotation can be answered before it rings, so the chip has to know what
     # its card would have offered.
-    rotation = Buddy::RotationTimer.spec_for(@t) if @t.countdown?
+    rotation = Familiar::RotationTimer.spec_for(@t) if @t.countdown?
     if rotation
       base[:rotation] = {
-        again: rotation["again"].presence || Buddy::RotationTimer::DEFAULT_AGAIN,
+        again: rotation["again"].presence || Familiar::RotationTimer::DEFAULT_AGAIN,
         item:  rotation["item"],
         list:  rotation["list"],
       }

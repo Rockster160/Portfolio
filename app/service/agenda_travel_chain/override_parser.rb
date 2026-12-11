@@ -10,7 +10,7 @@ module AgendaTravelChain
   #                                 and the leave-by reminders are unchanged, but
   #                                 the event never chains to a neighbour (the car
   #                                 stays at Home, so the next event's drive still
-  #                                 starts there) and the Jil travel tasks skip
+  #                                 starts there) and the travel spells skip
   #                                 `Tesla.start` — otherwise the car would load a
   #                                 route it never drives, and `keepRoute` would
   #                                 let that stale route suppress the NEXT event's

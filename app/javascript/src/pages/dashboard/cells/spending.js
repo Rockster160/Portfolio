@@ -52,7 +52,7 @@ import { dash_colors, clamp } from "../vars";
   // One space of margin either side, same as the Timers cell it replaced.
   const bar_width = cell_width - 2;
   // The day rolls at 3am, not midnight — matches User#perceived_today and
-  // Buddy::Day on the server, and agenda.js on this side.
+  // Familiar::Day on the server, and agenda.js on this side.
   const rollover_hour = 3;
 
   // A blank line, not "": the renderer measures line height off content.
@@ -578,7 +578,7 @@ import { dash_colors, clamp } from "../vars";
     },
     // Only the clock moves between pushes. Redrawing is free and walks every
     // ☼ along — a cell of the session bar is ten minutes — but a resync
-    // runs a Jil task, so it waits for the day to actually have changed.
+    // runs a spell, so it waits for the day to actually have changed.
     refreshInterval: Time.minutes(1),
     reloader: function () {
       const rolled =

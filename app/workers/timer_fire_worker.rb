@@ -17,9 +17,9 @@ class TimerFireWorker
 
     timer.fire_and_maybe_repeat!
 
-    # Let Buddy speak up when one of ITS timers fires (no-op for every other
-    # timer). Kept out of the model so the generic Timer stack stays Buddy-
-    # agnostic; on_fired guards + rescues internally.
-    Buddy::Timers.on_fired(timer)
+    # Let the familiar speak up when one of ITS timers fires (no-op for every other
+    # timer). Kept out of the model so the generic Timer stack stays
+    # familiar-agnostic; on_fired guards + rescues internally.
+    Familiar::Timers.on_fired(timer)
   end
 end

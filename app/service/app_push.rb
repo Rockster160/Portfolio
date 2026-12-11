@@ -1,6 +1,6 @@
 # Native pushes to the phone app, alongside web push. WebPushNotifications.send_to
-# hands every payload here first, so anything that already notifies (Byte,
-# timers, agenda, chores, Jil) reaches the app without its caller knowing.
+# hands every payload here first, so anything that already notifies (Familiar,
+# timers, agenda, chores, Arcana) reaches the app without its caller knowing.
 #
 # Unlike web push, a native push may be silent: a badge-only count, or a
 # background push telling the app to take a notification back off the screen.
@@ -29,7 +29,7 @@ module AppPush
     devices(user, channel).any? { |device| device.preference?(:native_push_replaces_web_push) }
   end
 
-  def deliver(user, payload, channel: :jarvis)
+  def deliver(user, payload, channel: :speak)
     targets = devices(user, channel)
     return [] if targets.empty?
 
@@ -62,13 +62,13 @@ module AppPush
     actions = Array(payload[:actions].presence || data[:actions])
     answer = payload[:answer] || data[:answer]
     if actions.any? && device.feature?(:actionable_notifications)
-      aps[:category] = "buddy.dynamic"
+      aps[:category] = "familiar.dynamic"
     else
       actions = []
-      # A Buddy message with nothing to ask gets the phone's own Reply and
+      # A Familiar message with nothing to ask gets the phone's own Reply and
       # Mark Read buttons.
-      buttons = channel.to_sym == :byte && device.feature?(:actionable_notifications)
-      aps[:category] = "buddy.reply" if buttons
+      buttons = channel.to_sym == :familiar && device.feature?(:actionable_notifications)
+      aps[:category] = "familiar.reply" if buttons
     end
 
     {
@@ -105,11 +105,11 @@ module AppPush
   # The unread count changed because something was READ, which a device in a
   # pocket only hears through a push.
   def badge(user, count)
-    deliver(user, { data: { count: count } }, channel: :byte)
+    deliver(user, { data: { count: count } }, channel: :familiar)
   end
 
   def conversation_read(user, conversation, count)
-    targets = devices(user, :byte)
+    targets = devices(user, :familiar)
     targets.each { |device|
       if device.preference?(:push_badges)
         deliver_to(device, background(remove_conversation: conversation.id), push_type: :background)

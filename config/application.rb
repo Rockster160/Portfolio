@@ -13,7 +13,7 @@ module Portfolio
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 7.0
 
-    config.global_id.app = "Jarvis"
+    config.global_id.app = "Portfolio"
 
     config.secret_key_base = ENV.fetch("PORTFOLIO_SECRET", nil)
     config.active_record.belongs_to_required_by_default = true
@@ -24,19 +24,19 @@ module Portfolio
 
     config.autoload_paths += ["#{config.root}/app/service"]
 
-    # Buddy tool files under app/service/buddy/tools/ don't define constants —
-    # they only call `Buddy::Tools.register(...)` at load time. Zeitwerk would
+    # Talent files under app/service/familiar/talents/ don't define constants —
+    # they only call `Familiar::Talents.register(...)` at load time. Zeitwerk would
     # otherwise raise Zeitwerk::NameError on eager_load looking for e.g.
-    # Buddy::Tools::AddAgendaItem. The buddy_tools initializer explicitly
+    # Familiar::Talents::AddAgendaItem. The familiar_talents initializer explicitly
     # `load`s each file after boot.
-    Rails.autoloaders.main.ignore("#{config.root}/app/service/buddy/tools")
+    Rails.autoloaders.main.ignore("#{config.root}/app/service/familiar/talents")
 
     # Each companion is a folder (companions/bloom/) holding its class file
-    # (bloom.rb → Buddy::Companions::Bloom, so the folder is collapsed) and its
-    # voice_lines.rb, which is a DSL file Buddy::Companion reads rather than a
+    # (bloom.rb → Familiar::Companions::Bloom, so the folder is collapsed) and its
+    # voice_lines.rb, which is a DSL file Familiar::Companion reads rather than a
     # constant.
-    Rails.autoloaders.main.collapse("#{config.root}/app/service/buddy/companions/*")
-    Rails.autoloaders.main.ignore("#{config.root}/app/service/buddy/companions/*/voice_lines.rb")
+    Rails.autoloaders.main.collapse("#{config.root}/app/service/familiar/companions/*")
+    Rails.autoloaders.main.ignore("#{config.root}/app/service/familiar/companions/*/voice_lines.rb")
 
     config.after_initialize do
       require "#{config.root}/app/service/colorize.rb"

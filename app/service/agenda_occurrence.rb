@@ -19,7 +19,7 @@
 #      generating a phantom on the date the row just moved off and the evening
 #      shows up twice.
 #
-# Extracted from AgendaItemsController#materialize_with so Buddy's
+# Extracted from AgendaItemsController#materialize_with so the familiar's
 # `edit_agenda_item` lands the same row the UI does. Two implementations of
 # step 3 would disagree eventually, and the failure is a duplicate occurrence
 # nobody can account for.
@@ -51,14 +51,14 @@ module AgendaOccurrence
   # the date back on the rule, then drop the exception. Un-exclude FIRST, so a
   # failure leaves a row rather than a hole in the series.
   #
-  # This is what "Restore to cycle" does in the app, and it is what undoing a
-  # Buddy edit of a not-yet-written-down occurrence has to do. Reverting the
+  # This is what "Restore to cycle" does in the app, and it is what dispelling a
+  # familiar's edit of a not-yet-written-down occurrence has to do. Reverting the
   # FIELDS instead would leave a detached row holding the rule's own values
   # next to an excluded date — invisible on the calendar, and the next change
   # to the series would skip straight over it.
   # Returns the row it put back, or nil when there was nothing to put back — so
   # a caller can say "that one is on its normal schedule already" rather than
-  # reporting a no-op as an undo.
+  # reporting a no-op as a dispel.
   def reattach!(item)
     schedule = item.agenda_schedule
     return nil if schedule.nil? || !item.detached?

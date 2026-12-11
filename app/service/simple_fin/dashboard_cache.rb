@@ -1,11 +1,11 @@
 module SimpleFin
-  # Publishes the headline balance into the `bank` user cache.
+  # Publishes the headline balance into the `bank` crystal.
   #
-  # The dashboard's home cell does NOT read BankAccount. Jil task 439 "Home
-  # Extras Cell" reads `Global.get_cache("bank", "amount")` and broadcasts it,
+  # The dashboard's home cell does NOT read BankAccount. Spell 439 "Home
+  # Extras Cell" reads `Crystal.read("bank", "amount")` and broadcasts it,
   # and home.js renders whatever that produced. That key had no writer, so the
   # cell has been showing "?" — the fix is to give it one, not to rewire the
-  # cell. Keeps the Jil task as the owner of what the dashboard displays.
+  # cell. Keeps the spell as the owner of what the dashboard displays.
   #
   # The figure is CUMULATIVE: checking plus savings plus investments, minus
   # what is owed on the cards. That is the number that answers "what do I
@@ -30,7 +30,7 @@ module SimpleFin
   # round to mentioning it, and it is why `refresh!` is called from
   # ActionEventNotifier as well as from a sync.
   module DashboardCache
-    CACHE_KEY = :bank
+    CRYSTAL_KEY = :bank
     AMOUNT = :amount
 
     # A mortgage is secured against a house and is two orders of magnitude
@@ -47,8 +47,8 @@ module SimpleFin
 
         amount = BigDecimal(cents) / 100
         published = amount.to_s("F")
-        previous = user.caches.dig(CACHE_KEY, AMOUNT)
-        user.caches.dig_set(CACHE_KEY, AMOUNT, published)
+        previous = user.crystals.dig(CRYSTAL_KEY, AMOUNT)
+        user.crystals.dig_set(CRYSTAL_KEY, AMOUNT, published)
 
         if previous.to_s != published
           announce_change(previous, amount)
@@ -58,22 +58,22 @@ module SimpleFin
         amount
       end
 
-      # Writing the cache key moves nothing on screen by itself. Jil task 439
+      # Writing the crystal key moves nothing on screen by itself. Spell 439
       # "Home Extras Cell" listens on `monitor::home_extras`, and IT is what
       # reads the key and broadcasts — so the cell only picked up a new balance
       # the next time the dashboard asked for the channel, which for a page
       # left open all day is never.
       #
-      # Triggering the listener rather than broadcasting from here keeps the
-      # Jil task the owner of what the dashboard displays, which is the whole
-      # reason this writes a cache key instead of talking to the cell.
-      # `auth:` is passed explicitly even though :trigger is the default, so the
+      # Invoking the attunement rather than broadcasting from here keeps the
+      # Spell the owner of what the dashboard displays, which is the whole
+      # reason this writes a crystal key instead of talking to the cell.
+      # `auth:` is passed explicitly even though :invoke is the default, so the
       # data hash is not the trailing argument — a bare trailing hash here is
       # read as keyword arguments and raises.
       def publish!(user)
-        ::Jil.trigger(user, :monitor, { channel: :home_extras, refresh: true }, auth: :trigger)
+        ::Arcana.invoke(user, :monitor, { channel: :home_extras, refresh: true }, auth: :invoke)
       rescue ::StandardError => e
-        # The number is already stored and correct. A task that fails while
+        # The number is already stored and correct. A spell that fails while
         # re-rendering the cell must not take a sync down with it.
         ::Rails.logger.warn("[SimpleFin::DashboardCache] home_extras refresh failed: #{e.message}")
       end
@@ -209,7 +209,7 @@ module SimpleFin
         after = (amount / 1000).floor
         return if before == after
 
-        ::Jarvis.say("Bank balance changed.")
+        ::Notify.say("Bank balance changed.")
       rescue ::ArgumentError
         # A previous value that will not parse is not worth failing a sync over.
         nil

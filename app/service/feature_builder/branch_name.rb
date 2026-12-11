@@ -43,7 +43,7 @@ module FeatureBuilder
     end
 
     def from_model(build)
-      result = ::Buddy::GPT::Client.new(model: MODEL).stream(
+      result = ::Familiar::Oracle::Client.new(model: MODEL).stream(
         instructions: PROMPT,
         input:        [{ role: :user, content: [{ type: :input_text, text: build.request.to_s[0, MAX_CHARS] }] }],
       )
@@ -69,7 +69,7 @@ module FeatureBuilder
     end
 
     def record_usage(result, user)
-      ::BuddyUsage.record!(result, user: user, kind: :branch_name)
+      ::FamiliarUsage.record!(result, user: user, kind: :branch_name)
     rescue StandardError => e
       Rails.logger.warn("[FeatureBuilder::BranchName] usage record failed: #{e.class}: #{e.message}")
     end

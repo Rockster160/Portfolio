@@ -71,7 +71,7 @@ class ChoresController < ApplicationController
   # through the same path its own button takes:
   #   mark_due - due on `due_on` (YYYY-MM-DD), today when it's blank
   #   complete - done at `completed_at` by `credit_user_id`, through
-  #              ChoreCompleter so pebbles, streaks and triggers land on
+  #              ChoreCompleter so pebbles, streaks and invocations land on
   #              them; by somebody outside the household when it's blank
   #   tag      - add the group `tag`
   #   untag    - take the group `tag` off
@@ -139,7 +139,7 @@ class ChoresController < ApplicationController
   #
   # No broadcast here: `dismissed_until` is a column, so Chore's own
   # after_commit fans the change out to the household (see
-  # Chore#broadcast_chore_change) and every open board repaints off that.
+  # Chore#broadcast_chore_change) and every open hearth repaints off that.
   def dismiss
     chore = current_user.accessible_chores.find(params[:chore_id])
     span  = (params[:span].presence || :day).to_s.to_sym
@@ -161,7 +161,7 @@ class ChoresController < ApplicationController
   end
 
   # GET /chores/tags — every tag the household has filed something under. What
-  # the chore form's datalist offers and what a board picks from, so the set is
+  # the chore form's datalist offers and what a hearth picks from, so the set is
   # the household's own vocabulary rather than a list shipped in code.
   def tags
     render json: { tags: current_user.accessible_chores.tag_names }
@@ -395,20 +395,20 @@ class ChoresController < ApplicationController
     end
 
     render json: {
-      balance:             balance,
-      today_earnings:      breakdown[:today_earnings],
-      goals_html:          goals.map { |g|
+      balance:              balance,
+      today_earnings:       breakdown[:today_earnings],
+      goals_html:           goals.map { |g|
         render_to_string(partial: "chores/goal_row", formats: [:html], locals: { goal: g })
       }.join,
-      goals_count:         goals.length,
-      streak_bonuses_html: streak_bonuses.map { |b|
+      goals_count:          goals.length,
+      streak_bonuses_html:  streak_bonuses.map { |b|
         render_to_string(partial: "chores/streak_bonus_card", formats: [:html], locals: { bonus: b })
       }.join,
       streak_bonuses_count: streak_bonuses.length,
-      transfer_recipients: transfer_recipients.map { |u| { id: u.id, username: u.username } },
-      transfer_disabled:   balance.to_i <= 0,
-      can_manage_chores:   current_user.can_manage_chores?,
-      server_ts:           Time.current.iso8601(3),
+      transfer_recipients:  transfer_recipients.map { |u| { id: u.id, username: u.username } },
+      transfer_disabled:    balance.to_i <= 0,
+      can_manage_chores:    current_user.can_manage_chores?,
+      server_ts:            Time.current.iso8601(3),
     }
   end
 
@@ -749,7 +749,7 @@ class ChoresController < ApplicationController
     credit = assignable_users.find { |user| user.id == params[:credit_user_id].to_i }
     return render(json: { error: "unknown_member" }, status: :unprocessable_entity) if credit.nil?
 
-    # Credit goes to them; the trigger has to reach whoever marked it too.
+    # Credit goes to them; the invocation has to reach whoever marked it too.
     recorded_by = (current_user if credit.id != current_user.id)
     chores.filter_map { |chore|
       leaf = chore.completion_leaf_for(credit)

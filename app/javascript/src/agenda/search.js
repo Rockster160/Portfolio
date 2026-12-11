@@ -141,7 +141,7 @@
         case "detached":   return !!item.detached;
         case "task":
         case "event":
-        case "trigger":    return item.kind === flag;
+        case "invocation": return item.kind === flag;
         default:           return true;
       }
     }

@@ -5,7 +5,7 @@
 #  id                   :bigint           not null, primary key
 #  apns_environment     :text
 #  apns_token           :text
-#  app                  :text             default("buddy"), not null
+#  app                  :text             default("familiar"), not null
 #  app_version          :text
 #  features             :jsonb            not null
 #  last_seen_at         :datetime
@@ -27,10 +27,10 @@
 #  user_id              :bigint           not null
 #
 class AppDevice < ApplicationRecord
-  TOKEN_PREFIX = "bdy_".freeze
+  TOKEN_PREFIX = "app_".freeze
   # Where the TestFlight or App Store link is kept once there is one, so it can
   # change on the devices page without a deploy.
-  INSTALL_LINK = :buddy_ios_install_url
+  INSTALL_LINK = :familiar_ios_install_url
   FEATURES = AppDevices::Features::KEYS
   PERMISSION_FEATURES = AppDevices::Features::PERMISSION_KEYS
   PERMISSION_STATES = [:granted, :denied, :undetermined].freeze
@@ -38,8 +38,8 @@ class AppDevice < ApplicationRecord
   # adds to the user agent (AppIdentity on the phone). Every feature names the
   # apps that have it (AppDevices::Features).
   APPS = {
-    buddy: { name: "Buddy", user_agent: "BuddyiOS" },
-    lists: { name: "Lists", user_agent: "ListsiOS" },
+    familiar: { name: "Familiar", user_agent: "ArcanaFamiliar" },
+    lists:    { name: "Lists", user_agent: "ListsiOS" },
   }.freeze
   # What each kind of device calls itself, by the `platform` it signs in with.
   # The Mac runs the same app through Mac Catalyst.
@@ -51,7 +51,7 @@ class AppDevice < ApplicationRecord
   DEFAULT_PREFERENCES = {
     push_badges:                   true,
     native_push_replaces_web_push: false,
-    push_channels:                 [:byte, :timers, :agenda, :chores, :whisper, :jarvis],
+    push_channels:                 [:familiar, :timers, :agenda, :chores, :whisper, :speak],
     live_activities_for_timers:    true,
     live_activities_for_alarms:    true,
     live_activities_push_to_start: true,
@@ -105,7 +105,7 @@ class AppDevice < ApplicationRecord
 
   # An app from before there was more than one never said which it was.
   def self.app_named(app)
-    APPS.key?(app.to_s.to_sym) ? app.to_s.to_sym : :buddy
+    APPS.key?(app.to_s.to_sym) ? app.to_s.to_sym : :familiar
   end
 
   def self.install_url = DataStorage[INSTALL_LINK].presence
@@ -197,7 +197,7 @@ class AppDevice < ApplicationRecord
     DEFAULT_PREFERENCES.to_h { |key, _| [key, preference(key)] }
   end
 
-  # The channels are Buddy's, so an app without the choice hears none of them.
+  # The channels are the familiar's, so an app without the choice hears none of them.
   def push_channel?(channel)
     return false unless AppDevices::Features.option?(app_key, :push_channels)
 
@@ -263,7 +263,7 @@ class AppDevice < ApplicationRecord
       AppPush.deliver_to(self, { aps: { badge: 1 } })
     else
       test = { title: app_name, body: "Native push is working.", tag: "test-push" }
-      AppPush.deliver_to(self, AppPush.alert_payload(self, test, channel: :jarvis))
+      AppPush.deliver_to(self, AppPush.alert_payload(self, test, channel: :speak))
     end
   end
 
@@ -363,7 +363,7 @@ class AppDevice < ApplicationRecord
 
   def boolean(value) = ActiveModel::Type::Boolean.new.cast(value) || false
 
-  # Each app opens to its own kind of page: Buddy to a chat or board, Lists
+  # Each app opens to its own kind of page: Familiar to a chat or hearth, Lists
   # to a list.
   def opens_to_module
     lists? ? AppDevices::ListOpensTo : AppDevices::OpensTo

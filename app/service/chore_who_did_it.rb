@@ -1,7 +1,7 @@
-# A chore that got done by someone nobody named - a press on a board in a shared
+# A chore that got done by someone nobody named - a press on a hearth in a shared
 # room, a logged event that more than one person could have caused. Rather than
 # credit whoever happened to be signed in, it's marked done straight away by
-# nobody (an anonymous stand-in, so every board and the Chores page show it
+# nobody (an anonymous stand-in, so every hearth and the Chores page show it
 # done) and the person who owns the question is asked who it was. The answer
 # hands that completion to the person named, at the time it was actually done.
 #
@@ -35,13 +35,13 @@ module ChoreWhoDidIt
 
   # How close two completions of one chore have to be to be the same doing. An
   # answer reaches the bus more than once often enough to matter - a retried
-  # job, the app and Buddy both submitting the same form.
+  # job, the app and the familiar both submitting the same form.
   SAME_DOING = 1.second
 
   # Marks `chore` done by nobody yet and asks `user` who did it. The stand-in
   # goes on `stand_in_on` when that's a different row - a split chore's own
   # sub-chore - while the question stays about the chore as it's known. `extra`
-  # rides along on the prompt for the caller's own bookkeeping. Every copy
+  # rides along on the summons for the caller's own bookkeeping. Every copy
   # carries `asked_for`, the person the doing is recorded under, so an answer
   # from anyone else still finds their event. Returns `user`'s own copy, or nil
   # when there's nobody to choose between.
@@ -50,8 +50,8 @@ module ChoreWhoDidIt
     return nil if names.empty?
 
     stand_in = stand_in!(user, stand_in_on, at)
-    prompts = recipients(user, chore).map { |person|
-      person.prompts.create!(
+    summonses = recipients(user, chore).map { |person|
+      person.summonses.create!(
         # With nobody to ask about, the question is only what else to record.
         question: assumed?(chore) ? chore.name.to_s : "Who did: #{chore.name}?",
         params:   extra.merge(
@@ -66,14 +66,14 @@ module ChoreWhoDidIt
     }
     # A press, rather than a logged event, is the chore done with no event
     # behind it yet.
-    ::RecordLinks::Propagator.log_stand_in_event(user, stand_in, prompts) if extra[:event_id].blank?
-    prompts.each { |prompt|
-      ::Jil.trigger(prompt.user, :prompt, prompt.with_jil_attrs(state: :create), auth: :link)
+    ::RecordLinks::Propagator.log_stand_in_event(user, stand_in, summonses) if extra[:event_id].blank?
+    summonses.each { |summons|
+      ::Arcana.invoke(summons.user, :summons, summons.with_arcana_attrs(state: :create), auth: :link)
       # Asked where they already are, too: the question is one dropdown over a
-      # time that's already right, and the app's prompt page is four steps away.
-      ::Buddy::PromptDelivery.post!(prompt.user, prompt)
+      # time that's already right, and the app's summons page is four steps away.
+      ::Familiar::SummonsDelivery.post!(summons.user, summons)
     }
-    prompts.first
+    summonses.first
   end
 
   def assumed?(chore)
@@ -96,7 +96,7 @@ module ChoreWhoDidIt
       question:  WHO_QUESTION,
       choices:   names,
       default:   assumed?(chore) ? person.username : likely_doer(chore, names),
-      colors:    (::PromptChips.colors(names) unless assumed?(chore)),
+      colors:    (::SummonsChips.colors(names) unless assumed?(chore)),
       shortcuts: shortcuts(chore, names).presence,
     }.compact
   end
@@ -130,7 +130,7 @@ module ChoreWhoDidIt
   def prefill(chore, extra)
     return unless extra[:prefill].to_s == "last"
 
-    answered = ::Prompt.where.not(response: nil).where("params->>'source' = ?", SOURCE)
+    answered = ::Summons.where.not(response: nil).where("params->>'source' = ?", SOURCE)
     answered = answered.where("params->>'chore_id' = ?", chore.id.to_s)
     answered = answered.where("NULLIF(TRIM(response->>?), '') IS NOT NULL", extra[:question])
     answered.order(updated_at: :desc).first&.response&.dig(extra[:question])
@@ -178,8 +178,8 @@ module ChoreWhoDidIt
 
   # Whoever the doing is recorded under. A question asked before copies went to
   # anyone else carries no `asked_for`, and was always asked of them.
-  def asked_for(prompt)
-    params = prompt.params.to_h.with_indifferent_access
+  def asked_for(summons)
+    params = summons.params.to_h.with_indifferent_access
     ::User.find_by(id: params[:asked_for]) if params[:asked_for].present?
   end
 
@@ -199,8 +199,8 @@ module ChoreWhoDidIt
     completion
   end
 
-  def ours?(prompt)
-    params = prompt.try(:params).to_h.with_indifferent_access
+  def ours?(summons)
+    params = summons.try(:params).to_h.with_indifferent_access
     params[:source].to_s == SOURCE
   end
 
@@ -212,10 +212,10 @@ module ChoreWhoDidIt
   # credited to whoever was named - paid and streaked for them - and recorded by
   # the person who was asked, so their automations hear about it too. Returns
   # the time it was recorded at, or nil when the chore is gone.
-  def answer!(user, prompt)
-    params   = prompt.params.to_h.with_indifferent_access
-    response = prompt.response.to_h.with_indifferent_access
-    owner = asked_for(prompt) || user
+  def answer!(user, summons)
+    params   = summons.params.to_h.with_indifferent_access
+    response = summons.response.to_h.with_indifferent_access
+    owner = asked_for(summons) || user
     chore = find_chore(owner, params)
     return nil if chore.nil?
 
@@ -235,7 +235,7 @@ module ChoreWhoDidIt
 
     # Before the stand-in goes: undoing it retracts every copy still open, and
     # that takes a logged event with it.
-    close_other_copies!(prompt, by: user, at: at)
+    close_other_copies!(summons, by: user, at: at)
     ::ChoreCompletionUndoer.call(user, stand_in) if stand_in
     # A question can be about one person's half of a split chore, and naming
     # someone else means their half.
@@ -248,44 +248,44 @@ module ChoreWhoDidIt
   end
 
   # The stand-in was undone before anyone answered, so there's no longer a
-  # doing to ask about. Deleting the prompt is what closes the form Buddy posted
-  # for it (see Prompt#settle_buddy_forms), and an event logged for the stand-in
+  # doing to ask about. Deleting the summons is what closes the form the familiar posted
+  # for it (see Summons#settle_familiar_forms), and an event logged for the stand-in
   # goes too. An answered one is left alone - its stand-in goes as part of the
   # answer.
   def retract!(completion)
     return unless waiting?(completion)
 
     asked = copies_about(completion.id).to_a
-    asked.each { |prompt| drop_logged_event!(prompt) }
+    asked.each { |summons| drop_logged_event!(summons) }
     asked.each(&:destroy!)
   end
 
   # Every copy still open about one stand-in, whoever it was asked of.
   def copies_about(completion_id)
-    asked = ::Prompt.unanswered.where("params->>'source' = ?", SOURCE)
+    asked = ::Summons.unanswered.where("params->>'source' = ?", SOURCE)
     asked.where("params->>'completion_id' = ?", completion_id.to_s)
   end
 
   # Someone answered, so nobody else needs to. Each other copy's form settles
   # showing that answer before the copy goes, since deleting it alone would
   # settle the form as no longer needed with its defaults still in it.
-  def close_other_copies!(prompt, by:, at:)
-    completion_id = prompt.params.to_h.with_indifferent_access[:completion_id]
+  def close_other_copies!(summons, by:, at:)
+    completion_id = summons.params.to_h.with_indifferent_access[:completion_id]
     return if completion_id.blank?
 
-    response = prompt.response.to_h
-    copies_about(completion_id).where.not(id: prompt.id).find_each { |copy|
+    response = summons.response.to_h
+    copies_about(completion_id).where.not(id: summons.id).find_each { |copy|
       values = response.merge(WHEN_QUESTION => local_datetime(copy.user, at))
-      ::Buddy::PromptDelivery.answered_elsewhere!(copy, by: by, values: values)
+      ::Familiar::SummonsDelivery.answered_elsewhere!(copy, by: by, values: values)
       copy.destroy!
     }
   end
 
-  def drop_logged_event!(prompt)
-    params = prompt.params.to_h.with_indifferent_access
+  def drop_logged_event!(summons)
+    params = summons.params.to_h.with_indifferent_access
     return unless params[:logged_event]
 
-    owner = asked_for(prompt) || prompt.user
+    owner = asked_for(summons) || summons.user
     event = owner.action_events.find_by(id: params[:event_id])
     return if event.nil?
 

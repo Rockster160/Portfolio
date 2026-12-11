@@ -8,7 +8,7 @@
 // Both tabs are orderable (drag handle) and each row exposes Edit /
 // Delete actions in addition to the existing tap-row-to-add behavior.
 
-import Sortable from "../../../jil/Sortable.min.js";
+import Sortable from "../../../arcana/Sortable.min.js";
 import { defaultLabelForSeconds } from "./duration";
 import { ALL_COLORS } from "./colors";
 

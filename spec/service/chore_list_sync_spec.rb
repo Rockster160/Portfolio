@@ -7,7 +7,7 @@ require "rails_helper"
 # always` chore with no schedule). A chore done or skipped today drops out.
 #
 # The two halves are separate hazards and both are pinned below: the mirror's
-# own writes fire the same `:item` triggers a person's tap does, so without the
+# own writes fire the same `:item` invocations a person's tap does, so without the
 # writing flag a removal made BECAUSE a chore was completed comes back round as
 # "the item was ticked, complete the chore."
 RSpec.describe ChoreListSync do
@@ -29,7 +29,7 @@ RSpec.describe ChoreListSync do
     list.reload.list_items.ordered.map(&:name)
   end
 
-  # Straight through the model, so `notify_jil` fires and the whole bus runs
+  # Straight through the model, so `notify_arcana` fires and the whole bus runs
   # rather than the service being poked directly.
   def type_item!(name)
     list.list_items.add(name)

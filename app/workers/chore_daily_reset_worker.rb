@@ -151,7 +151,7 @@ class ChoreDailyResetWorker
   end
 
   # { chore id => the weight the morning draw would give it }, for anything
-  # else that draws among chores the same way (the board's hot-chore dreams).
+  # else that draws among chores the same way (a hearth's hot-chore dreams).
   def selection_weights(chores, day)
     today_ids, overdue_ids = schedule_weight_sets(chores, day)
     chores.to_h { |chore| [chore.id, weight_for(chore, today_ids, overdue_ids)] }

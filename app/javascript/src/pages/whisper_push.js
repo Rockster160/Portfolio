@@ -1,5 +1,5 @@
 // Whisper Push Notification Module
-// Mirrors the Jarvis push subscription logic for consistency
+// Mirrors the Speak push subscription logic for consistency
 
 import { pushDeviceId } from "../support/push_device_id.js";
 
@@ -110,7 +110,7 @@ export async function ensureWhisperServiceWorker() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          JarvisPushVersion: "2",
+          IncantationPushVersion: "2",
         },
         body: JSON.stringify(subscriptionData),
         credentials: "same-origin",
@@ -190,7 +190,7 @@ export async function registerWhisperNotifications() {
       applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
     });
 
-    // Send subscription to server - use JSON.stringify(subscription) like Jarvis does
+    // Send subscription to server - use JSON.stringify(subscription) like Speak does
     // This ensures proper base64url encoding of keys
     const subscriptionData = subscription.toJSON();
     subscriptionData.channel = "whisper";
@@ -200,7 +200,7 @@ export async function registerWhisperNotifications() {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        JarvisPushVersion: "2",
+        IncantationPushVersion: "2",
       },
       body: JSON.stringify(subscriptionData),
       credentials: "same-origin",

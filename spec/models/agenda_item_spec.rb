@@ -2,38 +2,38 @@
 #
 # Table name: agenda_items
 #
-#  id                   :bigint           not null, primary key
-#  agenda_id            :bigint           not null
-#  agenda_schedule_id   :bigint
-#  kind                 :integer          not null
-#  start_at             :datetime         not null
-#  end_at               :datetime
-#  completed_at         :datetime
-#  detached_at          :datetime
-#  name                 :string           not null
-#  notes                :text
-#  location             :string
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  color                :string
-#  trigger_expression   :text
-#  notified_at          :datetime
-#  original_start_at    :datetime
-#  external_uid         :text
-#  external_etag        :text
-#  external_updated_at  :datetime
-#  all_day              :boolean          default(FALSE), not null
-#  locally_modified_at  :datetime
-#  local_color          :string
-#  cancelled_at         :datetime
-#  status               :integer          default("confirmed"), not null
-#  fired_at             :datetime
-#  ended_fired_at       :datetime
-#  metadata             :jsonb            not null
-#  arrive_early_minutes :integer          default(0), not null
-#  client_mutation_id   :string
-#  travel_by            :string           default("car"), not null
-#  travel_nav_address   :string
+#  id                    :bigint           not null, primary key
+#  all_day               :boolean          default(FALSE), not null
+#  arrive_early_minutes  :integer          default(0), not null
+#  cancelled_at          :datetime
+#  color                 :string
+#  completed_at          :datetime
+#  detached_at           :datetime
+#  end_at                :datetime
+#  ended_fired_at        :datetime
+#  external_etag         :text
+#  external_uid          :text
+#  external_updated_at   :datetime
+#  fired_at              :datetime
+#  invocation_expression :text
+#  kind                  :integer          not null
+#  local_color           :string
+#  locally_modified_at   :datetime
+#  location              :string
+#  metadata              :jsonb            not null
+#  name                  :string           not null
+#  notes                 :text
+#  notified_at           :datetime
+#  original_start_at     :datetime
+#  start_at              :datetime         not null
+#  status                :integer          default("confirmed"), not null
+#  travel_by             :string           default("car"), not null
+#  travel_nav_address    :string
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  agenda_id             :bigint           not null
+#  agenda_schedule_id    :bigint
+#  client_mutation_id    :string
 #
 
 require "rails_helper"
@@ -52,7 +52,7 @@ RSpec.describe AgendaItem do
     # A phantom carries the SCHEDULE's metadata, which mirrors the baseline and
     # not the per-date epoch, so most occurrences have a drive home with no
     # arrival stamped on it. The legacy pair (`travel_minutes` +
-    # `travel_location`, what the Jil refresh task writes) carries no seconds.
+    # `travel_location`, what the Arcana refresh task writes) carries no seconds.
     describe "the drive home and the drive there" do
       def item_with(travel, ends: Time.zone.local(2026, 9, 8, 13, 0))
         build(
@@ -158,37 +158,37 @@ RSpec.describe AgendaItem do
       end
     end
 
-    describe "Jil trigger lifecycle" do
-      # Capture (scope, action) at call time — with_jil_attrs mutates a single
+    describe "Arcana invocation lifecycle" do
+      # Capture (scope, action) at call time — with_arcana_attrs mutates a single
       # AgendaItem instance, so checking arg state after-the-fact would always
       # see the latest action. The block stub snapshots the symbol per call.
-      def trigger_capture
-        triggered = []
-        allow(::Jil).to receive(:trigger) { |_user, scope, data, **|
-          triggered << [scope, data[:action]]
+      def invocation_capture
+        invoked = []
+        allow(::Arcana).to receive(:invoke) { |_user, scope, data, **|
+          invoked << [scope, data[:action]]
         }
-        triggered
+        invoked
       end
 
       it "fires :created, :updated and :destroyed through the lifecycle" do
-        triggered = trigger_capture
+        invoked = invocation_capture
         item = create(:agenda_item, agenda: agenda, kind: "task", start_at: 1.hour.from_now)
         item.update!(name: "Renamed")
         item.destroy!
-        expect(triggered).to eq([[:agenda_item, :created], [:agenda_item, :updated], [:agenda_item, :destroyed]])
+        expect(invoked).to eq([[:agenda_item, :created], [:agenda_item, :updated], [:agenda_item, :destroyed]])
       end
 
-      # A Jil task writing travel metadata back must not retrigger itself.
+      # A Spell writing travel metadata back must not retrigger itself.
       it "refires on a real column change, not on a metadata-only one" do
         item = create(:agenda_item, agenda: agenda, kind: "task", start_at: 1.hour.from_now)
-        triggered = trigger_capture
+        invoked = invocation_capture
 
         item.update!(metadata: { travel_minutes: 12 })
-        expect(triggered).to be_empty
+        expect(invoked).to be_empty
 
         item.update!(metadata: { travel_minutes: 13 }, name: "Renamed")
         item.update!(arrive_early_minutes: 10)
-        expect(triggered).to eq([[:agenda_item, :updated], [:agenda_item, :updated]])
+        expect(invoked).to eq([[:agenda_item, :updated], [:agenda_item, :updated]])
       end
     end
 
@@ -230,13 +230,13 @@ RSpec.describe AgendaItem do
       it "re-runs the travel chain and refires the item when it alone changes" do
         item = event
         allow(::AgendaTravelChainSyncWorker).to receive(:perform_async)
-        triggered = []
-        allow(::Jil).to receive(:trigger) { |_user, scope, data, **| triggered << [scope, data[:action]] }
+        invoked = []
+        allow(::Arcana).to receive(:invoke) { |_user, scope, data, **| invoked << [scope, data[:action]] }
 
         item.update!(travel_by: "walk")
 
         expect(::AgendaTravelChainSyncWorker).to have_received(:perform_async).with(user.id, anything)
-        expect(triggered).to eq([[:agenda_item, :updated]])
+        expect(invoked).to eq([[:agenda_item, :updated]])
         expect(item.serialize).to include("travel_by" => "walk")
         expect(item.presentation_attrs).to include("travel-by" => "walk")
       end
@@ -333,20 +333,20 @@ RSpec.describe AgendaItem do
 
         attrs = item.presentation_attrs
         expect(attrs).to include(
-          "item-id"               => item.display_id,
-          "item-url"              => "/agenda_items/#{item.display_id}",
-          "kind"                  => "event",
-          "name"                  => "Dinner",
-          "location"              => "Texas Roadhouse",
-          "resolved-address"      => "11593 4000 W, South Jordan, UT 84009, USA",
-          "travel-from"           => "Home St",
-          "travel-from-kind"      => "home",
-          "chain-predecessor-id"  => 99,
-          "chain-successor-id"    => 100,
-          "chain-prev-end-epoch"  => 1234,
-          "leave-at-epoch"        => 5678,
-          "arrive-early-minutes"  => 10,
-          "travel-minutes"        => 25,
+          "item-id"              => item.display_id,
+          "item-url"             => "/agenda_items/#{item.display_id}",
+          "kind"                 => "event",
+          "name"                 => "Dinner",
+          "location"             => "Texas Roadhouse",
+          "resolved-address"     => "11593 4000 W, South Jordan, UT 84009, USA",
+          "travel-from"          => "Home St",
+          "travel-from-kind"     => "home",
+          "chain-predecessor-id" => 99,
+          "chain-successor-id"   => 100,
+          "chain-prev-end-epoch" => 1234,
+          "leave-at-epoch"       => 5678,
+          "arrive-early-minutes" => 10,
+          "travel-minutes"       => 25,
         )
       end
 
@@ -403,7 +403,7 @@ RSpec.describe AgendaItem do
     end
 
     # Every open Agenda repaints off one MonitorChannel broadcast. A row added
-    # or moved by Byte, an undo or a script has to announce itself too, so the
+    # or moved by the familiar, a dispel or a script has to announce itself too, so the
     # announcement belongs to the record, not to whoever wrote it.
     describe "the live-update broadcast" do
       def agenda_payloads
@@ -441,7 +441,7 @@ RSpec.describe AgendaItem do
       end
 
       # Rails runs after_commit on a save that changed nothing, and the schedule
-      # worker re-saves every materialized occurrence each tick. A Jil-side
+      # worker re-saves every materialized occurrence each tick. An Arcana-side
       # travel-time cache write is not news to the calendar either.
       it "stays quiet on a save that changed nothing, or only metadata" do
         item = create(:agenda_item, agenda: agenda)

@@ -117,7 +117,7 @@ class GamesController < ApplicationController
 
   # GET /games/legacy/:id - a manually-logged Game ActionEvent that never
   # got linked to a play (new manual logging keeps working this way; see
-  # Task 283). Everything backfilled now lives at #show instead.
+  # Spell 283). Everything backfilled now lives at #show instead.
   def legacy_show
     @event = household_game_events.find(params[:id])
   end
@@ -283,7 +283,7 @@ class GamesController < ApplicationController
 
   # One feed: finished/abandoned plays from this app, plus any legacy `Game`
   # ActionEvent that was never linked to a play (manual logging that happens
-  # outside the app keeps working, per Task 283).
+  # outside the app keeps working, per Spell 283).
   def history_rows
     played = household_plays.where(status: [:finished, :abandoned]).map { |p|
       {

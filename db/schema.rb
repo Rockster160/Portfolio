@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_11_065523) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -86,7 +86,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "color"
-    t.text "trigger_expression"
+    t.text "invocation_expression"
     t.datetime "notified_at"
     t.datetime "original_start_at"
     t.text "external_uid"
@@ -125,8 +125,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.boolean "notify_task_recurring", default: true, null: false
     t.boolean "notify_event_oneoff", default: true, null: false
     t.boolean "notify_event_recurring", default: true, null: false
-    t.boolean "notify_trigger_oneoff", default: false, null: false
-    t.boolean "notify_trigger_recurring", default: false, null: false
+    t.boolean "notify_invocation_oneoff", default: false, null: false
+    t.boolean "notify_invocation_recurring", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["agenda_id"], name: "index_agenda_notification_settings_on_agenda_id"
@@ -162,7 +162,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "color"
-    t.text "trigger_expression"
+    t.text "invocation_expression"
     t.integer "occurrence_count"
     t.text "external_uid"
     t.text "external_etag"
@@ -271,7 +271,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
 
   create_table "app_devices", force: :cascade do |t|
     t.bigint "user_id", null: false
-    t.text "app", default: "buddy", null: false
+    t.text "app", default: "familiar", null: false
     t.text "name"
     t.text "token_digest", null: false
     t.text "platform"
@@ -319,6 +319,17 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "updated_at", null: false
     t.index ["user_id", "key"], name: "index_app_panels_on_user_id_and_key", unique: true
     t.index ["user_id"], name: "index_app_panels_on_user_id"
+  end
+
+  create_table "archetypes", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.integer "kind", default: 0, null: false
+    t.jsonb "definition", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_archetypes_on_user_and_name", unique: true
+    t.index ["user_id"], name: "index_archetypes_on_user_id"
   end
 
   create_table "avatar_clothes", id: :serial, force: :cascade do |t|
@@ -429,20 +440,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.string "text", limit: 255
     t.datetime "created_at", precision: nil
     t.datetime "updated_at", precision: nil
-  end
-
-  create_table "board_task_buttons", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "task_id", null: false
-    t.text "label", null: false
-    t.text "icon"
-    t.text "color"
-    t.text "tags", default: [], null: false, array: true
-    t.integer "sort_order"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["task_id"], name: "index_board_task_buttons_on_task_id"
-    t.index ["user_id"], name: "index_board_task_buttons_on_user_id"
   end
 
   create_table "bowler_sets", id: :serial, force: :cascade do |t|
@@ -568,306 +565,45 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["user_id"], name: "index_boxes_on_user_id"
   end
 
-  create_table "buddy_activities", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id"
-    t.text "tool_name", null: false
-    t.jsonb "payload", default: {}, null: false
-    t.boolean "ok", default: true, null: false
-    t.text "error_message"
-    t.text "receipt"
-    t.jsonb "reverts", default: [], null: false
-    t.datetime "undone_at"
-    t.text "undo_note"
+  create_table "cast_log_archives", id: :bigint, default: nil, force: :cascade do |t|
+    t.bigint "user_id"
+    t.bigint "spell_id"
+    t.integer "status"
+    t.integer "auth_type"
+    t.integer "auth_type_id"
+    t.string "invoked_scope"
+    t.datetime "started_at"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+  end
+
+  create_table "cast_log_payloads", force: :cascade do |t|
+    t.text "code"
+    t.jsonb "input_data"
+    t.jsonb "ctx"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+  end
+
+  create_table "cast_logs", force: :cascade do |t|
+    t.bigint "user_id"
+    t.bigint "spell_id"
+    t.integer "status", default: 0
+    t.datetime "started_at", default: -> { "now()" }
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "auth_type"
+    t.integer "auth_type_id"
+    t.bigint "payload_id"
+    t.string "invoked_scope"
     t.bigint "interaction_id"
-    t.index ["byte_conversation_id"], name: "index_buddy_activities_on_byte_conversation_id"
-    t.index ["interaction_id"], name: "index_buddy_activities_on_interaction_id"
-    t.index ["user_id", "created_at"], name: "index_buddy_activities_on_user_id_and_created_at"
-    t.index ["user_id"], name: "index_buddy_activities_on_user_id"
-  end
-
-  create_table "buddy_alerts", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id", null: false
-    t.bigint "byte_message_id"
-    t.text "key", null: false
-    t.integer "status", default: 0, null: false
-    t.text "body", null: false
-    t.text "resolution"
-    t.integer "raised_count", default: 1, null: false
-    t.datetime "raised_at", null: false
-    t.datetime "last_raised_at", null: false
-    t.datetime "resolved_at"
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["byte_conversation_id"], name: "index_buddy_alerts_on_byte_conversation_id"
-    t.index ["byte_message_id"], name: "index_buddy_alerts_on_byte_message_id"
-    t.index ["user_id", "key"], name: "index_buddy_alerts_on_one_open_per_key", unique: true, where: "(status = 0)"
-    t.index ["user_id", "status", "last_raised_at"], name: "index_buddy_alerts_on_user_id_and_status_and_last_raised_at"
-    t.index ["user_id"], name: "index_buddy_alerts_on_user_id"
-  end
-
-  create_table "buddy_idea_notes", force: :cascade do |t|
-    t.bigint "buddy_idea_id", null: false
-    t.text "body", null: false
-    t.integer "source", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["buddy_idea_id"], name: "index_buddy_idea_notes_on_buddy_idea_id"
-  end
-
-  create_table "buddy_ideas", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.integer "category"
-    t.text "body", null: false
-    t.text "summary"
-    t.integer "status", default: 0, null: false
-    t.datetime "surfaced_at"
-    t.datetime "remind_after"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.datetime "last_touched_at"
-    t.index ["last_touched_at"], name: "index_buddy_ideas_on_last_touched_at"
-    t.index ["user_id", "status"], name: "index_buddy_ideas_on_user_id_and_status"
-    t.index ["user_id"], name: "index_buddy_ideas_on_user_id"
-  end
-
-  create_table "buddy_memories", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.text "content", null: false
-    t.integer "priority", default: 0, null: false
-    t.jsonb "tags", default: [], null: false
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.datetime "expires_at"
-    t.datetime "last_used_at"
-    t.integer "kind", default: 0, null: false
-    t.integer "severity", default: 0, null: false
-    t.text "summary"
-    t.integer "status", default: 0, null: false
-    t.integer "category"
-    t.datetime "relevant_at"
-    t.datetime "check_in_at"
-    t.datetime "checked_in_at"
-    t.datetime "surfaced_at"
-    t.datetime "last_touched_at"
-    t.bigint "source_message_id"
-    t.index ["check_in_at"], name: "index_buddy_memories_on_check_in_at", where: "(check_in_at IS NOT NULL)"
-    t.index ["source_message_id"], name: "index_buddy_memories_on_source_message_id"
-    t.index ["tags"], name: "index_buddy_memories_on_tags", using: :gin
-    t.index ["user_id", "created_at"], name: "index_buddy_memories_on_user_id_and_created_at"
-    t.index ["user_id", "expires_at"], name: "index_buddy_memories_on_user_id_and_expires_at"
-    t.index ["user_id", "kind"], name: "index_buddy_memories_on_user_id_and_kind"
-    t.index ["user_id", "status"], name: "index_buddy_memories_on_user_id_and_status"
-    t.index ["user_id"], name: "index_buddy_memories_on_user_id"
-  end
-
-  create_table "buddy_memory_notes", force: :cascade do |t|
-    t.bigint "buddy_memory_id", null: false
-    t.text "body", null: false
-    t.integer "source", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["buddy_memory_id"], name: "index_buddy_memory_notes_on_buddy_memory_id"
-  end
-
-  create_table "buddy_relays", force: :cascade do |t|
-    t.bigint "from_user_id", null: false
-    t.bigint "to_user_id", null: false
-    t.bigint "from_conversation_id"
-    t.bigint "to_conversation_id"
-    t.bigint "to_byte_action_id"
-    t.integer "kind", default: 0, null: false
-    t.integer "status", default: 0, null: false
-    t.text "body", null: false
-    t.jsonb "options", default: [], null: false
-    t.jsonb "answer"
-    t.datetime "delivered_at"
-    t.datetime "answered_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["from_conversation_id"], name: "index_buddy_relays_on_from_conversation_id"
-    t.index ["from_user_id"], name: "index_buddy_relays_on_from_user_id"
-    t.index ["to_byte_action_id"], name: "index_buddy_relays_on_to_byte_action_id"
-    t.index ["to_conversation_id"], name: "index_buddy_relays_on_to_conversation_id"
-    t.index ["to_user_id", "status"], name: "index_buddy_relays_on_to_user_id_and_status"
-    t.index ["to_user_id"], name: "index_buddy_relays_on_to_user_id"
-  end
-
-  create_table "buddy_reminders", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id", null: false
-    t.string "kind", default: "reminder", null: false
-    t.text "body", null: false
-    t.datetime "fire_at"
-    t.datetime "fired_at"
-    t.datetime "cancelled_at"
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.jsonb "recurrence"
-    t.datetime "last_fired_at"
-    t.bigint "notify_user_id"
-    t.jsonb "condition"
-    t.jsonb "action"
-    t.text "anchor"
-    t.string "plan_id"
-    t.index ["byte_conversation_id"], name: "index_buddy_reminders_on_byte_conversation_id"
-    t.index ["fire_at"], name: "idx_buddy_reminders_pending", where: "((fired_at IS NULL) AND (cancelled_at IS NULL))"
-    t.index ["notify_user_id"], name: "index_buddy_reminders_on_notify_user_id"
-    t.index ["user_id", "plan_id"], name: "index_buddy_reminders_on_user_id_and_plan_id"
-    t.index ["user_id"], name: "index_buddy_reminders_on_user_id"
-  end
-
-  create_table "buddy_routines", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.string "name", null: false
-    t.string "description"
-    t.jsonb "steps", default: [], null: false
-    t.boolean "enabled", default: true, null: false
-    t.integer "run_count", default: 0, null: false
-    t.datetime "last_run_at"
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "position"
-    t.text "tags", default: [], null: false, array: true
-    t.index "user_id, lower((name)::text)", name: "index_buddy_routines_on_user_and_name", unique: true
-    t.index ["user_id", "position"], name: "index_buddy_routines_pinned", where: "(\"position\" IS NOT NULL)"
-    t.index ["user_id"], name: "index_buddy_routines_on_user_id"
-  end
-
-  create_table "buddy_usages", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id"
-    t.bigint "byte_message_id"
-    t.integer "kind", default: 0, null: false
-    t.string "model", null: false
-    t.integer "input_tokens", default: 0, null: false
-    t.integer "cached_input_tokens", default: 0, null: false
-    t.integer "output_tokens", default: 0, null: false
-    t.integer "reasoning_tokens", default: 0, null: false
-    t.bigint "cost_micros", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "env", default: 0, null: false
-    t.string "origin_uid"
-    t.index ["byte_conversation_id"], name: "index_buddy_usages_on_byte_conversation_id"
-    t.index ["byte_message_id"], name: "index_buddy_usages_on_byte_message_id"
-    t.index ["env", "created_at"], name: "index_buddy_usages_on_env_and_created_at"
-    t.index ["origin_uid"], name: "index_buddy_usages_on_origin_uid", unique: true
-    t.index ["user_id", "created_at"], name: "index_buddy_usages_on_user_id_and_created_at"
-    t.index ["user_id"], name: "index_buddy_usages_on_user_id"
-  end
-
-  create_table "buddy_watches", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id", null: false
-    t.text "body", null: false
-    t.string "kind", default: "prompt", null: false
-    t.string "trigger_scope", null: false
-    t.jsonb "match", default: {}, null: false
-    t.boolean "one_shot", default: true, null: false
-    t.datetime "fired_at"
-    t.datetime "last_fired_at"
-    t.datetime "cancelled_at"
-    t.datetime "expires_at"
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.bigint "notify_user_id"
-    t.string "listener"
-    t.jsonb "condition"
-    t.string "plan_id"
-    t.index ["byte_conversation_id"], name: "index_buddy_watches_on_byte_conversation_id"
-    t.index ["notify_user_id"], name: "index_buddy_watches_on_notify_user_id"
-    t.index ["user_id", "plan_id"], name: "index_buddy_watches_on_user_id_and_plan_id"
-    t.index ["user_id", "trigger_scope"], name: "index_buddy_watches_on_user_id_and_trigger_scope"
-    t.index ["user_id"], name: "index_buddy_watches_on_user_id"
-  end
-
-  create_table "byte_actions", force: :cascade do |t|
-    t.string "request_id", null: false
-    t.integer "kind", default: 0, null: false
-    t.integer "state", default: 0, null: false
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id", null: false
-    t.bigint "byte_message_id"
-    t.string "tool_name"
-    t.jsonb "tool_input", default: {}, null: false
-    t.jsonb "buttons", default: [], null: false
-    t.boolean "multi_select", default: false, null: false
-    t.jsonb "decision", default: {}, null: false
-    t.datetime "expires_at"
-    t.datetime "decided_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["byte_conversation_id"], name: "index_byte_actions_on_byte_conversation_id"
-    t.index ["byte_message_id"], name: "index_byte_actions_on_byte_message_id"
-    t.index ["request_id"], name: "index_byte_actions_on_request_id", unique: true
-    t.index ["state", "expires_at"], name: "index_byte_actions_on_state_and_expires_at"
-    t.index ["user_id"], name: "index_byte_actions_on_user_id"
-  end
-
-  create_table "byte_conversations", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.string "name"
-    t.integer "mode", default: 0, null: false
-    t.boolean "archived", default: false, null: false
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "last_message_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "buddy_theme", default: "byte", null: false
-    t.string "buddy_expression", default: "neutral", null: false
-    t.datetime "buddy_sleep_until"
-    t.text "buddy_memories"
-    t.datetime "last_read_at"
-    t.datetime "primary_at"
-    t.datetime "buddy_compile_after"
-    t.datetime "buddy_compiled_at"
-    t.text "buddy_topic"
-    t.datetime "buddy_topic_at"
-    t.integer "machine", default: 0, null: false
-    t.index ["buddy_compile_after"], name: "index_byte_conversations_on_buddy_compile_after", where: "(buddy_compile_after IS NOT NULL)"
-    t.index ["user_id", "archived", "last_message_at"], name: "index_byte_conversations_on_user_bucket_activity"
-    t.index ["user_id"], name: "index_byte_conversations_on_one_primary_per_user", unique: true, where: "(primary_at IS NOT NULL)"
-    t.index ["user_id"], name: "index_byte_conversations_on_user_id"
-  end
-
-  create_table "byte_message_shares", force: :cascade do |t|
-    t.bigint "byte_message_id", null: false
-    t.bigint "byte_conversation_id", null: false
-    t.bigint "user_id", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["byte_conversation_id", "byte_message_id"], name: "idx_on_byte_conversation_id_byte_message_id_b957209113"
-    t.index ["byte_conversation_id"], name: "index_byte_message_shares_on_byte_conversation_id"
-    t.index ["byte_message_id", "byte_conversation_id"], name: "index_byte_message_shares_on_message_and_conversation", unique: true
-    t.index ["byte_message_id"], name: "index_byte_message_shares_on_byte_message_id"
-    t.index ["user_id"], name: "index_byte_message_shares_on_user_id"
-  end
-
-  create_table "byte_messages", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.integer "direction", default: 0, null: false
-    t.integer "state", default: 0, null: false
-    t.text "body"
-    t.string "external_ref"
-    t.jsonb "metadata", default: {}, null: false
-    t.datetime "delivered_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.bigint "byte_conversation_id", null: false
-    t.index "byte_conversation_id, ((metadata ->> 'local_id'::text))", name: "index_byte_messages_on_conversation_and_local_id", unique: true, where: "((metadata ->> 'local_id'::text) IS NOT NULL)"
-    t.index ["byte_conversation_id"], name: "index_byte_messages_on_byte_conversation_id"
-    t.index ["external_ref"], name: "index_byte_messages_on_external_ref"
-    t.index ["user_id", "created_at"], name: "index_byte_messages_on_user_id_and_created_at"
-    t.index ["user_id"], name: "index_byte_messages_on_user_id"
+    t.index ["interaction_id"], name: "index_cast_logs_on_interaction_id"
+    t.index ["invoked_scope"], name: "index_cast_logs_on_invoked_scope"
+    t.index ["spell_id", "started_at"], name: "index_cast_logs_on_spell_id_and_started_at", order: { started_at: :desc }
+    t.index ["started_at"], name: "index_cast_logs_on_started_at"
+    t.index ["user_id", "spell_id", "status", "started_at"], name: "index_cast_logs_on_compaction_candidates", order: { started_at: :desc }, where: "(payload_id IS NOT NULL)"
+    t.index ["user_id", "started_at"], name: "index_cast_logs_on_user_id_and_started_at", order: { started_at: :desc }
   end
 
   create_table "chore_completions", force: :cascade do |t|
@@ -1074,6 +810,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["show_on_today_view"], name: "index_chores_on_show_on_today_view"
   end
 
+  create_table "ciphers", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.text "value", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_ciphers_on_user_id_LOWER_name", unique: true
+    t.index ["user_id"], name: "index_ciphers_on_user_id"
+  end
+
   create_table "climbs", force: :cascade do |t|
     t.bigint "user_id"
     t.text "data"
@@ -1118,6 +864,65 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.text "maiden_name"
     t.index ["friend_id"], name: "index_contacts_on_friend_id"
     t.index ["user_id"], name: "index_contacts_on_user_id"
+  end
+
+  create_table "conversation_actions", force: :cascade do |t|
+    t.string "request_id", null: false
+    t.integer "kind", default: 0, null: false
+    t.integer "state", default: 0, null: false
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id", null: false
+    t.bigint "message_id"
+    t.string "talent_name"
+    t.jsonb "talent_input", default: {}, null: false
+    t.jsonb "buttons", default: [], null: false
+    t.boolean "multi_select", default: false, null: false
+    t.jsonb "decision", default: {}, null: false
+    t.datetime "expires_at"
+    t.datetime "decided_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["conversation_id"], name: "index_conversation_actions_on_conversation_id"
+    t.index ["message_id"], name: "index_conversation_actions_on_message_id"
+    t.index ["request_id"], name: "index_conversation_actions_on_request_id", unique: true
+    t.index ["state", "expires_at"], name: "index_conversation_actions_on_state_and_expires_at"
+    t.index ["user_id"], name: "index_conversation_actions_on_user_id"
+  end
+
+  create_table "conversations", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name"
+    t.integer "mode", default: 0, null: false
+    t.boolean "archived", default: false, null: false
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "last_message_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "familiar_theme", default: "byte", null: false
+    t.string "familiar_expression", default: "neutral", null: false
+    t.datetime "familiar_sleep_until"
+    t.text "lore"
+    t.datetime "last_read_at"
+    t.datetime "primary_at"
+    t.datetime "familiar_compile_after"
+    t.datetime "familiar_compiled_at"
+    t.text "familiar_topic"
+    t.datetime "familiar_topic_at"
+    t.integer "machine", default: 0, null: false
+    t.index ["familiar_compile_after"], name: "index_conversations_on_familiar_compile_after", where: "(familiar_compile_after IS NOT NULL)"
+    t.index ["user_id", "archived", "last_message_at"], name: "index_conversations_on_user_bucket_activity"
+    t.index ["user_id"], name: "index_conversations_on_one_primary_per_user", unique: true, where: "(primary_at IS NOT NULL)"
+    t.index ["user_id"], name: "index_conversations_on_user_id"
+  end
+
+  create_table "crystals", force: :cascade do |t|
+    t.bigint "user_id"
+    t.jsonb "data"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "key"
+    t.index ["user_id", "key"], name: "index_crystals_on_user_id_and_key", unique: true
+    t.index ["user_id"], name: "index_crystals_on_user_id"
   end
 
   create_table "custom_charts", force: :cascade do |t|
@@ -1205,51 +1010,126 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["user_id"], name: "index_error_statuses_on_user_id"
   end
 
-  create_table "execution_archives", id: :bigint, default: nil, force: :cascade do |t|
-    t.bigint "user_id"
-    t.bigint "task_id"
-    t.integer "status"
-    t.integer "auth_type"
-    t.integer "auth_type_id"
-    t.string "trigger_scope"
-    t.datetime "started_at"
-    t.datetime "finished_at"
-    t.datetime "created_at", null: false
-  end
-
-  create_table "execution_payloads", force: :cascade do |t|
-    t.text "code"
-    t.jsonb "input_data"
-    t.jsonb "ctx"
+  create_table "familiar_activities", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id"
+    t.text "talent_name", null: false
+    t.jsonb "payload", default: {}, null: false
+    t.boolean "ok", default: true, null: false
+    t.text "error_message"
+    t.text "receipt"
+    t.jsonb "reverts", default: [], null: false
+    t.datetime "dispelled_at"
+    t.text "dispel_note"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-  end
-
-  create_table "executions", force: :cascade do |t|
-    t.bigint "user_id"
-    t.bigint "task_id"
-    t.integer "status", default: 0
-    t.datetime "started_at", default: -> { "now()" }
-    t.datetime "finished_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "auth_type"
-    t.integer "auth_type_id"
-    t.bigint "payload_id"
-    t.string "trigger_scope"
     t.bigint "interaction_id"
-    t.index ["interaction_id"], name: "index_executions_on_interaction_id"
-    t.index ["started_at"], name: "index_executions_on_started_at"
-    t.index ["task_id", "started_at"], name: "index_executions_on_task_id_and_started_at", order: { started_at: :desc }
-    t.index ["trigger_scope"], name: "index_executions_on_trigger_scope"
-    t.index ["user_id", "started_at"], name: "index_executions_on_user_id_and_started_at", order: { started_at: :desc }
-    t.index ["user_id", "task_id", "status", "started_at"], name: "index_executions_on_compaction_candidates", order: { started_at: :desc }, where: "(payload_id IS NOT NULL)"
+    t.index ["conversation_id"], name: "index_familiar_activities_on_conversation_id"
+    t.index ["interaction_id"], name: "index_familiar_activities_on_interaction_id"
+    t.index ["user_id", "created_at"], name: "index_familiar_activities_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_familiar_activities_on_user_id"
+  end
+
+  create_table "familiar_idea_notes", force: :cascade do |t|
+    t.bigint "familiar_idea_id", null: false
+    t.text "body", null: false
+    t.integer "source", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["familiar_idea_id"], name: "index_familiar_idea_notes_on_familiar_idea_id"
+  end
+
+  create_table "familiar_ideas", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.integer "category"
+    t.text "body", null: false
+    t.text "summary"
+    t.integer "status", default: 0, null: false
+    t.datetime "surfaced_at"
+    t.datetime "remind_after"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "last_touched_at"
+    t.index ["last_touched_at"], name: "index_familiar_ideas_on_last_touched_at"
+    t.index ["user_id", "status"], name: "index_familiar_ideas_on_user_id_and_status"
+    t.index ["user_id"], name: "index_familiar_ideas_on_user_id"
+  end
+
+  create_table "familiar_relays", force: :cascade do |t|
+    t.bigint "from_user_id", null: false
+    t.bigint "to_user_id", null: false
+    t.bigint "from_conversation_id"
+    t.bigint "to_conversation_id"
+    t.bigint "to_conversation_action_id"
+    t.integer "kind", default: 0, null: false
+    t.integer "status", default: 0, null: false
+    t.text "body", null: false
+    t.jsonb "options", default: [], null: false
+    t.jsonb "answer"
+    t.datetime "delivered_at"
+    t.datetime "answered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["from_conversation_id"], name: "index_familiar_relays_on_from_conversation_id"
+    t.index ["from_user_id"], name: "index_familiar_relays_on_from_user_id"
+    t.index ["to_conversation_action_id"], name: "index_familiar_relays_on_to_conversation_action_id"
+    t.index ["to_conversation_id"], name: "index_familiar_relays_on_to_conversation_id"
+    t.index ["to_user_id", "status"], name: "index_familiar_relays_on_to_user_id_and_status"
+    t.index ["to_user_id"], name: "index_familiar_relays_on_to_user_id"
+  end
+
+  create_table "familiar_reminders", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id", null: false
+    t.string "kind", default: "reminder", null: false
+    t.text "body", null: false
+    t.datetime "fire_at"
+    t.datetime "fired_at"
+    t.datetime "cancelled_at"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.jsonb "recurrence"
+    t.datetime "last_fired_at"
+    t.bigint "notify_user_id"
+    t.jsonb "condition"
+    t.jsonb "action"
+    t.text "anchor"
+    t.string "plan_id"
+    t.index ["conversation_id"], name: "index_familiar_reminders_on_conversation_id"
+    t.index ["fire_at"], name: "idx_familiar_reminders_pending", where: "((fired_at IS NULL) AND (cancelled_at IS NULL))"
+    t.index ["notify_user_id"], name: "index_familiar_reminders_on_notify_user_id"
+    t.index ["user_id", "plan_id"], name: "index_familiar_reminders_on_user_id_and_plan_id"
+    t.index ["user_id"], name: "index_familiar_reminders_on_user_id"
+  end
+
+  create_table "familiar_usages", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id"
+    t.bigint "message_id"
+    t.integer "kind", default: 0, null: false
+    t.string "model", null: false
+    t.integer "input_tokens", default: 0, null: false
+    t.integer "cached_input_tokens", default: 0, null: false
+    t.integer "output_tokens", default: 0, null: false
+    t.integer "reasoning_tokens", default: 0, null: false
+    t.bigint "cost_micros", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "env", default: 0, null: false
+    t.string "origin_uid"
+    t.index ["conversation_id"], name: "index_familiar_usages_on_conversation_id"
+    t.index ["env", "created_at"], name: "index_familiar_usages_on_env_and_created_at"
+    t.index ["message_id"], name: "index_familiar_usages_on_message_id"
+    t.index ["origin_uid"], name: "index_familiar_usages_on_origin_uid", unique: true
+    t.index ["user_id", "created_at"], name: "index_familiar_usages_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_familiar_usages_on_user_id"
   end
 
   create_table "feature_builds", force: :cascade do |t|
     t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id"
-    t.bigint "byte_message_id"
+    t.bigint "conversation_id"
+    t.bigint "message_id"
     t.string "title", null: false
     t.text "request", null: false
     t.integer "status", default: 0, null: false
@@ -1280,9 +1160,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.string "repo", default: "Rockster160/Portfolio", null: false
     t.datetime "pulled_at"
     t.boolean "setup_after_merge", default: false, null: false
-    t.index ["byte_conversation_id"], name: "index_feature_builds_on_byte_conversation_id"
-    t.index ["byte_message_id"], name: "index_feature_builds_on_byte_message_id"
+    t.index ["conversation_id"], name: "index_feature_builds_on_conversation_id"
     t.index ["feature_request_id"], name: "index_feature_builds_on_feature_request_id"
+    t.index ["message_id"], name: "index_feature_builds_on_message_id"
     t.index ["parent_id"], name: "index_feature_builds_on_parent_id"
     t.index ["pr_number"], name: "index_feature_builds_on_pr_number"
     t.index ["user_id"], name: "index_feature_builds_on_user_id"
@@ -1290,16 +1170,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
 
   create_table "feature_requests", force: :cascade do |t|
     t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id"
-    t.bigint "byte_message_id"
+    t.bigint "conversation_id"
+    t.bigint "message_id"
     t.string "title", null: false
     t.text "body", null: false
     t.integer "status", default: 0, null: false
     t.datetime "seen_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["byte_conversation_id"], name: "index_feature_requests_on_byte_conversation_id"
-    t.index ["byte_message_id"], name: "index_feature_requests_on_byte_message_id"
+    t.index ["conversation_id"], name: "index_feature_requests_on_conversation_id"
+    t.index ["message_id"], name: "index_feature_requests_on_message_id"
     t.index ["status", "created_at"], name: "index_feature_requests_on_status_and_created_at"
     t.index ["user_id"], name: "index_feature_requests_on_user_id"
   end
@@ -1333,18 +1213,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["folder_id"], name: "index_folders_on_folder_id"
     t.index ["parameterized_name"], name: "index_folders_on_parameterized_name"
     t.index ["user_id"], name: "index_folders_on_user_id"
-  end
-
-  create_table "functions", id: :serial, force: :cascade do |t|
-    t.text "title"
-    t.text "arguments"
-    t.text "description"
-    t.datetime "deploy_begin_at", precision: nil
-    t.datetime "deploy_finish_at", precision: nil
-    t.text "proposed_code"
-    t.text "results"
-    t.datetime "created_at", precision: nil, null: false
-    t.datetime "updated_at", precision: nil, null: false
   end
 
   create_table "game_plays", force: :cascade do |t|
@@ -1442,14 +1310,18 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["user_id"], name: "index_google_accounts_on_user_id"
   end
 
-  create_table "gpt_presets", force: :cascade do |t|
+  create_table "hearth_spell_buttons", force: :cascade do |t|
     t.bigint "user_id", null: false
-    t.text "name", null: false
-    t.text "instructions", null: false
+    t.bigint "spell_id", null: false
+    t.text "label", null: false
+    t.text "icon"
+    t.text "color"
+    t.text "tags", default: [], null: false, array: true
+    t.integer "sort_order"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index "user_id, lower(name)", name: "index_gpt_presets_on_user_id_LOWER_name", unique: true
-    t.index ["user_id"], name: "index_gpt_presets_on_user_id"
+    t.index ["spell_id"], name: "index_hearth_spell_buttons_on_spell_id"
+    t.index ["user_id"], name: "index_hearth_spell_buttons_on_user_id"
   end
 
   create_table "household_glossary_terms", force: :cascade do |t|
@@ -1481,7 +1353,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   create_table "image_descriptions", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "blob_id", null: false
-    t.bigint "byte_message_id"
+    t.bigint "message_id"
     t.string "box_key"
     t.text "body", null: false
     t.jsonb "tags", default: [], null: false
@@ -1489,10 +1361,25 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["blob_id"], name: "index_image_descriptions_on_blob_id", unique: true
-    t.index ["byte_message_id"], name: "index_image_descriptions_on_byte_message_id"
+    t.index ["message_id"], name: "index_image_descriptions_on_message_id"
     t.index ["tags"], name: "index_image_descriptions_on_tags", using: :gin
     t.index ["user_id", "taken_at"], name: "index_image_descriptions_on_user_id_and_taken_at"
     t.index ["user_id"], name: "index_image_descriptions_on_user_id"
+  end
+
+  create_table "instances", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "archetype_id", null: false
+    t.text "name", null: false
+    t.jsonb "definition", default: {}, null: false
+    t.jsonb "data", default: {}, null: false
+    t.text "reads_instances", default: [], null: false, array: true
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_instances_on_user_and_name", unique: true
+    t.index ["archetype_id"], name: "index_instances_on_archetype_id"
+    t.index ["reads_instances"], name: "index_instances_on_reads_instances", using: :gin
+    t.index ["user_id"], name: "index_instances_on_user_id"
   end
 
   create_table "interaction_effects", force: :cascade do |t|
@@ -1514,11 +1401,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.bigint "user_id", null: false
     t.bigint "parent_id"
     t.bigint "reverts_id"
-    t.bigint "undo_id"
+    t.bigint "dispel_id"
     t.integer "source", null: false
     t.integer "kind", null: false
     t.text "label"
-    t.datetime "undone_at"
+    t.datetime "dispelled_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["created_at"], name: "index_interactions_on_created_at"
@@ -1530,7 +1417,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   create_table "interview_preps", force: :cascade do |t|
     t.bigint "job_application_id", null: false
     t.bigint "agenda_item_id"
-    t.bigint "byte_message_id"
+    t.bigint "message_id"
     t.string "title"
     t.text "body"
     t.string "kind"
@@ -1538,8 +1425,21 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["agenda_item_id"], name: "index_interview_preps_on_agenda_item_id"
-    t.index ["byte_message_id"], name: "index_interview_preps_on_byte_message_id"
     t.index ["job_application_id"], name: "index_interview_preps_on_job_application_id"
+    t.index ["message_id"], name: "index_interview_preps_on_message_id"
+  end
+
+  create_table "invocation_shapes", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "scope", null: false
+    t.jsonb "keys", default: [], null: false
+    t.jsonb "sample", default: {}, null: false
+    t.integer "seen_count", default: 0, null: false
+    t.datetime "last_seen_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.jsonb "observed_values", default: {}, null: false
+    t.index ["user_id", "scope"], name: "index_invocation_shapes_on_user_id_and_scope", unique: true
   end
 
   create_table "invoices", force: :cascade do |t|
@@ -1565,72 +1465,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "updated_at", null: false
     t.index ["ip_address"], name: "index_ip_visits_on_ip_address", unique: true
     t.index ["visit_count", "last_seen_at"], name: "index_ip_visits_on_visit_count_and_last_seen_at"
-  end
-
-  create_table "jil_classes", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.text "name", null: false
-    t.integer "kind", default: 0, null: false
-    t.jsonb "definition", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index "user_id, lower(name)", name: "index_jil_classes_on_user_and_name", unique: true
-    t.index ["user_id"], name: "index_jil_classes_on_user_id"
-  end
-
-  create_table "jil_drafts", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "byte_conversation_id"
-    t.bigint "task_id"
-    t.integer "status", default: 0, null: false
-    t.integer "action"
-    t.text "request", null: false
-    t.uuid "session_id", null: false
-    t.jsonb "proposal", default: {}, null: false
-    t.jsonb "before", default: {}, null: false
-    t.text "summary"
-    t.text "question"
-    t.text "error"
-    t.bigint "activity_id"
-    t.datetime "proposed_at"
-    t.datetime "decided_at"
-    t.datetime "close_at"
-    t.datetime "closed_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.text "branch_schema"
-    t.index ["byte_conversation_id"], name: "index_jil_drafts_on_byte_conversation_id"
-    t.index ["task_id"], name: "index_jil_drafts_on_task_id"
-    t.index ["user_id", "status"], name: "index_jil_drafts_on_user_id_and_status"
-    t.index ["user_id"], name: "index_jil_drafts_on_user_id"
-  end
-
-  create_table "jil_objects", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "jil_class_id", null: false
-    t.text "name", null: false
-    t.jsonb "definition", default: {}, null: false
-    t.jsonb "data", default: {}, null: false
-    t.text "watches", default: [], null: false, array: true
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index "user_id, lower(name)", name: "index_jil_objects_on_user_and_name", unique: true
-    t.index ["jil_class_id"], name: "index_jil_objects_on_jil_class_id"
-    t.index ["user_id"], name: "index_jil_objects_on_user_id"
-    t.index ["watches"], name: "index_jil_objects_on_watches", using: :gin
-  end
-
-  create_table "jil_trigger_shapes", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.text "scope", null: false
-    t.jsonb "keys", default: [], null: false
-    t.jsonb "sample", default: {}, null: false
-    t.integer "seen_count", default: 0, null: false
-    t.datetime "last_seen_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.jsonb "observed_values", default: {}, null: false
-    t.index ["user_id", "scope"], name: "index_jil_trigger_shapes_on_user_id_and_scope", unique: true
   end
 
   create_table "job_applications", force: :cascade do |t|
@@ -1807,6 +1641,72 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["user_id"], name: "index_log_trackers_on_user_id"
   end
 
+  create_table "lookouts", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id", null: false
+    t.text "body", null: false
+    t.string "kind", default: "prompt", null: false
+    t.string "invoked_scope", null: false
+    t.jsonb "match", default: {}, null: false
+    t.boolean "one_shot", default: true, null: false
+    t.datetime "fired_at"
+    t.datetime "last_fired_at"
+    t.datetime "cancelled_at"
+    t.datetime "expires_at"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "notify_user_id"
+    t.string "attunement"
+    t.jsonb "condition"
+    t.string "plan_id"
+    t.index ["conversation_id"], name: "index_lookouts_on_conversation_id"
+    t.index ["notify_user_id"], name: "index_lookouts_on_notify_user_id"
+    t.index ["user_id", "invoked_scope"], name: "index_lookouts_on_user_id_and_invoked_scope"
+    t.index ["user_id", "plan_id"], name: "index_lookouts_on_user_id_and_plan_id"
+    t.index ["user_id"], name: "index_lookouts_on_user_id"
+  end
+
+  create_table "lore", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "content", null: false
+    t.integer "priority", default: 0, null: false
+    t.jsonb "tags", default: [], null: false
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "expires_at"
+    t.datetime "last_used_at"
+    t.integer "kind", default: 0, null: false
+    t.integer "severity", default: 0, null: false
+    t.text "summary"
+    t.integer "status", default: 0, null: false
+    t.integer "category"
+    t.datetime "relevant_at"
+    t.datetime "check_in_at"
+    t.datetime "checked_in_at"
+    t.datetime "surfaced_at"
+    t.datetime "last_touched_at"
+    t.bigint "source_message_id"
+    t.index ["check_in_at"], name: "index_lore_on_check_in_at", where: "(check_in_at IS NOT NULL)"
+    t.index ["source_message_id"], name: "index_lore_on_source_message_id"
+    t.index ["tags"], name: "index_lore_on_tags", using: :gin
+    t.index ["user_id", "created_at"], name: "index_lore_on_user_id_and_created_at"
+    t.index ["user_id", "expires_at"], name: "index_lore_on_user_id_and_expires_at"
+    t.index ["user_id", "kind"], name: "index_lore_on_user_id_and_kind"
+    t.index ["user_id", "status"], name: "index_lore_on_user_id_and_status"
+    t.index ["user_id"], name: "index_lore_on_user_id"
+  end
+
+  create_table "lore_notes", force: :cascade do |t|
+    t.bigint "lore_id", null: false
+    t.text "body", null: false
+    t.integer "source", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["lore_id"], name: "index_lore_notes_on_lore_id"
+  end
+
   create_table "meal_builders", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.text "name", null: false
@@ -1819,6 +1719,37 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.binary "icon_png"
     t.index ["user_id", "name"], name: "index_meal_builders_on_user_id_and_name", unique: true
     t.index ["user_id", "parameterized_name"], name: "index_meal_builders_on_user_id_and_parameterized_name", unique: true
+  end
+
+  create_table "message_shares", force: :cascade do |t|
+    t.bigint "message_id", null: false
+    t.bigint "conversation_id", null: false
+    t.bigint "user_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["conversation_id", "message_id"], name: "index_message_shares_on_conversation_id_and_message_id"
+    t.index ["conversation_id"], name: "index_message_shares_on_conversation_id"
+    t.index ["message_id", "conversation_id"], name: "index_message_shares_on_message_and_conversation", unique: true
+    t.index ["message_id"], name: "index_message_shares_on_message_id"
+    t.index ["user_id"], name: "index_message_shares_on_user_id"
+  end
+
+  create_table "messages", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.integer "direction", default: 0, null: false
+    t.integer "state", default: 0, null: false
+    t.text "body"
+    t.string "external_ref"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "delivered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "conversation_id", null: false
+    t.index "conversation_id, ((metadata ->> 'local_id'::text))", name: "index_messages_on_conversation_and_local_id", unique: true, where: "((metadata ->> 'local_id'::text) IS NOT NULL)"
+    t.index ["conversation_id"], name: "index_messages_on_conversation_id"
+    t.index ["external_ref"], name: "index_messages_on_external_ref"
+    t.index ["user_id", "created_at"], name: "index_messages_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_messages_on_user_id"
   end
 
   create_table "money_buckets", id: :serial, force: :cascade do |t|
@@ -1900,6 +1831,38 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["uid"], name: "index_oauth_applications_on_uid", unique: true
   end
 
+  create_table "omens", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id", null: false
+    t.bigint "message_id"
+    t.text "key", null: false
+    t.integer "status", default: 0, null: false
+    t.text "body", null: false
+    t.text "resolution"
+    t.integer "raised_count", default: 1, null: false
+    t.datetime "raised_at", null: false
+    t.datetime "last_raised_at", null: false
+    t.datetime "resolved_at"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["conversation_id"], name: "index_omens_on_conversation_id"
+    t.index ["message_id"], name: "index_omens_on_message_id"
+    t.index ["user_id", "key"], name: "index_omens_on_one_open_per_key", unique: true, where: "(status = 0)"
+    t.index ["user_id", "status", "last_raised_at"], name: "index_omens_on_user_id_and_status_and_last_raised_at"
+    t.index ["user_id"], name: "index_omens_on_user_id"
+  end
+
+  create_table "oracles", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.text "instructions", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_oracles_on_user_id_LOWER_name", unique: true
+    t.index ["user_id"], name: "index_oracles_on_user_id"
+  end
+
   create_table "page_tags", force: :cascade do |t|
     t.bigint "page_id", null: false
     t.bigint "tag_id", null: false
@@ -1953,18 +1916,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["feature_build_id"], name: "index_production_scripts_on_feature_build_id"
     t.index ["status"], name: "index_production_scripts_on_status"
     t.index ["user_id"], name: "index_production_scripts_on_user_id"
-  end
-
-  create_table "prompts", force: :cascade do |t|
-    t.text "question"
-    t.jsonb "params"
-    t.jsonb "options"
-    t.jsonb "response"
-    t.integer "answer_type"
-    t.bigint "user_id"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["user_id"], name: "index_prompts_on_user_id"
   end
 
   create_table "quest_boards", force: :cascade do |t|
@@ -2096,7 +2047,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.integer "version", default: 1, null: false
     t.string "session"
     t.string "style"
-    t.bigint "byte_conversation_id"
+    t.bigint "conversation_id"
     t.bigint "job_application_id"
     t.bigint "job_transcript_id"
     t.bigint "job_note_id"
@@ -2108,13 +2059,31 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["byte_conversation_id"], name: "index_recording_transcripts_on_byte_conversation_id"
+    t.index ["conversation_id"], name: "index_recording_transcripts_on_conversation_id"
     t.index ["job_application_id"], name: "index_recording_transcripts_on_job_application_id"
     t.index ["job_note_id"], name: "index_recording_transcripts_on_job_note_id"
     t.index ["job_transcript_id"], name: "index_recording_transcripts_on_job_transcript_id"
     t.index ["status"], name: "index_recording_transcripts_on_status"
     t.index ["user_id", "session"], name: "index_recording_transcripts_on_user_id_and_session", unique: true, where: "(session IS NOT NULL)"
     t.index ["user_id"], name: "index_recording_transcripts_on_user_id"
+  end
+
+  create_table "rituals", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name", null: false
+    t.string "description"
+    t.jsonb "steps", default: [], null: false
+    t.boolean "enabled", default: true, null: false
+    t.integer "run_count", default: 0, null: false
+    t.datetime "last_run_at"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "position"
+    t.text "tags", default: [], null: false, array: true
+    t.index "user_id, lower((name)::text)", name: "index_rituals_on_user_and_name", unique: true
+    t.index ["user_id", "position"], name: "index_rituals_pinned", where: "(\"position\" IS NOT NULL)"
+    t.index ["user_id"], name: "index_rituals_on_user_id"
   end
 
   create_table "rlcraft_map_locations", id: :serial, force: :cascade do |t|
@@ -2125,33 +2094,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.string "description"
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
-  end
-
-  create_table "scheduled_triggers", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.text "trigger", null: false
-    t.jsonb "data", default: {}, null: false
-    t.datetime "execute_at", null: false
-    t.text "jid"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.text "name"
-    t.datetime "started_at"
-    t.datetime "completed_at"
-    t.integer "auth_type"
-    t.integer "auth_type_id"
-    t.bigint "source_item_id"
-    t.integer "offset_seconds"
-    t.jsonb "condition"
-    t.bigint "anchor_occurrence_id"
-    t.integer "source_edge", default: 0, null: false
-    t.bigint "interaction_id"
-    t.index ["anchor_occurrence_id"], name: "index_scheduled_triggers_on_anchor_occurrence_id"
-    t.index ["execute_at"], name: "index_scheduled_triggers_on_pending_execute_at", where: "(jid IS NULL)"
-    t.index ["interaction_id"], name: "index_scheduled_triggers_on_interaction_id"
-    t.index ["source_item_id"], name: "index_scheduled_triggers_on_source_item_id"
-    t.index ["user_id", "trigger"], name: "index_scheduled_triggers_on_not_started", where: "(started_at IS NULL)"
-    t.index ["user_id"], name: "index_scheduled_triggers_on_user_id"
   end
 
   create_table "sections", force: :cascade do |t|
@@ -2173,13 +2115,13 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["user_id"], name: "index_shared_pages_on_user_id"
   end
 
-  create_table "shared_tasks", force: :cascade do |t|
-    t.bigint "task_id", null: false
+  create_table "shared_spells", force: :cascade do |t|
+    t.bigint "spell_id", null: false
     t.bigint "user_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["task_id", "user_id"], name: "index_shared_tasks_on_task_id_and_user_id", unique: true
-    t.index ["user_id"], name: "index_shared_tasks_on_user_id"
+    t.index ["spell_id", "user_id"], name: "index_shared_spells_on_spell_id_and_user_id", unique: true
+    t.index ["user_id"], name: "index_shared_spells_on_user_id"
   end
 
   create_table "short_links", force: :cascade do |t|
@@ -2191,6 +2133,71 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "updated_at", null: false
     t.index ["key"], name: "index_short_links_on_key", unique: true
     t.index ["user_id"], name: "index_short_links_on_user_id"
+  end
+
+  create_table "spell_drafts", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id"
+    t.bigint "spell_id"
+    t.integer "status", default: 0, null: false
+    t.integer "action"
+    t.text "request", null: false
+    t.uuid "session_id", null: false
+    t.jsonb "proposal", default: {}, null: false
+    t.jsonb "before", default: {}, null: false
+    t.text "summary"
+    t.text "question"
+    t.text "error"
+    t.bigint "activity_id"
+    t.datetime "proposed_at"
+    t.datetime "decided_at"
+    t.datetime "close_at"
+    t.datetime "closed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.text "branch_schema"
+    t.index ["conversation_id"], name: "index_spell_drafts_on_conversation_id"
+    t.index ["spell_id"], name: "index_spell_drafts_on_spell_id"
+    t.index ["user_id", "status"], name: "index_spell_drafts_on_user_id_and_status"
+    t.index ["user_id"], name: "index_spell_drafts_on_user_id"
+  end
+
+  create_table "spells", force: :cascade do |t|
+    t.uuid "uuid", default: -> { "uuid_generate_v4()" }
+    t.bigint "user_id"
+    t.integer "sort_order"
+    t.text "name"
+    t.text "prophecy"
+    t.text "attunement"
+    t.text "code"
+    t.boolean "enabled", default: true
+    t.datetime "next_cast_at"
+    t.datetime "last_cast_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "last_status"
+    t.bigint "tome_id"
+    t.integer "tree_order"
+    t.datetime "archived_at"
+    t.text "description"
+    t.boolean "familiar_enabled", default: false, null: false
+    t.text "short_key"
+    t.index ["familiar_enabled"], name: "index_spells_on_familiar_enabled", where: "familiar_enabled"
+    t.index ["short_key"], name: "index_spells_on_short_key", unique: true
+    t.index ["tome_id"], name: "index_spells_on_tome_id"
+    t.index ["user_id"], name: "index_spells_on_user_id"
+  end
+
+  create_table "summonses", force: :cascade do |t|
+    t.text "question"
+    t.jsonb "params"
+    t.jsonb "options"
+    t.jsonb "response"
+    t.integer "answer_type"
+    t.bigint "user_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_summonses_on_user_id"
   end
 
   create_table "survey_question_answer_results", id: :serial, force: :cascade do |t|
@@ -2259,44 +2266,6 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.text "name"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-  end
-
-  create_table "task_folders", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.bigint "parent_id"
-    t.text "name", null: false
-    t.integer "sort_order"
-    t.boolean "collapsed", default: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["parent_id"], name: "index_task_folders_on_parent_id"
-    t.index ["user_id"], name: "index_task_folders_on_user_id"
-  end
-
-  create_table "tasks", force: :cascade do |t|
-    t.uuid "uuid", default: -> { "uuid_generate_v4()" }
-    t.bigint "user_id"
-    t.integer "sort_order"
-    t.text "name"
-    t.text "cron"
-    t.text "listener"
-    t.text "code"
-    t.boolean "enabled", default: true
-    t.datetime "next_trigger_at"
-    t.datetime "last_trigger_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "last_status"
-    t.bigint "task_folder_id"
-    t.integer "tree_order"
-    t.datetime "archived_at"
-    t.text "description"
-    t.boolean "buddy_enabled", default: false, null: false
-    t.text "short_key"
-    t.index ["buddy_enabled"], name: "index_tasks_on_buddy_enabled", where: "buddy_enabled"
-    t.index ["short_key"], name: "index_tasks_on_short_key", unique: true
-    t.index ["task_folder_id"], name: "index_tasks_on_task_folder_id"
-    t.index ["user_id"], name: "index_tasks_on_user_id"
   end
 
   create_table "timer_page_buttons", force: :cascade do |t|
@@ -2406,14 +2375,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.index ["user_id"], name: "index_timers_on_user_id"
   end
 
-  create_table "user_caches", force: :cascade do |t|
-    t.bigint "user_id"
-    t.jsonb "data"
+  create_table "tomes", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "parent_id"
+    t.text "name", null: false
+    t.integer "sort_order"
+    t.boolean "collapsed", default: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.string "key"
-    t.index ["user_id", "key"], name: "index_user_caches_on_user_id_and_key", unique: true
-    t.index ["user_id"], name: "index_user_caches_on_user_id"
+    t.index ["parent_id"], name: "index_tomes_on_parent_id"
+    t.index ["user_id"], name: "index_tomes_on_user_id"
   end
 
   create_table "user_dashboards", force: :cascade do |t|
@@ -2444,22 +2415,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "created_at", precision: nil, null: false
     t.datetime "updated_at", precision: nil, null: false
     t.datetime "registered_at", precision: nil
-    t.string "channel", default: "jarvis", null: false
+    t.string "channel", default: "speak", null: false
     t.string "device_id"
     t.integer "endpoint_changes", default: 0, null: false
     t.datetime "retired_at"
     t.index ["user_id", "channel", "device_id"], name: "idx_on_user_id_channel_device_id_73f8745e23"
     t.index ["user_id", "channel"], name: "index_user_push_subscriptions_on_user_id_and_channel"
-  end
-
-  create_table "user_secrets", force: :cascade do |t|
-    t.bigint "user_id", null: false
-    t.text "name", null: false
-    t.text "value", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index "user_id, lower(name)", name: "index_user_secrets_on_user_id_LOWER_name", unique: true
-    t.index ["user_id"], name: "index_user_secrets_on_user_id"
   end
 
   create_table "user_survey_responses", id: :serial, force: :cascade do |t|
@@ -2497,8 +2458,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.string "email"
     t.bigint "chore_household_id"
     t.jsonb "chore_notify_prefs", default: {}, null: false
-    t.jsonb "buddy_features", default: [], null: false
-    t.jsonb "byte_prefs", default: {}, null: false
+    t.jsonb "familiar_features", default: [], null: false
+    t.jsonb "familiar_prefs", default: {}, null: false
     t.jsonb "hot_links", default: [], null: false
     t.jsonb "hot_link_places", default: {}, null: false
     t.jsonb "hot_link_pages", default: [], null: false
@@ -2515,12 +2476,39 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "style"
-    t.bigint "byte_conversation_id"
+    t.bigint "conversation_id"
     t.string "side"
-    t.index ["byte_conversation_id"], name: "index_voice_note_audios_on_byte_conversation_id"
+    t.index ["conversation_id"], name: "index_voice_note_audios_on_conversation_id"
     t.index ["session", "piece"], name: "index_voice_note_audios_on_session_and_piece", unique: true
     t.index ["session", "started_at"], name: "index_voice_note_audios_on_session_and_started_at"
     t.index ["user_id"], name: "index_voice_note_audios_on_user_id"
+  end
+
+  create_table "vows", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "invoke", null: false
+    t.jsonb "data", default: {}, null: false
+    t.datetime "execute_at", null: false
+    t.text "jid"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.text "name"
+    t.datetime "started_at"
+    t.datetime "completed_at"
+    t.integer "auth_type"
+    t.integer "auth_type_id"
+    t.bigint "source_item_id"
+    t.integer "offset_seconds"
+    t.jsonb "condition"
+    t.bigint "anchor_occurrence_id"
+    t.integer "source_edge", default: 0, null: false
+    t.bigint "interaction_id"
+    t.index ["anchor_occurrence_id"], name: "index_vows_on_anchor_occurrence_id"
+    t.index ["execute_at"], name: "index_vows_on_pending_execute_at", where: "(jid IS NULL)"
+    t.index ["interaction_id"], name: "index_vows_on_interaction_id"
+    t.index ["source_item_id"], name: "index_vows_on_source_item_id"
+    t.index ["user_id", "invoke"], name: "index_vows_on_not_started", where: "(started_at IS NULL)"
+    t.index ["user_id"], name: "index_vows_on_user_id"
   end
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
@@ -2543,47 +2531,13 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   add_foreign_key "app_devices", "users"
   add_foreign_key "app_live_activities", "app_devices"
   add_foreign_key "app_panels", "users"
+  add_foreign_key "archetypes", "users"
   add_foreign_key "background_processes", "users"
   add_foreign_key "bank_transactions", "action_events", on_delete: :nullify
   add_foreign_key "bank_transactions", "bank_accounts"
   add_foreign_key "bank_transactions", "bank_transactions", column: "transfer_counterpart_id", on_delete: :nullify
-  add_foreign_key "board_task_buttons", "tasks"
-  add_foreign_key "board_task_buttons", "users"
   add_foreign_key "boxes", "users"
-  add_foreign_key "buddy_activities", "byte_conversations", on_delete: :nullify
-  add_foreign_key "buddy_activities", "interactions", on_delete: :nullify
-  add_foreign_key "buddy_activities", "users"
-  add_foreign_key "buddy_alerts", "byte_conversations"
-  add_foreign_key "buddy_alerts", "byte_messages"
-  add_foreign_key "buddy_alerts", "users"
-  add_foreign_key "buddy_ideas", "users"
-  add_foreign_key "buddy_memories", "byte_messages", column: "source_message_id"
-  add_foreign_key "buddy_memories", "users"
-  add_foreign_key "buddy_memory_notes", "buddy_memories"
-  add_foreign_key "buddy_relays", "byte_actions", column: "to_byte_action_id"
-  add_foreign_key "buddy_relays", "byte_conversations", column: "from_conversation_id"
-  add_foreign_key "buddy_relays", "byte_conversations", column: "to_conversation_id"
-  add_foreign_key "buddy_relays", "users", column: "from_user_id"
-  add_foreign_key "buddy_relays", "users", column: "to_user_id"
-  add_foreign_key "buddy_reminders", "byte_conversations"
-  add_foreign_key "buddy_reminders", "users"
-  add_foreign_key "buddy_reminders", "users", column: "notify_user_id"
-  add_foreign_key "buddy_routines", "users"
-  add_foreign_key "buddy_usages", "byte_conversations"
-  add_foreign_key "buddy_usages", "byte_messages"
-  add_foreign_key "buddy_usages", "users"
-  add_foreign_key "buddy_watches", "byte_conversations"
-  add_foreign_key "buddy_watches", "users"
-  add_foreign_key "buddy_watches", "users", column: "notify_user_id"
-  add_foreign_key "byte_actions", "byte_conversations"
-  add_foreign_key "byte_actions", "byte_messages"
-  add_foreign_key "byte_actions", "users"
-  add_foreign_key "byte_conversations", "users"
-  add_foreign_key "byte_message_shares", "byte_conversations"
-  add_foreign_key "byte_message_shares", "byte_messages"
-  add_foreign_key "byte_message_shares", "users"
-  add_foreign_key "byte_messages", "byte_conversations"
-  add_foreign_key "byte_messages", "users"
+  add_foreign_key "cast_logs", "interactions", on_delete: :nullify, validate: false
   add_foreign_key "chore_completions", "chores"
   add_foreign_key "chore_completions", "chores", column: "parent_chore_id"
   add_foreign_key "chore_completions", "users"
@@ -2611,18 +2565,37 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   add_foreign_key "chores", "chores", column: "parent_chore_id"
   add_foreign_key "chores", "users", column: "assigned_to_user_id"
   add_foreign_key "chores", "users", column: "created_by_user_id"
+  add_foreign_key "ciphers", "users"
   add_foreign_key "contact_tags", "contacts"
   add_foreign_key "contact_tags", "tags"
+  add_foreign_key "conversation_actions", "conversations"
+  add_foreign_key "conversation_actions", "messages"
+  add_foreign_key "conversation_actions", "users"
+  add_foreign_key "conversations", "users"
   add_foreign_key "device_login_tokens", "users"
   add_foreign_key "emails", "users"
-  add_foreign_key "executions", "interactions", on_delete: :nullify, validate: false
-  add_foreign_key "feature_builds", "byte_conversations", on_delete: :nullify
-  add_foreign_key "feature_builds", "byte_messages", on_delete: :nullify
+  add_foreign_key "familiar_activities", "conversations", on_delete: :nullify
+  add_foreign_key "familiar_activities", "interactions", on_delete: :nullify
+  add_foreign_key "familiar_activities", "users"
+  add_foreign_key "familiar_ideas", "users"
+  add_foreign_key "familiar_relays", "conversation_actions", column: "to_conversation_action_id"
+  add_foreign_key "familiar_relays", "conversations", column: "from_conversation_id"
+  add_foreign_key "familiar_relays", "conversations", column: "to_conversation_id"
+  add_foreign_key "familiar_relays", "users", column: "from_user_id"
+  add_foreign_key "familiar_relays", "users", column: "to_user_id"
+  add_foreign_key "familiar_reminders", "conversations"
+  add_foreign_key "familiar_reminders", "users"
+  add_foreign_key "familiar_reminders", "users", column: "notify_user_id"
+  add_foreign_key "familiar_usages", "conversations"
+  add_foreign_key "familiar_usages", "messages"
+  add_foreign_key "familiar_usages", "users"
+  add_foreign_key "feature_builds", "conversations", on_delete: :nullify
   add_foreign_key "feature_builds", "feature_builds", column: "parent_id", on_delete: :nullify
   add_foreign_key "feature_builds", "feature_requests", on_delete: :nullify
+  add_foreign_key "feature_builds", "messages", on_delete: :nullify
   add_foreign_key "feature_builds", "users"
-  add_foreign_key "feature_requests", "byte_conversations"
-  add_foreign_key "feature_requests", "byte_messages"
+  add_foreign_key "feature_requests", "conversations"
+  add_foreign_key "feature_requests", "messages"
   add_foreign_key "feature_requests", "users"
   add_foreign_key "game_plays", "action_events"
   add_foreign_key "game_plays", "game_templates"
@@ -2631,26 +2604,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   add_foreign_key "game_score_entries", "game_plays"
   add_foreign_key "game_templates", "users"
   add_foreign_key "google_accounts", "users"
-  add_foreign_key "gpt_presets", "users"
+  add_foreign_key "hearth_spell_buttons", "spells"
+  add_foreign_key "hearth_spell_buttons", "users"
   add_foreign_key "household_icons", "chore_households", on_delete: :cascade
   add_foreign_key "household_icons", "users", column: "uploaded_by_user_id"
   add_foreign_key "image_descriptions", "active_storage_blobs", column: "blob_id"
   add_foreign_key "image_descriptions", "users"
+  add_foreign_key "instances", "archetypes", on_delete: :cascade
+  add_foreign_key "instances", "users"
   add_foreign_key "interaction_effects", "interactions", on_delete: :cascade
+  add_foreign_key "interactions", "interactions", column: "dispel_id", on_delete: :nullify
   add_foreign_key "interactions", "interactions", column: "parent_id", on_delete: :nullify
   add_foreign_key "interactions", "interactions", column: "reverts_id", on_delete: :nullify
-  add_foreign_key "interactions", "interactions", column: "undo_id", on_delete: :nullify
   add_foreign_key "interactions", "users", on_delete: :cascade
   add_foreign_key "interview_preps", "agenda_items"
-  add_foreign_key "interview_preps", "byte_messages", on_delete: :nullify
   add_foreign_key "interview_preps", "job_applications"
+  add_foreign_key "interview_preps", "messages", on_delete: :nullify
   add_foreign_key "invoices", "users"
-  add_foreign_key "jil_classes", "users"
-  add_foreign_key "jil_drafts", "byte_conversations"
-  add_foreign_key "jil_drafts", "tasks"
-  add_foreign_key "jil_drafts", "users"
-  add_foreign_key "jil_objects", "jil_classes", on_delete: :cascade
-  add_foreign_key "jil_objects", "users"
   add_foreign_key "job_applications", "users"
   add_foreign_key "job_notes", "job_applications"
   add_foreign_key "job_transcripts", "job_applications"
@@ -2662,11 +2632,26 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   add_foreign_key "list_changes", "lists"
   add_foreign_key "list_changes", "users"
   add_foreign_key "list_items", "sections"
+  add_foreign_key "lookouts", "conversations"
+  add_foreign_key "lookouts", "users"
+  add_foreign_key "lookouts", "users", column: "notify_user_id"
+  add_foreign_key "lore", "messages", column: "source_message_id"
+  add_foreign_key "lore", "users"
+  add_foreign_key "lore_notes", "lore"
   add_foreign_key "meal_builders", "users"
+  add_foreign_key "message_shares", "conversations"
+  add_foreign_key "message_shares", "messages"
+  add_foreign_key "message_shares", "users"
+  add_foreign_key "messages", "conversations"
+  add_foreign_key "messages", "users"
   add_foreign_key "oauth_access_grants", "oauth_applications", column: "application_id"
   add_foreign_key "oauth_access_grants", "users", column: "resource_owner_id"
   add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id"
   add_foreign_key "oauth_access_tokens", "users", column: "resource_owner_id"
+  add_foreign_key "omens", "conversations"
+  add_foreign_key "omens", "messages"
+  add_foreign_key "omens", "users"
+  add_foreign_key "oracles", "users"
   add_foreign_key "page_tags", "pages"
   add_foreign_key "page_tags", "tags"
   add_foreign_key "pages", "users"
@@ -2677,23 +2662,22 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   add_foreign_key "reading_rules", "users"
   add_foreign_key "readings", "reading_keys"
   add_foreign_key "recording_skips", "users"
-  add_foreign_key "recording_transcripts", "byte_conversations", on_delete: :nullify
+  add_foreign_key "recording_transcripts", "conversations", on_delete: :nullify
   add_foreign_key "recording_transcripts", "job_applications", on_delete: :cascade
   add_foreign_key "recording_transcripts", "job_notes", on_delete: :nullify
   add_foreign_key "recording_transcripts", "job_transcripts", on_delete: :nullify
   add_foreign_key "recording_transcripts", "users"
-  add_foreign_key "scheduled_triggers", "agenda_items", column: "source_item_id", on_delete: :cascade
-  add_foreign_key "scheduled_triggers", "anchor_occurrences", on_delete: :cascade
-  add_foreign_key "scheduled_triggers", "interactions", on_delete: :nullify
+  add_foreign_key "rituals", "users"
   add_foreign_key "sections", "lists"
   add_foreign_key "shared_pages", "pages"
   add_foreign_key "shared_pages", "users"
-  add_foreign_key "shared_tasks", "tasks"
-  add_foreign_key "shared_tasks", "users"
+  add_foreign_key "shared_spells", "spells"
+  add_foreign_key "shared_spells", "users"
   add_foreign_key "short_links", "users"
-  add_foreign_key "task_folders", "task_folders", column: "parent_id"
-  add_foreign_key "task_folders", "users"
-  add_foreign_key "tasks", "task_folders"
+  add_foreign_key "spell_drafts", "conversations"
+  add_foreign_key "spell_drafts", "spells"
+  add_foreign_key "spell_drafts", "users"
+  add_foreign_key "spells", "tomes"
   add_foreign_key "timer_page_buttons", "timer_pages", on_delete: :cascade
   add_foreign_key "timer_pages", "users"
   add_foreign_key "timer_quick_buttons", "timer_pages"
@@ -2703,8 +2687,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_184904) do
   add_foreign_key "timer_share_tokens", "users"
   add_foreign_key "timers", "timer_pages"
   add_foreign_key "timers", "users"
-  add_foreign_key "user_secrets", "users"
+  add_foreign_key "tomes", "tomes", column: "parent_id"
+  add_foreign_key "tomes", "users"
   add_foreign_key "users", "chore_households"
-  add_foreign_key "voice_note_audios", "byte_conversations", on_delete: :nullify
+  add_foreign_key "voice_note_audios", "conversations", on_delete: :nullify
   add_foreign_key "voice_note_audios", "users"
+  add_foreign_key "vows", "agenda_items", column: "source_item_id", on_delete: :cascade
+  add_foreign_key "vows", "anchor_occurrences", on_delete: :cascade
+  add_foreign_key "vows", "interactions", on_delete: :nullify
 end

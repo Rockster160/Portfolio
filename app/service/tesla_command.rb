@@ -160,12 +160,12 @@ module TeslaCommand
       car.seat_heat(seat, on ? 3 : 0) unless quick
     when :navigate
       # Resolution priority:
-      #   1. Explicit address recognized by Jarvis::Regex (e.g. "1 Main St")
+      #   1. Explicit address recognized by ::Parsing::Regex (e.g. "1 Main St")
       #   2. Smart contact match (handles "Sarah", "Sarah's house", etc.)
       #   3. Fuzzy nearest-by-name fallback for things like landmarks
       # The car is sent the phrase itself, not the street found here, so
       # TeslaControl#navigate can resolve it to the place's name and coordinates.
-      explicit = opt[::Jarvis::Regex.address]&.squish.presence if opt.match?(::Jarvis::Regex.address)
+      explicit = opt[::Parsing::Regex.address]&.squish.presence if opt.match?(::Parsing::Regex.address)
       address = explicit
       address ||= address_book.match_contact(original_opt)&.primary_address&.street
       address ||= address_book.address_in_phrase(original_opt)&.street
@@ -217,7 +217,7 @@ module TeslaCommand
       @response = "Finding car..."
       unless quick
         loc = TeslaControl.me.loc
-        Jarvis.say("http://maps.apple.com/?ll=#{loc.join(",")}&q=#{loc.join(",")}", :sms)
+        Notify.say("http://maps.apple.com/?ll=#{loc.join(",")}&q=#{loc.join(",")}", :sms)
       end
     else
       @response = "Not sure how to tell car: #{[cmd, opt].map(&:presence).compact.join("|")}"
@@ -226,8 +226,8 @@ module TeslaCommand
     res = @response # Local variable since modules share ivars
     # Say, not ping. A car command is either something the person just asked for
     # out loud or automation doing its job — neither is worth a push. Matches
-    # how Jil::Methods::Tesla#announce already reports every command it sends.
-    Jarvis.say(@response) unless quick
+    # how Arcana::Runes::Tesla#announce already reports every command it sends.
+    Notify.say(@response) unless quick
     # The worker parses the words again, so it gets them as they were said:
     # the parsed pair has already dropped "close" from "close the trunk".
     TeslaCommandWorker.perform_async(original_cmd.to_s, original_opt.to_s) if quick && !@cancel

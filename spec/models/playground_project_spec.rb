@@ -46,8 +46,8 @@ RSpec.describe PlaygroundProject do
     it "maps a request to the listed project it belongs to", :aggregate_failures do
       [
         ["/chores/links", "", "chores"],
-        ["/jil/tasks/1", "", "jil"],
-        ["/", "byte", "byte"],
+        ["/arcana/spells/1", "", "arcana"],
+        ["/", "familiar", "familiar"],
         ["/timersfoo", "", nil],
         ["/emails", "", nil],
       ].each do |path, subdomain, slug|
@@ -75,10 +75,10 @@ RSpec.describe PlaygroundProject do
     end
 
     it "never opens a project with no page" do
-      jarvis = described_class.find(:jarvis)
+      speak = described_class.find(:speak)
       owner = member
       allow(owner).to receive(:me?).and_return(true)
-      expect(jarvis.open_to?(owner)).to be(false)
+      expect(speak.open_to?(owner)).to be(false)
     end
   end
 end

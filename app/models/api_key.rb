@@ -22,12 +22,12 @@ class ApiKey < ApplicationRecord
 
   # The one lookup every door goes through: AuthHelper (which is every HTTP
   # request carrying an Authorization header), the cable connection, and the
-  # byte webhooks.
+  # familiar webhooks.
   #
   # It exists because `enabled` was decorative. Disabling a key wrote the column
   # and NOTHING read it back — three separate `find_by(key:)` calls, none of
   # them filtered — so a key someone had deliberately turned off still opened
-  # /jil/trigger, still opened the websocket, and still posted to Byte. The one
+  # /arcana/invoke, still opened the websocket, and still posted to the familiar. The one
   # action a person takes when a key has leaked did nothing at all.
   #
   # Stamps `last_used_at` here rather than at the call sites, because all three

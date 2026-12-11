@@ -1,5 +1,5 @@
 <%# The four mood axes plus reach for one expression, as labelled bars. %>
-<%# `vals` is a Buddy::Faces::INDEX row; `axes` is Buddy::Faces::AXES. %>
+<%# `vals` is a Familiar::Faces::INDEX row; `axes` is Familiar::Faces::AXES. %>
 <dl class="exlab-axes">
   <% (axes + [:reach]).each do |axis| %>
     <% v = vals[axis].to_f %>

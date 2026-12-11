@@ -17,7 +17,7 @@ class FeatureBuildFinishWorker
     build = FeatureBuild.find_by(id: build_id)
     return if build.nil? || build.status_finished?
 
-    unless ByteLocal.builder(:finish, build_id: build.id, merged: merged)
+    unless MacAgent.builder(:finish, build_id: build.id, merged: merged)
       self.class.perform_in(RETRY_IN, build.id, merged, attempt + 1) if attempt < ATTEMPTS
       return
     end

@@ -7,7 +7,7 @@ RSpec.describe ListHtmlChannel, type: :channel do
 
   before do
     UserList.create!(user: user, list: list, is_owner: true)
-    allow(::Jil).to receive(:trigger)
+    allow(::Arcana).to receive(:invoke)
     stub_connection(current_user: user)
     subscribe(channel_id: "list_#{list.id}")
   end
@@ -16,11 +16,11 @@ RSpec.describe ListHtmlChannel, type: :channel do
     perform :receive, { "list_item" => { "id" => item.id, "checked" => true } }
 
     expect(item.reload.deleted?).to be(true)
-    expect(::Jil).to have_received(:trigger).with(
+    expect(::Arcana).to have_received(:invoke).with(
       user,
       :item,
       hash_including(id: item.id, action: :removed),
-      hash_including(auth: :trigger),
+      hash_including(auth: :invoke),
     )
   end
 
@@ -30,11 +30,11 @@ RSpec.describe ListHtmlChannel, type: :channel do
     perform :receive, { "list_item" => { "id" => item.id, "checked" => false } }
 
     expect(item.reload.deleted?).to be(false)
-    expect(::Jil).to have_received(:trigger).with(
+    expect(::Arcana).to have_received(:invoke).with(
       user,
       :item,
       hash_including(id: item.id, action: :added),
-      hash_including(auth: :trigger),
+      hash_including(auth: :invoke),
     )
   end
 
@@ -58,11 +58,11 @@ RSpec.describe ListHtmlChannel, type: :channel do
   it "fires :changed when nothing left or joined the list" do
     perform :receive, { "list_item" => { "id" => item.id, "name" => "Renamed" } }
 
-    expect(::Jil).to have_received(:trigger).with(
+    expect(::Arcana).to have_received(:invoke).with(
       user,
       :item,
       hash_including(id: item.id, action: :changed),
-      hash_including(auth: :trigger),
+      hash_including(auth: :invoke),
     )
   end
 end

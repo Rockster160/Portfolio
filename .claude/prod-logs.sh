@@ -4,8 +4,8 @@
 # Usage: bash .claude/prod-logs.sh PATTERN [LINES] [FILE]
 #        bash .claude/prod-logs.sh --list
 #        bash .claude/prod-logs.sh "retracted unbacked.*message=10121"
-#        bash .claude/prod-logs.sh "ByteSyncWorker" 50 sidekiq.log
-#        bash .claude/prod-logs.sh "POST /jil/trigger " 50 "nginx/portfolio.access.log*"
+#        bash .claude/prod-logs.sh "MacSyncWorker" 50 sidekiq.log
+#        bash .claude/prod-logs.sh "POST /arcana/invoke " 50 "nginx/portfolio.access.log*"
 #        bash .claude/prod-logs.sh "Puma" 50 journal:puma_portfolio_production
 #
 # PATTERN is an extended regex. LINES is how many of the last matches to show

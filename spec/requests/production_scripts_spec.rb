@@ -6,9 +6,9 @@ RSpec.describe "Production scripts", type: :request do
   let(:build) { FeatureBuild.create!(user: user, title: "Yelling", request: "yell", status: :running) }
   let(:code) {
     <<~RUBY
-      CODE = <<~'JIL'.strip
-        done = Buddy.yell("key", "hi", {})::Boolean
-      JIL
+      CODE = <<~'ARCANA'.strip
+        done = Familiar.yell("key", "hi", {})::Boolean
+      ARCANA
       puts CODE
     RUBY
   }
@@ -22,15 +22,15 @@ RSpec.describe "Production scripts", type: :request do
 
   describe "from the Mini" do
     before {
-      allow(ByteLocal).to receive(:valid_secret?).and_return(false)
-      allow(ByteLocal).to receive(:valid_secret?).with("shh").and_return(true)
+      allow(MacAgent).to receive(:valid_secret?).and_return(false)
+      allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
     }
 
     it "takes a new script for a build, waiting on approval, and answers with its page" do
-      post "/webhooks/byte/production_scripts",
+      post "/webhooks/familiar/production_scripts",
         params:  { build_id: build.id, title: "Add the yell", code: code, commit_sha: head },
         as:      :json,
-        headers: { "X-Byte-Secret" => "shh" }
+        headers: { "X-Mac-Agent-Secret" => "shh" }
 
       created = ProductionScript.last
       expect(response.parsed_body).to include("ok" => true, "id" => created.id, "status" => "pending")
@@ -41,27 +41,27 @@ RSpec.describe "Production scripts", type: :request do
     it "takes the approval away when it changes the script" do
       script.update!(status: :approved, approved_at: Time.current)
 
-      patch "/webhooks/byte/production_scripts/#{script.id}",
+      patch "/webhooks/familiar/production_scripts/#{script.id}",
         params:  { code: "puts 3" },
         as:      :json,
-        headers: { "X-Byte-Secret" => "shh" }
+        headers: { "X-Mac-Agent-Secret" => "shh" }
 
       expect(script.reload).to be_status_pending
       expect(script.code).to eq("puts 3")
     end
 
     it "is turned away without the Mac's secret" do
-      post "/webhooks/byte/production_scripts", params: { code: "puts 1", commit_sha: head }, as: :json
+      post "/webhooks/familiar/production_scripts", params: { code: "puts 1", commit_sha: head }, as: :json
 
       expect(response).to have_http_status(:unauthorized)
       expect(ProductionScript.count).to eq(0)
     end
 
     it "says why it won't take a script with no commit" do
-      post "/webhooks/byte/production_scripts",
+      post "/webhooks/familiar/production_scripts",
         params:  { build_id: build.id, title: "x", code: "puts 1", commit_sha: "" },
         as:      :json,
-        headers: { "X-Byte-Secret" => "shh" }
+        headers: { "X-Mac-Agent-Secret" => "shh" }
 
       expect(response).to have_http_status(:unprocessable_entity)
       expect(response.parsed_body["error"]).to include("Commit sha")
@@ -89,7 +89,7 @@ RSpec.describe "Production scripts", type: :request do
       get system_production_script_path(script)
 
       expect(response).to have_http_status(:ok)
-      expect(response.body).to include("ps-heredoc ps-jil")
+      expect(response.body).to include("ps-heredoc ps-arcana")
       expect(response.body).to include("ps-check ps-valid")
       expect(response.body).to include("waiting on approval")
     end
@@ -140,32 +140,32 @@ RSpec.describe "Production scripts", type: :request do
       expect(script.reload).to be_status_pending
     end
   end
-  describe "on its card in Byte" do
+  describe "on its card in Familiar" do
     before {
       user.update!(password: "password123", password_confirmation: "password123")
       post login_path, params: { user: { username: user.username, password: "password123" } }
     }
 
     it "is approved and skipped from the card, and every card for it is repainted" do
-      allow(Buddy::CompanionDelivery).to receive(:notify)
-      build.update!(byte_conversation: user.byte_conversations.create!(name: :Buddy, mode: :buddy))
+      allow(Familiar::CompanionDelivery).to receive(:notify)
+      build.update!(conversation: user.conversations.create!(name: :Familiar, mode: :familiar))
       card = ProductionScripts::Card.post!(script)
       allow(MonitorChannel).to receive(:broadcast_to)
 
-      post byte_approve_production_script_path(script), as: :json
+      post familiar_approve_production_script_path(script), as: :json
       expect(response.parsed_body).to include("ok" => true, "status" => "approved")
       repainted = hash_including(data: hash_including(update: true, message: hash_including(id: card.id)))
       expect(MonitorChannel).to have_received(:broadcast_to).with(user, repainted)
 
       script.update!(status: :pending)
-      post byte_skip_production_script_path(script), as: :json
+      post familiar_skip_production_script_path(script), as: :json
       expect(script.reload).to be_status_skipped
     end
 
     it "refuses to approve one that already ran" do
       script.update!(status: :succeeded)
 
-      post byte_approve_production_script_path(script), as: :json
+      post familiar_approve_production_script_path(script), as: :json
 
       expect(response).to have_http_status(:conflict)
       expect(script.reload).to be_status_succeeded

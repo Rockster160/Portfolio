@@ -27,7 +27,7 @@ class ErrorReport < ApplicationRecord
   # the row is what gets counted.
   #
   # Written from the two funnels that have an exception in hand:
-  # Buddy::Errors.report, and SlackNotifier whenever it is called while one is
+  # Familiar::Errors.report, and SlackNotifier whenever it is called while one is
   # being handled. The informational Slack traffic - mail landing, an SMS
   # arriving - is not a failure and stays out.
   #
@@ -78,11 +78,12 @@ class ErrorReport < ApplicationRecord
   #
   #   request  a web request that raised (ExceptionNotifier)
   #   job      a Sidekiq job that raised
-  #   buddy    a Buddy pipeline rescue (Buddy::Errors)
+  #   familiar a familiar pipeline rescue (Familiar::Errors)
+  #   spell    a spell that failed while it was cast (Arcana::Errors)
   #   rescue   any other rescue that pinged Slack
   #   browser  an uncaught error or rejected promise on a page
   LAYERS = %i[backend frontend].freeze
-  TAGS = %i[request job buddy rescue browser task].freeze
+  TAGS = %i[request job familiar rescue browser spell].freeze
 
   # Rows older than this are swept (ErrorReportSweepWorker). Long enough to
   # answer "has this happened before", short enough that a loop - or a page

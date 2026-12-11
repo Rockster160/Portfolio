@@ -1,18 +1,18 @@
 # Keeps every anchor a person owns stated against what the app actually knows,
 # so a reminder or a cron hung off one lands on the right minute and follows it
 # when the thing moves. The syntax and the resolution are documented in
-# docs/jil_anchors.md; this is only the supply.
+# docs/arcana_anchors.md; this is only the supply.
 #
 # Nothing here decides which anchors should exist - the KEY is the
 # subscription. `agenda:interview` exists because somebody made a rule about
 # interviews, and this fills it; `agenda:dentist` works the same way the moment
 # it is created, with no change to this file. That is also why a key in no
-# domain below is left alone rather than emptied: `sun:sunset` is fed by a Jil
-# task and is none of this file's business.
+# domain below is left alone rather than emptied: `sun:sunset` is fed by a
+# spell and is none of this file's business.
 #
 # Under `agenda:`, three event names are an item's own edges - `start`, `end`
 # and `leave` - and any other word is matched against item and calendar NAMES,
-# which is what makes a class key self-serve. `trigger:start` asks the same
+# which is what makes a class key self-serve. `vow:start` asks the same
 # question of a one-off the person scheduled by hand, and `chore:<name>` the
 # days a chore comes round.
 #
@@ -53,7 +53,7 @@ class AnchorFeeder
   # an item with no drive contributes nothing rather than its start time.
   AGENDA_EDGES = { "start" => :start_at, "end" => :end_at, "leave" => :leave_at }.freeze
 
-  FED_DOMAINS = %w[agenda chore trigger].freeze
+  FED_DOMAINS = %w[agenda chore vow].freeze
 
   def self.call(user) = new(user).call
 
@@ -79,7 +79,7 @@ class AnchorFeeder
       case domain
       when "agenda"  then agenda_times(event)
       when "chore"   then chore_times(event)
-      when "trigger" then trigger_times(event)
+      when "vow"     then vow_times(event)
       end
     )
     return 0 if wanted.nil?
@@ -94,7 +94,7 @@ class AnchorFeeder
   # may still be pending against it.
   #
   # Occurrences with no identifier are left alone on purpose. SQL's `NOT IN`
-  # never matches a NULL, so one appended by hand or by a Jil task survives a
+  # never matches a NULL, so one appended by hand or by a spell survives a
   # pass of this.
   def apply(anchor, wanted)
     wanted.each { |identifier, at| anchor.set_occurrence(at, identifier: identifier) }
@@ -214,11 +214,11 @@ class AnchorFeeder
     said.downcase.include?(term.downcase)
   end
 
-  def trigger_times(event)
+  def vow_times(event)
     return nil unless event == "start"
 
-    scope = ::ScheduledTrigger.where(user_id: @user.id).not_started.where(execute_at: @now..(@now + HORIZON))
-    scope.each_with_object({}) { |trigger, found| found[trigger.id.to_s] = trigger.execute_at }
+    scope = ::Vow.where(user_id: @user.id).not_started.where(execute_at: @now..(@now + HORIZON))
+    scope.each_with_object({}) { |vow, found| found[vow.id.to_s] = vow.execute_at }
   end
 
   def in_window?(at) = at.present? && at > @now && at < @now + HORIZON

@@ -1,0 +1,23 @@
+<%= meta_title @summons.question, include_name: false %>
+<%= meta_description @summons.question  %>
+
+<%= form_for @summons, html: { class: "basic" } do |f| %>
+  <div class="skinny-container lists-index-container">
+  <div class="text-right"><%= link_to "Skip", @summons, method: :delete, class: "btn danger" %></div>
+    <div class="lists-title instructions"><%= @summons.question %></div>
+    <div class="list-items survey-questions">
+      <%= render "shared/dynamic_form_fields",
+        options: @summons.options,
+        response: @summons.response,
+        field_prefix: "summons[response]" %>
+    </div>
+  </div>
+  <div class="skinny-container">
+    <div class="text-center">
+      <%= f.submit "Submit", class: "wide" %>
+      <br>
+      <br>
+      <br>
+    </div>
+  </div>
+<% end %>

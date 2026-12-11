@@ -1,5 +1,5 @@
 module Transcripts
-  # An interview taken out loud in the app (Buddy::VoiceNotes in the interview
+  # An interview taken out loud in the app (Familiar::VoiceNotes in the interview
   # style), once the Mini has read its recording: made into the same transcript
   # an interview's recording becomes, so it has a page and is read for how it
   # went.

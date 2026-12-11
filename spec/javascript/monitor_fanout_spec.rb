@@ -3,14 +3,14 @@ require "rails_helper"
 # `Monitor` is one socket with many listeners keyed by channel, and more than one
 # thing on a page subscribes to the same channel: `icon_pool` and
 # `household_icon_pool` both take "chores", `agenda_store/sync` and `agenda` both
-# take "agenda", `timers/monitor` and `byte/index` both take "timers".
+# take "agenda", `timers/monitor` and `familiar/index` both take "timers".
 #
 # Every fan-out over it was a plain forEach with no isolation and no dedupe, and
 # both halves of that bit:
 #
 #   * Asking. Each subscriber is its own object, so each one asked the server
 #     independently — and `resync`/`refresh` don't fetch a cached answer, they
-#     run the Jil task. Two subscribers on a channel meant the task ran twice for
+#     run the spell. Two subscribers on a channel meant the spell ran twice for
 #     one reconnect, which is the same recomputation done again for nobody.
 #
 #   * Receiving. A callback that threw took the rest of the loop with it. The
@@ -47,7 +47,7 @@ RSpec.describe "Monitor fan-out" do
       )
     end
 
-    # `execute` runs the task with executing:true and `refresh` without — they
+    # `execute` casts the spell with executing:true and `refresh` without — they
     # are different questions about the same cell, and only `resync` repeated
     # verbatim is the redundant one.
     it "keeps resync, refresh and execute apart" do
@@ -60,7 +60,7 @@ RSpec.describe "Monitor fan-out" do
   describe "a reconnect" do
     # The one the dashboard actually hits: the socket comes back, the sweep runs
     # every subscriber's `connected`, and each of them reaches for a resync.
-    it "runs the task once no matter how many subscribers the channel has" do
+    it "runs the spell once no matter how many subscribers the channel has" do
       expect(result["reconnect_performs"]).to eq([["resync", "agenda"]])
     end
 

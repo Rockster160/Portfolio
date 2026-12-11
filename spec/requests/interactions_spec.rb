@@ -13,7 +13,7 @@ RSpec.describe "Activity" do
 
   it "shows what each action changed and what it set off", :aggregate_failures do
     Interaction.open(user, source: :app) {
-      Interaction.start(user, source: :buddy, label: "log Shower") {
+      Interaction.start(user, source: :familiar, label: "log Shower") {
         ActionEvent.create!(user: user, name: "Shower", timestamp: Time.current, data: {})
       }
     }
@@ -24,27 +24,27 @@ RSpec.describe "Activity" do
     expect(response.body).to include("log Shower", "added Shower log")
   end
 
-  it "undoes one from the page and offers it back", :aggregate_failures do
+  it "dispels one from the page and offers it back", :aggregate_failures do
     event = log!("Coffee")
     interaction = Interaction.find_by!(label: "log Coffee")
 
-    post interaction_undo_path(interaction)
+    post interaction_dispel_path(interaction)
     expect(flash[:notice]).to eq("Reverted log Coffee")
     expect(ActionEvent.exists?(event.id)).to be(false)
 
     get interactions_path
-    expect(response.body).to include("Redo log Coffee")
+    expect(response.body).to include("Recast log Coffee")
 
-    post interactions_redo_path
-    expect(flash[:notice]).to eq("Redid log Coffee")
+    post interactions_recast_path
+    expect(flash[:notice]).to eq("Recast log Coffee")
     expect(ActionEvent.exists?(event.id)).to be(true)
   end
 
-  it "never undoes a request as its own target" do
+  it "never dispels a request as its own target" do
     log!("Coffee")
 
-    post interaction_undo_path(Interaction.find_by!(label: "log Coffee"))
+    post interaction_dispel_path(Interaction.find_by!(label: "log Coffee"))
 
-    expect(Interaction.direct.where(undone_at: nil).joins(:effects)).to be_empty
+    expect(Interaction.direct.where(dispelled_at: nil).joins(:effects)).to be_empty
   end
 end

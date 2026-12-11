@@ -1,6 +1,0 @@
-#!/bin/bash
-# The Buddy iOS app's project: bin/ios with the app already named.
-#
-#   bin/buddy        # regenerate and open it
-#   bin/buddy build  # and compile for the simulator, printing errors and warnings
-exec "$(dirname "$0")/ios" buddy "$@"

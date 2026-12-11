@@ -112,7 +112,7 @@ module PrinterApi
   def post(endpoint, params={})
     raise "Should not POST in tests!" if Rails.env.test?
 
-    ::Undo::Devices.one_way(:printer, endpoint.to_s.match?(/job|files/) ? "the print" : "the printer command")
+    ::Dispel::Devices.one_way(:printer, endpoint.to_s.match?(/job|files/) ? "the print" : "the printer command")
 
     res = RestClient.post(
       "#{DataStorage[:printer_ngrok_base_url]}/api/printer/#{endpoint}",

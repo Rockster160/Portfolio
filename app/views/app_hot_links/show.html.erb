@@ -5,12 +5,12 @@
 <% kinds = {
   command:     "Run a command",
   log:         "Log an event",
-  buddy:       "Message Buddy",
+  familiar:    "Message the familiar",
   prompt:      "Ask, then send",
   voice:       "Speak, then send",
-  task:        "Run a Jil task",
-  routine:     "Run a routine",
-  trigger:     "Fire a Jil trigger",
+  spell:       "Cast a spell",
+  ritual:      "Run a ritual",
+  invocation:  "Invoke a scope",
   check_in:    "Open a check-in",
   list_toggle: "Toggle a list item",
   open:        "Open a page",
@@ -31,27 +31,27 @@
     <%# What each list says it can't do, and for the menu, that it draws only symbols. %>
     <% places = {
       phone_menu: ["Phone menu", "Long-press the app icon.", "The iPhone menu"],
-      watch:      ["Watch", "Buddy on Apple Watch.", "Apple Watch"],
+      watch:      ["Watch", "Arcana Familiar on Apple Watch.", "Apple Watch"],
     } %>
-    <div class="panel-settings buddy-app-hot-links">
+    <div class="panel-settings familiar-app-hot-links">
       <% places.each do |place, (title, info, called)| %>
         <% max = AppDevices::HotLinkPlaces::PLACES[place] %>
-        <div class="buddy-app-hot-link" data-hot-link-place="<%= place %>" data-max="<%= max %>"
+        <div class="familiar-app-hot-link" data-hot-link-place="<%= place %>" data-max="<%= max %>"
           data-ids="<%= @places[place].to_json %>"
           data-kinds="<%= AppDevices::HotLinkPlaces.kinds_for(place).join(" ") %>"
           data-place-name="<%= called %>"<%= raw(%( data-symbols-only)) if place == :phone_menu %>>
-          <button type="button" class="buddy-app-hot-link-summary" data-place-toggle aria-expanded="false">
+          <button type="button" class="familiar-app-hot-link-summary" data-place-toggle aria-expanded="false">
             <span class="panel-setting-text">
               <span class="panel-setting-title"><%= title %></span>
               <span class="panel-setting-sub" data-place-count><%= @places[place].size %> of <%= max %></span>
             </span>
           </button>
-          <div class="buddy-app-hot-link-editor" data-place-editor hidden>
-            <div class="buddy-app-hot-link-places" data-hot-link-place-rows></div>
+          <div class="familiar-app-hot-link-editor" data-place-editor hidden>
+            <div class="familiar-app-hot-link-places" data-hot-link-place-rows></div>
             <div data-place-add>
               <div class="panel-setting-label">Add<%= render "app_devices/info", label: "Add to #{title}", text: "#{info} Up to #{max}. Drag to reorder. A red ! marks a link it can't show or run as it is: tap it to pick what it does here instead." %></div>
               <input type="search" placeholder="Search hot links" aria-label="Search hot links" data-place-search>
-              <div class="buddy-app-hot-link-places" data-place-results></div>
+              <div class="familiar-app-hot-link-places" data-place-results></div>
             </div>
           </div>
         </div>
@@ -60,12 +60,12 @@
         <%= render "app_hot_links/page", page: page, ids: @page_places[page["id"]] %>
       <% end %>
       <%# A page of its own, like the watch's, at an address any browser opens. %>
-      <div class="buddy-app-hot-link" data-page-new data-url="<%= hot_link_pages_path %>">
-        <button type="button" class="buddy-app-hot-link-summary" data-page-new-toggle aria-expanded="false">
-          <span class="buddy-app-hot-link-badge buddy-app-hot-link-badge-new" aria-hidden="true">+</span>
+      <div class="familiar-app-hot-link" data-page-new data-url="<%= hot_link_pages_path %>">
+        <button type="button" class="familiar-app-hot-link-summary" data-page-new-toggle aria-expanded="false">
+          <span class="familiar-app-hot-link-badge familiar-app-hot-link-badge-new" aria-hidden="true">+</span>
           <span class="panel-setting-text"><span class="panel-setting-title">New page</span></span>
         </button>
-        <div class="buddy-app-hot-link-editor" data-page-new-editor hidden>
+        <div class="familiar-app-hot-link-editor" data-page-new-editor hidden>
           <div>
             <div class="panel-setting-label">Name<%= render "app_devices/info", label: "Name", text: "A page of hot links drawn like the watch's, light enough for any phone or tablet. Its address is the name." %></div>
             <input type="text" aria-label="Name" data-page-name>
@@ -74,11 +74,11 @@
       </div>
     </div>
 
-    <div class="buddy-app-hot-link-library" data-hot-links data-hot-link-places-url="<%= app_hot_link_places_path %>"
+    <div class="familiar-app-hot-link-library" data-hot-links data-hot-link-places-url="<%= app_hot_link_places_path %>"
       data-hot-link-instead-url="<%= app_hot_link_instead_path %>"
       data-instead-kinds="<%= AppDevices::HotLinks::INSTEAD_KINDS.index_with { |kind| kinds[kind] }.to_json %>">
       <%# The new link is the list's last row, so saving it changes nothing around it. %>
-      <div class="panel-settings buddy-app-hot-links" data-hot-links-saved>
+      <div class="panel-settings familiar-app-hot-links" data-hot-links-saved>
         <% @hot_links.each_with_index do |link, index| %>
           <%= render "app_hot_links/link", link: link, index: index, kinds: kinds %>
         <% end %>

@@ -55,7 +55,7 @@ module AmazonFriendlyName
   def ask(titles, user)
     return [] if titles.empty?
 
-    result = Buddy::GPT::Client.new(model: MODEL).stream(
+    result = Familiar::Oracle::Client.new(model: MODEL).stream(
       instructions: INSTRUCTIONS,
       input:        [{
         role:    :user,
@@ -118,7 +118,7 @@ module AmazonFriendlyName
   end
 
   def record_usage(result, user)
-    BuddyUsage.record!(result, user: user, kind: :amazon_names)
+    FamiliarUsage.record!(result, user: user, kind: :amazon_names)
   rescue StandardError => e
     Rails.logger.warn("[AmazonFriendlyName] usage record failed: #{e.class}: #{e.message}")
   end

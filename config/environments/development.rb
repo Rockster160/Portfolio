@@ -72,7 +72,7 @@ Rails.application.configure do
   # ========================================
   config.action_dispatch.default_headers["X-Frame-Options"] = "ALLOWALL"
   # Relative URL so ActionCable connects to whatever host the page is on
-  # (localhost:3141, byte.lvh.me:3141, whisper.lvh.me:3141, …). A hardcoded
+  # (localhost:3141, familiar.lvh.me:3141, whisper.lvh.me:3141, …). A hardcoded
   # ws://localhost:3141 sends the WS request to a different origin and the
   # session cookie doesn't follow, so ActionCable rejects the connection.
   config.action_cable.url = "/cable"

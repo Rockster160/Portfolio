@@ -28,7 +28,7 @@ module AgendaTravelChain
     Service.new(user, date).run
   end
 
-  # Variant of `run_for` for the one-shot migration off the legacy task
+  # Variant of `run_for` for the one-shot migration off the legacy spell
   # 388 metadata. Uses each event's cached `travel_minutes` for the
   # symmetric home leg in the overlap check; only burns a fresh Google
   # query when overlap actually fires (chain middle's A→B drive).
@@ -57,7 +57,7 @@ module AgendaTravelChain
     refresh_for(item)
   end
 
-  # Top-level metadata keys the OLD Jil task 388 wrote alongside the
+  # Top-level metadata keys the OLD spell 388 wrote alongside the
   # canonical nested `metadata["travel"]`. Cleared whenever we do a full
   # reset so stale mirrors don't survive a recompute. `retire_travel_legacy_mirror`
   # already swept the existing dataset once; this guards against any

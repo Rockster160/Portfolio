@@ -66,24 +66,24 @@ Leave out the message ids and file names. They don't help anyone choose.
 ## 4. Fix each one by what it is
 
 - **A bug in the code**: fix the cause, not the symptom it showed. Add a spec
-  under the thing's own spec path that fails on the old code. A Buddy turn that
-  reached for the wrong tool also gets a `BUDDY_EDGE_PROBES` entry (see "Buddy
-  tools" in CLAUDE.md).
+  under the thing's own spec path that fails on the old code. A Familiar turn that
+  reached for the wrong talent also gets a `FAMILIAR_EDGE_PROBES` entry (see "Familiar
+  talents" in CLAUDE.md).
 - **An unbacked claim**: put the entry the report wrote into
-  `app/service/buddy/claims.rb`. Widen an existing entry for the same target
+  `app/service/familiar/claims.rb`. Widen an existing entry for the same target
   rather than adding a second. Check it against its spec, including that the
   same words said about the world, about someone else, or as a question don't
   match.
-- **A backfill, a production record or a Jil task**: write a prodExec script in
+- **A backfill, a production record or a spell**: write a prodExec script in
   `lib/scripts/`, following CLAUDE.md. Read the current state with
-  prod-query first. Validate and behavior-test any Jil in a scratch spec,
+  prod-query first. Validate and behavior-test any Arcana in a scratch spec,
   delete that spec, and never run the script.
 - **A production error**: fix it where it is raised from. The backtrace is on
   its `error_reports` row.
-- **Task speed**: only when the report found the cause. Otherwise skip it.
+- **Spell speed**: only when the report found the cause. Otherwise skip it.
 - **A finding that's fine as it is** (said so in your answers, or in an earlier
   reply in the Daily Audit thread): add a line to NOT FINDINGS in
-  `ByteDailyAudit.standing_rules`, so the next run doesn't raise it again.
+  `DailyAudit.standing_rules`, so the next run doesn't raise it again.
 - **Feature requests to merge, close or update**: check each against
   prod-query and the code first, then write a prodExec script that does all of
   them. `keep.merge!(other, title:)` merges two, and `update!` sets a

@@ -1,10 +1,10 @@
 module AppDevices
-  # Device readings the phone app sends as `ios_*` triggers. Each also lands in
+  # Device readings the phone app sends as `ios_*` invocations. Each also lands in
   # the store the old Shortcut automations used to feed, so the dashboard, the
   # travel funnel and the Workout events keep working with the app in their
   # place. Every landing is a device preference, on by default.
   #
-  # Returns the payload the trigger fires with.
+  # Returns the payload the invocation carries.
   class DeviceData
     def self.call(**)
       new(**).call
@@ -35,7 +35,7 @@ module AppDevices
 
     # The dashboard reads `{ phone: { value:, time: } }` and marks a reading
     # older than 12 hours as stale. The trigger names the same slot, so a
-    # listener can build a key from `device` whatever the app record is called.
+    # attunement can build a key from `device` whatever the app record is called.
     # `full` is the device's own word for it, which a Mac holding at its
     # charge limit says well short of 100.
     def battery
@@ -47,7 +47,7 @@ module AppDevices
       return unless device.preference?(:battery_writes_dashboard)
       return if data[:level].nil?
 
-      user.caches.dig_set(:battery, slot, {
+      user.crystals.dig_set(:battery, slot, {
         value:    data[:level].to_f.round,
         time:     (pressed_at.to_f * 1000).round,
         charging: charging,
@@ -59,15 +59,15 @@ module AppDevices
     # Every reading says whether the device is charging, so `ios_battery`
     # hears the same answer over and over while it sits on the charger. A
     # reading that changes it also fires `ios_charging`, once per plug in or
-    # unplug, for a listener like `ios_charging:device::watch charging:true`.
+    # unplug, for an attunement like `ios_charging:device::watch charging:true`.
     # Kept apart from the dashboard's copy, which a device can turn off. The
     # first reading from a device has nothing to differ from, so it fires
     # nothing.
     def plugged(slot, charging)
-      was = user.caches.dig(:battery_plug, slot)
+      was = user.crystals.dig(:battery_plug, slot)
       return if was == charging
 
-      user.caches.dig_set(:battery_plug, slot, charging)
+      user.crystals.dig_set(:battery_plug, slot, charging)
       return if was.nil?
 
       change = {
@@ -76,7 +76,7 @@ module AppDevices
         charging: charging,
         level:    data[:level],
       }.compact
-      ::Jil.trigger(user, :ios_charging, change, auth: :trigger, auth_id: user.id)
+      ::Arcana.invoke(user, :ios_charging, change, auth: :invoke, auth_id: user.id)
     end
 
     def location
@@ -94,7 +94,7 @@ module AppDevices
         return ::TravelResolver.ping(user, coord, speed: data[:speed], accuracy: data[:accuracy])
       end
 
-      ::Jil.trigger(
+      ::Arcana.invoke(
         user, :trytravel, {
           action:    action,
           lat:       lat.to_f,
@@ -106,11 +106,11 @@ module AppDevices
           place:     data[:place].presence,
           place_id:  data[:place_id].presence,
           timestamp: pressed_at.iso8601,
-        }.compact, auth: :trigger, auth_id: user.id
+        }.compact, auth: :invoke, auth_id: user.id
       )
     end
 
-    # A workout logged by hand (through Buddy, a Shortcut or the app) has no
+    # A workout logged by hand (through the familiar, a Shortcut or the app) has no
     # Health id, and is the same workout when it was logged while it ran or
     # within this long either side of it.
     WORKOUT_SLACK = 30.minutes
@@ -179,7 +179,7 @@ module AppDevices
       logged = workout_id && self.class.logged_workout(user, started: started, ended: ended)
       if logged
         self.class.adopt_workout!(logged, health, title: title)
-        ::ActionEventNotifier.notify(user, logged, :changed, auth: :trigger, auth_id: user.id)
+        ::ActionEventNotifier.notify(user, logged, :changed, auth: :invoke, auth_id: user.id)
         data[:event_id] = logged.id
         return
       end
@@ -191,11 +191,11 @@ module AppDevices
         timestamp: started,
         data:      health,
       )
-      ::ActionEventNotifier.notify(user, event, :added, auth: :trigger, auth_id: user.id)
+      ::ActionEventNotifier.notify(user, event, :added, auth: :invoke, auth_id: user.id)
       data[:event_id] = event.id
     end
 
-    # The phone's address book only ever fires the trigger. A contact is stored
+    # The phone's address book only ever invokes. A contact is stored
     # only when the person asked for it (the share sheet's "Save as a contact"
     # sends `save: true`).
     def contacts

@@ -1,11 +1,11 @@
 module RecordLinks
-  # The pairings as they existed in Jil, moved across — minus the two rules that
+  # The pairings as they existed in Arcana, moved across — minus the two rules that
   # ran uphill.
   #
-  # Source of truth was three function tasks holding Ruby-ish Hash literals:
+  # Source of truth was three sigil spells holding Ruby-ish Hash literals:
   # 361 "Chore Event Map", 364 "Chore Event Map (Ambiguous)", 381 "List Chore
-  # Item Map", plus two hand-written agenda tasks (370, 374). Which listener
-  # tasks existed was the only place direction was ever expressed:
+  # Item Map", plus two hand-written agenda spells (370, 374). Which attuned
+  # spells existed was the only place direction was ever expressed:
   #
   #   362 event -> chore        kept
   #   365/366 ambiguous         kept, as ask_who
@@ -16,13 +16,13 @@ module RecordLinks
   #   382 item -> chore due     DROPPED, runs uphill
   #
   # Dropping 382 is the one with a behavioural consequence, so it doesn't just
-  # vanish: the five cron and button tasks that used to add those items now mark
+  # vanish: the five prophecy and button spells that used to add those items now mark
   # the chore due instead, and 416 pushes the item back down. Same outcome, one
   # arrow. See lib/scripts/rewrite_mark_due_tasks.rb.
   #
   # One simplification worth naming. Eight Fae pairings sat in BOTH the plain
   # map and the ambiguous one, so an event fired 362 (make a completion) and 365
-  # (raise a prompt) at once, and 366 then DESTROYED the event to undo the first
+  # (raise a summons) at once, and 366 then DESTROYED the event to undo the first
   # before completing for whoever was named. Net effect: one completion,
   # attributed correctly, reached the long way round. One row per pairing means
   # those carry `ask_who` alone and land in the same place without the
@@ -156,7 +156,7 @@ module RecordLinks
       )
       return false if scope.exists?
 
-      RecordLink.create!(attrs.merge(user: user, note: "migrated from Jil"))
+      RecordLink.create!(attrs.merge(user: user, note: "migrated from Arcana"))
       true
     end
   end

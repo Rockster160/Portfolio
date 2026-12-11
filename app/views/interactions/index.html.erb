@@ -19,8 +19,8 @@
 
   <div class="act-filters">
     <%= link_to "background too", interactions_path(background ? {} : { background: 1 }), class: "act-chip#{" on" if background}" %>
-    <% if @redo %>
-      <%= button_to "Redo #{@redo.reverts&.title}", interactions_redo_path, form_class: "act-undo-form", class: "act-undo" %>
+    <% if @recast %>
+      <%= button_to "Recast #{@recast.reverts&.title}", interactions_recast_path, form_class: "act-dispel-form", class: "act-dispel" %>
     <% end %>
   </div>
 
@@ -37,7 +37,7 @@
       </div>
     <% end %>
 
-    <div class="act-row<%= " act-undone" if interaction.undone? %>">
+    <div class="act-row<%= " act-dispelled" if interaction.dispelled? %>">
       <%= render "interactions/node", interaction: interaction, stamp: stamp, depth: 0 %>
     </div>
   <% end %>
@@ -65,21 +65,21 @@
       background-color: #161B22; border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 8px; padding: 10px 14px; margin-bottom: 8px;
     }
-    .act-undone { opacity: 0.55; }
+    .act-dispelled { opacity: 0.55; }
 
     .act-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
     .act-time { font-size: 12px; color: #8B949E; min-width: 64px; }
-    .act-tool { font-size: 14px; font-weight: bold; color: #C9D1D9; }
+    .act-name { font-size: 14px; font-weight: bold; color: #C9D1D9; }
     .act-badge {
       padding: 1px 8px; border-radius: 10px; font-size: 11px;
       background-color: rgba(255, 255, 255, 0.06); color: #8B949E;
     }
-    .act-undo-form { margin: 0 0 0 auto; }
-    .act-undo {
+    .act-dispel-form { margin: 0 0 0 auto; }
+    .act-dispel {
       font-size: 12px; color: #F5B041; background: none; cursor: pointer;
       border: 1px solid rgba(245, 176, 65, 0.5); border-radius: 12px; padding: 2px 12px;
     }
-    .act-undo:hover { background-color: rgba(245, 176, 65, 0.12); }
+    .act-dispel:hover { background-color: rgba(245, 176, 65, 0.12); }
 
     .act-tree { margin: 6px 0 0 8px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
     .act-tree summary { font-size: 12px; color: #8B949E; cursor: pointer; }

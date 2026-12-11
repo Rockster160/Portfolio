@@ -63,13 +63,13 @@ class Api::V1::BackgroundProcessesController < Api::V1::BaseController
   # a watcher does not need an API key provisioned before it can say what it is
   # doing. Everything else still has to be somebody.
   def authorize_user
-    return if byte_local?
+    return if mac_agent?
 
     super
   end
 
-  def byte_local?
-    @byte_local ||= ByteLocal.valid_secret?(request.headers["X-Byte-Secret"])
+  def mac_agent?
+    @mac_agent ||= MacAgent.valid_secret?(request.headers["X-Mac-Agent-Secret"])
   end
 
   # Whose strip this lands on. A secret-authenticated caller may name a user;
@@ -77,7 +77,7 @@ class Api::V1::BackgroundProcessesController < Api::V1::BaseController
   # to put a chip on somebody else's screen.
   def subject
     @subject ||= (
-      if byte_local?
+      if mac_agent?
         (params[:user_id].present? && User.find_by(id: params[:user_id])) || User.me
       else
         current_user

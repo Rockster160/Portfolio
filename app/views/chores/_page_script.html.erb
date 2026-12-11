@@ -1884,7 +1884,7 @@
   // endpoint updates the device's existing row instead of filing a new device.
   // Copied from app/javascript/src/support/push_device_id.js — this script is
   // inline and can't import it. The KEY must match: Chores shares the apex
-  // origin with Jarvis, Agenda and Timers, and so shares this id.
+  // origin with Speak, Agenda and Timers, and so shares this id.
   const PUSH_DEVICE_ID_KEY = "push-device-id";
 
   function pushDeviceId() {
@@ -1940,7 +1940,7 @@
     body.device_id = pushDeviceId();
     const res = await fetch("/push_notification_subscribe", {
       method: "POST",
-      headers: { "Content-Type": "application/json", JarvisPushVersion: "2" },
+      headers: { "Content-Type": "application/json", IncantationPushVersion: "2" },
       body: JSON.stringify(body),
       credentials: "same-origin",
     });

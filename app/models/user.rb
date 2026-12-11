@@ -4,11 +4,11 @@
 #
 #  id                 :integer          not null, primary key
 #  app_installs       :jsonb            not null
-#  buddy_features     :jsonb            not null
-#  byte_prefs         :jsonb            not null
 #  chore_notify_prefs :jsonb            not null
 #  dark_mode          :boolean
 #  email              :string
+#  familiar_features  :jsonb            not null
+#  familiar_prefs     :jsonb            not null
 #  hot_link_pages     :jsonb            not null
 #  hot_link_places    :jsonb            not null
 #  hot_links          :jsonb            not null
@@ -25,10 +25,13 @@
 # Should have `invited_at` and `invited_by`
 # Ensure Username starts with a letter
 class User < ApplicationRecord
-  include Undoable
+  include Dispellable
 
-  # Only the hot links are the person's to undo; the rest of the account is not.
-  undoable label: ->(_user) { "hot links" }, only: [:hot_links, :hot_link_places, :hot_link_pages]
+  # Only the hot links are the person's to dispel; the rest of the account is not.
+  dispellable(
+    label: ->(_user) { "hot links" },
+    only:  [:hot_links, :hot_link_places, :hot_link_pages],
+  )
 
   attr_accessor :should_require_current_password, :current_password
 
@@ -58,9 +61,9 @@ class User < ApplicationRecord
   has_many :shared_agendas, through: :agenda_shares, source: :agenda
   has_many :agenda_notification_settings, dependent: :destroy
   has_many :emails, dependent: :destroy
-  has_many :scheduled_triggers, dependent: :destroy
+  has_many :vows, dependent: :destroy
   has_many :anchors, dependent: :destroy
-  has_many :prompts, dependent: :destroy
+  has_many :summonses, dependent: :destroy
   has_many :action_events
   has_many :custom_charts
   has_many :user_surveys
@@ -73,19 +76,18 @@ class User < ApplicationRecord
   has_many :job_notes, through: :job_applications, source: :notes
   has_many :game_templates, dependent: :destroy
   has_many :game_plays, dependent: :destroy
-  has_many :byte_messages, dependent: :destroy
-  has_many :byte_conversations, dependent: :destroy
-  has_many :byte_actions, dependent: :destroy
-  has_many :buddy_memories, dependent: :destroy
-  has_many :buddy_activities, dependent: :delete_all
-  # Legacy. Everything reads BuddyMemory now; this stays only until
-  # lib/scripts/merge_buddy_ideas_into_memories.rb has run in production and the
-  # table is dropped.
-  has_many :buddy_ideas, dependent: :destroy
-  has_many :buddy_routines, dependent: :destroy
-  has_many :board_task_buttons, dependent: :destroy
+  has_many :messages, dependent: :destroy
+  has_many :conversations, dependent: :destroy
+  has_many :conversation_actions, dependent: :destroy
+  has_many :lore, dependent: :destroy
+  has_many :familiar_activities, dependent: :delete_all
+  # Nothing reads these: ideas live in Lore. The association stays until the
+  # familiar_ideas table is dropped.
+  has_many :familiar_ideas, dependent: :destroy
+  has_many :rituals, dependent: :destroy
+  has_many :hearth_spell_buttons, dependent: :destroy
   has_many :record_links, dependent: :destroy
-  has_many :jil_trigger_shapes, dependent: :destroy
+  has_many :invocation_shapes, dependent: :destroy
   has_many :timer_pages, dependent: :destroy
   has_many :timer_quick_buttons, dependent: :destroy
   has_many :timer_share_tokens, dependent: :destroy
@@ -95,26 +97,26 @@ class User < ApplicationRecord
   has_many :boxes, dependent: :destroy
   has_many :invoices, dependent: :destroy
   has_many :short_links, dependent: :destroy
-  has_many :task_folders, dependent: :destroy
-  has_many :tasks, dependent: :destroy
-  has_many :jil_classes, dependent: :destroy
-  has_many :jil_objects, dependent: :destroy
-  has_many :executions, dependent: :destroy
-  has_many :shared_tasks, dependent: :destroy
-  has_many :accessible_shared_tasks, through: :shared_tasks, source: :task
+  has_many :tomes, dependent: :destroy
+  has_many :spells, dependent: :destroy
+  has_many :archetypes, dependent: :destroy
+  has_many :instances, dependent: :destroy
+  has_many :cast_logs, dependent: :destroy
+  has_many :shared_spells, dependent: :destroy
+  has_many :accessible_shared_spells, through: :shared_spells, source: :spell
   has_one :money_bucket
   has_many :quest_boards, dependent: :destroy
   has_one :avatar, dependent: :destroy
   def avatar = super || build_avatar
   # has_one :user_dashboard, dependent: :destroy
   # def user_dashboard; super() || build_user_dashboard; end
-  has_many :caches, class_name: "UserCache"
+  has_many :crystals
   has_many :app_devices, dependent: :destroy
   has_many :app_device_submissions, dependent: :delete_all
   has_many :app_panels, dependent: :delete_all
   has_many :google_accounts, dependent: :destroy
-  has_many :gpt_presets, class_name: "GPTPreset", dependent: :destroy
-  has_many :secrets, class_name: "UserSecret", dependent: :destroy
+  has_many :oracles, dependent: :destroy
+  has_many :ciphers, dependent: :destroy
 
   has_many :chores, foreign_key: :created_by_user_id, dependent: :destroy
   has_many :chore_completions, dependent: :destroy
@@ -125,7 +127,7 @@ class User < ApplicationRecord
   has_many :chore_streaks, dependent: :destroy
   has_many :chore_dailies, dependent: :destroy
   has_many :production_scripts, dependent: :destroy
-  has_many :jil_drafts, dependent: :destroy
+  has_many :spell_drafts, dependent: :destroy
   has_one :chore_household_membership, dependent: :destroy
   # chore_household_id is a denormalized cache of the membership FK so
   # chore endpoints can read the household without a join. Kept in
@@ -141,11 +143,11 @@ class User < ApplicationRecord
 
   after_save :confirm_guest
   after_save :ensure_default_agenda
-  # Buddy features are an allow-list, so a new account with an empty column
+  # Familiar features are an allow-list, so a new account with an empty column
   # would arrive unable to do anything. Fail-closed is about a new FEATURE
   # nobody has considered yet, not about a new person — they get the default
-  # set and get narrowed deliberately (see Buddy::Features).
-  before_create { self.buddy_features = Buddy::Features::DEFAULT if buddy_features.blank? }
+  # set and get narrowed deliberately (see Familiar::Features).
+  before_create { self.familiar_features = Familiar::Features::DEFAULT if familiar_features.blank? }
   validates :phone, uniqueness: { allow_nil: true }
   validate :proper_fields_present?
 
@@ -175,56 +177,56 @@ class User < ApplicationRecord
   def chelsea? = id == 58_128
   def eve? = id == 4
 
-  # Who may open Byte at all. Not a general-user surface: the page can dispatch
+  # Who may open Familiar at all. Not a general-user surface: the page can dispatch
   # Bash/Claude to the owner's Mac, so the roster is explicit.
   #
-  # One rule for the page AND everything inside it. Byte's own controller
+  # One rule for the page AND everything inside it. Familiar's own controller
   # listed three people while the hero's chips - quick actions, timers,
-  # routines - each carried their own copy that still said two, so the third
+  # rituals - each carried their own copy that still said two, so the third
   # person got a row of buttons that every one of them answered with a 403.
-  def byte_access? = me? || chelsea? || eve?
+  def familiar_access? = me? || chelsea? || eve?
 
-  # How big Byte's thread text renders, as a percentage. Clamped rather than
-  # validated: this is set from a stepper AND from a Buddy tool acting on
+  # How big the familiar's thread text renders, as a percentage. Clamped rather than
+  # validated: this is set from a stepper AND from a familiar talent acting on
   # "make the text bigger", and neither is a place to hand back an error.
   # 100 is the design size; the floor keeps the smallest text readable and
   # the ceiling keeps a bubble from being one word wide.
   FONT_SCALE_RANGE = (60..200)
   FONT_SCALE_STEP  = 10
 
-  def byte_font_scale(device=nil)
-    byte_size(:font_scale, device)
+  def familiar_font_scale(device=nil)
+    familiar_size(:font_scale, device)
   end
 
-  def byte_font_scale=(value)
-    set_byte_size(:font_scale, value)
+  def familiar_font_scale=(value)
+    set_familiar_size(:font_scale, value)
   end
 
   # How big the pet is drawn, as a percentage of its design size. The hero band
-  # is as tall as the pet (see .byte-buddy-char), so this is also how much of
+  # is as tall as the pet (see .familiar-char), so this is also how much of
   # the screen the thread gets - which is the half of it he actually asked for.
   # Same shape as FONT_SCALE_RANGE and clamped for the same reason: it is set
   # from a stepper and there is nowhere to show an error.
   PET_SCALE_RANGE = (60..160)
   PET_SCALE_STEP  = 10
 
-  def byte_pet_scale(device=nil)
-    byte_size(:pet_scale, device)
+  def familiar_pet_scale(device=nil)
+    familiar_size(:pet_scale, device)
   end
 
-  def byte_pet_scale=(value)
-    set_byte_size(:pet_scale, value)
+  def familiar_pet_scale=(value)
+    set_familiar_size(:pet_scale, value)
   end
 
-  BYTE_SIZE_RANGES = { font_scale: FONT_SCALE_RANGE, pet_scale: PET_SCALE_RANGE }.freeze
+  FAMILIAR_SIZE_RANGES = { font_scale: FONT_SCALE_RANGE, pet_scale: PET_SCALE_RANGE }.freeze
 
-  # Both sizes are kept per device (the browser or app Byte is open in, see
-  # ByteController#byte_device), because a phone and a Mac want different
+  # Both sizes are kept per device (the browser or app Familiar is open in, see
+  # FamiliarController#familiar_device), because a phone and a Mac want different
   # ones. A device that hasn't picked a size uses the account's, which is what
   # the setting was before it was per device.
-  def byte_size(key, device=nil)
-    range = BYTE_SIZE_RANGES.fetch(key.to_sym)
-    prefs = byte_prefs.to_h
+  def familiar_size(key, device=nil)
+    range = FAMILIAR_SIZE_RANGES.fetch(key.to_sym)
+    prefs = familiar_prefs.to_h
     raw = device.presence && prefs.dig("devices", device.to_s, key.to_s)
     raw = prefs[key.to_s] if raw.blank?
     raw.presence ? raw.to_i.clamp(range.min, range.max) : 100
@@ -232,55 +234,55 @@ class User < ApplicationRecord
 
   # Without a device it sets the account's size, which every device that
   # hasn't picked its own follows.
-  def set_byte_size(key, value, device: nil)
-    range = BYTE_SIZE_RANGES.fetch(key.to_sym)
+  def set_familiar_size(key, value, device: nil)
+    range = FAMILIAR_SIZE_RANGES.fetch(key.to_sym)
     scale = value.to_i.clamp(range.min, range.max)
-    prefs = byte_prefs.to_h
+    prefs = familiar_prefs.to_h
     if device.present?
       devices = prefs["devices"].to_h
       devices[device.to_s] = devices[device.to_s].to_h.merge(key.to_s => scale)
-      self.byte_prefs = prefs.merge("devices" => devices)
+      self.familiar_prefs = prefs.merge("devices" => devices)
     else
-      self.byte_prefs = prefs.merge(key.to_s => scale)
+      self.familiar_prefs = prefs.merge(key.to_s => scale)
     end
     scale
   end
 
   # Whether Affirmation sits in the actions list. It is the one built-in there
   # that fires straight off rather than opening its own options, and the one
-  # that cannot be a saved routine instead: a routine runs deterministically
-  # with no model call (Buddy::Routines.run!) and an affirmation is a model
+  # that cannot be a saved ritual instead: a ritual runs deterministically
+  # with no model call (Familiar::Rituals.run!) and an affirmation is a model
   # turn by definition. So it is a preference rather than a record, and
-  # switching it off is what deleting a routine would be for one of these.
+  # switching it off is what deleting a ritual would be for one of these.
   #
   # Absent means on, which is what it was for everybody before the switch
   # existed.
-  def byte_affirmation?
-    byte_prefs.to_h["affirmation"] != false
+  def familiar_affirmation?
+    familiar_prefs.to_h["affirmation"] != false
   end
 
-  def byte_affirmation=(value)
+  def familiar_affirmation=(value)
     on = ActiveModel::Type::Boolean.new.cast(value)
-    self.byte_prefs = byte_prefs.to_h.merge("affirmation" => on.present?)
+    self.familiar_prefs = familiar_prefs.to_h.merge("affirmation" => on.present?)
   end
 
-  # Whether the kiosk rings and shows Buddy's timers, so it can be made quiet
+  # Whether the kiosk rings and shows the familiar's timers, so it can be made quiet
   # without touching the chat - which is the home of the timers and always
-  # shows them. A board holds its own (ByteConversation#timer_alerts?). Absent
+  # shows them. A hearth holds its own (Conversation#timer_alerts?). Absent
   # means on, the behaviour before the switch existed.
-  BYTE_TIMER_ALERT_SURFACES = %w[kiosk].freeze
+  FAMILIAR_TIMER_ALERT_SURFACES = %w[kiosk].freeze
 
-  def byte_timer_alerts?(surface)
-    byte_prefs.to_h["timer_alerts"].to_h[surface.to_s] != false
+  def familiar_timer_alerts?(surface)
+    familiar_prefs.to_h["timer_alerts"].to_h[surface.to_s] != false
   end
 
-  def set_byte_timer_alerts(surface, value)
+  def set_familiar_timer_alerts(surface, value)
     key = surface.to_s
-    return unless BYTE_TIMER_ALERT_SURFACES.include?(key)
+    return unless FAMILIAR_TIMER_ALERT_SURFACES.include?(key)
 
     on = ActiveModel::Type::Boolean.new.cast(value).present?
-    current = byte_prefs.to_h["timer_alerts"].to_h
-    self.byte_prefs = byte_prefs.to_h.merge("timer_alerts" => current.merge(key => on))
+    current = familiar_prefs.to_h["timer_alerts"].to_h
+    self.familiar_prefs = familiar_prefs.to_h.merge("timer_alerts" => current.merge(key => on))
   end
 
   # What a hands-free session listens for, besides the message itself. Each is
@@ -295,7 +297,7 @@ class User < ApplicationRecord
   #             sent, and summarized when the session ends
   #   meeting, interview - the same, kept as a meeting or an interview: in the
   #             app each line says who spoke, and an interview gets live tips
-  #   address - said at the start: to Buddy directly, whatever mode is on.
+  #   address - said at the start: to the familiar directly, whatever mode is on.
   #             `{name}` is the thread's pet.
   # A list saved empty goes back to these, so there is always a way to send
   # what's held and a way out.
@@ -314,13 +316,13 @@ class User < ApplicationRecord
     notes:     ["take notes", "start taking notes", "notes mode"],
     meeting:   ["meeting mode", "record the meeting", "start meeting mode"],
     interview: ["interview", "interview mode", "record the interview", "start interview mode"],
-    address:   ["hey {name}", "hey buddy"],
+    address:   ["hey {name}", "hey familiar"],
   }.freeze
   VOICE_PAUSE_RANGE   = (600..5000)
   VOICE_PAUSE_DEFAULT = 1500
 
-  def byte_voice
-    saved = byte_prefs.to_h["voice"].to_h
+  def familiar_voice
+    saved = familiar_prefs.to_h["voice"].to_h
     phrases = VOICE_PHRASE_DEFAULTS.to_h { |kind, defaults|
       list = Array(saved[kind.to_s]).map(&:to_s).compact_blank
       [kind, list.presence || defaults]
@@ -330,9 +332,9 @@ class User < ApplicationRecord
   end
 
   # `value` is a list, or the comma-separated text of the settings field.
-  def set_byte_voice(kind, value)
+  def set_familiar_voice(kind, value)
     key = kind.to_sym
-    saved = byte_prefs.to_h["voice"].to_h
+    saved = familiar_prefs.to_h["voice"].to_h
     if key == :pause_ms
       saved = saved.merge("pause_ms" => value.to_i.clamp(VOICE_PAUSE_RANGE.min, VOICE_PAUSE_RANGE.max))
     elsif VOICE_PHRASE_DEFAULTS.key?(key)
@@ -343,37 +345,37 @@ class User < ApplicationRecord
     else
       raise ArgumentError, "no voice setting called #{kind}"
     end
-    self.byte_prefs = byte_prefs.to_h.merge("voice" => saved)
+    self.familiar_prefs = familiar_prefs.to_h.merge("voice" => saved)
   end
 
   # Icons this person has most recently reacted with, newest first. Raw — see
-  # Buddy::Reactions.recents_for for the list the picker row actually shows,
+  # Familiar::Reactions.recents_for for the list the picker row actually shows,
   # which pads this out with sensible defaults.
-  def byte_reaction_recents
-    Array(byte_prefs.to_h["reaction_recents"]).map(&:to_s).compact_blank
+  def familiar_reaction_recents
+    Array(familiar_prefs.to_h["reaction_recents"]).map(&:to_s).compact_blank
   end
 
   # Most-recently-used, so the six on the row are the six they keep reaching
   # for. Moves an already-present icon back to the front rather than repeating
   # it, which is what makes the row settle instead of churning.
-  def remember_byte_reaction!(value)
-    list = ([value.to_s] + byte_reaction_recents).uniq.first(Buddy::Reactions::RECENT_LIMIT)
-    update!(byte_prefs: byte_prefs.to_h.merge("reaction_recents" => list))
+  def remember_familiar_reaction!(value)
+    list = ([value.to_s] + familiar_reaction_recents).uniq.first(Familiar::Reactions::RECENT_LIMIT)
+    update!(familiar_prefs: familiar_prefs.to_h.merge("reaction_recents" => list))
   end
 
-  # Parts of Buddy this person holds (see Buddy::Features). Stored rather than
+  # Parts of Familiar this person holds (see Familiar::Features). Stored rather than
   # derived from the id, so changing what someone can do is a data change and
   # not another branch keyed on who they are.
-  def grant_buddy_features!(*features)
-    update!(buddy_features: (Array(buddy_features) | features.flatten.map(&:to_s)).sort)
+  def grant_familiar_features!(*features)
+    update!(familiar_features: (Array(familiar_features) | features.flatten.map(&:to_s)).sort)
   end
 
-  def revoke_buddy_features!(*features)
-    update!(buddy_features: Array(buddy_features) - features.flatten.map(&:to_s))
+  def revoke_familiar_features!(*features)
+    update!(familiar_features: Array(familiar_features) - features.flatten.map(&:to_s))
   end
 
-  def buddy_feature?(feature)
-    Buddy::Features.enabled?(self, feature)
+  def familiar_feature?(feature)
+    Familiar::Features.enabled?(self, feature)
   end
 
   # Trusted household members who should never be IP-banned. They share the
@@ -382,7 +384,7 @@ class User < ApplicationRecord
   PERMA_SAFE_IDS = [1, 4, 58_128].freeze
   def perma_safe? = id.in?(PERMA_SAFE_IDS)
 
-  # Friendly display name for personalized greetings (Buddy, notifications,
+  # Friendly display name for personalized greetings (the familiar, notifications,
   # etc.). No first_name column exists on this table, so this is a simple
   # id-map fallback to `username`. Add a column later if the map grows.
   def first_name
@@ -651,15 +653,15 @@ class User < ApplicationRecord
     (user_lists.find_by(default: true) || user_lists.first).try(:list)
   end
 
-  def accessible_tasks
-    Task.select("DISTINCT tasks.*").joins(
+  def accessible_spells
+    Spell.select("DISTINCT spells.*").joins(
       <<-SQL.squish,
-        LEFT JOIN shared_tasks ON shared_tasks.task_id = tasks.id AND shared_tasks.user_id = #{id}
+        LEFT JOIN shared_spells ON shared_spells.spell_id = spells.id AND shared_spells.user_id = #{id}
       SQL
-    ).where("tasks.user_id = :id OR shared_tasks.user_id = :id", id: id)
+    ).where("spells.user_id = :id OR shared_spells.user_id = :id", id: id)
   end
 
-  def primary_push_sub(channel: :jarvis)
+  def primary_push_sub(channel: :speak)
     push_subs.for_channel(channel).where.not(registered_at: nil).order(registered_at: :desc).first
   end
 

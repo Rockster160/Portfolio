@@ -17,11 +17,11 @@ class AgendaTravelChainSyncWorker
   # the moment work begins, so a change arriving during the run books a fresh
   # pass over the new state.
   #
-  # An item moved by the Buddy tool and one moved by a PATCH from the UI are
+  # An item moved by the familiar's talent and one moved by a PATCH from the UI are
   # both left holding a `leave_at` computed for their OLD start - one landing
   # after its own start, the other a clean day early. Two different writers, one
   # pipeline - which is why this is fixed here and not in either of them.
-  # `Buddy::Context#leave_by` and `AgendaBriefing#travel_line` read that field
+  # `Familiar::Context#leave_by` and `AgendaBriefing#travel_line` read that field
   # verbatim, so a stale value is quoted to the person as fact.
   sidekiq_options retry: 1, lock: :until_executing
 

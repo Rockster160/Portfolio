@@ -4,11 +4,11 @@
 #
 #  id                 :integer          not null, primary key
 #  app_installs       :jsonb            not null
-#  buddy_features     :jsonb            not null
-#  byte_prefs         :jsonb            not null
 #  chore_notify_prefs :jsonb            not null
 #  dark_mode          :boolean
 #  email              :string
+#  familiar_features  :jsonb            not null
+#  familiar_prefs     :jsonb            not null
 #  hot_link_pages     :jsonb            not null
 #  hot_link_places    :jsonb            not null
 #  hot_links          :jsonb            not null

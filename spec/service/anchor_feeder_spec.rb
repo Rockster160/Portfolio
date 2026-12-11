@@ -286,14 +286,14 @@ RSpec.describe AnchorFeeder do
     end
   end
 
-  describe "a one-off the person scheduled by hand" do
-    it "states it on trigger:start" do
-      trigger = ScheduledTrigger.create!(user: user, trigger: "whisper_quiet", execute_at: noon, data: {})
-      anchor = key!("trigger:start")
+  describe "a vow the person made by hand" do
+    it "states it on vow:start" do
+      vow = Vow.create!(user: user, invoke: "whisper_quiet", execute_at: noon, data: {})
+      anchor = key!("vow:start")
 
       described_class.call(user)
 
-      expect(anchor.occurrences.pluck(:identifier)).to eq([trigger.id.to_s])
+      expect(anchor.occurrences.pluck(:identifier)).to eq([vow.id.to_s])
     end
   end
 end

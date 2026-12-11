@@ -2,17 +2,17 @@
 #
 # Table name: agenda_notification_settings
 #
-#  id                       :bigint           not null, primary key
-#  user_id                  :bigint           not null
-#  agenda_id                :bigint           not null
-#  notify_task_oneoff       :boolean          default(TRUE), not null
-#  notify_task_recurring    :boolean          default(TRUE), not null
-#  notify_event_oneoff      :boolean          default(TRUE), not null
-#  notify_event_recurring   :boolean          default(TRUE), not null
-#  notify_trigger_oneoff    :boolean          default(FALSE), not null
-#  notify_trigger_recurring :boolean          default(FALSE), not null
-#  created_at               :datetime         not null
-#  updated_at               :datetime         not null
+#  id                          :bigint           not null, primary key
+#  notify_event_oneoff         :boolean          default(TRUE), not null
+#  notify_event_recurring      :boolean          default(TRUE), not null
+#  notify_invocation_oneoff    :boolean          default(FALSE), not null
+#  notify_invocation_recurring :boolean          default(FALSE), not null
+#  notify_task_oneoff          :boolean          default(TRUE), not null
+#  notify_task_recurring       :boolean          default(TRUE), not null
+#  created_at                  :datetime         not null
+#  updated_at                  :datetime         not null
+#  agenda_id                   :bigint           not null
+#  user_id                     :bigint           not null
 #
 require "rails_helper"
 
@@ -21,14 +21,14 @@ RSpec.describe AgendaNotificationSetting do
   let(:agenda) { create(:agenda, user: owner) }
 
   describe "defaults via .for when no row exists" do
-    it "defaults task on, event on, trigger off (for both recurrences)" do
+    it "defaults task on, event on, invocation off (for both recurrences)" do
       setting = described_class.for(owner, agenda)
       expect(setting.notify_task_oneoff).to be true
       expect(setting.notify_task_recurring).to be true
       expect(setting.notify_event_oneoff).to be true
       expect(setting.notify_event_recurring).to be true
-      expect(setting.notify_trigger_oneoff).to be false
-      expect(setting.notify_trigger_recurring).to be false
+      expect(setting.notify_invocation_oneoff).to be false
+      expect(setting.notify_invocation_recurring).to be false
     end
 
     it "returns the persisted row when one exists" do

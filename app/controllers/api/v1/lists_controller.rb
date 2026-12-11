@@ -40,7 +40,7 @@ class Api::V1::ListsController < Api::V1::BaseController
       list_id: new_list.id, is_owner: true,
       default: params[:default] == "true"
     )
-    trigger(:create, new_list)
+    invoke(:create, new_list)
 
     serialize new_list
   end
@@ -49,7 +49,7 @@ class Api::V1::ListsController < Api::V1::BaseController
     @list = current_list
 
     if @list.update(list_params)
-      trigger(:changed, @list)
+      invoke(:changed, @list)
       # @user_list&.update(default: params[:default] == "true") if params[:default].present?
     end
 
@@ -60,7 +60,7 @@ class Api::V1::ListsController < Api::V1::BaseController
     @list = current_list
 
     @list.destroy
-    trigger(:removed, @list)
+    invoke(:removed, @list)
 
     serialize @list
   end
@@ -71,11 +71,11 @@ class Api::V1::ListsController < Api::V1::BaseController
     request.format = :json unless params[:format]
   end
 
-  def trigger(action, list)
+  def invoke(action, list)
     # added | changed | removed
     return if list.blank?
 
-    jil_trigger(:list, list.with_jil_attrs(action: action))
+    invoke_scope(:list, list.with_arcana_attrs(action: action))
   end
 
   def current_list

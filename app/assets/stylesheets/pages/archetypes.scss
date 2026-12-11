@@ -1,0 +1,396 @@
+// Archetypes, their enchantment builder and an instance's live page. Panel styles
+// in the dark palette whatever the account's setting, since the Arcana blocks
+// drawn here only read on dark.
+
+body.ench-body { background: $blue-d5; margin: 0; }
+
+.panel-app.ench-app {
+  color-scheme: dark;
+  --panel-bg:        #{$blue-d5};
+  --panel-surface:   #001a40;
+  --panel-surface-2: #0c2550;
+  --panel-surface-3: #1f3a66;
+  --panel-line:      #1f2a44;
+  --panel-text:      #{$grey-light};
+  --panel-text-2:    #b4c2d3;
+  --panel-text-3:    #8094ad;
+  --panel-accent:    #2563eb;
+  --panel-good:      #16a34a;
+  --ench-edge:         #2e4a7a;
+  --ench-arrow:        #5d7398;
+  --ench-link:         #7fb0ff;
+  --ench-type:         #E5C07B;
+
+  font-size: 15px;
+
+  a { color: var(--ench-link); text-decoration: none; }
+  .ench-mono { font-family: Menlo, ui-monospace, SFMono-Regular, monospace; }
+  .ench-t2 { color: var(--panel-text-2); }
+  .ench-t3 { color: var(--panel-text-3); }
+  .ench-small { font-size: 13px; }
+  .ench-spacer { flex: 1 1 0; }
+  .ench-ty { color: var(--ench-type); }
+
+  .panel-section-title { position: relative; }
+  .ench-page { max-width: 1240px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 20px) 16px 40px; }
+  .ench-page-narrow { max-width: 560px; }
+
+  .ench-header {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 16px;
+    h1 { font-size: 26px; font-weight: 700; }
+  }
+  // An instance's header keeps its buttons on the one line: a long name
+  // shortens, and the archetype name gives way on a phone.
+  .ench-header-tight {
+    flex-wrap: nowrap;
+    h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    > * { flex-shrink: 0; }
+    > h1, > .ench-spacer { flex-shrink: 1; }
+    @media (max-width: 480px) {
+      gap: 8px;
+      h1 { font-size: 22px; }
+      > .ench-spacer { display: none; }
+      > .ench-spacer + * { margin-left: auto; }
+    }
+  }
+  .ench-back {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px;
+    border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2); color: var(--panel-text); font-weight: 650;
+  }
+  .ench-back-icon { width: 40px; padding: 0; justify-content: center; }
+  .ench-header form.button_to { margin: 0; }
+  .ench-delete { color: var(--panel-text-3) !important; cursor: pointer; }
+  .ench-delete:hover { color: var(--panel-danger) !important; border-color: var(--panel-danger); }
+
+  .ench-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+  // The first column in the page sits on the right, so it stays on top once
+  // the columns stack on a phone.
+  .ench-cols-reverse { flex-direction: row-reverse; }
+  // Columns made of titled sections: each title's own margin spaces them.
+  .ench-flow { gap: 0; }
+  .ench-main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+  .ench-aside { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+
+  .ench-card {
+    background: var(--panel-surface); border: 1px solid var(--panel-line); border-radius: 16px; padding: 16px;
+    display: flex; flex-direction: column; gap: 8px; min-width: 0;
+  }
+  .ench-card-head {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 4px; position: relative;
+    .panel-section-title { margin: 0; flex: 1 1 0; }
+  }
+  .ench-subhead { display: flex; align-items: center; gap: 8px; position: relative; }
+  .ench-subhead .panel-section-title { margin: 6px 0 0; flex: 1 1 0; }
+
+  .ench-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; position: relative;
+    background: var(--panel-surface-2); border: 1px solid var(--panel-surface-3); border-radius: 12px; color: inherit;
+  }
+  a.ench-row:active { opacity: 0.7; }
+  .ench-row-selected { border-color: var(--panel-accent); }
+  .ench-row-name { min-width: 96px; font-weight: 700; }
+  .ench-row-stack { flex-direction: column; align-items: stretch; }
+  .ench-row-body { flex: 1 1 260px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+  .ench-stack { display: flex; flex-direction: column; gap: 8px; }
+  // Positioned, so an ⓘ note in the line opens under it.
+  .ench-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; position: relative; }
+  .ench-paste {
+    summary { margin: 0; cursor: pointer; }
+    form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  }
+
+  .ench-chip {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px;
+    background: var(--panel-surface); border: 1px solid var(--panel-surface-3); font-size: 13px; white-space: nowrap;
+    font-family: Menlo, ui-monospace, monospace; color: var(--panel-text);
+  }
+  .ench-chip-group { border-style: dashed; border-color: var(--ench-edge); }
+  .ench-chip-off { opacity: 0.5; }
+  .ench-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ench-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+  .ench-code {
+    font-family: Menlo, ui-monospace, monospace; font-size: 12px; background: var(--panel-surface-2);
+    border: 1px solid var(--panel-surface-3); border-radius: 6px; padding: 2px 6px; color: var(--panel-text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+  }
+
+  .ench-add {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 10px;
+    border: 1px dashed var(--ench-edge); font-size: 13px; font-weight: 600; --btn-fg: var(--ench-link); white-space: nowrap;
+  }
+  .ench-x {
+    width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 18px; --btn-fg: var(--panel-text-3); flex: none;
+    &:hover { --btn-fg: var(--panel-danger); }
+  }
+  .ench-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px;
+    border-radius: 12px; border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2);
+    font-weight: 650; --btn-fg: var(--panel-text); color: var(--panel-text);
+  }
+  .ench-pill {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 10px;
+    border-radius: 999px; border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2);
+    font-size: 13px; font-weight: 650; --btn-fg: var(--panel-text);
+  }
+  .ench-go {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 12px; width: 100%;
+    border-radius: 12px; border: 1px solid var(--panel-surface-3); background: var(--panel-surface-2);
+    font-family: Menlo, ui-monospace, monospace; font-size: 13px; font-weight: 650; --btn-fg: var(--panel-text);
+    &:active { background: var(--panel-accent); }
+  }
+  .ench-go-list { display: flex; flex-wrap: wrap; gap: 8px; form { flex: 1 1 30%; display: flex; } }
+  .ench-inline { display: inline-flex; margin: 0; }
+
+  // Compact inputs: the panel's full-width inputs, sized to sit in a row.
+  input[type="text"].ench-input, input[type="number"].ench-input, input[type="datetime-local"].ench-input,
+  select.ench-input {
+    width: auto !important; min-width: 0; padding: 6px 10px !important; font-size: 14px !important;
+    border-radius: 10px !important; background: var(--panel-surface-2) !important; color: var(--panel-text) !important;
+    border: 1px solid var(--panel-surface-3) !important;
+  }
+  // Element-qualified so they outrank the compact rule above, which they follow.
+  input[type="datetime-local"].ench-input { color-scheme: dark; max-width: 210px; }
+  input.ench-input.ench-mono, select.ench-input { font-family: Menlo, ui-monospace, monospace !important; }
+  input.ench-input.ench-name { width: 150px !important; font-weight: 700 !important; }
+  input.ench-input.ench-short { width: 90px !important; }
+  .ench-input.ench-wide { flex: 1 1 160px; }
+  input.ench-input.ench-invalid, select.ench-input.ench-invalid { border-color: var(--panel-danger) !important; }
+  input[type="color"].ench-color {
+    width: 28px; height: 28px; padding: 0; border: 1px solid var(--panel-surface-3); border-radius: 8px;
+    background: none; flex: none; cursor: pointer;
+  }
+  .ench-tick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--panel-text-2); }
+  .ench-tick input { accent-color: var(--panel-accent); }
+
+  .ench-seg {
+    display: inline-flex; background: var(--panel-surface-2); border: 1px solid var(--panel-surface-3);
+    border-radius: 10px; padding: 2px; gap: 2px;
+    label { display: flex; }
+    input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
+    span {
+      display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 28px;
+      padding: 0 8px; border-radius: 8px; font-size: 13px; font-weight: 650; color: var(--panel-text-2); cursor: pointer;
+    }
+    input:checked + span { background: var(--panel-accent); color: #fff; }
+  }
+
+  .ench-adder {
+    display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; position: relative;
+  }
+  // A section's title keeps its ⓘ beside it; its add button sits at the far end.
+  .ench-card-head .panel-section-title, .ench-subhead .panel-section-title { flex: 0 0 auto; }
+  .ench-subhead .ench-add { margin-left: auto; }
+
+  // A part shows as a read-only row; tapping it opens its form in its place.
+  .ench-item {
+    background: var(--panel-surface-2); border: 1px solid var(--panel-surface-3); border-radius: 12px;
+    min-width: 0;
+  }
+  .ench-item.ench-open { border-color: var(--panel-accent); }
+  .ench-item-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px;
+    cursor: pointer; border-radius: 12px; min-width: 0;
+    &:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: -2px; }
+  }
+  .ench-item-row.ench-grid { display: grid; }
+  .ench-item-form {
+    display: flex; flex-direction: column; gap: 10px; padding: 12px; border-top: 1px solid var(--panel-surface-3);
+  }
+  .ench-item-form[hidden], .ench-new[hidden] { display: none; }
+  .ench-new {
+    display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px;
+    background: var(--panel-surface-2); border: 1px solid var(--panel-accent);
+  }
+  .ench-form-actions { display: flex; align-items: center; gap: 10px; margin-top: 2px; }
+  .ench-remove { font-size: 13px; font-weight: 650; --btn-fg: var(--panel-danger); padding: 6px 2px; }
+  .ench-done {
+    display: inline-flex; align-items: center; min-height: 32px; padding: 0 14px; border-radius: 10px;
+    background: var(--panel-surface-3); font-size: 13px; font-weight: 650; --btn-fg: var(--panel-text);
+  }
+  .ench-add[aria-expanded="true"] { border-style: solid; border-color: var(--panel-accent); }
+  .ench-list-head { font-size: 13px; color: var(--panel-text-3); padding: 0 13px; }
+  .ench-mode { min-width: 44px; }
+  .ench-sig-line { overflow-wrap: anywhere; min-width: 0; }
+  .ench-open-link { align-self: center; padding-bottom: 8px; }
+  .ench-inspector-head {
+    display: flex; align-items: center; gap: 10px;
+    h2 { font-size: 20px; font-weight: 700; }
+  }
+
+  // A field: its label above it, the label's ⓘ beside the label. The ⓘ's note
+  // spans the field, so the field is what it is positioned against.
+  .ench-field { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ench-field-wide { flex: 1 1 180px; select { width: 100% !important; } }
+  .ench-field-head { display: flex; align-items: center; min-height: 20px; }
+  .ench-field-label { font-size: 12px; font-weight: 650; color: var(--panel-text-3); letter-spacing: 0.02em; }
+  // The row, not the field, is what an ⓘ note spans, so a note beside a
+  // narrow field isn't squeezed to that field's width.
+  .ench-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; width: 100%; position: relative; }
+  .ench-fields > .ench-field { position: static; }
+  .panel-info-tip { white-space: pre-line; }
+  .ench-header + .panel-section-title { margin-top: 4px; }
+
+  // Rows of compact inputs under one row of column headings.
+  .ench-grid { display: grid; gap: 6px 8px; align-items: center; }
+  .ench-grid-head { position: relative; padding: 0 2px; }
+  .ench-row.ench-grid { display: grid; }
+  .ench-grid-traits { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 0 12px; }
+  .ench-grid-parts {
+    grid-template-columns: 28px minmax(60px, 110px) minmax(90px, 1fr) minmax(90px, 170px) 28px;
+  }
+  .ench-grid-routes { grid-template-columns: minmax(80px, 170px) 14px minmax(80px, 170px) 28px; }
+  .ench-grid-routes-enchantment { grid-template-columns: 96px minmax(80px, 170px) 14px minmax(80px, 170px) 28px; }
+  .ench-grid input.ench-input, .ench-grid select.ench-input { width: 100% !important; }
+  .ench-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ench-checkbox { width: 18px; height: 18px; margin: 0; accent-color: var(--panel-accent); }
+
+  // The app's duration box, its readback under it in the panel's colors.
+  .ench-duration { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  input.ench-input.ench-duration-input { width: 150px !important; }
+  .ench-grid .ench-duration, .ench-cell .ench-duration { flex: 1 1 auto; }
+  .ench-grid input.ench-input.ench-duration-input, .ench-cell input.ench-input.ench-duration-input { width: 100% !important; }
+  .familiar-arg-read { font-size: 12px; line-height: 1.3; color: var(--ench-link); }
+  .familiar-arg-read[data-unreadable="true"] { color: var(--panel-danger); }
+  .ench-setting .ench-duration { align-items: flex-end; }
+
+  .ench-errors { margin-bottom: 12px; }
+  .ench-errors ul { margin: 0; padding-left: 18px; }
+
+  // The enchantment builder's diagram.
+  .ench-diagram-wrap {
+    overflow-x: auto; background: var(--panel-bg); border: 1px solid var(--panel-line); border-radius: 12px;
+  }
+  .ench-diagram { position: relative; margin: 0 auto; }
+  .ench-diagram svg { position: absolute; left: 0; top: 0; }
+  .ench-node {
+    position: absolute; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 8px 12px;
+    background: var(--panel-surface-2); border: 1.5px solid var(--ench-edge); border-radius: 14px; color: var(--panel-text);
+    overflow: hidden;
+  }
+  .ench-node-name { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .ench-node-current { border: 2px solid var(--panel-accent); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.25); }
+  .ench-node-selected { background: #123068; }
+  .ench-node-here { font-size: 12px; color: var(--ench-link); font-weight: 650; }
+  .ench-any {
+    position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+    border: 1.5px dashed var(--ench-edge); font-size: 10px; color: var(--panel-text-3); background: var(--panel-surface);
+  }
+  .ench-label {
+    position: absolute; transform: translate(-50%, -50%); font-family: Menlo, ui-monospace, monospace; font-size: 11px;
+    color: var(--panel-text-2); background: var(--panel-surface); border: 1px solid var(--panel-surface-3);
+    border-radius: 999px; padding: 2px 8px; white-space: nowrap;
+  }
+  .ench-group { position: absolute; border: 1.5px dashed var(--ench-edge); border-radius: 18px; pointer-events: none; }
+  .ench-group-label { transform: none; color: var(--panel-text); border-color: var(--ench-edge); }
+
+  .ench-tabs {
+    display: inline-flex; flex-wrap: wrap; background: var(--panel-surface-2); border-radius: 12px; padding: 3px; gap: 3px;
+    a {
+      display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 9px;
+      font-family: Menlo, ui-monospace, monospace; font-size: 13px; font-weight: 600; color: var(--panel-text-2);
+    }
+    .ench-tab-on { background: var(--panel-accent); color: #fff; }
+  }
+
+  // "In the Arcana editor": method signatures grouped by where they come from.
+  .ench-from { font-size: 12px; font-weight: 650; color: var(--panel-text-3); margin: 12px 2px 2px; }
+  .ench-from:first-of-type { margin-top: 2px; }
+  .ench-sig {
+    display: flex; align-items: center; gap: 8px; padding: 5px 2px; position: relative;
+    font-family: Menlo, ui-monospace, monospace; font-size: 12.5px; border-top: 1px solid var(--panel-line);
+    overflow-wrap: anywhere;
+  }
+  .ench-from + .ench-sig { border-top: 0; }
+  .ench-sig-cast { white-space: nowrap; }
+  .ench-sig .panel-info-tip { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+
+  // A spell attuned to an invocation, its code as the Arcana editor draws it.
+  .ench-invocation { display: flex; flex-direction: column; gap: 8px; }
+  .ench-invocation-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ench-spell { border: 1px solid var(--panel-surface-3); border-radius: 12px; overflow: hidden; background: var(--panel-surface-2); }
+  .ench-spell-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 14px; }
+  .ench-spell-off > .ench-spell-head > strong, .ench-spell-off > .ench-arcana { opacity: 0.45; }
+  .ench-spell > summary { list-style: none; cursor: pointer; &::-webkit-details-marker { display: none; } }
+
+  .ench-timeline { position: relative; padding: 6px 14px; }
+  .ench-tl { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+  .ench-tl-time { width: 104px; text-align: right; font-weight: 650; flex: none; font-size: 14px; white-space: nowrap; }
+  .ench-tl-on { background: rgba(37, 99, 235, 0.14); border-radius: 10px; margin: 0 -8px; padding: 8px; }
+
+  // The live page's rows.
+  .ench-list { background: var(--panel-surface); border: 1px solid var(--panel-line); border-radius: 14px; }
+  .ench-r {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 44px; padding: 8px 14px;
+    & + .ench-r { border-top: 1px solid var(--panel-line); }
+  }
+  .ench-r-name { flex: 1 1 0; font-weight: 650; min-width: 0; }
+  .ench-r-controls { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+  details.ench-r > summary {
+    list-style: none; cursor: pointer; flex: 1 1 100%; align-items: center; min-height: 28px;
+    &::-webkit-details-marker { display: none; }
+    &::after { content: "›"; font-size: 20px; line-height: 1; color: var(--panel-text-3); transition: transform 0.15s; }
+  }
+  details.ench-r[open] > summary::after { transform: rotate(90deg); }
+  // A closed <details> still lays out its empty content box, which a flex row
+  // would space out below the summary, so these rows are blocks.
+  details.ench-r { display: block; }
+  details.ench-r > .ench-r-controls { margin-top: 10px; }
+
+  textarea.ench-copy {
+    font-family: Menlo, monospace !important; font-size: 11.5px !important; line-height: 1.6;
+    background: #21374F !important; border-color: #4F677F !important; color: #ABB2BF !important;
+    white-space: pre; min-height: 320px;
+  }
+}
+
+// Arcana blocks in the editor's own look, read-only.
+.ench-arcana {
+  background: #21374F; padding: 2px 10px 6px; font-family: Menlo, monospace; color: #ABB2BF;
+
+  .statement {
+    position: relative; margin: 5px 0; border: 1px solid #4F677F; border-radius: 5px; background: #013080;
+    padding: 14px 12px 12px 25px;
+  }
+  .statement.commented { opacity: 0.5; filter: grayscale(0.8) brightness(0.9); }
+  .obj-info { position: absolute; top: 2px; left: 20px; font-size: 10px; white-space: nowrap; }
+  .obj-data { position: absolute; right: 4px; bottom: 1px; font-size: 10px; }
+  .obj-type { color: #E5C07B; }
+  .obj-varname { color: #61AFEF; }
+  .obj-args { display: flex; flex-wrap: wrap; align-items: center; margin-top: 5px; font-size: 12px; min-height: 10px; }
+  .obj-input {
+    display: inline-block; margin: 3px 1px; border: 1px solid #4F677F; border-radius: 4px; background: #6481A1;
+    color: #f0f0f0; font-size: 12px; height: 18px; line-height: 16px; padding: 0 4px; max-width: 220px;
+    min-width: 30px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
+  .obj-ref { color: #9fd0ff; }
+  .content {
+    position: relative; width: 100%; min-height: 10px; padding-left: 4px;
+    &::before {
+      content: ""; position: absolute; left: -5px; top: 0; width: 2px; height: 100%;
+      border: 1px solid #4F677F; border-right: none;
+    }
+  }
+  .inline-comment { margin: 4px 0; padding: 2px 8px; font-size: 12px; font-style: italic; color: rgba(211, 211, 211, 0.55); }
+  .statement:has(> .obj-args:empty) {
+    padding-top: 8px; padding-bottom: 8px;
+    .obj-info { position: relative; top: 0; left: 0; font-size: 13px; }
+    .obj-args { display: none; }
+  }
+}
+
+// An instance's "Change form" dialog, in the site's modal and this page's
+// dark panel look. The modal's own h3 rule is blue and centered, so the title
+// is set back here.
+.modal-content.ench-dialog {
+  width: 520px;
+  text-align: left;
+
+  .panel-dialog-title { color: var(--panel-text); font-size: 20px; text-align: left; margin: 0; flex: 1 1 0; }
+  .ench-dialog-head { display: flex; align-items: center; gap: 10px; }
+  .ench-dialog-head + .panel-section-title { margin-top: 14px; }
+  .ench-list > form { margin: 0; }
+  .ench-list > form + form { border-top: 1px solid var(--panel-line); }
+  .ench-shift { width: 100%; text-align: left; cursor: pointer; border-radius: 14px; }
+  .ench-shift:hover { background: var(--panel-surface-2); }
+}

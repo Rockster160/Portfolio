@@ -6,7 +6,7 @@ class SectionsController < ApplicationController
     @section = @list.sections.new(section_params)
 
     if @section.save
-      trigger(:added, @section)
+      invoke(:added, @section)
       redirect_to @list, notice: "Section created."
     else
       redirect_to @list, alert: @section.errors.full_messages.join(", ")
@@ -15,7 +15,7 @@ class SectionsController < ApplicationController
 
   def update
     if @section.update(section_params)
-      trigger(:changed, @section)
+      invoke(:changed, @section)
       redirect_to @list, notice: "Section updated."
     else
       redirect_to @list, alert: @section.errors.full_messages.join(", ")
@@ -25,17 +25,17 @@ class SectionsController < ApplicationController
   def destroy
     ListItem.unscoped.where(section_id: @section.id).update_all(section_id: nil)
     @section.destroy
-    trigger(:removed, @section)
+    invoke(:removed, @section)
     redirect_to @list, notice: "Section deleted."
   end
 
   private
 
-  def trigger(action, section)
+  def invoke(action, section)
     # added | changed | removed
     return if section.blank?
 
-    jil_trigger(:section, section.with_jil_attrs(action: action))
+    invoke_scope(:section, section.with_arcana_attrs(action: action))
   end
 
   def set_list

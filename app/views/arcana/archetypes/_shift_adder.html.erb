@@ -1,0 +1,15 @@
+<%# The form "+ Shift" opens: a new shift with its first route. On an enchantment's page the route is that enchantment's. %>
+<% route = enchantment ? { from: "$from", to: "$to", enchantment: enchantment } : { from: "$from", to: "$to" } %>
+<div class="ench-new" data-ench-panel="new-shift" hidden>
+  <div class="ench-adder" data-ench-add="shifts" data-ench-shape="<%= { name: "$name", routes: [route] }.to_json %>">
+    <%= ench_field("Name", id: "ench-new-shift-name", info: ArchetypesHelper::NAME_INFO) do %>
+      <input type="text" id="ench-new-shift-name" class="ench-input ench-mono ench-name" name="name" required placeholder="<%= ArchetypesHelper::NAME_EXAMPLES[:shift] %>" autocomplete="off" autocapitalize="off">
+    <% end %>
+    <%= ench_field("From", id: "ench-new-shift-from", info: ArchetypesHelper::FROM_INFO) do %>
+      <select id="ench-new-shift-from" class="ench-input" name="from" required><%= options_for_select(ArchetypesHelper::BLANK_OPTION) %><%= ench_from_options(@spec, enchantment, nil) %></select>
+    <% end %>
+    <%= ench_field("To", id: "ench-new-shift-to") do %>
+      <select id="ench-new-shift-to" class="ench-input" name="to" required><%= options_for_select(ArchetypesHelper::BLANK_OPTION) %><%= ench_to_options(@spec, enchantment, nil) %></select>
+    <% end %>
+  </div>
+</div>

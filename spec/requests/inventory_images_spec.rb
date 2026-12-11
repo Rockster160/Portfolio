@@ -2,9 +2,9 @@ require "rails_helper"
 
 # Photos on a box, from the Inventory app.
 #
-# The upload goes through ByteImageIntake rather than straight to the
+# The upload goes through ImageIntake rather than straight to the
 # attachment, so the bar an image has to clear here is the one it clears in
-# Byte: the same type allowlist, the same size ceiling, the same HEIC
+# Familiar: the same type allowlist, the same size ceiling, the same HEIC
 # transcode. Two places deciding separately what counts as a picture is two
 # places for them to disagree, and the disagreement only ever shows up as a
 # broken thumbnail nobody can explain.
@@ -49,7 +49,7 @@ RSpec.describe "Inventory photos", type: :request do
     expect(labelled.reload.images.count).to eq(1)
   end
 
-  it "refuses something that isn't a picture on the same terms Byte does" do
+  it "refuses something that isn't a picture on the same terms Familiar does" do
     file = Tempfile.new(["notes", ".txt"])
     file.write("not an image")
     file.rewind

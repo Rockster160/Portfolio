@@ -128,7 +128,7 @@ module SimpleFin
         available:    dollars(account.available_balance_cents),
         balance_date: account.balance_date,
       }
-      ::Jil.trigger(::User.me, :bank_balance, balance, auth: :trigger)
+      ::Arcana.invoke(::User.me, :bank_balance, balance, auth: :invoke)
     end
 
     def announce_total
@@ -141,7 +141,7 @@ module SimpleFin
         slug:    :total,
         balance: dollars(cents),
       }
-      ::Jil.trigger(::User.me, :bank_balance, total, auth: :trigger)
+      ::Arcana.invoke(::User.me, :bank_balance, total, auth: :invoke)
     end
 
     def dollars(cents)

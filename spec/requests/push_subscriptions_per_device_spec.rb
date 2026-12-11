@@ -11,47 +11,47 @@ RSpec.describe "Push subscription registration", type: :request do
 
   before { post login_path, params: { user: { username: user.username, password: "password123" } } }
 
-  def subscribe(endpoint, channel: "byte", device_id: nil)
+  def subscribe(endpoint, channel: "familiar", device_id: nil)
     body = { endpoint: endpoint, channel: channel, keys: { auth: "a-#{endpoint}", p256dh: "p-#{endpoint}" } }
     body[:device_id] = device_id if device_id
 
     post "/push_notification_subscribe",
       params:  body.to_json,
-      headers: { "Content-Type" => "application/json", "JarvisPushVersion" => "2" }
+      headers: { "Content-Type" => "application/json", "IncantationPushVersion" => "2" }
   end
 
-  def unsubscribe(endpoint, channel: "byte")
+  def unsubscribe(endpoint, channel: "familiar")
     post "/push_notification_unsubscribe",
       params:  { endpoint: endpoint, channel: channel }.to_json,
       headers: { "Content-Type" => "application/json" }
   end
 
-  def byte_subs = user.push_subs.for_channel(:byte)
+  def familiar_subs = user.push_subs.for_channel(:familiar)
 
   describe "two devices on one channel" do
     it "keeps a registered row for each instead of one overwriting the other", :aggregate_failures do
       subscribe(phone)
       subscribe(desktop)
 
-      expect(byte_subs.pluck(:endpoint)).to contain_exactly(phone, desktop)
-      expect(user.all_push_subs_for_channel(:byte).pluck(:endpoint)).to contain_exactly(phone, desktop)
-      expect(byte_subs.find_by(endpoint: phone).registered_at).to be_present
+      expect(familiar_subs.pluck(:endpoint)).to contain_exactly(phone, desktop)
+      expect(user.all_push_subs_for_channel(:familiar).pluck(:endpoint)).to contain_exactly(phone, desktop)
+      expect(familiar_subs.find_by(endpoint: phone).registered_at).to be_present
     end
 
     it "re-registering the same device updates its row rather than adding one" do
       subscribe(phone)
-      original = byte_subs.sole
+      original = familiar_subs.sole
       travel_to(1.hour.from_now) { subscribe(phone) }
 
-      expect(byte_subs.sole.id).to eq(original.id)
-      expect(byte_subs.sole.registered_at).to be > original.registered_at
+      expect(familiar_subs.sole.id).to eq(original.id)
+      expect(familiar_subs.sole.registered_at).to be > original.registered_at
     end
 
     it "keeps channels apart" do
       subscribe(phone)
       subscribe(phone, channel: "whisper")
 
-      expect(byte_subs.pluck(:endpoint)).to eq([phone])
+      expect(familiar_subs.pluck(:endpoint)).to eq([phone])
       expect(user.push_subs.for_channel(:whisper).pluck(:endpoint)).to eq([phone])
     end
   end
@@ -66,14 +66,14 @@ RSpec.describe "Push subscription registration", type: :request do
     it "retires only the device that asked" do
       unsubscribe(desktop)
 
-      expect(byte_subs.find_by(endpoint: desktop).registered_at).to be_nil
-      expect(byte_subs.find_by(endpoint: phone).registered_at).to be_present
+      expect(familiar_subs.find_by(endpoint: desktop).registered_at).to be_nil
+      expect(familiar_subs.find_by(endpoint: phone).registered_at).to be_present
     end
 
     it "leaves both alone when it can't tell which device it is" do
       unsubscribe("")
 
-      expect(user.all_push_subs_for_channel(:byte).count).to eq(2)
+      expect(user.all_push_subs_for_channel(:familiar).count).to eq(2)
     end
   end
 
@@ -87,7 +87,7 @@ RSpec.describe "Push subscription registration", type: :request do
       subscribe(phone, device_id: phone_id)
       subscribe("#{phone}-REISSUED", device_id: phone_id)
 
-      expect(byte_subs.sole.endpoint).to eq("#{phone}-REISSUED")
+      expect(familiar_subs.sole.endpoint).to eq("#{phone}-REISSUED")
     end
 
     # How often a device loses its address is what says whether pushes are
@@ -98,24 +98,24 @@ RSpec.describe "Push subscription registration", type: :request do
       subscribe("#{phone}-REISSUED", device_id: phone_id)
       subscribe("#{phone}-AGAIN", device_id: phone_id)
 
-      expect(byte_subs.sole.endpoint_changes).to eq(2)
+      expect(familiar_subs.sole.endpoint_changes).to eq(2)
     end
 
     it "still tells two devices apart" do
       subscribe(phone, device_id: phone_id)
       subscribe(desktop, device_id: "device-123456")
 
-      expect(byte_subs.pluck(:endpoint)).to contain_exactly(phone, desktop)
+      expect(familiar_subs.pluck(:endpoint)).to contain_exactly(phone, desktop)
     end
 
     # The same install subscribes to more than one channel from the same origin
-    # (Jarvis, Agenda, Timers and Chores all share the apex), and each channel
+    # (Incantation, Agenda, Timers and Chores all share the apex), and each channel
     # is its own subscription.
     it "keeps one row per channel for the same device" do
       subscribe(phone, device_id: phone_id)
       subscribe(phone, channel: "whisper", device_id: phone_id)
 
-      expect(byte_subs.sole.channel).to eq("byte")
+      expect(familiar_subs.sole.channel).to eq("familiar")
       expect(user.push_subs.for_channel(:whisper).sole.channel).to eq("whisper")
     end
 
@@ -123,12 +123,12 @@ RSpec.describe "Push subscription registration", type: :request do
     # been re-issued is still findable the old way.
     it "adopts the row an older client left behind, rather than duplicating it" do
       subscribe(phone)
-      original = byte_subs.sole
+      original = familiar_subs.sole
 
       subscribe(phone, device_id: phone_id)
 
-      expect(byte_subs.sole.id).to eq(original.id)
-      expect(byte_subs.sole.device_id).to eq(phone_id)
+      expect(familiar_subs.sole.id).to eq(original.id)
+      expect(familiar_subs.sole.device_id).to eq(phone_id)
     end
 
     it "retires the device that asked, by name" do
@@ -136,11 +136,11 @@ RSpec.describe "Push subscription registration", type: :request do
       subscribe(desktop, device_id: "device-123456")
 
       post "/push_notification_unsubscribe",
-        params:  { device_id: phone_id, channel: "byte" }.to_json,
+        params:  { device_id: phone_id, channel: "familiar" }.to_json,
         headers: { "Content-Type" => "application/json" }
 
-      expect(byte_subs.find_by(endpoint: phone).registered_at).to be_nil
-      expect(byte_subs.find_by(endpoint: desktop).registered_at).to be_present
+      expect(familiar_subs.find_by(endpoint: phone).registered_at).to be_nil
+      expect(familiar_subs.find_by(endpoint: desktop).registered_at).to be_present
     end
   end
 
@@ -149,7 +149,7 @@ RSpec.describe "Push subscription registration", type: :request do
   it "accepts keys sent flat rather than nested" do
     post "/push_notification_subscribe",
       params:  { endpoint: phone, channel: "timers", auth: "a", p256dh: "p" }.to_json,
-      headers: { "Content-Type" => "application/json", "JarvisPushVersion" => "2" }
+      headers: { "Content-Type" => "application/json", "IncantationPushVersion" => "2" }
 
     expect(response).to have_http_status(:ok)
     expect(user.push_subs.for_channel(:timers).sole).to be_pushable
@@ -161,20 +161,20 @@ RSpec.describe "Push subscription registration", type: :request do
     subscribe("")
 
     expect(response).to have_http_status(:bad_request)
-    expect(byte_subs).to be_empty
+    expect(familiar_subs).to be_empty
   end
 
   # Signed in as someone else on this browser earlier, then back as yourself:
   # their notifications stop coming here.
   it "takes the browser off whoever it was registered to before", :aggregate_failures do
     other = create(:user)
-    earlier = other.push_subs.create!(channel: :byte, endpoint: desktop, auth: "a", p256dh: "p", registered_at: 1.day.ago)
-    elsewhere = other.push_subs.create!(channel: :byte, endpoint: phone, auth: "a", p256dh: "p", registered_at: 1.day.ago)
+    earlier = other.push_subs.create!(channel: :familiar, endpoint: desktop, auth: "a", p256dh: "p", registered_at: 1.day.ago)
+    elsewhere = other.push_subs.create!(channel: :familiar, endpoint: phone, auth: "a", p256dh: "p", registered_at: 1.day.ago)
 
     subscribe(desktop)
 
-    expect(other.all_push_subs_for_channel(:byte)).to eq([elsewhere])
+    expect(other.all_push_subs_for_channel(:familiar)).to eq([elsewhere])
     expect(earlier.reload.retired_at).to be_present
-    expect(user.all_push_subs_for_channel(:byte).pluck(:endpoint)).to eq([desktop])
+    expect(user.all_push_subs_for_channel(:familiar).pluck(:endpoint)).to eq([desktop])
   end
 end

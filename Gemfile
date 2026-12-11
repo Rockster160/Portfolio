@@ -39,8 +39,8 @@ gem "chronic", "0.10.2"
 gem "erubis", "2.7.0"
 gem "exception_notification", "5.0.1"
 gem "fugit", "1.5.3"
-# Normalizes Byte image uploads (HEIC -> JPEG, downscale). Needs ImageMagick
-# with the heic delegate on the box; ByteImageNormalizer degrades gracefully
+# Normalizes Familiar image uploads (HEIC -> JPEG, downscale). Needs ImageMagick
+# with the heic delegate on the box; ImageNormalizer degrades gracefully
 # when it's missing rather than storing something no model can read.
 gem "image_processing", "~> 1.12"
 gem "inline_svg", "1.8.0"
@@ -77,7 +77,7 @@ gem "ed25519"
 # / cap dependencies
 # gem "pretty_logger", path: "../pretty_logger"
 gem "pretty_logger", "1.4.6"
-# Jil Parser gems
+# Arcana Parser gems
 gem "dentaku"
 
 # Needed in prod so that we can deploy via SSH
