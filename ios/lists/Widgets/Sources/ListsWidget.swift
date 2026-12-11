@@ -198,7 +198,7 @@ struct ListsWidgetView: View {
   }
 }
 
-/// One list as the board draws a button: a dark disc washed with the list's color, its icon in the
+/// One list as the hearth draws a button: a dark disc washed with the list's color, its icon in the
 /// middle, its name under it, and how many items are left on it when the widget counts that list.
 struct ListButton: View {
   var list: ListSummary
@@ -207,13 +207,13 @@ struct ListButton: View {
   @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    let tint = Color(css: list.color) ?? WidgetCircleButton.task
+    let tint = Color(css: list.color) ?? WidgetCircleButton.spell
     VStack(spacing: 3) {
       ZStack {
         Circle().fill(WidgetCircleButton.disc)
         Circle().fill(tint.opacity(0.16))
         Circle().strokeBorder(tint.opacity(0.75), lineWidth: max(size / 18, 1.5))
-        BuddyIcon(name: ListIcon.drawable(list.icon), size: size * 0.46, color: SitePalette.dark.text)
+        FamiliarIcon(name: ListIcon.drawable(list.icon), size: size * 0.46, color: SitePalette.dark.text)
       }
       .frame(width: size, height: size)
       .overlay(alignment: .topTrailing) {

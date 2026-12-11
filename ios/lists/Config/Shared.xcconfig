@@ -7,7 +7,7 @@ LISTS_APP_GROUP = group.com.ardesian.lists
 LISTS_SLASH = /
 LISTS_SERVER_URL = https:$(LISTS_SLASH)/ardesian.com
 
-// Read through AppIdentity by the code shared with Buddy (ios/buddy/Shared/Core).
+// Read through AppIdentity by the code shared with Familiar (ios/familiar/Shared/Core).
 APP_NAME = Lists
 APP_SCHEME = lists
 // The server files a sign-in under the app its user agent names.

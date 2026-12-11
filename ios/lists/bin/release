@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 # Sends a Lists version to App Review and the App Store, pausing for anything
-# only a person can do (ios/buddy/README.md, Shipping).
+# only a person can do (ios/familiar/README.md, Shipping).
 require_relative "../app_store"
 require_relative "../../script/app_store/release"
 

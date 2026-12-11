@@ -1,0 +1,457 @@
+name: Familiar
+options:
+  bundleIdPrefix: com.ardesian
+  deploymentTarget:
+    # 17 for iPads that stop there. Alarms (26), Control Center buttons (18) and widget reload
+    # pushes (26) are behind availability checks, so an older device runs without them.
+    iOS: "17.0"
+    watchOS: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  # Marks the project as checked against this Xcode, so it stops offering the
+  # settings below as an upgrade. Raise it with Xcode and take what it offers here.
+  xcodeVersion: "27.2"
+
+# On-device speaker diarization for meetings and interviews taken out loud (SpeakerTracker.swift).
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio
+    exactVersion: 0.18.0
+
+configFiles:
+  Debug: Config/Shared.xcconfig
+  Release: Config/Shared.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # iPhone and iPad; the Mac runs the same app through Mac Catalyst (SUPPORTS_MACCATALYST).
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  # A scheme here survives regenerating; one Xcode makes for itself is wiped by it.
+  Familiar:
+    type: application
+    scheme:
+      # Run only replaces a Familiar that Xcode itself started. One opened any other way (macOS
+      # reopening it after a permission change, the Dock) would keep running beside the new one,
+      # so a Mac build first quits whatever Familiar is running, the same as choosing Quit.
+      preActions:
+        - name: Quit the running Mac Familiar
+          settingsTarget: Familiar
+          # Not for `bin/ios familiar check`, which compiles a copy and must never touch a running
+          # Familiar.
+          script: |
+            [ "$EFFECTIVE_PLATFORM_NAME" = "-maccatalyst" ] && [ -z "$IOS_CHECK" ] || exit 0
+            /usr/bin/osascript -e 'if application id "'"$PRODUCT_BUNDLE_IDENTIFIER"'" is running then tell application id "'"$PRODUCT_BUNDLE_IDENTIFIER"'" to quit' || true
+    platform: iOS
+    sources:
+      - App
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID)
+        PRODUCT_NAME: Familiar
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Each pet's icon (AppIcon-<theme>), so the app can wear the one it opens to (AppIcon.swift).
+        ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: App/Familiar.entitlements
+        INFOPLIST_FILE: App/Info.plist
+        # The Mac keeps the bundle id, so it's the same app on the App Store and in TestFlight,
+        # and lays the site out at the Mac's own size rather than as a scaled-down iPad.
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        TARGETED_DEVICE_FAMILY: "1,2,6"
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/Familiar-mac.entitlements
+    entitlements:
+      path: App/Familiar.entitlements
+      properties:
+        aps-environment: development
+        com.apple.security.application-groups:
+          - $(FAMILIAR_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.background-delivery: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.usernotifications.time-sensitive: true
+        # Passwords saved for the site are offered on the app's login page; the
+        # site's /.well-known/apple-app-site-association names this app back.
+        com.apple.developer.associated-domains:
+          - webcredentials:ardesian.com
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Arcana Familiar
+        # The Mac's menu bar and About box read the bundle name, which otherwise is PRODUCT_NAME.
+        CFBundleName: Arcana Familiar
+        # Lets Siri take "Familiar" for the app's name in a phrase ("Tell Familiar …").
+        INAlternativeAppNames:
+          - INAlternativeAppName: Familiar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(FAMILIAR_APP_GROUP)
+        AppServerURL: $(FAMILIAR_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        # Lets a Local.xcconfig point at a dev server on http (localhost, a LAN IP or
+        # .local name); anything public still needs HTTPS.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        # Answers export compliance for every build: HTTPS only, nothing of its own.
+        ITSAppUsesNonExemptEncryption: false
+        # The site's own domains. Only on these does the app's web view run service workers, which
+        # is what keeps a copy of the Familiar page on the phone to open with no signal.
+        WKAppBoundDomains:
+          - ardesian.com
+          - familiar.ardesian.com
+          - localhost
+          - familiar.localhost
+        UILaunchScreen: {}
+        UIAppFonts:
+          - terminess-reg.ttf
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: true
+        UIBackgroundModes:
+          - audio
+          - remote-notification
+          - fetch
+          - processing
+          - location
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.ardesian.arcana-familiar.refresh
+          - com.ardesian.arcana-familiar.flush
+        CFBundleURLTypes:
+          - CFBundleURLName: com.ardesian.arcana-familiar
+            CFBundleURLSchemes:
+              - familiar
+        NSLocationWhenInUseUsageDescription: Lets your spells act on where you are, like when you get home.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With Always, arriving and leaving places works even when the app is closed.
+        NSHealthShareUsageDescription: Logs your workouts with their type, duration and calories, and can send daily totals like steps and sleep.
+        NSHealthUpdateUsageDescription: Arcana Familiar doesn't save anything to Health.
+        NSCalendarsFullAccessUsageDescription: Shows your calendar in your agenda, and lets your spells use it.
+        NSRemindersFullAccessUsageDescription: Shows your reminders in your lists, and lets your spells use them.
+        NSContactsUsageDescription: Lets Familiar and your spells know who people are.
+        NSBluetoothAlwaysUsageDescription: Shows the battery level of your headphones and other connected accessories.
+        NSAlarmKitUsageDescription: Timers and alarms ring full screen, even on silent, like the Clock app.
+        NSCameraUsageDescription: Take a photo to send in a message.
+        NSPhotoLibraryUsageDescription: Attach a photo from your library to a message.
+        NSMicrophoneUsageDescription: Dictate a message, and record notes, meetings and interviews.
+        NSSpeechRecognitionUsageDescription: Turns what you say into a message.
+        NSUserActivityTypes:
+          - com.ardesian.arcana-familiar.command
+    dependencies:
+      - package: FluidAudio
+      - target: FamiliarWidgets
+      - target: FamiliarNotificationService
+      - target: FamiliarShare
+      - target: FamiliarWatch
+        platformFilter: iOS
+      - sdk: WidgetKit.framework
+      - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
+      - sdk: HealthKit.framework
+      - sdk: EventKit.framework
+      - sdk: Contacts.framework
+      - sdk: CoreLocation.framework
+      - sdk: CoreBluetooth.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: UserNotifications.framework
+      - sdk: WebKit.framework
+      - sdk: AlarmKit.framework
+      - sdk: WatchConnectivity.framework
+        platformFilter: iOS
+      - sdk: IOKit.framework
+        platformFilter: macOS
+
+  FamiliarWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widgets
+      - path: Shared
+        excludes:
+          - "Views/AppOnly*"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).widgets
+        PRODUCT_NAME: FamiliarWidgets
+        CODE_SIGN_ENTITLEMENTS: Widgets/FamiliarWidgets.entitlements
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Widgets/FamiliarWidgets-mac.entitlements
+        INFOPLIST_FILE: Widgets/Info.plist
+        SKIP_INSTALL: YES
+    entitlements:
+      path: Widgets/FamiliarWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(FAMILIAR_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Arcana Familiar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(FAMILIAR_APP_GROUP)
+        AppServerURL: $(FAMILIAR_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSSupportsLiveActivities: true
+        UIAppFonts:
+          - terminess-reg.ttf
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
+      - sdk: AlarmKit.framework
+
+  # Familiar on Apple Watch: the hot links picked for it, with its own queue, so it runs with the
+  # phone off or out of range. The phone hands it the sign-in and the links.
+  FamiliarWatch:
+    type: application
+    platform: watchOS
+    scheme: {}
+    sources:
+      - Watch
+      - Shared/Core/APIClient.swift
+      - Shared/Core/AppIdentity.swift
+      - Shared/Core/Confirmation.swift
+      - Shared/Core/JSONValue.swift
+      - Shared/Core/Keychain.swift
+      - Shared/Core/Models.swift
+      - Shared/Core/Outbox.swift
+      - Shared/Core/SharedStore.swift
+      - Shared/Core/WatchContext.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).watchkitapp
+        PRODUCT_NAME: FamiliarWatch
+        TARGETED_DEVICE_FAMILY: "4"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: Watch/FamiliarWatch.entitlements
+        INFOPLIST_FILE: Watch/Info.plist
+    entitlements:
+      path: Watch/FamiliarWatch.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(FAMILIAR_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Arcana Familiar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(FAMILIAR_BUNDLE_ID)
+        NSMicrophoneUsageDescription: Say what a voice hot link sends.
+        # Keeps a voice hot link's mic recording after the wrist drops and the screen sleeps.
+        UIBackgroundModes:
+          - audio
+        AppName: $(APP_NAME)
+        AppGroup: $(FAMILIAR_APP_GROUP)
+        AppServerURL: $(FAMILIAR_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+    dependencies:
+      - target: FamiliarWatchWidgets
+      - sdk: WatchConnectivity.framework
+      - sdk: UserNotifications.framework
+
+  # The watch face button that opens the watch's hot links, or one of its folders. It reads the
+  # folders the watch app shares in the App Group.
+  FamiliarWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - WatchWidgets
+      - Shared/Core/APIClient.swift
+      - Shared/Core/AppIdentity.swift
+      - Shared/Core/Confirmation.swift
+      - Shared/Core/JSONValue.swift
+      - Shared/Core/Keychain.swift
+      - Shared/Core/Models.swift
+      - Shared/Core/Outbox.swift
+      - Shared/Core/SharedStore.swift
+      - Shared/Core/WatchContext.swift
+      - Watch/Sources/WatchBattery.swift
+      - Watch/Sources/WatchFolder.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).watchkitapp.widgets
+        PRODUCT_NAME: FamiliarWatchWidgets
+        TARGETED_DEVICE_FAMILY: "4"
+        CODE_SIGN_ENTITLEMENTS: WatchWidgets/FamiliarWatchWidgets.entitlements
+        INFOPLIST_FILE: WatchWidgets/Info.plist
+        SKIP_INSTALL: YES
+    entitlements:
+      path: WatchWidgets/FamiliarWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(FAMILIAR_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+    info:
+      path: WatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Arcana Familiar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(FAMILIAR_APP_GROUP)
+        AppServerURL: $(FAMILIAR_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
+
+  FamiliarNotificationService:
+    type: app-extension
+    platform: iOS
+    # Linked only so the build's App Intents step finds the framework instead of warning.
+    dependencies:
+      - sdk: AppIntents.framework
+    sources:
+      - NotificationService
+      - path: Shared/Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).notification-service
+        PRODUCT_NAME: FamiliarNotificationService
+        CODE_SIGN_ENTITLEMENTS: NotificationService/FamiliarNotificationService.entitlements
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": NotificationService/FamiliarNotificationService-mac.entitlements
+        INFOPLIST_FILE: NotificationService/Info.plist
+        SKIP_INSTALL: YES
+    entitlements:
+      path: NotificationService/FamiliarNotificationService.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(FAMILIAR_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+    info:
+      path: NotificationService/Info.plist
+      properties:
+        CFBundleDisplayName: Arcana Familiar Notifications
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(FAMILIAR_APP_GROUP)
+        AppServerURL: $(FAMILIAR_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
+
+  FamiliarShare:
+    type: app-extension
+    platform: iOS
+    # Linked only so the build's App Intents step finds the framework instead of warning.
+    dependencies:
+      - sdk: AppIntents.framework
+    sources:
+      - Share
+      - path: Shared/Core
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).share
+        PRODUCT_NAME: FamiliarShare
+        CODE_SIGN_ENTITLEMENTS: Share/FamiliarShare.entitlements
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Share/FamiliarShare-mac.entitlements
+        INFOPLIST_FILE: Share/Info.plist
+        SKIP_INSTALL: YES
+    entitlements:
+      path: Share/FamiliarShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(FAMILIAR_APP_GROUP)
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Arcana Familiar
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppName: $(APP_NAME)
+        AppGroup: $(FAMILIAR_APP_GROUP)
+        AppServerURL: $(FAMILIAR_SERVER_URL)
+        AppKeychainGroup: $(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)
+        AppKeychainService: $(APP_KEYCHAIN_SERVICE)
+        AppScheme: $(APP_SCHEME)
+        AppUserAgent: $(APP_USER_AGENT)
+        AppBridgeName: $(APP_BRIDGE_NAME)
+        AppBackgroundSessionPrefix: $(APP_BACKGROUND_SESSION_PREFIX)
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule: >-
+              SUBQUERY (extensionItems, $extensionItem, SUBQUERY ($extensionItem.attachments,
+              $attachment, ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
+              OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+              OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
+              OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.vcard"
+              OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.mapkit.map-item"
+              ).@count > 0).@count > 0

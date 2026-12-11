@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AppBackgroundSessionPrefix</key>
+	<string>$(APP_BACKGROUND_SESSION_PREFIX)</string>
+	<key>AppBridgeName</key>
+	<string>$(APP_BRIDGE_NAME)</string>
+	<key>AppGroup</key>
+	<string>$(FAMILIAR_APP_GROUP)</string>
+	<key>AppKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)$(FAMILIAR_BUNDLE_ID)</string>
+	<key>AppKeychainService</key>
+	<string>$(APP_KEYCHAIN_SERVICE)</string>
+	<key>AppName</key>
+	<string>$(APP_NAME)</string>
+	<key>AppScheme</key>
+	<string>$(APP_SCHEME)</string>
+	<key>AppServerURL</key>
+	<string>$(FAMILIAR_SERVER_URL)</string>
+	<key>AppUserAgent</key>
+	<string>$(APP_USER_AGENT)</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.ardesian.arcana-familiar.refresh</string>
+		<string>com.ardesian.arcana-familiar.flush</string>
+	</array>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Arcana Familiar</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Arcana Familiar</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.ardesian.arcana-familiar</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>familiar</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Familiar</string>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Timers and alarms ring full screen, even on silent, like the Clock app.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Shows the battery level of your headphones and other connected accessories.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Shows your calendar in your agenda, and lets your spells use it.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to send in a message.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Lets Familiar and your spells know who people are.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Logs your workouts with their type, duration and calories, and can send daily totals like steps and sleep.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Arcana Familiar doesn't save anything to Health.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>With Always, arriving and leaving places works even when the app is closed.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Lets your spells act on where you are, like when you get home.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dictate a message, and record notes, meetings and interviews.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Attach a photo from your library to a message.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Shows your reminders in your lists, and lets your spells use them.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turns what you say into a message.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.ardesian.arcana-familiar.command</string>
+	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>terminess-reg.ttf</string>
+	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+		<string>remote-notification</string>
+		<string>fetch</string>
+		<string>processing</string>
+		<string>location</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict/>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>WKAppBoundDomains</key>
+	<array>
+		<string>ardesian.com</string>
+		<string>familiar.ardesian.com</string>
+		<string>localhost</string>
+		<string>familiar.localhost</string>
+	</array>
+</dict>
+</plist>

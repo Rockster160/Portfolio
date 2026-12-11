@@ -53,7 +53,7 @@ struct ListAccessoryView: View {
         ZStack {
           AccessoryWidgetBackground()
           VStack(spacing: 0) {
-            BuddyIcon(name: ListIcon.drawable(list?.icon), size: 18)
+            FamiliarIcon(name: ListIcon.drawable(list?.icon), size: 18)
             if let count = entry.count, count > 0 {
               Text("\(count)").font(SiteFont.arial(13, bold: true))
             }
@@ -61,7 +61,7 @@ struct ListAccessoryView: View {
         }
       } else {
         HStack(spacing: 6) {
-          BuddyIcon(name: ListIcon.drawable(list?.icon), size: 20)
+          FamiliarIcon(name: ListIcon.drawable(list?.icon), size: 20)
           VStack(alignment: .leading, spacing: 0) {
             Text(list?.name ?? "Lists").font(SiteFont.arial(15, bold: true)).lineLimit(1).widgetAccentable()
             if let count = entry.count {
