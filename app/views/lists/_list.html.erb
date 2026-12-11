@@ -1,14 +1,14 @@
-<% tasks = local_assigns[:tasks] %>
+<% spells = local_assigns[:spells] %>
 <div class="skinny-container list-container" data-list-id="<%= list.id %>" data-list-name="<%= list.name %>"
      data-shell-path="<%= list_path(list) %>" data-list-version="<%= list.version %>"
      data-title="<%= list.name %>">
-  <% if tasks.present? %>
-    <div class="task-trigger-btns">
-      <% tasks.each do |task| %>
-        <% if params[:t].to_s.match?(/\|#{task.id}\b/) %>
+  <% if spells.present? %>
+    <div class="spell-buttons">
+      <% spells.each do |spell| %>
+        <% if params[:t].to_s.match?(/\|#{spell.id}\b/) %>
           <div class="flex-break"></div>
         <% end %>
-        <%= render partial: "jil/tasks/trigger", locals: { task: task } %>
+        <%= render partial: "arcana/spells/invoke", locals: { spell: spell } %>
       <% end %>
     </div>
   <% end %>

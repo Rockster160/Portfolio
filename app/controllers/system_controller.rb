@@ -1,7 +1,7 @@
 class SystemController < ApplicationController
   before_action :require_me
 
-  # Buddy usage timestamps are UTC; spend is bucketed by local calendar day so a
+  # Familiar spend timestamps are UTC; spend is bucketed by local calendar day so a
   # late-night turn lands on the day it felt like, not the next UTC one.
   SPEND_ZONE = "America/Denver".freeze
   # A window of 1 means "last 24 hours, hour by hour"; the rest are rolling day windows.
@@ -9,7 +9,7 @@ class SystemController < ApplicationController
   SPEND_DEFAULT_DAYS = 30
   ERROR_STATUSES = %i[open resolved ignored].freeze
   TRANSACTION_PAGE = 100
-  MEMORY_PAGE = 200
+  LORE_PAGE = 200
   # A `timestamp` term in the search, with its comparison operator. Longest
   # operators first, or `>=` would match as `>` and leave a stray `=` behind.
   # A negated term (`-timestamp:`) deliberately does not match: it names dates
@@ -28,7 +28,7 @@ class SystemController < ApplicationController
 
   # A read-only gallery: every companion, every expression it can wear, and the
   # four mood axes + reach that decide when the picker reaches for it. The view
-  # reads Buddy::Faces and Buddy::Themes directly, so there is nothing to keep
+  # reads Familiar::Faces and Familiar::Themes directly, so there is nothing to keep
   # in step here.
   def expressions; end
 
@@ -52,7 +52,7 @@ class SystemController < ApplicationController
       {
         label: @users[user_id]&.first_name || "User ##{user_id}",
         color: @colors[user_id],
-        data:  @buckets.map { |bucket| (grouped[[bucket, user_id]] || 0) / Buddy::GPT::Pricing::MICROS_PER_DOLLAR.to_f },
+        data:  @buckets.map { |bucket| (grouped[[bucket, user_id]] || 0) / Familiar::Oracle::Pricing::MICROS_PER_DOLLAR.to_f },
       }
     }
     @total_micros = grouped.values.sum
@@ -147,7 +147,7 @@ class SystemController < ApplicationController
       return render(json: { message: message }, status: :unprocessable_entity)
     end
 
-    current_user.caches.dig_set(::BankChart::BALANCE_CACHE, :balance_keys, keys)
+    current_user.crystals.dig_set(::BankChart::BALANCE_CACHE, :balance_keys, keys)
     starts = Array(params[:starts]).map { |ms| ::Time.zone.at(ms.to_i / 1000) }
     render json: {
       balance_keys: keys.join(", "),
@@ -311,9 +311,9 @@ class SystemController < ApplicationController
     )
 
     updated = 0
-    # No ActionEventNotifier here on purpose: it fires a :event Jil trigger per
+    # No ActionEventNotifier here on purpose: it invokes :event once per
     # event, and a bulk recategorise of a whole search would stampede every
-    # watch and automation listening for one. ActionEventNotifier exists so
+    # lookout and spell attuned to one. ActionEventNotifier exists so
     # bulk paths can opt out — this is one.
     scope.includes(:action_event).find_each { |transaction|
       updated += 1 if transaction.apply_category(category)
@@ -325,96 +325,98 @@ class SystemController < ApplicationController
 
   # Everything a companion is holding about somebody, in one table.
   #
-  # Deliberately NOT in Byte. Buddy's own surface is for talking to; curating
-  # what it has kept — deleting a memory that landed wrong, dropping a severity
+  # Deliberately NOT in the Familiar app. The familiar's own surface is for talking to; curating
+  # what it has kept — deleting lore that landed wrong, dropping a severity
   # that reads too high, disarming a check-in — is administration, and putting
   # it in the chat would mean a companion that keeps offering to manage itself.
   # Dropped and done rows are kept deliberately — a companion's own judgement has
   # to be reversible — but they are not what this page is for. Written as a real
   # clause rather than a hidden default so it shows in the bar, and clearing it
   # is the same gesture as clearing anything else.
-  DEFAULT_MEMORY_QUERY = "(status:active OR status:deferred)".freeze
+  DEFAULT_LORE_QUERY = "(status:active OR status:deferred)".freeze
 
-  def memories
-    @kinds    = BuddyMemory.kinds.keys
-    @statuses = BuddyMemory.statuses.keys
-    @query    = params.key?(:q) ? params[:q].to_s.strip : DEFAULT_MEMORY_QUERY
+  def lore
+    @kinds    = Lore.kinds.keys
+    @statuses = Lore.statuses.keys
+    @query    = params.key?(:q) ? params[:q].to_s.strip : DEFAULT_LORE_QUERY
 
-    scope = BuddyMemory.includes(:user, :notes)
+    scope = Lore.includes(:user, :notes)
     scope = scope.query(@query) if @query.present?
 
     @total = scope.count
-    @memories = scope.order(Arel.sql("severity DESC, COALESCE(last_touched_at, created_at) DESC")).limit(MEMORY_PAGE)
-    @users = User.where(id: BuddyMemory.distinct.pluck(:user_id)).index_by(&:id)
-    @all_tags = BuddyMemory.pluck(:tags).flatten.compact.map(&:to_s).tally.sort_by { |t, n| [-n, t] }.first(30)
+    @lore = scope.order(Arel.sql("severity DESC, COALESCE(last_touched_at, created_at) DESC")).limit(LORE_PAGE)
+    @users = User.where(id: Lore.distinct.pluck(:user_id)).index_by(&:id)
+    @all_tags = Lore.pluck(:tags).flatten.compact.map(&:to_s).tally.sort_by { |t, n| [-n, t] }.first(30)
 
-    @kind_filters     = memory_filters(:kind, @kinds)
-    @status_filters   = memory_filters(:status, @statuses)
-    @who_filters      = memory_filters(:who, @users.each_value.map(&:first_name))
-    @tag_filters      = memory_filters(:tag, @all_tags.map(&:first))
+    @kind_filters     = lore_filters(:kind, @kinds)
+    @status_filters   = lore_filters(:status, @statuses)
+    @who_filters      = lore_filters(:who, @users.each_value.map(&:first_name))
+    @tag_filters      = lore_filters(:tag, @all_tags.map(&:first))
+
+    render :lore
   end
 
   # One field at a time, answered as JSON so a row edits in place.
-  def update_memory
-    memory  = BuddyMemory.find(params[:id])
+  def update_lore
+    entry  = Lore.find(params[:id])
     changed = {}
 
     if params.key?(:severity)
-      memory.severity = params[:severity].to_i.clamp(BuddyMemory::SEVERITY_RANGE.min, BuddyMemory::SEVERITY_RANGE.max)
-      changed[:severity] = memory.severity
+      entry.severity = params[:severity].to_i.clamp(Lore::SEVERITY_RANGE.min, Lore::SEVERITY_RANGE.max)
+      changed[:severity] = entry.severity
     end
 
     if params.key?(:priority)
-      memory.priority = params[:priority].to_i
-      changed[:priority] = memory.priority
+      entry.priority = params[:priority].to_i
+      changed[:priority] = entry.priority
     end
 
     if params.key?(:content)
-      memory.content = params[:content].to_s.strip.first(BuddyMemory::MAX_CONTENT)
-      changed[:content] = memory.content
+      entry.content = params[:content].to_s.strip.first(Lore::MAX_CONTENT)
+      changed[:content] = entry.content
     end
 
     if params.key?(:tags)
-      memory.tag_list = params[:tags].to_s.split(",")
-      changed[:tags] = memory.tag_list
+      entry.tag_list = params[:tags].to_s.split(",")
+      changed[:tags] = entry.tag_list
     end
 
-    if params.key?(:kind) && BuddyMemory.kinds.key?(params[:kind].to_s)
-      memory.kind = params[:kind].to_s
-      changed[:kind] = memory.kind
+    if params.key?(:kind) && Lore.kinds.key?(params[:kind].to_s)
+      entry.kind = params[:kind].to_s
+      changed[:kind] = entry.kind
     end
 
     # Dropping is what makes a companion's own judgement reversible, so putting
     # a row back has to be as cheap as taking it off.
-    if params.key?(:status) && BuddyMemory.statuses.key?(params[:status].to_s)
-      memory.status = params[:status].to_s
-      changed[:status] = memory.status
+    if params.key?(:status) && Lore.statuses.key?(params[:status].to_s)
+      entry.status = params[:status].to_s
+      changed[:status] = entry.status
     end
 
     # Disarming a check-in is the single most likely reason to open this page at
     # all, so it gets to be a plain field rather than a separate action.
     if params.key?(:check_in_at)
-      memory.check_in_at = params[:check_in_at].presence && Time.zone.parse(params[:check_in_at])
-      changed[:check_in_at] = memory.check_in_at&.iso8601
+      entry.check_in_at = params[:check_in_at].presence && Time.zone.parse(params[:check_in_at])
+      changed[:check_in_at] = entry.check_in_at&.iso8601
     end
 
-    return render(json: { error: memory.errors.full_messages.to_sentence }, status: :unprocessable_entity) unless memory.save
+    return render(json: { error: entry.errors.full_messages.to_sentence }, status: :unprocessable_entity) unless entry.save
 
     # A time set by hand is asked at that time, so it needs its job like any other.
-    BuddyCheckInWorker.perform_at(memory.check_in_at, memory.id) if memory.saved_change_to_check_in_at? && memory.check_in_at
+    FamiliarCheckInWorker.perform_at(entry.check_in_at, entry.id) if entry.saved_change_to_check_in_at? && entry.check_in_at
 
     render(json: changed)
   end
 
-  def destroy_memory
-    BuddyMemory.find(params[:id]).destroy!
-    redirect_to(memories_filter_path, notice: "Deleted.")
+  def destroy_lore
+    Lore.find(params[:id]).destroy!
+    redirect_to(lore_filter_path, notice: "Deleted.")
   end
 
   # What the companions were asked for and couldn't do. Open ones first, since
   # they're the only ones with anything to decide.
   def feature_requests
-    @requests = FeatureRequest.includes(:user, :byte_conversation, :feature_builds).order(
+    @requests = FeatureRequest.includes(:user, :conversation, :feature_builds).order(
       Arel.sql("CASE status WHEN 0 THEN 0 WHEN 1 THEN 1 ELSE 2 END, created_at DESC"),
     )
     @counts = FeatureRequest.group(:status).count
@@ -453,7 +455,7 @@ class SystemController < ApplicationController
     @sessions = FeatureBuilder.sessions
     @builds = FeatureBuild.where(user: current_user).newest.limit(30).to_a
     ids = @sessions.pluck("conversation_id").compact.map(&:to_i)
-    @conversations = ByteConversation.where(id: ids).index_by(&:id)
+    @conversations = Conversation.where(id: ids).index_by(&:id)
     @live = @sessions.select { |session| session["build_id"] }.index_by { |session| session["build_id"].to_i }
     @pending = FeatureBuilder.pending(current_user)
     @queue = MergeQueue.builds(current_user).to_a
@@ -486,15 +488,15 @@ class SystemController < ApplicationController
   # Opens the standing questions session on the Mini in the Claude app,
   # starting it first when it isn't running.
   def claude_questions
-    result = ByteLocal.questions_session
+    result = MacAgent.questions_session
     return redirect_to(result[:url], allow_other_host: true) if result[:url]
 
     notice = (
       case result[:failure]
       when :unreachable
-        "The Mini didn't answer. Is it awake and is Byte running?"
+        "The Mini didn't answer. Is it awake and is its Mac agent running?"
       when :outdated
-        "Byte on the Mini is running older code that doesn't know this button. Restart it."
+        "The Mac agent on the Mini is running older code that doesn't know this button. Restart it."
       else
         reason = result[:error].presence || "it didn't say why"
         "Claude didn't come up on the Mini: #{reason}"
@@ -513,7 +515,7 @@ class SystemController < ApplicationController
     step = params[:step].to_s.to_sym
     return head(:bad_request) unless SIGN_IN_STEPS.include?(step)
 
-    result = ByteLocal.sign_in(step, code: params[:code].presence)
+    result = MacAgent.sign_in(step, code: params[:code].presence)
     render json: result, status: result[:error] ? :unprocessable_entity : :ok
   end
 
@@ -590,7 +592,7 @@ class SystemController < ApplicationController
   def stop_claude
     build = FeatureBuild.where(user: current_user).find(params[:id])
     notice = (
-      if ByteLocal.builder(:stop, build_id: build.id)
+      if MacAgent.builder(:stop, build_id: build.id)
         build.update!(status: :stopped)
         "Stopped #{build.full_title}."
       else
@@ -686,13 +688,13 @@ class SystemController < ApplicationController
 
   # Filters as they were, so an edit doesn't dump you back at the top of an
   # unfiltered list.
-  def memories_filter_path
-    system_memories_path(q: params[:q])
+  def lore_filter_path
+    system_lore_path(q: params[:q])
   end
 
   # One chip per option: the query with that term added, or taken back out if
   # it's already in there. Same shape the banking page uses for its accounts.
-  def memory_filters(field, options)
+  def lore_filters(field, options)
     picked = selected_values(field)
 
     options.map { |option|
@@ -995,7 +997,7 @@ class SystemController < ApplicationController
   def daily_spend
     tz = ActiveSupport::TimeZone[SPEND_ZONE]
     start_date = tz.today - (@days - 1)
-    scope = BuddyUsage.where(created_at: start_date.in_time_zone(tz).beginning_of_day..)
+    scope = FamiliarUsage.where(created_at: start_date.in_time_zone(tz).beginning_of_day..)
     grouped = scope.group(spend_day_sql, :user_id).sum(:cost_micros)
     calls = scope.group(spend_day_sql).count
     buckets = (start_date..tz.today).to_a
@@ -1006,7 +1008,7 @@ class SystemController < ApplicationController
     tz = ActiveSupport::TimeZone[SPEND_ZONE]
     end_hour = tz.now.beginning_of_hour
     start_hour = end_hour - 23.hours
-    scope = BuddyUsage.where(created_at: start_hour..)
+    scope = FamiliarUsage.where(created_at: start_hour..)
     grouped = scope.group(spend_hour_sql, :user_id).sum(:cost_micros)
     grouped = grouped.transform_keys { |(hour, user_id)| [hour.to_i, user_id] }
     calls = scope.group(spend_hour_sql).count.transform_keys(&:to_i)

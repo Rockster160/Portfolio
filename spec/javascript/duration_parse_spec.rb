@@ -1,8 +1,8 @@
 require "rails_helper"
 
-# The duration boxes on a prompt take whatever shape the number came out of
+# The duration boxes on a summons take whatever shape the number came out of
 # someone's head — "52", "1:32", "1h 32", "97m" — and say underneath what they
-# were read as. This covers the reading; `Parse Duration` (a Jil function task)
+# were read as. This covers the reading; `Parse Duration` (a sigil)
 # implements the identical rules server-side and is what actually stores the
 # value.
 RSpec.describe "parseDurationMinutes (JS-side)" do

@@ -11,32 +11,32 @@
     }.join("\n")
   }
   children = interaction.children.order(:created_at).to_a
-  executions = interaction.executions.to_a
+  cast_logs = interaction.cast_logs.to_a
   effects = interaction.effects.sort_by(&:id)
 %>
 
 <div class="act-head">
   <span class="act-time" title="<%= time_ago_in_words(interaction.created_at) %> ago"><%= stamp.call(interaction.created_at) %></span>
-  <span class="act-tool"><%= interaction.title %></span>
+  <span class="act-name"><%= interaction.title %></span>
   <span class="act-badge"><%= interaction.source.tr("_", " ") %></span>
   <% if interaction.indirect? %>
     <span class="act-badge">background</span>
-  <% elsif interaction.undo? %>
-    <span class="act-badge"><%= interaction.reverts&.undo? ? "redo" : "undo" %></span>
+  <% elsif interaction.dispel? %>
+    <span class="act-badge"><%= interaction.reverts&.dispel? ? "recast" : "dispel" %></span>
   <% end %>
-  <% if interaction.undone? %>
-    <span class="act-badge">undone <%= time_ago_in_words(interaction.undone_at) %> ago</span>
+  <% if interaction.dispelled? %>
+    <span class="act-badge">dispelled <%= time_ago_in_words(interaction.dispelled_at) %> ago</span>
   <% end %>
-  <% if interaction.undoable? %>
-    <%= button_to "Undo", interaction_undo_path(interaction), form_class: "act-undo-form", class: "act-undo" %>
+  <% if interaction.dispellable? %>
+    <%= button_to "Dispel", interaction_dispel_path(interaction), form_class: "act-dispel-form", class: "act-dispel" %>
   <% end %>
 </div>
 
-<% if effects.any? || executions.any? || children.any? %>
+<% if effects.any? || cast_logs.any? || children.any? %>
   <details class="act-tree"<%= " open" if depth.positive? %>>
     <summary><%= [
       (pluralize(effects.length, "change") if effects.any?),
-      (pluralize(executions.length, "run") if executions.any?),
+      (pluralize(cast_logs.length, "cast") if cast_logs.any?),
       (pluralize(children.length, "follow-on") if children.any?),
     ].compact.join(" · ") %></summary>
 
@@ -50,15 +50,15 @@
       <% end %>
     <% end %>
 
-    <% executions.each do |execution| %>
+    <% cast_logs.each do |cast_log| %>
       <div class="act-line act-muted">
-        ran <%= execution.task&.name || "inline code" %> · <%= execution.status %>
+        cast <%= cast_log.spell&.name || "inline code" %> · <%= cast_log.status %>
       </div>
     <% end %>
 
     <% if depth < 3 %>
       <% children.each do |child| %>
-        <div class="act-child<%= " act-undone" if child.undone? %>">
+        <div class="act-child<%= " act-dispelled" if child.dispelled? %>">
           <%= render "interactions/node", interaction: child, stamp: stamp, depth: depth + 1 %>
         </div>
       <% end %>

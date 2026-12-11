@@ -14,13 +14,13 @@ RSpec.describe Transcripts::Clean do
 
   def model_says(*texts)
     queue = texts.dup
-    allow_any_instance_of(Buddy::GPT::Client).to receive(:stream) { |_client, args|
+    allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream) { |_client, args|
       asked << args[:instructions].to_s
       {
         ok:    true,
         text:  (queue.length > 1 ? queue.shift : queue.first),
         model: "gpt-5.4-mini",
-        usage: FakeBuddyClient::DEFAULT_USAGE,
+        usage: FakeFamiliarClient::DEFAULT_USAGE,
       }
     }
   end

@@ -1,2 +1,2 @@
-import Sortable from "./jil/Sortable.min.js"
+import Sortable from "./arcana/Sortable.min.js"
 window.Sortable = Sortable

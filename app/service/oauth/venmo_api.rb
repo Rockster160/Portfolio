@@ -69,11 +69,11 @@ class Oauth::VenmoApi < Oauth::Base
       }).tap { |res|
         if res&.dig(:data, :error_code).present?
           if source == :venmo
-            Jarvis.say("Venmo via balance failed. Trying via bank...")
+            Notify.say("Venmo via balance failed. Trying via bank...")
             return charge_money(id, amount, note, source: :bank)
           else
-            MeCache.set(:venmo_error, res)
-            return "Failed to Venmo! Error stored in cache(venmo_error)"
+            MeCrystal.set(:venmo_error, res)
+            return "Failed to Venmo! Error stored in crystal(venmo_error)"
           end
         end
       }
@@ -106,7 +106,7 @@ class Oauth::VenmoApi < Oauth::Base
 
   def contact_by_name(name)
     @user.address_book.contact_by_name(name).tap { |contact|
-      Jarvis.ping("Unknown contact: '#{name}'.") if contact.nil?
+      Notify.ping("Unknown contact: '#{name}'.") if contact.nil?
     }
   end
 
@@ -133,7 +133,7 @@ class Oauth::VenmoApi < Oauth::Base
     venmo_id = contact_mapping[contact.id.to_s.to_sym]
     return venmo_id if venmo_id.present?
 
-    Jarvis.say("Searching for #{contact.name} in Venmo.")
+    Notify.say("Searching for #{contact.name} in Venmo.")
 
     user = search(venmo_username) if venmo_username.present?
     user ||= search(contact.raw[:name])
@@ -144,7 +144,7 @@ class Oauth::VenmoApi < Oauth::Base
     # `id.blank?` guard passes and Venmo is POSTed `user_id: "Push success"` —
     # surfacing as an opaque 400 instead of "no id found".
     if user.blank?
-      Jarvis.ping("Unable to find Venmo id for #{contact.name}.")
+      Notify.ping("Unable to find Venmo id for #{contact.name}.")
       return
     end
 

@@ -1,10 +1,10 @@
 module DeliveryEvents
-  # Jil triggers for the delivery list: `delivery:action:created`,
+  # Attuned spells for the delivery list: `delivery:action:created`,
   # `:updated`, `:delivered`, `:delayed`, `:cancelled`, `:declined`.
   #
   # AmazonOrder is a cache-backed PORO, so there are no model callbacks to hang
   # these off. Every writer goes through AmazonOrder.save though — both email
-  # parsers, the dashboard channel, and Buddy — so diffing what changed there
+  # parsers, the dashboard channel, and the familiar — so diffing what changed there
   # catches all of them at once and none of them has to remember to announce
   # itself.
 
@@ -13,13 +13,13 @@ module DeliveryEvents
   SCOPE = :delivery
 
   # The statuses an order can move INTO that are news on their own. Each is its
-  # own action, so "tell me if anything gets cancelled" is one listener rather
+  # own action, so "tell me if anything gets cancelled" is one attunement rather
   # than an `updated` filtered on a field.
   STATUS_ACTIONS = %i[cancelled declined].freeze
 
   # The fields that describe the DELIVERY. `email_ids` and `errors` are
   # bookkeeping that churns on every re-parse, and firing an `updated` because
-  # an email id got appended would make the trigger useless to listen on.
+  # an email id got appended would make the invocation useless to attune to.
   FACTS = %i[
     name
     listed_name
@@ -39,11 +39,11 @@ module DeliveryEvents
     return if user.nil?
 
     changes(index(before), index(after)).each { |action, row, was|
-      # `auth: :trigger` is the default, and it's here anyway: `Jil.trigger`
+      # `auth: :invoke` is the default, and it's here anyway: `Arcana.invoke`
       # takes keyword args after `data`, so without a keyword to pin it the
       # payload gets read as keywords and the call dies with "Invalid keyword
       # arguments provided". Same reason ListItem passes it.
-      ::Jil.trigger(user, SCOPE, payload(action, row, was), auth: :trigger)
+      ::Arcana.invoke(user, SCOPE, payload(action, row, was), auth: :invoke)
     }
   rescue StandardError => e
     # Announcing a write must never be able to lose it. The row is already
@@ -96,7 +96,7 @@ module DeliveryEvents
   end
 
   # Later than it was. A date moving EARLIER is good news and an ordinary
-  # update; only a slip is worth its own trigger.
+  # update; only a slip is worth its own invocation.
   def slipped?(was, now)
     old_day = day(was[:delivery_date])
     new_day = day(now[:delivery_date])
@@ -115,12 +115,12 @@ module DeliveryEvents
     nil
   end
 
-  # Flat, so a listener can filter on any of it the way it would any other
+  # Flat, so an attunement can filter on any of it the way it would any other
   # scope: `delivery:action:delayed`, `delivery:carrier:ups`,
   # `delivery:name:/desk/i`, `delivery:action:cancelled`.
   #
   # String keys, matching what ListItem hands over (`serialize` output) so a
-  # listener reads every scope the same way.
+  # attunement reads every scope the same way.
   def payload(action, row, was)
     {
       "action"          => action.to_s,
@@ -133,7 +133,7 @@ module DeliveryEvents
       "delivered"       => truthy?(row[:delivered]),
       # Blank while the order is active; otherwise `cancelled` or `declined`.
       "status"          => row[:status].to_s,
-      # What it was before this event, so a listener can tell a declined order
+      # What it was before this event, so an attunement can tell a declined order
       # that cleared from one that never had a problem.
       "previous_status" => (was[:status].to_s if was && was[:status].to_s != row[:status].to_s),
       "time_range"      => row[:time_range].to_s,

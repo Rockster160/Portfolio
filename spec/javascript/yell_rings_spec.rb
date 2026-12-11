@@ -1,11 +1,11 @@
 require "rails_helper"
 
 # A repeating yell plays its sound again and again while it stands, and stops
-# the moment it leaves the board's list.
+# the moment it leaves the hearth's list.
 RSpec.describe "Repeating yell rings" do
   def run(steps)
     JsRunner.eval_module(<<~JS)
-      const { initYellRings } = await import(#{Rails.root.join("app/javascript/src/pages/byte/buddy/yell_rings.js").to_s.to_json});
+      const { initYellRings } = await import(#{Rails.root.join("app/javascript/src/pages/familiar/yell_rings.js").to_s.to_json});
       const played = [];
       const timers = new Map();
       let next = 0;

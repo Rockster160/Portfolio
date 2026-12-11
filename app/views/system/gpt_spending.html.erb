@@ -9,11 +9,11 @@
   <div class="spend-header">
     <div class="spend-stats">
       <div class="spend-stat">
-        <div class="spend-stat-value"><%= Buddy::GPT::Pricing.format_micros(@total_micros) %></div>
+        <div class="spend-stat-value"><%= Familiar::Oracle::Pricing.format_micros(@total_micros) %></div>
         <div class="spend-stat-label"><%= @total_label %></div>
       </div>
       <div class="spend-stat">
-        <div class="spend-stat-value"><%= Buddy::GPT::Pricing.format_micros(@avg_micros) %></div>
+        <div class="spend-stat-value"><%= Familiar::Oracle::Pricing.format_micros(@avg_micros) %></div>
         <div class="spend-stat-label"><%= @avg_label %></div>
       </div>
       <div class="spend-stat">
@@ -39,7 +39,7 @@
         <div class="spend-legend-row">
           <span class="spend-swatch" style="background-color: <%= @colors[user_id] %>;"></span>
           <span class="spend-legend-model"><%= @users[user_id]&.first_name || "User ##{user_id}" %></span>
-          <span class="spend-legend-total"><%= Buddy::GPT::Pricing.format_micros(micros) %></span>
+          <span class="spend-legend-total"><%= Familiar::Oracle::Pricing.format_micros(micros) %></span>
         </div>
       <% end %>
       <div class="spend-legend-row">

@@ -15,7 +15,7 @@ module AppPush
     def sync(timer, reason)
       return unless timer&.countdown?
 
-      ::Buddy::Timers.audience(timer).each { |user|
+      ::Familiar::Timers.audience(timer).each { |user|
         AppPush.devices(user, feature: :live_activities).each { |device|
           sync_activity(device, timer, reason)
         }
@@ -107,7 +107,7 @@ module AppPush
     # Whether the phone holds an alarm for the timer: it rings timers or alarms
     # only when set to, and never a wait.
     def rings?(device, timer)
-      return false if ::Buddy::Timers.wait?(timer)
+      return false if ::Familiar::Timers.wait?(timer)
 
       device.preference?(alarm?(timer) ? :alarms_ring_alarms : :alarms_ring_timers)
     end
@@ -215,7 +215,7 @@ module AppPush
 
     def kind(timer)
       return :alarm if alarm?(timer)
-      return :wait if ::Buddy::Timers.wait?(timer)
+      return :wait if ::Familiar::Timers.wait?(timer)
 
       :timer
     end

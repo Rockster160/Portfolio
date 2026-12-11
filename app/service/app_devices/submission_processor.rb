@@ -1,6 +1,6 @@
 module AppDevices
-  # One thing the phone app queued — a command, a Buddy message, a trigger, a
-  # task press, a list tick, a log, an answer — received and carried out
+  # One thing the phone app queued — a command, a Familiar message, an invocation, a
+  # spell press, a list tick, a log, an answer — received and carried out
   # exactly once.
   #
   # The app retries until it hears back, so the same item can arrive several
@@ -9,7 +9,7 @@ module AppDevices
   # result and does nothing.
   class SubmissionProcessor
     # A press older than this is filed at the time it happened but never
-    # stamped onto a Buddy message, which orders its thread by creation time.
+    # stamped onto a Familiar message, which orders its thread by creation time.
     MESSAGE_BACKDATE_LIMIT = 1.day
     # A press sent to wait for its answer was given up on by the phone well
     # before this, so one arriving later is refused rather than run late. A
@@ -75,7 +75,7 @@ module AppDevices
     end
 
     # A hot link is called what its title says; anything else by its words. A
-    # task or routine press is named by the task once it runs, rather than by
+    # spell or ritual press is named by the spell once it runs, rather than by
     # the id the phone sent.
     def interaction_label
       value = key || text
@@ -87,7 +87,7 @@ module AppDevices
         }
       }
       title = link.to_h.with_indifferent_access[:title].presence
-      title || (text || key unless kind.in?(%w[task routine]))
+      title || (text || key unless kind.in?(%w[spell ritual]))
     end
 
     def pressed_at
@@ -121,10 +121,10 @@ module AppDevices
       response = Time.use_zone(params[:timezone].presence || user.timezone) {
         case kind.to_sym
         when :command then run_command
-        when :buddy then send_buddy(submission)
-        when :trigger then fire_trigger
-        when :task then run_task
-        when :routine then run_routine
+        when :familiar then send_familiar(submission)
+        when :invocation then invoke
+        when :spell then cast_spell
+        when :ritual then run_ritual
         when :list_toggle then toggle_list
         when :list_change then change_list
         when :log then EventLog.log!(user, name: key, notes: text, at: pressed_at)
@@ -154,32 +154,32 @@ module AppDevices
       }.compact
     end
 
-    def trigger!(scope, payload)
-      ::Jil.trigger(user, scope, payload, auth: :trigger, auth_id: user.id)
+    def invoke!(scope, payload)
+      ::Arcana.invoke(user, scope, payload, auth: :invoke, auth_id: user.id)
     end
 
     def run_command
       raise ArgumentError, "a command needs words" if text.blank?
 
-      trigger!(:ios_command, base_data.merge(text: text))
-      result = ::Jarvis.command(user, text, at: pressed_at)
+      invoke!(:ios_command, base_data.merge(text: text))
+      result = ::Incantation.speak(user, text, at: pressed_at)
       Array.wrap(result).first.to_s
     end
 
-    def send_buddy(submission)
+    def send_familiar(submission)
       signed_ids = Array(data[:attachment_signed_ids]).map(&:to_s).compact_blank
       raise ArgumentError, "a message needs words or a photo" if text.blank? && signed_ids.empty?
 
-      conversation = conversation_for_buddy
-      raise ArgumentError, "there is no Buddy conversation to send to" if conversation.nil?
-      # A slash command held from the Buddy page's queue is the page's to carry
-      # out, and its copy there sends it the next time Buddy opens.
-      if params[:source].to_s == "byte" && ::ByteMessageIntake.slash_command?(text.to_s)
-        return "Left for Buddy to send"
+      conversation = conversation_for_familiar
+      raise ArgumentError, "there is no Familiar conversation to send to" if conversation.nil?
+      # A slash command held from the Familiar page's queue is the page's to carry
+      # out, and its copy there sends it the next time Familiar opens.
+      if params[:source].to_s == "familiar" && ::MessageIntake.slash_command?(text.to_s)
+        return "Left for Familiar to send"
       end
 
       created = pressed_at > MESSAGE_BACKDATE_LIMIT.ago ? pressed_at : Time.current
-      message = ::ByteMessageIntake.call(
+      message = ::MessageIntake.call(
         user:                  user,
         conversation:          conversation,
         body:                  text.to_s,
@@ -194,18 +194,18 @@ module AppDevices
       nil
     end
 
-    def conversation_for_buddy
+    def conversation_for_familiar
       requested = data[:conversation_id].presence
-      found = user.byte_conversations.active.find_by(id: requested) if requested
-      found || ::ByteConversation.primary_for(user)
+      found = user.conversations.active.find_by(id: requested) if requested
+      found || ::Conversation.primary_for(user)
     end
 
-    # The key is read the way /jil/trigger reads a Shortcut's string, so
+    # The key is read the way /arcana/invoke reads a Shortcut's string, so
     # "garage:direction:open" fires `garage` with a direction. Data sent beside
     # it wins over what the string says.
-    def fire_trigger
-      scope, from_key = ::Jil::TriggerString.parse(key)
-      raise ArgumentError, "a trigger needs a key" if scope.blank?
+    def invoke
+      scope, from_key = ::Arcana::InvokeString.parse(key)
+      raise ArgumentError, "an invocation needs a key" if scope.blank?
 
       changes = batch? ? Array(data[:changes]).select { |change| change.is_a?(Hash) } : [data]
       changes.each { |change|
@@ -218,46 +218,46 @@ module AppDevices
             change
           end
         )
-        trigger!(scope, base_data.merge(payload))
+        invoke!(scope, base_data.merge(payload))
       }
       batch? ? "Sent #{changes.length} #{scope}" : "Sent #{scope}"
     end
 
     # A first sync of a whole address book arrives in batches; each change is
-    # still its own landing and its own trigger, as if it had come alone.
+    # still its own landing and its own invocation, as if it had come alone.
     def batch?
       data[:action].to_s == "batch"
     end
 
-    def run_task
-      task = user.accessible_tasks.find_by(id: key) || user.accessible_tasks.find_by(uuid: key)
-      raise ArgumentError, "no task #{key}" if task.nil?
+    def cast_spell
+      spell = user.accessible_spells.find_by(id: key) || user.accessible_spells.find_by(uuid: key)
+      raise ArgumentError, "no spell #{key}" if spell.nil?
 
-      run_as = task.user_id == user.id ? user : task.user
-      ::Jil::Executor.async_call(
+      run_as = spell.user_id == user.id ? user : spell.user
+      ::Arcana::Casting.async_call(
         run_as,
-        task.code,
+        spell.code,
         data.merge(base_data),
-        task:    task,
-        auth:    :run,
+        spell:   spell,
+        auth:    :cast,
         auth_id: user.id,
       )
-      "Running #{task.name}"
+      "Running #{spell.name}"
     end
 
-    def run_routine
-      routine = user.buddy_routines.find_by(id: key)
-      if routine.nil? && user.chore_household_id.present?
-        routine = ::BuddyRoutine.where(user_id: user.chore_household_user_ids).find_by(id: key)
+    def run_ritual
+      ritual = user.rituals.find_by(id: key)
+      if ritual.nil? && user.chore_household_id.present?
+        ritual = ::Ritual.where(user_id: user.chore_household_user_ids).find_by(id: key)
       end
-      raise ArgumentError, "no routine #{key}" if routine.nil?
-      raise ArgumentError, "#{routine.name} is turned off" unless routine.enabled?
+      raise ArgumentError, "no ritual #{key}" if ritual.nil?
+      raise ArgumentError, "#{ritual.name} is turned off" unless ritual.enabled?
 
-      conversation = ::ByteConversation.primary_for(user)
-      raise ArgumentError, "there is no Buddy conversation to run it in" if conversation.nil?
+      conversation = ::Conversation.primary_for(user)
+      raise ArgumentError, "there is no Familiar conversation to run it in" if conversation.nil?
 
-      ::Buddy::Routines.run!(routine, conversation: conversation)
-      "Ran #{routine.name}"
+      ::Familiar::Rituals.run!(ritual, conversation: conversation)
+      "Ran #{ritual.name}"
     end
 
     # A widget's tick names the item by id. A hot link names it, and an item
@@ -298,7 +298,7 @@ module AppDevices
       checked = ::ActiveModel::Type::Boolean.new.cast(data[:checked]) if data.key?(:checked)
       item.checked = checked
       unless was_deleted == item.deleted?
-        item.notify_jil(item.deleted? ? :removed : :added)
+        item.notify_arcana(item.deleted? ? :removed : :added)
       end
       "#{item.deleted? ? "Checked" : "Unchecked"} #{item.name}"
     end
@@ -313,7 +313,7 @@ module AppDevices
     # A Live Activity's button, pressed with no signal and carried out once it
     # lands, the same as the button does online.
     def control_timer
-      timer = user.timers.live.find_by(id: key) || ::Buddy::Timers.reachable(user, key)
+      timer = user.timers.live.find_by(id: key) || ::Familiar::Timers.reachable(user, key)
       raise ArgumentError, "that timer is gone" if timer.nil?
 
       case text.to_s.to_sym
@@ -324,7 +324,7 @@ module AppDevices
         timer.resume!
         timer.broadcast(reason: :resumed)
       when :confirm then timer.confirm!
-      when :cancel then ::Buddy::Timers.stop!(timer)
+      when :cancel then ::Familiar::Timers.stop!(timer)
       else raise ArgumentError, "unknown timer button #{text}"
       end
       "#{TIMER_DONE[text.to_sym]} #{timer.name.presence || "the timer"}"
@@ -332,7 +332,7 @@ module AppDevices
 
     def answer
       reply = Answer.call(user: user, data: data)
-      trigger!(:ios_notification_action, data.merge(base_data).merge(result: reply))
+      invoke!(:ios_notification_action, data.merge(base_data).merge(result: reply))
       reply
     end
   end

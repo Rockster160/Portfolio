@@ -4,8 +4,8 @@ const esbuild = require("esbuild");
 
 const configs = [
   { entry: "application.js", out: "app/assets/builds" },
-  { entry: "jil.js", out: "app/assets/builds" },
-  { entry: "jil_run_modal.js", out: "app/assets/builds" },
+  { entry: "arcana.js", out: "app/assets/builds" },
+  { entry: "arcana_run_modal.js", out: "app/assets/builds" },
   { entry: "icon_field.js", out: "app/assets/builds" },
   { entry: "sortable_standalone.js", out: "app/assets/builds" },
   { entry: "src/no_autofill.js", out: "app/assets/builds" }

@@ -8,7 +8,7 @@ RSpec.describe "Lists shell", type: :request do
   let(:list) { user.lists.create!(name: "Groceries") }
 
   before do
-    allow(::Jil).to receive(:trigger)
+    allow(::Arcana).to receive(:invoke)
     post login_path, params: { user: { username: user.username, password: "password123" } }
   end
 

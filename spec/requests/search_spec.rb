@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Global search", type: :request do
+RSpec.describe "Universal search", type: :request do
   let(:user) { create(:user) }
   let!(:list) { create(:list, name: "Zephyr groceries", user: user) }
 
@@ -25,7 +25,7 @@ RSpec.describe "Global search", type: :request do
     expect(lists["results"].first).to include(
       "group" => "lists",
       "id"    => list.id,
-      "url"   => Buddy::AppPages.url_for(list_path(list)),
+      "url"   => Familiar::AppPages.url_for(list_path(list)),
       "icon"  => "list",
     )
     expect(lists["results"].first.keys).to include("title", "subtitle")

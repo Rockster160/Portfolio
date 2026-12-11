@@ -26,7 +26,7 @@ class ListItemsController < ApplicationController
 
     return render json: { errors: "Cannot create item without a name." } unless success
 
-    trigger(:added, new_item)
+    invoke(:added, new_item)
 
     if params[:as_json]
       render json: new_item
@@ -41,7 +41,7 @@ class ListItemsController < ApplicationController
     was_deleted = @existing_item&.deleted?
     @existing_item.update(list_item_params)
 
-    trigger(transition(was_deleted, @existing_item), @existing_item)
+    invoke(transition(was_deleted, @existing_item), @existing_item)
 
     render json: @existing_item
   end
@@ -51,31 +51,31 @@ class ListItemsController < ApplicationController
 
     if params[:really_destroy]
       @list_item.destroy
-      trigger(:removed, @list_item)
+      invoke(:removed, @list_item)
       redirect_to list_path(@list_item.list)
     else
       # `soft_destroy` answers falsy when the item was already gone, so a
       # repeat DELETE says nothing rather than announcing a removal twice.
-      trigger(:removed, @list_item) if !@list_item.permanent? && @list_item.soft_destroy
+      invoke(:removed, @list_item) if !@list_item.permanent? && @list_item.soft_destroy
       head :no_content
     end
   end
 
   private
 
-  def trigger(action, item)
+  def invoke(action, item)
     # added | changed | removed
     return if item.blank?
 
-    jil_trigger(:item, item.jil_serialize(action: action))
+    invoke_scope(:item, item.arcana_serialize(action: action))
   end
 
   # What actually happened to the item, which is not always what the ROUTE says.
   #
   # Checking a box in the app is a PUT carrying `checked: true`, and that
   # soft-deletes the item - the same act, on the same column, as the API's
-  # DELETE and as Jil's `List.remove`, both of which report `removed`. Calling
-  # it `changed` meant a listener could watch an item arrive and never once
+  # DELETE and as Arcana's `List.remove`, both of which report `removed`. Calling
+  # it `changed` meant an attunement could see an item arrive and never once
   # hear it leave, with no second signal anywhere to make up for it.
   #
   # Unticking is the mirror: the item is back on the list, which is `added`,

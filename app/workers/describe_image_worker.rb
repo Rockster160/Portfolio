@@ -19,18 +19,18 @@ class DescribeImageWorker
     blob   = ActiveStorage::Blob.find_by(id: blob_id)
     return if user.nil? || blob.nil?
 
-    message = ByteMessage.find_by(id: source[:byte_message_id]) if source[:byte_message_id]
+    message = Message.find_by(id: source[:message_id]) if source[:message_id]
 
-    Buddy::ImageDescriber.describe!(
-      user:         user,
-      blob:         blob,
-      byte_message: message,
-      box_key:      source[:box_key],
+    Familiar::ImageDescriber.describe!(
+      user:     user,
+      blob:     blob,
+      message:  message,
+      box_key:  source[:box_key],
       # Passed in rather than read off the blob: `taken_at` is when the picture
-      # entered the house, and a blob uploaded to /byte/uploads minutes before
+      # entered the house, and a blob uploaded to /familiar/uploads minutes before
       # the message that carries it would answer "the photo from Tuesday" with
       # the upload's clock instead of the conversation's.
-      taken_at:     (Time.zone.parse(source[:taken_at].to_s) if source[:taken_at].present?),
+      taken_at: (Time.zone.parse(source[:taken_at].to_s) if source[:taken_at].present?),
     )
   end
 
@@ -40,18 +40,18 @@ class DescribeImageWorker
   # nothing else - no job, no second call. That is what stops one photo
   # collecting two differently worded descriptions when it is sent in chat and
   # then filed into inventory an hour later.
-  def self.enqueue_for(user:, blobs:, taken_at: nil, byte_message: nil, box_key: nil)
+  def self.enqueue_for(user:, blobs:, taken_at: nil, message: nil, box_key: nil)
     ids = Array(blobs).compact.map(&:id)
     return if ids.empty? || user.nil?
 
     known = ImageDescription.where(blob_id: ids).to_a
-    known.each { |record| Buddy::ImageDescriber.backfill(record, byte_message, box_key) }
+    known.each { |record| Familiar::ImageDescriber.backfill(record, message, box_key) }
 
     (ids - known.map(&:blob_id)).each { |blob_id|
       perform_async(user.id, blob_id, {
-        "byte_message_id" => byte_message&.id,
-        "box_key"         => box_key.presence,
-        "taken_at"        => taken_at&.iso8601,
+        "message_id" => message&.id,
+        "box_key"    => box_key.presence,
+        "taken_at"   => taken_at&.iso8601,
       }.compact)
     }
   end

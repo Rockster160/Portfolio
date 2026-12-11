@@ -5,7 +5,7 @@ import {
   argKey,
   bindingFor,
   collectValues,
-} from "../../app/javascript/jil/arg_binding.js";
+} from "../../app/javascript/arcana/arg_binding.js";
 
 // Enough of a wrapper for findInput/readInputValue to read a value off.
 const node = (value) => ({

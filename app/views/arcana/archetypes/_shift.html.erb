@@ -1,0 +1,70 @@
+<%# One shift: its routes as a row, and the form that opens in its place. `enchantment` is the enchantment being built, or nil on the archetype page, where a route may go to any form. %>
+<% path = "shifts.#{index}" %>
+<% routes = shift["routes"].each_with_index.select { |route, _| enchantment.nil? || route["enchantment"] == enchantment } %>
+<% grid = enchantment ? "ench-grid-routes" : "ench-grid-routes ench-grid-routes-enchantment" %>
+<% senders = ench_senders(shift["name"]) %>
+<div class="ench-item">
+  <div class="ench-item-row" data-ench-toggle="<%= path %>" role="button" tabindex="0" aria-expanded="false">
+    <strong class="ench-mono ench-row-name"><%= shift["name"] %></strong>
+    <span class="ench-row-body">
+      <% routes.each do |route, _| %>
+        <span class="ench-chip"><% if enchantment.nil? %><%= route["enchantment"] %>: <% end %><%= ench_route_text(route) %></span>
+      <% end %>
+    </span>
+    <% if shift["disabled"] %><span class="ench-t3 ench-small">off</span><% end %>
+    <% if shift["cooldown"] %><span class="ench-t3 ench-small">cooldown <%= ench_duration(shift["cooldown"]) %></span><% end %>
+    <% if senders.any? %><span class="ench-t3 ench-small">sent by <%= senders.one? ? senders.first.name : "#{senders.length} spells" %></span><% end %>
+  </div>
+  <div class="ench-item-form" data-ench-panel="<%= path %>" hidden>
+    <div class="ench-fields">
+      <%= ench_field("Name", id: ench_id("#{path}.name"), info: ArchetypesHelper::NAME_INFO) do %>
+        <input type="text" id="<%= ench_id("#{path}.name") %>" class="ench-input ench-mono ench-name" value="<%= shift["name"] %>" placeholder="<%= ArchetypesHelper::NAME_EXAMPLES[:shift] %>" data-ench-field="<%= path %>.name" data-ench-rename="shift" autocomplete="off" autocapitalize="off">
+      <% end %>
+      <div class="ench-field">
+        <div class="ench-field-head"><span class="ench-field-label">&nbsp;</span></div>
+        <span class="ench-line">
+          <label class="ench-tick"><input type="checkbox" data-ench-field="<%= path %>.disabled" data-ench-invert <%= "checked" unless shift["disabled"] %>>on</label>
+          <%= render "app_devices/info", label: "On", text: "Off, sending it does nothing: not from a button, a spell, a timer or Familiar." %>
+        </span>
+      </div>
+      <%= ench_field("Cooldown", id: ench_id("#{path}.cooldown"), info: "Sending it again within this long does nothing. Blank for none.") do %>
+        <%= ench_duration_input(id: ench_id("#{path}.cooldown"), label: "Cooldown", value: shift["cooldown"], field: "#{path}.cooldown") %>
+      <% end %>
+    </div>
+    <% if routes.any? %>
+      <div class="ench-grid <%= grid %> ench-grid-head">
+        <% if enchantment.nil? %><%= ench_heading("Enchantment") %><% end %>
+        <%= ench_heading("From", info: ArchetypesHelper::FROM_INFO) %><span></span><%= ench_heading("To") %><span></span>
+      </div>
+    <% end %>
+    <% routes.each do |route, route_index| %>
+      <% route_path = "#{path}.routes.#{route_index}" %>
+      <div class="ench-grid <%= grid %>">
+        <% if enchantment.nil? %><span class="ench-t3 ench-small ench-mono"><%= route["enchantment"] %></span><% end %>
+        <select class="ench-input" data-ench-field="<%= route_path %>.from" aria-label="From"><%= ench_from_options(@spec, route["enchantment"], route["from"]) %></select>
+        <span class="ench-t3">→</span>
+        <select class="ench-input" data-ench-field="<%= route_path %>.to" data-ench-clear="enchantment" aria-label="To"><%= ench_to_options(@spec, enchantment, route["to"]) %></select>
+        <button type="button" class="ench-x" data-ench-remove="<%= route_path %>" aria-label="Remove route">×</button>
+      </div>
+    <% end %>
+    <div class="ench-line"><%= ench_add_button("#{path}.new-route", "+ Route") %></div>
+    <% shape = enchantment ? { from: "$from", to: "$to", enchantment: enchantment } : { from: "$from", to: "$to" } %>
+    <div class="ench-new" data-ench-panel="<%= path %>.new-route" hidden>
+      <div class="ench-adder" data-ench-add="<%= path %>.routes" data-ench-shape="<%= shape.to_json %>">
+        <%= ench_field("From", id: ench_id("#{path}.new-from"), info: ArchetypesHelper::FROM_INFO) do %>
+          <select id="<%= ench_id("#{path}.new-from") %>" class="ench-input" name="from" required><%= options_for_select(ArchetypesHelper::BLANK_OPTION) %><%= ench_from_options(@spec, enchantment, nil) %></select>
+        <% end %>
+        <%= ench_field("To", id: ench_id("#{path}.new-to")) do %>
+          <select id="<%= ench_id("#{path}.new-to") %>" class="ench-input" name="to" required><%= options_for_select(ArchetypesHelper::BLANK_OPTION) %><%= ench_to_options(@spec, enchantment, nil) %></select>
+        <% end %>
+      </div>
+    </div>
+    <% if senders.any? %>
+      <div class="ench-subhead"><span class="panel-section-title">Sent by</span></div>
+      <% senders.each do |spell| %>
+        <%= render "arcana/archetypes/spell", spell: spell, note: spell.attunement.presence %>
+      <% end %>
+    <% end %>
+    <%= render "arcana/archetypes/form_actions", key: path, path: path, prune: "shift:#{shift["name"]}", confirm: "Remove the shift #{shift["name"]}?" %>
+  </div>
+</div>

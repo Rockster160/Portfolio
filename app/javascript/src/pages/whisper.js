@@ -106,13 +106,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!menu.contains(e.target)) menuItems.classList.add("hidden");
     });
 
-    menu.querySelectorAll("[data-trigger]").forEach((btn) => {
+    menu.querySelectorAll("[data-invoke]").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         e.stopPropagation();
-        const scope = btn.dataset.trigger;
+        const scope = btn.dataset.invoke;
         btn.disabled = true;
         try {
-          await fetch(`/jil/trigger/${encodeURIComponent(scope)}`, {
+          await fetch(`/arcana/invoke/${encodeURIComponent(scope)}`, {
             method: "POST",
             credentials: "same-origin",
             headers: { "Content-Type": "application/json" },
@@ -408,7 +408,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const quietActive = isQuietModeActive();
 
     // Display only: a timer running out makes no sound here. The sounds go to
-    // the Whisper board, sent there by the tasks that own them.
+    // the Whisper hearth, sent there by the spells that own them.
     timers.forEach((timerData) => {
       if (timerMode === "clock") updateClockDisplay(timerData);
       else updateDurationRing(timerData);

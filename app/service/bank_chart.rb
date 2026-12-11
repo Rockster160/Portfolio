@@ -42,7 +42,7 @@ class BankChart
   BALANCE_CACHE = :bank_chart
 
   def self.balance_keys(user)
-    Array(user.caches.dig(BALANCE_CACHE, :balance_keys)).map(&:to_s)
+    Array(user.crystals.dig(BALANCE_CACHE, :balance_keys)).map(&:to_s)
   end
 
   # The figure each bucket opened with, from the first of `keys` that has one.

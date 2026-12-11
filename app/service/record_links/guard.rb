@@ -1,13 +1,13 @@
 module RecordLinks
   # Stops a propagation eating itself.
   #
-  # `Jil.trigger` runs synchronously on the calling thread, has no depth
+  # `Arcana.invoke` runs synchronously on the calling thread, has no depth
   # counter, and every write the propagator makes fires more triggers. Two
   # linked list-item rules point straight at each other — adding an item marks a
   # chore due, marking a chore due adds the item — so without something here
-  # the pair spins until the stack gives out. Under Jil that was survivable only
+  # the pair spins until the stack gives out. Under Arcana that was survivable only
   # by accident: `Chore.mark_due` happened to no-op when already stamped, which
-  # spec/service/jil/item_chore_sync_loop_spec.rb pins at "between 2 and 4
+  # spec/service/arcana/item_chore_sync_loop_spec.rb pins at "between 2 and 4
   # round trips" rather than at zero.
   #
   # A blanket "ignore anything nested" would be simpler and wrong, because real

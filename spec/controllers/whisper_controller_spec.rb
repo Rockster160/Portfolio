@@ -13,12 +13,12 @@ RSpec.describe WhisperController, type: :controller do
     UserList.find_or_create_by!(list: list, user: owner)
   end
 
-  def button_task(monitor, name)
-    Task.create!(
-      user:     owner,
-      name:     name,
-      listener: "monitor::whisper-btn-#{monitor}",
-      code:     "x = String.new(\"noop\")::String\n",
+  def button_spell(monitor, name)
+    Spell.create!(
+      user:       owner,
+      name:       name,
+      attunement: "monitor::whisper-btn-#{monitor}",
+      code:       "x = String.new(\"noop\")::String\n",
     )
   end
 
@@ -36,11 +36,11 @@ RSpec.describe WhisperController, type: :controller do
     end
 
     # The water button is created in prod by lib/scripts/whisper_water_button.rb,
-    # so its id isn't knowable here — the page keys off the monitor listener and
+    # so its id isn't knowable here — the page keys off the monitor attunement and
     # renders in BUTTON_MONITORS order regardless of id order.
-    it "renders the button tasks in BUTTON_MONITORS order, not id order" do
+    it "renders the button spells in BUTTON_MONITORS order, not id order" do
       described_class::BUTTON_MONITORS.reverse.each_with_index { |monitor, idx|
-        button_task(monitor, "Button #{idx}")
+        button_spell(monitor, "Button #{idx}")
       }
 
       sign_in owner
@@ -49,10 +49,10 @@ RSpec.describe WhisperController, type: :controller do
       expect(rendered_monitors).to eq(described_class::BUTTON_MONITORS.map { |m| "whisper-btn-#{m}" })
     end
 
-    # Other `monitor::whisper-btn-*` tasks exist that were never on the page.
-    it "skips buttons not created yet and whisper-btn tasks outside the allowlist" do
-      button_task(:water, "Whisper Water")
-      button_task(:walk, "Whisper Walk")
+    # Other `monitor::whisper-btn-*` spells exist that were never on the page.
+    it "skips buttons not created yet and whisper-btn spells outside the allowlist" do
+      button_spell(:water, "Whisper Water")
+      button_spell(:walk, "Whisper Walk")
 
       sign_in owner
       get :show
@@ -61,7 +61,7 @@ RSpec.describe WhisperController, type: :controller do
     end
 
     it "shows a caretaker the page without the owner's buttons" do
-      button_task(:water, "Whisper Water")
+      button_spell(:water, "Whisper Water")
 
       sign_in caretaker
       get :show

@@ -22,7 +22,7 @@
 
   <h4>Hide completed</h4>
   <ul class="agenda-filter-list agenda-completed-list">
-    <% %i[task event trigger].each do |kind| %>
+    <% %i[task event invocation].each do |kind| %>
       <li class="agenda-filter-row">
         <label>
           <input type="checkbox" data-completed-kind="<%= kind %>">
@@ -59,7 +59,7 @@
 
   <h4>Default calendar</h4>
   <%# Where a new item lands when nothing names a calendar — the app's add form
-      and Byte both read this. Only calendars you can actually add to. %>
+      and the familiar both read this. Only calendars you can actually add to. %>
   <select class="agenda-default-select" data-default-agenda aria-label="Default calendar">
     <option value="">Oldest calendar</option>
     <% current_user.editable_agendas.reject(&:managed_externally?).sort_by(&:id).each do |a| %>

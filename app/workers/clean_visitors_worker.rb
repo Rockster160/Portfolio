@@ -26,17 +26,17 @@ class CleanVisitorsWorker
   # worth a vacuum of their own.
   VACUUM_TABLES = %i[users ip_visits].freeze
 
-  # Rows the app writes FOR a user rather than ones the user wrote. A cache entry
+  # Rows the app writes FOR a user rather than ones the user wrote. A crystal
   # is derived data by definition, and the dashboard row comes from a first page
   # view rather than from anybody arranging one. Counting either as ownership is
   # what left 531 guests sitting months past retention owning nothing else - 265
-  # held by a cache, 107 by a dashboard - so they go with the account instead of
+  # held by a crystal, 107 by a dashboard - so they go with the account instead of
   # holding it up.
   #
   # Neither table has a foreign key to `users`, so leaving them would orphan the
   # rows rather than abort the delete. That is why they are removed rather than
   # merely ignored.
-  DERIVED_TABLES = { user_caches: :user_id, user_dashboards: :user_id }.freeze
+  DERIVED_TABLES = { crystals: :user_id, user_dashboards: :user_id }.freeze
 
   # An IP is kept far longer than a guest account, because the count IS the
   # record — it's what tells a regular from a newcomer from a stranger, and
@@ -148,8 +148,8 @@ class CleanVisitorsWorker
     ).map(&:to_i)
   end
 
-  # Associations alone aren't enough: several tables (buddy_memories,
-  # buddy_watches, household_icons...) point at users with a real foreign key
+  # Associations alone aren't enough: several tables (lore,
+  # lookouts, household_icons...) point at users with a real foreign key
   # but no matching has_many. Those constraints are NO ACTION, so missing one
   # doesn't orphan anything — it just aborts the delete — but a batch that
   # keeps failing never drains. Union both sources so the check matches what

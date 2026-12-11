@@ -1,0 +1,26 @@
+<% level ||= 0 %>
+<div class="tome-group" data-type="tome" data-id="<%= tome.id %>" data-name="<%= tome.name.downcase %>">
+  <div class="spell-row tome-row">
+    <div class="col-handle">
+      <span class="drag-handle"><i class="fa fa-ellipsis-v"></i></span>
+    </div>
+    <div class="col-tome-name">
+      <span class="tome-toggle <%= 'collapsed' if tome.collapsed %>" data-tome-id="<%= tome.id %>">
+        <i class="fa fa-caret-<%= tome.collapsed ? 'right' : 'down' %>"></i>
+      </span>
+      <i class="fa fa-folder<%= tome.collapsed ? '' : '-open' %> tome-icon"></i>
+      <span class="tome-name" data-tome-id="<%= tome.id %>"><%= tome.name %></span>
+      <span class="tome-count">(<%= tome.active_spells.count + tome.children.count %>)</span>
+      <span class="tome-actions">
+        <button class="btn-icon rename-tome" data-tome-id="<%= tome.id %>" title="Rename"><i class="fa fa-pencil"></i></button>
+        <button class="btn-icon delete-tome" data-tome-id="<%= tome.id %>" title="Delete"><i class="fa fa-trash"></i></button>
+      </span>
+    </div>
+  </div>
+  <div class="tome-children <%= 'hidden' if tome.collapsed %>" data-tome-id="<%= tome.id %>" style="padding-left: <%= (level + 1) * 20 %>px;">
+    <%= render "arcana/spells/tome_contents",
+      tomes: tome.children.ordered,
+      spells: tome.active_spells.order(sort_order: :desc),
+      level: level + 1 %>
+  </div>
+</div>

@@ -1,5 +1,5 @@
 # What the Feature Builder waits on the owner for, as the Mini's dashboard shows
-# it (GET /webhooks/byte/needs_you): a PR waiting on their review, a build's
+# it (GET /webhooks/familiar/needs_you): a PR waiting on their review, a build's
 # session stopped on a question to them, a production script waiting on their
 # approval. Longest waiting first within each; `kind` is :pull, :build or :script.
 module NeedsYou
@@ -64,11 +64,11 @@ module NeedsYou
   end
 
   # The plan's rate limits as the laptop's status line last reported them
-  # (~/.claude/hooks/usage-report.sh, kept by the claude_usage Jil task), or nil:
+  # (~/.claude/hooks/usage-report.sh, kept by the claude_usage spell), or nil:
   # { five_hour: { used:, resets_at:, observed_at: }, seven_day: { ... }, burn: { ... } }
-  # The task stores it as the JSON text it was posted.
+  # The spell stores it as the JSON text it was posted.
   def claude(user)
-    usage = user.caches.get(:claude_usage)
+    usage = user.crystals.get(:claude_usage)
     usage = JSON.parse(usage) if usage.is_a?(String)
     usage.presence
   end

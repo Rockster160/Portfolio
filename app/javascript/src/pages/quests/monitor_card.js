@@ -1,33 +1,33 @@
-// A monitor quest's card: whatever a Jil task broadcasts on the item's
-// monitor channel (a task listening on `monitor::<channel>`). Opening the
-// board asks the task to run, and every broadcast after that repaints the
+// A monitor quest's card: whatever a spell broadcasts on the item's
+// monitor channel (a spell attuned to `monitor::<channel>`). Opening the
+// board asks the spell to cast, and every broadcast after that repaints the
 // card. The last one is kept on the device, so the card isn't blank while the
-// task works or the board is offline.
+// spell works or the board is offline.
 //
 // The broadcast's content is drawn as markdown. Its data can carry:
 //   nav       { title, prev: {…}, next: {…} }: arrows either side of the
-//             title, each sending its hash back to the task
+//             title, each sending its hash back to the spell
 //   chart     see support/panel_chart.js
 //   buttons   a row of buttons under the chart
 //   sections  grouped rows with boxes, switches and buttons; see
 //             monitor_controls.js
-//   state     a hash sent back with everything the card sends, so the task
+//   state     a hash sent back with everything the card sends, so the spell
 //             knows what the card was showing (which week, which page)
-// What the card sends goes to the task as a monitor execute, the same as a
+// What the card sends goes to the spell as a monitor execute, the same as a
 // dashboard button press.
 //
 // Each card is its own view of the channel. It sends a `view` id with every
 // ask, and Monitor.broadcast hands that id back on the answer, so flipping
 // to last week here leaves every other screen where it was: a card takes an
 // answer addressed to it, and lets one addressed to another card go by. A
-// broadcast addressed to no one (the task woken by something else) is still
+// broadcast addressed to no one (the spell woken by something else) is still
 // news: a card already on the state it carries draws it, and a card somewhere
 // else asks again from where it is, so it stays there with fresh numbers.
 //
 // The item: { kind: "monitor", name, icon, section, channel }
 
 import { Monitor } from "../dashboard/cells/monitor";
-import { renderMarkdown } from "../byte/markdown";
+import { renderMarkdown } from "../familiar/markdown";
 import { renderIconValue } from "../../icon_picker";
 import { drawPanelChart } from "../../support/panel_chart";
 import { bindControls, buttonsFor, renderSections } from "./monitor_controls";
@@ -79,7 +79,7 @@ export function createMonitorCard({ item, onEdit }) {
   let monitor = null;
   let frame = null;
   // The state of the last answer addressed to this card: where it is. Null
-  // until the task has answered it, which leaves it on the task's own default.
+  // until the spell has answered it, which leaves it on the spell's own default.
   let state = null;
 
   const card = el("section", "quests-rotation quests-monitor");
@@ -138,7 +138,7 @@ export function createMonitorCard({ item, onEdit }) {
     paintNav(data);
     const text = String(frame?.result ?? "");
     if (!frame) {
-      body.replaceChildren(el("p", "qm-empty", channel ? "Waiting for the task…" : "No channel yet — tap the title to set one."));
+      body.replaceChildren(el("p", "qm-empty", channel ? "Waiting for the spell…" : "No channel yet — tap the title to set one."));
     } else {
       body.innerHTML = renderMarkdown(text);
     }
@@ -151,7 +151,7 @@ export function createMonitorCard({ item, onEdit }) {
 
   function received(data) {
     if (data.view && data.view !== view) return;
-    // A loading frame only says the task is working; the last result stays up.
+    // A loading frame only says the spell is working; the last result stays up.
     if (data.loading) {
       card.classList.add("loading");
       return;

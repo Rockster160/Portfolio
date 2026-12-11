@@ -7,7 +7,7 @@ class ChoreCompletionsController < ApplicationController
   #   * blank → anonymous. Credits no household member; user_id captures
   #     the recorder; display-side ignores the row (see ChoreCompletion#credited).
   #   * household member id → run the full ChoreCompleter pipeline as
-  #     that user. Points, streak, Jil triggers all fire under their name.
+  #     that user. Points, streak, invocations all fire under their name.
   #     Any household member may credit any other member here.
   def anonymous_completion
     tapped = current_user.accessible_chores.find(params[:chore_id])
@@ -25,7 +25,7 @@ class ChoreCompletionsController < ApplicationController
         tapped, credit_user,
         at:          completed_at,
         note:        params[:note].presence,
-        # Credit goes to them; the trigger has to reach whoever marked it too,
+        # Credit goes to them; the invocation has to reach whoever marked it too,
         # or a personal chore marked done for a housemate runs THEIR
         # automations and none of the recorder's.
         recorded_by: current_user
@@ -115,17 +115,17 @@ class ChoreCompletionsController < ApplicationController
     # Chore#completion_leaf_for). The payout is unchanged: ChoreCompleter
     # still credits the parent's streak and falls back to the parent's hot
     # multiplier.
-    # Pressed on a board set to the person who uses it: done by them, whoever's
-    # account the board is signed in to.
-    doer = board_doer || current_user
+    # Pressed on a hearth set to the person who uses it: done by them, whoever's
+    # account the hearth is signed in to.
+    doer = hearth_doer || current_user
     chore = tapped.completion_leaf_for(doer)
     completed_at = parse_client_time(params[:client_completed_at]) || Time.current
 
-    # Pressed on a board in a shared room: whoever's signed in there isn't
-    # necessarily who did it, so it's done by nobody yet and the board's owner
+    # Pressed on a hearth in a shared room: whoever's signed in there isn't
+    # necessarily who did it, so it's done by nobody yet and the hearth's owner
     # is asked. The tapped chore, not this person's half of it - nobody is named.
-    if (board = asking_board) && (prompt = ChoreWhoDidIt.ask!(board.user, tapped, at: completed_at))
-      stand_in = ChoreCompletion.find(prompt.params["completion_id"])
+    if (hearth = asking_hearth) && (summons = ChoreWhoDidIt.ask!(hearth.user, tapped, at: completed_at))
+      stand_in = ChoreCompletion.find(summons.params["completion_id"])
       render json: response_payload(tapped, stand_in).merge(anonymous: true), status: :created
       return
     end
@@ -134,7 +134,7 @@ class ChoreCompletionsController < ApplicationController
     # the first attempt never made it back. Dedupe by client_mutation_id:
     # if we already have a completion for this user with that id, return
     # the same shape the original POST returned. No new row, no double
-    # payout, no double Jil trigger.
+    # payout, no double invocation.
     mutation_id = params[:client_mutation_id].presence
     if mutation_id && (existing = doer.chore_completions.find_by(client_mutation_id: mutation_id))
       render json: response_payload(existing.chore, existing).merge(
@@ -264,7 +264,7 @@ class ChoreCompletionsController < ApplicationController
     # most recent today" — otherwise a replayed undo could delete a
     # later, legitimate completion. When the target is already gone
     # (first undo flushed and we're replaying), return 200 idempotently.
-    doer = board_doer || current_user
+    doer = hearth_doer || current_user
     target_id = params[:target_client_mutation_id].presence
     if target_id
       completion = doer.chore_completions.find_by(client_mutation_id: target_id)
@@ -289,7 +289,7 @@ class ChoreCompletionsController < ApplicationController
 
     # Per the sharing spec: household + personal/assigned each undo only
     # the CURRENT user's record. Household never removes another user's
-    # completion (their record is theirs to undo). Anonymous
+    # completion (their record is theirs to dispel). Anonymous
     # completions are administrative audits — the tap-undo gesture
     # never targets them; they're only edited via the History page.
     # Mirror the create-side redirect: a tap on a container was recorded
@@ -322,16 +322,16 @@ class ChoreCompletionsController < ApplicationController
     end
   end
 
-  # The board this press was made on, when it's one that asks who did it.
-  def asking_board
-    ByteConversation.asking_board_for(current_user, params[:board_id])
+  # The hearth this press was made on, when it's one that asks who did it.
+  def asking_hearth
+    Conversation.asking_hearth_for(current_user, params[:hearth_id])
   end
 
-  # The person who uses the board this press was made on, when it's set to one.
-  def board_doer
-    return nil if params[:board_id].blank?
+  # The person who uses the hearth this press was made on, when it's set to one.
+  def hearth_doer
+    return nil if params[:hearth_id].blank?
 
-    ByteConversation.accessible_boards_for(current_user).find_by(id: params[:board_id])&.doer
+    Conversation.accessible_hearths_for(current_user).find_by(id: params[:hearth_id])&.doer
   end
 
   # An undo reaches the presser's devices and, when it was someone else's
@@ -458,7 +458,7 @@ class ChoreCompletionsController < ApplicationController
   end
 
   # Streak rebuild after a destroy now lives on ChoreStreak.rebuild_for! so the
-  # app's tap-undo and Buddy's undo share ONE implementation.
+  # app's tap-undo and the familiar's dispel share ONE implementation.
 
   # Unified payload — every mutation returns the canonical Chore JSON
   # (the same shape used by /sync, /state, page bootstrap). The client

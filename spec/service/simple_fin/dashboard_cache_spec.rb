@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# The home cell reads `Global.get_cache("bank", "amount")` via Jil task 439.
+# The home cell reads `Crystal.read("bank", "amount")` via spell 439.
 # Nothing wrote that key, which is why the dashboard showed "?".
 RSpec.describe SimpleFin::DashboardCache do
   let(:user) { User.me }
@@ -23,7 +23,7 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(user.caches.dig(:bank, :amount)).to eq("18320.24")
+      expect(user.crystals.dig(:bank, :amount)).to eq("18320.24")
     end
 
     # Checking on its own reads high by whatever is sitting unpaid on a card.
@@ -33,7 +33,7 @@ RSpec.describe SimpleFin::DashboardCache do
       described_class.refresh!(user: user)
 
       # 18,320.24 - 1,988.53 - 7,287.24
-      expect(user.caches.dig(:bank, :amount)).to eq("9044.47")
+      expect(user.crystals.dig(:bank, :amount)).to eq("9044.47")
     end
 
     # The gap between the two figures is real money already spent — a $1,393.25
@@ -47,7 +47,7 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(user.caches.dig(:bank, :amount)).to eq("16764.95")
+      expect(user.crystals.dig(:bank, :amount)).to eq("16764.95")
     end
 
     # A mortgage is two orders of magnitude larger than everything else, and
@@ -57,7 +57,7 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(user.caches.dig(:bank, :amount)).not_to include("-")
+      expect(user.crystals.dig(:bank, :amount)).not_to include("-")
     end
 
     # A number resting on a guess about what an account is would be worse than
@@ -68,14 +68,14 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(user.caches.dig(:bank, :amount)).to eq("18320.24")
+      expect(user.crystals.dig(:bank, :amount)).to eq("18320.24")
     end
 
     it "writes a value home.js can divide by 1000" do
       full_sheet
       described_class.refresh!(user: user)
 
-      raw = user.caches.dig(:bank, :amount)
+      raw = user.crystals.dig(:bank, :amount)
       expect((raw.to_f / 1000).floor).to eq(9)
     end
 
@@ -91,7 +91,7 @@ RSpec.describe SimpleFin::DashboardCache do
       account(kind: :loan, cents: -33_718_397)
 
       expect(described_class.refresh!(user: user)).to be_nil
-      expect(user.caches.dig(:bank, :amount)).to be_nil
+      expect(user.crystals.dig(:bank, :amount)).to be_nil
     end
 
     it "writes nothing when there are no accounts at all" do
@@ -121,24 +121,24 @@ RSpec.describe SimpleFin::DashboardCache do
       acct.update!(balance_cents: 900_000)
       described_class.refresh!(user: user)
 
-      expect(user.caches.dig(:bank, :amount)).to eq("9000.0")
+      expect(user.crystals.dig(:bank, :amount)).to eq("9000.0")
     end
   end
 
-  # The cache key is inert on its own — Jil task 439 listens on
+  # The crystal key is inert on its own — Spell 439 is attuned to
   # `monitor::home_extras` and is what reads it and broadcasts.
   describe "pushing the new figure to the dashboard" do
-    before { allow(Jil).to receive(:trigger) }
+    before { allow(Arcana).to receive(:invoke) }
 
-    it "asks the home_extras task to re-render when the figure moves" do
+    it "asks the home_extras spell to re-render when the figure moves" do
       acct = account(kind: :checking, cents: 203_400)
       described_class.refresh!(user: user)
 
       acct.update!(balance_cents: 199_900)
       described_class.refresh!(user: user)
 
-      expect(Jil).to have_received(:trigger).twice.with(
-        user, :monitor, { channel: :home_extras, refresh: true }, auth: :trigger
+      expect(Arcana).to have_received(:invoke).twice.with(
+        user, :monitor, { channel: :home_extras, refresh: true }, auth: :invoke
       )
     end
 
@@ -147,7 +147,7 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(Jil).to have_received(:trigger).once
+      expect(Arcana).to have_received(:invoke).once
     end
 
     # Nothing changed, so there is nothing to tell the cell. Not a debounce —
@@ -158,7 +158,7 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(Jil).to have_received(:trigger).once
+      expect(Arcana).to have_received(:invoke).once
     end
 
     # Even a change too small to move the displayed "2k" is a change to the
@@ -170,30 +170,30 @@ RSpec.describe SimpleFin::DashboardCache do
       acct.update!(balance_cents: 201_100)
       described_class.refresh!(user: user)
 
-      expect(Jil).to have_received(:trigger).twice
+      expect(Arcana).to have_received(:invoke).twice
     end
 
     # The stub above proves the call is made; this proves the call reaches a
-    # task listening the way task 439 listens. A trigger on the wrong scope or
+    # spell attuned the way spell 439 is. An invocation on the wrong scope or
     # with the wrong key would satisfy every expectation above and still leave
     # the cell showing yesterday's number.
-    it "reaches a task listening on monitor::home_extras" do
-      allow(Jil).to receive(:trigger).and_call_original
-      task = user.tasks.create!(
-        name: "Home Extras Cell", listener: "monitor::home_extras",
+    it "reaches a spell attuned to monitor::home_extras" do
+      allow(Arcana).to receive(:invoke).and_call_original
+      spell = user.spells.create!(
+        name: "Home Extras Cell", attunement: "monitor::home_extras",
         code: 'result = Text.set("ok")::Text', enabled: true
       )
       account(kind: :checking, cents: 203_400)
 
-      expect { described_class.refresh!(user: user) }.to(change { task.reload.last_trigger_at })
+      expect { described_class.refresh!(user: user) }.to(change { spell.reload.last_cast_at })
     end
 
-    it "does not take a sync down when the task fails" do
-      allow(Jil).to receive(:trigger).and_raise(StandardError, "boom")
+    it "does not take a sync down when the spell fails" do
+      allow(Arcana).to receive(:invoke).and_raise(StandardError, "boom")
       account(kind: :checking, cents: 203_400)
 
       expect { described_class.refresh!(user: user) }.not_to raise_error
-      expect(user.caches.dig(:bank, :amount)).to eq("2034.0")
+      expect(user.crystals.dig(:bank, :amount)).to eq("2034.0")
     end
   end
 
@@ -342,7 +342,7 @@ RSpec.describe SimpleFin::DashboardCache do
   # Fires on the DISPLAYED figure, not the raw balance — nearly every sync
   # moves the balance a little, and announcing each would be constant noise.
   describe "announcing a change" do
-    before { allow(Jarvis).to receive(:say) }
+    before { allow(Notify).to receive(:say) }
 
     # Spoken aloud, so it gives away neither the amount nor the change.
     it "speaks once when the displayed figure moves, with no number in it" do
@@ -352,7 +352,7 @@ RSpec.describe SimpleFin::DashboardCache do
       acct.update!(balance_cents: 199_900)
       described_class.refresh!(user: user)
 
-      expect(Jarvis).to have_received(:say).once { |message|
+      expect(Notify).to have_received(:say).once { |message|
         expect(message).not_to match(/\d/)
       }
     end
@@ -364,19 +364,19 @@ RSpec.describe SimpleFin::DashboardCache do
       acct.update!(balance_cents: 201_100)
       described_class.refresh!(user: user)
 
-      expect(Jarvis).not_to have_received(:say)
+      expect(Notify).not_to have_received(:say)
     end
 
     it "stays quiet on the very first write and when nothing changed" do
       account(kind: :checking, cents: 203_400)
       2.times { described_class.refresh!(user: user) }
 
-      expect(Jarvis).not_to have_received(:say)
+      expect(Notify).not_to have_received(:say)
     end
 
     it "does not fail a sync over an unparseable previous value" do
       account(kind: :checking, cents: 203_400)
-      user.caches.dig_set(described_class::CACHE_KEY, described_class::AMOUNT, "not a number")
+      user.crystals.dig_set(described_class::CRYSTAL_KEY, described_class::AMOUNT, "not a number")
 
       expect { described_class.refresh!(user: user) }.not_to raise_error
     end
@@ -486,7 +486,7 @@ RSpec.describe SimpleFin::DashboardCache do
 
       described_class.refresh!(user: user)
 
-      expect(user.caches.dig(:bank, :amount)).to eq("21135.65")
+      expect(user.crystals.dig(:bank, :amount)).to eq("21135.65")
     end
 
     describe ".unattributed_unsettled" do

@@ -17,7 +17,7 @@ class LocationCache
   FLAP_WINDOW = 90.seconds
 
   def self.driving?
-    !!User.me.caches.dig(:driving, :is_driving)
+    !!User.me.crystals.dig(:driving, :is_driving)
   end
 
   def self.driving=(bool)
@@ -42,18 +42,18 @@ class LocationCache
 
     # The flag still flips, because the radio really is off — it's the TRIP
     # that didn't happen. Anything listening on travel is spared a round trip
-    # to nowhere, and Task 50 keeps the arrival commands it would have drained.
+    # to nowhere, and Spell 50 keeps the arrival commands it would have drained.
     #
     # A pairing that happens AT HOME is dropped too, but not here: the same
     # automation queues a copy of this for replay when the phone is out of
-    # signal, and that copy arrives through task 185 having never touched this
+    # signal, and that copy arrives through spell 185 having never touched this
     # method. TravelResolver is where both of them meet.
     unless flap?(departed, here_loc)
-      ::Jil.trigger(User.me, :trytravel, transition_payload(departed, here_loc))
+      ::Arcana.invoke(User.me, :trytravel, transition_payload(departed, here_loc))
     end
 
     remember_transition(departed, here_loc)
-    User.me.caches.dig_set(:driving, :is_driving, departed)
+    User.me.crystals.dig_set(:driving, :is_driving, departed)
   end
 
   # Whether a coordinate is at the house. Shared: TravelResolver asks it about
@@ -65,7 +65,7 @@ class LocationCache
     near?(coord.map(&:to_f), home.map(&:to_f))
   end
 
-  # Built as a local first. `Jil.trigger` carries keyword args of its own, and
+  # Built as a local first. `Arcana.invoke` carries keyword args of its own, and
   # a hash literal sitting in that last position is one edit away from being
   # read as those keywords instead of as the payload.
   def self.transition_payload(departed, here_loc)
@@ -88,7 +88,7 @@ class LocationCache
   # window? Both halves are required — a leg that ends somewhere else is real
   # however short, and one that takes minutes is real however short the hop.
   def self.flap?(departed, here_loc)
-    last = User.me.caches.dig(:driving, :last_transition)
+    last = User.me.crystals.dig(:driving, :last_transition)
     return false if last.blank? || here_loc.blank?
 
     return false unless last[:departed] == !departed
@@ -107,7 +107,7 @@ class LocationCache
   # Recorded whether or not it fired, so a flap's second half is measured
   # against the flap's first half rather than against the last real journey.
   def self.remember_transition(departed, here_loc)
-    User.me.caches.dig_set(:driving, :last_transition, {
+    User.me.crystals.dig_set(:driving, :last_transition, {
       departed: departed,
       loc:      here_loc,
       at:       Time.current.iso8601,
@@ -134,7 +134,7 @@ class LocationCache
   end
 
   def self.recent_locations
-    User.me.caches.dig(:driving, :recent_locations) || []
+    User.me.crystals.dig(:driving, :recent_locations) || []
   end
 
   def self.set(loc, at=nil)
@@ -145,6 +145,6 @@ class LocationCache
     return if locations.length >= 3 && near?(locations.last[:loc], loc)
 
     locations = locations.push({ loc: loc, at: at, name: current_location_name(loc) }).last(3)
-    User.me.caches.dig_set(:driving, :recent_locations, locations)
+    User.me.crystals.dig_set(:driving, :recent_locations, locations)
   end
 end

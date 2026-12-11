@@ -9,7 +9,7 @@ RSpec.describe FeatureBuildStartWorker do
   after { ActiveStorage::Current.url_options = nil }
 
   let(:user)   { User.me }
-  let(:thread) { user.byte_conversations.create!(mode: :buddy) }
+  let(:thread) { user.conversations.create!(mode: :familiar) }
   let(:build)  {
     allow(described_class).to receive(:perform_async)
     message = FeatureBuilder.start!(user: user, conversation: thread, text: "add dark mode")
@@ -18,7 +18,7 @@ RSpec.describe FeatureBuildStartWorker do
 
   it "asks the Mini to start the build, with the words to name its branch and how to talk" do
     allow(FeatureBuilder::BranchName).to receive(:for).and_return("dark-mode")
-    start = stub_request(:post, %r{/byte/builder\z}).with(
+    start = stub_request(:post, %r{/familiar/builder\z}).with(
       body: hash_including(
         "action"      => "start",
         "build_id"    => build.id,
@@ -37,7 +37,7 @@ RSpec.describe FeatureBuildStartWorker do
   it "hands the Mini a fresh link to each image the build was started with" do
     allow(FeatureBuilder::BranchName).to receive(:for).and_return("dark-mode")
     build.images.attach(io: StringIO.new("png"), filename: "mock.png", content_type: "image/png")
-    start = stub_request(:post, %r{/byte/builder\z}).with { |request|
+    start = stub_request(:post, %r{/familiar/builder\z}).with { |request|
       attachments = JSON.parse(request.body)["attachments"].to_a
       attachments.length == 1 && attachments.first.values_at("filename", "content_type") == ["mock.png", "image/png"] &&
         attachments.first["url"].present?
@@ -53,7 +53,7 @@ RSpec.describe FeatureBuildStartWorker do
     described_class.new.perform(build.id)
 
     expect(build.reload).to be_status_failed
-    expect(build.byte_message.reload.body).to include("Couldn't start", "the Mini didn't answer")
+    expect(build.message.reload.body).to include("Couldn't start", "the Mini didn't answer")
   end
 
   describe "naming the build" do
@@ -61,7 +61,7 @@ RSpec.describe FeatureBuildStartWorker do
 
     it "names it before the Mini is told, and shows the name in its message" do
       allow(FeatureBuilder::Title).to receive(:for).with("dark mode", user: user).and_return("Dark mode")
-      start = stub_request(:post, %r{/byte/builder\z}).with(
+      start = stub_request(:post, %r{/familiar/builder\z}).with(
         body: hash_including("action" => "start", "title" => "Dark mode"),
       ).to_return(status: 200, body: "{}")
 
@@ -69,12 +69,12 @@ RSpec.describe FeatureBuildStartWorker do
 
       expect(start).to have_been_requested
       expect(build.reload.title).to eq("Dark mode")
-      expect(build.byte_message.reload.body).to include("**Dark mode**")
+      expect(build.message.reload.body).to include("**Dark mode**")
     end
 
     it "puts an audit's name under its prefix" do
       allow(FeatureBuilder::Title).to receive(:for).and_return("Reminders firing twice")
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
       build.update!(kind: :audit)
 
       described_class.new.perform(build.id, "reminders keep firing twice")
@@ -84,7 +84,7 @@ RSpec.describe FeatureBuildStartWorker do
 
     it "keeps the request's first line when the model gives nothing" do
       allow(FeatureBuilder::Title).to receive(:for).and_return(nil)
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
 
       described_class.new.perform(build.id, "dark mode")
 
@@ -93,7 +93,7 @@ RSpec.describe FeatureBuildStartWorker do
 
     it "leaves a chosen name alone" do
       allow(FeatureBuilder::Title).to receive(:for)
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
 
       described_class.new.perform(build.id)
 
@@ -108,7 +108,7 @@ RSpec.describe FeatureBuildStartWorker do
 
     it "tells the Mini the repo the request is for" do
       allow(FeatureBuilder::Repos).to receive(:for).with("dark mode", user: user).and_return(hass)
-      start = stub_request(:post, %r{/byte/builder\z}).with(
+      start = stub_request(:post, %r{/familiar/builder\z}).with(
         body: hash_including("action" => "start", "repo" => hass),
       ).to_return(status: 200, body: "{}")
 
@@ -121,7 +121,7 @@ RSpec.describe FeatureBuildStartWorker do
     it "works where the build it carries on from did, without asking the model" do
       parent = FeatureBuild.create!(user: user, title: "Porch", request: "porch", repo: hass)
       build.update!(parent: parent)
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
 
       described_class.new.perform(build.id)
 
@@ -131,7 +131,7 @@ RSpec.describe FeatureBuildStartWorker do
 
     it "keeps an audit in Portfolio" do
       build.update!(kind: :audit)
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
 
       described_class.new.perform(build.id)
 

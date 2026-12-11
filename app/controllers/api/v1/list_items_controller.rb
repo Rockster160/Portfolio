@@ -38,7 +38,7 @@ class Api::V1::ListItemsController < Api::V1::BaseController
     new_item = current_item(:soft) || current_list_items.new
     new_item.update(create_params.merge(deleted_at: nil, sort_order: nil))
 
-    trigger(:added, new_item)
+    invoke(:added, new_item)
 
     serialize new_item
   end
@@ -50,7 +50,7 @@ class Api::V1::ListItemsController < Api::V1::BaseController
     was_deleted = item.deleted?
     item.quiet_for_pet = api_key_request?
     item.update(list_item_params)
-    trigger(transition(was_deleted, item), item)
+    invoke(transition(was_deleted, item), item)
 
     serialize item
   end
@@ -61,7 +61,7 @@ class Api::V1::ListItemsController < Api::V1::BaseController
     item = current_item
     item.quiet_for_pet = api_key_request?
     removed = !item.permanent? && item.soft_destroy
-    trigger(:removed, item) if removed
+    invoke(:removed, item) if removed
 
     serialize item
   end
@@ -75,11 +75,11 @@ class Api::V1::ListItemsController < Api::V1::BaseController
     @auth_type == :api_key
   end
 
-  def trigger(action, item)
+  def invoke(action, item)
     # added | changed | removed
     return if item.blank?
 
-    jil_trigger(:item, item.jil_serialize(action: action))
+    invoke_scope(:item, item.arcana_serialize(action: action))
   end
 
   # Checking a box is a PATCH carrying `checked`, and it soft-deletes the item -

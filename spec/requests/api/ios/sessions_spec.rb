@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app device API", type: :request do
+RSpec.describe "Familiar app device API", type: :request do
   let(:user) { User.me }
 
   it "locks a revoked device out", :aggregate_failures do
@@ -19,6 +19,16 @@ RSpec.describe "Buddy app device API", type: :request do
     get "/api/ios/catalog"
 
     expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "offers hearths to the pickers", :aggregate_failures do
+    hearth = user.conversations.create!(mode: :familiar, name: "Chores", metadata: { hearth: true })
+    token = AppDevice.issue!(user, name: "Phone").last
+    headers = { "Authorization" => "Bearer #{token}" }
+
+    get "/api/ios/catalog", headers: headers.merge("User-Agent" => "ArcanaFamiliar/1.0")
+    expect(response.parsed_body["hearths"].pluck("id")).to eq([hearth.id.to_s])
+    expect(response.parsed_body).not_to include("boards", "tasks", "routines")
   end
 
   it "takes what iOS allows and merges push-to-start tokens", :aggregate_failures do
@@ -57,14 +67,14 @@ RSpec.describe "Buddy app device API", type: :request do
     expect(device.reload).to be_available(:live_activities)
   end
 
-  it "wears the pet it opens to, and their own Buddy's otherwise", :aggregate_failures do
-    own = user.byte_conversations.create!(mode: :buddy, buddy_theme: "kumoko", theme_chosen: true)
-    ByteConversation.pin_primary!(own)
-    board = user.byte_conversations.create!(
-      mode:         :buddy,
-      buddy_theme:  "cobalt",
-      theme_chosen: true,
-      metadata:     { board: true },
+  it "wears the pet it opens to, and their own Familiar's otherwise", :aggregate_failures do
+    own = user.conversations.create!(mode: :familiar, familiar_theme: "kumoko", theme_chosen: true)
+    Conversation.pin_primary!(own)
+    hearth = user.conversations.create!(
+      mode:           :familiar,
+      familiar_theme: "cobalt",
+      theme_chosen:   true,
+      metadata:       { hearth: true },
     )
     device, token = AppDevice.issue!(user, name: "iPad")
     headers = { "Authorization" => "Bearer #{token}" }
@@ -72,7 +82,7 @@ RSpec.describe "Buddy app device API", type: :request do
     get "/api/ios/device", headers: headers
     expect(response.parsed_body["app_icon"]).to eq("kumoko")
 
-    device.update!(preferences: { opens_to: "board:#{board.id}" })
+    device.update!(preferences: { opens_to: "hearth:#{hearth.id}" })
     get "/api/ios/device", headers: headers
     expect(response.parsed_body["app_icon"]).to eq("cobalt")
   end

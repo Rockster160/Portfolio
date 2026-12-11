@@ -4,7 +4,7 @@
 // device or a cleared phone picks up where the last one left off. Whichever
 // copy was changed most recently wins.
 //
-// Hooks — an ActionEvent or a Jil trigger — go through an outbox kept on THIS
+// Hooks — an ActionEvent or an invocation — go through an outbox kept on THIS
 // device only, so a tap made offline still fires once the phone is back, and
 // a board adopted on another device never replays them.
 
@@ -58,7 +58,7 @@ const QUEST_BOARD = {
   },
   payloadFor(board, entry, hook) {
     const item = QuestRules.findItem(board, entry.item);
-    if (hook.kind === "trigger") return { kind: "trigger", trigger: hook.trigger, data: hook.data };
+    if (hook.kind === "invocation") return { kind: "invocation", invoke: hook.invoke, data: hook.data };
     return {
       kind:  "event",
       name:  hook.name || hook.data?.quest || item?.name || "Quest",
@@ -151,7 +151,7 @@ export function createStore({ boardId, onChange, onError, handling = QUEST_BOARD
 
   // Takes back what an undone entry's hooks did. One still waiting in the
   // outbox is simply dropped; one already sent is reversed — its event
-  // deleted, its trigger fired again as an undo.
+  // deleted, its invocation invoked again as an undo.
   function reverseHooks(entry) {
     let dropped = false;
     entry.hooks.forEach((hook, index) => {
@@ -171,8 +171,8 @@ export function createStore({ boardId, onChange, onError, handling = QUEST_BOARD
     hook.state = "reversed";
     if (hook.kind === "event" && hook.eventId) {
       enqueue({ type: "unhook", eventId: hook.eventId });
-    } else if (hook.kind === "trigger") {
-      enqueue({ type: "trigger", payload: { kind: "trigger", trigger: hook.trigger, data: { ...hook.data, action: "undo" } } });
+    } else if (hook.kind === "invocation") {
+      enqueue({ type: "invocation", payload: { kind: "invocation", invoke: hook.invoke, data: { ...hook.data, action: "undo" } } });
     }
   }
 

@@ -2,7 +2,7 @@ require "rails_helper"
 
 # Lines of voice notes waiting on the server, kept in the browser until saved.
 RSpec.describe "Voice notes kept until saved (JS-side)" do
-  let(:module_path) { Rails.root.join("app/javascript/src/pages/byte/voice/unsent.js").to_s }
+  let(:module_path) { Rails.root.join("app/javascript/src/pages/familiar/voice/unsent.js").to_s }
   let(:lines) {
     [
       { line: "a", session: "s", text: "one" },
@@ -34,7 +34,7 @@ RSpec.describe "Voice notes kept until saved (JS-side)" do
       console.log(JSON.stringify({
         done, sent, takenBack,
         left: unsentLines().map((entry) => entry.text),
-        stored: JSON.parse(store[#{"byte-voice-notes-unsent".to_json}] || "[]").length,
+        stored: JSON.parse(store[#{"familiar-voice-notes-unsent".to_json}] || "[]").length,
       }));
     JS
   end

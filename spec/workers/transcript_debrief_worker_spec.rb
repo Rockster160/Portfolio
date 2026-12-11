@@ -45,7 +45,7 @@ RSpec.describe TranscriptDebriefWorker do
   # The two passes that run beside each other both ask whether the recording is
   # finished, because neither can tell which of them is last.
   it "tells him it can be read when it was the last pass over it" do
-    user.byte_conversations.create!(name: "Byte", mode: :buddy)
+    user.conversations.create!(name: "Byte", mode: :familiar)
     transcript.update!(tidied_at: Time.current, cleaned_at: Time.current)
     allow(Transcripts::Debrief).to receive(:call) { |held, **_moved|
       held.update!(debriefed_at: Time.current, debrief: { "read" => "It went well." })
@@ -53,7 +53,7 @@ RSpec.describe TranscriptDebriefWorker do
     }
 
     described_class.new.perform(transcript.id)
-    said = ByteConversation.for_self_initiated(user).byte_messages.order(:id).last
+    said = Conversation.for_self_initiated(user).messages.order(:id).last
 
     expect(said.metadata["source"]).to eq("transcript_ready")
     expect(said.body).to include(transcript.reading_url)

@@ -23,7 +23,7 @@
 #  watch_resource_id  :text
 #
 class Agenda < ApplicationRecord
-  include Jilable, Orderable
+  include Castable, Orderable
 
   orderable_by(sort_order: :asc)
   orderable_scope(:user_agendas)
@@ -61,26 +61,26 @@ class Agenda < ApplicationRecord
   #
   # `AgendaItem#user` and `AgendaSchedule#user` both delegate here, and what
   # they get is who OWNS the calendar — a different question from whose day the
-  # thing is on. Firing only for the owner meant a task could see nothing on a
+  # thing is on. Invoking only for the owner meant a spell could see nothing on a
   # calendar shared IN to it, however plainly the item belonged to that person's
   # day: an item on a partner's calendar shared IN shows on the recipient's
   # dashboard and in their morning briefing, with a leave-by worked out from
-  # their own address — and their own pre-event tasks never run, because the
-  # trigger fires as the calendar's owner.
+  # their own address — and their own pre-event spells never run, because the
+  # invocation runs as the calendar's owner.
   #
   # It lives on the Agenda because it's a fact about the CALENDAR rather than
   # about either record hanging off it, and because those two fire paths are
   # near-identical and already documented as mirroring one another. One copy is
   # what stops them drifting the next time.
-  def jil_trigger_viewers
+  def invocation_viewers
     ([user] + shared_users.to_a).compact.uniq(&:id)
   end
 
-  # The whose-is-it half of a trigger payload, for one viewer. Kept here with
+  # The whose-is-it half of an invocation payload, for one viewer. Kept here with
   # the list above so `mine` means the same thing on an item and on a schedule —
-  # someone writing a listener shouldn't have to check which scope changes the
+  # someone writing an attunement shouldn't have to check which scope changes the
   # spelling.
-  def jil_viewer_attrs(viewer)
+  def arcana_viewer_attrs(viewer)
     { mine: viewer.id == user_id, owner: user&.username, owner_id: user_id }
   end
 

@@ -751,7 +751,7 @@ import { hasKeyboard } from "../support/keyboard";
   const CLIPBOARD_FIELDS = [
     "itemId", "itemUrl", "name", "kind", "color", "agendaId", "agendaName", "agendaColor",
     "agendaSource", "location", "navAddress", "notes", "arriveEarlyMinutes", "travelBy",
-    "triggerExpression", "startAt", "endAt", "allDay", "recurring", "detached",
+    "invocationExpression", "startAt", "endAt", "allDay", "recurring", "detached",
     "originalStartAt", "schedule",
   ];
   const calSelection = { itemId: null, dateISO: null };
@@ -1022,7 +1022,7 @@ import { hasKeyboard } from "../support/keyboard";
         start_at:           startAt,
         end_at:             endAt,
         all_day:            allDay,
-        trigger_expression: clip.triggerExpression || null,
+        invocation_expression: clip.invocationExpression || null,
         client_mutation_id: mid,
       },
     };
@@ -1520,7 +1520,7 @@ import { hasKeyboard } from "../support/keyboard";
       const gutter = col?.querySelector("[data-hidden-gutter]");
       if (!gutter) return;
       const kind = seed.dataset.kind || "event";
-      const isPoint = kind === "task" || kind === "trigger";
+      const isPoint = kind === "task" || kind === "invocation";
       const durationMin = isPoint ? 15 : Math.max(15, seg.endMin - seg.startMin);
       const top = seg.startMin * pxPerMin;
       const height = Math.max(8, durationMin * pxPerMin - 2);
@@ -2077,11 +2077,11 @@ import { hasKeyboard } from "../support/keyboard";
   function buildTimedEventNode(seed, seg, pxPerMin, dayStart) {
     const d = seed.dataset;
     const kind = d.kind || "event";
-    // Tasks and triggers are POINT events — they fire at a time, they
+    // Tasks and invocations are POINT events — they fire at a time, they
     // don't span a duration. Render them as a thin 15-minute marker bar
     // regardless of the underlying end_at (which is mostly arbitrary for
     // these kinds). Visual = `<hr>`-style line of the agenda color.
-    const isPoint = kind === "task" || kind === "trigger";
+    const isPoint = kind === "task" || kind === "invocation";
 
     const node = document.createElement("button");
     node.type = "button";
@@ -2096,7 +2096,7 @@ import { hasKeyboard } from "../support/keyboard";
     const continuedTopMaybe = (seg.startMin === 0) && !isPoint;
     // Travel-time band: faded extension above the solid event tile that
     // visualises "you need to leave this much earlier to arrive on time".
-    // Suppressed for point events (tasks/triggers — no arrival semantics)
+    // Suppressed for point events (tasks/invocations — no arrival semantics)
     // and continued-top segments (the event already started yesterday).
     // Clamped so the band can't push the tile above the column origin.
     const travelMinRaw = parseInt(d.travelMinutes, 10) || 0;
@@ -2136,7 +2136,7 @@ import { hasKeyboard } from "../support/keyboard";
     //
     // Single `border-left` on the tile runs through both band and
     // content area — one strip, one element, no alignment to manage.
-    // Point events (triggers + tasks) have no duration semantics, so we
+    // Point events (invocations + tasks) have no duration semantics, so we
     // give them exactly a 30-min visual slot — same vertical room as a
     // typical short event and consistent across columns. The previous
     // `Math.max(12, 15 * pxPerMin)` was rendering ~36-min worth of
@@ -2160,7 +2160,7 @@ import { hasKeyboard } from "../support/keyboard";
     node.style.right = "2px";
     node.style.setProperty("--event-content-px", `${eventHeight}px`);
     // Title gets a small top padding whenever the slot is at least 30
-    // min — events, triggers, tasks alike. Roughly centers the title
+    // min — events, invocations, tasks alike. Roughly centers the title
     // in a 30-min block. Anything shorter drops it to zero so the
     // title gets every available pixel for legibility.
     const minSlotPx = 30 * pxPerMin;
@@ -2320,12 +2320,12 @@ import { hasKeyboard } from "../support/keyboard";
     //   * Post-travel band extends the EFFECTIVE end forward by
     //     postTravelMin so an event scheduled in the outgoing window also
     //     lands in a separate lane.
-    //   * Point events (triggers/tasks) get rendered with a 12-px MINIMUM
+    //   * Point events (invocations/tasks) get rendered with a 12-px MINIMUM
     //     height — at the default 20px/hr that's ~36 visual minutes, well
     //     past the 15-min "logical slot". If we declare a 15-min footprint
     //     for lanes, a next-door event whose travel band starts ~7:15am
-    //     after a 7am trigger is technically "adjacent" but visually
-    //     plows through the trigger tile. Use whichever is larger of the
+    //     after a 7am invocation is technically "adjacent" but visually
+    //     plows through the invocation tile. Use whichever is larger of the
     //     logical slot and the actual rendered slot so lane detection
     //     matches what the user sees.
     const effectiveStartMin = seg.startMin - travelMin;

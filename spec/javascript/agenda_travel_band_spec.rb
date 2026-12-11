@@ -2,7 +2,7 @@ require "rails_helper"
 
 # The "min early" setting lives on every item and defaults to 5
 # (AgendaItem::DEFAULT_ARRIVE_EARLY_MINUTES). It used to be written as 0
-# whenever no location was given, in Buddy and in the add form both, so that a
+# whenever no location was given, in Familiar and in the add form both, so that a
 # location-less row wouldn't draw a leave-by band — which meant an appointment
 # whose address nobody typed silently lost the setting, and adding the address
 # later was a second thing to remember.

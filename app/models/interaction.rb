@@ -2,40 +2,40 @@
 #
 # Table name: interactions
 #
-#  id         :bigint           not null, primary key
-#  kind       :integer          not null
-#  label      :text
-#  source     :integer          not null
-#  undone_at  :datetime
-#  created_at :datetime         not null
-#  updated_at :datetime         not null
-#  parent_id  :bigint
-#  reverts_id :bigint
-#  undo_id    :bigint
-#  user_id    :bigint           not null
+#  id           :bigint           not null, primary key
+#  dispelled_at :datetime
+#  kind         :integer          not null
+#  label        :text
+#  source       :integer          not null
+#  created_at   :datetime         not null
+#  updated_at   :datetime         not null
+#  dispel_id    :bigint
+#  parent_id    :bigint
+#  reverts_id   :bigint
+#  user_id      :bigint           not null
 #
 # One thing that happened: a person saying something, pressing something,
-# Buddy acting on their behalf, or the background doing its own work. Every
-# Jil execution and every recorded change hangs off one, which is what lets
-# "undo" find the last thing a person did and walk back everything it set off.
+# the familiar acting on their behalf, or the background doing its own work. Every
+# Arcana cast log and every recorded change hangs off one, which is what lets
+# a dispel find the last thing a person did and walk back everything it set off.
 #
 # The interaction open on this thread lives in `Interaction.current`. Entry
 # points open one, anything nested inside joins it, and Sidekiq carries it into
 # immediate jobs (lib/sidekiq_interaction_middleware.rb). It is only written to
-# the database once something needs its id - an execution, an effect, a job -
+# the database once something needs its id - a cast log, an effect, a job -
 # so a request that changed nothing leaves no row.
 class Interaction < ApplicationRecord
   KEY = :current_interaction
-  # How long an effect can be undone, and how long effects are kept for it.
+  # How long an effect can be dispelled, and how long effects are kept for it.
   EFFECTS_KEPT_FOR = 7.days
 
   belongs_to :user
   belongs_to :parent, class_name: "Interaction", optional: true
   belongs_to :reverts, class_name: "Interaction", optional: true
-  # The undo holding this one undone right now. A redo clears it.
-  belongs_to :undone_by,
+  # The dispel holding this one dispelled right now. A recast clears it.
+  belongs_to :dispelled_by,
     class_name:  "Interaction",
-    foreign_key: :undo_id,
+    foreign_key: :dispel_id,
     optional:    true,
     inverse_of:  false
   has_many :children,
@@ -45,32 +45,32 @@ class Interaction < ApplicationRecord
     dependent:   :nullify
   has_many :effects, class_name: "InteractionEffect", dependent: :delete_all
   # A run outlives what set it off: usage and billing count every one.
-  has_many :executions, dependent: :nullify
+  has_many :cast_logs, dependent: :nullify
 
   enum :source, {
     words:    0,
     app:      1,
     hot_link: 2,
     shortcut: 3,
-    buddy:    4,
-    board:    5,
-    cron:     6,
+    familiar: 4,
+    hearth:   5,
+    prophecy: 6,
     timer:    7,
     agenda:   8,
     webhook:  9,
     link:     10,
-    undo:     11,
+    dispel:   11,
   }, prefix: :from
 
-  # `direct` is a person doing something, and the only kind "undo" ever picks.
-  # `undo` is a revert, and a redo is an undo of one.
-  enum :kind, { direct: 0, indirect: 1, undo: 2 }
+  # `direct` is a person doing something, and the only kind a dispel ever picks.
+  # `dispel` is a revert, and a recast is a dispel of one.
+  enum :kind, { direct: 0, indirect: 1, dispel: 2 }
 
-  DIRECT_SOURCES = [:words, :app, :hot_link, :shortcut, :buddy, :board].freeze
+  DIRECT_SOURCES = [:words, :app, :hot_link, :shortcut, :familiar, :hearth].freeze
 
   scope :recent, -> { order(created_at: :desc, id: :desc) }
-  scope :not_undone, -> { where(undone_at: nil) }
-  scope :undoable_window, -> { where(created_at: EFFECTS_KEPT_FOR.ago..) }
+  scope :not_dispelled, -> { where(dispelled_at: nil) }
+  scope :dispellable_window, -> { where(created_at: EFFECTS_KEPT_FOR.ago..) }
 
   # A pending parent is only written when this one is, so a chain of entry
   # points that changed nothing writes nothing.
@@ -100,8 +100,8 @@ class Interaction < ApplicationRecord
     end
 
     # Always a new interaction, nested under the one open (or `parent`). For a
-    # unit that has to stand on its own inside another: each Buddy tool call,
-    # each scheduled fire, an undo.
+    # unit that has to stand on its own inside another: each familiar talent call,
+    # each scheduled fire, a dispel.
     def start(user, source:, label: nil, kind: nil, parent: current, &)
       return yield(nil) unless user.is_a?(::User) && user.persisted?
 
@@ -112,7 +112,7 @@ class Interaction < ApplicationRecord
     end
 
     # Runs inside an interaction that is already written - a Sidekiq job
-    # carrying the one that enqueued it, an immediate trigger firing.
+    # carrying the one that enqueued it, an immediate vow firing.
     def resume(id, &)
       interaction = find_by(id: id) if id.present?
       return yield(current) if interaction.nil?
@@ -127,20 +127,20 @@ class Interaction < ApplicationRecord
     end
 
     def kind_for(source)
-      return :undo if source.to_sym == :undo
+      return :dispel if source.to_sym == :dispel
 
       DIRECT_SOURCES.include?(source.to_sym) ? :direct : :indirect
     end
 
-    # Where a Jil execution came from, for one that runs with nothing open.
+    # Where an Arcana cast came from, for one that runs with nothing open.
     def source_for_auth(auth)
       case auth&.to_sym
-      when :cron then :cron
+      when :prophecy then :prophecy
       when :agenda then :agenda
       when :link then :link
       when :words then :words
-      when :buddy then :buddy
-      when :run, :userpass, :jwt then :app
+      when :familiar then :familiar
+      when :cast, :userpass, :jwt then :app
       else :webhook
       end
     end
@@ -224,22 +224,22 @@ class Interaction < ApplicationRecord
 
   # What a person would call it. An app press has no words of its own, so it
   # is named by the first thing it changed, or the first thing it led to (a
-  # message is named by the Buddy call it set off).
+  # message is named by the familiar call it set off).
   def title
     label.presence || effects.min_by(&:id)&.title || children.first&.title ||
       source.to_s.tr("_", " ")
   end
 
-  def undone?
-    undone_at.present?
+  def dispelled?
+    dispelled_at.present?
   end
 
-  # What the activity page offers an Undo on: the same rule the finder uses.
-  def undoable?
-    direct? && !undone? && created_at > EFFECTS_KEPT_FOR.ago && effects.any?
+  # What the activity page offers a dispel on: the same rule the finder uses.
+  def dispellable?
+    direct? && !dispelled? && created_at > EFFECTS_KEPT_FOR.ago && effects.any?
   end
 
-  # Holds something an undo would put back, not only things it can just name
+  # Holds something a dispel would put back, not only things it can just name
   # as gone for good (a text, a print).
   def reversible?
     persisted? && effects.where.not(kind: :one_way).exists?

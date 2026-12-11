@@ -4,8 +4,8 @@ RSpec.describe FeatureBuilder::Repos do
   let(:user) { User.me }
 
   def answering(text, ok: true)
-    allow_any_instance_of(Buddy::GPT::Client).to receive(:stream).and_return({ ok: ok, text: text })
-    allow(BuddyUsage).to receive(:record!)
+    allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream).and_return({ ok: ok, text: text })
+    allow(FamiliarUsage).to receive(:record!)
   end
 
   it "takes the repo the model names, by its name or owner/name" do

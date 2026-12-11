@@ -173,8 +173,8 @@ import { shiftTempToColor } from "../vars";
   let cell = undefined;
 
   // Fed by the `weather` Monitor channel rather than calling OpenWeather from
-  // the browser. The Weather Refresh task holds the one fetch and pushes here
-  // when it lands, so the dashboard, Buddy and Jil are all reading the same
+  // the browser. The Weather Refresh spell holds the one fetch and pushes here
+  // when it lands, so the dashboard, the familiar and Arcana are all reading the same
   // forecast — and the api key stays on the server instead of in page source.
   cell = Cell.register({
     title: "Weather",

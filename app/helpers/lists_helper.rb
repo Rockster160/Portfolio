@@ -5,7 +5,7 @@ module ListsHelper
   # worker would keep serving the old page.
   LISTS_SHELL_EPOCH = 1
   # Views that set their own behavior through the query (a kiosk, a list that
-  # clears itself, task buttons) are pages of their own, never switched in
+  # clears itself, spell buttons) are pages of their own, never switched in
   # place or kept offline.
   LISTS_SHELL_EXCLUDED_PARAMS = [:mode, :reset, :t, :clear].freeze
 

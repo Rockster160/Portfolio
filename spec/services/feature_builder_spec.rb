@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe FeatureBuilder do
   let(:user)   { User.me }
-  let(:thread) { user.byte_conversations.create!(mode: :buddy, last_message_at: Time.current) }
+  let(:thread) { user.conversations.create!(mode: :familiar, last_message_at: Time.current) }
   let(:build)  {
     allow(FeatureBuildStartWorker).to receive(:perform_async)
     message = described_class.start!(user: user, conversation: thread, text: "add dark mode")
@@ -29,7 +29,7 @@ RSpec.describe FeatureBuilder do
 
       expect(handed.title).to eq("Feature from questions")
       expect(handed.request).to eq(brief)
-      expect(handed.byte_message.body).to include("**Feature from questions**")
+      expect(handed.message.body).to include("**Feature from questions**")
     end
   end
 
@@ -41,22 +41,22 @@ RSpec.describe FeatureBuilder do
         "rc_url" => "https://claude.ai/code/session_abc",
       })
 
-      expect(thread.byte_messages.count).to eq(2)
-      expect(thread.byte_messages.last.body).to eq(
+      expect(thread.messages.count).to eq(2)
+      expect(thread.messages.last.body).to eq(
         "**dark mode**\nBuilding on the Mini\n[Open it in Claude](https://claude.ai/code/session_abc)",
       )
     end
 
     it "is sent the PR once, when the Mini first reports it, with the session's link" do
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
       build.update!(status: :running, rc_url: "https://claude.ai/code/session_abc")
       pr = { "pr_number" => 42, "pr_url" => "https://github.com/Rockster160/Portfolio/pull/42" }
 
       described_class.update_from_mini!(build, pr)
       described_class.update_from_mini!(build, pr)
 
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).once
-      expect(thread.byte_messages.last.body).to include(
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).once
+      expect(thread.messages.last.body).to include(
         "[PR #42](https://github.com/Rockster160/Portfolio/pull/42)",
         "[Open it in Claude](https://claude.ai/code/session_abc)",
       )
@@ -64,46 +64,46 @@ RSpec.describe FeatureBuilder do
 
     it "moves its card to the bottom of the thread when the PR opens, leaving no copy behind" do
       build.update!(status: :running)
-      card = build.byte_message
+      card = build.message
       described_class.say(thread, "something in between")
 
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://x/pull/42" })
 
-      expect(ByteMessage.exists?(card.id)).to be(false)
-      expect(thread.byte_messages.order(:id).last).to eq(build.reload.byte_message)
-      expect(build.byte_message.body).to include("\nReady for review\n")
+      expect(Message.exists?(card.id)).to be(false)
+      expect(thread.messages.order(:id).last).to eq(build.reload.message)
+      expect(build.message.body).to include("\nReady for review\n")
 
       build.update!(approved_at: Time.current, landing_at: 1.hour.ago)
-      expect(build.byte_message.reload.body).to include("\nMerging\n")
-      expect(thread.byte_messages.where("body LIKE ?", "%Ready for review%")).to be_empty
+      expect(build.message.reload.body).to include("\nMerging\n")
+      expect(thread.messages.where("body LIKE ?", "%Ready for review%")).to be_empty
     end
 
     it "says why when the build couldn't start" do
       described_class.update_from_mini!(build, { "status" => "failed", "error" => "git fetch failed" })
 
-      expect(thread.byte_messages.last.body).to include("Couldn't start", "git fetch failed")
+      expect(thread.messages.last.body).to include("Couldn't start", "git fetch failed")
     end
 
     it "links the Mini page until the session has a link of its own" do
-      expect(build.byte_message.body).to include("Starting a Feature Builder", "/system/claude)")
+      expect(build.message.body).to include("Starting a Feature Builder", "/system/claude)")
 
       described_class.update_from_mini!(build, { "status" => "failed", "error" => "git fetch failed" })
-      expect(thread.byte_messages.last.body).to include("/system/claude)")
+      expect(thread.messages.last.body).to include("/system/claude)")
     end
   end
 
   describe "a plan" do
     it "is recorded once, without a word in the thread" do
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
       build.update!(rc_url: "https://claude.ai/code/session_abc")
 
       described_class.update_from_mini!(build, { "planned_at" => Time.current.iso8601 })
       first = build.reload.planned_at
       travel(5.minutes) { described_class.update_from_mini!(build, { "planned_at" => Time.current.iso8601 }) }
 
-      expect(Buddy::CompanionDelivery).not_to have_received(:deliver_plain)
+      expect(Familiar::CompanionDelivery).not_to have_received(:deliver_plain)
       expect(build.reload.planned_at).to eq(first)
-      expect(thread.byte_messages.count).to eq(2)
+      expect(thread.messages.count).to eq(2)
     end
 
     it "moves a working build's chip from planning to building" do
@@ -145,7 +145,7 @@ RSpec.describe FeatureBuilder do
 
   describe "a quick session" do
     before {
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
       build.update!(kind: :quick, title: "Gate sound", status: :running)
     }
 
@@ -155,7 +155,7 @@ RSpec.describe FeatureBuilder do
         "question"   => "It fired twice because the timer restarted.\n\n1. Want a script to clear it?",
       })
 
-      reply = thread.byte_messages.last
+      reply = thread.messages.last
       expect(reply.body).to start_with(
         "**Gate sound**\nIt fired twice because the timer restarted.\n\n1. Want a script to clear it?\n[",
       )
@@ -170,8 +170,8 @@ RSpec.describe FeatureBuilder do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601 })
 
       expect(build.reload.question).to be_nil
-      expect(thread.byte_messages.last.body).to include("**Gate sound**\nFinished a turn, but no answer came back")
-      expect(thread.byte_messages.where("body LIKE ?", "%\nTwo.\n%").count).to eq(1)
+      expect(thread.messages.last.body).to include("**Gate sound**\nFinished a turn, but no answer came back")
+      expect(thread.messages.where("body LIKE ?", "%\nTwo.\n%").count).to eq(1)
     end
 
     it "posts each production script it sends as a card, tied to the session" do
@@ -182,7 +182,7 @@ RSpec.describe FeatureBuilder do
 
       described_class.script_sent!(script)
 
-      card = thread.byte_messages.last
+      card = thread.messages.last
       expect(card.metadata).to include(
         "kind"                 => "production_script",
         "production_script_id" => script.id,
@@ -199,11 +199,11 @@ RSpec.describe FeatureBuilder do
         commit_sha: "abc1234", edited_by: :mini
       )
 
-      expect { described_class.script_sent!(script) }.to change(ByteMessage, :count).by(1)
+      expect { described_class.script_sent!(script) }.to change(Message, :count).by(1)
     end
 
     it "is closed with the reason it's given" do
-      allow(ByteLocal).to receive(:builder).and_return(true)
+      allow(MacAgent).to receive(:builder).and_return(true)
 
       described_class.cancel!(build, reason: "no reply in 6 hours.")
 
@@ -212,7 +212,7 @@ RSpec.describe FeatureBuilder do
   end
 
   describe "a turn that ends waiting on the owner" do
-    before { allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original }
+    before { allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original }
 
     it "pings the thread with the session's link each time" do
       build.update!(rc_url: "https://claude.ai/code/session_abc")
@@ -220,10 +220,10 @@ RSpec.describe FeatureBuilder do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601 })
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601 })
 
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).twice.with(
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).twice.with(
         hash_including(push_title: "Waiting on you: dark mode"),
       )
-      expect(thread.byte_messages.last.body).to eq(
+      expect(thread.messages.last.body).to eq(
         "**dark mode**\nWaiting on you\n[Open it in Claude](https://claude.ai/code/session_abc)",
       )
     end
@@ -232,8 +232,8 @@ RSpec.describe FeatureBuilder do
       now = Time.current.iso8601
       described_class.update_from_mini!(build, { "planned_at" => now, "waiting_at" => now })
 
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).once
-      expect(thread.byte_messages.last.body).to include("\nWaiting on you\n")
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).once
+      expect(thread.messages.last.body).to include("\nWaiting on you\n")
     end
 
     it "says only the PR when the turn that ended opened it" do
@@ -245,8 +245,8 @@ RSpec.describe FeatureBuilder do
         "waiting_at" => now,
       })
 
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).once
-      expect(thread.byte_messages.last.body).to include("\nReady for review\n")
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).once
+      expect(thread.messages.last.body).to include("\nReady for review\n")
     end
 
     it "says nothing for a build that's over" do
@@ -254,15 +254,15 @@ RSpec.describe FeatureBuilder do
 
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601 })
 
-      expect(Buddy::CompanionDelivery).not_to have_received(:deliver_plain)
+      expect(Familiar::CompanionDelivery).not_to have_received(:deliver_plain)
     end
   end
 
   describe "a question a build stops on" do
-    before { allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original }
+    before { allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original }
 
     def deliver(text)
-      stub_request(:post, %r{/byte/builder\z}).with(
+      stub_request(:post, %r{/familiar/builder\z}).with(
         body: hash_including("action" => "message", "build_id" => build.id, "text" => text),
       ).to_return(status: 200, body: "{}")
     end
@@ -273,7 +273,7 @@ RSpec.describe FeatureBuilder do
         "question"   => "1. Dark by default?\n2. Follow the system setting?",
       })
 
-      expect(thread.byte_messages.last.body).to include(
+      expect(thread.messages.last.body).to include(
         "**dark mode**\nAsking, reply to this to answer:\n1. Dark by default?\n2. Follow the system setting?\n",
       )
       expect(described_class.asking(user)).to eq([build])
@@ -281,11 +281,11 @@ RSpec.describe FeatureBuilder do
 
     it "goes to the session when a message about the build is replied to" do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601, "question" => "Dark by default?" })
-      asked = thread.byte_messages.last
+      asked = thread.messages.last
       sent = deliver("yes, dark by default")
-      allow(BuddyDeliverWorker).to receive(:deliver_after_commit)
+      allow(FamiliarDeliverWorker).to receive(:deliver_after_commit)
 
-      reply = ByteMessageIntake.call(
+      reply = MessageIntake.call(
         user:         user,
         conversation: thread,
         body:         "yes, dark by default",
@@ -296,14 +296,14 @@ RSpec.describe FeatureBuilder do
       expect(sent).to have_been_requested
       expect(reply.metadata["reply_to"]["id"]).to eq(asked.id)
       expect(build.reload.question).to be_nil
-      expect(BuddyDeliverWorker).not_to have_received(:deliver_after_commit)
+      expect(FamiliarDeliverWorker).not_to have_received(:deliver_after_commit)
     end
 
     it "takes a reply to the request itself, with no question open, as more to go on" do
-      request = build.byte_conversation.byte_messages.find_by(direction: :outbound)
+      request = build.conversation.messages.find_by(direction: :outbound)
       sent = deliver("make it follow the system setting")
 
-      reply = ByteMessageIntake.call(
+      reply = MessageIntake.call(
         user:         user,
         conversation: thread,
         body:         "make it follow the system setting",
@@ -318,14 +318,14 @@ RSpec.describe FeatureBuilder do
     it "takes a reply to an earlier reply, and to the PR's message, the same way" do
       build.update!(pr_number: 42, pr_url: "https://github.com/x/pull/42")
       described_class.announce_pr!(build)
-      ready = thread.byte_messages.last
+      ready = thread.messages.last
       first = deliver("and a toggle")
       second = deliver("on the settings page")
 
-      earlier = ByteMessageIntake.call(
+      earlier = MessageIntake.call(
         user: user, conversation: thread, body: "and a toggle", metadata: {}, reply_to: ready.id,
       )
-      ByteMessageIntake.call(
+      MessageIntake.call(
         user: user, conversation: thread, body: "on the settings page", metadata: {}, reply_to: earlier.id,
       )
 
@@ -333,37 +333,37 @@ RSpec.describe FeatureBuilder do
       expect(second).to have_been_requested
     end
 
-    it "says there's nothing to send it to once the build is finished, and Buddy isn't asked" do
+    it "says there's nothing to send it to once the build is finished, and the familiar isn't asked" do
       build.update!(status: :finished)
-      allow(BuddyDeliverWorker).to receive(:deliver_after_commit)
+      allow(FamiliarDeliverWorker).to receive(:deliver_after_commit)
 
-      ByteMessageIntake.call(
+      MessageIntake.call(
         user:         user,
         conversation: thread,
         body:         "one more thing",
         metadata:     {},
-        reply_to:     build.byte_message_id,
+        reply_to:     build.message_id,
       )
 
-      expect(thread.byte_messages.last.body).to eq(
+      expect(thread.messages.last.body).to eq(
         "**dark mode**\nFinished, so there's no session left to send that to",
       )
-      expect(BuddyDeliverWorker).not_to have_received(:deliver_after_commit)
+      expect(FamiliarDeliverWorker).not_to have_received(:deliver_after_commit)
     end
 
     it "carries the images on a reply, even one with no words" do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601, "question" => "Which layout?" })
-      asked = thread.byte_messages.last
+      asked = thread.messages.last
       blob = ActiveStorage::Blob.create_and_upload!(
         io: StringIO.new("png"), filename: "layout.png", content_type: "image/png",
       )
       allow(DescribeImageWorker).to receive(:enqueue_for)
-      sent = stub_request(:post, %r{/byte/builder\z}).with { |request|
+      sent = stub_request(:post, %r{/familiar/builder\z}).with { |request|
         payload = JSON.parse(request.body)
         payload["text"] == "" && payload["attachments"].to_a.map { |image| image["filename"] } == ["layout.png"]
       }.to_return(status: 200, body: "{}")
 
-      ByteMessageIntake.call(
+      MessageIntake.call(
         user:                  user,
         conversation:          thread,
         body:                  "",
@@ -378,12 +378,12 @@ RSpec.describe FeatureBuilder do
 
     it "says so in the thread when the Mini can't take the answer" do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601, "question" => "Dark by default?" })
-      asked = thread.byte_messages.last
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 502)
+      asked = thread.messages.last
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 502)
 
-      ByteMessageIntake.call(user: user, conversation: thread, body: "yes", metadata: {}, reply_to: asked.id)
+      MessageIntake.call(user: user, conversation: thread, body: "yes", metadata: {}, reply_to: asked.id)
 
-      expect(thread.byte_messages.last.body).to include("Couldn't reach the Mini", "**dark mode**")
+      expect(thread.messages.last.body).to include("Couldn't reach the Mini", "**dark mode**")
       expect(build.reload.question).to eq("Dark by default?")
     end
 
@@ -405,7 +405,7 @@ RSpec.describe FeatureBuilder do
   end
 
   describe "a build that closes itself" do
-    before { allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original }
+    before { allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original }
 
     it "finishes it and tells the thread why, and a later report from the Mini doesn't say it again" do
       build.update!(status: :running, question: "Dark by default?", asked_at: Time.current)
@@ -415,17 +415,17 @@ RSpec.describe FeatureBuilder do
 
       expect(build.reload).to be_status_finished
       expect(build.question).to be_nil
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).once.with(
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).once.with(
         hash_including(text: "**dark mode**\nClosed itself: Master already has dark mode."),
       )
-      expect(build.byte_message.reload.body).to eq("**dark mode**\nClosed itself")
+      expect(build.message.reload.body).to eq("**dark mode**\nClosed itself")
       expect(described_class.pending(user).values.flatten).not_to include(build)
     end
   end
 
   describe "the production scripts a build sent" do
     before {
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
       build.update!(status: :running)
     }
 
@@ -444,7 +444,7 @@ RSpec.describe FeatureBuilder do
     it "links each one under the PR it's ready for review in" do
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/x/pull/42" })
 
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).with(
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).with(
         hash_including(
           text: a_string_including(
             "**dark mode**\nReady for review, with 1 production script to approve\n",
@@ -468,7 +468,7 @@ RSpec.describe FeatureBuilder do
 
       described_class.update_from_mini!(build, { "closed_reason" => "Only needed a script." })
 
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).with(
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).with(
         hash_including(
           text: "**dark mode**\nClosed itself, with 1 production script to approve: Only needed a script.\n" \
                 "📜 Script: [Add the dark mode task](#{link}) (waiting on approval)",
@@ -478,7 +478,7 @@ RSpec.describe FeatureBuilder do
 
     it "rewrites the label after each link as the script moves along" do
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/x/pull/42" })
-      ready = thread.byte_messages.reload.find { |message| message.body.include?("Ready for review") }
+      ready = thread.messages.reload.find { |message| message.body.include?("Ready for review") }
 
       script.update!(status: :approved)
       expect(ready.reload.body).to include("[Add the dark mode task](#{link}) (approved, waiting for its deploy)")
@@ -492,10 +492,10 @@ RSpec.describe FeatureBuilder do
   describe "a build's card as it moves along" do
     let(:pr) { { "pr_number" => 42, "pr_url" => "https://github.com/Rockster160/Portfolio/pull/42" } }
 
-    before { allow(ByteLocal).to receive(:builder).and_return(true) }
+    before { allow(MacAgent).to receive(:builder).and_return(true) }
 
     def card
-      build.byte_message.reload.body.lines.second.strip
+      build.message.reload.body.lines.second.strip
     end
 
     def report(working)
@@ -547,8 +547,8 @@ RSpec.describe FeatureBuilder do
     let(:landed) { [] }
 
     before {
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
-      allow(ByteLocal).to receive(:builder) { |action, build_id:, **|
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(MacAgent).to receive(:builder) { |action, build_id:, **|
         landed << build_id if action == :land
         true
       }
@@ -587,7 +587,7 @@ RSpec.describe FeatureBuilder do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601, "question" => "Keep both?" })
 
       expect(build.reload).to have_attributes(landing_at: nil, approved_at: nil)
-      expect(thread.byte_messages.last.body).to include("Asking, reply to this to answer:\nKeep both?")
+      expect(thread.messages.last.body).to include("Asking, reply to this to answer:\nKeep both?")
     end
 
     it "tells the owner when landing needs another review, and moves the line on" do
@@ -596,7 +596,7 @@ RSpec.describe FeatureBuilder do
       described_class.update_from_mini!(build, { "rereview" => "Reworked the cache key to fit master's." })
 
       expect(build.reload).to have_attributes(landing_at: nil, approved_at: nil)
-      expect(thread.byte_messages.last.body).to include(
+      expect(thread.messages.last.body).to include(
         "**dark mode**\nNeeds another review: Reworked the cache key to fit master's.\n" \
         "[PR #42](https://github.com/x/pull/42) · ",
       )
@@ -639,8 +639,8 @@ RSpec.describe FeatureBuilder do
     let(:landed) { [] }
 
     before {
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
-      allow(ByteLocal).to receive(:builder) { |action, build_id:, **|
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(MacAgent).to receive(:builder) { |action, build_id:, **|
         landed << build_id if action == :land
         true
       }
@@ -717,7 +717,7 @@ RSpec.describe FeatureBuilder do
     }
 
     before {
-      allow(ByteLocal).to receive(:builder).and_return(true)
+      allow(MacAgent).to receive(:builder).and_return(true)
       build.update!(status: :running, repo: parkour)
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/#{parkour}/pull/42" })
       MergeQueue.enqueue!(portfolio_build)
@@ -821,9 +821,9 @@ RSpec.describe FeatureBuilder do
     let(:repository) { { "full_name" => hass } }
 
     before {
-      allow(ByteLocal).to receive(:builder).and_return(true)
+      allow(MacAgent).to receive(:builder).and_return(true)
       allow(FeatureBuildDeployWorker).to receive(:perform_async)
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain).and_call_original
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain).and_call_original
       build.update!(status: :running, repo: hass)
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/#{hass}/pull/42" })
     }
@@ -847,7 +847,7 @@ RSpec.describe FeatureBuilder do
         "review"       => { "user" => { "login" => "Rockster160" }, "state" => "approved", "body" => "" },
       })
 
-      expect(ByteLocal).to have_received(:builder).with(:land, build_id: build.id)
+      expect(MacAgent).to have_received(:builder).with(:land, build_id: build.id)
       expect(described_class.stage(build.reload, nil)).to eq("merging")
     end
 
@@ -881,7 +881,7 @@ RSpec.describe FeatureBuilder do
       FeatureBuildDeployWorker.new.perform(build.id, false)
 
       expect(build.reload.status_line).to include("Merged, but it didn't go live: automation.reload answered 500")
-      expect(Buddy::CompanionDelivery).to have_received(:deliver_plain).with(
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).with(
         hash_including(text: include("didn't go live"), push_title: "Didn't go live: #{build.full_title}"),
       )
     end
@@ -891,7 +891,7 @@ RSpec.describe FeatureBuilder do
     it "leaves the build's own name alone" do
       build.update!(title: "Open links in a new tab")
 
-      opened = pull_request.merge("title" => "Open every Byte link outside the app")
+      opened = pull_request.merge("title" => "Open every Familiar link outside the app")
       said = described_class.github!(:pull_request, { "action" => "opened", "pull_request" => opened })
 
       expect(said).to eq(:ignored)
@@ -920,24 +920,24 @@ RSpec.describe FeatureBuilder do
   end
 
   describe ".start_from_request!" do
-    let(:primary) { user.byte_conversations.create!(mode: :buddy, last_message_at: Time.current) }
+    let(:primary) { user.conversations.create!(mode: :familiar, last_message_at: Time.current) }
     let(:feature_request) {
       FeatureRequest.create!(user: user, title: "Repeating timers", body: "Every 30 minutes, a 10 minute break.")
     }
 
     before do
       allow(FeatureBuildStartWorker).to receive(:perform_async)
-      allow(ByteConversation).to receive(:for_self_initiated).with(user).and_return(primary)
+      allow(Conversation).to receive(:for_self_initiated).with(user).and_return(primary)
     end
 
     it "hands the title, body and notes to a build that speaks in the primary thread" do
-      build = described_class.start_from_request!(feature_request, user: user, notes: "Keep it in Jil")
+      build = described_class.start_from_request!(feature_request, user: user, notes: "Keep it in Arcana")
 
-      expect(build.request).to eq("Repeating timers\n\nEvery 30 minutes, a 10 minute break.\n\nNotes: Keep it in Jil")
+      expect(build.request).to eq("Repeating timers\n\nEvery 30 minutes, a 10 minute break.\n\nNotes: Keep it in Arcana")
       expect(build.title).to eq("Repeating timers")
       expect(build.feature_request).to eq(feature_request)
-      expect(build.byte_conversation).to eq(primary)
-      expect(primary.byte_messages.last.body).to include("Starting a Feature Builder", "Repeating timers")
+      expect(build.conversation).to eq(primary)
+      expect(primary.messages.last.body).to include("Starting a Feature Builder", "Repeating timers")
       expect(feature_request.reload).to be_status_planned
       expect(FeatureBuildStartWorker).to have_received(:perform_async).with(build.id, nil)
     end
@@ -965,7 +965,7 @@ RSpec.describe FeatureBuilder do
 
     it "marks the request shipped when the build's PR is merged, and not when it's closed" do
       merged = described_class.start_from_request!(feature_request, user: user)
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
       merged_pr = { "number" => 42, "head" => { "ref" => "byte/#{merged.id}-x" }, "merged" => true }
 
       closed_request = FeatureRequest.create!(user: user, title: "Other thing", body: "Something else")
@@ -985,7 +985,7 @@ RSpec.describe FeatureBuilder do
     it "marks the request shipped when its build closes itself" do
       build = described_class.start_from_request!(feature_request, user: user)
 
-      described_class.update_from_mini!(build, { "closed_reason" => "Already live in Jil." })
+      described_class.update_from_mini!(build, { "closed_reason" => "Already live in Arcana." })
 
       expect(feature_request.reload).to be_status_shipped
       expect(feature_request).not_to be_buildable
@@ -1038,13 +1038,13 @@ RSpec.describe FeatureBuilder do
     end
 
     it "is not raised by a plan, and is raised by the PR until it closes" do
-      allow(Buddy::CompanionDelivery).to receive(:deliver_plain)
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain)
       described_class.update_from_mini!(build, { "planned_at" => Time.current.iso8601 })
       expect(chip).to be_nil
 
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/x/pull/42" })
       expect(chip.name).to eq("1 build needs you")
-      stub_request(:post, %r{/byte/builder\z}).to_return(status: 200, body: "{}")
+      stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
       described_class.github!(:pull_request, { "action" => "closed", "pull_request" => pull_request })
 
       expect(chip).to be_nil
@@ -1123,7 +1123,7 @@ RSpec.describe FeatureBuilder do
     it "finds a PR comment's build by its PR number, and says nothing in the thread" do
       build.update!(pr_number: 42)
 
-      expect { owner_comment("One more thing") }.not_to(change { thread.byte_messages.count })
+      expect { owner_comment("One more thing") }.not_to(change { thread.messages.count })
       expect(build.reload.feedback.last["text"]).to include("One more thing")
     end
 
@@ -1165,7 +1165,7 @@ RSpec.describe FeatureBuilder do
     end
 
     it "ends the build on the Mini when its PR is merged" do
-      finish = stub_request(:post, %r{/byte/builder\z}).with(
+      finish = stub_request(:post, %r{/familiar/builder\z}).with(
         body: hash_including("action" => "finish", "build_id" => build.id, "merged" => true),
       ).to_return(status: 200, body: "{}")
 
@@ -1213,7 +1213,7 @@ RSpec.describe FeatureBuilder do
   end
 
   describe "the Mini's sessions" do
-    let(:audit) { user.byte_conversations.create!(name: ByteDailyAudit::NAME, mode: :claude) }
+    let(:audit) { user.conversations.create!(name: DailyAudit::NAME, mode: :claude) }
 
     def chip
       BackgroundProcess.live_find(user, described_class::CHIP_KEY)
@@ -1298,7 +1298,7 @@ RSpec.describe FeatureBuilder do
 
   describe "the pet's looks while builds are going" do
     def look(state)
-      BuddyAlert.open_for(user, described_class::LOOKS.dig(state, :key))
+      Omen.open_for(user, described_class::LOOKS.dig(state, :key))
     end
 
     def report(**session)
@@ -1329,7 +1329,7 @@ RSpec.describe FeatureBuilder do
 
     it "lets go of it when the Mini couldn't start the build" do
       build
-      allow(ByteLocal).to receive(:builder).and_return(false)
+      allow(MacAgent).to receive(:builder).and_return(false)
       allow(FeatureBuilder::BranchName).to receive(:for).and_return("byte/1-dark-mode")
       allow(FeatureBuilder::Repos).to receive(:for).and_return(FeatureBuilder::Repos::PORTFOLIO)
       FeatureBuildStartWorker.new.perform(build.id)
@@ -1343,7 +1343,7 @@ RSpec.describe FeatureBuilder do
 
       expect(look(:building).face_for(:byte)).to eq("working")
       expect(look(:building).strength).to eq(20)
-      expect(look(:building).strength).to be < Buddy::FaceStrength::MOOD
+      expect(look(:building).strength).to be < Familiar::FaceStrength::MOOD
       expect(look(:building).groups).to be_blank
     end
 
@@ -1366,11 +1366,11 @@ RSpec.describe FeatureBuilder do
     it "sends nothing new when the report hasn't changed" do
       running!
       report(working: true)
-      allow(Buddy::Alerts).to receive(:broadcast_outstanding!)
+      allow(Familiar::Omens).to receive(:broadcast_outstanding!)
 
       report(working: true)
 
-      expect(Buddy::Alerts).not_to have_received(:broadcast_outstanding!)
+      expect(Familiar::Omens).not_to have_received(:broadcast_outstanding!)
     end
 
     it "isn't worn for a Claude session that isn't a build" do
@@ -1380,7 +1380,7 @@ RSpec.describe FeatureBuilder do
         { "kind" => "questions", "working" => true },
       ])
 
-      expect(BuddyAlert.status_open.where(user: user, key: described_class::LOOK_KEYS)).to be_empty
+      expect(Omen.status_open.where(user: user, key: described_class::LOOK_KEYS)).to be_empty
     end
 
     it "thinks, a little stronger than working, while a build is asking something" do
@@ -1389,14 +1389,14 @@ RSpec.describe FeatureBuilder do
 
       expect(look(:asking).expression).to eq("thinking")
       expect(look(:asking).strength).to be > described_class::LOOKS.dig(:building, :strength)
-      expect(look(:asking).strength).to be < Buddy::FaceStrength::MOOD
+      expect(look(:asking).strength).to be < Familiar::FaceStrength::MOOD
     end
 
     it "stops thinking once the question is answered" do
       running!
       report(working: false)
       build.update!(question: "1. Which one?", asked_at: Time.current)
-      allow(ByteLocal).to receive(:builder).and_return(true)
+      allow(MacAgent).to receive(:builder).and_return(true)
 
       described_class.answer!(build, "the first")
       report(working: true)
@@ -1439,21 +1439,21 @@ RSpec.describe FeatureBuilder do
       FeatureBuild.last.tap { |built| built.update!(status: :running, title: "Automatic workout start reminder") }
     }
 
-    before { allow(Buddy::CompanionDelivery).to receive(:notify) }
+    before { allow(Familiar::CompanionDelivery).to receive(:notify) }
 
     def hand_over
       described_class.launch!(
-        user: user, conversation: thread, request: "Change task 49", title: "Workout auto-start", parent: quick,
+        user: user, conversation: thread, request: "Change spell 49", title: "Workout auto-start", parent: quick,
       )
     end
 
     it "takes over the /q's card rather than posting one of its own, under the /q's name" do
       quick
       child = nil
-      expect { child = hand_over }.not_to change(ByteMessage, :count)
+      expect { child = hand_over }.not_to change(Message, :count)
 
-      card = quick.byte_message.reload
-      expect(child.byte_message).to eq(card)
+      card = quick.message.reload
+      expect(child.message).to eq(card)
       expect(card.body).to start_with("**Automatic workout start reminder**\nStarting a Feature Builder")
       expect(card.metadata["feature_build_id"]).to eq(child.id)
       expect(described_class.replied_to(user, card)).to eq(child)
@@ -1465,9 +1465,9 @@ RSpec.describe FeatureBuilder do
 
       described_class.update_from_mini!(child, { "closed_reason" => "No code needed: sent script #10." })
 
-      bodies = thread.byte_messages.order(:id).map(&:body)
+      bodies = thread.messages.order(:id).map(&:body)
       expect(bodies.count { |body| body.include?("No code needed") }).to eq(1)
-      expect(quick.byte_message.reload.body).to eq("**Automatic workout start reminder**\nClosed itself")
+      expect(quick.message.reload.body).to eq("**Automatic workout start reminder**\nClosed itself")
       expect(bodies.last).to start_with("**Automatic workout start reminder**\nClosed itself: No code needed")
     end
 
@@ -1476,7 +1476,7 @@ RSpec.describe FeatureBuilder do
       child = hand_over
       described_class.repaint!(quick)
 
-      expect(quick.byte_message.reload.body).to eq(child.status_line)
+      expect(quick.message.reload.body).to eq(child.status_line)
     end
   end
 
@@ -1499,10 +1499,10 @@ RSpec.describe FeatureBuilder do
       )
     }
 
-    before { allow(Buddy::CompanionDelivery).to receive(:notify) }
+    before { allow(Familiar::CompanionDelivery).to receive(:notify) }
 
     def reply_to(card, words)
-      ByteMessageIntake.call(
+      MessageIntake.call(
         user: user, conversation: thread, body: words, metadata: {}, reply_to: card.id,
       )
     end
@@ -1510,7 +1510,7 @@ RSpec.describe FeatureBuilder do
     it "reaches the open session that wrote it, told which script it's about" do
       build.update!(status: :running)
       card = ProductionScripts::Card.post!(script)
-      sent = stub_request(:post, %r{/byte/builder\z}).with { |request|
+      sent = stub_request(:post, %r{/familiar/builder\z}).with { |request|
         body = JSON.parse(request.body)
         body["build_id"] == build.id && body["text"].start_with?("About production script ##{script.id}, \"Lowes key\"") &&
           body["text"].include?("print WROTE instead")
@@ -1531,7 +1531,7 @@ RSpec.describe FeatureBuilder do
       expect(resumed).to have_attributes(kind: "quick", parent: build)
       expect(resumed.request).to include("print WROTE instead", "production script ##{script.id}", "puts 1")
       expect(reply.reload.metadata["feature_build_id"]).to eq(resumed.id)
-      expect(build.byte_message.reload.body).to start_with("**dark mode**\nStarting a quick session")
+      expect(build.message.reload.body).to start_with("**dark mode**\nStarting a quick session")
     end
 
     it "replaces the script with what the new session sends under the same title" do

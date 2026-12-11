@@ -13,9 +13,9 @@
     </div>
   </div>
 
-  <div class="task-trigger-btns fae-buttons">
-    <% @tasks.each do |task| %>
-      <%= render partial: "jil/tasks/trigger", locals: { task: task } %>
+  <div class="spell-buttons fae-buttons">
+    <% @spells.each do |spell| %>
+      <%= render partial: "arcana/spells/invoke", locals: { spell: spell } %>
     <% end %>
   </div>
 

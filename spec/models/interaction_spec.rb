@@ -10,11 +10,11 @@ RSpec.describe Interaction do
     end
 
     it "joins the one already open, filling a label only where there was none", :aggregate_failures do
-      described_class.open(user, source: :board) { |outer|
+      described_class.open(user, source: :hearth) { |outer|
         described_class.open(user, source: :words, label: "turn on the fan") { |inner|
           expect(inner).to be(outer)
         }
-        expect(outer).to have_attributes(source: "board", label: "turn on the fan")
+        expect(outer).to have_attributes(source: "hearth", label: "turn on the fan")
       }
     end
 
@@ -34,7 +34,7 @@ RSpec.describe Interaction do
   describe ".start" do
     it "nests a new one under the open one, written only when it is", :aggregate_failures do
       described_class.open(user, source: :app) { |outer|
-        described_class.start(user, source: :buddy, label: "log Shower") {
+        described_class.start(user, source: :familiar, label: "log Shower") {
           ActionEvent.create!(user: user, name: "Shower", timestamp: Time.current, data: {})
         }
         child = described_class.find_by!(label: "log Shower")
@@ -45,31 +45,31 @@ RSpec.describe Interaction do
     end
   end
 
-  describe "executions" do
+  describe "cast_logs" do
     it "opens a background one for a run with nothing open" do
-      execution = Jil::Executor.call(user, "", {}, auth: :cron).execution
+      cast_log = ::Arcana.cast(user, "", {}, auth: :prophecy).cast_log
 
-      expect(execution.interaction).to have_attributes(source: "cron", kind: "indirect")
+      expect(cast_log.interaction).to have_attributes(source: "prophecy", kind: "indirect")
     end
 
     it "joins the one open" do
-      execution = described_class.open(user, source: :words, label: "lights") {
-        Jil::Executor.call(user, "", {}, auth: :words).execution
+      cast_log = described_class.open(user, source: :words, label: "lights") {
+        ::Arcana.cast(user, "", {}, auth: :words).cast_log
       }
 
-      expect(execution.interaction).to have_attributes(source: "words", label: "lights")
+      expect(cast_log.interaction).to have_attributes(source: "words", label: "lights")
     end
 
-    it "leaves the action's name to the action when a listener fires inside it", :aggregate_failures do
-      task = create(:task, user: user, name: "All Lists Auto Remover", code: "")
-      fired, ran = [:trigger, :run].map { |auth|
+    it "leaves the action's name to the action when an attunement fires inside it", :aggregate_failures do
+      spell = create(:spell, user: user, name: "All Lists Auto Remover", code: "")
+      invoked, cast = [:invoke, :cast].map { |auth|
         described_class.open(user, source: :app) {
-          Jil::Executor.call(user, "", {}, task: task, auth: auth).execution
+          ::Arcana.cast(user, "", {}, spell: spell, auth: auth).cast_log
         }
       }
 
-      expect(fired.interaction.label).to be_nil
-      expect(ran.interaction.label).to eq("All Lists Auto Remover")
+      expect(invoked.interaction.label).to be_nil
+      expect(cast.interaction.label).to eq("All Lists Auto Remover")
     end
   end
 
@@ -103,17 +103,17 @@ RSpec.describe Interaction do
     end
   end
 
-  describe "a scheduled fire" do
-    it "runs an immediate trigger as part of what armed it and a later one on its own", :aggregate_failures do
+  describe "a vow coming due" do
+    it "runs an immediate vow as part of what made it and a later one on its own", :aggregate_failures do
       armed = described_class.open(user, source: :words, label: "plan") { |interaction|
-        ScheduledTrigger.create!(user: user, trigger: :now_one, execute_at: Time.current, data: {})
-        ScheduledTrigger.create!(user: user, trigger: :later_one, execute_at: 1.minute.from_now, data: {})
+        Vow.create!(user: user, invoke: :now_one, execute_at: Time.current, data: {})
+        Vow.create!(user: user, invoke: :later_one, execute_at: 1.minute.from_now, data: {})
         interaction
       }
       seen = {}
-      allow(Jil).to receive(:trigger) { |_user, trigger, *| seen[trigger.to_sym] = described_class.current }
+      allow(Arcana).to receive(:invoke) { |_user, scope, *| seen[scope.to_sym] = described_class.current }
 
-      travel(2.minutes) { JilRunnerWorker.new.execute_continually(user) }
+      travel(2.minutes) { VowRunnerWorker.new.execute_continually(user) }
 
       expect(seen[:now_one]).to eq(armed)
       expect(seen[:later_one]).to have_attributes(kind: "indirect", source: "timer", parent: armed)

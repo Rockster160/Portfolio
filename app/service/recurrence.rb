@@ -6,7 +6,7 @@
 #
 # Lifted out of AgendaSchedule, which owned this and still holds every other
 # concern a calendar series has (materializing rows, phantoms, Google sync).
-# BuddyReminder needed the same rules and had a fraction of them - four
+# FamiliarReminder needed the same rules and had a fraction of them - four
 # frequencies with no interval, no nth-weekday, no end date - so "remind me
 # every second Tuesday" was a thing the calendar could express and a reminder
 # could not, for no reason other than which file the code happened to live in.

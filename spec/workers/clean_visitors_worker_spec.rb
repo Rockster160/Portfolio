@@ -10,39 +10,39 @@ RSpec.describe CleanVisitorsWorker, type: :worker do
   end
 
   describe "guests" do
-    # A cache entry and a dashboard row are written FOR a guest by whatever page
+    # A crystal and a dashboard row are written FOR a guest by whatever page
     # it landed on, so neither says the account was used; neither table has a
     # foreign key to `users`, so they are cleared with the account. Anything else
     # the guest owns keeps it, including on a has_many with no dependent option.
     it "deletes aged guests that own nothing, keeping owners, new guests and real accounts" do
       empty = make_guest
-      cache_only = make_guest
-      UserCache.create!(user: cache_only, key: "anything", data: { a: 1 })
+      crystal_only = make_guest
+      Crystal.create!(user: crystal_only, key: "anything", data: { a: 1 })
       dashboard_only = make_guest
       UserDashboard.create!(user: dashboard_only)
 
       fresh = make_guest(created_at: 1.day.ago)
       real = FactoryBot.create(:user, phone: "5559990201").tap { |u| u.update_column(:created_at, 2.years.ago) }
-      real_cache = UserCache.create!(user: real, key: "anything", data: { a: 1 })
-      task_owner = make_guest
-      Task.create!(user: task_owner, name: "Guest task", listener: "tell:guest", code: "// noop")
+      real_crystal = Crystal.create!(user: real, key: "anything", data: { a: 1 })
+      spell_owner = make_guest
+      Spell.create!(user: spell_owner, name: "Guest spell", attunement: "incant:guest", code: "// noop")
       event_owner = make_guest
       ActionEvent.create!(user: event_owner, name: "Coffee", timestamp: 2.weeks.ago)
-      cache_and_task = make_guest
-      UserCache.create!(user: cache_and_task, key: "anything", data: { a: 1 })
-      Task.create!(user: cache_and_task, name: "Held", listener: "tell:held", code: "// noop")
+      crystal_and_spell = make_guest
+      Crystal.create!(user: crystal_and_spell, key: "anything", data: { a: 1 })
+      Spell.create!(user: crystal_and_spell, name: "Held", attunement: "incant:held", code: "// noop")
 
       expect { described_class.new.perform }.to change(User, :count).by(-3)
 
-      gone = [empty, cache_only, dashboard_only].map(&:id)
+      gone = [empty, crystal_only, dashboard_only].map(&:id)
       expect(User.where(id: gone)).to be_empty
-      expect(UserCache.where(user_id: gone)).to be_empty
+      expect(Crystal.where(user_id: gone)).to be_empty
       expect(UserDashboard.where(user_id: gone)).to be_empty
 
-      kept = [fresh, real, task_owner, event_owner, cache_and_task].map(&:id)
+      kept = [fresh, real, spell_owner, event_owner, crystal_and_spell].map(&:id)
       expect(User.where(id: kept).count).to eq(kept.size)
-      expect(UserCache.exists?(real_cache.id)).to be(true)
-      expect(UserCache.where(user_id: cache_and_task.id)).to be_present
+      expect(Crystal.exists?(real_crystal.id)).to be(true)
+      expect(Crystal.where(user_id: crystal_and_spell.id)).to be_present
     end
 
     it "accepts a shorter retention for draining a backlog" do
@@ -148,8 +148,8 @@ RSpec.describe CleanVisitorsWorker, type: :worker do
         ["chores", "created_by_user_id"],
         ["chore_transfers", "from_user_id"],
         ["oauth_access_tokens", "resource_owner_id"],
-        ["buddy_memories", "user_id"],
-        ["buddy_watches", "user_id"],
+        ["lore", "user_id"],
+        ["lookouts", "user_id"],
         ["chore_households", "owner_user_id"],
         ["household_icons", "uploaded_by_user_id"],
       )

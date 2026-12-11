@@ -178,7 +178,7 @@ class AddressBook
     }
     return address if address.present?
 
-    address = data[::Jarvis::Regex.address]&.squish.presence if data.is_a?(String) && data.match?(::Jarvis::Regex.address)
+    address = data[::Parsing::Regex.address]&.squish.presence if data.is_a?(String) && data.match?(::Parsing::Regex.address)
     address ||= contact_by_name(data)&.primary_address&.street
     address ||= nearest_from_name(data)
     address.gsub("\n", ", ").squish if address.is_a?(String)
@@ -453,10 +453,10 @@ class AddressBook
       scope = scope.where.not(location: [nil, ""])
       scope.order(:start_at).limit(AGENDA_PLACE_MAX).filter_map { |item|
         next if self.class.non_travelable?(item.location)
-        next if ::Buddy::Place.street?(item.location.strip)
+        next if ::Familiar::Place.street?(item.location.strip)
 
         there = coords_for_location(item.travel_nav_address.presence || item.location)
-        { name: ::Buddy::Place.short(item.location), loc: there.map(&:to_f) } if valid_loc?(there)
+        { name: ::Familiar::Place.short(item.location), loc: there.map(&:to_f) } if valid_loc?(there)
       }
     }
   rescue StandardError => e
@@ -584,9 +584,9 @@ class AddressBook
   # geocode (which `nonnil_cache`s, so the same location asked twice is one
   # call).
   #
-  # Lives here rather than in Buddy::ToolContext because none of it was ever
-  # about Buddy - SuiteOnArrival has to turn an appointment's location into a
-  # point to compare a phone against. ToolContext delegates.
+  # Lives here rather than in Familiar::TalentContext because none of it was ever
+  # about the familiar - SuiteOnArrival has to turn an appointment's location into a
+  # point to compare a phone against. TalentContext delegates.
   def coords_for_location(location)
     return if location.blank?
 

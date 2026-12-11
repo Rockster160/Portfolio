@@ -4,10 +4,10 @@
 <%
   # Everything on this page is read straight off the companion classes, so a pet
   # or an emotion added there shows up here with no edit:
-  #   Buddy::Companion.all  — the companions (name, summary, chrome)
+  #   Familiar::Companion.all  — the companions (name, summary, chrome)
   #   pet.faces / pet.summaries — each emotion's mood values and its sentence
-  #   Buddy::Faces          — the resting/system/transitional groupings
-  axes = Buddy::Faces::AXES                       # warmth play weight strain
+  #   Familiar::Faces          — the resting/system/transitional groupings
+  axes = Familiar::Faces::AXES                       # warmth play weight strain
 
   # The faces the pet does NOT choose: its resting default, the "thinking"
   # overlay shown mid-reply, and the "sleeping" outage/cap face. Pulled from the
@@ -17,13 +17,13 @@
   # "thinking" overlay, the "sleeping" outage/cap face, and the wave gesture.
   # Every one is a slot shown for every pet — one the pet has no pose of its own
   # for draws blank, so the gaps in a set are visible rather than hidden.
-  system_order = ([Buddy::Faces.default] + Buddy::Faces::TRANSITIONAL + Buddy::Faces::SYSTEM + Buddy::Faces::GESTURES + Buddy::Faces::ACTIVITIES).uniq
+  system_order = ([Familiar::Faces.default] + Familiar::Faces::TRANSITIONAL + Familiar::Faces::SYSTEM + Familiar::Faces::GESTURES + Familiar::Faces::ACTIVITIES).uniq
   system_role  = {
-    Buddy::Faces.default             => ["rests here", "The resting default — where the pet sits when nothing has moved it."],
-    Buddy::Faces::TRANSITIONAL.first => ["transitional", "Shown while a reply is being written, never as a mood."],
-    Buddy::Faces::SYSTEM.first       => ["system", "Shown when the connection drops or the usage cap is hit."],
-    Buddy::Faces::GESTURES.first     => ["gesture", "A hello/goodbye wave — played on a bare greeting and at the top of the briefing, never as a mood."],
-    Buddy::Faces::ACTIVITIES.first   => ["activity", "At the laptop while a Feature Builder is working, under any mood a reply brings."],
+    Familiar::Faces.default             => ["rests here", "The resting default — where the pet sits when nothing has moved it."],
+    Familiar::Faces::TRANSITIONAL.first => ["transitional", "Shown while a reply is being written, never as a mood."],
+    Familiar::Faces::SYSTEM.first       => ["system", "Shown when the connection drops or the usage cap is hit."],
+    Familiar::Faces::GESTURES.first     => ["gesture", "A hello/goodbye wave — played on a bare greeting and at the top of the briefing, never as a mood."],
+    Familiar::Faces::ACTIVITIES.first   => ["activity", "At the laptop while a Feature Builder is working, under any mood a reply brings."],
   }
   axis_hint = {
     warmth: "how good the moment is",
@@ -33,18 +33,18 @@
     reach:  "how far from its centre this face still answers — tighter is louder",
   }
 
-  pets = Buddy::Companion.all.values.select { |pet| pet.faces.present? }
+  pets = Familiar::Companion.all.values.select { |pet| pet.faces.present? }
 
   # What the vibe sliders need to run the picker in the page: every pet's mood
   # table and face images, and the picker's own tuning, so the odds shown are
-  # Buddy::Faces.pool + .pick's weights rather than a second guess at them.
+  # Familiar::Faces.pool + .pick's weights rather than a second guess at them.
   vibe = {
     axes:     axes,
-    weights:  Buddy::Faces::AXIS_WEIGHTS,
-    reach:    Buddy::Faces::AXIS_REACH,
-    softness: Buddy::Faces::SOFTNESS,
+    weights:  Familiar::Faces::AXIS_WEIGHTS,
+    reach:    Familiar::Faces::AXIS_REACH,
+    softness: Familiar::Faces::SOFTNESS,
     pets:     pets.to_h { |pet|
-      [pet.theme, pet.faces.to_h { |name, vals| [name, vals.merge(url: buddy_face_url(pet.theme, name))] }]
+      [pet.theme, pet.faces.to_h { |name, vals| [name, vals.merge(url: familiar_face_url(pet.theme, name))] }]
     },
   }
 %>
@@ -56,7 +56,7 @@
   <p class="exlab-intro">
     Every companion's expressions, and the four mood axes plus reach that decide
     when each one is worn. Each pet sets its own emotions in its
-    <code>Buddy::Companion</code> class — add an emotion or a pet and it appears
+    <code>Familiar::Companion</code> class — add an emotion or a pet and it appears
     here.
   </p>
 
@@ -100,7 +100,7 @@
         # Every system slot is shown for every pet (a missing one draws blank),
         # then every mood it chooses and every other pose it has art for (a held
         # state like hiding), minus any already shown above.
-        moods     = (faces.keys.map(&:to_sym) | Buddy::Faces.all(theme)).sort_by(&:to_s) - system_order
+        moods     = (faces.keys.map(&:to_sym) | Familiar::Faces.all(theme)).sort_by(&:to_s) - system_order
       %>
       <section class="exlab-pet" data-exlab-pet="<%= theme %>"<%= " hidden".html_safe unless i.zero? %>>
         <header class="exlab-pet-head">
@@ -120,12 +120,12 @@
             <%
               vals     = faces[name]
               tag, say = system_role[name]
-              has_art  = Buddy::Faces.valid?(theme, name)
+              has_art  = Familiar::Faces.valid?(theme, name)
             %>
             <article class="exlab-card exlab-card-system<%= " is-blank" unless has_art %>" data-exlab-face="<%= name %>">
               <div class="exlab-face">
                 <% if has_art %>
-                  <img src="<%= buddy_face_url(theme, name) %>" alt="<%= pet.display_name %> — <%= name %>" loading="lazy">
+                  <img src="<%= familiar_face_url(theme, name) %>" alt="<%= pet.display_name %> — <%= name %>" loading="lazy">
                 <% else %>
                   <span class="exlab-blank" aria-hidden="true">no pose</span>
                 <% end %>
@@ -152,7 +152,7 @@
               <% vals = faces[name] %>
               <article class="exlab-card" data-exlab-face="<%= name %>">
                 <div class="exlab-face">
-                  <img src="<%= buddy_face_url(theme, name) %>" alt="<%= pet.display_name %> — <%= name %>" loading="lazy">
+                  <img src="<%= familiar_face_url(theme, name) %>" alt="<%= pet.display_name %> — <%= name %>" loading="lazy">
                 </div>
                 <div class="exlab-name">
                   <%= name.to_s.tr("_", " ") %>
@@ -188,7 +188,7 @@
     var sliders = root.querySelectorAll("[data-exlab-axis]");
     var theme = chips[0] && chips[0].dataset.exlabChip;
 
-    // The picker, as Buddy::Faces has it: a face answers a reading when the
+    // The picker, as Familiar::Faces has it: a face answers a reading when the
     // reading sits inside its reach on every axis (covers?), the nearest face
     // always answers (pool), and the draw among them is weighted
     // 1 / (distance + SOFTNESS) (pick).

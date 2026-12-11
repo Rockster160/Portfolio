@@ -50,7 +50,7 @@ class CustomChart < ApplicationRecord
     queries:        "",
     marker_query:   "",
     colors:         "",
-    colors_task:    "",
+    colors_sigil:   "",
     invert_sign:    false,
     break_outliers: true,
     zero_based:     true,
@@ -128,25 +128,25 @@ class CustomChart < ApplicationRecord
     bands.any? { |band| self.class.normalize_label(band) == self.class.normalize_label(label) }
   end
 
-  # Name of a Jil `function()::Hash` task returning { "Series label" => "#hex" }.
+  # Name of a `sigil()::Hash` spell returning { "Series label" => "#hex" }.
   # Lets a chart whose series come from a maintained vocabulary follow that
   # vocabulary instead of holding a copy — see the spending categories, where
   # the list lives in ::TransactionCategory and a hand-kept color map is how a
   # category ends up rendering uncolored.
-  def colors_task = settings[:colors_task].to_s.presence
+  def colors_sigil = settings[:colors_sigil].to_s.presence
 
   # Per-series color overrides, matched against dataset labels. Works across
   # every series mode (query, name, data key, sign) since it keys on the
   # visible label.
   #
-  # Two sources, and the literal lines win: a task supplies the maintained
+  # Two sources, and the literal lines win: a spell supplies the maintained
   # baseline, and the textarea stays a per-chart override for the one series
   # you want different here.
   #
   # Memoized because ChartBuilder reads this once PER DATASET — without it a
-  # 22-series chart would run the Jil task 22 times to render once.
+  # 22-series chart would run the spell 22 times to render once.
   def colors
-    @colors ||= task_colors.merge(literal_colors)
+    @colors ||= spell_colors.merge(literal_colors)
   end
 
   # Series labels are rendered the way a person reads them ("Eat Out") while
@@ -178,25 +178,25 @@ class CustomChart < ApplicationRecord
   end
 
   # Colors are cosmetic and ChartBuilder already falls back to its palette, so
-  # a missing or broken task must not take the chart down with it.
-  def task_colors
-    return {} if colors_task.blank?
+  # a missing or broken spell must not take the chart down with it.
+  def spell_colors
+    return {} if colors_sigil.blank?
 
     # `by_method_name` compares against the name with every non-word character
     # stripped, so "Transaction Category Colors" is looked up as
     # "TransactionCategoryColors". Normalize here so the field accepts the
     # readable name as typed.
-    task = user.tasks.active.enabled.functions.by_method_name(colors_task.gsub(/\W+/, "")).take
-    return {} if task.blank?
+    spell = user.spells.active.enabled.sigils.by_method_name(colors_sigil.gsub(/\W+/, "")).take
+    return {} if spell.blank?
 
-    result = task.execute({}, auth: :exec, trigger_scope: :exec)&.result
+    result = spell.execute({}, auth: :exec, invoked_scope: :exec)&.result
     return {} unless result.is_a?(::Hash)
 
     result.each_with_object({}) { |(label, hex), map|
       map[label.to_s] = hex.to_s if label.present? && hex.present?
     }
   rescue ::StandardError => e
-    ::Rails.logger.warn("[CustomChart##{id}] colors_task #{colors_task.inspect} failed: #{e.message}")
+    ::Rails.logger.warn("[CustomChart##{id}] colors_sigil #{colors_sigil.inspect} failed: #{e.message}")
     {}
   end
 

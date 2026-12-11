@@ -214,7 +214,7 @@ RSpec.describe JobNote do
     end
 
     it "is offered to the model as a tag it can pass" do
-      expect(Buddy::Tools[:add_job_note][:args][:tag][:values]).to include(:cancelled)
+      expect(Familiar::Talents[:add_job_note][:args][:tag][:values]).to include(:cancelled)
     end
   end
 
@@ -842,7 +842,7 @@ RSpec.describe JobNote do
     let(:announced) { [] }
 
     before {
-      allow(Jil).to receive(:trigger) { |_user, scope, payload, **|
+      allow(Arcana).to receive(:invoke) { |_user, scope, payload, **|
         announced << payload if scope == :job_application
       }
     }

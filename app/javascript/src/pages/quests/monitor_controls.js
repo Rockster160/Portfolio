@@ -1,5 +1,5 @@
-// What a monitor card draws from its task's data below the text and chart, and
-// everything on it that sends something back to the task.
+// What a monitor card draws from its spell's data below the text and chart, and
+// everything on it that sends something back to the spell.
 //
 //   sections  [{ title, rows, buttons, note }], grouped rows
 //   row       { label, detail, value, inputs, buttons }
@@ -87,7 +87,7 @@ export function buttonsFor(buttons) {
     const node = el("button", "qm-button");
     node.type = "button";
     node.classList.toggle("on", button.on === true);
-    // Important, or the site-wide button colors win over the task's.
+    // Important, or the site-wide button colors win over the spell's.
     if (style.color) node.style.setProperty("color", style.color, "important");
     if (style.background) node.style.setProperty("background", style.background, "important");
     if (present(style.icon)) {
@@ -97,7 +97,7 @@ export function buttonsFor(buttons) {
     }
     if (present(button.label)) node.appendChild(el("span", null, String(button.label)));
     if (isHash(button.send)) node.dataset.send = JSON.stringify(button.send);
-    // Only a web page or one on this site: a task's data never runs as script.
+    // Only a web page or one on this site: a spell's data never runs as script.
     else if (/^(https?:\/\/|\/)/.test(String(button.url || ""))) node.dataset.url = String(button.url);
     else node.disabled = true;
     row.appendChild(node);

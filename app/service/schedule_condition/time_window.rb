@@ -42,8 +42,8 @@ module ScheduleCondition
 
     def phrase(data)
       span = [
-        ("after #{Buddy::Clock.at(data[:after])}" if data[:after]),
-        ("before #{Buddy::Clock.at(data[:before])}" if data[:before]),
+        ("after #{Familiar::Clock.at(data[:after])}" if data[:after]),
+        ("before #{Familiar::Clock.at(data[:before])}" if data[:before]),
       ].compact.join(" and ")
       days  = data[:days]
       named = DAY_SETS.key(days) || days&.map { |d| DAY_NAMES[d].capitalize }&.to_sentence

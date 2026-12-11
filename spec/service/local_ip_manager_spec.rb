@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe LocalIpManager do
   before do
     DataStorage.where(name: [:local_ip, described_class::SEEN_AT_KEY]).delete_all
-    allow(Jarvis).to receive(:say)
+    allow(Notify).to receive(:say)
   end
 
   describe ".record_ping!" do
@@ -18,8 +18,8 @@ RSpec.describe LocalIpManager do
 
     it "still records the new address when it does move" do
       DataStorage[:local_ip] = "97.117.17.133"
-      caches = class_double(UserCache, set: true)
-      allow(User).to receive(:me).and_return(instance_double(User, caches: caches))
+      crystals = class_double(Crystal, set: true)
+      allow(User).to receive(:me).and_return(instance_double(User, crystals: crystals))
 
       described_class.record_ping!("10.0.0.9")
 
@@ -36,8 +36,8 @@ RSpec.describe LocalIpManager do
 
   describe "whitelisting the home IP on a change" do
     before do
-      caches = class_double(UserCache, set: true)
-      allow(User).to receive(:me).and_return(instance_double(User, caches: caches))
+      crystals = class_double(Crystal, set: true)
+      allow(User).to receive(:me).and_return(instance_double(User, crystals: crystals))
       BannedIp.delete_all
     end
 

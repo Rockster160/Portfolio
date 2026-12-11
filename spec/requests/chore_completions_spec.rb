@@ -378,7 +378,7 @@ RSpec.describe "ChoreCompletions", type: :request do
   # The anonymous-completion endpoint doubles as "complete on behalf of a
   # household member": when `credit_user_id` is present and belongs to the
   # recorder's household, the full ChoreCompleter pipeline runs under that
-  # user's name (points, streak, Jil trigger). When it's blank or foreign,
+  # user's name (points, streak, Arcana invocation). When it's blank or foreign,
   # the original anonymous flow runs.
   describe "credit_user_id" do
     let(:owner) { create(:user) }
@@ -418,10 +418,10 @@ RSpec.describe "ChoreCompletions", type: :request do
     end
 
     context "with credit_user_id of a household member" do
-      it "runs ChoreCompleter under the credited user: pays them, fires their trigger, advances their streak", :aggregate_failures do
-        # Created before spying: its own after_create_commit fires Jil.trigger.
+      it "runs ChoreCompleter under the credited user: pays them, invokes for them, advances their streak", :aggregate_failures do
+        # Created before spying: its own after_create_commit fires Arcana.invoke.
         chore
-        allow(::Jil).to receive(:trigger)
+        allow(::Arcana).to receive(:invoke)
 
         expect { post_completion(credit_user_id: member.id) }
           .to change(ChoreCompletion, :count).by(1)
@@ -433,10 +433,10 @@ RSpec.describe "ChoreCompletions", type: :request do
         expect(c.paid_pebbles).to eq(7)
         body = JSON.parse(response.body)
         expect(body["credited_to"]).to eq({ "id" => member.id, "username" => member.username })
-        expect(::Jil).to have_received(:trigger).with(
+        expect(::Arcana).to have_received(:invoke).with(
           satisfy { |u| u.id == member.id },
           :chore_completion,
-          satisfy { |payload| payload.is_a?(ChoreCompletion) && payload.execution_attrs[:action] == :completed },
+          satisfy { |payload| payload.is_a?(ChoreCompletion) && payload.cast_attrs[:action] == :completed },
         ).at_least(:once)
         expect(ChoreStreak.find_by(user_id: member.id, chore_id: chore.id)&.current_streak).to eq(1)
         expect(ChoreStreak.find_by(user_id: owner.id, chore_id: chore.id)).to be_nil
@@ -578,10 +578,10 @@ RSpec.describe "ChoreCompletions", type: :request do
 
     # One press settles the occurrence: a 0-of-3 chore reads done, not 1-of-3
     # still asking for two more. Nobody is credited: no streak, no actor, no
-    # Jil completion trigger.
+    # Arcana completion invocation.
     it "records a skipped, uncredited, unpaid occurrence that clears the whole count", :aggregate_failures do
-      chore # created before the expectation — creating one is itself a trigger
-      expect(::Jil).not_to receive(:trigger)
+      chore # created before the expectation — creating one is itself an invocation
+      expect(::Arcana).not_to receive(:invoke)
 
       expect { skip_chore }.to change(ChoreCompletion, :count).by(1)
 

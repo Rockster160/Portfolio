@@ -1,0 +1,48 @@
+<%# One trait: its row, and the form that opens in its place. %>
+<% path = "traits.#{index}" %>
+<% default = trait["default"] %>
+<% shown = ench_default_text(trait) %>
+<div class="ench-item">
+  <div class="ench-item-row ench-grid ench-grid-traits" data-ench-toggle="<%= path %>" role="button" tabindex="0" aria-expanded="false">
+    <strong class="ench-mono"><%= trait["name"] %></strong>
+    <span class="ench-ty ench-mono ench-small"><%= trait["type"] %></span>
+    <span class="<%= shown ? "ench-t2" : "ench-t3" %>"><%= shown || "none" %></span>
+  </div>
+  <div class="ench-item-form" data-ench-panel="<%= path %>" hidden>
+    <div class="ench-fields">
+      <%= ench_field("Name", id: ench_id("#{path}.name"), info: ArchetypesHelper::NAME_INFO) do %>
+        <input type="text" id="<%= ench_id("#{path}.name") %>" class="ench-input ench-mono ench-name" value="<%= trait["name"] %>" placeholder="<%= ArchetypesHelper::NAME_EXAMPLES[:trait] %>" data-ench-field="<%= path %>.name" data-ench-rename="trait" autocomplete="off" autocapitalize="off">
+      <% end %>
+      <%= ench_field("Type", id: ench_id("#{path}.type")) do %>
+        <select id="<%= ench_id("#{path}.type") %>" class="ench-input" data-ench-field="<%= path %>.type"><%= options_for_select(Enchantments::Definition::TRAIT_TYPES, trait["type"]) %></select>
+      <% end %>
+      <% case trait["type"] %>
+      <% when "boolean" %>
+        <%= ench_field("Default", id: ench_id("#{path}.default")) do %>
+          <input type="checkbox" id="<%= ench_id("#{path}.default") %>" class="ench-checkbox" data-ench-field="<%= path %>.default" <%= "checked" if default %>>
+        <% end %>
+      <% when "date" %>
+        <%= ench_field("Default", id: ench_id("#{path}.default")) do %>
+          <input type="datetime-local" id="<%= ench_id("#{path}.default") %>" class="ench-input" value="<%= ench_parse(default)&.strftime("%Y-%m-%dT%H:%M") %>" data-ench-field="<%= path %>.default">
+        <% end %>
+      <% when "duration" %>
+        <%= ench_field("Default", id: ench_id("#{path}.default"), info: ArchetypesHelper::DURATION_INFO) do %>
+          <%= ench_duration_input(id: ench_id("#{path}.default"), label: "Default", value: default, field: "#{path}.default") %>
+        <% end %>
+      <% when "schedule" %>
+        <%= ench_field("Default", id: ench_id("#{path}.default"), info: "Times of day as HH:MM, with spaces between.") do %>
+          <input type="text" id="<%= ench_id("#{path}.default") %>" class="ench-input ench-mono" value="<%= Array.wrap(default).join(" ") %>" placeholder="09:00 19:00" data-ench-field="<%= path %>.default" autocomplete="off" autocapitalize="off">
+        <% end %>
+      <% when "number" %>
+        <%= ench_field("Default", id: ench_id("#{path}.default")) do %>
+          <input type="text" inputmode="decimal" id="<%= ench_id("#{path}.default") %>" class="ench-input ench-mono ench-short" value="<%= default %>" placeholder="3" data-ench-field="<%= path %>.default" autocomplete="off">
+        <% end %>
+      <% else %>
+        <%= ench_field("Default", id: ench_id("#{path}.default")) do %>
+          <input type="text" id="<%= ench_id("#{path}.default") %>" class="ench-input" value="<%= default %>" placeholder="text" data-ench-field="<%= path %>.default" autocomplete="off">
+        <% end %>
+      <% end %>
+    </div>
+    <%= render "arcana/archetypes/form_actions", key: path, path: path, prune: "trait:#{trait["name"]}", confirm: "Remove the trait #{trait["name"]}?" %>
+  </div>
+</div>

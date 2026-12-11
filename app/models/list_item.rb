@@ -20,11 +20,11 @@
 #
 
 class ListItem < ApplicationRecord
-  include Undoable
+  include Dispellable
 
   # The order moves whenever a neighbour does, and the formatted name follows
   # the name.
-  undoable label: ->(item) { [item.name, item.list&.name].compact.join(" on ") },
+  dispellable label: ->(item) { [item.name, item.list&.name].compact.join(" on ") },
     ignore: [:sort_order, :formatted_name]
 
   attr_accessor :do_not_broadcast
@@ -38,7 +38,7 @@ class ListItem < ApplicationRecord
   before_save :set_sort_order, :normalize_values, :stamp_checked_at
   after_commit :broadcast_commit
   after_update_commit :ack_pet, if: -> { saved_change_to_deleted_at? && deleted? }
-  after_commit :sync_buddy_checklists, if: -> { previously_new_record? || saved_change_to_deleted_at? }
+  after_commit :sync_familiar_checklists, if: -> { previously_new_record? || saved_change_to_deleted_at? }
 
   validates :name, presence: true
 
@@ -85,7 +85,7 @@ class ListItem < ApplicationRecord
       old_item.update(params.merge(deleted_at: nil, sort_order: nil))
       old_item
     }
-    item.notify_jil(:added)
+    item.notify_arcana(:added)
   end
 
   def self.by_data(params, deleted: true)
@@ -118,14 +118,14 @@ class ListItem < ApplicationRecord
       old_item.update(section: section) if old_item.section != section && section.present?
       old_item
     }
-    item.notify_jil(:added)
+    item.notify_arcana(:added)
   end
 
   def self.remove(item_name)
     old_item = by_data(item_name, deleted: false) || by_data(item_name)
     return if old_item.nil?
 
-    old_item.notify_jil(:removed) if old_item.soft_destroy
+    old_item.notify_arcana(:removed) if old_item.soft_destroy
     old_item
   end
 
@@ -134,12 +134,12 @@ class ListItem < ApplicationRecord
 
     if old_item.present? && !old_item.deleted?
       old_item.soft_destroy
-      old_item.notify_jil(:removed)
+      old_item.notify_arcana(:removed)
     elsif old_item.present?
       old_item.update({ name: item_name }.merge(deleted_at: nil, sort_order: nil))
-      old_item.notify_jil(:added)
+      old_item.notify_arcana(:added)
     else
-      create(name: item_name).notify_jil(:added)
+      create(name: item_name).notify_arcana(:added)
     end
   end
 
@@ -158,42 +158,42 @@ class ListItem < ApplicationRecord
     }.merge(opts))
   end
 
-  # The payload every `:item` trigger matches against — model paths and both
-  # controllers go through here, so this is the one place that decides what a
-  # listener can filter on.
+  # The payload every `:item` invocation matches against — model paths and both
+  # controllers go through here, so this is the one place that decides what an
+  # attunement can filter on.
   #
   # `section` is nested for the same reason `list` is: people write
   # `item:section:name:/^Ocs-Backend$/`, not the id. The bare `section_id` from
-  # `serialize` is unusable in a listener written by hand or by Buddy, and
-  # because Jil::ListenerMatch can only check that a listener PARSES — never
-  # that its keys exist in the payload — a watch filtering on the missing key
+  # `serialize` is unusable in an attunement written by hand or by the familiar, and
+  # because Arcana::AttunementMatch can only check that an attunement PARSES — never
+  # that its keys exist in the payload — an attunement filtering on the missing key
   # validated fine, saved fine, and then sat there silently never firing.
   # Absent for an unsectioned item (Rails drops a nil association from
   # `include`), which is the same nothing-to-match as a name that differs.
-  def jil_serialize(additional={})
+  def arcana_serialize(additional={})
     serialize(include: {
       list:    { only: [:id, :name, :description] },
       section: { only: [:id, :name] },
     }).merge(additional)
   end
 
-  # Fire the same Jil `:item` trigger the list controllers fire, so items
-  # created or removed through model paths (Jil `List.add`/`toggle`/`remove`,
+  # Invoke the same `:item` scope the list controllers invoke, so items
+  # created or removed through model paths (Arcana `List.add`/`toggle`/`remove`,
   # SMS, recipes, webhooks, list builders) drive the same automations as
   # UI/API adds. Fires once per list owner (a list can be co-owned), so every
-  # owner's tasks run regardless of who created the item. No-op when the item
+  # owner's spells run regardless of who created the item. No-op when the item
   # never persisted or the list has no owner. Returns self so callers chain.
-  def notify_jil(action)
+  def notify_arcana(action)
     return self unless persisted?
 
     owners = list&.owners
     return self if owners.blank?
 
     # Serialized ONCE rather than per owner. The payload is identical for all of
-    # them - it describes the item, not who's listening - and building it inside
+    # them - it describes the item, not who's attuned to it - and building it inside
     # the loop meant a co-owned list did the whole thing twice.
-    payload = jil_serialize(action: action)
-    owners.each { |owner| ::Jil.trigger(owner, :item, payload, auth: :trigger) }
+    payload = arcana_serialize(action: action)
+    owners.each { |owner| ::Arcana.invoke(owner, :item, payload, auth: :invoke) }
     self
   end
 
@@ -263,10 +263,10 @@ class ListItem < ApplicationRecord
     PetWorker.tell(:ack, label.split, section&.name.to_s.split)
   end
 
-  # A Buddy card showing this list ticks the row when the item comes off it,
+  # A familiar's card showing this list ticks the row when the item comes off it,
   # however it came off, and unticks it when the item goes back on.
-  def sync_buddy_checklists
-    ::Buddy::ListChecklist.sync!(list)
+  def sync_familiar_checklists
+    ::Familiar::ListChecklist.sync!(list)
   end
 
   # The list-wide snapshots go out through List#broadcast! rather than a second

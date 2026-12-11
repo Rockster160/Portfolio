@@ -20,7 +20,7 @@ module AppDevices
       return "#{name} was taken back before it arrived" if taken_back_early?(user, name, at)
 
       event = ::ActionEvent.create!(user: user, name: name, notes: notes.presence, timestamp: at)
-      ::ActionEventNotifier.notify(user, event, :added, auth: :trigger, auth_id: user.id)
+      ::ActionEventNotifier.notify(user, event, :added, auth: :invoke, auth_id: user.id)
       "Logged #{name}"
     end
 
@@ -33,7 +33,7 @@ module AppDevices
       end
 
       event.destroy!
-      ::ActionEventNotifier.notify(user, event, :removed, auth: :trigger, auth_id: user.id)
+      ::ActionEventNotifier.notify(user, event, :removed, auth: :invoke, auth_id: user.id)
       ::RecentEventsBroadcast.call if user.me?
       "Took back #{name}"
     end

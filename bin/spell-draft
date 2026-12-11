@@ -1,0 +1,85 @@
+#!/usr/bin/env ruby
+# Hands an Arcana change to the drafter, the stronger model on the Mini that
+# the familiar's change_spell talent uses (Scribe). It reads their real spells, drafts
+# the change, checks it, and posts it as a card with the diff and Approve /
+# Reject in the thread this session speaks in. Nothing changes until they
+# approve it, and an approved change can be dispelled like any familiar action.
+#
+#   bin/spell-draft --spell "Before Bed Items" --file tmp/arcana_brief.md
+#   bin/spell-draft --file tmp/arcana_brief.md          # a new spell, or one to find
+#   bin/spell-draft --spell 427 < brief.md
+#
+# One call covers the whole change, however many spells it touches: the
+# drafter posts a card for each from one session that knows them all.
+#
+# Runs on the Mini, where the session's pane has MAC_AGENT_SECRET and
+# FAMILIAR_BUILD_ID. On a build it sends the branch's own Arcana schema along, so a
+# spell can use an Arcana rune or class the branch adds before it's deployed;
+# the card can be approved once it is.
+
+require "json"
+require "net/http"
+require "optparse"
+require "uri"
+
+RAILS_URL = ENV.fetch("MAC_AGENT_RAILS_URL", "https://ardesian.com")
+
+def fail!(message)
+  warn("spell-draft: #{message}")
+  exit(1)
+end
+
+spell = nil
+file = nil
+OptionParser.new { |opts|
+  opts.banner = "usage: bin/spell-draft [--spell NAME_OR_ID] [--file BRIEF]"
+  opts.on("--spell SPELL", "The spell it's about, by name or id; leave out for a new one") { |value|
+    spell = value
+  }
+  opts.on("--file PATH", "The brief; read from stdin when left out") { |value| file = value }
+}.parse!
+
+secret = ENV["MAC_AGENT_SECRET"].to_s
+fail!("MAC_AGENT_SECRET isn't set, so Rails would turn this away") if secret.empty?
+
+brief = file ? File.read(file) : $stdin.read
+fail!("the brief is empty") if brief.strip.empty?
+
+uri = URI.join(RAILS_URL, "/webhooks/familiar/spell_drafts")
+http = Net::HTTP.new(uri.host, uri.port)
+http.use_ssl = uri.scheme == "https"
+http.open_timeout = 5
+http.read_timeout = 30
+
+# The checkout this runs in, which is the build's branch. Found through git
+# rather than this file, which may be master's copy piped into ruby.
+root = `git rev-parse --show-toplevel 2>/dev/null`.strip
+schema_path = File.join(root.empty? ? Dir.pwd : root, "app/service/arcana/schema.txt")
+schema = File.read(schema_path) if File.exist?(schema_path)
+
+post = Net::HTTP::Post.new(
+  uri,
+  "Content-Type"       => "application/json",
+  "X-Mac-Agent-Secret" => secret,
+)
+post.body = JSON.generate(
+  {
+    request:  brief,
+    spell:    spell,
+    build_id: ENV.fetch("FAMILIAR_BUILD_ID", nil),
+    schema:   schema,
+  }.compact,
+)
+response = (
+  begin
+    http.request(post)
+  rescue SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError, SocketError => e
+    fail!("couldn't reach #{RAILS_URL}: #{e.class}: #{e.message}")
+  end
+)
+fail!("Rails answered #{response.code}: #{response.body.to_s[0, 300]}") unless response.is_a?(Net::HTTPSuccess)
+
+draft = JSON.parse(response.body)
+about = draft["spell_id"] ? "spell ##{draft["spell_id"]}" : "a spell the drafter will find or make"
+puts("Handed to the drafter as draft ##{draft["id"]} (#{draft["title"]}, #{about}).")
+puts("Its card arrives in this thread in a minute or so, to approve there.")

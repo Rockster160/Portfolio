@@ -15,7 +15,7 @@ RSpec.describe LabelMailWorker do
   }
 
   it "asks the Mac to label it by its Message-ID" do
-    expect(ByteLocal).to receive(:label_mail)
+    expect(MacAgent).to receive(:label_mail)
       .with(message_id: "abc123@mail.example")
       .and_return({ ok: true, state: "labelled", note: "tagged" })
 
@@ -33,13 +33,13 @@ RSpec.describe LabelMailWorker do
       blurb:     "None.",
       timestamp: 1.hour.ago,
     )
-    expect(ByteLocal).not_to receive(:label_mail)
+    expect(MacAgent).not_to receive(:label_mail)
 
     described_class.new.perform(invented.id)
   end
 
   it "does nothing for an email that is gone" do
-    expect(ByteLocal).not_to receive(:label_mail)
+    expect(MacAgent).not_to receive(:label_mail)
 
     expect { described_class.new.perform(0) }.not_to raise_error
   end
@@ -47,7 +47,7 @@ RSpec.describe LabelMailWorker do
   # A sleeping Mac is the ordinary case, not a fault. The Ardesian side is
   # already saved by the time this runs and nobody is holding a turn on it.
   it "swallows a Mac that isn't there" do
-    allow(ByteLocal).to receive(:label_mail).and_return({ ok: false, error: "asleep" })
+    allow(MacAgent).to receive(:label_mail).and_return({ ok: false, error: "asleep" })
 
     expect { described_class.new.perform(email.id) }.not_to raise_error
   end
@@ -55,11 +55,11 @@ RSpec.describe LabelMailWorker do
   # Anything short of done has to be findable: a Gmail no-op is not success.
   it "warns when the label did not go on, and only then" do
     allow(PrettyLogger).to receive(:warn)
-    allow(ByteLocal).to receive(:label_mail).and_return({ ok: true, state: "labelled", note: "tagged" })
+    allow(MacAgent).to receive(:label_mail).and_return({ ok: true, state: "labelled", note: "tagged" })
     described_class.new.perform(email.id)
     expect(PrettyLogger).not_to have_received(:warn)
 
-    allow(ByteLocal).to receive(:label_mail).and_return({ ok: true, state: "nolabel", note: "no such mailbox" })
+    allow(MacAgent).to receive(:label_mail).and_return({ ok: true, state: "nolabel", note: "no such mailbox" })
     described_class.new.perform(email.id)
     expect(PrettyLogger).to have_received(:warn).once
   end

@@ -7,7 +7,7 @@ import { flushSoon, migrateLegacy, mirror, pending, onChange } from "./changes_q
 // a list, and with no signal the last copy shows with its age.
 //
 // Only the plain pages take part. A kiosk, a self-clearing list or a page with
-// task buttons sets its behavior in the query, so it stays a page of its own
+// spell buttons sets its behavior in the query, so it stays a page of its own
 // (ListsHelper#lists_shell?), with no `lists-shell` marker.
 //
 // The Lists app drives this page through `window.ListsShell`: `visit` when a

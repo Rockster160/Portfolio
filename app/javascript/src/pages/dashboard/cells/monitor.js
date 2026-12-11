@@ -51,9 +51,9 @@ export class Monitor {
   // subscriber on this channel is untouched.
   //
   // Needed by anything that REPAINTS its subscribed elements rather than
-  // binding them once on load. The trigger buttons guard on `wrapper.monitor`
+  // binding them once on load. The spell buttons guard on `wrapper.monitor`
   // and are never redrawn, so they never needed it; the kiosk pad rebuilds its
-  // buttons whenever the routine list changes, and without this each rebuild
+  // buttons whenever the ritual list changes, and without this each rebuild
   // left the previous subscription in the registry, still receiving into a
   // node that had left the document.
   unsubscribe() {
@@ -116,7 +116,7 @@ export class Monitor {
     // Subscribers on a channel are separate objects asking the server the same
     // question, so anything that touches all of them at once — the reconnect
     // sweep, or a cell whose reloader and `connected` both land in one pass —
-    // sent N identical performs and ran the Jil task N times over.
+    // sent N identical performs and ran the spell N times over.
     //
     // Nothing is deferred: the first perform goes out synchronously, exactly as
     // before. Only the copies raised in the SAME turn are dropped, and the key
@@ -140,10 +140,10 @@ export class Monitor {
   }
   execute(data={}) {
     this.do("execute", data);
-  } // Runs task with executing:true
+  } // Casts the spell with executing:true
   refresh(data={}) {
     this.do("refresh", data);
-  } // Runs task with executing:false
+  } // Casts the spell with executing:false
   resync(data={}) {
     this.do("resync", data);
   } // Pulls most recent result without Running

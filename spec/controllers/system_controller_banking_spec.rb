@@ -765,7 +765,7 @@ RSpec.describe SystemController, type: :controller do
       expect(response.parsed_body["display_name"]).to eq("PREMIER PLUS CKG (2363)")
     end
 
-    # The dashboard reads a cache key, not the table, so designating checking
+    # The dashboard reads a crystal key, not the table, so designating checking
     # has to republish or the home cell stays stale until the next sync.
     it "sets the kind and republishes the dashboard balance" do
       expect(SimpleFin::DashboardCache).to receive(:refresh!)
@@ -827,7 +827,7 @@ RSpec.describe SystemController, type: :controller do
     end
 
     it "refuses something that isn't a reading key and keeps the old keys" do
-      me.caches.dig_set(:bank_chart, :balance_keys, ["bank.total"])
+      me.crystals.dig_set(:bank_chart, :balance_keys, ["bank.total"])
 
       patch :update_balance_keys, params: { balance_keys: "Bank Total" }, format: :json
 

@@ -40,11 +40,11 @@
 #  user_id             :bigint           not null
 #
 class Timer < ApplicationRecord
-  include Undoable
+  include Dispellable
 
-  # The fire job is rescheduled from the times after an undo, and where a timer
-  # sits on its board is layout rather than anything it did.
-  undoable label: ->(timer) { "#{timer.name.presence || "the"} timer" },
+  # The fire job is rescheduled from the times after a dispel, and where a timer
+  # sits on its hearth is layout rather than anything it did.
+  dispellable label: ->(timer) { "#{timer.name.presence || "the"} timer" },
     ignore: [:fire_jid, :fire_scheduled_for, :pos_x, :pos_y, :width, :height]
 
   KINDS = { countdown: 0, counter: 1, dial: 2 }.freeze
@@ -74,7 +74,7 @@ class Timer < ApplicationRecord
 
   scope :live,    -> { where(archived_at: nil) }
   scope :running, -> { live.where.not(started_at: nil).where(paused_at: nil) }
-  # Home's timers and those on the person's own pages — never Buddy's.
+  # Home's timers and those on the person's own pages — never the familiar's.
   scope :listed,  -> { where(timer_page_id: nil).or(where(timer_page_id: TimerPage.listed.select(:id))) }
   # Board order: pos_y DESC means HIGHER values display first. New
   # timers are stamped with max+1 on create, so they naturally land at
@@ -311,7 +311,7 @@ class Timer < ApplicationRecord
   end
 
   # Schedule a Sidekiq job for each non-sound `countdown_at` callback so
-  # mid-countdown push/jil/chain triggers fire even if no client is open
+  # mid-countdown push/arcana/chain triggers fire even if no client is open
   # at that moment. Sound thens are skipped — the page ticker plays
   # those locally for tight latency (and a closed page has no speaker).
   def reschedule_countdown_callbacks!
@@ -473,8 +473,8 @@ class Timer < ApplicationRecord
         { type: "push", title: cb[:title].to_s, body: cb[:body].to_s }
       when "sound"
         { type: "sound", chime: cb[:chime].to_s.presence || "soft", cadence: cb[:cadence].to_s.presence || "once" }
-      when "jil"
-        { type: "jil", trigger: cb[:trigger].to_s }
+      when "arcana"
+        { type: "arcana", invoke: cb[:invoke].to_s }
       when "chain"
         chain = { type: "chain", target_timer_id: cb[:target_timer_id], op: cb[:op].to_s.presence || "start" }
         chain[:by]      = cb[:by] if cb[:by].present?
@@ -547,15 +547,15 @@ class Timer < ApplicationRecord
       # Client-only. The page's ticker / fire detection plays the chime
       # locally; server never produces audio.
       nil
-    when "jil"
-      scope = t[:trigger].to_s
+    when "arcana"
+      scope = t[:invoke].to_s
       return if scope.blank?
 
-      ::Jil.trigger(user, scope.to_sym, { timer_id: id, name: name }, auth: :trigger)
+      ::Arcana.invoke(user, scope.to_sym, { timer_id: id, name: name }, auth: :invoke)
     when "chain"
       # Chains accept either `target_timer_id` (most precise) OR
       # `target_timer_name` (case-insensitive name match). The name
-      # variant lets task authors write callbacks before the target
+      # variant lets spell authors write callbacks before the target
       # exists — e.g. a setup script that creates "Swarm" later — and
       # also survives recreate cycles where the row id changes but
       # the name stays put. Id wins when both are present.
@@ -584,7 +584,7 @@ class Timer < ApplicationRecord
       when "resume"    then target.resume!
       when "reset"     then target.reset!
       when "increment"
-        if target.dial?   then target.advance_dial!(by: t[:by] || 1)
+        if target.dial? then target.advance_dial!(by: t[:by] || 1)
         elsif target.counter? then target.apply_increment!(by: t[:by] || 1)
         end
       when "goto"
@@ -598,17 +598,17 @@ class Timer < ApplicationRecord
   end
 
   # The chimes the Timers page can play (timers/audio.js CHIMES); the phone app
-  # carries a recording of each, rendered by ios/buddy/bin/sounds.
+  # carries a recording of each, rendered by ios/familiar/bin/sounds.
   CHIMES = %i[soft bell ding beep chime].freeze
   # How often the page repeats a chime, by the recording that matches it. A
   # minute's gap can't repeat inside one notification, so it rings once.
   CADENCE_SOUNDS = { "1s": :"1s", "10s": :"10s" }.freeze
 
   # The sound file the phone app rings this timer with, so it sounds the way it
-  # does on the page: Buddy's cry for Buddy's timers, otherwise the chime and
+  # does on the page: the familiar's cry for its own timers, otherwise the chime and
   # cadence of the timer's own sound callback. Nil when the page plays nothing.
   def alert_sound
-    return :buddy_alarm if ::Buddy::Timers.buddy_timer?(user, self)
+    return :familiar_alarm if ::Familiar::Timers.familiar_timer?(user, self)
 
     sound = Array(callbacks).filter_map { |raw| normalize_callback(raw) }.find { |cb|
       cb.dig(:when, :type).to_s == "complete" && cb.dig(:then, :type).to_s == "sound"
@@ -622,7 +622,7 @@ class Timer < ApplicationRecord
   end
 
   def notification_url
-    timer_page&.slug && !timer_page.buddy? ? "/timers/page/#{timer_page.slug}" : "/timers"
+    timer_page&.slug && !timer_page.familiar? ? "/timers/page/#{timer_page.slug}" : "/timers"
   end
 
   # Broadcasts to owner-side MonitorChannel only. Public share viewers
@@ -632,8 +632,8 @@ class Timer < ApplicationRecord
   # Includes the timer's serialized state inline so receivers can apply
   # it directly without a follow-up /sync round-trip — same payload
   # shape as the controller's `broadcast_timer` helper.
-  # A Buddy timer placed on a board also reaches the household, whose shared
-  # boards may be showing it.
+  # A familiar's timer placed on a hearth also reaches the household, whose shared
+  # hearths may be showing it.
   def broadcast(reason:, extra: {})
     payload = {
       id:        :timers,
@@ -646,7 +646,7 @@ class Timer < ApplicationRecord
         server_ts: Time.current.iso8601(3),
       }.merge(extra),
     }
-    Buddy::Timers.audience(self).each { |member| MonitorChannel.broadcast_to(member, payload) }
+    Familiar::Timers.audience(self).each { |member| MonitorChannel.broadcast_to(member, payload) }
     AppTimerPushWorker.perform_async(id, reason.to_s) if countdown? && AppDevice.active.exists?
   end
 
@@ -678,7 +678,7 @@ class Timer < ApplicationRecord
   end
 
   # Pick from the palette and persist on create. Done at the model layer
-  # so EVERY creation path (server form, JSON API, JS spawn, Jil) ends up
+  # so EVERY creation path (server form, JSON API, JS spawn, Arcana) ends up
   # with a stable color — no path can produce a row that lacks one.
   def assign_random_color
     return if color.present?

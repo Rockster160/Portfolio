@@ -36,7 +36,7 @@ function clockTime(ms) {
 
 export class Timer {
   constructor(obj = {}) {
-    // :local (typed into the omnibar), :deploy (the deploy monitor), :buddy (Byte's)
+    // :local (typed into the omnibar), :deploy (the deploy monitor), :familiar (the familiar's)
     this.kind = obj.kind || "local"
     this.id = obj.id || undefined
     this.completed = obj.completed || false
@@ -313,7 +313,7 @@ export class Timer {
     })
   }
 
-  // ---- Byte (Buddy) timers --------------------------------------------------
+  // ---- Familiar timers -----------------------------------------------------------
 
   // The generic "a timer finished" sound: one soft, low tap. Deliberately
   // nothing like the deploy chimes, which are the only rising melodies here.
@@ -321,7 +321,7 @@ export class Timer {
     beep(180, 523, 0.08, "triangle")
   }
 
-  async function buddyApi(url, method) {
+  async function familiarApi(url, method) {
     const csrfMeta = document.querySelector('meta[name="csrf-token"]')
     const res = await fetch(url, {
       method,
@@ -338,9 +338,9 @@ export class Timer {
   // A serialized countdown → a Timer. A countdown already past its end when it
   // arrives went off while nobody was watching here, so it lands acknowledged
   // and never chimes.
-  function buddyTimer(t) {
+  function familiarTimer(t) {
     const timer = new Timer({
-      kind: "buddy",
+      kind: "familiar",
       id: t.id,
       name: t.name || "Byte",
       total_ms: t.duration_ms || 0,
@@ -359,15 +359,15 @@ export class Timer {
     return timer
   }
 
-  function findBuddy(id) {
-    return cell.data.timers.find((t) => t.kind === "buddy" && t.id === id)
+  function findFamiliar(id) {
+    return cell.data.timers.find((t) => t.kind === "familiar" && t.id === id)
   }
 
-  // Acknowledging it in Byte or cancelling it once it's rung both leave it in
+  // Acknowledging it in Familiar or cancelling it once it's rung both leave it in
   // the history; cancelling one still counting down takes it off.
-  function applyBuddy(t, reason) {
-    const existing = findBuddy(t.id)
-    const timer = buddyTimer(t)
+  function applyFamiliar(t, reason) {
+    const existing = findFamiliar(t.id)
+    const timer = familiarTimer(t)
     const ended = reason === "archived" || (t.confirmed_at && !t.started_at && !t.fired_at)
 
     if (ended) {
@@ -390,42 +390,42 @@ export class Timer {
   }
 
   // The server is the truth for what's still running; the history is ours.
-  async function hydrateBuddy() {
+  async function hydrateFamiliar() {
     try {
-      const data = await buddyApi("/buddy/timers", "GET")
-      cell.data.buddy_page_id = data.page_id
-      const live = (data.timers || []).map(buddyTimer)
+      const data = await familiarApi("/familiar/timers", "GET")
+      cell.data.familiar_page_id = data.page_id
+      const live = (data.timers || []).map(familiarTimer)
       const ids = live.map((t) => t.id)
       cell.data.timers = cell.data.timers.filter((t) => {
-        if (t.kind !== "buddy") return true
+        if (t.kind !== "familiar") return true
         return t.completed && !ids.includes(t.id)
       }).concat(live)
       save()
     } catch (e) {
-      console.warn("[dashboard] Byte timers hydrate failed", e)
+      console.warn("[dashboard] Familiar timers hydrate failed", e)
     }
   }
 
-  function subscribeToBuddy() {
+  function subscribeToFamiliar() {
     Monitor.subscribe("timers", {
       connected: function() {
-        hydrateBuddy()
+        hydrateFamiliar()
       },
       received: function(payload) {
         const data = payload?.data || {}
         const t = data.timer
         if (!t) { return }
         // The person's other timer pages ride the same stream.
-        if (cell.data.buddy_page_id == null || t.timer_page_id !== cell.data.buddy_page_id) { return }
+        if (cell.data.familiar_page_id == null || t.timer_page_id !== cell.data.familiar_page_id) { return }
 
-        applyBuddy(t, data.reason)
+        applyFamiliar(t, data.reason)
       },
     })
   }
 
   // ---- ticking --------------------------------------------------------------
 
-  // A typed timer alarms until it's looked at; a Byte timer chimes once.
+  // A typed timer alarms until it's looked at; a Familiar timer chimes once.
   function tickAll() {
     let changed = false
     cell.data.timers.forEach(function(timer) {
@@ -435,7 +435,7 @@ export class Timer {
       if (!timer.completed) { return }
 
       changed = true
-      if (timer.kind === "buddy") {
+      if (timer.kind === "familiar") {
         timer.acknowledged = true
         if (!timer.wait) { timerChime() }
       }
@@ -445,17 +445,17 @@ export class Timer {
 
   // ---- cancel ---------------------------------------------------------------
 
-  // A Byte timer's DELETE is a request: the line stays until the server agrees,
+  // A Familiar timer's DELETE is a request: the line stays until the server agrees,
   // unless it has already finished and is only history here.
   async function cancel(timer) {
-    if (timer.kind !== "buddy") { return remove(timer) }
+    if (timer.kind !== "familiar") { return remove(timer) }
 
     try {
-      await buddyApi(`/buddy/timers/${timer.id}`, "DELETE")
+      await familiarApi(`/familiar/timers/${timer.id}`, "DELETE")
       remove(timer)
     } catch (e) {
       if (timer.completed) { return remove(timer) }
-      console.warn("[dashboard] Byte timer cancel failed", e)
+      console.warn("[dashboard] Familiar timer cancel failed", e)
     }
   }
 
@@ -465,7 +465,7 @@ export class Timer {
     flash: false,
     data: {
       timers: [],
-      buddy_page_id: null,
+      familiar_page_id: null,
       on: true,
     },
     commands: {
@@ -505,7 +505,7 @@ export class Timer {
       this.data.timers = Timer.loadFromJSON(stored.concat(deploys))
       save()
       subscribeToDeploys()
-      subscribeToBuddy()
+      subscribeToFamiliar()
     },
     reloader: function() {
       cell.data.on = !cell.data.on

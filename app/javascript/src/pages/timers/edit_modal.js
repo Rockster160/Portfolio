@@ -408,7 +408,7 @@ export function setupEditModal({ root, store, actions, activePageId, openSaveTo,
   const THEN_TYPES = [
     { value: "sound", label: "🎵 Sound" },
     { value: "push", label: "🔔 Notification" },
-    { value: "jil", label: "⚡ Jil" },
+    { value: "arcana", label: "⚡ Arcana" },
     { value: "chain", label: "🔗 Timer" },
   ];
 
@@ -521,8 +521,8 @@ export function setupEditModal({ root, store, actions, activePageId, openSaveTo,
         t.cadence =
           row.querySelector('[data-cb-then="cadence"]')?.value || "once";
         break;
-      case "jil":
-        t.trigger = row.querySelector('[data-cb-then="trigger"]')?.value || "";
+      case "arcana":
+        t.invoke = row.querySelector('[data-cb-then="invoke"]')?.value || "";
         break;
       case "chain": {
         const selectedId = parseInt(
@@ -531,7 +531,7 @@ export function setupEditModal({ root, store, actions, activePageId, openSaveTo,
         ) || null;
         t.target_timer_id = selectedId;
         // Preserve the name only when the select has nothing chosen —
-        // this protects Jil-authored chains pointed at timers that
+        // this protects spell-written chains pointed at timers that
         // aren't in the local store (e.g. cross-page references that
         // haven't been hydrated yet) from being wiped on re-save.
         const dataset = row.dataset || {};
@@ -643,10 +643,10 @@ export function setupEditModal({ root, store, actions, activePageId, openSaveTo,
           </select>
         `;
       }
-      case "jil":
+      case "arcana":
         return `
-          <input type="text" data-cb-then="trigger"
-                 placeholder="jil-trigger-name" value="${esc(t.trigger || "")}">
+          <input type="text" data-cb-then="invoke"
+                 placeholder="invocation-name" value="${esc(t.invoke || "")}">
         `;
       case "chain": {
         // Conditional fields: `by` for increment, `section` for goto.
@@ -676,7 +676,7 @@ export function setupEditModal({ root, store, actions, activePageId, openSaveTo,
   }
 
   function chainTimerSelect(currentId, currentName) {
-    // Jil-authored callbacks target by name (`target_timer_name`) — the
+    // Spell-written callbacks target by name (`target_timer_name`) — the
     // server falls back to a name match at fire time, so the on-disk
     // record is correct, but the FE select needs to know about both
     // shapes to pre-select. If id is missing, resolve the name to an id
@@ -764,8 +764,8 @@ export function setupEditModal({ root, store, actions, activePageId, openSaveTo,
           cadence: cb.cadence || "once",
         };
         break;
-      case "jil":
-        t = { type: "jil", trigger: cb.trigger || "" };
+      case "arcana":
+        t = { type: "arcana", invoke: cb.invoke || "" };
         break;
       case "chain":
         t = {

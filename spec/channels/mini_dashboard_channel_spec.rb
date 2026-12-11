@@ -11,8 +11,8 @@ RSpec.describe MiniDashboardChannel, type: :channel do
     subscribe
     expect(subscription).to have_stream_for(user)
 
-    expect { user.caches.set(:claude_usage, { seven_day: { used: 83 } }.to_json) }.to have_broadcasted_to(stream).at_least(:once).with(type: "changed")
-    expect { user.caches.set(:battery, { phone: 40 }) }.not_to have_broadcasted_to(stream)
+    expect { user.crystals.set(:claude_usage, { seven_day: { used: 83 } }.to_json) }.to have_broadcasted_to(stream).at_least(:once).with(type: "changed")
+    expect { user.crystals.set(:battery, { phone: 40 }) }.not_to have_broadcasted_to(stream)
 
     build = nil
     expect { build = FeatureBuild.create!(user: user, title: "Bigger icons", request: "Bigger icons", status: :running) }.to have_broadcasted_to(stream)

@@ -15,27 +15,27 @@
       <span class="whisper-menu-toggle" title="More actions"><%= fa(:ellipsis_vertical) %></span>
       <ul class="whisper-menu-items hidden">
         <li>
-          <button type="button" class="whisper-menu-item" data-trigger="whisper-bath">
+          <button type="button" class="whisper-menu-item" data-invoke="whisper-bath">
             <%= fa(:bath) %><span>Bath</span>
           </button>
         </li>
         <li>
-          <button type="button" class="whisper-menu-item" data-trigger="whisper-wake-sound">
+          <button type="button" class="whisper-menu-item" data-invoke="whisper-wake-sound">
             <%= fa(:music) %><span>Play "Wake" Sound</span>
           </button>
         </li>
         <li>
-          <button type="button" class="whisper-menu-item" data-trigger="whisper-skip-nap">
+          <button type="button" class="whisper-menu-item" data-invoke="whisper-skip-nap">
             <%= fa(:forward) %><span>Skip Next Nap</span>
           </button>
         </li>
         <li>
-          <button type="button" class="whisper-menu-item" data-trigger="whisper-disable-quiet">
+          <button type="button" class="whisper-menu-item" data-invoke="whisper-disable-quiet">
             <%= fa(:moon) %><span>Disable "Quiet" Mode</span>
           </button>
         </li>
         <li>
-          <button type="button" class="whisper-menu-item" data-trigger="whisper-puppy-music">
+          <button type="button" class="whisper-menu-item" data-invoke="whisper-puppy-music">
             <%= fa(:music) %><span>Play Puppy Music</span>
           </button>
         </li>
@@ -79,9 +79,9 @@
   <div class="whisper-durations"></div>
 
   <% if whisper_owner? %>
-    <div class="task-trigger-btns whisper-buttons">
-      <% @tasks.each do |task| %>
-        <%= render partial: "jil/tasks/trigger", locals: { task: task } %>
+    <div class="spell-buttons whisper-buttons">
+      <% @spells.each do |spell| %>
+        <%= render partial: "arcana/spells/invoke", locals: { spell: spell } %>
       <% end %>
     </div>
 

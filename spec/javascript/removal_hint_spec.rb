@@ -10,27 +10,27 @@ RSpec.describe "Checklist removal hints" do
   let(:result) { JsRunner.output("spec/javascript/removal_hint_runner.js") }
 
   # Pending says the tick removes; once run and still reversible, it says
-  # unticking puts it back. Each tool keeps its own verb in both.
+  # unticking puts it back. Each talent keeps its own verb in both.
   it "gives every removal row a pending hint and a reversible one once it has run" do
     expect(result["pending"].values).to all(be_present)
     expect(result["pending"].values).to all(satisfy { |hint| hint.exclude?("untick") })
     expect(result["pending"]["unlink_records"]).to eq("Tap to unlink them")
-    expect(result["executed_undoable"].values).to all(include("untick"))
-    expect(result["executed_undoable"]["unlink_records"]).to eq("Unlinked — untick to link them again")
+    expect(result["executed_dispellable"].values).to all(include("untick"))
+    expect(result["executed_dispellable"]["unlink_records"]).to eq("Unlinked — untick to link them again")
   end
 
   describe "rows that get no line" do
     # A tick on an additive row already means the obvious thing, and a caption
     # under every row is noise that stops being read.
     it "leaves additive rows alone" do
-      %w[log_event complete_chore add_list_item create_chore].each do |tool|
-        expect(result["silent"][tool]).to be_nil
+      %w[log_event complete_chore add_list_item create_chore].each do |talent|
+        expect(result["silent"][talent]).to be_nil
       end
     end
 
-    it "gives none to a tool it doesn't know" do
-      expect(result["silent"]["unknown_tool"]).to be_nil
-      expect(result["silent"]["no_tool"]).to be_nil
+    it "gives none to a talent it doesn't know" do
+      expect(result["silent"]["unknown_talent"]).to be_nil
+      expect(result["silent"]["no_talent"]).to be_nil
     end
 
     # The box is locked in that case. Offering a way back that isn't there is
@@ -40,7 +40,7 @@ RSpec.describe "Checklist removal hints" do
     end
 
     it "stays quiet on rows that are already finished with" do
-      %w[undone failed expired superseded working].each do |status|
+      %w[dispelled failed expired superseded working].each do |status|
         expect(result["silent"][status]).to be_nil
       end
     end
@@ -51,15 +51,15 @@ RSpec.describe "Checklist removal hints" do
   end
 
   # A card whose rows ARE a list - the before-bed checklist - is every row the
-  # same tool, and the tool's own words describe the mechanism ("Tap to remove
+  # same talent, and the talent's own words describe the mechanism ("Tap to remove
   # it") rather than what the person thinks they're doing.
   describe "a row that brought its own words" do
-    it "uses them in place of the tool's" do
+    it "uses them in place of the talent's" do
       expect(result["override"]["pending"]).to eq("Tap when it's done")
       expect(result["override"]["executed"]).to eq("Done - untick to put it back")
     end
 
-    it "can give words to a tool that has none" do
+    it "can give words to a talent that has none" do
       expect(result["override"]["additive"]).to eq("Tap when it's done")
     end
 
@@ -67,7 +67,7 @@ RSpec.describe "Checklist removal hints" do
     # row is still silent, so it can't promise a way back that isn't there.
     it "does not change which rows get a line at all" do
       expect(result["override"]["locked"]).to be_nil
-      expect(result["override"]["undone"]).to be_nil
+      expect(result["override"]["dispelled"]).to be_nil
     end
   end
 
@@ -78,7 +78,7 @@ RSpec.describe "Checklist removal hints" do
   describe "what fills the slot under a row" do
     let(:note) { result["note"] }
 
-    it "prefers the words that say what the tick MEANS over the tool's report" do
+    it "prefers the words that say what the tick MEANS over the talent's report" do
       expect(note["hint_beats_receipt"]).to eq("Done - untick to put it back")
     end
 
@@ -92,14 +92,14 @@ RSpec.describe "Checklist removal hints" do
       expect(note["pending_says_nothing"]).to be_nil
     end
 
-    it "leaves the ✓ to speak for a tool that declined a receipt" do
-      expect(note["quiet_tool"]).to be_nil
+    it "leaves the ✓ to speak for a talent that declined a receipt" do
+      expect(note["quiet_talent"]).to be_nil
     end
 
     # Which of three got walked back is worth keeping, and the row is where the
     # person just tapped.
-    it "keeps the undo's own words on the row" do
-      expect(note["undone"]).to eq("Undone - unmarked Dishes")
+    it "keeps the dispel's own words on the row" do
+      expect(note["dispelled"]).to eq("Dispelled - unmarked Dishes")
     end
 
     # A failed row is red with the error inline on it already.
@@ -133,9 +133,9 @@ RSpec.describe "Checklist removal hints" do
       expect(mail["executed"]).to include("untick to take the note back")
     end
 
-    # add_job_note is not a removal tool, so the line exists only because the
-    # tool asked for it. Every other row is exactly as it was.
-    it "stays silent for the same tool with no hint of its own" do
+    # add_job_note is not a removal talent, so the line exists only because the
+    # talent asked for it. Every other row is exactly as it was.
+    it "stays silent for the same talent with no hint of its own" do
       expect(mail["without_override"]).to be_nil
     end
 

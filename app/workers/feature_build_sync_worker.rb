@@ -15,7 +15,7 @@ class FeatureBuildSyncWorker
   ATTEMPTS = 3
 
   def perform(attempt=1)
-    return if ByteLocal.builder(:sync, build_id: 0)
+    return if MacAgent.builder(:sync, build_id: 0)
 
     self.class.perform_in(RETRY_IN, attempt + 1) if attempt < ATTEMPTS
   end

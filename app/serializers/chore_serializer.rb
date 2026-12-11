@@ -32,7 +32,7 @@
 # Canonical chore JSON shape — the single payload that powers every
 # client view (Grid, Today, Hot strip), every endpoint that touches a
 # chore (sync, state, create, update, complete), and any external
-# consumer (Jil, API).
+# consumer (Arcana, API).
 #
 # Server is responsible for the read-derived fields (`done_count_today`,
 # `last_completed_at`, `today_visible`, `hot_multiplier`, ...). The
@@ -74,8 +74,8 @@ class ChoreSerializer
       icon_ref:             chore.icon.to_s,
       icon_kind:            icon_kind, # "emoji" | "image" | "svg" | "ti_icon" | "empty"
       aliases:              chore.aliases_array,
-      # Which groups it is filed under, and so which boards are responsible for
-      # it. Empty for a chore no board shows.
+      # Which groups it is filed under, and so which hearths are responsible for
+      # it. Empty for a chore no hearth shows.
       tags:                 chore.tags,
       notes_template:       chore.notes_template.to_s,
       notes:                chore.notes.to_s,
@@ -89,7 +89,7 @@ class ChoreSerializer
       # Daily target — when > 1, the card's progress ring fills as
       # `done_count_today / target_count` instead of flipping fully on
       # the first tap. `done` state stays binary (any tap counts) so
-      # streaks, Today carryover, and Jil :completed are unchanged.
+      # streaks, Today carryover, and Arcana :completed are unchanged.
       target_count:         chore.target_count,
       progress_count:       progress_count,
       # Was this occurrence let go? Drives the edit modal's Skip /
@@ -186,7 +186,7 @@ class ChoreSerializer
   end
 
   # The chore's icon as it's drawn, for something standing in for the chore on
-  # a board (a credit button) - needs no viewer.
+  # a hearth (a credit button) - needs no viewer.
   def icon_fields
     { icon: display_icon, icon_kind: icon_kind }
   end

@@ -187,13 +187,13 @@ class ActionEventsController < ApplicationController
 
   private
 
-  # Same side effects as a Jil or Buddy mutation — the :event trigger, the
+  # Same side effects as a spell or familiar mutation — the :event invocation, the
   # streak, and the dashboard caches a drink or a purchase moves. A delete from
   # this page used to leave a removed drink on the Caffeine bar.
   def notify(event, action, update_streak: true)
     ::ActionEventNotifier.notify(
       current_user, event, action,
-      update_streak: update_streak, auth: jil_auth_type, auth_id: jil_auth_id
+      update_streak: update_streak, auth: arcana_auth_type, auth_id: arcana_auth_id
     )
   end
 

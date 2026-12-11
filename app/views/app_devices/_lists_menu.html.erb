@@ -1,21 +1,21 @@
 <%# The Lists app's long-press menu: lists picked in order, saved as they're
-  picked (PATCH /lists/menu), drawn by buddy_app.js from `lists` and `ids`. %>
+  picked (PATCH /lists/menu), drawn by familiar_app.js from `lists` and `ids`. %>
 <% max = ListSummaries::MENU_SIZE %>
-<div class="panel-settings buddy-app-hot-links">
-  <div class="buddy-app-hot-link" data-lists-menu="<%= menu_lists_path %>" data-max="<%= max %>"
+<div class="panel-settings familiar-app-hot-links">
+  <div class="familiar-app-hot-link" data-lists-menu="<%= menu_lists_path %>" data-max="<%= max %>"
     data-ids="<%= ids.to_json %>" data-lists="<%= lists.to_json %>">
-    <button type="button" class="buddy-app-hot-link-summary" data-menu-toggle aria-expanded="false">
+    <button type="button" class="familiar-app-hot-link-summary" data-menu-toggle aria-expanded="false">
       <span class="panel-setting-text">
         <span class="panel-setting-title">Long-press menu</span>
         <span class="panel-setting-sub" data-place-count><%= ids.size %> of <%= max %></span>
       </span>
     </button>
-    <div class="buddy-app-hot-link-editor" data-place-editor hidden>
-      <div class="buddy-app-hot-link-places" data-hot-link-place-rows></div>
+    <div class="familiar-app-hot-link-editor" data-place-editor hidden>
+      <div class="familiar-app-hot-link-places" data-hot-link-place-rows></div>
       <div data-place-add>
         <div class="panel-setting-label">Add<%= render "app_devices/info", label: "Long-press menu", text: "Lists on the app icon's long-press menu. Up to #{max}. Drag to reorder. With none picked, it shows the lists opened last." %></div>
         <input type="search" placeholder="Search lists" aria-label="Search lists" data-menu-search>
-        <div class="buddy-app-hot-link-places" data-place-results></div>
+        <div class="familiar-app-hot-link-places" data-place-results></div>
       </div>
     </div>
   </div>

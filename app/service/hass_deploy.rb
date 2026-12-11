@@ -1,7 +1,7 @@
 # Puts hass-config's master live on the Pi, the way the repo's own
 # deploy-trigger and restart-trigger do: Home Assistant pulls it, then reloads
 # its YAML, or restarts for the config it only reads at startup. The Pi's
-# address and token are the ones the HASS Jil functions use.
+# address and token are the ones the HASS sigils use.
 module HassDeploy
   module_function
 
@@ -23,7 +23,7 @@ module HassDeploy
   PING_TIMEOUT = 3
 
   def call(user, restart: false)
-    base, headers = Undo::Devices::Hass.connection(user)
+    base, headers = Dispel::Devices::Hass.connection(user)
     raise Failed, "Home Assistant isn't set up on this account" if base.nil?
 
     service!(base, headers, :shell_command, :git_pull)

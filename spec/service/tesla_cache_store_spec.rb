@@ -14,7 +14,7 @@ RSpec.describe TeslaCacheStore do
 
   before do
     [:tesla_telemetry, :tesla_endpoint, :car_data].each do |key|
-      user.caches.find_or_create_by!(key: key).update!(data: {})
+      user.crystals.find_or_create_by!(key: key).update!(data: {})
     end
     allow_any_instance_of(AddressBook).to receive(:find_contact_near).and_return(nil)
     allow_any_instance_of(AddressBook).to receive(:reverse_geocode).and_return(nil)
@@ -24,9 +24,9 @@ RSpec.describe TeslaCacheStore do
   # those stamps rather than trusting presence — so a trip spec has to say when.
   def ms_ago(ago) = ((Time.current - ago).to_f * 1000).round
 
-  def telemetry_cache = user.caches.get(:tesla_telemetry)
-  def endpoint_cache  = user.caches.get(:tesla_endpoint)
-  def car_data        = user.caches.get(:car_data) || {}
+  def telemetry_cache = user.crystals.get(:tesla_telemetry)
+  def endpoint_cache  = user.crystals.get(:tesla_endpoint)
+  def car_data        = user.crystals.get(:car_data) || {}
 
   describe "raw telemetry history + current" do
     it "stores history exactly as Tesla sent it — no formatting" do
@@ -107,11 +107,11 @@ RSpec.describe TeslaCacheStore do
 
     it "exposes trip data from the endpoint poll when nav is active" do
       described_class.record_endpoint(drive_state: {
-        active_route_latitude:            40.5,
-        active_route_longitude:           -111.5,
-        active_route_miles_to_arrival:    2.34,
-        active_route_minutes_to_arrival:  6.7,
-        timestamp:                        ms_ago(10.seconds),
+        active_route_latitude:           40.5,
+        active_route_longitude:          -111.5,
+        active_route_miles_to_arrival:   2.34,
+        active_route_minutes_to_arrival: 6.7,
+        timestamp:                       ms_ago(10.seconds),
       })
       expect(car_data[:trip]).to include(
         miles_to_arrival:   2.34,
@@ -214,11 +214,11 @@ RSpec.describe TeslaCacheStore do
       # negative wins immediately rather than waiting out the staleness window.
       travel_to(1.minute.from_now) do
         described_class.record_endpoint(drive_state: {
-          active_route_latitude:            40.4,
-          active_route_longitude:           -112.0,
-          active_route_miles_to_arrival:    nil,
-          active_route_minutes_to_arrival:  nil,
-          timestamp:                        ms_ago(1.second),
+          active_route_latitude:           40.4,
+          active_route_longitude:          -112.0,
+          active_route_miles_to_arrival:   nil,
+          active_route_minutes_to_arrival: nil,
+          timestamp:                       ms_ago(1.second),
         })
 
         expect(car_data[:trip]).to be_nil
@@ -703,11 +703,11 @@ RSpec.describe TeslaCacheStore do
     end
   end
 
-  describe "the tesla_state trigger" do
+  describe "the tesla_state invocation" do
     let(:fired) { [] }
 
     before do
-      allow(Jil).to receive(:trigger) { |_user, scope, data={}, **| fired << [scope, data] }
+      allow(Arcana).to receive(:invoke) { |_user, scope, data={}, **| fired << [scope, data] }
     end
 
     it "carries only the sections a telemetry record touched, in composed units" do
@@ -718,8 +718,8 @@ RSpec.describe TeslaCacheStore do
       expect(data[:sections]).to contain_exactly(:tires, :odometer)
       expect(data[:tires][:fl_psi]).to eq(43.5)
       expect(data).not_to have_key(:climate)
-      expect(Jil::ListenerMatch.call("tesla_state:sections:tires", :tesla_state, data)).to be(true)
-      climate = Jil::ListenerMatch.call("tesla_state:sections:climate", :tesla_state, data)
+      expect(Arcana::AttunementMatch.call("tesla_state:sections:tires", :tesla_state, data)).to be(true)
+      climate = Arcana::AttunementMatch.call("tesla_state:sections:climate", :tesla_state, data)
       expect(climate).to be(false)
     end
 

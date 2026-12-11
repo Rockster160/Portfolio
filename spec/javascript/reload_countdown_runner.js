@@ -61,7 +61,7 @@ const parts = {
 const el = { ...fakeEl(), querySelector: (sel) => parts[sel] };
 
 const { initReloadCountdown, COUNTDOWN_S, updateWanted } = await import(
-  "../../app/javascript/src/pages/byte/reload_countdown.js"
+  "../../app/javascript/src/pages/familiar/reload_countdown.js"
 );
 
 let reloads = 0;
@@ -137,7 +137,7 @@ out.after_stall_reloads = reloads;
 
 // Which updates a tab takes: one it has never had, once. The deploy that
 // served old and new pages alternately had a page on B hear A as an update.
-delete session["byte.versionsSeen"];
+delete session["familiar.versionsSeen"];
 out.update_first = updateWanted("B", "A");
 out.update_again = updateWanted("B", "A");
 // Now running B, the old build answering again is not an update.

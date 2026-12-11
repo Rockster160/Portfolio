@@ -28,7 +28,7 @@ module ReadingsHelper
 
   def reading_writer_link(key)
     case key.writer
-    when ::Task then link_to(key.writer.name, jil_task_path(key.writer))
+    when ::Spell then link_to(key.writer.name, arcana_spell_path(key.writer))
     when ::ApiKey then link_to("API key: #{key.writer.name.presence || "unnamed"}", api_keys_path)
     end
   end

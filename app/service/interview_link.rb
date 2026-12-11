@@ -8,17 +8,17 @@
 # attendee, and the next inbound sync overwrites it anyway.
 #
 # `metadata` is the opposite on both counts. Nothing writes it outward -
-# `ItemMirror` is called by hand from the controllers and the Buddy tools, never
+# `ItemMirror` is called by hand from the controllers and the familiar's talents, never
 # from a save callback - and `GoogleCalendar::Sync#upsert_one_off` MERGES into
 # whatever is already there rather than replacing it. So the pointer lives
 # there, and the company's own row can hold the link the internal twin was
 # created to hold.
 #
 # WHY IT IS A STAMP AND NOT A LOOKUP. The chain that needs it runs an hour
-# before an interview with nobody watching: `ByteInterviewPrep` reads the
+# before an interview with nobody watching: `InterviewBrief` reads the
 # booking, works out which application it belongs to and starts a research
 # session. Reading five signals at that moment is five chances to find nothing,
-# and finding nothing there is silent - the trigger fires, returns
+# and finding nothing there is silent - the invocation fires, returns
 # `not_an_interview` in a tenth of a second, and the brief that was never
 # written looks exactly like a brief nobody asked for. Resolved when the invite
 # lands and stamped on the row, the brief has one integer to read.
@@ -147,7 +147,7 @@ module InterviewLink
 
     return nil if triage["company"].blank?
 
-    ::Buddy::JobHunt.resolve_application(user, triage["company"], said: triage["headline"])
+    ::Familiar::JobHunt.resolve_application(user, triage["company"], said: triage["headline"])
   end
 
   # Somebody who has written to him before about a job, writing again. Keyed on
@@ -192,7 +192,7 @@ module InterviewLink
     name = employer_name(address)
     return nil if name.blank?
 
-    ::Buddy::JobHunt.resolve_application(user, name, said: said_for(item))
+    ::Familiar::JobHunt.resolve_application(user, name, said: said_for(item))
   end
 
   # The company's name in the event's own title: "Rocco Nicholls - Clio
@@ -213,7 +213,7 @@ module InterviewLink
     return nil if hits.empty?
     return hits.first if hits.one?
 
-    ::Buddy::JobHunt.resolve_application(user, hits.first.company, said: said_for(item))
+    ::Familiar::JobHunt.resolve_application(user, hits.first.company, said: said_for(item))
   end
 
   # ---- one row for one interview -------------------------------------------
@@ -243,10 +243,10 @@ module InterviewLink
 
   # ONE INTERVIEW IS TWO ROWS, and now both of them resolve.
   #
-  # That is the point of this module and it is also its one cost: the Jil
-  # listener matches both rows, so both triggers reach whatever is on the other
+  # That is the point of this module and it is also its one cost: the
+  # attunement matches both rows, so both invocations reach whatever is on the other
   # end. Before, only the beat's own row carried the link, so the invite's
-  # trigger stopped at `not_an_interview` and he heard once by accident.
+  # invocation stopped at `not_an_interview` and he heard once by accident.
   #
   # The beat's row is the one that knows - it carries the link, the brief and
   # the address InterviewVenue filled in, while the invite carries whatever
@@ -278,8 +278,8 @@ module InterviewLink
 
   # `update_column`, for three reasons that all point the same way: this is a
   # derived pointer rather than something he did, so it is not an edit to
-  # record, not an edit to undo, and not a reason to fire the agenda's Jil
-  # triggers. It also leaves `locally_modified_at` alone, which is what stops a
+  # record, not an edit to undo, and not a reason to fire the agenda's
+  # invocations. It also leaves `locally_modified_at` alone, which is what stops a
   # stamp from being read as a local edit that should win over Google's next
   # version of the event.
   # rubocop:disable Rails/SkipsModelValidations -- skipping them is the point

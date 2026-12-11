@@ -31,10 +31,10 @@ RSpec.describe "Feature Requests page", type: :request do
   end
 
   it "starts a build with the notes, and shows it on the row instead of the button" do
-    post system_feature_request_build_path(feature_request), params: { notes: "Keep it in Jil" }
+    post system_feature_request_build_path(feature_request), params: { notes: "Keep it in Arcana" }
 
     build = feature_request.reload.latest_build
-    expect(build.request).to include("Repeating timers", "Notes: Keep it in Jil")
+    expect(build.request).to include("Repeating timers", "Notes: Keep it in Arcana")
     expect(feature_request).to be_status_planned
     expect(response).to redirect_to(system_feature_requests_path(anchor: "fr-#{feature_request.id}"))
 

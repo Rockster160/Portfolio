@@ -8,7 +8,7 @@ RSpec.describe FeatureRequest do
 
     before do
       allow(MonitorChannel).to receive(:broadcast_to)
-      allow(WebPushNotifications).to receive(:send_to_byte)
+      allow(WebPushNotifications).to receive(:send_to_familiar)
     end
 
     it "keeps one request holding both asks under the title given" do
@@ -22,9 +22,9 @@ RSpec.describe FeatureRequest do
     end
 
     it "tells the card sent for the merged one where it went" do
-      owner.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
-      Buddy::FeatureRequests.notify_owner!(other)
-      card = ByteMessage.find_by("metadata->>'feature_request_id' = ?", other.id.to_s)
+      owner.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
+      Familiar::FeatureRequests.notify_owner!(other)
+      card = Message.find_by("metadata->>'feature_request_id' = ?", other.id.to_s)
 
       keep.merge!(other, title: "Flash a light a color")
 

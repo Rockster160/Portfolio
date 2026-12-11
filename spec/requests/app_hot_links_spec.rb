@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app hot links", type: :request do
+RSpec.describe "Familiar app hot links", type: :request do
   let(:user) { User.me }
   let!(:issued) { AppDevice.issue!(user, name: "Phone", apns_token: "cafe") }
   let(:headers) { { "Authorization" => "Bearer #{issued.last}" } }
@@ -41,7 +41,7 @@ RSpec.describe "Buddy app hot links", type: :request do
 
   it "refuses a hot link whose data isn't JSON, saying why", :aggregate_failures do
     patch app_hot_links_path, params: {
-      hot_links: { "0" => { title: "Run it", action: { kind: "task", value: "1", data: "{nope" } } },
+      hot_links: { "0" => { title: "Run it", action: { kind: "spell", value: "1", data: "{nope" } } },
     }, headers: headers
 
     expect(response).to have_http_status(:unprocessable_entity)
@@ -51,14 +51,14 @@ RSpec.describe "Buddy app hot links", type: :request do
 
   it "lets a new link wait until it can run, but won't save a saved one broken", :aggregate_failures do
     patch app_hot_links_path, params: {
-      hot_links: { "0" => { title: "Garage", action: { kind: "task", value: "" } } },
+      hot_links: { "0" => { title: "Garage", action: { kind: "spell", value: "" } } },
     }, headers: headers
     expect(response.parsed_body["hot_links"]).to eq([])
 
     patch app_hot_links_path, params: {
-      hot_links: { "0" => { id: "abc", title: "Garage", action: { kind: "task", value: "" } } },
+      hot_links: { "0" => { id: "abc", title: "Garage", action: { kind: "spell", value: "" } } },
     }, headers: headers
-    expect(response.parsed_body["message"]).to eq("Garage needs a task")
+    expect(response.parsed_body["message"]).to eq("Garage needs a spell")
   end
 
   it "shows each place's count, then the links, the new one last, closed", :aggregate_failures do
@@ -106,12 +106,12 @@ RSpec.describe "Buddy app hot links", type: :request do
         "0" => {
           title:  "Shower",
           action: { kind: "command", value: "log Shower", inline: "false" },
-          hold:   { kind: "trigger", value: "undo_shower", inline: "false" },
+          hold:   { kind: "invocation", value: "undo_shower", inline: "false" },
         },
         "1" => {
           title:  "Teeth",
           action: { kind: "command", value: "log Teeth", inline: "false" },
-          hold:   { kind: "task", value: "" },
+          hold:   { kind: "spell", value: "" },
         },
         "2" => {
           title:  "Car",
@@ -122,7 +122,7 @@ RSpec.describe "Buddy app hot links", type: :request do
     }, headers: headers
 
     links = user.reload.hot_links
-    expect(links.first["hold"]).to eq("kind" => "trigger", "value" => "undo_shower", "inline" => false)
+    expect(links.first["hold"]).to eq("kind" => "invocation", "value" => "undo_shower", "inline" => false)
     expect(links.first["action"]).to eq("kind" => "command", "value" => "log Shower", "inline" => false)
     expect(links.drop(1).pluck("hold")).to eq([nil, nil])
   end
@@ -133,7 +133,7 @@ RSpec.describe "Buddy app hot links", type: :request do
         "0" => {
           title:  "Z",
           action: { kind: "log", value: " Z ", notes: "Chelsea" },
-          hold:   { kind: "trigger", value: "undo_log name:Z" },
+          hold:   { kind: "invocation", value: "undo_log name:Z" },
         },
         "1" => {
           title:       "Shower",
@@ -149,7 +149,7 @@ RSpec.describe "Buddy app hot links", type: :request do
         "3" => {
           title:       "Ask",
           hold_to_run: "true",
-          action:      { kind: "prompt", send_as: "buddy" },
+          action:      { kind: "prompt", send_as: "familiar" },
         },
       },
     }, headers: headers
@@ -165,7 +165,7 @@ RSpec.describe "Buddy app hot links", type: :request do
       hot_links: {
         "0" => { id: "water", title: "Water", action: { kind: "command", value: "Log Water" } },
         "1" => { id: "agenda", title: "Agenda", action: { kind: "open", value: "/agenda" } },
-        "2" => { id: "gas", title: "Gas", action: { kind: "buddy", value: "Got gas" } },
+        "2" => { id: "gas", title: "Gas", action: { kind: "familiar", value: "Got gas" } },
         "3" => {
           id:     "car",
           title:  "Car",
@@ -194,7 +194,7 @@ RSpec.describe "Buddy app hot links", type: :request do
         "1" => {
           id:     "say",
           title:  "Say",
-          action: { kind: "voice", send_as: "buddy", value: "left over", prefix: "Note: " },
+          action: { kind: "voice", send_as: "familiar", value: "left over", prefix: "Note: " },
         },
         "2" => { id: "todo", title: "Todo", action: { kind: "voice", send_as: "list_toggle", value: list.id } },
       },
@@ -202,7 +202,7 @@ RSpec.describe "Buddy app hot links", type: :request do
 
     expect(user.reload.hot_links.pluck("action")).to eq([
       { "kind" => "command", "value" => "Log Water" },
-      { "kind" => "voice", "send_as" => "buddy", "prefix" => "Note: " },
+      { "kind" => "voice", "send_as" => "familiar", "prefix" => "Note: " },
       { "kind" => "voice", "send_as" => "list_toggle", "value" => list.id.to_s },
     ])
     expect(AppDevices::HotLinkPlaces.call(user)).to eq(phone_menu: ["water"], watch: ["water", "say", "todo"])
@@ -222,7 +222,7 @@ RSpec.describe "Buddy app hot links", type: :request do
     patch app_hot_links_path, params: {
       hot_links: {
         "0" => { id: "lists", title: "Lists", action: { kind: "open", value: "/lists" } },
-        "1" => { id: "say", title: "Say", action: { kind: "voice", send_as: "buddy" } },
+        "1" => { id: "say", title: "Say", action: { kind: "voice", send_as: "familiar" } },
       },
     }, headers: headers
 
@@ -232,7 +232,7 @@ RSpec.describe "Buddy app hot links", type: :request do
     expect(AppDevices::HotLinkPlaces.call(user)).to eq(phone_menu: ["lists"], watch: ["say"])
 
     patch app_hot_link_instead_path,
-      params:  { id: "lists", place: "watch", instead: { action: { kind: "buddy", value: "What's on my lists?" } } },
+      params:  { id: "lists", place: "watch", instead: { action: { kind: "familiar", value: "What's on my lists?" } } },
       headers: headers,
       as:      :json
     patch app_hot_link_instead_path,
@@ -241,14 +241,14 @@ RSpec.describe "Buddy app hot links", type: :request do
       as:      :json
     # One the menu runs as it is keeps nothing for it.
     patch app_hot_link_instead_path,
-      params:  { id: "lists", place: "phone_menu", instead: { action: { kind: "buddy", value: "never" } } },
+      params:  { id: "lists", place: "phone_menu", instead: { action: { kind: "familiar", value: "never" } } },
       headers: headers,
       as:      :json
 
     expect(response.parsed_body["places"]["watch"]).to eq(["lists", "say"])
     links = user.reload.hot_links.index_by { |link| link["id"] }
     expect(links.transform_values { |link| link["instead"] }).to eq(
-      "lists" => { "watch" => { "action" => { "kind" => "buddy", "value" => "What's on my lists?" } } },
+      "lists" => { "watch" => { "action" => { "kind" => "familiar", "value" => "What's on my lists?" } } },
       "say"   => { "phone_menu" => { "action" => { "kind" => "prompt", "placeholder" => "Say what?" } } },
     )
     expect(AppDevices::HotLinkPlaces.call(user)).to eq(phone_menu: ["say", "lists"], watch: ["lists", "say"])
@@ -258,7 +258,7 @@ RSpec.describe "Buddy app hot links", type: :request do
       "lists" => "open", "say" => "prompt",
     )
     expect(payload[:hot_link_watch_only].to_h { |link| [link["id"], link.dig("action", "kind")] }).to eq(
-      "lists" => "buddy", "say" => "voice",
+      "lists" => "familiar", "say" => "voice",
     )
     expect(payload[:hot_links] + payload[:hot_link_watch_only]).to all(satisfy { |link| !link.key?("instead") })
 
@@ -280,10 +280,10 @@ RSpec.describe "Buddy app hot links", type: :request do
     )
     patch app_hot_links_path, params: {
       hot_links: {
-        "0" => { id: "coffee", title: "Coffee", icon: "", image: "☕", action: { kind: "buddy", value: "Coffee" } },
-        "1" => { id: "can", title: "Can", image: "hicon:#{upload.id}", action: { kind: "buddy", value: "Can" } },
-        "2" => { id: "gear", title: "Gear", image: "ti-fa-cog", action: { kind: "buddy", value: "Gear" } },
-        "3" => { id: "mug", title: "Mug", icon: "mug.fill", image: "", action: { kind: "buddy", value: "Mug" } },
+        "0" => { id: "coffee", title: "Coffee", icon: "", image: "☕", action: { kind: "familiar", value: "Coffee" } },
+        "1" => { id: "can", title: "Can", image: "hicon:#{upload.id}", action: { kind: "familiar", value: "Can" } },
+        "2" => { id: "gear", title: "Gear", image: "ti-fa-cog", action: { kind: "familiar", value: "Gear" } },
+        "3" => { id: "mug", title: "Mug", icon: "mug.fill", image: "", action: { kind: "familiar", value: "Mug" } },
       },
     }, headers: headers
     patch app_hot_link_instead_path,
@@ -329,7 +329,7 @@ RSpec.describe "Buddy app hot links", type: :request do
   it "refuses a pasted image too big to send to every phone" do
     big = "data:image/png;base64,#{"A" * AppDevices::HotLinkIcons::MAX_INLINE}"
     patch app_hot_links_path, params: {
-      hot_links: { "0" => { title: "Big", image: big, action: { kind: "buddy", value: "Hi" } } },
+      hot_links: { "0" => { title: "Big", image: big, action: { kind: "familiar", value: "Hi" } } },
     }, headers: headers
 
     expect(response.parsed_body["message"]).to eq("Big's icon is too big to keep on it - upload it instead")
@@ -345,7 +345,7 @@ RSpec.describe "Buddy app hot links", type: :request do
 
   it "draws a folder's picks as inputs that save with its row" do
     user.update!(hot_links: [
-      { id: "gas", title: "Gas", action: { kind: "buddy", value: "Got gas" } },
+      { id: "gas", title: "Gas", action: { kind: "familiar", value: "Got gas" } },
       { id: "car", title: "Car", action: { kind: "folder", links: ["gas"] } },
     ])
 

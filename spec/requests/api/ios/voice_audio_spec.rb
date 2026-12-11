@@ -1,11 +1,11 @@
 require "rails_helper"
 
 # The audio the phone records beside notes taken out loud, a piece at a time.
-RSpec.describe "Buddy app voice notes audio", type: :request do
+RSpec.describe "Familiar app voice notes audio", type: :request do
   let(:user) { User.me }
   let(:token) { AppDevice.issue!(user, name: "Phone").last }
   let!(:convo) {
-    user.byte_conversations.create!(mode: :buddy, name: "Buddy", last_message_at: Time.current)
+    user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current)
   }
   let(:started) { 3.minutes.ago.change(usec: 0) }
   let(:sound) {
@@ -18,7 +18,7 @@ RSpec.describe "Buddy app voice notes audio", type: :request do
 
   before {
     allow(MonitorChannel).to receive(:broadcast_to)
-    allow(BuddyInterviewTipWorker).to receive(:perform_async)
+    allow(FamiliarInterviewTipWorker).to receive(:perform_async)
   }
 
   def send_piece(piece: "p-1", **extra)
@@ -51,7 +51,7 @@ RSpec.describe "Buddy app voice notes audio", type: :request do
   it "puts what the phone read off a piece nobody heard live into the notes, once" do
     2.times { send_piece(text: "So tell me about yourself") }
 
-    notes = convo.byte_messages.sole
+    notes = convo.messages.sole
     expect(notes.metadata["lines"]).to contain_exactly(
       hash_including("id" => "audio-p-1", "text" => "So tell me about yourself"),
     )
@@ -63,10 +63,10 @@ RSpec.describe "Buddy app voice notes audio", type: :request do
     send_piece(piece: "p-2", started_at: 1.minute.ago.change(usec: 0).iso8601, text: "Thanks")
     send_piece(piece: "p-1")
     user.update!(password: "password123", password_confirmation: "password123")
-    host! "byte.example.com"
+    host! "familiar.example.com"
     post login_path, params: { user: { username: user.username, password: "password123" } }
 
-    get "/byte/voice_notes/#{convo.byte_messages.sole.id}", as: :json
+    get "/familiar/voice_notes/#{convo.messages.sole.id}", as: :json
 
     audio = response.parsed_body["audio"]
     expect(audio.pluck("started_at").map { |at| Time.zone.parse(at) }).to eq(

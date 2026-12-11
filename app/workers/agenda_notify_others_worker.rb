@@ -1,8 +1,8 @@
-# Fans out a Buddy heads-up to everyone else on a shared agenda when the
+# Fans out a familiar's heads-up to everyone else on a shared agenda when the
 # actor checked "Notify others" while adding/updating an item (or creating a
-# recurring event). Each recipient's OWN Buddy (Byte/Moss) composes the
+# recurring event). Each recipient's OWN familiar (Byte/Moss) composes the
 # message from a seed, so it reads in-character — same delivery path as
-# reminders/watches (Buddy::CompanionDelivery.deliver_prompt).
+# reminders/lookouts (Familiar::CompanionDelivery.deliver_prompt).
 #
 # Enqueued on a short delay from the controllers so the async travel-chain
 # sync has usually stamped metadata["travel"] by the time the briefing is
@@ -37,27 +37,27 @@ class AgendaNotifyOthersWorker
   end
 
   # Everyone with access to the agenda except the actor, gated to users who
-  # actually use Buddy (have a buddy conversation) so we never spin one up
-  # for someone who's never opened it — mirrors Buddy::TodaySchedule's candidate set.
+  # actually use the familiar (have a familiar conversation) so we never spin one up
+  # for someone who's never opened it — mirrors Familiar::TodaySchedule's candidate set.
   def recipients(agenda, actor)
     agenda.access_users
       .where.not(id: actor.id)
-      .where(id: ByteConversation.where(mode: :buddy).select(:user_id))
+      .where(id: Conversation.where(mode: :familiar).select(:user_id))
   end
 
   def notify_one(source:, actor:, recipient:, action:)
-    seed = Buddy::AgendaBriefing.seed(source: source, actor: actor, recipient: recipient, action: action)
+    seed = Familiar::AgendaBriefing.seed(source: source, actor: actor, recipient: recipient, action: action)
     return if seed.blank?
 
-    Buddy::CompanionDelivery.deliver_prompt(
+    Familiar::CompanionDelivery.deliver_prompt(
       user:         recipient,
-      conversation: Buddy::CompanionRelay.conversation_for(recipient),
+      conversation: Familiar::CompanionRelay.conversation_for(recipient),
       seed:         seed,
-      metadata:     { kind: "buddy_trigger", hidden: true, source: "agenda_notify", agenda_id: source.agenda_id },
+      metadata:     { kind: "familiar_invocation", hidden: true, source: "agenda_notify", agenda_id: source.agenda_id },
     )
   rescue StandardError => e
     # One recipient's delivery failing must not drop the rest.
-    Buddy::Errors.report(
+    Familiar::Errors.report(
       section:   "agenda_notify_others_worker.notify_one",
       exception: e,
       user:      recipient,

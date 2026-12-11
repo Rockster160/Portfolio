@@ -3,23 +3,23 @@ module RecordLinks
   #
   #     event  ->  chore  ->  agenda  ->  list_item
   #
-  # This is the Rails half of what Jil tasks 362, 365, 366, 370, 374, 382, 383
+  # This is the Rails half of what spells 362, 365, 366, 370, 374, 382, 383
   # and 416 used to do. Both of the old uphill rules were dropped when this
   # replaced them, then brought back per pairing through `reverse`: by default
   # completing a chore writes no ActionEvent and adding a list item marks no chore
   # due, but a row flagged `reverse` opens the uphill reading too, so the pairing
-  # reads as a two-way SYNC. The cron and button tasks that relied on the old
+  # reads as a two-way SYNC. The prophecy and button spells that relied on the old
   # list->chore rule were converted to mark the chore due themselves, which pushes
   # the item back down the cascade and arrives in the same place.
   #
   # The two uphill rungs:
   #   * list_item -> chore (`on_item`): putting the item back marks the chore due.
   #     This also catches the SPOKEN path — "Add Pickup RX to Chores" is a
-  #     sentence, not a task anybody could rewrite, and for an unscheduled
+  #     sentence, not a spell anybody could rewrite, and for an unscheduled
   #     `when_scheduled` chore the mark is the only thing that puts it on Today.
   #   * chore -> event (`sync_completion_event`): marking the chore done directly
-  #     logs the event that would have completed it, so a board / chores-page /
-  #     Buddy completion reads the same as logging the event. One event per
+  #     logs the event that would have completed it, so a hearth / chores-page /
+  #     Familiar completion reads the same as logging the event. One event per
   #     completion, and only for an event that maps to exactly one chore — a
   #     shared event can't run up without ticking its other chores.
   #
@@ -27,7 +27,7 @@ module RecordLinks
   # one-way everywhere it was not deliberately opened. The Guard's revisit rule
   # and the +/-1s partner joins keep a two-way pairing from chasing its own tail.
   #
-  # The behaviour that survived is deliberately identical to Jil's, including
+  # The behaviour that survived is deliberately identical to Arcana's, including
   # the awkward parts, because these pairings run a real household and "slightly
   # different now" is worse than either old or new:
   #
@@ -51,12 +51,12 @@ module RecordLinks
 
     # Scopes that can start a cascade. One set lookup for everything else on the
     # bus, which is most of it.
-    SCOPES = %w[event chore chore_completion item prompt].to_set.freeze
+    SCOPES = %w[event chore chore_completion item summons].to_set.freeze
 
-    # Hooked into Jil::Executor.trigger rather than onto each model's callbacks,
-    # for the same reason Buddy::WatchMatcher is: the bus is the only place that
+    # Hooked into ::Arcana::Casting.invoke rather than onto each model's callbacks,
+    # for the same reason Familiar::LookoutMatcher is: the bus is the only place that
     # sees EVERY firing. Four paths write these records around the model hook
-    # you'd otherwise reach for — ActionEventsController and Jarvis::Log fire
+    # you'd otherwise reach for — ActionEventsController and Incantation::Log fire
     # `:event`, and both list-item controllers fire `:item`.
     def dispatch(user, scope, payload)
       key = scope.to_s
@@ -72,7 +72,7 @@ module RecordLinks
       when "chore"            then on_chore(user, payload, action) if action
       when "chore_completion" then on_completion(user, payload, action) if action
       when "item"             then on_item(user, attrs, action) if action
-      when "prompt"           then on_prompt(user, payload, attrs)
+      when "summons"          then on_summons(user, payload, attrs)
       end
     rescue StandardError => e
       # A link is a convenience. It must never take down the automation, the
@@ -84,7 +84,7 @@ module RecordLinks
     def overlay(payload)
       return payload.symbolize_keys if payload.is_a?(Hash)
 
-      attrs = payload.try(:execution_attrs)
+      attrs = payload.try(:cast_attrs)
       attrs.is_a?(Hash) ? attrs : {}
     end
 
@@ -96,7 +96,7 @@ module RecordLinks
       act  = action.to_sym
       name = event.name.to_s
       # A rename has to reach the link keyed on the name the event USED to have.
-      # Task 362 got that for free by looping the whole map every time; looking
+      # Spell 362 got that for free by looping the whole map every time; looking
       # up only the current name would strand the completion the old pairing
       # made under a name nobody watches.
       was  = (dig_change(changes, "name") if act == :changed)
@@ -129,7 +129,7 @@ module RecordLinks
         # event is the uphill record of that completion (see
         # `sync_completion_event`) - the completer is known, so there is nothing
         # to ask. An event logged on its own, with no completion yet, still
-        # prompts. The completion can be a housemate's, so it's looked for
+        # summonses. The completion can be a housemate's, so it's looked for
         # on everybody's account.
         # A stand-in from an earlier question attributes nothing.
         at = parse_time(event.timestamp)
@@ -205,7 +205,7 @@ module RecordLinks
     #
     # Logging an event completes the chore (downhill); this is the other way, so
     # the pairing reads as a real two-way sync: marking the chore done DIRECTLY
-    # (a board, the chores page, Buddy, a credit button) logs the event that would
+    # (a hearth, the chores page, Familiar, a credit button) logs the event that would
     # have completed it, and undoing the completion takes that event back.
     #
     # Two deliberate limits keep it honest:
@@ -217,7 +217,7 @@ module RecordLinks
     def sync_completion_event(user, completion, action)
       chore = completion.chore
       return if chore.nil?
-      # The chore_completion trigger fans out to every household member so each
+      # The chore_completion invocation fans out to every household member so each
       # one's own automations fire. The event is logged once, by the one account
       # whose pairing it goes through (see `uphill_logger_id`).
       return unless user.id == uphill_logger_id(completion)
@@ -276,7 +276,7 @@ module RecordLinks
     # question before anything hears about it, so the event's own cascade sees
     # the question is already asked, the answer moves the event to the answered
     # time, and taking the stand-in back takes the event with it.
-    def log_stand_in_event(user, completion, prompts)
+    def log_stand_in_event(user, completion, summonses)
       link = uphill_link(user.id, completion.chore)
       return nil if link.nil?
 
@@ -284,8 +284,8 @@ module RecordLinks
       return nil unless event_partner(user, link.source_name, link.source_scope, at).nil?
 
       event = user.action_events.create!(uphill_event_attrs(user, link).merge(timestamp: at))
-      Array(prompts).each { |prompt|
-        prompt.update!(params: prompt.params.merge("event_id" => event.id, "scope" => link.source_scope, "logged_event" => true))
+      Array(summonses).each { |summons|
+        summons.update!(params: summons.params.merge("event_id" => event.id, "scope" => link.source_scope, "logged_event" => true))
       }
       ::ActionEventNotifier.notify(user, event, :added, auth: :link)
       event
@@ -296,7 +296,7 @@ module RecordLinks
     # `contains` scope, or a blank scope over events that carry notes all throw
     # away whatever the pattern didn't need to match — which for a medication is
     # the dose. So reproduce the newest real event the pairing matches, and the
-    # board press records what the person actually logs, dose and all. Only when
+    # hearth press records what the person actually logs, dose and all. Only when
     # nothing has been logged yet does the pattern itself stand in.
     def uphill_event_attrs(user, link)
       template = exemplar_event(user, link)
@@ -351,7 +351,7 @@ module RecordLinks
     # ---- list_item -> chore (reverse pairings only) ----
 
     # The one rung that runs UPHILL. Putting the item back on the list is how a
-    # person says the chore needs doing again, which is what Jil task 382 did
+    # person says the chore needs doing again, which is what spell 382 did
     # before the cascade was made one-way.
     #
     # Only `:added` acts. Taking an item OFF a list is not a claim that the
@@ -377,15 +377,15 @@ module RecordLinks
     end
 
     # The scope a list-item link is matched on is the LIST, which arrives
-    # nested because that is the shape `ListItem#jil_serialize` gives every
-    # `:item` listener. A link scoped to Chores must not fire for the same
+    # nested because that is the shape `ListItem#arcana_serialize` gives every
+    # `:item` attunement. A link scoped to Chores must not fire for the same
     # words typed onto Todo.
     def item_list_name(attrs)
       list = fetch(attrs, :list)
       list.is_a?(Hash) ? fetch(list, :name).to_s : nil
     end
 
-    # Idempotent for the same reason `Jil::Methods::Chore#mark_due` is: a chore
+    # Idempotent for the same reason `Arcana::Runes::Chore#mark_due` is: a chore
     # already stamped writes nothing, so no `chore:marked_due` fires and the
     # cascade has nothing to carry back down. Guard would stop the loop anyway;
     # this stops the pointless write that starts it.
@@ -443,7 +443,7 @@ module RecordLinks
       # the name still resolves to the container while the thing that needs
       # ticking is theirs. Resolved here rather than in `find_chore` because
       # the actor is only known at the write: `answered` completes for whoever
-      # the prompt named, who is usually not the person whose links these are.
+      # the summons named, who is usually not the person whose links these are.
       chore = chore.completion_leaf_for(user)
       at   = parse_time(event.timestamp) || Time.current
       note = event.notes.to_s.presence
@@ -529,7 +529,7 @@ module RecordLinks
     end
 
     def agenda_items(user, link, state)
-      sources = ::Buddy::Context.agenda_source_map(user)
+      sources = ::Familiar::Context.agenda_source_map(user)
       return [] if sources.empty?
 
       scope = ::AgendaItem.where(agenda_id: sources.keys).not_cancelled
@@ -546,7 +546,7 @@ module RecordLinks
     # through.
     def ask_who(user, link, event)
       # The bus can deliver `added` twice for one row (a retried job, a fan-out),
-      # and a second identical prompt is a second thing to dismiss.
+      # and a second identical summons is a second thing to dismiss.
       return false if asked_about?(user, event)
       return false if open_question_about?(user, link, event)
 
@@ -554,23 +554,23 @@ module RecordLinks
       return false if chore.nil?
 
       # `scope` is what the question is later compared on: which of the links
-      # into this chore the doing arrived through. Kept on the prompt rather
+      # into this chore the doing arrived through. Kept on the summons rather
       # than re-derived, because the event behind it can be deleted.
-      prompt = ::ChoreWhoDidIt.ask!(
+      summons = ::ChoreWhoDidIt.ask!(
         user,
         chore,
         at:          parse_time(event.timestamp) || Time.current,
         stand_in_on: chore.completion_leaf_for(user),
         extra:       { event_id: event.id, scope: link.source_scope },
       )
-      prompt.present?
+      summons.present?
     rescue StandardError => e
       Rails.logger.warn("[RecordLinks] ask_who #{link.target_name.inspect}: #{e.class}: #{e.message}")
       false
     end
 
     def asked_about?(user, event)
-      user.prompts.unanswered.exists?(["params->>'event_id' = ?", event.id.to_s])
+      user.summonses.unanswered.exists?(["params->>'event_id' = ?", event.id.to_s])
     end
 
     # How long one open "who did it" covers the next event for the same chore.
@@ -601,39 +601,39 @@ module RecordLinks
     # compared and not just the name.
     #
     # The window is measured between the two EVENTS, and the first cut of this
-    # measured `prompts.created_at` instead - which is the same number only
+    # measured `summonses.created_at` instead - which is the same number only
     # while events reach the database as fast as they happen: two events fifty
     # seconds apart can arrive twenty minutes apart, so a guard measured on
-    # prompt time lets the duplicate through.
+    # summons time lets the duplicate through.
     #
-    # An open prompt whose event has since been deleted falls back to its
+    # An open summons whose event has since been deleted falls back to its
     # `created_at` for the timing - the deletion is real, 51934 no longer
-    # exists. A prompt with no scope recorded at all predates this and is left
+    # exists. A summons with no scope recorded at all predates this and is left
     # alone: asking twice is the recoverable mistake, and staying silent about a
     # real second doing is not.
     def open_question_about?(user, link, event)
-      open = user.prompts.unanswered.where(
+      open = user.summonses.unanswered.where(
         ["params->>'source' = ? AND params->>'chore_name' = ?", "ambiguous_chore", link.target_name.to_s],
       ).to_a
       return false if open.empty?
 
       facts = event_facts(open)
-      open.any? { |prompt|
-        params = prompt.params.to_h.with_indifferent_access
+      open.any? { |summons|
+        params = summons.params.to_h.with_indifferent_access
         fact   = facts[params[:event_id].to_s] || {}
         scope  = params[:scope].presence || fact[:notes]
         next false if scope.blank? || scope.to_s.casecmp?(link.source_scope.to_s)
 
-        at = fact[:timestamp] || prompt.created_at
+        at = fact[:timestamp] || summons.created_at
         (event.timestamp - at).abs <= SAME_QUESTION_WINDOW
       }
     end
 
-    # One query for the lot rather than a lookup per open prompt. `notes` comes
-    # back too so a prompt written before `scope` was stored can still say which
+    # One query for the lot rather than a lookup per open summons. `notes` comes
+    # back too so a summons written before `scope` was stored can still say which
     # link it came through.
-    def event_facts(prompts)
-      ids = prompts.filter_map { |p| p.params.to_h.with_indifferent_access[:event_id].presence }
+    def event_facts(summonses)
+      ids = summonses.filter_map { |p| p.params.to_h.with_indifferent_access[:event_id].presence }
       return {} if ids.empty?
 
       ActionEvent.where(id: ids).pluck(:id, :timestamp, :notes).to_h { |id, at, notes|
@@ -641,9 +641,9 @@ module RecordLinks
       }
     end
 
-    def on_prompt(user, prompt, attrs)
+    def on_summons(user, summons, attrs)
       return unless (attrs[:status] || attrs["status"]).to_s == "complete"
-      return unless ::ChoreWhoDidIt.ours?(prompt)
+      return unless ::ChoreWhoDidIt.ours?(summons)
 
       # Guarded on the PROMPT, not on the chore it's about. Guarding the chore
       # here looked right and was exactly wrong: it claimed that endpoint before
@@ -653,7 +653,7 @@ module RecordLinks
       # The event keeps its row and takes the answered time (ChoreWhoDidIt
       # moves it). One link per pairing means there's no earlier completion of
       # it to undo.
-      Guard.visiting([:prompt, prompt.try(:id)]) { ::ChoreWhoDidIt.answer!(user, prompt) }
+      Guard.visiting([:summons, summons.try(:id)]) { ::ChoreWhoDidIt.answer!(user, summons) }
     end
 
     # ---- shared ----

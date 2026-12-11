@@ -1,0 +1,29 @@
+<div class="skinny-container">
+  <div class="btn-container">
+    <a href="<%= arcana_oracles_path %>" class="btn">&larr; Oracles</a>
+    <% if @oracle.persisted? %>
+      <%= link_to :Delete, arcana_oracle_path(@oracle), method: :delete, class: "btn danger pull-right", data: { confirm: "Delete #{@oracle.name}?" } %>
+    <% end %>
+  </div>
+  <%= form_for @oracle, url: @oracle.persisted? ? arcana_oracle_path(@oracle) : arcana_oracles_path do |f| %>
+    <div class="form-title"><%= @oracle.persisted? ? :Edit : :New %> Oracle</div>
+
+    <%= render partial: "layouts/error_container", locals: { resource: @oracle } %>
+
+    <div class="form-fields">
+      <div class="form-field">
+        <%= f.label :name %>
+        <%= f.text_field :name, placeholder: "Calories" %>
+      </div>
+
+      <div class="form-field">
+        <%= f.label :instructions %>
+        <%= f.text_area :instructions, rows: 16 %>
+      </div>
+    </div>
+
+    <div class="form-submission">
+      <%= f.submit "Save" %>
+    </div>
+  <% end %>
+</div>

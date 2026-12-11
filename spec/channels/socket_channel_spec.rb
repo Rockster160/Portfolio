@@ -8,7 +8,7 @@ RSpec.describe SocketChannel, type: :channel do
     stub_connection(current_user: user)
     # Watches the raw socket driver for pongs, which a stubbed connection has none of.
     allow_any_instance_of(described_class).to receive(:connection_watcher)
-    allow(::Jil).to receive(:trigger) { sources << Interaction.current&.source }
+    allow(::Arcana).to receive(:invoke) { sources << Interaction.current&.source }
     subscribe(channel_id: "garage")
   end
 

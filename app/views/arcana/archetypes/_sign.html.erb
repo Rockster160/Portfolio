@@ -1,0 +1,61 @@
+<%# One sign: its row, and the form that opens in its place. %>
+<% path = "signs.#{index}" %>
+<% durations = ench_duration_names(@spec) %>
+<div class="ench-item">
+  <div class="ench-item-row" data-ench-toggle="<%= path %>" role="button" tabindex="0" aria-expanded="false">
+    <strong class="ench-mono ench-row-name"><%= sign["name"] %></strong>
+    <span class="ench-t3 ench-small ench-mode"><%= sign["mode"] %> of</span>
+    <span class="ench-row-body">
+      <% sign["parts"].each do |part| %><span class="ench-chip"><%= ench_part_text(@spec, part) %></span><% end %>
+    </span>
+  </div>
+  <div class="ench-item-form" data-ench-panel="<%= path %>" hidden>
+    <div class="ench-fields">
+      <%= ench_field("Name", id: ench_id("#{path}.name"), info: ArchetypesHelper::NAME_INFO) do %>
+        <input type="text" id="<%= ench_id("#{path}.name") %>" class="ench-input ench-mono ench-name" value="<%= sign["name"] %>" placeholder="<%= ArchetypesHelper::NAME_EXAMPLES[:sign] %>" data-ench-field="<%= path %>.name" data-ench-rename="sign" autocomplete="off" autocapitalize="off">
+      <% end %>
+      <%= ench_field("Needs") do %>
+        <span class="ench-seg" role="group" aria-label="Needs">
+          <% ["all", "any"].each do |mode| %>
+            <label><input type="radio" name="<%= path %>-mode" value="<%= mode %>" data-ench-field="<%= path %>.mode" <%= "checked" if sign["mode"] == mode %>><span><%= mode %></span></label>
+          <% end %>
+        </span>
+      <% end %>
+    </div>
+    <% if sign["parts"].any? %>
+      <div class="ench-grid ench-grid-parts ench-grid-head">
+        <%= ench_heading("Not") %>
+        <%= ench_heading("Instance", info: "Another instance's name. Blank reads this one.") %>
+        <%= ench_heading("Form or sign") %>
+        <%= ench_heading("Held for", info: "Only true once it has held this long.") %>
+        <span></span>
+      </div>
+    <% end %>
+    <% sign["parts"].each_with_index do |part, part_index| %>
+      <% part_path = "#{path}.parts.#{part_index}" %>
+      <div class="ench-grid ench-grid-parts">
+        <input type="checkbox" class="ench-checkbox" data-ench-field="<%= part_path %>.not" aria-label="Not" <%= "checked" if part["not"] %>>
+        <input type="text" class="ench-input ench-mono" value="<%= part["instance"] %>" placeholder="Kennel" data-ench-field="<%= part_path %>.instance" aria-label="Instance" autocomplete="off" autocapitalize="off">
+        <% if part["instance"].present? %>
+          <% key = part["is"].present? ? "is" : "sign" %>
+          <input type="text" class="ench-input ench-mono" value="<%= part[key] %>" placeholder="open" data-ench-field="<%= part_path %>.<%= key %>" aria-label="<%= key == "is" ? "Form" : "Sign" %>" autocomplete="off" autocapitalize="off">
+        <% else %>
+          <select class="ench-input" data-ench-field="<%= part_path %>" data-ench-target aria-label="Form or sign"><%= ench_target_options(@spec, part) %></select>
+        <% end %>
+        <%= ench_duration_input(id: ench_id("#{part_path}.held"), label: "Held for", value: part["held"], field: "#{part_path}.held", names: durations) %>
+        <button type="button" class="ench-x" data-ench-remove="<%= part_path %>" aria-label="Remove part">×</button>
+      </div>
+    <% end %>
+    <div class="ench-line">
+      <%= ench_add_button("#{path}.new-part", "+ Part") %>
+    </div>
+    <div class="ench-new" data-ench-panel="<%= path %>.new-part" hidden>
+      <div class="ench-adder" data-ench-add="<%= path %>.parts" data-ench-shape="<%= { _target: "$target" }.to_json %>">
+        <%= ench_field("Form or sign", id: ench_id("#{path}.new-part")) do %>
+          <select id="<%= ench_id("#{path}.new-part") %>" class="ench-input" name="target" required><%= ench_target_options(@spec, nil) %></select>
+        <% end %>
+      </div>
+    </div>
+    <%= render "arcana/archetypes/form_actions", key: path, path: path, prune: "sign:#{sign["name"]}", confirm: "Remove the sign #{sign["name"]}?" %>
+  </div>
+</div>

@@ -8,7 +8,7 @@ module ScheduleCondition
     # A remote's numbered buttons report "hold-3", so that is a press too.
     def normalize(data)
       press = data[:press].to_s.strip.downcase
-      return { press: press } if press.match?(::Buddy::Commands::PRESS_RX)
+      return { press: press } if press.match?(::Familiar::Commands::PRESS_RX)
 
       raise "a press condition is single, double or hold"
     end

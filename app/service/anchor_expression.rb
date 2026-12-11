@@ -10,7 +10,7 @@
 # own data (see Anchor), so that a new one is something they create rather than
 # something someone adds to a list in here.
 #
-# Documented for humans in docs/jil_anchors.md.
+# Documented for humans in docs/arcana_anchors.md.
 module AnchorExpression
   module_function
 

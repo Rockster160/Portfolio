@@ -1,9 +1,9 @@
 require "rails_helper"
 
-# A function task's args used to be readable only BY POSITION when the task was
+# A sigil's args used to be readable only BY POSITION when the sigil was
 # run from the editor, because a quoted label produced a display string and
-# nothing else. Buddy posts the same args under lowercase_snake_case of that
-# label, so one task could not be written to satisfy both callers.
+# nothing else. Familiar posts the same args under lowercase_snake_case of that
+# label, so one sigil could not be written to satisfy both callers.
 #
 # Position alone is not enough. `params` is built from the keys the caller
 # actually SENT, so a caller that skips an optional middle arg shifts every
@@ -18,7 +18,7 @@ RSpec.describe "Run-args modal named binding" do
       expect(result.dig("keys", "simple")).to eq("camera")
     end
 
-    # Same transform call_jil_function documents, so Buddy and the modal agree.
+    # Same transform cast_sigil documents, so Familiar and the modal agree.
     it "underscores a multi-word label" do
       expect(result.dig("keys", "spaced")).to eq("start_time")
     end
@@ -43,8 +43,8 @@ RSpec.describe "Run-args modal named binding" do
   end
 
   describe "what gets posted" do
-    # Both, always. The named keys are what a task can trust; `params` is what
-    # every task written before this one already reads.
+    # Both, always. The named keys are what a sigil can trust; `params` is what
+    # every sigil written before this one already reads.
     it "posts a labeled arg under its name AND its position" do
       posted = result["labeled_posts_both"]
 
@@ -66,7 +66,7 @@ RSpec.describe "Run-args modal named binding" do
 
     # `params` is assigned after the loop, so the array wins. Worth pinning:
     # the alternative is an arg named "Params" silently eating the positional
-    # list and breaking every positional read in that task.
+    # list and breaking every positional read in that sigil.
     it "does not let an arg labeled Params clobber the positional array" do
       expect(result["params_label_does_not_clobber"]["params"]).to eq(["mine"])
     end

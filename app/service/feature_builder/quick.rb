@@ -40,7 +40,7 @@ module FeatureBuilder
       question = text.to_s.strip
       return FeatureBuilder.say(conversation, USAGE) if question.empty?
 
-      replied = reply_to_id.present? ? conversation.byte_messages.find_by(id: reply_to_id) : nil
+      replied = reply_to_id.present? ? conversation.messages.find_by(id: reply_to_id) : nil
       posted = nil
       FeatureBuilder.launch!(
         user:                  user,
@@ -51,7 +51,7 @@ module FeatureBuilder
         attachment_signed_ids: attachment_signed_ids,
       ) { |build|
         said = typed.presence || "/q #{question}"
-        metadata = { local_id: local_id, reply_to: replied && ::Buddy::ThreadReply.quote(replied) }
+        metadata = { local_id: local_id, reply_to: replied && ::Familiar::ThreadReply.quote(replied) }
         posted = FeatureBuilder.post_request!(build, conversation, said, metadata.compact)
       }
       posted
@@ -65,7 +65,7 @@ module FeatureBuilder
     def resume!(earlier, message, script: nil)
       FeatureBuilder.launch!(
         user:         earlier.user,
-        conversation: message.byte_conversation,
+        conversation: message.conversation,
         request:      resumed_brief(earlier, message, script: script),
         title:        earlier.title,
         kind:         :quick,
@@ -112,9 +112,9 @@ module FeatureBuilder
     # The earlier session's own messages: its request, its answers and the
     # replies to them, without its status line.
     def earlier_messages(earlier, except:)
-      scope = except.byte_conversation.byte_messages.not_hidden
-      scope = scope.where("byte_messages.metadata->>'feature_build_id' = ?", earlier.id.to_s)
-      scope = scope.where.not(id: [except.id, earlier.byte_message_id].compact)
+      scope = except.conversation.messages.not_hidden
+      scope = scope.where("messages.metadata->>'feature_build_id' = ?", earlier.id.to_s)
+      scope = scope.where.not(id: [except.id, earlier.message_id].compact)
       scope.includes(:user).order(:created_at).to_a
     end
 
@@ -130,7 +130,7 @@ module FeatureBuilder
       <<~TXT
         Quick request: #{question}
 
-        #{thread}The last #{CONTEXT} messages in the thread it was asked in (**#{conversation.display_name}**, conversation #{conversation.id}), oldest first, ids in brackets. Anything further back, or in other threads, is in production's `byte_messages`:
+        #{thread}The last #{CONTEXT} messages in the thread it was asked in (**#{conversation.display_name}**, conversation #{conversation.id}), oldest first, ids in brackets. Anything further back, or in other threads, is in production's `messages`:
 
         #{lines(context(conversation))}
       TXT
@@ -138,7 +138,7 @@ module FeatureBuilder
 
     # The thread's last messages before now, without the house's hidden seeds.
     def context(conversation)
-      scope = conversation.byte_messages.not_hidden.order(created_at: :desc)
+      scope = conversation.messages.not_hidden.order(created_at: :desc)
       scope.includes(:user).limit(CONTEXT).to_a.reverse
     end
 
@@ -147,7 +147,7 @@ module FeatureBuilder
       chain = [message]
       while chain.length < CHAIN
         id = message.metadata.to_h.dig("reply_to", "id")
-        message = id.present? ? message.byte_conversation.byte_messages.find_by(id: id) : nil
+        message = id.present? ? message.conversation.messages.find_by(id: id) : nil
         break if message.nil? || chain.include?(message)
 
         chain.unshift(message)
@@ -166,7 +166,7 @@ module FeatureBuilder
     def author(message)
       return message.user&.first_name.presence || "They" if message.outbound?
 
-      message.byte_conversation.buddy_name
+      message.conversation.familiar_name
     end
 
     # ---- closing the quiet ones ----
@@ -174,7 +174,7 @@ module FeatureBuilder
     # The last time its owner said anything to it: the request, or a reply to
     # one of its messages.
     def last_heard_at(build)
-      scope = ByteMessage.outbound.where("byte_messages.metadata->>'feature_build_id' = ?", build.id.to_s)
+      scope = Message.outbound.where("messages.metadata->>'feature_build_id' = ?", build.id.to_s)
       [scope.maximum(:created_at), build.created_at].compact.max
     end
 

@@ -51,7 +51,7 @@ class AmazonOrder
   end
 
   def self.reload
-    @@all = (MeCache.get(:amazon_deliveries) || []).map { |data| new(data) }
+    @@all = (MeCrystal.get(:amazon_deliveries) || []).map { |data| new(data) }
     # What the list looked like before anybody touched it, for the lifecycle
     # diff in `save`. Taken HERE because this is the only moment we know
     # nothing has been changed yet — re-reading the cache at save time would
@@ -65,7 +65,7 @@ class AmazonOrder
     # sets the snapshot this then diffs against.
     after  = serialize
     before = defined?(@@snapshot) ? @@snapshot : nil
-    MeCache.set(:amazon_deliveries, after)
+    MeCrystal.set(:amazon_deliveries, after)
     DeliveryEvents.fire!(before: before, after: after)
     clear
   end
@@ -111,7 +111,7 @@ class AmazonOrder
   end
 
   def self.removed
-    (MeCache.get(REMOVED_KEY) || {}).transform_keys(&:to_s)
+    (MeCrystal.get(REMOVED_KEY) || {}).transform_keys(&:to_s)
   end
 
   def self.removed?(order_id, item_id)
@@ -164,7 +164,7 @@ class AmazonOrder
     end
   end
 
-  # MeCache round-trips through JSON, so a stored symbol comes back a string.
+  # MeCrystal round-trips through JSON, so a stored symbol comes back a string.
   # Normalize to a symbol so `carrier` is always the enum-style symbol the rest
   # of the code (and #url) expects, whether freshly set or reloaded.
   def carrier=(val)
@@ -230,7 +230,7 @@ class AmazonOrder
     cutoff = REMOVED_FOR.ago
     kept = AmazonOrder.removed.select { |_key, at| Time.zone.parse(at.to_s)&.after?(cutoff) }
     key = AmazonOrder.removed_key(order_id, item_id)
-    MeCache.set(REMOVED_KEY, kept.merge(key => Time.current.iso8601))
+    MeCrystal.set(REMOVED_KEY, kept.merge(key => Time.current.iso8601))
     destroy
   end
 

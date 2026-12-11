@@ -1,0 +1,89 @@
+<%# One timer's settings, each saved as it changes. `follow` is this page's address with {value} where the timer's name goes, so a rename stays on it. %>
+<% index = @spec.timers.index(timer) %>
+<% path = "timers.#{index}" %>
+<% at = timer["at"] || {} %>
+<% from_trait = @spec.trait(at["from"]) %>
+<% durations = ench_duration_names(@spec) %>
+<% duration_info = ArchetypesHelper::DURATION_INFO %>
+<section class="ench-card">
+  <div class="ench-card-head">
+    <a class="ench-back ench-back-icon" href="<%= back %>" aria-label="Back">‹</a>
+    <h2 class="ench-mono ench-spacer" style="font-size: 20px;"><%= timer["name"] %></h2>
+    <span class="ench-t3 ench-small">timer</span>
+  </div>
+  <div class="panel-settings">
+    <%= ench_setting("On", id: ench_id("#{path}.disabled"), info: "Off, it never starts, so it goes off for no instance until it is switched back on.") do %>
+      <input type="checkbox" id="<%= ench_id("#{path}.disabled") %>" class="ench-checkbox" data-ench-field="<%= path %>.disabled" data-ench-invert <%= "checked" unless timer["disabled"] %>>
+    <% end %>
+    <%= ench_setting("Name", id: ench_id("#{path}.name"), info: ArchetypesHelper::NAME_INFO) do %>
+      <input type="text" id="<%= ench_id("#{path}.name") %>" class="ench-input ench-mono ench-name" value="<%= timer["name"] %>" placeholder="<%= ArchetypesHelper::NAME_EXAMPLES[:timer] %>" data-ench-field="<%= path %>.name" data-ench-rename="timer" data-ench-follow="<%= follow %>" autocomplete="off" autocapitalize="off">
+    <% end %>
+    <%= ench_setting("Armed while", id: ench_id("#{path}.while"), info: ArchetypesHelper::ARMED_INFO) do %>
+      <select id="<%= ench_id("#{path}.while") %>" class="ench-input" data-ench-field="<%= path %>.while"><%= ench_condition_options(@spec, timer["while"]) %></select>
+    <% end %>
+    <%= ench_setting("Measured from", id: ench_id("#{path}.at.from"), info: "entered is when Armed while began; or another timer, or a date or schedule trait.") do %>
+      <select id="<%= ench_id("#{path}.at.from") %>" class="ench-input" data-ench-field="<%= path %>.at.from">
+        <%= options_for_select(
+          [["entered", "entered"]] +
+            (@spec.timers - [timer]).map { |other| [other["name"], other["name"]] } +
+            @spec.traits.select { |trait| trait["type"].in?(["date", "schedule"]) }.map { |trait| [trait["name"], trait["name"]] },
+          at["from"],
+        ) %>
+      </select>
+    <% end %>
+    <%= ench_setting("Before or after") do %>
+      <span class="ench-seg" role="group" aria-label="Before or after">
+        <label><input type="radio" name="<%= path %>-sign" value="-" data-ench-field="<%= path %>.at.sign" <%= "checked" if at["sign"] == "-" %>><span>−</span></label>
+        <label><input type="radio" name="<%= path %>-sign" value="+" data-ench-field="<%= path %>.at.sign" <%= "checked" if at["sign"] != "-" %>><span>+</span></label>
+      </span>
+    <% end %>
+    <%= ench_setting("By", id: ench_id("#{path}.at.amount"), info: duration_info) do %>
+      <%= ench_duration_input(id: ench_id("#{path}.at.amount"), label: "By", value: at["amount"], field: "#{path}.at.amount", names: durations) %>
+    <% end %>
+    <% if from_trait&.dig("type") == "schedule" %>
+      <%= ench_setting("Gap", id: ench_id("#{path}.at.gap"), info: "For a schedule: times closer than this to when it started are skipped.") do %>
+        <%= ench_duration_input(id: ench_id("#{path}.at.gap"), label: "Gap", value: at["gap"], field: "#{path}.at.gap", names: durations) %>
+      <% end %>
+      <%= ench_setting("Every time on the list", id: ench_id("#{path}.each_slot"), info: "Goes off at each time in the schedule while armed, not just the first.") do %>
+        <input type="checkbox" id="<%= ench_id("#{path}.each_slot") %>" class="ench-checkbox" data-ench-field="<%= path %>.each_slot" <%= "checked" if timer["each_slot"] %>>
+      <% end %>
+    <% elsif from_trait&.dig("type") == "date" %>
+      <%= ench_setting("Otherwise", id: ench_id("#{path}.at.fallback.amount"), info: "If the date is empty or already past, this long after entered instead.") do %>
+        <%= ench_duration_input(id: ench_id("#{path}.at.fallback.amount"), label: "Otherwise", value: at.dig("fallback", "amount"), field: "#{path}.at.fallback.amount", names: durations) %>
+      <% end %>
+    <% end %>
+    <%= ench_setting("Repeat every", id: ench_id("#{path}.every"), info: "Blank goes off once.") do %>
+      <%= ench_duration_input(id: ench_id("#{path}.every"), label: "Repeat every", value: timer["every"], field: "#{path}.every", names: durations) %>
+    <% end %>
+    <%= ench_setting("Only when", id: ench_id("#{path}.only_when"), info: "If it comes due while this isn't true, it waits and goes off the moment it is.") do %>
+      <select id="<%= ench_id("#{path}.only_when") %>" class="ench-input" data-ench-field="<%= path %>.only_when"><%= ench_condition_options(@spec, timer["only_when"]) %></select>
+    <% end %>
+    <%= ench_setting("Then send", id: ench_id("#{path}.send"), info: "A shift to send when it goes off.") do %>
+      <select id="<%= ench_id("#{path}.send") %>" class="ench-input" data-ench-field="<%= path %>.send"><%= options_for_select(ArchetypesHelper::BLANK_OPTION + @spec.shifts.pluck("name").map { |name| [name, name] }, timer["send"]) %></select>
+    <% end %>
+  </div>
+  <div class="ench-subhead"><span class="panel-section-title">Fires</span></div>
+  <%= render "arcana/archetypes/invocation", attunement: @attunements.attunement(@target, :timer, timer["name"]), spells: @attunements.spells_for(@target, :timer, timer["name"]) %>
+  <% if @view %>
+    <% record = @view[:timers].find { |item| item[:name] == timer["name"] } %>
+    <% if record && record[:armed] %>
+      <% siblings = @spec.timers.select { |other| other["while"] == timer["while"] }.pluck("name") %>
+      <% rows = @view[:timers].select { |item| item[:armed] && item[:name].in?(siblings) }.sort_by { |item| ench_parse(item[:due] || item[:fired_at]) || Time.current } %>
+      <div class="ench-subhead"><span class="panel-section-title"><span class="ench-mono" style="text-transform: none;"><%= timer["while"] || "always" %></span> for <span class="ench-mono" style="text-transform: none;"><%= @object.name %></span> now</span></div>
+      <div class="ench-list ench-timeline">
+        <% rows.each do |item| %>
+          <% spec_timer = @spec.timer(item[:name]) %>
+          <div class="ench-tl<%= " ench-tl-on" if item[:name] == timer["name"] %>">
+            <span class="ench-tl-time<%= " ench-t3" if item[:due].blank? %>"><%= item[:due].present? ? ench_time(item[:due]) : ench_time(item[:fired_at]) %></span>
+            <strong class="ench-mono" style="min-width: 100px;"><%= item[:name] %></strong>
+            <span class="ench-t3 ench-small"><%= item[:due].blank? ? "fired" : (item[:waiting] ? "waiting" : ench_describe_at(spec_timer)) %></span>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+  <div class="ench-line">
+    <span class="ench-spacer"></span>
+    <button type="button" class="panel-btn panel-btn-danger" data-ench-remove="<%= path %>" data-ench-prune="timer:<%= timer["name"] %>" data-ench-confirm="Remove the timer <%= timer["name"] %>?" data-ench-then="<%= back %>">Remove timer</button>
+  </div>
+</section>

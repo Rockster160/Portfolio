@@ -7,7 +7,7 @@ require "rails_helper"
 RSpec.describe Emails::JobTriage do
   let!(:user) { User.me || create(:user, id: 1, username: "Rocco") }
   let!(:convo) {
-    user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
+    user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
   }
 
   def email!(address:, subject:, blurb: "Hello there.", name: nil)
@@ -26,12 +26,12 @@ RSpec.describe Emails::JobTriage do
   # any_instance_of would hand back the first reply forever.
   def stub_model(*texts)
     queue = texts.dup
-    allow_any_instance_of(Buddy::GPT::Client).to receive(:stream) { |*|
+    allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream) { |*|
       {
         ok:    true,
         text:  (queue.length > 1 ? queue.shift : queue.first),
         model: "gpt-5.4-mini",
-        usage: FakeBuddyClient::DEFAULT_USAGE,
+        usage: FakeFamiliarClient::DEFAULT_USAGE,
       }
     }
   end
@@ -42,7 +42,7 @@ RSpec.describe Emails::JobTriage do
 
   before do
     allow(MonitorChannel).to receive(:broadcast_to)
-    allow(WebPushNotifications).to receive(:send_to_byte)
+    allow(WebPushNotifications).to receive(:send_to_familiar)
   end
 
   describe "the free gate" do
@@ -93,25 +93,25 @@ RSpec.describe Emails::JobTriage do
     end
 
     it "never spends a call on a listed sender" do
-      expect_any_instance_of(Buddy::GPT::Client).not_to receive(:stream)
+      expect_any_instance_of(Familiar::Oracle::Client).not_to receive(:stream)
       chase = email!(address: "no.reply.alerts@chase.com", subject: "x")
       expect(described_class.triage!(chase)).to be_nil
     end
   end
 
-  # Reading mail is one of the things Byte does while nobody is watching it, so
+  # Reading mail is one of the things the familiar does while nobody is watching it, so
   # it says so in the corner of the hero while it is happening.
   describe "the chip in the hero" do
     it "is up while the model is reading and down afterwards" do
       mail = email!(address: "talent@newco.com", subject: "About your application")
       seen = nil
-      allow_any_instance_of(Buddy::GPT::Client).to receive(:stream) { |*|
+      allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream) { |*|
         seen = BackgroundProcess.live_for(user).first
         {
           ok:    true,
           text:  verdict_json(job: false, kind: "other"),
           model: "gpt-5.4-mini",
-          usage: FakeBuddyClient::DEFAULT_USAGE,
+          usage: FakeFamiliarClient::DEFAULT_USAGE,
         }
       }
 
@@ -132,7 +132,7 @@ RSpec.describe Emails::JobTriage do
     # A chip is a nicety. It must not become a new way for mail reading to die.
     it "comes down when the model call blows up" do
       mail = email!(address: "talent@newco.com", subject: "About your application")
-      allow_any_instance_of(Buddy::GPT::Client).to receive(:stream).and_raise("boom")
+      allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream).and_raise("boom")
 
       described_class.triage!(mail)
 
@@ -189,21 +189,21 @@ RSpec.describe Emails::JobTriage do
     # the whole of what can be offered.
     it "posts one card into the thread and pushes it" do
       stub_model(verdict_json(
-                   job: true, kind: "application status", company: nil,
-                   headline: "Netflix has it."
+        job: true, kind: "application status", company: nil,
+        headline: "Netflix has it."
       ))
 
       message = described_class.triage!(email)
 
       expect(message).to be_present
-      expect(message.byte_conversation).to eq(convo)
+      expect(message.conversation).to eq(convo)
       expect(message.body).to include("Netflix has it.")
       expect(message.body).to include("We have received your application")
       expect(message.body).to include("application status")
       expect(message.body).to include("/emails/#{email.id}")
       expect(message.metadata.to_h).to include("kind" => "system", "source" => "job_mail_triage")
       expect(message.metadata.to_h["email_id"]).to eq(email.id)
-      expect(WebPushNotifications).to have_received(:send_to_byte).with(
+      expect(WebPushNotifications).to have_received(:send_to_familiar).with(
         hash_including(title: "Netflix has it."),
       )
     end
@@ -217,15 +217,15 @@ RSpec.describe Emails::JobTriage do
       )
       stub_model(pitch)
 
-      expect { described_class.triage!(email) }.not_to change(ByteMessage, :count)
+      expect { described_class.triage!(email) }.not_to change(Message, :count)
     end
 
     it "stays quiet when the model call fails" do
-      allow_any_instance_of(Buddy::GPT::Client).to receive(:stream).and_return(
+      allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream).and_return(
         { ok: false, error: "boom", model: "gpt-5.4-mini" },
       )
 
-      expect { described_class.triage!(email) }.not_to change(ByteMessage, :count)
+      expect { described_class.triage!(email) }.not_to change(Message, :count)
     end
 
     # A Sidekiq retry, or ReceiveEmailWorker running again over the same S3
@@ -233,8 +233,8 @@ RSpec.describe Emails::JobTriage do
     it "is one card per email however many times it runs" do
       stub_model(verdict_json(job: true, company: nil))
 
-      expect { described_class.triage!(email) }.to change(ByteMessage, :count).by(1)
-      expect { described_class.triage!(email) }.not_to change(ByteMessage, :count)
+      expect { described_class.triage!(email) }.to change(Message, :count).by(1)
+      expect { described_class.triage!(email) }.not_to change(Message, :count)
     end
 
     it "remembers the verdict on the email itself, yes or no" do
@@ -264,7 +264,7 @@ RSpec.describe Emails::JobTriage do
       stub_model(verdict_json(job: true, company: nil))
       described_class.triage!(email)
 
-      expect(BuddyUsage.last.kind).to eq("job_triage")
+      expect(FamiliarUsage.last.kind).to eq("job_triage")
     end
   end
 
@@ -286,12 +286,12 @@ RSpec.describe Emails::JobTriage do
         color: JobApplication::COLORS.first
       )
       stub_model(verdict_json(
-                   job: true, kind: "application status",
-                   company: "CSC Generation, Inc.", headline: "CSC Generation followed up."
+        job: true, kind: "application status",
+        company: "CSC Generation, Inc.", headline: "CSC Generation followed up."
       ))
     end
 
-    it "hands Buddy a hidden seed naming the application instead of posting a card" do
+    it "hands Familiar a hidden seed naming the application instead of posting a card" do
       message = described_class.triage!(email)
 
       expect(message.direction).to eq("outbound")

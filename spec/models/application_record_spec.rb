@@ -91,7 +91,7 @@ RSpec.describe ApplicationRecord do
 
     def found(query) = User.timezone { ActionEvent.query(query).count }
 
-    # `timestamp>#{start}` is how Jil tasks scope themselves, so a blank
+    # `timestamp>#{start}` is how spells scope themselves, so a blank
     # interpolation leaves `timestamp>` and must not match every row.
     it "does not widen when an operator has no value at all" do
       expect(found("timestamp>")).to be_zero

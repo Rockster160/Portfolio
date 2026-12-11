@@ -1,10 +1,10 @@
 // Images attached to a piece of text, before it is sent.
 //
 // Two-phase by design. Picked / pasted / dropped images upload to
-// /byte/uploads *up front* (multipart) and only the returned ActiveStorage
+// /familiar/uploads *up front* (multipart) and only the returned ActiveStorage
 // signed id is held per image. Whatever finally sends the text carries those
 // ids (`attachment_signed_ids`), so the send itself stays plain: a JSON body,
-// a form post, or an entry in Byte's offline queue, none of which could hold a
+// a form post, or an entry in Familiar's offline queue, none of which could hold a
 // File.
 //
 // The tray renders a thumbnail chip per pending image (with an uploading veil
@@ -12,12 +12,12 @@
 // the ready ones and pulls them from the tray, leaving anything still
 // uploading behind for a follow-up send.
 //
-// This is the engine. Byte's composer (pages/byte/attachments.js) and every
+// This is the engine. Familiar's composer (pages/familiar/attachments.js) and every
 // `[data-image-field]` (image_field.js) run on it, so the two pick, paste,
 // drop, convert and look the same.
 
-const UPLOAD_URL = "/byte/uploads";
-// Mirrors ByteMessage::UPLOADABLE_IMAGE_TYPES. HEIC/HEIF are accepted here
+const UPLOAD_URL = "/familiar/uploads";
+// Mirrors Message::UPLOADABLE_IMAGE_TYPES. HEIC/HEIF are accepted here
 // because that's what iOS hands over from the Files app. The server re-checks
 // all of this — the list is just a fast local no.
 const ACCEPT = [
@@ -39,9 +39,9 @@ const MAX_BYTES = 25 * 1024 * 1024;
 // Ubuntu's stock ImageMagick has no heic delegate at all, and building one on
 // the app box would be a from-source compile to redo every OS upgrade. Doing it
 // here also means no droplet CPU and a far smaller upload off a phone.
-// ByteImageNormalizer still backstops this server-side.
+// ImageNormalizer still backstops this server-side.
 const TRANSCODE_TYPES = ["image/heic", "image/heif"];
-// Mirrors ByteImageNormalizer's ceilings. Re-encode past the byte threshold
+// Mirrors ImageNormalizer's ceilings. Re-encode past the byte threshold
 // even when the format is fine — OpenAI rejects a single image over 20MB.
 const RECOMPRESS_OVER = 8 * 1024 * 1024;
 const MAX_DIMENSION = 2400;
@@ -139,7 +139,7 @@ export function createImageAttach({ tray, onNotice, onChange } = {}) {
 
   async function refreshCsrf() {
     try {
-      const res = await fetch("/byte/csrf", {
+      const res = await fetch("/familiar/csrf", {
         credentials: "same-origin",
         headers: { Accept: "application/json" },
       });

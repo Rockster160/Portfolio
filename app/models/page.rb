@@ -85,7 +85,7 @@ class Page < ApplicationRecord
 
   def set_short_key
     self.short_key ||= loop {
-      candidate = Array.new(4) { ::Task::SHORT_KEY_CHARS.sample }.join
+      candidate = Array.new(4) { ::Spell::SHORT_KEY_CHARS.sample }.join
       break candidate unless ::Page.exists?(short_key: candidate)
     }
   end

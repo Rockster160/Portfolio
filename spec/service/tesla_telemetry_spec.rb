@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# Locks in the side-effect detections owned by TeslaTelemetry: the Jil
-# triggers that fire on real state changes (drive start/stop, charge
+# Locks in the side-effect detections owned by TeslaTelemetry: the Arcana
+# invocations that fire on real state changes (drive start/stop, charge
 # transition, HVAC on/off, trip start/update/end), and the tire-pressure
 # chore-maintenance check. All raw recording / projection lives in
 # TeslaCacheStore and is covered there.
@@ -10,16 +10,16 @@ RSpec.describe TeslaTelemetry do
 
   before do
     [:tesla_endpoint, :tesla_telemetry, :car_data].each do |key|
-      user.caches.find_or_create_by!(key: key).update!(data: {})
+      user.crystals.find_or_create_by!(key: key).update!(data: {})
     end
     allow(::TeslaCommand).to receive(:broadcast)
-    # Stub one level below Jil.trigger so RSpec's verify_partial_doubles
+    # Stub one level below Arcana.invoke so RSpec's verify_partial_doubles
     # doesn't choke on the kwargs-vs-positional hash binding when we call
-    # Jil.trigger(user, :scope, { ... }). Jil.trigger itself runs normally
-    # and forwards to Jil::Executor.trigger, where we capture the call.
-    @triggers = []
-    allow(::Jil::Executor).to receive(:trigger) { |*a, **k|
-      @triggers << [a, k]
+    # Arcana.invoke(user, :scope, { ... }). Arcana.invoke itself runs normally
+    # and forwards to ::Arcana::Casting.invoke, where we capture the call.
+    @invocations = []
+    allow(::Arcana::Casting).to receive(:invoke) { |*a, **k|
+      @invocations << [a, k]
       nil
     }
     allow(::TeslaParkedLocationWorker).to receive(:perform_async)
@@ -29,17 +29,17 @@ RSpec.describe TeslaTelemetry do
   end
 
   def seed_endpoint(snapshot)
-    user.caches.set(:tesla_endpoint, { current: snapshot, timestamp: 1 })
+    user.crystals.set(:tesla_endpoint, { current: snapshot, timestamp: 1 })
   end
 
   def seed_car_data(snapshot)
-    user.caches.set(:car_data, snapshot)
+    user.crystals.set(:car_data, snapshot)
   end
 
   delegate :process, to: :described_class
 
-  def triggered?(scope, data_match=nil)
-    @triggers.any? { |(args, _kw)|
+  def invoked?(scope, data_match=nil)
+    @invocations.any? { |(args, _kw)|
       next false unless args[1] == scope
 
       data_match.nil? || data_match.call(args[2])
@@ -49,12 +49,12 @@ RSpec.describe TeslaTelemetry do
   describe "envelope unwrapping" do
     it "reads from the inner :data hash when given Fleet Telemetry's record_payload shape" do
       process({ data: { ChargeState: "Charging" }, metadata: { vin: "X" }, msg: "record_payload" })
-      expect(user.caches.get(:car_data).dig(:charging, :state)).to eq("Charging")
+      expect(user.crystals.get(:car_data).dig(:charging, :state)).to eq("Charging")
     end
 
     it "handles a flat hash" do
       process(ChargeState: "Idle")
-      expect(user.caches.get(:car_data).dig(:charging, :state)).to eq("Stopped")
+      expect(user.crystals.get(:car_data).dig(:charging, :state)).to eq("Stopped")
     end
 
     it "tolerates Fleet Telemetry's alert envelope where :data is an Array (no Symbol-into-Integer crash)" do
@@ -63,8 +63,8 @@ RSpec.describe TeslaTelemetry do
       # because Array#dig refuses a Symbol index.
       seed_car_data(drive: { speed_mph: 0 })
       expect { process({ data: [{ name: "VCFRONT_a460_railVoltage" }], msg: "alerts" }) }.not_to raise_error
-      expect(triggered?(:tesla_drive_start)).to be(false)
-      expect(triggered?(:tesla_parked)).to be(false)
+      expect(invoked?(:tesla_drive_start)).to be(false)
+      expect(invoked?(:tesla_parked)).to be(false)
     end
   end
 
@@ -72,26 +72,26 @@ RSpec.describe TeslaTelemetry do
     it "fires :tesla_hvac_on when HvacPower transitions to on" do
       seed_car_data(climate: { hvac_on: false })
       process(HvacPower: "HvacPowerStateOn")
-      expect(triggered?(:tesla_hvac_on)).to be(true)
+      expect(invoked?(:tesla_hvac_on)).to be(true)
     end
 
     it "fires :tesla_hvac_off when HvacPower transitions to off" do
       seed_car_data(climate: { hvac_on: true })
       process(HvacPower: "HvacPowerStateOff")
-      expect(triggered?(:tesla_hvac_off)).to be(true)
+      expect(invoked?(:tesla_hvac_off)).to be(true)
     end
 
     it "does NOT fire when HvacPower stays the same" do
       seed_car_data(climate: { hvac_on: true })
       process(HvacPower: "HvacPowerStateOn")
-      expect(triggered?(:tesla_hvac_on)).to be(false)
-      expect(triggered?(:tesla_hvac_off)).to be(false)
+      expect(invoked?(:tesla_hvac_on)).to be(false)
+      expect(invoked?(:tesla_hvac_off)).to be(false)
     end
 
     it "does NOT fire when HvacPower isn't in the inbound record" do
       seed_car_data(climate: { hvac_on: true })
       process(VehicleSpeed: 10)
-      expect(triggered?(:tesla_hvac_off)).to be(false)
+      expect(invoked?(:tesla_hvac_off)).to be(false)
     end
   end
 
@@ -108,7 +108,7 @@ RSpec.describe TeslaTelemetry do
         active_route_minutes_to_arrival: 10.0,
       })
       process(DestinationLocation: dest, MilesToArrival: 5.0, MinutesToArrival: 10.0)
-      expect(triggered?(:tesla_trip_started) { |d| d.key?(:destination_lat) }).to be(true)
+      expect(invoked?(:tesla_trip_started) { |d| d.key?(:destination_lat) }).to be(true)
     end
 
     it "fires :tesla_trip_updated when destination changes to a new location" do
@@ -120,13 +120,13 @@ RSpec.describe TeslaTelemetry do
         active_route_minutes_to_arrival: 15.0,
       })
       process(DestinationLocation: other_dest)
-      expect(triggered?(:tesla_trip_updated) { |d| d.key?(:destination_lat) }).to be(true)
+      expect(invoked?(:tesla_trip_updated) { |d| d.key?(:destination_lat) }).to be(true)
     end
 
     it "does NOT re-fire trip_updated for tiny GPS jitter" do
       seed_car_data(trip: { destination: { lat: 40.5, lng: -111.5 } })
       process(DestinationLocation: { latitude: 40.5001, longitude: -111.5001 })
-      expect(triggered?(:tesla_trip_updated)).to be(false)
+      expect(invoked?(:tesla_trip_updated)).to be(false)
     end
   end
 
@@ -134,19 +134,19 @@ RSpec.describe TeslaTelemetry do
     it "fires :tesla_drive_start when speed goes 0 → positive" do
       seed_car_data(drive: { speed_mph: 0 })
       process(VehicleSpeed: 35)
-      expect(triggered?(:tesla_drive_start) { |d| d == { speed: 35 } }).to be(true)
+      expect(invoked?(:tesla_drive_start) { |d| d == { speed: 35 } }).to be(true)
     end
 
     it "fires :tesla_drive_stop when speed goes positive → 0" do
       seed_car_data(drive: { speed_mph: 35 })
       process(VehicleSpeed: 0)
-      expect(triggered?(:tesla_drive_stop)).to be(true)
+      expect(invoked?(:tesla_drive_stop)).to be(true)
     end
 
     it "skips '<invalid>' VehicleSpeed records (sensor offline, not a real stop)" do
       seed_car_data(drive: { speed_mph: 35 })
       process(VehicleSpeed: "<invalid>")
-      expect(triggered?(:tesla_drive_stop)).to be(false)
+      expect(invoked?(:tesla_drive_stop)).to be(false)
     end
   end
 
@@ -154,20 +154,20 @@ RSpec.describe TeslaTelemetry do
     it "fires :tesla_shift on any gear transition with { shift, previous }" do
       seed_car_data(drive: { speed_mph: 0, shift: "D" })
       process(Gear: "ShiftStateN")
-      expect(triggered?(:tesla_shift) { |d| d[:shift] == "N" && d[:previous] == "D" }).to be(true)
+      expect(invoked?(:tesla_shift) { |d| d[:shift] == "N" && d[:previous] == "D" }).to be(true)
     end
 
     it "does NOT fire when shift is unchanged" do
       seed_car_data(drive: { speed_mph: 0, shift: "N" })
       process(Gear: "ShiftStateN")
-      expect(triggered?(:tesla_shift)).to be(false)
+      expect(invoked?(:tesla_shift)).to be(false)
     end
 
     it "does NOT fire on '<invalid>' Gear records, and neither does parking" do
       seed_car_data(drive: { speed_mph: 0, shift: "D" })
       process(Gear: "<invalid>")
-      expect(triggered?(:tesla_shift)).to be(false)
-      expect(triggered?(:tesla_parked)).to be(false)
+      expect(invoked?(:tesla_shift)).to be(false)
+      expect(invoked?(:tesla_parked)).to be(false)
     end
   end
 
@@ -175,32 +175,32 @@ RSpec.describe TeslaTelemetry do
     it "fires :tesla_parked, alongside :tesla_shift, on shift INTO P (from D)" do
       seed_car_data(drive: { speed_mph: 0, shift: "D" })
       process(Gear: "ShiftStateP")
-      expect(triggered?(:tesla_parked) { |d| d[:shift] == "P" && d[:previous] == "D" }).to be(true)
-      expect(triggered?(:tesla_shift) { |d| d[:shift] == "P" }).to be(true)
+      expect(invoked?(:tesla_parked) { |d| d[:shift] == "P" && d[:previous] == "D" }).to be(true)
+      expect(invoked?(:tesla_shift) { |d| d[:shift] == "P" }).to be(true)
     end
 
     it "accepts short-form 'P' shift values" do
       seed_car_data(drive: { speed_mph: 0, shift: "D" })
       process(Gear: "P")
-      expect(triggered?(:tesla_parked)).to be(true)
+      expect(invoked?(:tesla_parked)).to be(true)
     end
 
     it "does NOT fire when shift stays at P" do
       seed_car_data(drive: { speed_mph: 0, shift: "P", parked: true })
       process(Gear: "ShiftStateP")
-      expect(triggered?(:tesla_parked)).to be(false)
+      expect(invoked?(:tesla_parked)).to be(false)
     end
 
     it "does NOT fire on transitions to non-park gears (D, R, N)" do
       seed_car_data(drive: { speed_mph: 0, shift: "P" })
       process(Gear: "ShiftStateD")
-      expect(triggered?(:tesla_parked)).to be(false)
+      expect(invoked?(:tesla_parked)).to be(false)
     end
 
     it "does NOT fire when Gear isn't in the inbound record at all" do
       seed_car_data(drive: { speed_mph: 0, shift: "D" })
       process(VehicleSpeed: 5)
-      expect(triggered?(:tesla_parked)).to be(false)
+      expect(invoked?(:tesla_parked)).to be(false)
     end
   end
 
@@ -249,22 +249,22 @@ RSpec.describe TeslaTelemetry do
     let(:down_the_road) { [40.48250, -111.99827] }
     let(:away) { [40.52292, -111.85389] }
 
-    before { user.caches.find_or_create_by!(key: :car_leg).update!(data: {}) }
+    before { user.crystals.find_or_create_by!(key: :car_leg).update!(data: {}) }
 
     # filter_map, not select.pluck(2): the rows are [args, kwargs] pairs, and
     # `pluck(2)` indexes the PAIR rather than the args inside it.
-    def travel_triggers
-      @triggers.filter_map { |(args, _kw)| args[2] if args[1] == :trytravel }
+    def travel_invocations
+      @invocations.filter_map { |(args, _kw)| args[2] if args[1] == :trytravel }
     end
 
-    def travel_trigger
-      travel_triggers.first
+    def travel_invocation
+      travel_invocations.first
     end
 
     def parked_at(coord, name="Home")
       spot = { lat: coord.first, lng: coord.last, name: name }
       seed_car_data(location: spot, drive: { speed_mph: 0, shift: "P" })
-      user.caches.set(:car_leg, { parked: spot })
+      user.crystals.set(:car_leg, { parked: spot })
       move_to(coord)
     end
 
@@ -292,14 +292,14 @@ RSpec.describe TeslaTelemetry do
     it "reports the car leaving once it has left the spot it was parked in" do
       drive_away!
 
-      expect(travel_triggers.length).to eq(1)
-      expect(travel_trigger).to include(action: :departed, source: :tesla)
+      expect(travel_invocations.length).to eq(1)
+      expect(travel_invocation).to include(action: :departed, source: :tesla)
     end
 
     it "places the departure where it was parked" do
       drive_away!
 
-      expect(travel_trigger).to include(lat: home.first, lng: home.last, location: "Home", departed: "Home")
+      expect(travel_invocation).to include(lat: home.first, lng: home.last, location: "Home", departed: "Home")
     end
 
     it "says nothing on the shift itself, before it has gone anywhere" do
@@ -307,7 +307,7 @@ RSpec.describe TeslaTelemetry do
 
       shift(:D)
 
-      expect(travel_trigger).to be_nil
+      expect(travel_invocation).to be_nil
     end
 
     it "counts reversing out of the garage as setting off" do
@@ -315,7 +315,7 @@ RSpec.describe TeslaTelemetry do
       shift(:R)
       move_to(down_the_road)
 
-      expect(travel_trigger).to include(action: :departed)
+      expect(travel_invocation).to include(action: :departed)
     end
 
     it "reports it leaving anywhere, not only home" do
@@ -323,7 +323,7 @@ RSpec.describe TeslaTelemetry do
       shift(:D)
       move_to(home)
 
-      expect(travel_trigger).to include(action: :departed, departed: "Draper")
+      expect(travel_invocation).to include(action: :departed, departed: "Draper")
     end
 
     it "reports the car arriving when it goes back into Park" do
@@ -332,7 +332,7 @@ RSpec.describe TeslaTelemetry do
 
       park_at(away)
 
-      expect(travel_triggers.last).to include(action: :arrived, source: :tesla, lat: away.first, lng: away.last)
+      expect(travel_invocations.last).to include(action: :arrived, source: :tesla, lat: away.first, lng: away.last)
     end
 
     it "places the arrival where it settles, not the last position from the road" do
@@ -340,10 +340,10 @@ RSpec.describe TeslaTelemetry do
       move_to(down_the_road)
 
       shift(:P)
-      expect(travel_triggers.pluck(:action)).to eq([:departed])
+      expect(travel_invocations.pluck(:action)).to eq([:departed])
 
       move_to(home)
-      expect(travel_triggers.last).to include(action: :arrived, lat: home.first, lng: home.last)
+      expect(travel_invocations.last).to include(action: :arrived, lat: home.first, lng: home.last)
     end
 
     it "arrives where it last was once no newer position is coming" do
@@ -353,7 +353,7 @@ RSpec.describe TeslaTelemetry do
 
       travel_to(2.minutes.from_now) { process(VehicleSpeed: 0) }
 
-      expect(travel_triggers.last).to include(action: :arrived, lat: away.first, lng: away.last)
+      expect(travel_invocations.last).to include(action: :arrived, lat: away.first, lng: away.last)
     end
 
     describe "asking the car where it parked" do
@@ -389,7 +389,7 @@ RSpec.describe TeslaTelemetry do
         polled_at(away)
         described_class.settle_travel
 
-        expect(travel_triggers.last).to include(action: :arrived, lat: away.first, lng: away.last)
+        expect(travel_invocations.last).to include(action: :arrived, lat: away.first, lng: away.last)
       end
 
       it "arrives once the wait runs out for a car that went quiet after parking" do
@@ -399,7 +399,7 @@ RSpec.describe TeslaTelemetry do
 
         travel_to(2.minutes.from_now) { described_class.settle_travel }
 
-        expect(travel_triggers.last).to include(action: :arrived, lat: away.first, lng: away.last)
+        expect(travel_invocations.last).to include(action: :arrived, lat: away.first, lng: away.last)
       end
 
       it "runs the poll and then the leg check" do
@@ -420,7 +420,7 @@ RSpec.describe TeslaTelemetry do
       move_to([home.first + 0.0002, home.last])
       shift(:P)
 
-      expect(travel_trigger).to be_nil
+      expect(travel_invocation).to be_nil
     end
 
     it "reports the leg when the push that parks it is the first to show it gone" do
@@ -429,7 +429,7 @@ RSpec.describe TeslaTelemetry do
 
       process(Gear: "ShiftStateP", Location: { latitude: away.first, longitude: away.last })
 
-      expect(travel_triggers.pluck(:action)).to eq(%i[departed arrived])
+      expect(travel_invocations.pluck(:action)).to eq(%i[departed arrived])
     end
 
     it "says nothing about a red light" do
@@ -438,7 +438,7 @@ RSpec.describe TeslaTelemetry do
 
       process(VehicleSpeed: 0)
 
-      expect(travel_triggers.length).to eq(1)
+      expect(travel_invocations.length).to eq(1)
     end
 
     it "says nothing on the first push after a deploy, and starts from there" do
@@ -446,7 +446,7 @@ RSpec.describe TeslaTelemetry do
       shift(:D)
       move_to(down_the_road)
 
-      expect(travel_triggers.pluck(:action)).to eq([:departed])
+      expect(travel_invocations.pluck(:action)).to eq([:departed])
     end
 
     it "arrives wherever it next parks when first heard already on the road" do
@@ -455,7 +455,7 @@ RSpec.describe TeslaTelemetry do
 
       park_at(away)
 
-      expect(travel_triggers.pluck(:action)).to eq([:arrived])
+      expect(travel_invocations.pluck(:action)).to eq([:arrived])
     end
 
     # Tesla drops a push now and then. The next leg must not be lost with it.
@@ -466,7 +466,7 @@ RSpec.describe TeslaTelemetry do
 
         process(VehicleSpeed: 35, Location: { latitude: down_the_road.first, longitude: down_the_road.last })
 
-        expect(travel_trigger).to include(action: :departed, departed: "Home")
+        expect(travel_invocation).to include(action: :departed, departed: "Home")
       end
 
       # The car going to sleep pushes `<invalid>`, which reads as Park.
@@ -477,7 +477,7 @@ RSpec.describe TeslaTelemetry do
         process(Gear: "<invalid>", VehicleSpeed: 0)
         move_to(away)
 
-        expect(travel_triggers.pluck(:action)).to eq(%i[departed arrived])
+        expect(travel_invocations.pluck(:action)).to eq(%i[departed arrived])
       end
     end
 
@@ -498,11 +498,11 @@ RSpec.describe TeslaTelemetry do
         process(VehicleSpeed: 0)
         move_to(home)
       }
-      expect(travel_triggers.pluck(:action)).to eq(%i[departed arrived departed])
+      expect(travel_invocations.pluck(:action)).to eq(%i[departed arrived departed])
 
       travel_to(8.minutes.from_now) { park_at(home) }
-      expect(travel_triggers.pluck(:action)).to eq(%i[departed arrived departed arrived])
-      expect(travel_triggers.last).to include(lat: home.first, lng: home.last)
+      expect(travel_invocations.pluck(:action)).to eq(%i[departed arrived departed arrived])
+      expect(travel_invocations.last).to include(lat: home.first, lng: home.last)
     end
 
     # GPS wanders in a parking structure while the car sits there.
@@ -512,7 +512,7 @@ RSpec.describe TeslaTelemetry do
 
       move_to(away)
 
-      expect(travel_trigger).to be_nil
+      expect(travel_invocation).to be_nil
     end
 
     describe "whether the phone went with it" do
@@ -521,8 +521,8 @@ RSpec.describe TeslaTelemetry do
 
         drive_away!
 
-        expect(travel_triggers.pluck(:source)).to eq(%i[tesla phone])
-        expect(travel_triggers.last).to include(source: :phone, lat: home.first, lng: home.last, departed: "Home")
+        expect(travel_invocations.pluck(:source)).to eq(%i[tesla phone])
+        expect(travel_invocations.last).to include(source: :phone, lat: home.first, lng: home.last, departed: "Home")
       end
 
       it "reports only the car when the pairing dropped in the driveway" do
@@ -530,7 +530,7 @@ RSpec.describe TeslaTelemetry do
 
         drive_away!
 
-        expect(travel_triggers.pluck(:source)).to eq([:tesla])
+        expect(travel_invocations.pluck(:source)).to eq([:tesla])
       end
 
       # Corroborated by the car having actually driven off, so it is not the
@@ -540,7 +540,7 @@ RSpec.describe TeslaTelemetry do
 
         drive_away!
 
-        expect(travel_triggers.pluck(:source, :via)).to eq([[:tesla, nil], %i[phone car]])
+        expect(travel_invocations.pluck(:source, :via)).to eq([[:tesla, nil], %i[phone car]])
       end
 
       it "reports him arriving too when he left with it" do
@@ -550,7 +550,7 @@ RSpec.describe TeslaTelemetry do
 
         park_at(away)
 
-        expect(travel_triggers.last(2).pluck(:action, :source)).to eq([%i[arrived tesla], %i[arrived phone]])
+        expect(travel_invocations.last(2).pluck(:action, :source)).to eq([%i[arrived tesla], %i[arrived phone]])
       end
 
       # Somebody else parking in the garage pairs with the phone in the house,
@@ -564,22 +564,22 @@ RSpec.describe TeslaTelemetry do
 
         park_at(home)
 
-        expect(travel_triggers.last).to include(action: :arrived, source: :tesla)
-        expect(travel_triggers.pluck(:source)).not_to include(:phone)
+        expect(travel_invocations.last).to include(action: :arrived, source: :tesla)
+        expect(travel_invocations.pluck(:source)).not_to include(:phone)
       end
     end
 
-    # Each push runs on its own connection, so these commit, and the caches are
+    # Each push runs on its own connection, so these commit, and the crystals are
     # put back as they were afterwards.
     describe "two pushes processed at once" do
       self.use_transactional_tests = false
 
       around do |example|
-        before = UserCache.where(user: User.me).pluck(:id, :data).to_h
+        before = Crystal.where(user: User.me).pluck(:id, :data).to_h
         example.run
       ensure
-        UserCache.where(user: User.me).where.not(id: before.keys).delete_all
-        before.each { |id, data| UserCache.find_by(id: id)&.update!(data: data) }
+        Crystal.where(user: User.me).where.not(id: before.keys).delete_all
+        before.each { |id, data| Crystal.find_by(id: id)&.update!(data: data) }
       end
 
       # Reading the leg is slowed so both pushes have read it before either
@@ -588,7 +588,7 @@ RSpec.describe TeslaTelemetry do
         reading = receive(:get).and_wrap_original { |original, key|
           original.call(key).tap { sleep(0.3) if key.to_s == "car_leg" }
         }
-        allow(UserCache).to reading
+        allow(Crystal).to reading
       }
 
       it "reports the arrival once" do
@@ -596,16 +596,16 @@ RSpec.describe TeslaTelemetry do
         drive_away!
         move_to(away)
         shift(:P)
-        @triggers.clear
+        @invocations.clear
 
         2.times.map {
           Thread.new { ActiveRecord::Base.connection_pool.with_connection { move_to(away) } }
         }.each(&:join)
 
-        expect(travel_triggers.pluck(:action, :source)).to eq(
+        expect(travel_invocations.pluck(:action, :source)).to eq(
           [%i[arrived tesla], %i[arrived phone]],
         )
-        expect(user.caches.get(:car_leg)).to include(:parked)
+        expect(user.crystals.get(:car_leg)).to include(:parked)
       end
     end
   end

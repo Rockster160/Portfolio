@@ -11,10 +11,10 @@
 #
 # Name matching is one phrase, case-insensitive, ranked in SQL before the limit
 # is applied: the whole name, then a prefix, then the start of a word, then
-# anywhere, shorter names first within each. Emails and memories are handed to
+# anywhere, shorter names first within each. Emails and lore are handed to
 # their own search services so the box means what it means on those pages.
 #
-# URLs are absolute because the box also lives in Byte, which runs on its own
+# URLs are absolute because the box also lives in Familiar, which runs on its own
 # subdomain - a relative path there would resolve against the wrong host.
 class GlobalSearch
   PER_GROUP = 5
@@ -30,13 +30,13 @@ class GlobalSearch
     timers:      { label: "Timers",      icon: :clock_o },
     emails:      { label: "Emails",      icon: :envelope },
     stash:       { label: "Stash",       icon: :archive },
-    memories:    { label: "Memories",    icon: :lightbulb_o },
+    lore:        { label: "Lore",        icon: :lightbulb_o },
     contacts:    { label: "Contacts",    icon: :user },
     boxes:       { label: "Inventory",   icon: :cube },
     areas:       { label: "Areas",       icon: :compass },
   }.freeze
 
-  MEMORY_KINDS = [:concept, :preference, :followup].freeze
+  LORE_KINDS = [:concept, :preference, :followup].freeze
 
   def self.call(user, query, limit: PER_GROUP)
     new(user, query, limit: limit).call
@@ -127,7 +127,7 @@ class GlobalSearch
   end
 
   def emails
-    found = Buddy::EmailSearch.call(user: @user, query: @query, limit: @limit)
+    found = Familiar::EmailSearch.call(user: @user, query: @query, limit: @limit)
     found[:emails].map { |email|
       title = email.subject.presence || "(no subject)"
       hit(:emails, email.id, title, email.from_display.presence, routes.email_path(email))
@@ -135,23 +135,23 @@ class GlobalSearch
   end
 
   def stash
-    memories_of(:stash, [:stash])
+    lore_of(:stash, [:stash])
   end
 
-  def memories
-    memories_of(:memories, MEMORY_KINDS)
+  def lore
+    lore_of(:lore, LORE_KINDS)
   end
 
-  # Memories are only ever shown on the owner's system page, so nobody else has
+  # Lore is only ever shown on the owner's system page, so nobody else has
   # anywhere a hit could open.
-  def memories_of(group, kinds)
+  def lore_of(group, kinds)
     return [] unless @user.me?
 
-    found = Buddy::MemorySearch.call(user: @user, query: @query, kinds: kinds, limit: @limit)
-    found[:memories].map { |memory|
-      title = memory.summary.presence || memory.content.to_s.squish.truncate(80)
-      path = routes.system_memories_path(q: "id:#{memory.id}")
-      hit(group, memory.id, title, memory.kind_label, path)
+    found = Familiar::LoreSearch.call(user: @user, query: @query, kinds: kinds, limit: @limit)
+    found[:lore].map { |entry|
+      title = entry.summary.presence || entry.content.to_s.squish.truncate(80)
+      path = routes.system_lore_path(q: "id:#{entry.id}")
+      hit(group, entry.id, title, entry.kind_label, path)
     }
   end
 
@@ -171,7 +171,7 @@ class GlobalSearch
   def boxes
     columns = ["boxes.name", "boxes.notes", "boxes.description"]
     named(Box.where(user_id: @user.id), "boxes.name", also: columns).map { |box|
-      subtitle = Buddy::Inventory.location_of(box)
+      subtitle = Familiar::Inventory.location_of(box)
       hit(:boxes, box.param_key, box.name, subtitle, routes.box_path(box))
     }
   end
@@ -179,7 +179,7 @@ class GlobalSearch
   # The app's own pages, so "chores" or "agenda" opens the place itself.
   def areas
     needle = @query.downcase
-    pages = Buddy::AppPages.for_user(@user).select { |page| area_title(page).downcase.include?(needle) }
+    pages = Familiar::AppPages.for_user(@user).select { |page| area_title(page).downcase.include?(needle) }
     pages.sort_by { |page| rank_of(area_title(page).downcase, needle) }.map { |page|
       { group: :areas, id: page[:name], title: area_title(page), subtitle: nil, url: page[:url], icon: :compass }
     }
@@ -238,7 +238,7 @@ class GlobalSearch
       id:       id,
       title:    title.to_s,
       subtitle: subtitle.presence,
-      url:      Buddy::AppPages.url_for(path),
+      url:      Familiar::AppPages.url_for(path),
       icon:     GROUPS.dig(group, :icon),
     }
   end

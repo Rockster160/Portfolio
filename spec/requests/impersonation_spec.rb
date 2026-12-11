@@ -13,10 +13,10 @@ RSpec.describe "Viewing as someone else", type: :request do
     post login_path, params: { user: { username: admin.username, password: "password123" } }
   end
 
-  def subscribe(channel: "byte")
+  def subscribe(channel: "familiar")
     post "/push_notification_subscribe",
       params:  { endpoint: endpoint, channel: channel, keys: { auth: "a", p256dh: "p" } }.to_json,
-      headers: { "Content-Type" => "application/json", "JarvisPushVersion" => "2" }
+      headers: { "Content-Type" => "application/json", "IncantationPushVersion" => "2" }
   end
 
   it "shows a bar naming who, with a way back to the page it was on", :aggregate_failures do
@@ -44,11 +44,11 @@ RSpec.describe "Viewing as someone else", type: :request do
     get become_user_path(other)
     get unbecome_path
 
-    expect(admin.all_push_subs_for_channel(:byte).pluck(:endpoint)).to eq([endpoint])
+    expect(admin.all_push_subs_for_channel(:familiar).pluck(:endpoint)).to eq([endpoint])
 
     # Back as themselves, the browser's sign-ups are still theirs to clear.
     get logout_path
-    expect(admin.all_push_subs_for_channel(:byte)).to be_empty
+    expect(admin.all_push_subs_for_channel(:familiar)).to be_empty
   end
 
   it "lets the admin switch to someone else without exiting first" do
@@ -79,11 +79,11 @@ RSpec.describe "Viewing as someone else", type: :request do
     end
 
     it "leaves the person's other browsers alone" do
-      phone = admin.push_subs.create!(channel: :byte, endpoint: "https://web.push.apple.com/PHONE", auth: "a", p256dh: "p", registered_at: 1.day.ago)
+      phone = admin.push_subs.create!(channel: :familiar, endpoint: "https://web.push.apple.com/PHONE", auth: "a", p256dh: "p", registered_at: 1.day.ago)
       subscribe
       get logout_path
 
-      expect(admin.all_push_subs_for_channel(:byte)).to eq([phone])
+      expect(admin.all_push_subs_for_channel(:familiar)).to eq([phone])
     end
 
     it "brings them back when the page registers again after signing in" do
@@ -92,7 +92,7 @@ RSpec.describe "Viewing as someone else", type: :request do
       post login_path, params: { user: { username: admin.username, password: "password123" } }
       subscribe
 
-      expect(admin.all_push_subs_for_channel(:byte).sole.retired_at).to be_nil
+      expect(admin.all_push_subs_for_channel(:familiar).sole.retired_at).to be_nil
     end
   end
 end

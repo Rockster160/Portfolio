@@ -3,7 +3,7 @@
 
 <%
   # A filter chip's link: the same page with that term added, or taken back out
-  # when it's already on. Same shape the banking and memories pages use.
+  # when it's already on. Same shape the banking and lore pages use.
   chip = ->(key, value) {
     picked = params[key].to_s == value.to_s
     [picked, system_errors_path(request.query_parameters.merge(key => (picked ? nil : value)).compact)]

@@ -1,4 +1,4 @@
-# The Rails half of `/feature`. Typed in a Buddy thread, it starts a Feature
+# The Rails half of `/feature`. Typed in a Familiar thread, it starts a Feature
 # Builder on the Mini (~/code/Byte/builder.rb): a Claude session in its own
 # worktree and branch, reached from the Claude app, that asks, builds and opens
 # a ByteSlime PR. The request stays in the thread as the person's own message,
@@ -8,11 +8,11 @@
 # from it without waiting for a go. Nothing else is said there.
 #
 # A build can also be started from a row on /system/feature_requests, and then
-# speaks in the owner's primary Buddy thread and moves the request along with
+# speaks in the owner's primary Familiar thread and moves the request along with
 # it: planned when it starts, shipped when its PR is merged.
 #
-# A question is answered from Byte either by replying to any message about the
-# build (the request itself included) or by telling Buddy (`answer_build`);
+# A question is answered from Familiar either by replying to any message about the
+# build (the request itself included) or by telling the familiar (`answer_build`);
 # both type the answer into the session. A reply with no question open goes in
 # the same way, as more to go on. When master moves, the Mini has each open PR
 # that no longer merges catch up with it, one build at a time (`sync`).
@@ -60,7 +60,7 @@ module FeatureBuilder
   # The looks a builder's owner's own pet holds while their builds are in each
   # state: at the laptop while one works, thinking while one is asking them
   # something, pleased with the job while a PR waits on their review. All low,
-  # so a mood in a reply or an alert shows over them and the pet comes back to
+  # so a mood in a reply or an omen shows over them and the pet comes back to
   # them when idle. Asking outranks working, and a PR gives way to both.
   LOOKS = {
     building: { key: :"mini:building", face: :working,      strength: 20 },
@@ -92,7 +92,7 @@ module FeatureBuilder
   # what they typed: `typed`, word for word, defaulting to the command it
   # stands for. `local_id` is the client's optimistic bubble, which that
   # message takes over. `attachment_signed_ids` are images sent along with the
-  # command, already uploaded to /byte/uploads: the build is given them, and
+  # command, already uploaded to /familiar/uploads: the build is given them, and
   # the request shows them.
   def start!(user:, conversation:, text:, typed: nil, local_id: nil, attachment_signed_ids: [])
     request = text.to_s.strip.sub(/\Aadd\b\s*/i, "")
@@ -125,7 +125,7 @@ module FeatureBuilder
     feature_request.update!(status: :planned)
     launch!(
       user:                  user,
-      conversation:          ByteConversation.for_self_initiated(user),
+      conversation:          Conversation.for_self_initiated(user),
       request:               request,
       title:                 feature_request.title,
       feature_request:       feature_request,
@@ -153,13 +153,13 @@ module FeatureBuilder
     parent: nil,
     attachment_signed_ids: [])
     build = FeatureBuild.create!(
-      user:              user,
-      byte_conversation: conversation,
-      feature_request:   feature_request,
-      parent:            parent,
-      title:             FeatureBuild.title_for(title.presence || request),
-      request:           without_session_links(request),
-      kind:              kind,
+      user:            user,
+      conversation:    conversation,
+      feature_request: feature_request,
+      parent:          parent,
+      title:           FeatureBuild.title_for(title.presence || request),
+      request:         without_session_links(request),
+      kind:            kind,
     )
     blobs = blobs_for(attachment_signed_ids)
     build.images.attach(blobs) if blobs.any?
@@ -185,17 +185,17 @@ module FeatureBuilder
 
   def post_card!(build, conversation)
     message = say(conversation, build.status_line, feature_build_id: build.id)
-    build.update!(byte_message: message)
+    build.update!(message: message)
   end
 
   # The parent's card, now this build's: rewritten to show it, and a reply to
   # it reaches this session. Nil when the parent has no card to take.
   def take_over_card!(build)
-    message = build.parent&.byte_message
-    return nil if message.nil? || message.byte_conversation_id != build.byte_conversation_id
+    message = build.parent&.message
+    return nil if message.nil? || message.conversation_id != build.conversation_id
 
     message.update!(metadata: message.metadata.to_h.merge("feature_build_id" => build.id))
-    build.update!(byte_message: message)
+    build.update!(message: message)
     repaint!(build)
     true
   end
@@ -219,7 +219,7 @@ module FeatureBuilder
   ].freeze
 
   def post_request!(build, conversation, body, metadata)
-    message = conversation.byte_messages.create!(
+    message = conversation.messages.create!(
       user:         build.user,
       direction:    :outbound,
       state:        :sent,
@@ -232,7 +232,7 @@ module FeatureBuilder
     message
   end
 
-  # The Mini telling us how a build is going (PATCH /webhooks/byte/builds/:id).
+  # The Mini telling us how a build is going (PATCH /webhooks/familiar/builds/:id).
   # The thread hears about three things only: the session's link, folded into
   # the message it already has, the PR, once, and each turn that ends waiting
   # on the owner without it. A plan only moves the chip from planning to
@@ -328,7 +328,7 @@ module FeatureBuilder
   def cancel!(build, reason: CANCELED_REASON)
     return true if build.status_finished?
 
-    told = ByteLocal.builder(
+    told = MacAgent.builder(
       :cancel,
       build_id:  build.id,
       repo:      build.repo,
@@ -352,9 +352,9 @@ module FeatureBuilder
   end
   # rubocop:enable Naming/PredicateMethod
 
-  # Rewrites the build's one message in place, the way an alert's bubble is.
+  # Rewrites the build's one message in place, the way an omen's bubble is.
   def repaint!(build)
-    message = build.byte_message
+    message = build.message
     return if message.nil? || message.body == build.status_line
 
     message.update!(body: build.status_line)
@@ -366,9 +366,9 @@ module FeatureBuilder
   def repaint_script_links!(script)
     url = ProductionScripts::Card.url(script)
     link = /\]\(#{Regexp.escape(url)}\) \([^)\n]*\)/
-    scope = ByteMessage.where(user_id: script.user_id).where("byte_messages.metadata->>'source' = 'feature_builder'")
-    scope = scope.where("byte_messages.metadata->>'kind' = 'system'")
-    scope = scope.where("byte_messages.body LIKE ?", "%(#{ActiveRecord::Base.sanitize_sql_like(url)}) (%")
+    scope = Message.where(user_id: script.user_id).where("messages.metadata->>'source' = 'feature_builder'")
+    scope = scope.where("messages.metadata->>'kind' = 'system'")
+    scope = scope.where("messages.body LIKE ?", "%(#{ActiveRecord::Base.sanitize_sql_like(url)}) (%")
     scope.find_each { |message|
       body = message.body.gsub(link, "](#{url}) (#{script.status_label})")
       next if body == message.body
@@ -388,26 +388,26 @@ module FeatureBuilder
   # and a copy below that never changes again. Every build speaking on the old
   # card (a parent and the session carrying it on) moves with it.
   def move_card!(build, push_title)
-    old = build.byte_message
+    old = build.message
     message = announce!(build, build.status_line, push_title)
     return if message.nil?
 
-    build.update!(byte_message: message)
+    build.update!(message: message)
     return if old.nil? || old == message
 
-    FeatureBuild.where(byte_message_id: old.id).update_all(byte_message_id: message.id)
+    FeatureBuild.where(message_id: old.id).update_all(message_id: message.id)
     remove!(old)
   end
 
   def remove!(message)
     message.destroy!
     MonitorChannel.broadcast_to(message.user, {
-      id:      :byte,
-      channel: :byte,
+      id:      :familiar,
+      channel: :familiar,
       data:    {
-        kind:                 :message_deleted,
-        message_id:           message.id,
-        byte_conversation_id: message.byte_conversation_id,
+        kind:            :message_deleted,
+        message_id:      message.id,
+        conversation_id: message.conversation_id,
       },
     })
   end
@@ -451,11 +451,11 @@ module FeatureBuilder
   end
 
   def announce!(build, text, push_title)
-    target = build.byte_conversation
-    target = ByteConversation.for_self_initiated(build.user) if target.nil? || target.archived?
+    target = build.conversation
+    target = Conversation.for_self_initiated(build.user) if target.nil? || target.archived?
     return if target.nil?
 
-    ::Buddy::CompanionDelivery.deliver_plain(
+    ::Familiar::CompanionDelivery.deliver_plain(
       user:         build.user,
       conversation: target,
       text:         text,
@@ -464,7 +464,7 @@ module FeatureBuilder
     )
   end
 
-  # Loose blobs from /byte/uploads. A tampered or expired id is dropped, the
+  # Loose blobs from /familiar/uploads. A tampered or expired id is dropped, the
   # same as on a message.
   def blobs_for(signed_ids)
     Array(signed_ids).compact_blank.filter_map { |signed_id| ActiveStorage::Blob.find_signed(signed_id) }
@@ -475,7 +475,7 @@ module FeatureBuilder
   # than taking the rest down with it.
   def image_sources(files)
     files.filter_map { |file|
-      next unless ByteImageNormalizer::PASSTHROUGH_TYPES.include?(file.content_type.to_s)
+      next unless ImageNormalizer::PASSTHROUGH_TYPES.include?(file.content_type.to_s)
 
       url = image_url(file)
       url && { filename: file.filename.to_s, content_type: file.content_type.to_s, url: url }
@@ -483,13 +483,13 @@ module FeatureBuilder
   end
 
   def image_url(file)
-    file.url(expires_in: ByteMessage::SOURCE_URL_TTL)
+    file.url(expires_in: Message::SOURCE_URL_TTL)
   rescue StandardError => e
     Rails.logger.warn("[FeatureBuilder] image url failed for blob #{file.blob_id}: #{e.class}: #{e.message}")
     nil
   end
 
-  # ---- answering from Byte ----
+  # ---- answering from Familiar ----
 
   # The build a reply in the thread is aimed at: any message posted about it,
   # the request and the replies to it included, finished or not.
@@ -498,12 +498,12 @@ module FeatureBuilder
     id.present? ? FeatureBuild.find_by(user: user, id: id) : nil
   end
 
-  # Whether a person's message went to a build instead of to Buddy.
+  # Whether a person's message went to a build instead of to the familiar.
   def sent_to_build?(message)
     message.outbound? && message.metadata.to_h["feature_build_id"].present?
   end
 
-  # Builds with a question out to their owner, oldest first. What Buddy matches
+  # Builds with a question out to their owner, oldest first. What the familiar matches
   # an answer typed without a reply against. A `/q`'s last message is an
   # answer, not a question, and is replied to directly.
   def asking(user)
@@ -512,7 +512,7 @@ module FeatureBuilder
   end
 
   # Every session whose last turn is waiting on its owner, `/q`s included: what
-  # Buddy weighs a message typed without a reply against. A `/q` often ends a
+  # the familiar weighs a message typed without a reply against. A `/q` often ends a
   # turn on a question of its own ("should I start a /feature for it?"), and
   # the answer to it is typed as a plain message as often as a reply.
   def awaiting_reply(user)
@@ -527,7 +527,7 @@ module FeatureBuilder
   def answer!(build, text, images: [])
     fields = { build_id: build.id, text: text.to_s }
     fields[:attachments] = images if images.any?
-    return false unless ByteLocal.builder(:message, **fields)
+    return false unless MacAgent.builder(:message, **fields)
 
     build.update!(question: nil, asked_at: nil)
     refresh_needs_you!(build.user)
@@ -535,11 +535,11 @@ module FeatureBuilder
   end
 
   # The message being answered when its images go along with an answer told to
-  # Buddy: the last thing the person said, and only when it carries images.
+  # the familiar: the last thing the person said, and only when it carries images.
   def latest_images_message(conversation)
     return nil if conversation.nil?
 
-    latest = conversation.byte_messages.spoken.recent.first
+    latest = conversation.messages.spoken.recent.first
     latest if latest&.model_image_sources.present?
   end
 
@@ -559,7 +559,7 @@ module FeatureBuilder
 
       over = build.status_failed? ? "Never started" : "Finished"
       say(
-        message.byte_conversation,
+        message.conversation,
         build.card("#{over}, so there's no session left to send that to", links: []),
         feature_build_id: build.id,
       )
@@ -569,7 +569,7 @@ module FeatureBuilder
     return true if answer!(build, text, images: message.model_image_sources)
 
     say(
-      message.byte_conversation,
+      message.conversation,
       build.card("Couldn't reach the Mini, so that reply didn't get to it"),
       feature_build_id: build.id,
     )
@@ -674,7 +674,7 @@ module FeatureBuilder
       )
       deploy!(build, payload["pull_request"])
     end
-    unless ByteLocal.builder(:finish, build_id: build.id, merged: merged)
+    unless MacAgent.builder(:finish, build_id: build.id, merged: merged)
       FeatureBuildFinishWorker.perform_in(FeatureBuildFinishWorker::RETRY_IN, build.id, merged)
       return :mini_unreachable
     end
@@ -776,7 +776,7 @@ module FeatureBuilder
   end
 
   def say(conversation, text, metadata={})
-    message = conversation.byte_messages.create!(
+    message = conversation.messages.create!(
       user:         conversation.user,
       direction:    :inbound,
       state:        :delivered,
@@ -790,8 +790,8 @@ module FeatureBuilder
 
   def broadcast(message, update: false)
     MonitorChannel.broadcast_to(message.user, {
-      id:      :byte,
-      channel: :byte,
+      id:      :familiar,
+      channel: :familiar,
       data:    { kind: :message, message: message.as_wire, update: update }.compact_blank,
     })
   end
@@ -859,7 +859,7 @@ module FeatureBuilder
     end
     return :questions if session["kind"].to_s == "questions"
 
-    conversations[session["conversation_id"].to_i]&.name == ByteDailyAudit::NAME ? :audit : :claude
+    conversations[session["conversation_id"].to_i]&.name == DailyAudit::NAME ? :audit : :claude
   end
 
   def step_of(build)
@@ -915,7 +915,7 @@ module FeatureBuilder
 
   def refresh_chip!(user)
     working = sessions.select { |session| session["working"] }
-    conversations = ByteConversation.where(id: working.pluck("conversation_id").compact).index_by(&:id)
+    conversations = Conversation.where(id: working.pluck("conversation_id").compact).index_by(&:id)
     builds = FeatureBuild.where(id: working.pluck("build_id").compact).index_by(&:id)
     kinds = working.map { |session| kind_of(session, conversations, builds) } - [:questions]
     name = chip_name(kinds)
@@ -936,7 +936,7 @@ module FeatureBuilder
   # looks, has theirs worked out again.
   def refresh_look!
     owner_ids = FeatureBuild.unfinished.distinct.pluck(:user_id)
-    owner_ids |= BuddyAlert.status_open.where(key: LOOK_KEYS).distinct.pluck(:user_id)
+    owner_ids |= Omen.status_open.where(key: LOOK_KEYS).distinct.pluck(:user_id)
     User.where(id: owner_ids).find_each { |user| refresh_looks!(user) }
   end
 
@@ -946,7 +946,7 @@ module FeatureBuilder
     states = look_states(user)
     LOOKS.each do |state, look|
       if states.include?(state)
-        Buddy::Alerts.hold!(
+        Familiar::Omens.hold!(
           user:       user,
           key:        look[:key],
           body:       nil,
@@ -954,7 +954,7 @@ module FeatureBuilder
           strength:   look[:strength],
         )
       else
-        Buddy::Alerts.resolve!(user: user, key: look[:key])
+        Familiar::Omens.resolve!(user: user, key: look[:key])
       end
     end
   end
@@ -1017,7 +1017,7 @@ module FeatureBuilder
   end
 
   # The laptop's checkout of `repo` has these merge commits now
-  # (POST /webhooks/byte/pulls), so there's nothing left to pull for them.
+  # (POST /webhooks/familiar/pulls), so there's nothing left to pull for them.
   def pulled!(repo, shas)
     builds = FeatureBuild.to_pull.where(repo: repo, merge_sha: Array(shas)).to_a
     builds.each { |build| build.update!(pulled_at: Time.current) }

@@ -5,7 +5,7 @@
 # regenerated from them (keyed back by metadata["birthday_contact_id"]).
 #
 # Kept read-only so the calendar UI won't offer to edit a derived event —
-# edits belong on the contact. Jil `:agenda_schedule` triggers are suppressed
+# edits belong on the contact. `:agenda_schedule` invocations are suppressed
 # so bulk generation doesn't spam "new event" automations.
 #
 # De-duplication: when a contact's birthday matches a pre-existing birthday

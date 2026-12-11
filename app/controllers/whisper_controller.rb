@@ -5,7 +5,7 @@ class WhisperController < ApplicationController
   OWNER_IDS = [1, CHELSEA_ID].freeze
   CARETAKER_IDS = [EVE_ID].freeze
 
-  # NOTE! When adding one, share the task with every OWNER_IDS user — otherwise
+  # NOTE! When adding one, share the spell with every OWNER_IDS user — otherwise
   # it renders blank on their tablet and never receives its broadcast.
   BUTTON_MONITORS = [
     :fed,
@@ -27,9 +27,9 @@ class WhisperController < ApplicationController
 
     @list = current_user.ordered_lists.find(360)
 
-    listeners = BUTTON_MONITORS.map { |monitor| "monitor::whisper-btn-#{monitor}" }
-    tasks = current_user.accessible_tasks.where(listener: listeners).index_by(&:listener)
-    @tasks = listeners.filter_map { |listener| tasks[listener] }
+    attunements = BUTTON_MONITORS.map { |monitor| "monitor::whisper-btn-#{monitor}" }
+    spells = current_user.accessible_spells.where(attunement: attunements).index_by(&:attunement)
+    @spells = attunements.filter_map { |attunement| spells[attunement] }
   end
 
   def log_vomit

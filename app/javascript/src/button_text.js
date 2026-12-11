@@ -1,6 +1,6 @@
-// What a task's tile says on its button: plain text, `[stack 🔔💤]` (the
+// What a spell's tile says on its button: plain text, `[stack 🔔💤]` (the
 // glyphs drawn on top of each other), or text with `[hicon name]` household
-// icons in it. Shared by the list pages' task buttons and the board's.
+// icons in it. Shared by the spell list pages' buttons and the hearth's.
 
 import { HouseholdIconPool } from "./household_icon_pool";
 

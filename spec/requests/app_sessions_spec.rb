@@ -1,10 +1,10 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app login page", type: :request do
+RSpec.describe "Familiar app login page", type: :request do
   let(:user) { User.me }
   let(:device) { { name: "Rocco's iPhone", model: "iPhone18,1", os_version: "27.2", app_version: "1.0" } }
 
-  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 BuddyiOS" } }
+  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 ArcanaFamiliar" } }
 
   before { user.update!(password: "password123", password_confirmation: "password123") }
 
@@ -38,8 +38,8 @@ RSpec.describe "Buddy app login page", type: :request do
     expect(app_device.features).to include("battery", "widgets")
     expect(app_device.features).not_to include("push", "location")
 
-    handoff = JSON.parse(Nokogiri::HTML(response.body).at("[data-buddy-signed-in]")["data-buddy-signed-in"])
-    expect(handoff["token"]).to start_with("bdy_")
+    handoff = JSON.parse(Nokogiri::HTML(response.body).at("[data-familiar-signed-in]")["data-familiar-signed-in"])
+    expect(handoff["token"]).to start_with("app_")
     expect(AppDevice.authenticate(handoff["token"])).to eq(app_device)
 
     get app_settings_path
@@ -67,7 +67,7 @@ RSpec.describe "Buddy app login page", type: :request do
     app_device = AppDevice.last
     expect(app_device.app).to eq("lists")
     expect(app_device.features).to eq(["widgets"])
-    expect(response.body).to include("data-buddy-signed-in")
+    expect(response.body).to include("data-familiar-signed-in")
   end
 
   it "refuses a wrong password", :aggregate_failures do

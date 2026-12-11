@@ -39,7 +39,7 @@ module SimpleFin
     # merchant.
     MERCHANT_KEY_MIN = 6
 
-    # What the Jil task reading Venmo's emails puts in `source`, and what a
+    # What the spell reading Venmo's emails puts in `source`, and what a
     # Chase alert calls a transfer out to Venmo.
     VENMO_SOURCE = :venmo
     VENMO_MERCHANT = /\AVENMO\z/i

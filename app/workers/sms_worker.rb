@@ -6,7 +6,7 @@ class SmsWorker
   def perform(to, msg, media=nil)
     raise "Should not text in tests!" if Rails.env.test?
 
-    ::Undo::Devices.one_way(:sms, "the text")
+    ::Dispel::Devices.one_way(:sms, "the text")
     return puts("\e[33m[LOGIT] | #{to}:#{msg}\e[0m") if Rails.env.development?
 
     api = Twilio::REST::Client.new(

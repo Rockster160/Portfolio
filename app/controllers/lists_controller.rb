@@ -25,7 +25,7 @@ class ListsController < ApplicationController
   def show
     raise ActionController::RoutingError, "Not Found" if @list.blank?
 
-    @tasks = current_user.accessible_tasks.find(params[:t].split(/[,|]/) || []) if params[:t].present?
+    @spells = current_user.accessible_spells.find(params[:t].split(/[,|]/) || []) if params[:t].present?
 
     respond_to do |format|
       format.js { render json: @list.serialize }
@@ -93,7 +93,7 @@ class ListsController < ApplicationController
   # The list's own install manifest, so one added to a home screen opens on
   # itself (keeping the view it was installed from), named after itself,
   # wearing the icon picked on its edit page. The install token is `key`,
-  # since `t` already picks the list's tasks.
+  # since `t` already picks the list's spell buttons.
   def manifest
     render_install_manifest(
       @list,
@@ -132,7 +132,7 @@ class ListsController < ApplicationController
         list_id: @list.id, is_owner: true,
         default: params[:default] == "true"
       )
-      trigger(:added, @list)
+      invoke(:added, @list)
       redirect_to @list
     else
       render :new
@@ -142,18 +142,18 @@ class ListsController < ApplicationController
   def update
     if params[:get]
       @list.broadcast!(changed: false)
-      trigger(:changed, @list)
+      invoke(:changed, @list)
       return head :ok
     end
     if params[:sort]
       @list.sort_items!(params[:sort], params[:order])
-      trigger(:changed, @list)
+      invoke(:changed, @list)
       return head :ok
     end
 
     if @list.update(list_params)
       @user_list&.update(default: params[:default] == "true") if params[:default].present?
-      trigger(:changed, @list)
+      invoke(:changed, @list)
       respond_to do |format|
         format.js { render json: @list.serialize }
         format.html { redirect_to list_path(@list) }
@@ -168,7 +168,7 @@ class ListsController < ApplicationController
 
   def destroy
     if @list.owned_by_user?(current_user) && @list.destroy
-      trigger(:removed, @list)
+      invoke(:removed, @list)
       redirect_to lists_path
     else
       redirect_to edit_list_path(@list)
@@ -209,11 +209,11 @@ class ListsController < ApplicationController
     }.to_h
   end
 
-  def trigger(action, list)
+  def invoke(action, list)
     # added | changed | removed
     return if list.blank?
 
-    jil_trigger(:list, list.with_jil_attrs(action: action))
+    invoke_scope(:list, list.with_arcana_attrs(action: action))
   end
 
   def reorder_list

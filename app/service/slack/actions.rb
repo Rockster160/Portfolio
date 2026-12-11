@@ -11,12 +11,12 @@ module Slack
   # Adding one is a register call and nothing else:
   #
   #   Slack::Actions.register(
-  #     :buddy_retry,
-  #     label: "🔄 Try Buddy again",
-  #     run:   ->(_params) { Buddy::Outage.retry! },
+  #     :familiar_retry,
+  #     label: "🔄 Try the familiar again",
+  #     run:   ->(_params) { Familiar::Outage.retry! },
   #   )
   #
-  # then put `Slack::Actions.link(:buddy_retry)` in the message. The handler
+  # then put `Slack::Actions.link(:familiar_retry)` in the message. The handler
   # returns a string, which is what the person sees when the page opens — so it
   # should say what actually happened, not what was attempted.
   module Actions

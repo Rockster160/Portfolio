@@ -292,7 +292,7 @@ class JobApplicationsController < ApplicationController
   # that branch - deliberately, because the rest of it is this board's to own:
   # the status, the role as he typed it, a logo he cropped. Its own job id is the
   # exception, since nothing here can know it and the row it lands on is often
-  # one jobhunt did not open (Buddy files the ATS receipt first as often as not).
+  # one jobhunt did not open (the familiar files the ATS receipt first as often as not).
   #
   # FILLS A BLANK ONLY. Overwriting would let a second job at the same company
   # repoint an existing row at itself.

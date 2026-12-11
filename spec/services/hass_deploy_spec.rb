@@ -10,7 +10,7 @@ RSpec.describe HassDeploy do
   end
 
   before {
-    allow(Undo::Devices::Hass).to receive(:connection).with(user).and_return([base, headers])
+    allow(Dispel::Devices::Hass).to receive(:connection).with(user).and_return([base, headers])
     allow(described_class).to receive(:sleep)
   }
 
@@ -66,7 +66,7 @@ RSpec.describe HassDeploy do
   end
 
   it "fails when the account has no Home Assistant" do
-    allow(Undo::Devices::Hass).to receive(:connection).with(user).and_return(nil)
+    allow(Dispel::Devices::Hass).to receive(:connection).with(user).and_return(nil)
 
     expect { described_class.call(user) }.to raise_error(described_class::Failed, /isn't set up/)
   end

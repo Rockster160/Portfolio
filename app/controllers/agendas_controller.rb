@@ -258,7 +258,7 @@ class AgendasController < ApplicationController
     raw.permit(
       :notify_task_oneoff, :notify_task_recurring,
       :notify_event_oneoff, :notify_event_recurring,
-      :notify_trigger_oneoff, :notify_trigger_recurring
+      :notify_invocation_oneoff, :notify_invocation_recurring
     ).to_h
   end
 

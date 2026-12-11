@@ -3,7 +3,7 @@
 # somebody else's search 404s rather than loading.
 #
 # A brief is written by the session an hour before the interview
-# (ByteInterviewPrep) rather than typed, so there is nothing to create. It is
+# (InterviewBrief) rather than typed, so there is nothing to create. It is
 # his to change once it is here though: a fact about the company comes out
 # wrong, or something said in the call belongs in it before the next round.
 class InterviewPrepsController < ApplicationController

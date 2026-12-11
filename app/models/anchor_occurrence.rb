@@ -14,7 +14,7 @@
 #
 # Saving one is what announces that the anchor moved, so anything scheduled
 # against it re-resolves without the writer having to remember to ask. Same
-# shape as AgendaItem propagating to its derived triggers when start_at shifts -
+# shape as AgendaItem propagating to its derived vows when start_at shifts -
 # the thing that changed tells its dependents, rather than dependents polling.
 class AnchorOccurrence < ApplicationRecord
   belongs_to :anchor, inverse_of: :occurrences

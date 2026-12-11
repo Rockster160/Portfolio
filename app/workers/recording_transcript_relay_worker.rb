@@ -2,7 +2,7 @@
 #
 # A few tries over several minutes covers a Mini that's restarting. Past that
 # the job just waits: the Mini asks for everything still waiting each time
-# Byte starts, so a Mini that was off picks it up when it's back.
+# the Mac agent starts, so a Mini that was off picks it up when it's back.
 class RecordingTranscriptRelayWorker
   include Sidekiq::Worker
 
@@ -12,7 +12,7 @@ class RecordingTranscriptRelayWorker
     transcript = RecordingTranscript.find_by(id: id)
     return if transcript.nil? || !transcript.waiting? || transcript.version != version
 
-    ByteLocal.transcribe(transcript.relay_payload)
+    MacAgent.transcribe(transcript.relay_payload)
     transcript.update!(relayed_at: Time.current)
   end
 end

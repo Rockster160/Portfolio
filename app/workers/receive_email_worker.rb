@@ -1,7 +1,7 @@
 class ReceiveEmailWorker
   include ::Memoizable, Sidekiq::Worker
 
-  def perform(bucket, object_key, trigger=true)
+  def perform(bucket, object_key, invoke=true)
     @bucket = bucket
     @object_key = object_key
 
@@ -23,26 +23,26 @@ class ReceiveEmailWorker
       @email.mail_blob.attach(stored_blob) if @email.mail_blob.blank?
     end
 
-    # Before the triggers, and regardless of them: an invite is a time to be
-    # somewhere, and a task that archives the mail it came in should not also
+    # Before the invocation, and regardless of it: an invite is a time to be
+    # somewhere, and a spell that archives the mail it came in should not also
     # take the meeting off the day. Idempotent on the invite's own UID, so a
     # re-ingest of the same message lands on the row it already wrote.
     ::Emails::InviteSync.call(@email, parser: parser)
 
-    return unless trigger
+    return unless invoke
 
     # Whatever happens to the email after this, it's news about an order, so
     # the Mini reads the order's page (AmazonOrderRead).
     ::AmazonReadWorker.perform_async(amazon_order_ids) if amazon_order_email?
 
-    # TODO: If using UUID, should specifically trigger ONLY that Task with the email as input.
-    tasks = ::Jil.trigger(user, :email, @email)
-    return if tasks.any?(&:stop_propagation?)
+    # TODO: If using UUID, should specifically invoke ONLY that Spell with the email as input.
+    spells = ::Arcana.invoke(user, :email, @email)
+    return if spells.any?(&:counterspelled?)
 
-    @email.reload # Since Jil updates them out of scope
-    return if @email.archived? # Task might have archived this. No need to do further logic if so.
+    @email.reload # Since Arcana updates them out of scope
+    return if @email.archived? # Spell might have archived this. No need to do further logic if so.
 
-    # TODO: Remove the below- these should be taken care of via tasks, including the Slack notifier
+    # TODO: Remove the below- these should be taken care of via spells, including the Slack notifier
     if amazon_update?
       parse_amazon && @email.archive! # Auto archive Amazon emails
     elsif amazon_cancellation?
@@ -54,7 +54,7 @@ class ReceiveEmailWorker
     return if @email.archived?
 
     # Behind its own job: this is a model call, and the ingest path has an S3
-    # download and a Jil trigger sitting in front of it already.
+    # download and an invocation sitting in front of it already.
     ::JobMailTriageWorker.perform_async(@email.id)
     notify_slack
   end
@@ -142,8 +142,8 @@ class ReceiveEmailWorker
       next unless domain.in?(::Email.registered_domains)
 
       user_id = ::User.ilike(username: personal).take&.id
-      user_id ||= ::Task.find_by(uuid: ext)&.user_id if ::Jarvis::Regex.uuid?(ext)
-      user_id ||= ::Task.find_by(uuid: personal)&.user_id if ::Jarvis::Regex.uuid?(personal)
+      user_id ||= ::Spell.find_by(uuid: ext)&.user_id if ::Parsing::Regex.uuid?(ext)
+      user_id ||= ::Spell.find_by(uuid: personal)&.user_id if ::Parsing::Regex.uuid?(personal)
       break user_id if user_id.present?
     }
   }

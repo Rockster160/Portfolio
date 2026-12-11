@@ -1,6 +1,6 @@
 # Purges ActiveStorage blobs no record ever claimed.
 #
-# Byte's image composer uploads to /byte/uploads BEFORE the message send, so a
+# The familiar's image composer uploads to /familiar/uploads BEFORE the message send, so a
 # blob exists the moment an image is picked. Anything the send never claims —
 # a chip removed from the tray, a composer abandoned, a send that failed
 # permanently — is a file sitting in S3 forever. Rails has no built-in sweep for

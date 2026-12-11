@@ -24,7 +24,7 @@ export let command = new Widget("command", function () {
   showModal("command-modal");
   modal.querySelector("input").focus();
 });
-command.socket = new AuthWS("JarvisChannel", {
+command.socket = new AuthWS("IncantationChannel", {
   onmessage: function (msg) {
     if (msg.say) {
       addMessage("in", msg.say);

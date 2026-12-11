@@ -1,9 +1,9 @@
-// One reading of a typed duration, shared by the prompt page and the form
-// inside a Byte bubble so both agree on what "1:32" means.
+// One reading of a typed duration, shared by the summons page and the form
+// inside a Familiar bubble so both agree on what "1:32" means.
 //
-// The same rules are implemented a second time, in Jil, by the `Parse Duration`
-// function task — that is the one that decides what gets STORED, since a value
-// can also arrive from Buddy or a tool call and never pass through a browser.
+// The same rules are implemented a second time, in Arcana, by the `Parse Duration`
+// sigil — that is the one that decides what gets STORED, since a value
+// can also arrive from the familiar or a talent and never pass through a browser.
 // This copy exists only to say, live and underneath the box, what the other one
 // is going to do with it. Keep them in step.
 //

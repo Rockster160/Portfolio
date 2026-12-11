@@ -165,11 +165,11 @@ RSpec.describe SystemController, type: :controller do
       it "buckets spend by local day and by user, defaulting to a 30-day window" do
         tz = ActiveSupport::TimeZone["America/Denver"]
         other = create(:user, username: "alex")
-        convo = ByteConversation.create!(user: me, mode: :buddy, name: "Buddy")
+        convo = Conversation.create!(user: me, mode: :familiar, name: "Familiar")
 
-        BuddyUsage.create!(user: me, byte_conversation: convo, model: "gpt-5.4-mini", cost_micros: 1_500)
-        BuddyUsage.create!(user: other, byte_conversation: convo, model: "gpt-5.4", cost_micros: 4_000)
-        old = BuddyUsage.create!(user: me, byte_conversation: convo, model: "gpt-5.4-mini", cost_micros: 900)
+        FamiliarUsage.create!(user: me, conversation: convo, model: "gpt-5.4-mini", cost_micros: 1_500)
+        FamiliarUsage.create!(user: other, conversation: convo, model: "gpt-5.4", cost_micros: 4_000)
+        old = FamiliarUsage.create!(user: me, conversation: convo, model: "gpt-5.4-mini", cost_micros: 900)
         old.update_column(:created_at, 3.days.ago)
 
         get :gpt_spending
@@ -210,9 +210,9 @@ RSpec.describe SystemController, type: :controller do
 
       it "buckets the last 24 hours by the hour for the 1-day window" do
         tz = ActiveSupport::TimeZone["America/Denver"]
-        convo = ByteConversation.create!(user: me, mode: :buddy, name: "Buddy")
+        convo = Conversation.create!(user: me, mode: :familiar, name: "Familiar")
 
-        two_pm = BuddyUsage.create!(user: me, byte_conversation: convo, model: "gpt-5.4-mini", cost_micros: 2_000)
+        two_pm = FamiliarUsage.create!(user: me, conversation: convo, model: "gpt-5.4-mini", cost_micros: 2_000)
         two_pm.update_column(:created_at, (tz.now.beginning_of_day + 14.hours).utc)
 
         get :gpt_spending, params: { days: 1 }
@@ -252,8 +252,8 @@ RSpec.describe SystemController, type: :controller do
     end
   end
 
-  # Curating what the companions have kept, outside Byte.
-  describe "memories" do
+  # Curating the lore the companions have kept, outside the Familiar app.
+  describe "lore" do
     render_views
 
     let(:me)    { FactoryBot.create(:user, phone: "5550004000", role: :admin) }
@@ -267,19 +267,19 @@ RSpec.describe SystemController, type: :controller do
     end
 
     let!(:preference) {
-      me.buddy_memories.create!(kind: :preference, content: "Drinks oat milk lattes.", severity: 5, tags: %w[food])
+      me.lore.create!(kind: :preference, content: "Drinks oat milk lattes.", severity: 5, tags: %w[food])
     }
     let!(:followup) {
-      me.buddy_memories.create!(
+      me.lore.create!(
         kind: :followup, content: "Their cat is in hospital.", severity: 70,
         tags: %w[pets health], check_in_at: 2.days.from_now,
       )
     }
     let!(:theirs) {
-      other.buddy_memories.create!(kind: :concept, content: "Their own private thing.", severity: 20)
+      other.lore.create!(kind: :concept, content: "Their own private thing.", severity: 20)
     }
 
-    describe "GET #memories" do
+    describe "GET #lore" do
       def visible?(content) = response.body.include?(content)
 
       # The id is what goes into a script or a query afterwards. Deleting is the
@@ -287,7 +287,7 @@ RSpec.describe SystemController, type: :controller do
       it "lists everything the companions are holding, weightiest first, with ids, dates and tags", :aggregate_failures do
         preference.update!(expires_at: 30.days.from_now, relevant_at: 3.days.from_now)
 
-        get(:memories)
+        get(:lore)
 
         expect(response).to have_http_status(:ok)
         expect(response.body.index("cat is in hospital")).to be < response.body.index("oat milk lattes")
@@ -296,15 +296,15 @@ RSpec.describe SystemController, type: :controller do
         expect(response.body).to match(/expires /)
         expect(response.body).to match(/wakes /)
 
-        form = response.body[/<form[^>]*memory-delete-form[^>]*>/]
+        form = response.body[/<form[^>]*lore-delete-form[^>]*>/]
         expect(form).to include("data-confirm")
         expect(form).not_to include("turbo-confirm")
 
-        tags = response.body[%r{<div class="memories-tags">.*?</div>}m].to_s
+        tags = response.body[%r{<div class="lore-tags">.*?</div>}m].to_s
         expect(tags).to include("pets", "health", "food")
 
         # Landing on the page is a real query, not a hidden default.
-        expect(response.body).to include(SystemController::DEFAULT_MEMORY_QUERY)
+        expect(response.body).to include(SystemController::DEFAULT_LORE_QUERY)
       end
 
       # The bar is the filter state. A chip is that query with one term written
@@ -322,7 +322,7 @@ RSpec.describe SystemController, type: :controller do
             ["kind:followup", "(kind:concept OR kind:followup)"],
             ["kind:followup hospital", "hospital"],
           ].each do |q, chip|
-            get(:memories, params: { q: q })
+            get(:lore, params: { q: q })
             expect(chip_queries).to include(chip), "q=#{q.inspect}"
           end
         end
@@ -330,9 +330,9 @@ RSpec.describe SystemController, type: :controller do
         # The greying-out is done by JS; rendered disabled, a page without JS
         # would have no way to search at all.
         it "marks the chips the query already names, and ships the button enabled" do
-          get(:memories, params: { q: "kind:followup" })
+          get(:lore, params: { q: "kind:followup" })
 
-          on = response.body.scan(/class="memory-check is-on"[^>]*>([^<]*)</m).flatten.map(&:strip)
+          on = response.body.scan(/class="lore-check is-on"[^>]*>([^<]*)</m).flatten.map(&:strip)
           expect(on).to include("Follow-up")
           expect(on).not_to include("Stash")
 
@@ -346,17 +346,17 @@ RSpec.describe SystemController, type: :controller do
       # rows stay; they just don't pad the default list. Clearing the bar means
       # "stop narrowing", not "reapply the default".
       it "shows dropped rows only when asked for, offering to restore them" do
-        me.buddy_memories.create!(kind: :stash, content: "A thing let go of.", severity: 0, status: :dropped)
+        me.lore.create!(kind: :stash, content: "A thing let go of.", severity: 0, status: :dropped)
 
-        get(:memories)
+        get(:lore)
         expect(visible?("A thing let go of.")).to be(false)
 
-        get(:memories, params: { q: "status:dropped" })
+        get(:lore, params: { q: "status:dropped" })
         expect(visible?("A thing let go of.")).to be(true)
         expect(visible?("cat is in hospital")).to be(false)
         expect(response.body).to include(">restore<")
 
-        get(:memories, params: { q: "" })
+        get(:lore, params: { q: "" })
         expect(response.body).to include("A thing let go of.", "cat is in hospital")
       end
 
@@ -374,7 +374,7 @@ RSpec.describe SystemController, type: :controller do
           ["who:#{other.username}", [private], [cat]],
           ["hospital", [cat], [latte]],
         ].each do |q, shown, hidden|
-          get(:memories, params: { q: q })
+          get(:lore, params: { q: q })
           shown.each { |c| expect(visible?(c)).to be(true), "#{q}: expected #{c}" }
           hidden.each { |c| expect(visible?(c)).to be(false), "#{q}: did not expect #{c}" }
         end
@@ -384,13 +384,13 @@ RSpec.describe SystemController, type: :controller do
         allow(User).to receive(:me).and_return(other)
         allow_any_instance_of(User).to receive(:me?).and_return(false)
 
-        get(:memories)
+        get(:lore)
 
         expect(response).not_to have_http_status(:ok)
       end
     end
 
-    describe "PATCH #update_memory" do
+    describe "PATCH #update_lore" do
       it "edits severity (clamped), content, tags, kind and priority" do
         [
           [followup, { severity: 30 }, ->(m) { m.severity }, 30],
@@ -399,24 +399,24 @@ RSpec.describe SystemController, type: :controller do
           [followup, { tags: "Pets, Vet " }, ->(m) { m.tag_list }, %w[pets vet]],
           [preference, { kind: "concept" }, ->(m) { m.kind }, "concept"],
           [preference, { priority: 7 }, ->(m) { m.priority }, 7],
-        ].each do |memory, edit, read, value|
-          patch(:update_memory, params: { id: memory.id, **edit }, as: :json)
+        ].each do |lore, edit, read, value|
+          patch(:update_lore, params: { id: lore.id, **edit }, as: :json)
 
           expect(response).to have_http_status(:ok)
-          expect(read.call(memory.reload)).to eq(value), edit.to_s
+          expect(read.call(lore.reload)).to eq(value), edit.to_s
         end
       end
 
       it "drops one and puts it back, both without a reload" do
-        patch(:update_memory, params: { id: preference.id, status: "dropped" }, as: :json)
+        patch(:update_lore, params: { id: preference.id, status: "dropped" }, as: :json)
         expect(preference.reload.status).to eq("dropped")
 
-        patch(:update_memory, params: { id: preference.id, status: "active" }, as: :json)
+        patch(:update_lore, params: { id: preference.id, status: "active" }, as: :json)
         expect(preference.reload.status).to eq("active")
       end
 
-      it "disarms a check-in without deleting the memory" do
-        patch(:update_memory, params: { id: followup.id, check_in_at: "" })
+      it "disarms a check-in without deleting the lore" do
+        patch(:update_lore, params: { id: followup.id, check_in_at: "" })
 
         expect(followup.reload.check_in_at).to be_nil
         expect(followup).to be_persisted
@@ -424,29 +424,29 @@ RSpec.describe SystemController, type: :controller do
 
       it "queues the job for a check-in time set by hand" do
         Sidekiq::Testing.fake! {
-          BuddyCheckInWorker.clear
+          FamiliarCheckInWorker.clear
           at = 3.days.from_now.change(sec: 0)
 
-          patch(:update_memory, params: { id: followup.id, check_in_at: at.iso8601 })
+          patch(:update_lore, params: { id: followup.id, check_in_at: at.iso8601 })
 
-          expect(BuddyCheckInWorker.jobs.map { |job| [job["args"], job["at"].to_i] }).to eq([[[followup.id], at.to_i]])
+          expect(FamiliarCheckInWorker.jobs.map { |job| [job["args"], job["at"].to_i] }).to eq([[[followup.id], at.to_i]])
         }
       end
 
       it "refuses an edit the model itself would refuse" do
-        patch(:update_memory, params: { id: followup.id, content: "" })
+        patch(:update_lore, params: { id: followup.id, content: "" })
 
         expect(response).to have_http_status(:unprocessable_entity)
         expect(followup.reload.content).to eq("Their cat is in hospital.")
       end
     end
 
-    describe "DELETE #destroy_memory" do
+    describe "DELETE #destroy_lore" do
       it "deletes one that landed wrong, notes and all" do
         followup.notes.create!(body: "still in overnight")
 
-        expect { delete(:destroy_memory, params: { id: followup.id }) }.to change(BuddyMemory, :count).by(-1)
-        expect(BuddyMemoryNote.where(buddy_memory_id: followup.id)).to be_empty
+        expect { delete(:destroy_lore, params: { id: followup.id }) }.to change(Lore, :count).by(-1)
+        expect(LoreNote.where(lore_id: followup.id)).to be_empty
       end
     end
   end

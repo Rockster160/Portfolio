@@ -1,7 +1,7 @@
 require "json"
 require "open3"
 
-# The compiled Byte stylesheet, compiled ONCE for the whole suite run.
+# The compiled Familiar stylesheet, compiled ONCE for the whole suite run.
 #
 # The three specs that read it are each asserting a property of the whole
 # cascade rather than of any one declaration, so they need the real compiled
@@ -13,7 +13,7 @@ require "open3"
 # Frozen, because one shared copy read by three files is only safe if none of
 # them can write to it.
 module CompiledCss
-  RUNNER = "spec/assets/byte_css_runner.rb".freeze
+  RUNNER = "spec/assets/familiar_css_runner.rb".freeze
 
   def self.rules
     @rules ||= begin

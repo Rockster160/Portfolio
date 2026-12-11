@@ -11,7 +11,7 @@
 #  user_id    :bigint           not null
 #
 class ShortLink < ApplicationRecord
-  KEY_CHARS = ::Task::SHORT_KEY_CHARS
+  KEY_CHARS = ::Spell::SHORT_KEY_CHARS
 
   belongs_to :user
 

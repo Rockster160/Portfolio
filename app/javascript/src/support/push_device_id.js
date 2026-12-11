@@ -6,8 +6,8 @@
 // device several times a day and the server fanned every push out across a
 // pile of addresses nothing was listening to.
 //
-// localStorage is per-origin, so Byte and Whisper (own subdomains) each get
-// their own id, while the apex apps — Jarvis, Agenda, Timers, Chores — share
+// localStorage is per-origin, so Familiar and Whisper (own subdomains) each get
+// their own id, while the apex apps — Speak, Agenda, Timers, Chores — share
 // one. That's correct either way: rows are keyed on (user, channel, device_id),
 // so one install holds exactly one row per channel.
 //

@@ -40,7 +40,7 @@ class ClimbsController < ApplicationController
       alltime_avg: current_user.climbs.alltime_avg.round(2),
     }
 
-    jil_trigger(:climbing, data)
+    invoke_scope(:climbing, data)
 
     render json: data.map { |key, value| "#{key}: #{value}" }.join("\n")
   end

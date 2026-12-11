@@ -1,0 +1,26 @@
+<%# Browser chrome for whichever pet this thread wears — icon, PWA home-screen
+    title, manifest, and theme-color. Driven by the conversation's THEME (see
+    Familiar::Themes), not by who the user is, so a Suki thread installs as Suki
+    regardless of whose account it's on.
+
+    The kiosk points at the pet's OTHER manifest, whose start_url is /kiosk —
+    that's what makes an icon added from this page open the wall view rather
+    than the chat. %>
+<% chrome = Familiar::Themes.for(familiar_page_theme) %>
+<% kiosk = local_assigns[:kiosk] %>
+<%# A hearth installs under ITS OWN manifest (FamiliarController#hearth_manifest), so
+    its home-screen icon is this hearth's pet and opens straight back to this
+    hearth — not the shared per-theme kiosk manifest, whose start_url is /kiosk
+    and whose id is one-per-pet (every hearth landing on the same icon). %>
+<% hearth = local_assigns[:hearth] %>
+<link rel="apple-touch-icon" sizes="180x180" href="<%= asset_path chrome[:touch_icon] %>">
+<link rel="icon" type="image/png" href="<%= asset_path chrome[:favicon] %>" sizes="96x96">
+<%# The hearth's manifest is fetched without the session, so its link carries
+    the signed key that opens it (see FamiliarController#hearth_manifest). %>
+<% manifest = hearth ? familiar_hearth_manifest_path(hearth, key: hearth.signed_id(purpose: :hearth_manifest)) : (kiosk ? chrome[:kiosk_manifest] : chrome[:manifest]) %>
+<link rel="manifest" href="<%= manifest %>">
+<meta name="theme-color" content="<%= chrome[:color] %>">
+<meta name="apple-mobile-web-app-title" content="<%= hearth ? hearth.familiar_name : (kiosk ? "#{chrome[:name]} Kiosk" : chrome[:name]) %>">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

@@ -58,7 +58,7 @@ RSpec.describe "ExternalAgendaGuard", type: :controller do
   end
 
   describe AgendaItemsController do
-    # Google calendars only contain events — task / trigger kinds are
+    # Google calendars only contain events — task / invocation kinds are
     # rejected at the controller (422). Events ARE allowed and mirror
     # straight to Google via insert_event.
     it "refuses NON-event item creation on gcal agendas" do

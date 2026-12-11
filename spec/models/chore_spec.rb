@@ -240,11 +240,11 @@ RSpec.describe Chore, type: :model do
       end
     end
 
-    it "rides along on the Jil trigger payload and is serialized with its sortable rank" do
+    it "rides along on the Arcana invocation payload and is serialized with its sortable rank" do
       chore = create(:chore, created_by_user: user, priority: :critical)
       json = ChoreSerializer.new(chore, viewer: user).as_json
 
-      expect(chore.jil_attrs(action: :updated)[:priority]).to eq("critical")
+      expect(chore.arcana_attrs(action: :updated)[:priority]).to eq("critical")
       expect(json[:priority]).to eq("critical")
       expect(json[:priority_rank]).to eq(4)
     end
@@ -259,9 +259,9 @@ RSpec.describe Chore, type: :model do
       end
     end
 
-    it "includes target_count in jil_attrs payload" do
+    it "includes target_count in arcana_attrs payload" do
       chore = create(:chore, created_by_user: user, target_count: 4)
-      expect(chore.jil_attrs(action: :created)[:target_count]).to eq(4)
+      expect(chore.arcana_attrs(action: :created)[:target_count]).to eq(4)
     end
   end
 
@@ -285,7 +285,7 @@ RSpec.describe Chore, type: :model do
 
     describe "accessible_chores filtering" do
       it "personal + household with no assignee are visible to everyone in the household" do
-        personal  = create(:chore, created_by_user: alice, chore_household: household, sharing_mode: :personal)
+        personal = create(:chore, created_by_user: alice, chore_household: household, sharing_mode: :personal)
         household_chore = create(:chore, created_by_user: alice, chore_household: household, sharing_mode: :household)
 
         expect(alice.accessible_chores).to include(personal, household_chore)
@@ -373,7 +373,7 @@ RSpec.describe Chore, type: :model do
 
       it "both users get paid even when they tap minutes apart" do
         base = Time.current
-        travel_to(base)            { ChoreCompleter.new(chore, alice).call }
+        travel_to(base) { ChoreCompleter.new(chore, alice).call }
         travel_to(base + 5.minutes) { ChoreCompleter.new(chore, bob).call }
         expect(alice.reload.chore_balance).to eq(5)
         expect(bob.reload.chore_balance).to eq(5)

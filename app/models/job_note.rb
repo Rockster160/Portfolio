@@ -301,8 +301,8 @@ class JobNote < ApplicationRecord
   before_validation :clear_unrated
   before_validation :settle_applied_before_receipt, on: :create
   # `after_save`, not `after_create`: a note usually becomes a receipt by being
-  # RETAGGED, not by being created as one — Buddy::JobMailOffer files arriving
-  # mail as a plain `note` and Buddy::Tools add_job_note revises it in place.
+  # RETAGGED, not by being created as one — Familiar::JobMailOffer files arriving
+  # mail as a plain `note` and Familiar::Talents add_job_note revises it in place.
   # Gated on the two columns the callback reads so an unrelated touch is free.
   after_save :settle_receipt_after_applied,
     if: -> { acknowledged? && (saved_change_to_tag? || saved_change_to_occurred_at?) }
@@ -427,7 +427,7 @@ class JobNote < ApplicationRecord
   # 6pm onward a follow-up due later the same evening read as "still ahead" and
   # dropped off the count somebody is working from. Nothing announced that; the
   # number just went down for the rest of the evening and came back overnight.
-  # Same trap BuddyMemory#waiting_label documents, in the same direction.
+  # Same trap Lore#waiting_label documents, in the same direction.
   #
   # The user is a required argument rather than a defaulted zone because the
   # only way to get this right is to know whose day is being asked about, and a
@@ -443,7 +443,7 @@ class JobNote < ApplicationRecord
   after_commit :place_interview_venue, on: [:create, :update]
   after_commit :sync_follow_up, on: [:create, :update]
   after_commit :retire_follow_up, on: :destroy
-  after_commit :sync_waiting_alert
+  after_commit :sync_job_waiting
   after_commit :settle_application
   after_commit :refresh_fitness, on: :create
   after_commit :announce_application, on: [:create, :update],
@@ -764,7 +764,7 @@ class JobNote < ApplicationRecord
   end
 
   # A follow-up isn't a second reminder system — it's an agenda task, so the
-  # notification settings, the day view and the Buddy briefing all pick it up
+  # notification settings, the day view and the familiar's briefing all pick it up
   # without knowing this feature exists.
   def sync_follow_up
     return retire_follow_up if follow_up_at.blank?
@@ -875,7 +875,7 @@ class JobNote < ApplicationRecord
   # ALL OF IT. The column is `text` and the beat is usually a confirmation mail,
   # where the half past 500 characters is the half that says who is joining the
   # call and what it is about. Everything that SHOWS this already clamps for its
-  # own space - 40 characters in an event search result, 60 in Buddy's context -
+  # own space - 40 characters in an event search result, 60 in the familiar's context -
   # so the truncation here bought nothing and cost the only full copy the
   # calendar row had. The brief written off this row then reported the ellipsis
   # as a fact about the interview.
@@ -921,8 +921,8 @@ class JobNote < ApplicationRecord
   # Whether this application is waiting on HIM is a property of its LAST beat,
   # so the only things that can change it are a beat landing, being retagged and
   # being deleted - which is this callback, on all three.
-  def sync_waiting_alert
-    ::Buddy::JobWaiting.sync!(job_application_id)
+  def sync_job_waiting
+    ::Familiar::JobWaiting.sync!(job_application_id)
   end
 
   # The dashboard's daily rows are PUSHED. The Fitness cell refreshes itself
@@ -930,7 +930,7 @@ class JobNote < ApplicationRecord
   # landing — so the applications row, which is neither, says so itself or
   # sits a day stale on a wall somebody is reading to decide whether they are
   # done for the day.
-  # Fires `job_application:action:applied` so a Jil task can count the
+  # Invokes `job_application:action:applied` so a spell can count the
   # submission (the Apply to Jobs chore). Once per application: a second
   # `applied` beat on the same row, a receipt filed as one, is the same
   # submission. Only when the beat is dated today in the owner's zone, so
@@ -951,7 +951,7 @@ class JobNote < ApplicationRecord
       source:      source,
       occurred_at: occurred_at.iso8601,
     }
-    ::Jil.trigger(user, :job_application, payload, auth: :trigger)
+    ::Arcana.invoke(user, :job_application, payload, auth: :invoke)
   end
 
   def refresh_fitness

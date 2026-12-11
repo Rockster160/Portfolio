@@ -1,10 +1,10 @@
 require "rails_helper"
 require "timeout"
 
-# The Rails replacement for Jil tasks 362, 365, 366, 370, 374, 383 and 416.
+# The Rails replacement for spells 362, 365, 366, 370, 374, 383 and 416.
 #
 # These pairings run a real household, so the bar is not "works" — it's "does
-# what the Jil version did", including the awkward parts: +/-1-second partner
+# what the Arcana version did", including the awkward parts: +/-1-second partner
 # matching, a renamed event taking its completion with it, and every write being
 # a no-op when the partner already agrees.
 #
@@ -279,9 +279,9 @@ RSpec.describe RecordLinks::Propagator do
     }
 
     # The reason `Add Pickup RX to Chores` was reported broken: spoken adds go
-    # through Jarvis, which reaches the model rather than either controller.
+    # through Incantation, which reaches the model rather than either controller.
     it "marks it due for a model-path add, not just a controller one" do
-      ListItem.create!(list: list, name: "Pickup RX").notify_jil(:added)
+      ListItem.create!(list: list, name: "Pickup RX").notify_arcana(:added)
 
       expect(chore.reload).to be_marked_due
     end
@@ -311,11 +311,11 @@ RSpec.describe RecordLinks::Propagator do
     end
 
     # item -> chore -> item revisits the item endpoint and stops there. A
-    # runaway would be dozens of triggers, or no return at all.
+    # runaway would be dozens of invocations, or no return at all.
     it "terminates, adding the item exactly once" do
-      item_triggers = 0
-      allow(::Jil).to receive(:trigger).and_wrap_original { |orig, *args, **kw|
-        item_triggers += 1 if args[1].to_sym == :item
+      item_invocations = 0
+      allow(::Arcana).to receive(:invoke).and_wrap_original { |orig, *args, **kw|
+        item_invocations += 1 if args[1].to_sym == :item
         orig.call(*args, **kw)
       }
 
@@ -323,7 +323,7 @@ RSpec.describe RecordLinks::Propagator do
 
       expect(chore.reload).to be_marked_due
       expect(list.reload.list_items.where(name: "Pickup RX").count).to eq(1)
-      expect(item_triggers).to be_between(1, 4)
+      expect(item_invocations).to be_between(1, 4)
     end
 
     # The other way in: marking the chore due pushes the item down, and the
@@ -397,7 +397,7 @@ RSpec.describe RecordLinks::Propagator do
 
     # The link's name/scope are MATCH PATTERNS, so logging them verbatim drops
     # whatever the pattern didn't need — the dose a medication carries in its
-    # notes. A board press has to reproduce what the person actually logs.
+    # notes. A hearth press has to reproduce what the person actually logs.
     describe "reproducing the real event, not the match pattern" do
       it "carries a medication's dose forward through a contains scope" do
         chore!("Cymbalta")
@@ -458,7 +458,7 @@ RSpec.describe RecordLinks::Propagator do
     end
 
     # The ambiguous ones: the event is always logged on completion (we know who
-    # did it), and the "who did it?" prompt only fires when the event is logged on
+    # did it), and the "who did it?" summons only fires when the event is logged on
     # its own.
     describe "an ask_who pairing" do
       let!(:litter) { chore!("Kitty Litter") }
@@ -471,11 +471,11 @@ RSpec.describe RecordLinks::Propagator do
         expect { complete!(litter) }.to change {
           user.action_events.where(name: "Fae").count
         }.by(1)
-        expect(user.prompts.count).to eq(0)
+        expect(user.summonses.count).to eq(0)
       end
 
       it "still asks who when the event is logged on its own" do
-        expect { log_event!("Fae") }.to change { user.prompts.count }.by(1)
+        expect { log_event!("Fae") }.to change { user.summonses.count }.by(1)
       end
 
       describe "marked done by a housemate" do
@@ -488,25 +488,25 @@ RSpec.describe RecordLinks::Propagator do
 
           expect(user.action_events.where(name: "Fae").sole.timestamp).to eq(at)
           expect(housemate.action_events.count).to eq(0)
-          expect(user.prompts.count).to eq(0)
+          expect(user.summonses.count).to eq(0)
         end
       end
 
-      # Pressed on a board that asks who did it: done by nobody yet, and done.
-      describe "pressed on a board that asks who did it" do
+      # Pressed on a hearth that asks who did it: done by nobody yet, and done.
+      describe "pressed on a hearth that asks who did it" do
         let(:housemate) { create(:user).tap { |u| ChoreHouseholdMembership.create!(chore_household: household, user: u) } }
         let(:pressed_at) { 10.minutes.ago.change(usec: 0) }
-        let!(:prompt) { ChoreWhoDidIt.ask!(user, litter.reload, at: pressed_at) }
+        let!(:summons) { ChoreWhoDidIt.ask!(user, litter.reload, at: pressed_at) }
 
         def answer!(at)
           RecordLinks::Guard.reset!
-          prompt.update!(response: { "Who did it?" => housemate.username, "When?" => at.iso8601 })
-          Jil::Executor.trigger(user, :prompt, prompt.with_jil_attrs(status: :complete))
+          summons.update!(response: { "Who did it?" => housemate.username, "When?" => at.iso8601 })
+          ::Arcana::Casting.invoke(user, :summons, summons.with_arcana_attrs(status: :complete))
         end
 
         it "logs the event at the press, before anyone answers" do
           expect(user.action_events.where(name: "Fae").sole.timestamp).to eq(pressed_at)
-          expect(user.prompts.count).to eq(1)
+          expect(user.summonses.count).to eq(1)
         end
 
         it "keeps the one event when the answer lands on the press time" do
@@ -524,17 +524,17 @@ RSpec.describe RecordLinks::Propagator do
         end
 
         it "takes the event back when the press is undone" do
-          ChoreCompletionUndoer.call(user, ChoreCompletion.find(prompt.params["completion_id"]))
+          ChoreCompletionUndoer.call(user, ChoreCompletion.find(summons.params["completion_id"]))
 
           expect(user.action_events.where(name: "Fae").count).to eq(0)
-          expect(Prompt.exists?(prompt.id)).to be(false)
+          expect(Summons.exists?(summons.id)).to be(false)
         end
       end
     end
   end
 
   # A completion recorded for somebody else still has to run the RECORDER's
-  # links. Prod, 04 Sep: "Pickup RX" credited to a housemate fired the trigger
+  # links. Prod, 04 Sep: "Pickup RX" credited to a housemate invoked them
   # at her, she owns no links, and the item sat on the Chores list.
   describe "a chore marked done on somebody else's behalf" do
     let(:housemate) { create(:user, chore_household: household) }
@@ -589,7 +589,7 @@ RSpec.describe RecordLinks::Propagator do
     end
   end
 
-  describe "an event reaching the agenda directly (was tasks 370 and 374)" do
+  describe "an event reaching the agenda directly (was spells 370 and 374)" do
     let!(:agenda) { Agenda.create!(user: user, name: "Mine") }
 
     before { link!(:event, "D-Amphetamine", :agenda, "Focus") }
@@ -631,7 +631,7 @@ RSpec.describe RecordLinks::Propagator do
       expect(item.reload.completed_at).to be_nil
     end
 
-    # `overdue` reproduces task 370, which swept overdue Shower items too.
+    # `overdue` reproduces spell 370, which swept overdue Shower items too.
     it "reaches back for overdue items when the link says so" do
       link!(:event, "Shower", :agenda, "Shower", target_scope: "overdue")
       item = agenda_item!("Shower", at: 3.days.ago.change(hour: 9))
@@ -687,39 +687,39 @@ RSpec.describe RecordLinks::Propagator do
     # says `Nap`, `Sleep` or `Down` and all three mean the puppy went down.
     # Which one it came through is what separates a correction from a repeat.
     before do
-      Prompt.where(user_id: user.id).delete_all
+      Summons.where(user_id: user.id).delete_all
       link!(:event, "Whisper", :chore, "Puppy Down", source_scope: "Down", ask_who: true)
       link!(:event, "Whisper", :chore, "Puppy Down", source_scope: "Nap", ask_who: true)
       link!(:event, "Whisper", :chore, "Puppy Down", source_scope: "Sleep", ask_who: true)
     end
 
-    def answer!(prompt, who, at)
+    def answer!(summons, who, at)
       RecordLinks::Guard.reset!
-      prompt.update!(response: { "Who did it?" => who, "When?" => at.iso8601 })
-      Jil::Executor.trigger(user, :prompt, prompt.with_jil_attrs(status: :complete))
+      summons.update!(response: { "Who did it?" => who, "When?" => at.iso8601 })
+      ::Arcana::Casting.invoke(user, :summons, summons.with_arcana_attrs(status: :complete))
     end
 
     # The button that logged it may be on a wall everybody uses, so it can't
     # say who - but the work happened. Done now, credited to nobody, and asked.
     it "marks it done for nobody and asks who, with a chip per person in their own color", :aggregate_failures do
-      expect { log_event!("Whisper", notes: "Down") }.to change { user.prompts.count }.by(1)
+      expect { log_event!("Whisper", notes: "Down") }.to change { user.summonses.count }.by(1)
 
       completion = chore.chore_completions.sole
       expect(completion.anonymous).to be(true)
       expect(completion.paid_pebbles.to_i).to eq(0)
-      expect(user.prompts.last.params["completion_id"]).to eq(completion.id)
+      expect(user.summonses.last.params["completion_id"]).to eq(completion.id)
 
-      who = user.prompts.last.options.first
+      who = user.summonses.last.options.first
       expect(who).to include("type" => "chips", "question" => "Who did it?")
       expect(who["choices"]).to contain_exactly(user.username, partner.username)
-      expect(who["colors"]).to eq(PromptChips.colors(who["choices"]))
+      expect(who["colors"]).to eq(SummonsChips.colors(who["choices"]))
     end
 
     it "hands the stand-in to whoever is named, paid like any other" do
       log_event!("Whisper", notes: "Down")
       at = 1.hour.ago.change(usec: 0)
 
-      answer!(user.prompts.last, partner.username, at)
+      answer!(user.summonses.last, partner.username, at)
 
       completion = chore.reload.chore_completions.sole
       expect(completion.anonymous).to be(false)
@@ -734,22 +734,22 @@ RSpec.describe RecordLinks::Propagator do
 
       ChoreCompletionUndoer.call(user, stand_in)
 
-      expect(Prompt.where(user_id: user.id).where("params->>'completion_id' = ?", stand_in.id.to_s)).to be_empty
+      expect(Summons.where(user_id: user.id).where("params->>'completion_id' = ?", stand_in.id.to_s)).to be_empty
     end
 
     # The answer replaces the stand-in, and that mustn't count as an undo.
     it "keeps the answered question when its stand-in gives way" do
       log_event!("Whisper", notes: "Down")
-      prompt = user.prompts.last
+      summons = user.summonses.last
 
-      answer!(prompt, partner.username, 1.hour.ago.change(usec: 0))
+      answer!(summons, partner.username, 1.hour.ago.change(usec: 0))
 
-      expect(Prompt.exists?(prompt.id)).to be(true)
+      expect(Summons.exists?(summons.id)).to be(true)
     end
 
     it "leaves it done for nobody when the question is never answered" do
       log_event!("Whisper", notes: "Down")
-      user.prompts.last.destroy!
+      user.summonses.last.destroy!
 
       expect(chore.reload.chore_completions.sole.anonymous).to be(true)
     end
@@ -759,14 +759,14 @@ RSpec.describe RecordLinks::Propagator do
       RecordLinks::Guard.reset!
       described_class.on_event(user, event, :added)
 
-      expect(user.prompts.count).to eq(1)
+      expect(user.summonses.count).to eq(1)
     end
 
     it "asks only its owner, who and when, when the chore has no settings of its own" do
       log_event!("Whisper", notes: "Down")
 
-      expect(partner.prompts).to be_empty
-      expect(user.prompts.sole.options.pluck("question")).to eq(["Who did it?", "When?"])
+      expect(partner.summonses).to be_empty
+      expect(user.summonses.sole.options.pluck("question")).to eq(["Who did it?", "When?"])
     end
 
     describe "a chore that asks the whole household more than who" do
@@ -783,28 +783,28 @@ RSpec.describe RecordLinks::Propagator do
       }
 
       before do
-        Prompt.where(user_id: partner.id).delete_all
+        Summons.where(user_id: partner.id).delete_all
         link!(:event, "Whisper", :chore, "Puppy Fed", source_scope: "Fed", ask_who: true)
       end
 
       def copies
-        Prompt.where("params->>'chore_name' = ?", "Puppy Fed").where(user_id: [user.id, partner.id])
+        Summons.where("params->>'chore_name' = ?", "Puppy Fed").where(user_id: [user.id, partner.id])
       end
 
-      def answer_as!(person, prompt, response)
+      def answer_as!(person, summons, response)
         RecordLinks::Guard.reset!
-        prompt.update!(response: response)
-        Jil::Executor.trigger(person, :prompt, prompt.with_jil_attrs(status: :complete))
+        summons.update!(response: response)
+        ::Arcana::Casting.invoke(person, :summons, summons.with_arcana_attrs(status: :complete))
       end
 
       it "asks each person their own copy, with the chore's questions after who and when", :aggregate_failures do
         event = log_event!("Whisper", notes: "Fed")
 
         expect(copies.pluck(:user_id)).to contain_exactly(user.id, partner.id)
-        copies.each { |prompt|
-          expect(prompt.params).to include("event_id" => event.id, "asked_for" => user.id)
-          expect(prompt.options.pluck("question")).to eq(["Who did it?", "When?", "What did she eat?", "How much?"])
-          expect(prompt.options.last(2).pluck("type")).to eq(%w[text text])
+        copies.each { |summons|
+          expect(summons.params).to include("event_id" => event.id, "asked_for" => user.id)
+          expect(summons.options.pluck("question")).to eq(["Who did it?", "When?", "What did she eat?", "How much?"])
+          expect(summons.options.last(2).pluck("type")).to eq(%w[text text])
         }
         expect(fed.chore_completions.sole.anonymous).to be(true)
       end
@@ -812,9 +812,9 @@ RSpec.describe RecordLinks::Propagator do
       it "settles it on the first answer, from anyone, and keeps what she ate on the event", :aggregate_failures do
         event = log_event!("Whisper", notes: "Fed")
         at = 30.minutes.ago.change(usec: 0)
-        mine = user.prompts.sole
+        mine = user.summonses.sole
 
-        answer_as!(partner, partner.prompts.sole, {
+        answer_as!(partner, partner.summonses.sole, {
           "Who did it?"       => partner.username,
           "When?"             => at.iso8601,
           "What did she eat?" => " Kibble ",
@@ -825,29 +825,29 @@ RSpec.describe RecordLinks::Propagator do
         expect(completion).to have_attributes(anonymous: false, user_id: partner.id, completed_at: at)
         expect(event.reload.timestamp).to eq(at)
         expect(event.data).to eq("food" => "Kibble", "amount" => "1 cup")
-        expect(Prompt.exists?(mine.id)).to be(false)
-        expect(partner.prompts.sole.response).to be_present
+        expect(Summons.exists?(mine.id)).to be(false)
+        expect(partner.summonses.sole.response).to be_present
       end
 
       it "shows the answer, and who gave it, on the other person's form", :aggregate_failures do
-        allow(WebPushNotifications).to receive(:send_to_byte)
-        user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
-        partner.byte_conversations.create!(mode: :buddy, name: "Moss", last_message_at: Time.current)
+        allow(WebPushNotifications).to receive(:send_to_familiar)
+        user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
+        partner.conversations.create!(mode: :familiar, name: "Moss", last_message_at: Time.current)
         log_event!("Whisper", notes: "Fed")
-        mine = Buddy::PromptDelivery.open_forms(user, user.prompts.sole.id).sole
+        mine = Familiar::SummonsDelivery.open_forms(user, user.summonses.sole.id).sole
         fields = mine.buttons
         at = 30.minutes.ago.change(sec: 0)
 
-        answer_as!(partner, partner.prompts.sole, {
+        answer_as!(partner, partner.summonses.sole, {
           "Who did it?"       => partner.username,
           "When?"             => at.in_time_zone(partner.timezone).strftime("%Y-%m-%dT%H:%M"),
           "What did she eat?" => "Kibble",
           "How much?"         => "1 cup",
         })
 
-        form = mine.byte_message.reload.metadata["form"]
+        form = mine.message.reload.metadata["form"]
         values = form["fields"].to_h { |field| [field["key"], field["value"]] }
-        expect(form["receipt"]).not_to eq(Buddy::PromptDelivery::DISCARDED)
+        expect(form["receipt"]).not_to eq(Familiar::SummonsDelivery::DISCARDED)
         expect(form["receipt"]).to include(partner.username)
         expect(form["fields"]).not_to eq(fields)
         expect(values).to include(
@@ -866,7 +866,7 @@ RSpec.describe RecordLinks::Propagator do
           ],
         ))
         log_event!("Whisper", notes: "Fed")
-        answer_as!(partner, partner.prompts.sole, {
+        answer_as!(partner, partner.summonses.sole, {
           "Who did it?"       => partner.username,
           "When?"             => 5.minutes.ago.iso8601,
           "What did she eat?" => "Freshpet bits",
@@ -875,7 +875,7 @@ RSpec.describe RecordLinks::Propagator do
 
         log_event!("Whisper", notes: "Fed")
 
-        defaults = user.prompts.unanswered.sole.options.to_h { |option| [option["question"], option["default"]] }
+        defaults = user.summonses.unanswered.sole.options.to_h { |option| [option["question"], option["default"]] }
         expect(defaults["What did she eat?"]).to eq("Freshpet bits")
         expect(defaults["How much?"]).to be_nil
       end
@@ -883,7 +883,7 @@ RSpec.describe RecordLinks::Propagator do
       it "leaves the event's data alone when the extra questions are left empty" do
         event = log_event!("Whisper", notes: "Fed")
 
-        answer_as!(user, user.prompts.sole, {
+        answer_as!(user, user.summonses.sole, {
           "Who did it?"       => user.username,
           "When?"             => 5.minutes.ago.iso8601,
           "What did she eat?" => "",
@@ -909,7 +909,7 @@ RSpec.describe RecordLinks::Propagator do
         log_event!("Whisper", notes: "Fed")
 
         expect(copies.pluck(:user_id)).to contain_exactly(user.id, partner.id)
-        expect(third.prompts).to be_empty
+        expect(third.summonses).to be_empty
       end
     end
 
@@ -961,25 +961,25 @@ RSpec.describe RecordLinks::Propagator do
         user.action_events.find_by!(name: "Laundry")
       end
 
-      # The question as Byte posts it, once the load has been logged.
+      # The question as the familiar posts it, once the load has been logged.
       def form
-        allow(WebPushNotifications).to receive(:send_to_byte)
-        user.byte_conversations.create!(mode: :buddy, name: "Byte", last_message_at: Time.current)
+        allow(WebPushNotifications).to receive(:send_to_familiar)
+        user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
         log_event!("Laundry")
         RecordLinks::Guard.reset!
-        Buddy::PromptDelivery.open_forms(user, user.prompts.sole.id).sole
+        Familiar::SummonsDelivery.open_forms(user, user.summonses.sole.id).sole
       end
 
       def button(action, label)
-        action.byte_message.metadata.dig("form", "actions").find { |b| b["label"] == label }
+        action.message.metadata.dig("form", "actions").find { |b| b["label"] == label }
       end
 
       it "asks what went in, with Clothes ticked, and a housemate button", :aggregate_failures do
         log_event!("Laundry")
 
-        prompt = user.prompts.sole
-        options = prompt.options.index_by { |option| option["question"] }
-        expect(prompt.question).to eq("Laundry")
+        summons = user.summonses.sole
+        options = summons.options.index_by { |option| option["question"] }
+        expect(summons.question).to eq("Laundry")
         expect(options["What was washed?"]).to include(
           "type"     => "choices",
           "choices"  => %w[Clothes Rags Towel Robe Sheets],
@@ -995,15 +995,15 @@ RSpec.describe RecordLinks::Propagator do
       it "keeps what was ticked and written on the event", :aggregate_failures do
         event = log_event!("Laundry")
 
-        prompt = user.prompts.sole
+        summons = user.summonses.sole
         RecordLinks::Guard.reset!
-        prompt.update!(response: {
+        summons.update!(response: {
           "Who did it?"      => user.username,
           "When?"            => 5.minutes.ago.iso8601,
           "What was washed?" => %w[Clothes Sheets],
           "Other"            => " Rug ",
         })
-        Jil::Executor.trigger(user, :prompt, prompt.with_jil_attrs(status: :complete))
+        ::Arcana::Casting.invoke(user, :summons, summons.with_arcana_attrs(status: :complete))
 
         expect(event.reload.data).to eq("washed" => %w[Clothes Sheets], "washed_other" => "Rug")
         expect(done.sole).to have_attributes(user_id: user.id, chore_id: mine.id)
@@ -1012,15 +1012,15 @@ RSpec.describe RecordLinks::Propagator do
       it "credits the housemate's own half when they're named" do
         log_event!("Laundry")
 
-        answer!(user.prompts.sole, partner.username, 5.minutes.ago.change(usec: 0))
+        answer!(user.summonses.sole, partner.username, 5.minutes.ago.change(usec: 0))
 
         expect(done.sole).to have_attributes(user_id: partner.id, chore_id: theirs.id)
       end
 
-      it "credits the asker when the Byte form is sent with what went in", :aggregate_failures do
+      it "credits the asker when the form is sent with what went in", :aggregate_failures do
         action = form
 
-        result = Buddy::FormAction.submit!(
+        result = Familiar::FormAction.submit!(
           action,
           values: { "What was washed?" => %w[Clothes Towel], "Other" => "" },
           key:    button(action, "Send it")["key"],
@@ -1036,7 +1036,7 @@ RSpec.describe RecordLinks::Propagator do
         chelsea = button(action, partner.first_name)
         at = stand_in.completed_at
 
-        result = Buddy::FormAction.submit!(action, values: chelsea["values"], key: chelsea["key"])
+        result = Familiar::FormAction.submit!(action, values: chelsea["values"], key: chelsea["key"])
 
         expect(result[:ok]).to be(true)
         expect(done.sole).to have_attributes(
@@ -1052,7 +1052,7 @@ RSpec.describe RecordLinks::Propagator do
         third = create(:user)
         ChoreHouseholdMembership.create!(chore_household: household, user: third)
 
-        Buddy::FormAction.submit!(action, values: { "Who did it?" => third.username }, key: :submit)
+        Familiar::FormAction.submit!(action, values: { "Who did it?" => third.username }, key: :submit)
 
         expect(done.sole.user_id).to eq(user.id)
       end
@@ -1060,7 +1060,7 @@ RSpec.describe RecordLinks::Propagator do
       it "leaves it done by nobody when skipped", :aggregate_failures do
         action = form
 
-        result = Buddy::FormAction.submit!(action, values: {}, key: button(action, "Skip")["key"])
+        result = Familiar::FormAction.submit!(action, values: {}, key: button(action, "Skip")["key"])
 
         expect(result[:ok]).to be(true)
         expect(done).to be_empty
@@ -1068,19 +1068,19 @@ RSpec.describe RecordLinks::Propagator do
       end
     end
 
-    describe "a board press for a chore that asks the whole household" do
+    describe "a hearth press for a chore that asks the whole household" do
       let!(:fed) { chore!("Puppy Fed").tap { |c| c.update!(who_did_it: { ask: :household }) } }
 
       before do
-        Prompt.where(user_id: partner.id).delete_all
+        Summons.where(user_id: partner.id).delete_all
         link!(:event, "Whisper", :chore, "Puppy Fed", source_scope: "Fed", ask_who: true, reverse: true)
       end
 
       it "logs one event, and every copy points at it" do
-        prompt = ChoreWhoDidIt.ask!(user, fed, at: Time.current)
+        summons = ChoreWhoDidIt.ask!(user, fed, at: Time.current)
 
         event = user.action_events.sole
-        copies = Prompt.where("params->>'completion_id' = ?", prompt.params["completion_id"].to_s)
+        copies = Summons.where("params->>'completion_id' = ?", summons.params["completion_id"].to_s)
         expect(copies.map { |p| p.params["event_id"] }).to eq([event.id, event.id])
       end
 
@@ -1088,13 +1088,13 @@ RSpec.describe RecordLinks::Propagator do
         ChoreWhoDidIt.ask!(user, fed, at: Time.current)
         event = user.action_events.sole
 
-        prompt = partner.prompts.sole
+        summons = partner.summonses.sole
         RecordLinks::Guard.reset!
-        prompt.update!(response: { "Who did it?" => partner.username, "When?" => 1.minute.ago.iso8601 })
-        Jil::Executor.trigger(partner, :prompt, prompt.with_jil_attrs(status: :complete))
+        summons.update!(response: { "Who did it?" => partner.username, "When?" => 1.minute.ago.iso8601 })
+        ::Arcana::Casting.invoke(partner, :summons, summons.with_arcana_attrs(status: :complete))
 
         expect(ActionEvent.exists?(event.id)).to be(true)
-        expect(user.prompts.unanswered).to be_empty
+        expect(user.summonses.unanswered).to be_empty
       end
     end
 
@@ -1109,7 +1109,7 @@ RSpec.describe RecordLinks::Propagator do
         log_event!("Whisper", notes: "Nap")
         RecordLinks::Guard.reset!
 
-        expect { log_event!("Whisper", notes: "Sleep") }.not_to(change { user.prompts.count })
+        expect { log_event!("Whisper", notes: "Sleep") }.not_to(change { user.summonses.count })
       end
 
       # The correction goes the other way just as often - a hold read as sleep
@@ -1118,7 +1118,7 @@ RSpec.describe RecordLinks::Propagator do
         log_event!("Whisper", notes: "Sleep")
         RecordLinks::Guard.reset!
 
-        expect { log_event!("Whisper", notes: "Nap") }.not_to(change { user.prompts.count })
+        expect { log_event!("Whisper", notes: "Nap") }.not_to(change { user.summonses.count })
       end
 
       # THE POINT OF THE SCOPE CHECK. There can be more than one nap in an
@@ -1128,7 +1128,7 @@ RSpec.describe RecordLinks::Propagator do
         log_event!("Whisper", notes: "Nap")
         RecordLinks::Guard.reset!
 
-        expect { log_event!("Whisper", notes: "Nap") }.to change { user.prompts.count }.by(1)
+        expect { log_event!("Whisper", notes: "Nap") }.to change { user.summonses.count }.by(1)
       end
 
       # Answering either one writes the same completion, so nothing is lost by
@@ -1137,68 +1137,68 @@ RSpec.describe RecordLinks::Propagator do
         log_event!("Whisper", notes: "Nap")
         RecordLinks::Guard.reset!
         log_event!("Whisper", notes: "Sleep")
-        answer!(user.prompts.last, user.username, 1.hour.ago.change(usec: 0))
+        answer!(user.summonses.last, user.username, 1.hour.ago.change(usec: 0))
 
         expect(chore.reload.chore_completions.count).to eq(1)
       end
 
       it "asks again once the open one has been answered" do
         log_event!("Whisper", notes: "Nap")
-        answer!(user.prompts.last, user.username, 1.hour.ago.change(usec: 0))
+        answer!(user.summonses.last, user.username, 1.hour.ago.change(usec: 0))
 
-        expect { log_event!("Whisper", notes: "Sleep") }.to change { user.prompts.count }.by(1)
+        expect { log_event!("Whisper", notes: "Sleep") }.to change { user.summonses.count }.by(1)
       end
 
       # A question left sitting unanswered must not swallow tomorrow's - and
       # since the window is measured between the EVENTS, this is also the case
       # where two genuinely distant doings arrive in the same instant. Both
-      # prompts get made now; only the event times say they are separate.
+      # summons get made now; only the event times say they are separate.
       it "asks again for a doing well after the window" do
         log_event!("Whisper", notes: "Nap", at: 3.hours.ago)
         RecordLinks::Guard.reset!
 
-        expect { log_event!("Whisper", notes: "Sleep") }.to change { user.prompts.count }.by(1)
+        expect { log_event!("Whisper", notes: "Sleep") }.to change { user.summonses.count }.by(1)
       end
 
       # Prod, 31 Aug 22:00: events 51933 and 51934 fifty seconds apart, but the
-      # second did not reach the database until 22:21:52 - so the prompts were
-      # 21m42s apart and a guard measuring prompt time asked twice about one
+      # second did not reach the database until 22:21:52 - so the summons were
+      # 21m42s apart and a guard measuring summons time asked twice about one
       # bedtime. The events are what have to be close together.
       #
-      # The backdated `created_at` IS the delivery gap: it puts the open prompt
-      # outside a 15-minute window on prompt time while its event stays a
+      # The backdated `created_at` IS the delivery gap: it puts the open summons
+      # outside a 15-minute window on summons time while its event stays a
       # minute away from the one arriving now.
       it "does not ask twice when the second event arrives late" do
         log_event!("Whisper", notes: "Nap", at: 22.minutes.ago)
-        user.prompts.last.update!(created_at: 22.minutes.ago)
+        user.summonses.last.update!(created_at: 22.minutes.ago)
         RecordLinks::Guard.reset!
 
         expect {
           log_event!("Whisper", notes: "Sleep", at: 21.minutes.ago)
-        }.not_to(change { user.prompts.count })
+        }.not_to(change { user.summonses.count })
       end
 
-      # The open prompt's event is gone - prod destroyed 51934 - so there is no
-      # timestamp to compare and it falls back to when the prompt was made. The
-      # scope survives on the prompt, which is why it is stored there.
+      # The open summons' event is gone - prod destroyed 51934 - so there is no
+      # timestamp to compare and it falls back to when the summons was made. The
+      # scope survives on the summons, which is why it is stored there.
       it "still suppresses when the earlier event has been deleted" do
         event = log_event!("Whisper", notes: "Nap")
         RecordLinks::Guard.reset!
         event.destroy!
 
-        expect { log_event!("Whisper", notes: "Sleep") }.not_to(change { user.prompts.count })
+        expect { log_event!("Whisper", notes: "Sleep") }.not_to(change { user.summonses.count })
       end
 
       # Nothing to compare on, so it asks. Silence about a real second doing is
       # the worse of the two mistakes.
       it "asks again when the open question predates the stored scope" do
         log_event!("Whisper", notes: "Nap")
-        prompt = user.prompts.last
-        prompt.update!(params: prompt.params.to_h.except("scope", :scope))
-        user.action_events.find(prompt.params["event_id"]).destroy!
+        summons = user.summonses.last
+        summons.update!(params: summons.params.to_h.except("scope", :scope))
+        user.action_events.find(summons.params["event_id"]).destroy!
         RecordLinks::Guard.reset!
 
-        expect { log_event!("Whisper", notes: "Sleep") }.to change { user.prompts.count }.by(1)
+        expect { log_event!("Whisper", notes: "Sleep") }.to change { user.summonses.count }.by(1)
       end
 
       it "leaves a question about a DIFFERENT chore alone" do
@@ -1207,7 +1207,7 @@ RSpec.describe RecordLinks::Propagator do
         log_event!("Whisper", notes: "Down")
         RecordLinks::Guard.reset!
 
-        expect { log_event!("Whisper", notes: "Up") }.to change { user.prompts.count }.by(1)
+        expect { log_event!("Whisper", notes: "Up") }.to change { user.summonses.count }.by(1)
       end
     end
 
@@ -1218,18 +1218,18 @@ RSpec.describe RecordLinks::Propagator do
       at = Time.utc(2026, 8, 6, 19, 44)
       log_event!("Whisper", notes: "Down", at: at)
 
-      when_field = user.prompts.last.options.find { |o| o["question"] == "When?" }
+      when_field = user.summonses.last.options.find { |o| o["question"] == "When?" }
       expect(when_field["default"]).to eq(at.in_time_zone(user.timezone).strftime("%Y-%m-%dT%H:%M"))
       expect(when_field["default"]).to match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\z/)
     end
 
     it "completes for whoever was named when the answer comes back" do
       log_event!("Whisper", notes: "Down")
-      prompt = user.prompts.last
+      summons = user.summonses.last
       at = 1.hour.ago.change(usec: 0)
 
-      prompt.update!(response: { "Who did it?" => user.username, "When?" => at.iso8601 })
-      Jil::Executor.trigger(user, :prompt, prompt.with_jil_attrs(status: :complete))
+      summons.update!(response: { "Who did it?" => user.username, "When?" => at.iso8601 })
+      ::Arcana::Casting.invoke(user, :summons, summons.with_arcana_attrs(status: :complete))
 
       expect(chore.reload.chore_completions.count).to eq(1)
     end
@@ -1238,7 +1238,7 @@ RSpec.describe RecordLinks::Propagator do
       log_event!("Whisper", notes: "Down")
       at = 1.hour.ago.change(usec: 0)
 
-      answer!(user.prompts.last, partner.username, at)
+      answer!(user.summonses.last, partner.username, at)
 
       expect(chore.reload.chore_completions.count).to eq(1)
       expect(chore.chore_completions.first.user_id).to eq(partner.id)
@@ -1249,25 +1249,25 @@ RSpec.describe RecordLinks::Propagator do
     # this can't go through the user-scoped `completion_partner`.
     it "logs once when the same answer is delivered twice" do
       log_event!("Whisper", notes: "Down")
-      prompt = user.prompts.last
+      summons = user.summonses.last
       at = 1.hour.ago.change(usec: 0)
 
-      answer!(prompt, partner.username, at)
-      answer!(prompt, partner.username, at)
+      answer!(summons, partner.username, at)
+      answer!(summons, partner.username, at)
 
       expect(chore.reload.chore_completions.count).to eq(1)
     end
 
-    # Under Jil this branch DESTROYED the event, to undo a completion 362 had
+    # Under Arcana this branch DESTROYED the event, to undo a completion 362 had
     # already made from the same log. One row per pairing means there's nothing
     # to undo.
     it "keeps the event and stamps it with the answered time" do
       event = log_event!("Whisper", notes: "Down")
-      prompt = user.prompts.last
+      summons = user.summonses.last
       at = 3.hours.ago.change(usec: 0)
 
-      prompt.update!(response: { "Who did it?" => user.username, "When?" => at.iso8601 })
-      Jil::Executor.trigger(user, :prompt, prompt.with_jil_attrs(status: :complete))
+      summons.update!(response: { "Who did it?" => user.username, "When?" => at.iso8601 })
+      ::Arcana::Casting.invoke(user, :summons, summons.with_arcana_attrs(status: :complete))
 
       expect(ActionEvent.find_by(id: event.id)).to be_present
       expect(event.reload.timestamp).to be_within(1.second).of(at)

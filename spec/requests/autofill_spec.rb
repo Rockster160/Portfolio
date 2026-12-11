@@ -4,7 +4,7 @@ require "rails_helper"
 # data-allow-autofill. Signing in and signing up are the forms that should keep
 # it, so a saved password still fills there; everywhere else stays unmarked.
 RSpec.describe "Forms that keep autofill", type: :request do
-  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 BuddyiOS" } }
+  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 ArcanaFamiliar" } }
 
   it "keeps it on the login, sign-up and app login forms", :aggregate_failures do
     get login_path
@@ -28,15 +28,15 @@ RSpec.describe "Forms that keep autofill", type: :request do
     expect(response.body).not_to include("data-allow-autofill")
   end
 
-  # The task editor and the builder pages have layouts of their own, without the
+  # The spell editor and the builder pages have layouts of their own, without the
   # site's main script, so they load the autofill one by itself.
-  it "turns it off on the task editor and the builder pages", :aggregate_failures do
+  it "turns it off on the spell editor and the builder pages", :aggregate_failures do
     user = create(:user)
     user.update!(password: "password123", password_confirmation: "password123")
     post login_path, params: { user: { username: user.username, password: "password123" } }
     MealBuilder.create!(user: user, name: "Food", items: [])
 
-    get new_jil_task_path
+    get new_arcana_spell_path
     expect(response.body).to match(%r{<script src="/assets/no_autofill[^"]*\.js"})
 
     get meal_builder_path("food")

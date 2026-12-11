@@ -1,4 +1,4 @@
-// Turns panel-widget charts (the shape a Jil task hands Widget.set or Monitor
+// Turns panel-widget charts (the shape a spell hands Widget.set or Monitor
 // data) into Charts-page payloads, and prints JSON for panel_chart_spec.rb.
 
 import esbuild from "esbuild";

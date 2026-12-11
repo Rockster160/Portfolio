@@ -2,17 +2,17 @@
 #
 # Table name: agenda_notification_settings
 #
-#  id                       :bigint           not null, primary key
-#  notify_event_oneoff      :boolean          default(TRUE), not null
-#  notify_event_recurring   :boolean          default(TRUE), not null
-#  notify_task_oneoff       :boolean          default(TRUE), not null
-#  notify_task_recurring    :boolean          default(TRUE), not null
-#  notify_trigger_oneoff    :boolean          default(FALSE), not null
-#  notify_trigger_recurring :boolean          default(FALSE), not null
-#  created_at               :datetime         not null
-#  updated_at               :datetime         not null
-#  agenda_id                :bigint           not null
-#  user_id                  :bigint           not null
+#  id                          :bigint           not null, primary key
+#  notify_event_oneoff         :boolean          default(TRUE), not null
+#  notify_event_recurring      :boolean          default(TRUE), not null
+#  notify_invocation_oneoff    :boolean          default(FALSE), not null
+#  notify_invocation_recurring :boolean          default(FALSE), not null
+#  notify_task_oneoff          :boolean          default(TRUE), not null
+#  notify_task_recurring       :boolean          default(TRUE), not null
+#  created_at                  :datetime         not null
+#  updated_at                  :datetime         not null
+#  agenda_id                   :bigint           not null
+#  user_id                     :bigint           not null
 #
 class AgendaNotificationSetting < ApplicationRecord
   belongs_to :user
@@ -20,18 +20,18 @@ class AgendaNotificationSetting < ApplicationRecord
 
   validates :user_id, uniqueness: { scope: :agenda_id }
 
-  # Triggers default off — the trigger worker already fires its own
-  # Jil/Jarvis action, so a push is opt-in.
+  # Invocations default off — the invocation worker already fires its own
+  # Arcana/Incantation action, so a push is opt-in.
   DEFAULTS = {
-    task_oneoff:        true,
-    task_recurring:     true,
-    event_oneoff:       true,
-    event_recurring:    true,
-    trigger_oneoff:     false,
-    trigger_recurring:  false,
+    task_oneoff:          true,
+    task_recurring:       true,
+    event_oneoff:         true,
+    event_recurring:      true,
+    invocation_oneoff:    false,
+    invocation_recurring: false,
   }.freeze
 
-  PERMITTED_KINDS = %w[task event trigger].freeze
+  PERMITTED_KINDS = %w[task event invocation].freeze
 
   # Returns the persisted row or an unsaved defaults instance so callers
   # can `.notify_for?` uniformly without checking presence.

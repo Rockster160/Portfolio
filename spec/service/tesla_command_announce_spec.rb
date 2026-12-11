@@ -1,13 +1,13 @@
 require "rails_helper"
 
 # Every command sent to the car has to say so. The car acts silently, so without
-# the line there's no audit trail of what Jarvis/the dashboard/automation just
+# the line there's no audit trail of what Incantation/the dashboard/automation just
 # did — and the one time it mattered, a successful pre-conditioning start went
 # unreported and got pressed a second time by hand.
 #
 # It's a `say` and not a `ping`: a push is an interruption, and a car command is
 # either something the person just asked for or automation doing its job.
-# Jil::Methods::Tesla#announce already worked this way; this is the other entry
+# Arcana::Runes::Tesla#announce already worked this way; this is the other entry
 # point (dashboard cell + `car ...` voice commands) catching up.
 RSpec.describe TeslaCommand do
   # `Tesla` forwards everything to a TeslaControl via method_missing, so the
@@ -23,8 +23,8 @@ RSpec.describe TeslaCommand do
       honk: true, doors: true, set_temp: true
     )
     allow(described_class).to receive(:broadcast)
-    allow(::Jarvis).to receive(:say) { |msg, *| says << msg }
-    allow(::Jarvis).to receive(:ping)
+    allow(::Notify).to receive(:say) { |msg, *| says << msg }
+    allow(::Notify).to receive(:ping)
   end
 
   it "says one line for every command, parsed or not, and never pushes it" do
@@ -39,7 +39,7 @@ RSpec.describe TeslaCommand do
     expect(says.uniq.length).to eq(6)
     expect(says[4]).to include("74")
     expect(says[5]).to include("pirouette")
-    expect(::Jarvis).not_to have_received(:ping)
+    expect(::Notify).not_to have_received(:ping)
   end
 
   # The quick path only parses and hands off to TeslaCommandWorker, which

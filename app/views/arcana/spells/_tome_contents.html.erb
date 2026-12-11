@@ -1,0 +1,8 @@
+<% items = (tomes + spells).sort_by { |item| -(item.sort_order || 0) } %>
+<% items.each do |item| %>
+  <% if item.is_a?(Tome) %>
+    <%= render "arcana/spells/tome_row", tome: item, level: level %>
+  <% else %>
+    <%= render "arcana/spells/spell_row", spell: item %>
+  <% end %>
+<% end %>

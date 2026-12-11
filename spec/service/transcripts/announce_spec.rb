@@ -30,10 +30,10 @@ RSpec.describe Transcripts::Announce do
     )
   }
 
-  before { user.byte_conversations.create!(name: "Byte", mode: :buddy) }
+  before { user.conversations.create!(name: "Byte", mode: :familiar) }
 
   def told
-    said = ByteConversation.for_self_initiated(user).byte_messages
+    said = Conversation.for_self_initiated(user).messages
     said.where("metadata->>'source' = ?", "transcript_ready")
   end
 
@@ -86,7 +86,7 @@ RSpec.describe Transcripts::Announce do
   # Holding the claim after a failure would mark him as told about a message
   # that never arrived, and nothing would try again.
   it "puts the claim back when there was nowhere to say it" do
-    user.byte_conversations.destroy_all
+    user.conversations.destroy_all
     every_pass_over_it
 
     expect(described_class.call(transcript)).to be(false)

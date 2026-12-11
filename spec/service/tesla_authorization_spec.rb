@@ -1,8 +1,8 @@
 require "rails_helper"
 
 # Pinning the "Tesla integration is restricted to User.me" guarantee at
-# every entry point: TeslaControl construction, Jarvis voice, and the new
-# Jil method module. If any of these specs fail, a non-me user could drive
+# every entry point: TeslaControl construction, Incantation voice, and the
+# Tesla rune in Arcana. If any of these specs fail, a non-me user could drive
 # the car — which is the whole thing we're guarding against.
 RSpec.describe "Tesla authorization" do
   let(:other_user) {
@@ -39,20 +39,20 @@ RSpec.describe "Tesla authorization" do
     end
   end
 
-  describe Jarvis::Tesla do
-    it "raises Jarvis::Error when valid words are recognized for a non-me user" do
+  describe Incantation::Tesla do
+    it "raises Incantation::Error when valid words are recognized for a non-me user" do
       # Construct directly so we control reserved_words and can guarantee
       # valid_words? returns true (the path we want to exercise).
-      jarvis = described_class.new(other_user, "honk car", [])
-      expect { jarvis.attempt }.to raise_error(Jarvis::Error)
+      speak = described_class.new(other_user, "honk car", [])
+      expect { speak.attempt }.to raise_error(Incantation::Error)
     end
   end
 
-  describe Jil::Methods::Tesla do
-    let(:jil) { instance_double("Jil::Executor", user: other_user, ctx: {}) }
-    let(:methods) { described_class.new(jil) }
+  describe Arcana::Runes::Tesla do
+    let(:arcana) { instance_double("Arcana::Casting", user: other_user, ctx: {}) }
+    let(:methods) { described_class.new(arcana) }
 
-    it "every action returns false for a non-me Jil user without raising" do
+    it "every action returns false for a non-me Arcana user without raising" do
       %i[
         start stop honk flashLights lockDoors unlockDoors
         closeWindows ventWindows popFrunk popTrunk defrost

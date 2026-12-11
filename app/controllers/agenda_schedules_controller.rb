@@ -124,7 +124,7 @@ class AgendaSchedulesController < ApplicationController
       :occurrence_count,
       :notes,
       :location,
-      :trigger_expression,
+      :invocation_expression,
       :all_day,
       :arrive_early_minutes,
       :travel_by,

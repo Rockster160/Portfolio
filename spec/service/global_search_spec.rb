@@ -30,8 +30,8 @@ RSpec.describe GlobalSearch do
       timer:       create(:timer, user: user, name: "Zephyr tea", timer_page: timer_page),
       loose_timer: create(:timer, user: user, name: "Zephyr nap"),
       email:       email_for(user, "Zephyr invoice"),
-      stash:       BuddyMemory.create!(user: user, kind: :stash, content: "zephyr seed packets"),
-      memory:      BuddyMemory.create!(user: user, kind: :concept, content: "zephyr is the cat"),
+      stash:       Lore.create!(user: user, kind: :stash, content: "zephyr seed packets"),
+      lore:        Lore.create!(user: user, kind: :concept, content: "zephyr is the cat"),
       contact:     user.contacts.create!(name: "Zephyr", last_name: "Jones"),
       box:         create(:box, user: user, name: "Zephyr bin"),
     }
@@ -49,7 +49,7 @@ RSpec.describe GlobalSearch do
       timer:   create(:timer, user: other, name: "Zephyr their tea"),
       tpage:   create(:timer_page, user: other, name: "Zephyr their board"),
       email:   email_for(other, "Zephyr their invoice"),
-      stash:   BuddyMemory.create!(user: other, kind: :stash, content: "zephyr their seeds"),
+      stash:   Lore.create!(user: other, kind: :stash, content: "zephyr their seeds"),
       contact: other.contacts.create!(name: "Zephyr Theirs"),
       box:     create(:box, user: other, name: "Zephyr their bin"),
     }
@@ -71,7 +71,7 @@ RSpec.describe GlobalSearch do
   end
 
   def url(path)
-    Buddy::AppPages.url_for(path)
+    Familiar::AppPages.url_for(path)
   end
 
   def search(query, limit: GlobalSearch::PER_GROUP)
@@ -104,7 +104,7 @@ RSpec.describe GlobalSearch do
       [[records[:email].id, url(routes.email_path(records[:email]))]],
     )
     expect(group(results, :stash).pluck(:id)).to eq([records[:stash].id])
-    expect(group(results, :memories).pluck(:id)).to eq([records[:memory].id])
+    expect(group(results, :lore).pluck(:id)).to eq([records[:lore].id])
     expect(group(results, :contacts).pluck(:id, :url)).to eq(
       [[records[:contact].id, url(routes.edit_contact_path(records[:contact]))]],
     )
@@ -147,11 +147,11 @@ RSpec.describe GlobalSearch do
     )
   end
 
-  it "leaves memories out for anyone without the page that shows them" do
+  it "leaves lore out for anyone without the page that shows them" do
     allow(user).to receive(:me?).and_return(false)
 
     expect(group(results, :stash)).to be_empty
-    expect(group(results, :memories)).to be_empty
+    expect(group(results, :lore)).to be_empty
   end
 
   it "returns nothing for a blank query" do

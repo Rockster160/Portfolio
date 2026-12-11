@@ -105,7 +105,7 @@ export async function ensureAgendaServiceWorker() {
 
     await fetch("/push_notification_subscribe", {
       method: "POST",
-      headers: { "Content-Type": "application/json", JarvisPushVersion: "2" },
+      headers: { "Content-Type": "application/json", IncantationPushVersion: "2" },
       body: JSON.stringify(subscriptionData),
       credentials: "same-origin",
     });
@@ -171,7 +171,7 @@ export async function registerAgendaNotifications() {
 
     const response = await fetch("/push_notification_subscribe", {
       method: "POST",
-      headers: { "Content-Type": "application/json", JarvisPushVersion: "2" },
+      headers: { "Content-Type": "application/json", IncantationPushVersion: "2" },
       body: JSON.stringify(subscriptionData),
       credentials: "same-origin",
     });

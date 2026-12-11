@@ -30,7 +30,7 @@ class ChoreListSync
   ].freeze
 
   # Set while this class is doing its own writing. Every write it makes fires
-  # the same `:item` triggers a person's tap does, so each one arrives back at
+  # the same `:item` invocations a person's tap does, so each one arrives back at
   # `dispatch` asking to be interpreted.
   #
   # Not what stops that being acted on — the due-set checks in `item_added` and
@@ -94,8 +94,8 @@ class ChoreListSync
     end
 
     # The uphill half, off the same bus `RecordLinks::Propagator` rides — the
-    # list UI ticks over a socket, Buddy and Jil go through the model, and both
-    # controllers fire their own trigger, so the bus is the only place that
+    # list UI ticks over a socket, the familiar and Arcana go through the model, and both
+    # controllers fire their own invocation, so the bus is the only place that
     # sees all four.
     def dispatch(user, scope, payload)
       return unless scope.to_s == "item"
@@ -108,7 +108,7 @@ class ChoreListSync
       new(user).on_item(fetch(attrs, :name).to_s, action.to_sym, list_id: item_list_id(attrs))
     rescue StandardError => e
       # A mirror is a convenience. It must never take down the tap, the
-      # request, or the automation that fired the trigger.
+      # request, or the automation that invoked it.
       ::Rails.logger.error("[ChoreListSync] dispatch failed: #{e.class}: #{e.message}")
       nil
     end
@@ -241,7 +241,7 @@ class ChoreListSync
   end
 
   # A tick is a completion — the same one the card's tap writes, through the
-  # same service, so pebbles, streak, cooldown and the Jil triggers all behave
+  # same service, so pebbles, streak, cooldown and the attuned spells all behave
   # as if they had tapped it. Anything the mirror did not put there is left
   # alone: ticking a note to yourself must not go looking for a chore to finish.
   def item_removed(name)

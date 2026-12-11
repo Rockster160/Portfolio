@@ -3,7 +3,7 @@
 #
 # No chip while it runs, unlike the transcript passes. That is one GPT call on
 # a couple of kilobytes and it is done in a second or two; a chip on the strip
-# over Buddy would appear and go before anyone read it, and a chip nobody can
+# over the familiar would appear and go before anyone read it, and a chip nobody can
 # read is attention spent for nothing.
 #
 # Takes an id rather than a record so a retry re-reads current state, and gives

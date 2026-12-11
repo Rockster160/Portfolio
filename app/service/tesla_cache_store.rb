@@ -1,5 +1,5 @@
 # Two raw source-of-truth caches + the formatted `:car_data` view that every
-# reader (dashboard, Jarvis, Jil tasks, tire check) consumes.
+# reader (dashboard, Incantation, spells, tire check) consumes.
 #
 #   :tesla_telemetry → fleet-telemetry pushes (raw, deep-merged + section_ts/field_ts)
 #   :tesla_endpoint  → vehicle_data HTTP polls (raw, last response)
@@ -134,7 +134,7 @@ class TeslaCacheStore
     %i[vehicle_state timestamp],
   ].freeze
 
-  # The car_data sections a `tesla_state` trigger can carry. A poll is a full
+  # The car_data sections a `tesla_state` invocation can carry. A poll is a full
   # snapshot, so it carries every one the car reported.
   STATE_SECTIONS = %i[
     location
@@ -160,28 +160,28 @@ class TeslaCacheStore
       refresh_car_data!.tap { |composed| announce_state(composed, STATE_SECTIONS) }
     end
 
-    def telemetry_cache = User.me.caches.get(TELEMETRY_KEY) || {}
-    def endpoint_cache  = User.me.caches.get(ENDPOINT_KEY)  || {}
-    def car_data        = User.me.caches.get(CAR_DATA_KEY)  || {}
+    def telemetry_cache = User.me.crystals.get(TELEMETRY_KEY) || {}
+    def endpoint_cache  = User.me.crystals.get(ENDPOINT_KEY)  || {}
+    def car_data        = User.me.crystals.get(CAR_DATA_KEY)  || {}
 
     def refresh_car_data!
       composed = compose(endpoint_cache, telemetry_cache, car_data)
-      User.me.caches.set(CAR_DATA_KEY, composed)
+      User.me.crystals.set(CAR_DATA_KEY, composed)
       composed
     end
 
     private
 
     # Every report, whether or not anything moved: what is worth keeping is for
-    # the listening task and the readings rules to decide. It carries the
-    # composed sections rather than raw fields, so a listener never has to know
+    # the attuned spell and the readings rules to decide. It carries the
+    # composed sections rather than raw fields, so an attunement never has to know
     # that telemetry sends bar where a poll sends psi.
     def announce_state(composed, sections)
       present = sections.select { |section| composed[section].present? }
       return if present.empty?
 
       state = { sections: present, **composed.slice(*present) }
-      ::Jil.trigger(User.me, :tesla_state, state, auth: :trigger)
+      ::Arcana.invoke(User.me, :tesla_state, state, auth: :invoke)
     end
 
     # Deep-merge incoming telemetry into `current`, dropping `<invalid>` and
@@ -195,7 +195,7 @@ class TeslaCacheStore
       defaulted = apply_invalid_defaults(data)
       cleaned  = strip_invalid(defaulted) || {}
       stamp    = now_ms
-      existing = User.me.caches.get(TELEMETRY_KEY) || {}
+      existing = User.me.crystals.get(TELEMETRY_KEY) || {}
       current  = (existing[:current] || {}).deep_merge(cleaned)
       sections = sections_in_record(cleaned)
       # A route-off record clears every trip field rather than merging the
@@ -216,7 +216,7 @@ class TeslaCacheStore
       entry    = { timestamp: stamp, data: data }
       history  = [entry, *(existing[:history] || [])].first(HISTORY_LIMIT)
 
-      User.me.caches.set(TELEMETRY_KEY, {
+      User.me.crystals.set(TELEMETRY_KEY, {
         current:    current,
         section_ts: section_ts,
         field_ts:   field_ts,
@@ -228,7 +228,7 @@ class TeslaCacheStore
     # The endpoint poll is a full snapshot; replace rather than merge.
     def store_endpoint(payload)
       raw = payload.to_h.deep_symbolize_keys
-      User.me.caches.set(ENDPOINT_KEY, {
+      User.me.crystals.set(ENDPOINT_KEY, {
         current:   raw,
         timestamp: now_ms,
       })

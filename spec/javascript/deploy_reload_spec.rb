@@ -1,13 +1,13 @@
 require "rails_helper"
 
 # "Reload after deploy" had never once worked, and the chain behind it was fine:
-# on the last deploy, task 34 (`startup`) ran at 18:37:40, task 106 read the
-# request flag and fired task 334 at 18:37:43. Three seconds, no errors.
+# on the last deploy, spell 34 (`startup`) ran at 18:37:40, spell 106 read the
+# request flag and fired spell 334 at 18:37:43. Three seconds, no errors.
 #
 # Three seconds after the new Rails boots is the problem. The reload went out as
-# `Global.broadcast_websocket("Jarvis", {reload: true})` — fire and forget, at a
+# `Universal.broadcast_websocket("Incantation", {reload: true})` — fire and forget, at a
 # socket a server restart had just killed, which ActionCable will not reopen
-# until its 12s stale threshold elapses. Nobody was listening. And task 106
+# until its 12s stale threshold elapses. Nobody was listening. And spell 106
 # clears the request flag before firing, so there was nothing left to retry: one
 # missed frame and the request was gone.
 #

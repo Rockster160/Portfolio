@@ -1,13 +1,13 @@
 require "rails_helper"
 
 # FeatureRequest 5. The suite number used to arrive five minutes before the
-# appointment started (prod tasks 347/348), and Rocco is routinely there before
+# appointment started (prod spells 347/348), and Rocco is routinely there before
 # that - traffic, paperwork, leaving early on purpose. So it is said on ARRIVAL
-# now, with the old schedule kept as the backstop for an arrival nobody reports.
+# now, with the old vow kept as the backstop for an arrival nobody reports.
 #
-# The whole reason this is Ruby: Jil has no geometry. No distance, no geocode,
+# The whole reason this is Ruby: Arcana has no geometry. No distance, no geocode,
 # no coordinate type - so "is this arrival AT that appointment" is a question
-# the task cannot ask, and a version that fired on any arrival would read out a
+# the spell cannot ask, and a version that fired on any arrival would read out a
 # clinic's suite number in the supermarket car park.
 RSpec.describe SuiteOnArrival do
   let(:user)    { create(:user) }
@@ -130,21 +130,21 @@ RSpec.describe SuiteOnArrival do
   describe "the scheduled copy" do
     let!(:item) { appointment }
     let!(:scheduled) {
-      user.scheduled_triggers.create!(
-        trigger: "suite-reminder", execute_at: 40.minutes.from_now, source_item: item,
+      user.vows.create!(
+        invoke: "suite-reminder", execute_at: 40.minutes.from_now, source_item: item,
         name: "suite-reminder", offset_seconds: -300, data: {},
       )
     }
 
-    before { allow(::Jil::Schedule).to receive(:cancel) }
+    before { allow(::Arcana::Vows).to receive(:release) }
 
-    # Said once. The -5 minute schedule is the backstop for an arrival nobody
+    # Said once. The -5 minute vow is the backstop for an arrival nobody
     # reported, and once this has fired it is a repeat rather than a backstop.
     it "is taken off the clock once the arrival has said it" do
       arrive
 
-      expect(ScheduledTrigger.where(id: scheduled.id)).not_to exist
-      expect(::Jil::Schedule).to have_received(:cancel)
+      expect(Vow.where(id: scheduled.id)).not_to exist
+      expect(::Arcana::Vows).to have_received(:release)
     end
 
     # The backstop has to survive every arrival that ISN'T this appointment, or
@@ -152,14 +152,15 @@ RSpec.describe SuiteOnArrival do
     it "is left alone when they arrived somewhere else" do
       arrive(away)
 
-      expect(ScheduledTrigger.where(id: scheduled.id)).to exist
+      expect(Vow.where(id: scheduled.id)).to exist
     end
   end
 
-  # Another person's arrival must never read the owner's calendar. The Custom
+  # Another person's arrival must never read the owner's calendar. The Spellbook
   # method is gated on `user.me?` for the same reason every other one there is.
-  it "is only reachable from Jil as the owner" do
-    expect(File.read(Rails.root.join("app/service/jil/methods/custom.rb")))
-      .to match(/suite_on_arrival.*\n.*@jil\.user\.me\?/)
+  it "is only reachable from Arcana as the owner" do
+    source = File.read(Rails.root.join("app/service/arcana/runes/spellbook.rb"))
+
+    expect(source).to match(/suite_on_arrival.*\n.*@casting\.user\.me\?/)
   end
 end

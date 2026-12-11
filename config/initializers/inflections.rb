@@ -18,6 +18,9 @@
 ActiveSupport::Inflector.inflections(:en) do |inflect|
   inflect.acronym "GPT"
   inflect.irregular "cloth", "clothes"
+  inflect.irregular "summons", "summonses"
+  inflect.irregular "omen", "omens"
+  inflect.uncountable "lore"
   # inflect.plural /^(ox)$/i, "\1en"
   # inflect.singular /^(ox)en/i, "\1"
   # inflect.irregular "person", "people"

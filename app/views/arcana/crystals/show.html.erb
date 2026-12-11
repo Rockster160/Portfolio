@@ -1,0 +1,8 @@
+<%= render(
+  "shared/json_lens",
+  data: @crystal.wrap_data,
+  save_url: arcana_crystal_path(@crystal),
+  save_key: "crystal",
+  allow_open: false,
+  title: "JSON Editor",
+) %>

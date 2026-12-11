@@ -9,10 +9,10 @@ module CronParse
   end
 
   # One `|`-separated piece, and the rescue lives HERE rather than around the
-  # whole expression on purpose. A task can name several anchors, and a single
+  # whole expression on purpose. A spell can name several anchors, and a single
   # piece blowing up used to nil the entire result - so one anchor going wrong
-  # took every other anchor's schedule down with it and the task stopped
-  # running. A piece that can't answer drops out; the rest still schedule.
+  # took every other anchor's schedule down with it and the spell stopped
+  # casting. A piece that can't answer drops out; the rest still schedule.
   def resolve_piece(cron_str, user)
     # An anchor ("sun:sunset-5m") names a moment cron has no way to express,
     # because the moment is allowed to move. Either kind may appear on either
@@ -26,7 +26,7 @@ module CronParse
   end
 
   # The anchor keys a cron string depends on, so an anchor that just moved can
-  # find the tasks needing re-resolution without matching on raw text.
+  # find the spells needing re-resolution without matching on raw text.
   def anchors(cron)
     cron.to_s.split(/\s*\|\s*/).filter_map { |str| ::AnchorExpression.parse(str)&.dig(:key) }.uniq
   end
@@ -35,10 +35,10 @@ module CronParse
   #
   # A `complaint` is unreadable: no amount of setting things up later makes
   # "sun:sunset-5" mean anything, so it blocks the save rather than becoming a
-  # task that silently never runs.
+  # spell that silently never casts.
   #
   # A `warning` is readable but not satisfied YET - an anchor that hasn't been
-  # created. That's a legitimate half-finished state: the task is the
+  # created. That's a legitimate half-finished state: the spell is the
   # placeholder and the feeder comes after, or the other way round. Blocking it
   # would force people to build in one particular order.
 
@@ -70,7 +70,7 @@ module CronParse
   def unknown_anchor(key, known)
     return "#{key} doesn't exist yet. Known anchors: #{known.join(", ")}" if known.any?
 
-    "#{key} doesn't exist yet - create one from a Jil task with " \
+    "#{key} doesn't exist yet - create one from a spell with " \
       "Anchor.set(#{key.inspect}, <time>)"
   end
 end

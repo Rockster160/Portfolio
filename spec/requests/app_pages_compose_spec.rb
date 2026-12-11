@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app quick prompt", type: :request do
+RSpec.describe "Familiar app quick prompt", type: :request do
   let(:user) { User.me }
   let!(:issued) { AppDevice.issue!(user, name: "Phone") }
   let(:headers) { { "Authorization" => "Bearer #{issued.last}" } }

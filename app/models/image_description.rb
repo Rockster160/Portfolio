@@ -2,22 +2,22 @@
 #
 # Table name: image_descriptions
 #
-#  id              :bigint           not null, primary key
-#  body            :text             not null
-#  box_key         :string
-#  tags            :jsonb            not null
-#  taken_at        :datetime         not null
-#  created_at      :datetime         not null
-#  updated_at      :datetime         not null
-#  blob_id         :bigint           not null
-#  byte_message_id :bigint
-#  user_id         :bigint           not null
+#  id         :bigint           not null, primary key
+#  body       :text             not null
+#  box_key    :string
+#  tags       :jsonb            not null
+#  taken_at   :datetime         not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  blob_id    :bigint           not null
+#  message_id :bigint
+#  user_id    :bigint           not null
 #
 
 # What a picture is OF, written once, so it can be found again after it has
 # scrolled out of the thread.
 #
-# Buddy::GPT::History sends an image's pixels exactly once and then fades the
+# Familiar::Oracle::History sends an image's pixels exactly once and then fades the
 # message to `[image #1234: IMG_4821.jpeg]`, which is the right trade for cost
 # and the wrong one for recall: a filename is not a thing anybody remembers, and
 # past the replay depth the picture may as well not exist. An inventory photo is
@@ -34,7 +34,7 @@
 class ImageDescription < ApplicationRecord
   belongs_to :user
   belongs_to :blob, class_name: "ActiveStorage::Blob"
-  belongs_to :byte_message, optional: true
+  belongs_to :message, optional: true
 
   validates :body, presence: true
 
@@ -49,7 +49,7 @@ class ImageDescription < ApplicationRecord
   # be turned into the actual pixels in the same turn.
   def wire
     {
-      message_id: byte_message_id,
+      message_id: message_id,
       box:        box_key.presence,
       taken_at:   taken_at&.iso8601,
       what:       body,

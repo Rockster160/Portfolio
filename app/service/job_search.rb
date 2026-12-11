@@ -40,10 +40,10 @@ class JobSearch
   }.freeze
 
   # A typo allowance proportional to the word, floored at one edit so short
-  # names ("Visa") still tolerate a slip. Same ratio Buddy resolves chore names
+  # names ("Visa") still tolerate a slip. Same ratio the familiar resolves chore names
   # with, for the same reason: about a third lets ordinary typos through while a
   # word that simply isn't there matches nothing.
-  FUZZY_RATIO = Buddy::ToolContext::FUZZY_TOLERANCE
+  FUZZY_RATIO = Familiar::TalentContext::FUZZY_TOLERANCE
 
   # `jobs` is any relation — already narrowed by status, if the page did that —
   # so filtering and searching compose instead of competing.
@@ -160,7 +160,7 @@ class JobSearch
       next false if candidate.blank?
 
       allowance = [1, (candidate.length * FUZZY_RATIO).floor].max
-      Buddy::ToolContext.levenshtein(token, candidate) <= allowance
+      Familiar::TalentContext.levenshtein(token, candidate) <= allowance
     }
   end
 

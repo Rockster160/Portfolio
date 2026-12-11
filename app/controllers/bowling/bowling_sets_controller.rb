@@ -11,7 +11,7 @@ module Bowling
     def create
       @league = find_or_create_league
       @set.league_id ||= @league.id
-      jil_trigger(:bowling, { league: @league.id })
+      invoke_scope(:bowling, { league: @league.id })
 
       if @set.update(bowling_params)
         @set.games.each(&:save) # Hack because double gutter isn't registering as a change to games
@@ -39,17 +39,17 @@ module Bowling
       if @set.update(bowling_params)
         # game_vals = params.dig(:bowling_set, :games_attributes).values
         # game_num = game_vals.max { |game| game[:game_num].to_i }
-        # jil_trigger(:bowling, {})
+        # invoke_scope(:bowling, {})
         started_frame_9 = submitted_games.any? { |game|
           next false unless game[:game_num] == "3"
 
           game.dig(:frames_details, "8", :throw1).present? # 8 is index, so frame 9
         }
         if started_frame_9 && current_user.admin?
-          unless User.me.caches.get(:bowlingCarStarted)
-            User.me.caches.set(:bowlingCarStarted, true)
-            Jarvis.say("Starting car for 9th frame")
-            Jarvis.command(current_user, "Take me home") if Rails.env.production?
+          unless User.me.crystals.get(:bowlingCarStarted)
+            User.me.crystals.set(:bowlingCarStarted, true)
+            Notify.say("Starting car for 9th frame")
+            Incantation.speak(current_user, "Take me home") if Rails.env.production?
           end
         end
         if params[:throw_update].present?

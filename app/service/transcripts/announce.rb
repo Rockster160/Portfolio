@@ -22,7 +22,7 @@ module Transcripts
 
     SOURCE = "transcript_ready".freeze
 
-    # Ready to be read and nowhere to say so - a thread with no live Buddy
+    # Ready to be read and nowhere to say so - a thread with no live familiar
     # conversation in it. Raised rather than returned, so it goes back through
     # the one path that puts the claim back.
     Untellable = Class.new(StandardError)
@@ -78,7 +78,7 @@ module Transcripts
       owner = transcript.owner
       return nil if owner.nil?
 
-      ByteConversation.for_self_initiated(owner)
+      Conversation.for_self_initiated(owner)
     end
 
     # THE CLEANED READ, not the spoken one. The page opens on the words as they
@@ -87,11 +87,11 @@ module Transcripts
     # to the spoken read would be answering a different sentence. The switch
     # back is one tap and it is in the URL either way.
     def send!(transcript, target)
-      Buddy::CompanionDelivery.deliver_plain(
+      Familiar::CompanionDelivery.deliver_plain(
         user:         transcript.owner,
         conversation: target,
         text:         "#{said(transcript)}\n\n#{transcript.reading_url(read: :clean)}",
-        metadata:     { "kind" => "buddy", "source" => SOURCE, "transcript_id" => transcript.id },
+        metadata:     { "kind" => "familiar", "source" => SOURCE, "transcript_id" => transcript.id },
         push_title:   push_title(transcript),
       )
     end

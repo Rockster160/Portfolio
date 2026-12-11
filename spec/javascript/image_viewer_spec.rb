@@ -8,7 +8,7 @@ require "rails_helper"
 # off the screen with no way back, on a surface that has no scrollbar to tell
 # you where you are. So the clamp is the part worth testing, and it's the part
 # kept free of the DOM in order to be testable.
-RSpec.describe "Byte image viewer" do
+RSpec.describe "Familiar image viewer" do
   let(:out) { JsRunner.output("spec/javascript/image_viewer_runner.js") }
 
   describe "panning" do

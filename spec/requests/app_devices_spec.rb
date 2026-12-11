@@ -1,6 +1,6 @@
 require "rails_helper"
 
-RSpec.describe "Buddy app device settings", type: :request do
+RSpec.describe "Familiar app device settings", type: :request do
   let(:user) { User.me }
   let!(:issued) { AppDevice.issue!(user, name: "Phone", apns_token: "cafe") }
   let(:device) { issued.first }
@@ -23,7 +23,7 @@ RSpec.describe "Buddy app device settings", type: :request do
         push_badges:             "false",
         location_mode:           "continuous",
         location_minimum_meters: "9000",
-        push_channels:           ["", "byte", "nonsense"],
+        push_channels:           ["", "familiar", "nonsense"],
         made_up:                 "1",
       },
     }, headers: headers
@@ -32,7 +32,7 @@ RSpec.describe "Buddy app device settings", type: :request do
       "push_badges"             => false,
       "location_mode"           => "continuous",
       "location_minimum_meters" => 2000,
-      "push_channels"           => ["byte"],
+      "push_channels"           => ["familiar"],
     )
     expect(AppDevicePushWorker).to have_received(:perform_async).with(device.id, { "settings" => true })
   end
@@ -81,7 +81,7 @@ RSpec.describe "Buddy app device settings", type: :request do
     page = Nokogiri::HTML(response.body)
     expect(page.at("#feature-toggle-battery")["disabled"]).to be_nil
     expect(page.at("#feature-toggle-location")["disabled"]).to eq("disabled")
-    expect(page.css("[data-buddy-allow]").to_a.pluck("data-buddy-allow")).to include("location", "health")
+    expect(page.css("[data-familiar-allow]").to_a.pluck("data-familiar-allow")).to include("location", "health")
   end
 
   # Asked for before it's allowed, a feature waits instead of going back to
@@ -136,13 +136,13 @@ RSpec.describe "Buddy app device settings", type: :request do
       get app_device_path(device), headers: headers
 
       page = Nokogiri::HTML(response.body)
-      expect(page.at("#feature-location")["data-buddy-waiting"]).not_to be_nil
+      expect(page.at("#feature-location")["data-familiar-waiting"]).not_to be_nil
       expect(page.at("#feature-toggle-location")["checked"]).to eq("checked")
       expect(page.at("#feature-toggle-location")["disabled"]).to be_nil
-      expect(page.at("#feature-location [data-buddy-permission-note]").text).to eq("Waiting for permission")
-      expect(page.at("#feature-location [data-buddy-waiting-hint]").text).to include("set to Always")
-      expect(page.at("#feature-location label [data-buddy-waiting-hint]")).to be_nil
-      expect(page.at("#feature-location [data-buddy-allow]").text).to eq("Check again")
+      expect(page.at("#feature-location [data-familiar-permission-note]").text).to eq("Waiting for permission")
+      expect(page.at("#feature-location [data-familiar-waiting-hint]").text).to include("set to Always")
+      expect(page.at("#feature-location label [data-familiar-waiting-hint]")).to be_nil
+      expect(page.at("#feature-location [data-familiar-allow]").text).to eq("Check again")
     end
   end
 
@@ -154,20 +154,20 @@ RSpec.describe "Buddy app device settings", type: :request do
     expect(Nokogiri::HTML(response.body).at("#feature-live_activities")).to be_nil
   end
 
-  it "opens to a chat or a board this person has, and Buddy otherwise", :aggregate_failures do
-    chat = user.byte_conversations.create!(mode: :buddy, name: "Errands")
-    board = user.byte_conversations.create!(mode: :buddy, name: "Chores", metadata: { board: true })
-    theirs = create(:user).byte_conversations.create!(mode: :buddy, name: "Not yours")
+  it "opens to a chat or a hearth this person has, and Familiar otherwise", :aggregate_failures do
+    chat = user.conversations.create!(mode: :familiar, name: "Errands")
+    hearth = user.conversations.create!(mode: :familiar, name: "Chores", metadata: { hearth: true })
+    theirs = create(:user).conversations.create!(mode: :familiar, name: "Not yours")
     json = headers.merge("Accept" => "application/json")
 
     get app_device_path(device), headers: headers
     picker = Nokogiri::HTML(response.body).at("select[name='preferences[opens_to]']")
     choices = picker.css("option").pluck("value")
-    expect(choices).to include("", "chat:#{chat.id}", "board:#{board.id}")
+    expect(choices).to include("", "chat:#{chat.id}", "hearth:#{hearth.id}")
 
-    opens_to = { preferences: { opens_to: "board:#{board.id}" } }
+    opens_to = { preferences: { opens_to: "hearth:#{hearth.id}" } }
     patch app_device_path(device), params: opens_to, headers: json, as: :json
-    expect(response.parsed_body.dig("preferences", "opens_to")).to eq("board:#{board.id}")
+    expect(response.parsed_body.dig("preferences", "opens_to")).to eq("hearth:#{hearth.id}")
 
     opens_to = { preferences: { opens_to: "chat:#{theirs.id}" } }
     patch app_device_path(device), params: opens_to, headers: json, as: :json
@@ -253,7 +253,7 @@ RSpec.describe "Buddy app device settings", type: :request do
       expect(page.at("[data-opens-search]")["value"]).to eq("Groceries")
     end
 
-    it "leaves a Buddy device's page as it was" do
+    it "leaves a Familiar device's page as it was" do
       get app_device_path(device), headers: headers
 
       expect(Nokogiri::HTML(response.body).at("[data-lists-menu], [data-lists-opens-to]")).to be_nil

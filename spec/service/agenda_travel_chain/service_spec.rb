@@ -14,14 +14,14 @@ RSpec.describe AgendaTravelChain::Service do
   # All other from/to pairs default to 600s.
   let(:drive_matrix) {
     {
-      ["Home St", "Office"]   => 600,    # 10 min
-      ["Office",  "Home St"]  => 600,
-      ["Home St", "Gym"]      => 1200,   # 20 min
-      ["Gym",     "Home St"]  => 1200,
-      ["Office",  "Gym"]      => 600,    # 10 min
-      ["Gym",     "Office"]   => 600,
-      ["Home St", "Far"]      => 7200,   # 2 hours
-      ["Far",     "Home St"]  => 7200,
+      ["Home St", "Office"]  => 600,    # 10 min
+      ["Office",  "Home St"] => 600,
+      ["Home St", "Gym"]     => 1200,   # 20 min
+      ["Gym",     "Home St"] => 1200,
+      ["Office",  "Gym"]     => 600,    # 10 min
+      ["Gym",     "Office"]  => 600,
+      ["Home St", "Far"]     => 7200,   # 2 hours
+      ["Far",     "Home St"] => 7200,
     }
   }
 
@@ -52,11 +52,11 @@ RSpec.describe AgendaTravelChain::Service do
 
   def make_event(name:, start_at:, end_at:, location:, **rest)
     agenda.agenda_items.create!(
-      name:      name,
-      kind:      :event,
-      start_at:  start_at,
-      end_at:    end_at,
-      location:  location,
+      name:     name,
+      kind:     :event,
+      start_at: start_at,
+      end_at:   end_at,
+      location: location,
       **rest,
     )
   end
@@ -70,7 +70,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "writes solo metadata for a single isolated event" do
       evt = make_event(
-        name: "Solo meeting",
+        name:     "Solo meeting",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
@@ -116,7 +116,7 @@ RSpec.describe AgendaTravelChain::Service do
       }
 
       evt = make_event(
-        name: "Dinner",
+        name:     "Dinner",
         start_at: Time.zone.parse("2026-06-18 20:00"),
         end_at:   Time.zone.parse("2026-06-18 22:00"),
         location: "Texas Roadhouse",
@@ -168,13 +168,13 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "chains two events when going home in between wouldn't fit" do
       a = make_event(
-        name: "Meeting A",
+        name:     "Meeting A",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
       )
       b = make_event(
-        name: "Workout",
+        name:     "Workout",
         start_at: Time.zone.parse("2026-06-18 15:15"),
         end_at:   Time.zone.parse("2026-06-18 16:15"),
         location: "Gym",
@@ -195,13 +195,13 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "does NOT chain when the gap is large enough to go home" do
       a = make_event(
-        name: "Morning meeting",
+        name:     "Morning meeting",
         start_at: Time.zone.parse("2026-06-18 09:00"),
         end_at:   Time.zone.parse("2026-06-18 10:00"),
         location: "Office",
       )
       b = make_event(
-        name: "Evening workout",
+        name:     "Evening workout",
         start_at: Time.zone.parse("2026-06-18 18:00"),
         end_at:   Time.zone.parse("2026-06-18 19:00"),
         location: "Gym",
@@ -217,20 +217,20 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "excludes nonav events from the chain entirely" do
       a = make_event(
-        name: "Office",
+        name:     "Office",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
       )
       _virtual = make_event(
-        name: "Virtual meeting",
+        name:     "Virtual meeting",
         start_at: Time.zone.parse("2026-06-18 15:05"),
         end_at:   Time.zone.parse("2026-06-18 15:15"),
         location: "Some place",
         notes:    "nonav",
       )
       c = make_event(
-        name: "Gym",
+        name:     "Gym",
         start_at: Time.zone.parse("2026-06-18 15:20"),
         end_at:   Time.zone.parse("2026-06-18 16:20"),
         location: "Gym",
@@ -254,14 +254,14 @@ RSpec.describe AgendaTravelChain::Service do
     # forward from a location the car never reached.
     it "keeps a bike event's own travel band but never chains it to a neighbour" do
       ride = make_event(
-        name: "Ride to the gym",
+        name:     "Ride to the gym",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Gym",
         notes:    "bike",
       )
       after = make_event(
-        name: "Meeting",
+        name:     "Meeting",
         start_at: Time.zone.parse("2026-06-18 15:15"),
         end_at:   Time.zone.parse("2026-06-18 16:15"),
         location: "Office",
@@ -287,20 +287,20 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "breaks the chain when a bike event sits between two drives" do
       a = make_event(
-        name: "Office",
+        name:     "Office",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
       )
       make_event(
-        name: "Quick ride",
+        name:     "Quick ride",
         start_at: Time.zone.parse("2026-06-18 15:05"),
         end_at:   Time.zone.parse("2026-06-18 15:15"),
         location: "Gym",
         notes:    "bike",
       )
       c = make_event(
-        name: "Gym session",
+        name:     "Gym session",
         start_at: Time.zone.parse("2026-06-18 15:20"),
         end_at:   Time.zone.parse("2026-06-18 16:20"),
         location: "Gym",
@@ -530,9 +530,9 @@ RSpec.describe AgendaTravelChain::Service do
       end
     end
 
-    it "echoes bike into the stored overrides so the Jil travel tasks can read it" do
+    it "echoes bike into the stored overrides so the travel spells can read it" do
       ride = make_event(
-        name: "Ride",
+        name:     "Ride",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Gym",
@@ -545,7 +545,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "skips all_day events from chain candidacy" do
       make_event(
-        name: "Holiday",
+        name:     "Holiday",
         start_at: Time.zone.parse("2026-06-18 00:00"),
         end_at:   Time.zone.parse("2026-06-19 00:00"),
         location: "Office",
@@ -560,7 +560,7 @@ RSpec.describe AgendaTravelChain::Service do
       allow(::AddressBook).to receive(:non_travelable?).and_call_original
 
       virtual = make_event(
-        name: "Standup",
+        name:     "Standup",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "https://meet.google.com/abc-defg-hij",
@@ -584,7 +584,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "skips events with blank locations" do
       no_loc = make_event(
-        name: "Phone call",
+        name:     "Phone call",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "",
@@ -595,7 +595,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "clears stale chain metadata when an event drops out (location cleared)" do
       a = make_event(
-        name: "A",
+        name:     "A",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
@@ -634,7 +634,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "is a no-op on a second run when inputs are unchanged (fingerprint short-circuit)" do
       make_event(
-        name: "Solo",
+        name:     "Solo",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
@@ -654,7 +654,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     # The other half of the short-circuit, and the one prod got wrong: a start
     # that MOVED is not unchanged input. `leave_at` is read verbatim by
-    # Buddy::Context#leave_by and AgendaBriefing#travel_line, so a stale one is
+    # Familiar::Context#leave_by and AgendaBriefing#travel_line, so a stale one is
     # quoted to the person as fact — agenda_items 1069 ended up with a leave_at
     # 34 seconds AFTER its own start.
     it "rewrites leave_at when the start moves" do
@@ -677,7 +677,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "uses before: list's first entry as the incoming location for chain math" do
       a = make_event(
-        name: "Stop on the way",
+        name:     "Stop on the way",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
@@ -785,7 +785,7 @@ RSpec.describe AgendaTravelChain::Service do
     describe "from:/to: overrides" do
       it "uses from: as the drive origin and labels travel_from accordingly" do
         evt = make_event(
-          name: "Pickup detour",
+          name:     "Pickup detour",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Office",
@@ -802,7 +802,7 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "treats to: as a POST-event leg from event location → to: destination" do
         evt = make_event(
-          name: "Leave",
+          name:     "Leave",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Office",
@@ -824,7 +824,7 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "combines from: (incoming origin) and to: (outgoing endpoint) independently" do
         evt = make_event(
-          name: "Explicit nav",
+          name:     "Explicit nav",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Office",
@@ -844,7 +844,7 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "short-circuits incoming drive to 0 when from: matches the event's location" do
         evt = make_event(
-          name: "Return Home",
+          name:     "Return Home",
           start_at: Time.zone.parse("2026-06-18 20:00"),
           end_at:   Time.zone.parse("2026-06-18 21:00"),
           location: "Greens Lake Campground",
@@ -863,7 +863,7 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "short-circuits post-travel to 0 when to: matches the event's location" do
         evt = make_event(
-          name: "Stay put",
+          name:     "Stay put",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Greens Lake Campground",
@@ -879,7 +879,7 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "adds a default return-home leg when there's no to: override (solo tail)" do
         evt = make_event(
-          name: "No outbound",
+          name:     "No outbound",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Office",
@@ -945,13 +945,13 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "breaks the travel chain when a successor declares an explicit from:" do
         a = make_event(
-          name: "Meeting A",
+          name:     "Meeting A",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Office",
         )
         b = make_event(
-          name: "Workout",
+          name:     "Workout",
           start_at: Time.zone.parse("2026-06-18 15:15"),
           end_at:   Time.zone.parse("2026-06-18 16:15"),
           location: "Gym",
@@ -969,7 +969,7 @@ RSpec.describe AgendaTravelChain::Service do
 
       it "uses before: as the incoming first stop independent of to:" do
         evt = make_event(
-          name: "Stop first",
+          name:     "Stop first",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Home St",
@@ -1034,7 +1034,7 @@ RSpec.describe AgendaTravelChain::Service do
         # chains behind a back-to-back predecessor at the same address, the
         # chain-derived travel_minutes=0 used to overwrite the schedule's
         # cached from-Home baseline (e.g. 10m), poisoning every future
-        # phantom and stripping prepare/go triggers across the calendar.
+        # phantom and stripping prepare/go vows across the calendar.
         schedule = create(:agenda_schedule, agenda: agenda, name: "TMS", start_time: "14:00",
           duration_minutes: 60, recurrence: { freq: "weekdays" },
           starts_on: Date.parse("2026-06-01"))
@@ -1050,7 +1050,7 @@ RSpec.describe AgendaTravelChain::Service do
         schedule.agenda_items.delete_all
 
         predecessor = make_event(
-          name: "Prep",
+          name:     "Prep",
           start_at: Time.zone.parse("2026-06-22 13:40"),
           end_at:   Time.zone.parse("2026-06-22 14:00"),
           location: "Office",
@@ -1111,35 +1111,35 @@ RSpec.describe AgendaTravelChain::Service do
 
     describe "chain-flip refire" do
       # write_metadata uses update_columns to avoid recursive self-fire,
-      # which also bypasses after_commit — so Task 388 ("Agenda Travel
+      # which also bypasses after_commit — so Spell 388 ("Agenda Travel
       # Schedule") never sees the chain_predecessor_id flip and its
       # already-scheduled prepare/go go stale. The Service must emit
       # :agenda_item :updated explicitly when chain state changes.
-      def collect_triggers
-        triggers = []
-        allow(::Jil::Executor).to receive(:trigger) { |*args, **_kw|
-          triggers << args
+      def collect_invocations
+        invocations = []
+        allow(::Arcana::Casting).to receive(:invoke) { |*args, **_kw|
+          invocations << args
           nil
         }
-        triggers
+        invocations
       end
 
-      def flips_for(triggers, evt)
-        # Jil::Executor.trigger receives (user, scope, data, auth: …) — the
-        # AgendaItem with execution_attrs is the data positional, args[2].
-        triggers.count { |args|
+      def flips_for(invocations, evt)
+        # ::Arcana::Casting.invoke receives (user, scope, data, auth: …) — the
+        # AgendaItem with cast_attrs is the data positional, args[2].
+        invocations.count { |args|
           payload = args[2]
           args[1] == :agenda_item &&
-            payload.respond_to?(:execution_attrs) &&
-            payload.execution_attrs.is_a?(::Hash) &&
-            payload.execution_attrs[:action] == :updated &&
+            payload.respond_to?(:cast_attrs) &&
+            payload.cast_attrs.is_a?(::Hash) &&
+            payload.cast_attrs[:action] == :updated &&
             payload.id == evt.id
         }
       end
 
       it "fires :agenda_item :updated on BOTH sides when a link forms" do
         a = make_event(
-          name: "Prep",
+          name:     "Prep",
           start_at: Time.zone.parse("2026-06-22 13:40"),
           end_at:   Time.zone.parse("2026-06-22 14:00"),
           location: "Office",
@@ -1149,7 +1149,7 @@ RSpec.describe AgendaTravelChain::Service do
         # A exists at time of create), then B is added and we explicitly
         # rerun the Service to detect the new chain link.
         b = make_event(
-          name: "TMS",
+          name:     "TMS",
           start_at: Time.zone.parse("2026-06-22 14:00"),
           end_at:   Time.zone.parse("2026-06-22 15:00"),
           location: "Office",
@@ -1161,26 +1161,26 @@ RSpec.describe AgendaTravelChain::Service do
         b.update_columns(metadata: b.metadata.except("travel"))
         a.update_columns(metadata: a.metadata.except("travel"))
 
-        triggers = collect_triggers
+        invocations = collect_invocations
         described_class.new(user, Date.new(2026, 6, 22)).run
 
-        # B gains a predecessor, A gains a successor. Both are Task 388's
+        # B gains a predecessor, A gains a successor. Both are Spell 388's
         # business: the predecessor decides B's prepare/go, the successor
         # decides whether A keeps its drive-home. Watching only the
         # predecessor left A's nav-home un-reconsidered.
-        expect(flips_for(triggers, b)).to eq(1)
-        expect(flips_for(triggers, a)).to eq(1)
+        expect(flips_for(invocations, b)).to eq(1)
+        expect(flips_for(invocations, a)).to eq(1)
       end
 
       it "fires for the event BEFORE one that just became a bike ride" do
         a = make_event(
-          name: "Meeting",
+          name:     "Meeting",
           start_at: Time.zone.parse("2026-06-22 13:00"),
           end_at:   Time.zone.parse("2026-06-22 14:00"),
           location: "Office",
         )
         b = make_event(
-          name: "Ride",
+          name:     "Ride",
           start_at: Time.zone.parse("2026-06-22 14:15"),
           end_at:   Time.zone.parse("2026-06-22 15:00"),
           location: "Gym",
@@ -1188,21 +1188,21 @@ RSpec.describe AgendaTravelChain::Service do
         described_class.new(user, Date.new(2026, 6, 22)).run
         expect(a.reload.metadata.dig("travel", "chain_successor_id")).to eq(b.id)
 
-        triggers = collect_triggers
+        invocations = collect_invocations
         b.update_columns(notes: "bike")
         described_class.new(user, Date.new(2026, 6, 22)).run
 
         # A only loses a successor — nothing about its predecessor changes —
-        # but Task 388 has to put back the drive-home it removed while the
+        # but Spell 388 has to put back the drive-home it removed while the
         # link existed.
         expect(a.reload.metadata.dig("travel", "chain_successor_id")).to be_nil
-        expect(flips_for(triggers, a)).to eq(1)
-        expect(flips_for(triggers, b)).to eq(1)
+        expect(flips_for(invocations, a)).to eq(1)
+        expect(flips_for(invocations, b)).to eq(1)
       end
 
       it "does NOT refire when chain state is unchanged across runs" do
         evt = make_event(
-          name: "Solo",
+          name:     "Solo",
           start_at: Time.zone.parse("2026-06-22 14:00"),
           end_at:   Time.zone.parse("2026-06-22 15:00"),
           location: "Office",
@@ -1210,22 +1210,22 @@ RSpec.describe AgendaTravelChain::Service do
         # Establish baseline first.
         described_class.new(user, Date.new(2026, 6, 22)).run
 
-        triggers = collect_triggers
+        invocations = collect_invocations
         # Second run — fingerprint matches, write skipped, no refire.
         described_class.new(user, Date.new(2026, 6, 22)).run
 
-        expect(flips_for(triggers, evt)).to eq(0)
+        expect(flips_for(invocations, evt)).to eq(0)
       end
 
       it "fires :agenda_item :updated when an occurrence becomes unchained (predecessor removed)" do
         a = make_event(
-          name: "Prep",
+          name:     "Prep",
           start_at: Time.zone.parse("2026-06-22 13:40"),
           end_at:   Time.zone.parse("2026-06-22 14:00"),
           location: "Office",
         )
         b = make_event(
-          name: "TMS",
+          name:     "TMS",
           start_at: Time.zone.parse("2026-06-22 14:00"),
           end_at:   Time.zone.parse("2026-06-22 15:00"),
           location: "Office",
@@ -1237,11 +1237,11 @@ RSpec.describe AgendaTravelChain::Service do
         # A goes away — B's chain dissolves.
         a.destroy!
 
-        triggers = collect_triggers
+        invocations = collect_invocations
         described_class.new(user, Date.new(2026, 6, 22)).run
 
         expect(b.reload.metadata.dig("travel", "chain_predecessor_id")).to be_nil
-        expect(flips_for(triggers, b)).to eq(1)
+        expect(flips_for(invocations, b)).to eq(1)
       end
     end
 
@@ -1251,14 +1251,14 @@ RSpec.describe AgendaTravelChain::Service do
         # location (Gym) is 600s. B starts 15:05 at Gym — the gap
         # (14:55 leave-by) is BEFORE A's end + via-drive (15:10), so chain.
         a = make_event(
-          name: "Leave",
+          name:     "Leave",
           start_at: Time.zone.parse("2026-06-18 14:00"),
           end_at:   Time.zone.parse("2026-06-18 15:00"),
           location: "Home St",
           notes:    "to:Office",
         )
         b = make_event(
-          name: "Arrive",
+          name:     "Arrive",
           start_at: Time.zone.parse("2026-06-18 15:05"),
           end_at:   Time.zone.parse("2026-06-18 16:00"),
           location: "Gym",
@@ -1274,14 +1274,14 @@ RSpec.describe AgendaTravelChain::Service do
       it "does not chain when the via-to: route fits within the gap" do
         # A ends 12:00, to:Office. B starts 16:00 at Gym — plenty of slack.
         a = make_event(
-          name: "Meeting",
+          name:     "Meeting",
           start_at: Time.zone.parse("2026-06-18 11:00"),
           end_at:   Time.zone.parse("2026-06-18 12:00"),
           location: "Home St",
           notes:    "to:Office",
         )
         b = make_event(
-          name: "Workout",
+          name:     "Workout",
           start_at: Time.zone.parse("2026-06-18 16:00"),
           end_at:   Time.zone.parse("2026-06-18 17:00"),
           location: "Gym",
@@ -1297,14 +1297,14 @@ RSpec.describe AgendaTravelChain::Service do
 
     it "uses after: list's last entry as the outgoing location for next chain decision" do
       a = make_event(
-        name: "A",
+        name:     "A",
         start_at: Time.zone.parse("2026-06-18 14:00"),
         end_at:   Time.zone.parse("2026-06-18 15:00"),
         location: "Office",
         notes:    "after:Gym",
       )
       b = make_event(
-        name: "B",
+        name:     "B",
         start_at: Time.zone.parse("2026-06-18 16:00"),
         end_at:   Time.zone.parse("2026-06-18 17:00"),
         location: "Office",

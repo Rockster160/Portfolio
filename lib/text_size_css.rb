@@ -1,14 +1,14 @@
 # Ties every pixel font size in the compiled stylesheets to Text size, so nothing
-# drawn on a Byte page has to opt in one rule at a time.
+# drawn on a Familiar page has to opt in one rule at a time.
 #
-# `font-size: 12px` becomes `font-size: calc(12px * var(--byte-font-scale, 1))`,
+# `font-size: 12px` becomes `font-size: calc(12px * var(--familiar-font-scale, 1))`,
 # and the same for line heights and the size in a `font:` shorthand. Pages that
 # never set the variable multiply by 1 and come out exactly as written. A size
 # that's already a calc, clamp, em, rem or percentage is left alone: it either
 # follows its parent, which is scaled, or was sized against something else on
-# purpose, like the board's circles.
+# purpose, like the hearth's circles.
 module TextSizeCss
-  VARIABLE = "--byte-font-scale".freeze
+  VARIABLE = "--familiar-font-scale".freeze
   # Bumped whenever the rewrite changes, so Sprockets compiles again instead of
   # serving what it cached under the old one.
   VERSION = "1".freeze

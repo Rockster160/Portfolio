@@ -8,7 +8,7 @@ import QuestRotation from "./rotation";
 import { bindIconStack } from "../../icon_stack";
 import { bindShownPills } from "./shown_pills";
 import { loadIconPool } from "../../icon_picker";
-import { createSearchPicker } from "../../prompt_search";
+import { createSearchPicker } from "../../summons_search";
 
 // "Shovel counts ×2" or "Rock logs nothing".
 const RULE_KINDS = [["scale", "counts ×"], ["quiet", "logs and fires nothing"]];

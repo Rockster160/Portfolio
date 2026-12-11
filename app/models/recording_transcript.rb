@@ -2,25 +2,25 @@
 #
 # Table name: recording_transcripts
 #
-#  id                   :bigint           not null, primary key
-#  error                :string
-#  finished_at          :datetime
-#  kind                 :integer          default("notes"), not null
-#  relayed_at           :datetime
-#  result               :jsonb            not null
-#  session              :string
-#  started_at           :datetime
-#  status               :integer          default("waiting"), not null
-#  style                :string
-#  title                :string
-#  version              :integer          default(1), not null
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  byte_conversation_id :bigint
-#  job_application_id   :bigint
-#  job_note_id          :bigint
-#  job_transcript_id    :bigint
-#  user_id              :bigint           not null
+#  id                 :bigint           not null, primary key
+#  error              :string
+#  finished_at        :datetime
+#  kind               :integer          default("notes"), not null
+#  relayed_at         :datetime
+#  result             :jsonb            not null
+#  session            :string
+#  started_at         :datetime
+#  status             :integer          default("waiting"), not null
+#  style              :string
+#  title              :string
+#  version            :integer          default(1), not null
+#  created_at         :datetime         not null
+#  updated_at         :datetime         not null
+#  conversation_id    :bigint
+#  job_application_id :bigint
+#  job_note_id        :bigint
+#  job_transcript_id  :bigint
+#  user_id            :bigint           not null
 #
 
 # A recording on its way to becoming a transcript, made on the Mac Mini
@@ -50,7 +50,7 @@
 # end of what was said.
 class RecordingTranscript < ApplicationRecord
   belongs_to :user
-  belongs_to :byte_conversation, optional: true
+  belongs_to :conversation, optional: true
   belongs_to :job_application, optional: true
   belongs_to :job_transcript, optional: true
   # The beat an uploaded recording was handed over against.
@@ -102,7 +102,7 @@ class RecordingTranscript < ApplicationRecord
     pieces = VoiceNoteAudio.where(user: user, session: session.to_s)
     return nil unless pieces.exists?
 
-    notes = Buddy::VoiceNotes.latest_for(user, session)
+    notes = Familiar::VoiceNotes.latest_for(user, session)
     record = (
       begin
         find_or_create_by!(user: user, session: session.to_s) { |made| made.kind = :notes }
@@ -112,9 +112,9 @@ class RecordingTranscript < ApplicationRecord
     )
     latest = pieces.order(:started_at).last
     record.update!(
-      style:             record.style || notes&.metadata&.dig("style") || latest.style,
-      byte_conversation: record.byte_conversation || notes&.byte_conversation ||
-        latest.byte_conversation,
+      style:        record.style || notes&.metadata&.dig("style") || latest.style,
+      conversation: record.conversation || notes&.conversation ||
+        latest.conversation,
     )
     record.request!
   end
@@ -214,7 +214,7 @@ class RecordingTranscript < ApplicationRecord
   def deliver
     case kind.to_sym
     when :notes
-      Buddy::VoiceNotes::Recording.apply!(self)
+      Familiar::VoiceNotes::Recording.apply!(self)
       Transcripts::FromInterview.call(self)
     when :upload then Transcripts::FromRecording.call(self)
     end

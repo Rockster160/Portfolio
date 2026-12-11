@@ -2,26 +2,26 @@ require "rails_helper"
 
 RSpec.describe ProductionScripts::Card do
   let(:user) { User.me }
-  let(:thread) { user.byte_conversations.create!(name: :Buddy, mode: :buddy) }
+  let(:thread) { user.conversations.create!(name: :Familiar, mode: :familiar) }
   let(:build) {
     FeatureBuild.create!(
-      user:              user,
-      byte_conversation: thread,
-      title:             "Workout pings",
-      request:           "ping",
-      status:            :running,
-      rc_url:            "https://claude.ai/code/session_abc",
-      pr_url:            "https://github.com/x/y/pull/7",
-      pr_number:         7,
+      user:         user,
+      conversation: thread,
+      title:        "Workout pings",
+      request:      "ping",
+      status:       :running,
+      rc_url:       "https://claude.ai/code/session_abc",
+      pr_url:       "https://github.com/x/y/pull/7",
+      pr_number:    7,
     )
   }
   let(:code) {
     <<~RUBY
-      task = JilTask.find(49)
-      task.update!(code: <<~'JIL')
-        done = Global.trigger("workout", {})::Boolean
-      JIL
-      puts "WROTE task 49"
+      spell = Spell.find(49)
+      spell.update!(code: <<~'ARCANA')
+        done = Universal.vow("workout", {})::Boolean
+      ARCANA
+      puts "WROTE spell 49"
     RUBY
   }
   let(:script) {
@@ -30,12 +30,12 @@ RSpec.describe ProductionScripts::Card do
     )
   }
 
-  before { allow(Buddy::CompanionDelivery).to receive(:notify) }
+  before { allow(Familiar::CompanionDelivery).to receive(:notify) }
 
   it "posts into the build's thread, and draws from the script as it is now" do
     card = described_class.post!(script)
 
-    expect(card.byte_conversation).to eq(thread)
+    expect(card.conversation).to eq(thread)
     wire = card.as_wire[:script]
     expect(wire).to include(
       id:          script.id,
@@ -48,7 +48,7 @@ RSpec.describe ProductionScripts::Card do
       superseded:  false,
     )
     expect(wire[:url]).to end_with("/system/production_scripts/#{script.id}")
-    expect(wire[:html]).to include("<span class=\"rh-const\">JilTask</span>", "ps-heredoc ps-jil")
+    expect(wire[:html]).to include("<span class=\"rh-const\">Spell</span>", "ps-heredoc ps-arcana")
 
     script.update!(status: :skipped)
     expect(card.reload.as_wire[:script]).to include(status: "skipped", approvable: false, skippable: false)
@@ -56,9 +56,9 @@ RSpec.describe ProductionScripts::Card do
 
   it "goes to the primary thread when the script came from no build" do
     script.update!(feature_build: nil)
-    allow(ByteConversation).to receive(:for_self_initiated).with(user).and_return(thread)
+    allow(Conversation).to receive(:for_self_initiated).with(user).and_return(thread)
 
-    expect(described_class.post!(script).byte_conversation).to eq(thread)
+    expect(described_class.post!(script).conversation).to eq(thread)
   end
 
   it "leaves an older card pointing at the newer one once the script is sent again" do

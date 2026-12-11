@@ -9,7 +9,7 @@ class Api::Ios::SubmissionsController < Api::Ios::BaseController
 
   def create
     raise ArgumentError, "an id is required" if params[:id].blank?
-    unless AppDeviceSubmission::KINDS.map(&:to_s).include?(params[:kind].to_s)
+    unless AppDeviceSubmission::KINDS.include?(params[:kind].to_s.to_sym)
       raise ArgumentError, "unknown kind #{params[:kind]}"
     end
 
@@ -27,7 +27,7 @@ class Api::Ios::SubmissionsController < Api::Ios::BaseController
   # Photos go up first and the message carries their signed ids, the same
   # two steps the web composer takes.
   def uploads
-    images = ByteImageIntake.call(params[:files])
+    images = ImageIntake.call(params[:files])
     return render(json: { error: images.error }, status: :unprocessable_entity) unless images.ok?
 
     render json: {

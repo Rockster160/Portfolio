@@ -1,12 +1,12 @@
 # Which of your records follow which. Logging an event completes a chore;
 # completing that chore ticks off an agenda task and takes an item off a list.
 #
-# These pairings ran the household for years as Hash literals inside Jil tasks,
-# which meant adding one was a code edit and seeing them all meant reading Jil.
-# They then spent a while as a read-only panel in Byte's drawer, which showed
+# These pairings ran the household for years as Hash literals inside spells,
+# which meant adding one was a code edit and seeing them all meant reading Arcana.
+# They then spent a while as a read-only panel in the Familiar app's drawer, which showed
 # them but couldn't make one. This is the page where they're actually managed.
 #
-# Byte can still create, change, and break links by conversation
+# The familiar can still create, change, and break links by conversation
 # (`link_records` / `unlink_records`); nothing here replaces that. What a form
 # adds is the two things a conversation is bad at: seeing all of them at once,
 # and seeing which ones are BROKEN. A link naming a chore nobody has is not an

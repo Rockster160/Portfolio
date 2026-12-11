@@ -8,12 +8,12 @@ RSpec.describe MonitorChannel, type: :channel do
     # Skip the `subscribed` :startup branch — we are exercising the
     # action methods, not the connect-time SHA bookkeeping.
     allow(user).to receive(:me?).and_return(false)
-    allow(::Jil).to receive(:trigger)
+    allow(::Arcana).to receive(:invoke)
     subscribe
   end
 
-  # The Task listener fast-path at app/models/task.rb:307 only matches
-  # `monitor::<name>` listeners when trigger_data[:channel] is present.
+  # The spell attunement fast-path only matches `monitor::<name>`
+  # attunements when invoke_data[:channel] is present.
   # Quick-actions widgets only send `{id}`, so the channel must default
   # from id server-side or every resync/refresh/execute silently misses.
   describe "channel defaulting from id" do
@@ -21,7 +21,7 @@ RSpec.describe MonitorChannel, type: :channel do
       it "fills channel from id when #{action} action arrives without channel" do
         perform action, { "id" => "garage" }
 
-        expect(::Jil).to have_received(:trigger).with(
+        expect(::Arcana).to have_received(:invoke).with(
           user,
           :monitor,
           hash_including(id: "garage", channel: "garage", action => true),
@@ -32,7 +32,7 @@ RSpec.describe MonitorChannel, type: :channel do
       it "preserves explicit channel when #{action} action provides one" do
         perform action, { "id" => "garage", "channel" => "garage-zone-2" }
 
-        expect(::Jil).to have_received(:trigger).with(
+        expect(::Arcana).to have_received(:invoke).with(
           user,
           :monitor,
           hash_including(id: "garage", channel: "garage-zone-2", action => true),
@@ -42,50 +42,50 @@ RSpec.describe MonitorChannel, type: :channel do
     end
   end
 
-  describe "terminal watch registration" do
-    it "registers the watch and acks back to just this subscription" do
-      allow(::TerminalWatch).to receive(:register).and_return("hass-sensor")
+  describe "terminal lookout registration" do
+    it "registers the lookout and acks back to just this subscription" do
+      allow(::TerminalLookout).to receive(:register).and_return("hass-sensor")
 
-      perform :watch, { "listener" => "hass-sensor:location:doorbell", "watch_id" => "w-1" }
+      perform :lookout, { "attunement" => "hass-sensor:location:doorbell", "lookout_id" => "w-1" }
 
-      expect(::TerminalWatch).to have_received(:register).with(user, "w-1", "hass-sensor:location:doorbell")
+      expect(::TerminalLookout).to have_received(:register).with(user, "w-1", "hass-sensor:location:doorbell")
       expect(transmissions.last).to include(
-        "id" => :"terminal-watch", "type" => :ack, "watch_id" => "w-1", "scope" => "hass-sensor"
+        "id" => :"terminal-lookout", "type" => :ack, "lookout_id" => "w-1", "scope" => "hass-sensor"
       )
     end
 
-    it "ignores a watch with no listener" do
-      allow(::TerminalWatch).to receive(:register)
+    it "ignores a lookout with no attunement" do
+      allow(::TerminalLookout).to receive(:register)
 
-      perform :watch, { "watch_id" => "w-1" }
+      perform :lookout, { "lookout_id" => "w-1" }
 
-      expect(::TerminalWatch).not_to have_received(:register)
+      expect(::TerminalLookout).not_to have_received(:register)
     end
 
     it "refreshes the lease on heartbeat" do
-      allow(::TerminalWatch).to receive(:heartbeat)
+      allow(::TerminalLookout).to receive(:heartbeat)
 
-      perform :watch_heartbeat, { "watch_id" => "w-1" }
+      perform :lookout_heartbeat, { "lookout_id" => "w-1" }
 
-      expect(::TerminalWatch).to have_received(:heartbeat).with(user, "w-1")
+      expect(::TerminalLookout).to have_received(:heartbeat).with(user, "w-1")
     end
 
-    it "unregisters on explicit unwatch" do
-      allow(::TerminalWatch).to receive(:unregister)
+    it "unregisters when the lookout is ended" do
+      allow(::TerminalLookout).to receive(:unregister)
 
-      perform :unwatch, { "watch_id" => "w-1" }
+      perform :end_lookout, { "lookout_id" => "w-1" }
 
-      expect(::TerminalWatch).to have_received(:unregister).with(user, "w-1")
+      expect(::TerminalLookout).to have_received(:unregister).with(user, "w-1")
     end
 
-    it "unregisters outstanding watches when the client disconnects" do
-      allow(::TerminalWatch).to receive(:register).and_return("hass-sensor")
-      allow(::TerminalWatch).to receive(:unregister)
-      perform :watch, { "listener" => "hass-sensor:location:doorbell", "watch_id" => "w-1" }
+    it "unregisters outstanding lookouts when the client disconnects" do
+      allow(::TerminalLookout).to receive(:register).and_return("hass-sensor")
+      allow(::TerminalLookout).to receive(:unregister)
+      perform :lookout, { "attunement" => "hass-sensor:location:doorbell", "lookout_id" => "w-1" }
 
       unsubscribe
 
-      expect(::TerminalWatch).to have_received(:unregister).with(user, "w-1")
+      expect(::TerminalLookout).to have_received(:unregister).with(user, "w-1")
     end
   end
 
@@ -94,11 +94,11 @@ RSpec.describe MonitorChannel, type: :channel do
 
     it "kicks a whisper-durations refresh when the client subscribes from /whisper" do
       stub_connection(current_user: eve)
-      allow(::Jil).to receive(:trigger)
+      allow(::Arcana).to receive(:invoke)
 
       subscribe(page: "/whisper")
 
-      expect(::Jil).to have_received(:trigger).with(
+      expect(::Arcana).to have_received(:invoke).with(
         User.me,
         :monitor,
         hash_including(channel: "whisper-durations", refresh: true),
@@ -108,14 +108,14 @@ RSpec.describe MonitorChannel, type: :channel do
 
     it "does not kick a whisper refresh when the page is not /whisper" do
       stub_connection(current_user: eve)
-      allow(::Jil).to receive(:trigger)
+      allow(::Arcana).to receive(:invoke)
 
       subscribe(page: "/lists")
 
-      expect(::Jil).not_to have_received(:trigger)
+      expect(::Arcana).not_to have_received(:invoke)
     end
   end
-  # A Byte window on screen holds back pushes to its own device, for as long as
+  # A Familiar window on screen holds back pushes to its own device, for as long as
   # its socket keeps answering.
   describe "presence" do
     let(:cache) { ActiveSupport::Cache::MemoryStore.new }
@@ -123,7 +123,7 @@ RSpec.describe MonitorChannel, type: :channel do
     let!(:device) {
       UserPushSubscription.create!(
         user:          user,
-        channel:       :byte,
+        channel:       :familiar,
         endpoint:      endpoint,
         p256dh:        "key",
         auth:          "auth",
@@ -141,7 +141,7 @@ RSpec.describe MonitorChannel, type: :channel do
     end
 
     def looking?
-      cache.read(ByteNotifier.presence_key(user, device)).present?
+      cache.read(MessageNotifier.presence_key(user, device)).present?
     end
 
     it "counts the window as looking until it says it's hidden" do

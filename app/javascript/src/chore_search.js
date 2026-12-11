@@ -1,5 +1,5 @@
 // How a chore is searched for by name, everywhere one is picked: the Chores
-// page's search box and pickers, and a board's pin and credit-button pickers.
+// page's search box and pickers, and a hearth's pin and credit-button pickers.
 // A chore's name counts fully, each of its aliases for half; within a field a
 // prefix beats an infix beats letters-in-order. 0 is no match.
 //
@@ -38,7 +38,7 @@ export function score(needle, name, aliases) {
 }
 
 // ---- Fields ----
-// The box also reads the field syntax the History filter and Jil listeners
+// The box also reads the field syntax the History filter and Arcana attunements
 // use: `group:home`, `nick::Trash`, `due<2026-11-01`, `reward>=5`, `-is:done`,
 // quoted values (`group:"Front yard"`) and `OR` between runs of terms. Every
 // term in a run has to hold. Bare words are the name search above, against

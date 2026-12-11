@@ -46,10 +46,10 @@ module LocalIpManager
     end
 
     DataStorage[:local_ip] = new_ip
-    User.me.caches.set(:local_ip, new_ip)
+    User.me.crystals.set(:local_ip, new_ip)
     whitelist_home_ip!(new_ip, old_ip)
 
-    Jarvis.say("Updated IP Addresses! #{new_ip}")
+    Notify.say("Updated IP Addresses! #{new_ip}")
   end
 
   # The home router's public IP, as reported by the always-on Mac

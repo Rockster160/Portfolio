@@ -9,7 +9,7 @@
 
 import { renderTimerCard } from "./renderers";
 import { timerCardSize, cardSizeKey } from "./sizes";
-import Sortable from "../../../jil/Sortable.min.js";
+import Sortable from "../../../arcana/Sortable.min.js";
 
 export class Board {
   constructor({ root, store, actions, getActivePageId, getActivePage, onCardMenu, onCounterBulk, app }) {

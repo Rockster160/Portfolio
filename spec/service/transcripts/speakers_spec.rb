@@ -16,13 +16,13 @@ RSpec.describe Transcripts::Speakers do
   # any_instance_of would hand back the first reply forever.
   def model_says(*texts)
     queue = texts.dup
-    allow_any_instance_of(Buddy::GPT::Client).to receive(:stream) { |_client, args|
+    allow_any_instance_of(Familiar::Oracle::Client).to receive(:stream) { |_client, args|
       asked << args[:instructions].to_s
       {
         ok:    true,
         text:  (queue.length > 1 ? queue.shift : queue.first),
         model: "gpt-5.4-mini",
-        usage: FakeBuddyClient::DEFAULT_USAGE,
+        usage: FakeFamiliarClient::DEFAULT_USAGE,
       }
     }
   end
@@ -101,7 +101,7 @@ RSpec.describe Transcripts::Speakers do
     it "leaves a transcript alone once its speakers are settled" do
       transcript.update!(speakers: { "Unknown" => { "name" => "Dana", "me" => false } })
 
-      expect_any_instance_of(Buddy::GPT::Client).not_to receive(:stream)
+      expect_any_instance_of(Familiar::Oracle::Client).not_to receive(:stream)
       expect(described_class.call(transcript).error).to eq(:settled)
     end
   end

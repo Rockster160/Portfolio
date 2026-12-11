@@ -10,8 +10,8 @@
 #  created_at         :datetime         not null
 #  updated_at         :datetime         not null
 #  agenda_item_id     :bigint
-#  byte_message_id    :bigint
 #  job_application_id :bigint           not null
+#  message_id         :bigint
 #
 class InterviewPrep < ApplicationRecord
   belongs_to :job_application
@@ -20,7 +20,7 @@ class InterviewPrep < ApplicationRecord
   belongs_to :agenda_item, optional: true
   # Where the research happened, for reading back when the brief says something
   # wrong. Optional because the thread gets swept and the brief outlives it.
-  belongs_to :byte_message, optional: true
+  belongs_to :message, optional: true
 
   validates :body, presence: true
 
@@ -98,7 +98,7 @@ class InterviewPrep < ApplicationRecord
     KIND_LABELS[kind] || kind.tr("_", " ").capitalize
   end
 
-  # Its own page. Written into the message Byte pushes, which is the whole
+  # Its own page. Written into the message the familiar pushes, which is the whole
   # point of the record having one.
   def prep_url
     Rails.application.routes.url_helpers.interview_prep_url(job_application, self)

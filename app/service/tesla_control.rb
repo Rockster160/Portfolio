@@ -16,7 +16,7 @@ class TeslaControl
   end
 
   # Single source of truth: the Tesla integration is bound to User.me only.
-  # Every command path (channels, Jarvis, Jil methods, workers) ends up
+  # Every command path (channels, Incantation, Arcana runes, workers) ends up
   # constructing a TeslaControl, so guarding here blocks all of them at once.
   def self.guard!(user)
     raise TeslaNotAuthorized, "Tesla integration is restricted to User.me" unless user&.me?
@@ -155,7 +155,7 @@ class TeslaControl
       value:        { "android.intent.extra.TEXT": self.class.share_text(self.class.resolve_place(input)) },
     }
 
-    ::Undo::Devices::Navigation.around(input) { command(:navigation_request, address_params) }
+    ::Dispel::Devices::Navigation.around(input) { command(:navigation_request, address_params) }
   end
 
   # Inserts a single stop into the active trip at `order` (default 1 — first
@@ -278,7 +278,7 @@ class TeslaControl
   end
 
   def cached_vehicle_data
-    User.me.caches.get(:car_data)
+    User.me.crystals.get(:car_data)
   end
 
   def vehicle_data(wake: false)
@@ -403,8 +403,8 @@ class TeslaControl
         info("Token refreshed. Trying again!")
         retry
       when 408
-        User.me.caches.dig_set(:car_data, :state, :asleep)
-        @vehicle_data = User.me.caches.get(:car_data) # reset cache
+        User.me.crystals.dig_set(:car_data, :state, :asleep)
+        @vehicle_data = User.me.crystals.get(:car_data) # reset cache
         if tries >= max_attempts
           TeslaCommand.broadcast(loading: false)
           return false # Did not wake up
@@ -440,7 +440,7 @@ class TeslaControl
     return false if skip_if_muted!("proxy_command:#{cmd}")
 
     TeslaCommand.broadcast(loading: true)
-    ::Undo::Devices::Tesla.around(cmd, params, cached_vehicle_data) {
+    ::Dispel::Devices::Tesla.around(cmd, params, cached_vehicle_data) {
       wakeup_retry {
         info(cmd.to_s)
         proxy_post_vehicle("command/#{cmd}", params)

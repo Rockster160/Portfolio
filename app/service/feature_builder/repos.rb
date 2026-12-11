@@ -18,12 +18,12 @@ module FeatureBuilder
 
     # What each one is, as the model is told it.
     LIST = {
-      PORTFOLIO                 => "Portfolio, the Rails app at ardesian.com: Jarvis, Jil, " \
-                                   "Buddy and Byte, lists, chores, the dashboard, and the " \
+      PORTFOLIO                 => "Portfolio, the Rails app at ardesian.com: Incantation, Arcana, " \
+                                   "Familiar and its companions, lists, chores, the dashboard, and the " \
                                    "Feature Builder itself. Every automation they describe " \
-                                   "is a Jil task here, including ones that drive Home " \
+                                   "is a spell here, including ones that drive Home " \
                                    "Assistant devices, and so is anything about leaving or " \
-                                   "arriving home, who is home or awake, the car, or Buddy " \
+                                   "arriving home, who is home or awake, the car, or the familiar " \
                                    "asking them something. The default.",
       "Rockster160/hass-config" => "The Home Assistant install itself on the Raspberry Pi: its " \
                                    "YAML, Zigbee pairing, cameras and HA dashboards. Only for a " \
@@ -45,7 +45,7 @@ module FeatureBuilder
     def for(request, user:)
       return PORTFOLIO if LIST.one?
 
-      result = ::Buddy::GPT::Client.new(model: MODEL).stream(
+      result = ::Familiar::Oracle::Client.new(model: MODEL).stream(
         instructions: prompt,
         input:        [{ role: :user, content: [{ type: :input_text, text: request.to_s[0, MAX_CHARS] }] }],
       )
@@ -96,7 +96,7 @@ module FeatureBuilder
     end
 
     def record_usage(result, user)
-      ::BuddyUsage.record!(result, user: user, kind: :build_repo)
+      ::FamiliarUsage.record!(result, user: user, kind: :build_repo)
     rescue StandardError => e
       Rails.logger.warn("[FeatureBuilder::Repos] usage record failed: #{e.class}: #{e.message}")
     end

@@ -1,6 +1,6 @@
 require "rails_helper"
 
-# A chart a Jil task sends is in the phone widget's shape; a page draws it with
+# A chart a spell sends is in the phone widget's shape; a page draws it with
 # the Charts page's Chart.js config. This drives the real conversion in node.
 RSpec.describe "the panel chart conversion (JS-side)" do
   let(:cases) { JsRunner.output("spec/javascript/panel_chart_runner.js", symbolize: true) }

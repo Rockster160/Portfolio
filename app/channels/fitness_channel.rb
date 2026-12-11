@@ -1,4 +1,4 @@
-# Deprecated! Use Monitors + Jil instead
+# Deprecated! Use Monitors + Arcana instead
 class FitnessChannel < ApplicationCable::Channel
   def subscribed
     stream_from "fitness_channel"

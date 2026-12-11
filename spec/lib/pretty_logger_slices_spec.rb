@@ -93,7 +93,7 @@ RSpec.describe PrettyLoggerSlices do
           requestId: "amzn1.echo-api.request.dd82",
           locale:    "en-US",
           intent:    {
-            name:  "JarvisPhrases",
+            name:  "SpeakPhrases",
             slots: {
               control: { name: "control", value: "set", resolutions: { resolutionsPerAuthority: [] } },
               device:  { name: "device", value: "the garage to open" },
@@ -106,7 +106,7 @@ RSpec.describe PrettyLoggerSlices do
     expect(shown).to eq(
       request: {
         type:   "IntentRequest",
-        intent: { name: "JarvisPhrases", slots: { control: { value: "set" }, device: { value: "the garage to open" } } },
+        intent: { name: "SpeakPhrases", slots: { control: { value: "set" }, device: { value: "the garage to open" } } },
       },
       context: { System: { device: { deviceId: "amzn1.ask.device.AMAX" } } },
     )
@@ -122,11 +122,11 @@ RSpec.describe PrettyLoggerSlices do
     expect(shown).to eq(request: { type: "SessionEndedRequest", reason: "ERROR", error: error })
   end
 
-  it "slices the same Tesla record when Jil logs it as a trigger" do
+  it "slices the same Tesla record when Arcana logs it as an invocation" do
     payload = { msg: "record_payload", data: { CreatedAt: "x", Gear: "D", Vin: "5YJ" }, vin: "5YJ" }
 
-    expect(described_class.for_trigger(:tesla, payload)).to eq(Gear: "D")
-    expect(described_class.for_trigger(:email, payload)).to eq(payload)
+    expect(described_class.for_scope(:tesla, payload)).to eq(Gear: "D")
+    expect(described_class.for_scope(:email, payload)).to eq(payload)
   end
 
   it "leaves every other request whole" do
@@ -153,26 +153,26 @@ RSpec.describe PrettyLoggerSlices do
     let(:lines) { [] }
 
     before do
-      allow(Jarvis).to receive(:log) { |*messages| lines << messages.join.gsub(/\e\[[\d;]*m/, "") }
-      Task.create!(
-        user:     user,
-        name:     "Report Server stats",
-        listener: "report",
-        code:     'forward = Monitor.refresh("uptime", Global.input_data())::Hash',
-        enabled:  true,
+      allow(Notify).to receive(:log) { |*messages| lines << messages.join.gsub(/\e\[[\d;]*m/, "") }
+      Spell.create!(
+        user:       user,
+        name:       "Report Server stats",
+        attunement: "report",
+        code:       'forward = Monitor.refresh("uptime", Universal.input_data())::Hash',
+        enabled:    true,
       )
-      Task.create!(user: user, name: "Uptime", listener: "monitor:uptime", code: "// noop", enabled: true)
+      Spell.create!(user: user, name: "Uptime", attunement: "monitor:uptime", code: "// noop", enabled: true)
     end
 
-    it "logs as one line, with nothing from the tasks or the monitor it refreshes" do
-      Jil::Executor.trigger(user, :report, report)
+    it "logs as one line, with nothing from the spells or the monitor it refreshes" do
+      ::Arcana::Casting.invoke(user, :report, report)
 
       expect(lines).to eq(["[report] PKUT lat0 cpu2 mem74 ld0.0 dsk17"])
     end
 
     it "shows a box once when two sites on it report the same numbers" do
       box = { memory_used_mb: 2435, memory_total_mb: 3915, cpu: 11.0, load: 0.01, disk: 24 }
-      Jil::Executor.trigger(
+      ::Arcana::Casting.invoke(
         user,
         :report,
         {
@@ -187,9 +187,9 @@ RSpec.describe PrettyLoggerSlices do
       expect(lines).to eq(["[report] Portfolio lat0 cpu11 mem62 ld0.0 dsk24 · Broker lat0 cpu11 mem62 ld0.0 dsk72"])
     end
 
-    it "leaves the next trigger logging as before" do
-      Jil::Executor.trigger(user, :report, report)
-      Jil::Executor.trigger(user, :monitor, { channel: "uptime" })
+    it "leaves the next invocation logging as before" do
+      ::Arcana::Casting.invoke(user, :report, report)
+      ::Arcana::Casting.invoke(user, :monitor, { channel: "uptime" })
 
       expect(lines.drop(1).first).to start_with("[monitor] ")
       expect(lines.drop(1)).to include(a_string_matching(/\A\[\d+\]monitor:uptime\z/))
@@ -197,13 +197,13 @@ RSpec.describe PrettyLoggerSlices do
 
     it "skips the request's own block for a report, and keeps it for anything else" do
       written = []
-      logger = ->(path, trigger) {
+      logger = ->(path, scope) {
         request = instance_double(
           ActionDispatch::Request,
           path:                path,
           method:              "POST",
           ip:                  "10.0.0.1",
-          params:              { trigger: trigger }.with_indifferent_access,
+          params:              { scope: scope }.with_indifferent_access,
           request_parameters:  {},
           filtered_parameters: {},
         )
@@ -212,11 +212,11 @@ RSpec.describe PrettyLoggerSlices do
         }
       }
 
-      logger.call("/jil/trigger/report", "report").log_request
-      logger.call("/jil/trigger/hass-sensor", "hass-sensor").log_request
+      logger.call("/arcana/invoke/report", "report").log_request
+      logger.call("/arcana/invoke/hass-sensor", "hass-sensor").log_request
 
-      expect(written.join).not_to include("/jil/trigger/report")
-      expect(written.join).to include("/jil/trigger/hass-sensor")
+      expect(written.join).not_to include("/arcana/invoke/report")
+      expect(written.join).to include("/arcana/invoke/hass-sensor")
     end
   end
 end

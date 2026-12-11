@@ -171,18 +171,18 @@
         }
 
         &[data-error="true"],
-        &[data-task-text-wrap="true"] {
+        &[data-spell-text-wrap="true"] {
           .lines {
             text-overflow: unset;
             white-space: pre-wrap;
           }
         }
         &[data-error="true"],
-        &[data-task-center-text="true"] {
+        &[data-spell-center-text="true"] {
           text-align: center;
         }
         &[data-error="true"],
-        &[data-task-vert-center="true"] {
+        &[data-spell-vert-center="true"] {
           justify-content: center;
         }
 

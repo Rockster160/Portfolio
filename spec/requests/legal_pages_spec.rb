@@ -14,6 +14,6 @@ RSpec.describe "Privacy policy and support pages", type: :request do
 
     get support_path
 
-    expect(response.body).to include("Buddy Support", "https://testflight.apple.com/join/AbCd1234")
+    expect(response.body).to include("Familiar Support", "https://testflight.apple.com/join/AbCd1234")
   end
 end

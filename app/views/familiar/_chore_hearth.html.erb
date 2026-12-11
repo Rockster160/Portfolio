@@ -1,0 +1,474 @@
+<%# The chore hearth's pad: one group of chores as circles big enough to hit
+    without looking, in place of the kiosk's ritual buttons.
+
+    Unlike the ritual pad next door, the cells are built ONLY by
+    familiar/chore_hearth.js — not server-rendered here as well. The set changes
+    under this screen all day (a tap from a phone, somebody else in the
+    household, the 4am reset bringing a new day's chores in), so the client has
+    to be able to build a cell from scratch anyway; rendering them twice would
+    mean two implementations of the same circle that have to agree, which is
+    the trap the ritual pad's own comment warns about.
+
+    Nothing is waited on for the first paint: `data-hearth-items` on .familiar-app
+    carries the serialized set — chores and rituals alike — so the script
+    paints from the page it arrived in and only then goes and asks whether
+    anything changed. %>
+<section class="familiar-hearth" data-familiar-hearth>
+  <%# Shown while the live connection is down (index.js stamps
+      data-connection on .familiar-app), so a wall that has quietly stopped
+      hearing about presses elsewhere says so instead of looking current. %>
+  <div class="familiar-hearth-offline" role="status">
+    <span class="familiar-hearth-offline-dot" aria-hidden="true"></span>Disconnected · reconnecting…
+  </div>
+  <div class="familiar-hearth-pad" data-hearth-pad role="list"></div>
+
+  <%# Two different kinds of nothing, and they want different sentences. No TAG
+      means nobody has told this screen what it looks after, which is a setting
+      to go and change; an empty tag means everything due is done, which is the
+      good one and the whole point of the hearth. %>
+  <p class="familiar-hearth-empty" data-hearth-empty hidden></p>
+
+  <%# Which group this screen looks after. The control is the tag itself rather
+      than a gear, for the same reason the companion picker is the pet's own
+      face: what it changes is legible without a label. %>
+  <%# Beside it, the hearth's own chat: it swaps the pad for this thread and its
+      composer (rendered by show.html.erb, hidden on a kiosk until this is
+      open), so the hearth can be set up by talking to its pet. Owner-only - the
+      turn runs as the owner, and a message from anyone else would land in
+      their own thread instead. %>
+  <div class="familiar-hearth-corner">
+    <button type="button" class="familiar-hearth-tag" data-hearth-tag-toggle
+            aria-label="Choose which chores this screen looks after"
+            title="Choose which chores this screen looks after"><%= Array(@hearth_tags).join(", ").presence || "Pick groups" %></button>
+    <% if @hearth_owned %>
+      <button type="button" class="familiar-hearth-chat-toggle" data-hearth-chat-toggle
+              aria-expanded="false"
+              aria-label="Talk to <%= Familiar::Themes.name_for(@conversation.familiar_theme) %> about this hearth"
+              title="Talk to <%= Familiar::Themes.name_for(@conversation.familiar_theme) %> about this hearth">
+        <span class="familiar-hearth-chat-open" aria-hidden="true">💬</span>
+        <span class="familiar-hearth-chat-close" aria-hidden="true">← Hearth</span>
+      </button>
+    <% end %>
+  </div>
+  <div class="familiar-hearth-tag-picker" data-hearth-tag-picker hidden>
+    <%# Taps save the moment they're made; typed fields save with their own
+        button. The panel's border says which state it's in - orange while
+        something typed hasn't been saved, a brief flash when a save lands -
+        and a tap anywhere outside puts it away. %>
+    <%# The hearth's own name, heading the panel it names. Owner-only. %>
+    <% if @hearth_owned %>
+      <form class="familiar-hearth-rename familiar-hearth-name" data-hearth-rename-form
+            data-url="<%= conversation_path(@conversation) %>">
+        <input type="text" class="familiar-msg-form-input" data-hearth-rename-input
+               value="<%= @conversation.display_name %>" maxlength="60"
+               autocomplete="off" autocorrect="off" autocapitalize="words"
+               spellcheck="false" aria-label="Hearth name">
+        <button type="submit" class="familiar-hearth-rename-save" data-hearth-rename-save>Rename</button>
+      </form>
+    <% end %>
+
+    <%# Rebuilt by chore_hearth.js on every open, so nothing that has to survive
+        goes inside it. %>
+    <div class="familiar-hearth-tag-list" data-hearth-tag-list></div>
+
+    <% if @hearth_owned %>
+      <%# What this hearth keeps OFF, as a search: a chore it matches stays off
+          even when a group above (or "All") brings it. Each term hides on its
+          own; parentheses join terms into one. %>
+      <form class="familiar-hearth-hidden" data-hearth-hidden-form
+            data-url="<%= familiar_hearth_hidden_path %>">
+        <span class="familiar-hearth-tag-label">Hidden on this hearth</span>
+        <div class="familiar-hearth-rename">
+          <input type="text" class="familiar-msg-form-input" data-hearth-hidden-input
+                 value="<%= @conversation.hidden_chore_filter %>"
+                 placeholder='"Puppy Fed" group:home'
+                 autocomplete="off" autocorrect="off" autocapitalize="off"
+                 spellcheck="false" aria-label="Hide chores matching">
+          <button type="submit" class="familiar-hearth-rename-save" data-hearth-hidden-save>Save</button>
+        </div>
+        <p class="familiar-hearth-bb-error" data-hearth-hidden-error hidden></p>
+      </form>
+    <% end %>
+
+    <%# How big the circles are drawn on THIS screen - a phone and a wall tablet
+        showing the same hearth want different sizes, so it is kept on the
+        device rather than the hearth. %>
+    <div class="familiar-hearth-scale">
+      <span class="familiar-hearth-tag-label">Circle size on this screen</span>
+      <div class="familiar-setting-control">
+        <button type="button" class="familiar-drawer-step" data-hearth-scale-smaller aria-label="Smaller circles">−</button>
+        <span class="familiar-setting-value" data-hearth-scale-value>100%</span>
+        <button type="button" class="familiar-drawer-step" data-hearth-scale-bigger aria-label="Bigger circles">+</button>
+      </div>
+    </div>
+
+    <%# Whose chores this hearth shows. Owner-only (set in #hearth), so a member
+        looking at a shared hearth doesn't get it. Default is just the owner; the
+        owner can add a housemate's chores - even ones they wouldn't normally see
+        - or drop their own, to make a hearth that's all about someone else. A tick
+        saves straightaway and the pad re-scopes, like the groups above. %>
+    <% if @hearth_owned && Array(@hearth_members_options).size > 1 %>
+      <div class="familiar-hearth-members" data-hearth-members-section>
+        <span class="familiar-hearth-tag-label">Whose chores</span>
+        <div class="familiar-hearth-members-list">
+          <% @hearth_members_options.each do |m| %>
+            <label class="familiar-hearth-member">
+              <input type="checkbox" data-hearth-member value="<%= m[:id] %>"
+                     <%= "checked" if Array(@hearth_member_ids).include?(m[:id]) %>>
+              <span><%= m[:name] %></span>
+            </label>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
+    <%# Credit buttons for THIS group: custom circles that mark a chore done and
+        credit a chosen person. Managed here, in the one control the hearth already
+        has, rather than behind new chrome over the circles. The whole section
+        hides until a group is picked, since a button has to belong to one. %>
+    <div class="familiar-hearth-buttons" data-hearth-buttons-section hidden>
+      <div class="familiar-hearth-buttons-head">
+        <span class="familiar-hearth-tag-label">Credit buttons on this hearth</span>
+        <button type="button" class="familiar-hearth-bb-new" data-bb-new>+ New</button>
+      </div>
+      <div class="familiar-hearth-buttons-list" data-hearth-buttons-list></div>
+    </div>
+
+    <%# Spell buttons: a circle that casts one of the owner's spells. Mostly
+        the spell it's attached to; its look is what shows until the spell's own
+        tile says otherwise. Owner-only, and hidden until the hearth watches a
+        group, since a button has to belong to one. %>
+    <% if @hearth_owned %>
+      <div class="familiar-hearth-buttons" data-hearth-spells-section hidden>
+        <div class="familiar-hearth-buttons-head">
+          <span class="familiar-hearth-tag-label">Spell buttons on this hearth</span>
+          <button type="button" class="familiar-hearth-bb-new" data-tb-new>+ New</button>
+        </div>
+        <div class="familiar-hearth-buttons-list" data-hearth-spells-list></div>
+      </div>
+    <% end %>
+
+    <%# Chores pinned to this hearth: on it whatever its groups are and whether
+        or not they're due, like the Dailies list keeps a chore on Today. A
+        pinned chore is still an ordinary circle - skip, wave off, the lot.
+        Owner-only, like the other knobs. %>
+    <% if @hearth_owned %>
+      <div class="familiar-hearth-buttons familiar-hearth-pins" data-hearth-pins-section
+           data-url="<%= familiar_hearth_pins_path %>">
+        <div class="familiar-hearth-buttons-head">
+          <span class="familiar-hearth-tag-label">Pinned on this hearth</span>
+          <button type="button" class="familiar-hearth-bb-new" data-hearth-pin-add>+ Pin</button>
+        </div>
+        <div class="familiar-hearth-buttons-list" data-hearth-pins-list></div>
+      </div>
+    <% end %>
+
+    <%# Who can open the hearth, whether its pet dreams of chores, and who a
+        press is done by: whoever's signed in, the person who uses the hearth,
+        or nobody yet with the owner asked who it was. Owner-only,
+        like the rest of the knobs, and here rather than on the index card: a
+        hearth is managed from the hearth. Each saves on its own. %>
+    <% if @hearth_owned %>
+      <div class="familiar-hearth-settings" data-hearth-settings
+           data-share-url="<%= familiar_hearth_shared_path %>"
+           data-chore-dreams-url="<%= familiar_hearth_chore_dreams_path %>"
+           data-doer-url="<%= familiar_hearth_doer_path %>">
+        <label class="familiar-hearth-member">
+          <input type="checkbox" data-hearth-share <%= "checked" if @conversation.shared? %>>
+          <span>Shared with the household</span>
+        </label>
+        <%# A list whose items are circles here. Its own dialog, like the
+            dreams below; the row says which list and opens it. %>
+        <div class="familiar-modal-label">
+          List on this hearth
+          <button type="button" class="familiar-modal-input familiar-hearth-setting-open" data-hearth-list-open>
+            <span data-hearth-list-summary></span>
+          </button>
+        </div>
+        <%# Hot-chore dreams have several knobs, so they live in their own dialog;
+            this row says how they're set and opens it. %>
+        <div class="familiar-modal-label">
+          Hot-chore dreams
+          <button type="button" class="familiar-modal-input familiar-hearth-setting-open" data-hearth-dream-open>
+            <span data-hearth-dream-summary></span>
+          </button>
+        </div>
+        <label class="familiar-modal-label">
+          Chores done here are done by
+          <select class="familiar-modal-input" data-hearth-doer>
+            <option value="" <%= "selected" if @hearth_doer.blank? %>>Whoever's signed in</option>
+            <% Array(@hearth_members_options).each do |m| %>
+              <option value="<%= m[:id] %>" <%= "selected" if @hearth_doer == m[:id].to_s %>><%= m[:name] %></option>
+            <% end %>
+            <option value="ask" <%= "selected" if @hearth_doer == "ask" %>>Ask me each time</option>
+          </select>
+        </label>
+      </div>
+    <% end %>
+
+    <%# The way back. A hearth has no header and no composer - that is the point
+        on a wall - and a screen you can walk into with no way out is a screen
+        people close the tab on. Hearths are their own kind of thread now, not
+        chats, so this leads to the hearth index rather than the chat. Hung off
+        the one control that is already here rather than adding a second piece
+        of chrome over the circles. %>
+    <%# Beside it, faintly, which build this screen is running - a number that
+        climbs with every deploy, so a wall that hasn't taken one reads as
+        behind at a glance. %>
+    <div class="familiar-hearth-foot">
+      <a class="familiar-hearth-leave" href="<%= familiar_hearth_path %>">← All hearths</a>
+      <%# Inside the app, a hearth it opens to is its home screen, so the app's settings are here. %>
+      <a class="familiar-hearth-leave familiar-app-only" href="<%= app_settings_url(subdomain: false) %>">App Settings</a>
+      <span class="familiar-hearth-version" title="Hearth id # build this screen is running"><%= @conversation.id %>#<%= BUILD_NUMBER %></span>
+    </div>
+  </div>
+
+  <%# Adding or editing a credit button: its own dialog, like Familiar's other
+      forms, opened by "+ New" or a tap on a button in the list. The form is
+      reused for both, so there is one set of fields to get right; closing it
+      drops the draft, since every open starts fresh. %>
+  <%# The list connected to the hearth (Familiar::HearthList). Saved as a whole;
+      closing it unsaved puts the fields back. %>
+  <% if @hearth_owned %>
+    <dialog class="familiar-modal" data-hearth-list-dialog>
+      <form class="familiar-modal-form basic" data-hearth-list-form autocomplete="off"
+            data-url="<%= familiar_hearth_list_path %>">
+        <h3 class="familiar-modal-title">List on this hearth</h3>
+        <p class="familiar-modal-hint">Each item on the list is a circle here, and a press checks it off.</p>
+        <label class="familiar-modal-label">
+          List
+          <select class="familiar-modal-input" name="list_id">
+            <option value="">None</option>
+            <% Array(@hearth_list_options).each do |id, name| %>
+              <option value="<%= id %>"><%= name %></option>
+            <% end %>
+          </select>
+        </label>
+        <%# The app's duration box (ritual_step.js#controlFor) with its readback;
+            0 is straight away. The end of the day needs no length. %>
+        <label class="familiar-modal-label">
+          Checked items leave after
+          <input type="text" class="familiar-modal-input" name="clear_after" inputmode="text"
+                 autocomplete="off" spellcheck="false" data-hearth-list-clear>
+          <span class="familiar-arg-read" data-hearth-list-clear-read aria-live="polite"></span>
+        </label>
+        <label class="familiar-hearth-member">
+          <input type="checkbox" name="clear_end_of_day">
+          <span>Keep them until the end of the day</span>
+        </label>
+        <label class="familiar-modal-label">
+          Very high
+          <input type="text" class="familiar-modal-input" name="very_high"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <label class="familiar-modal-label">
+          High
+          <input type="text" class="familiar-modal-input" name="high"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        </label>
+        <p class="familiar-modal-hint">Section names, separated by commas, or a /pattern/ on the item's name. The newest high item is what the pet says; the newest very high one it dreams of, and shouts until it's checked off.</p>
+        <p class="familiar-hearth-bb-error" data-hearth-list-error hidden></p>
+        <div class="familiar-modal-actions">
+          <button type="button" class="familiar-modal-btn" data-hearth-list-cancel>Cancel</button>
+          <button type="submit" class="familiar-modal-btn familiar-modal-btn-primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+  <% end %>
+
+  <%# The pace of the pet's hot-chore dreams (Familiar::HearthDream). Saved as a
+      whole; closing it unsaved puts the fields back. %>
+  <% if @hearth_owned %>
+    <% pace = @conversation.dream_pace %>
+    <dialog class="familiar-modal" data-hearth-dream-dialog>
+      <form class="familiar-modal-form basic" data-hearth-dream-form autocomplete="off">
+        <h3 class="familiar-modal-title">Hot-chore dreams</h3>
+        <p class="familiar-modal-hint">Now and then the pet thinks of a hot chore that still needs doing.</p>
+        <label class="familiar-modal-label">
+          Dreams
+          <select class="familiar-modal-input" name="on">
+            <option value="true" <%= "selected" if @conversation.chore_dreams? %>>On</option>
+            <option value="false" <%= "selected" unless @conversation.chore_dreams? %>>Off</option>
+          </select>
+        </label>
+        <label class="familiar-modal-label">
+          A new draw every
+          <select class="familiar-modal-input" name="every">
+            <% Familiar::HearthDream::EVERY_MINUTES.each do |m| %>
+              <option value="<%= m %>" <%= "selected" if m == pace[:every] %>><%= hearth_minutes_label(m) %></option>
+            <% end %>
+          </select>
+        </label>
+        <label class="familiar-modal-label">
+          Chance a draw shows nothing
+          <select class="familiar-modal-input" name="blank">
+            <% Familiar::HearthDream::BLANK_PERCENT.each do |pct| %>
+              <option value="<%= pct %>" <%= "selected" if pct == pace[:blank] %>><%= pct.zero? ? "Never" : "#{pct}%" %></option>
+            <% end %>
+          </select>
+        </label>
+        <label class="familiar-modal-label">
+          After a dream, rest for
+          <select class="familiar-modal-input" name="rest">
+            <% Familiar::HearthDream::REST_MINUTES.each do |m| %>
+              <option value="<%= m %>" <%= "selected" if m == pace[:rest] %>><%= m.zero? ? "No rest" : hearth_minutes_label(m) %></option>
+            <% end %>
+          </select>
+        </label>
+        <div class="familiar-hearth-quiet">
+          <label class="familiar-modal-label">
+            Quiet from
+            <select class="familiar-modal-input" name="quiet_from">
+              <option value="" <%= "selected" if pace[:quiet_from].nil? %>>Off</option>
+              <% Familiar::HearthDream::HOURS.each do |h| %>
+                <option value="<%= h %>" <%= "selected" if h == pace[:quiet_from] %>><%= hearth_hour_label(h) %></option>
+              <% end %>
+            </select>
+          </label>
+          <label class="familiar-modal-label">
+            Until
+            <select class="familiar-modal-input" name="quiet_to">
+              <option value="" <%= "selected" if pace[:quiet_to].nil? %>>Off</option>
+              <% Familiar::HearthDream::HOURS.each do |h| %>
+                <option value="<%= h %>" <%= "selected" if h == pace[:quiet_to] %>><%= hearth_hour_label(h) %></option>
+              <% end %>
+            </select>
+          </label>
+        </div>
+        <div class="familiar-modal-actions">
+          <button type="button" class="familiar-modal-btn" data-hearth-dream-cancel>Cancel</button>
+          <button type="submit" class="familiar-modal-btn familiar-modal-btn-primary">Save</button>
+        </div>
+      </form>
+    </dialog>
+  <% end %>
+
+  <dialog class="familiar-modal" data-bb-dialog>
+    <form class="familiar-modal-form basic familiar-hearth-button-form" data-hearth-button-form autocomplete="off">
+      <h3 class="familiar-modal-title" data-bb-title>New credit button</h3>
+      <label class="familiar-modal-label">
+        Label
+        <input type="text" class="familiar-modal-input" data-bb-label
+               placeholder="e.g. Dishes, by me" maxlength="60" required>
+      </label>
+
+      <%# Completes: a type-to-find chore picker rather than a select of every
+          chore in the house - the same "search to narrow it" the chores page
+          leans on, so a chore can actually be found. The hidden input carries
+          the chosen id; the text field is only for searching. %>
+      <label class="familiar-modal-label">
+        Completes
+        <%# The hearth's chore picker (searches names and aliases, shows icons);
+            the hidden input carries the chosen id. %>
+        <button type="button" class="familiar-modal-input familiar-hearth-chore-choice" data-bb-chore-pick>Pick a chore…</button>
+        <input type="hidden" data-bb-chore>
+      </label>
+
+      <label class="familiar-modal-label">
+        Credits
+        <select class="familiar-modal-input" data-bb-credit></select>
+      </label>
+
+      <label class="familiar-modal-label">
+        Color
+        <input type="color" class="familiar-modal-input" data-bb-color value="#94A3B8">
+      </label>
+
+      <%# Which groups this button belongs to, comma-separated. Defaults to the
+          groups the hearth is watching, so a button for the hearth you're on
+          needs no thought; widen or narrow it to put the button on others. %>
+      <label class="familiar-modal-label">
+        Groups
+        <input type="text" class="familiar-modal-input" data-bb-tags placeholder="Home, Morning">
+      </label>
+
+      <input type="hidden" data-bb-id value="">
+      <p class="familiar-hearth-bb-error" data-bb-error hidden></p>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-bb-cancel>Cancel</button>
+        <button type="submit" class="familiar-modal-btn familiar-modal-btn-primary" data-bb-save>Add button</button>
+      </div>
+    </form>
+  </dialog>
+
+  <%# Adding or editing a spell button (familiar/hearth_spell_buttons.js). The spell
+      is the button; the rest is how it looks until the spell's tile says
+      otherwise. %>
+  <% if @hearth_owned %>
+    <dialog class="familiar-modal" data-tb-dialog>
+      <form class="familiar-modal-form basic familiar-hearth-button-form" data-tb-form autocomplete="off">
+        <h3 class="familiar-modal-title" data-tb-title>New spell button</h3>
+        <label class="familiar-modal-label">
+          Casts
+          <button type="button" class="familiar-modal-input familiar-hearth-chore-choice" data-tb-spell-pick>Pick a spell…</button>
+          <input type="hidden" data-tb-spell>
+        </label>
+        <p class="familiar-hearth-tb-hint" data-tb-hint hidden></p>
+
+        <label class="familiar-modal-label">
+          Label
+          <input type="text" class="familiar-modal-input" data-tb-label
+                 placeholder="The spell's name" maxlength="60">
+        </label>
+
+        <div class="familiar-modal-label">
+          Icon
+          <%= render "shared/icon_stack", name: "tb_icon", value: nil, label: "Button icon" %>
+        </div>
+
+        <label class="familiar-modal-label">
+          Color
+          <input type="color" class="familiar-modal-input" data-tb-color value="#94A3B8">
+        </label>
+
+        <label class="familiar-modal-label">
+          Groups
+          <input type="text" class="familiar-modal-input" data-tb-tags placeholder="Whisper, Home">
+        </label>
+
+        <input type="hidden" data-tb-id value="">
+        <p class="familiar-hearth-bb-error" data-tb-error hidden></p>
+        <div class="familiar-modal-actions">
+          <button type="button" class="familiar-modal-btn" data-tb-cancel>Cancel</button>
+          <button type="submit" class="familiar-modal-btn familiar-modal-btn-primary" data-tb-save>Add button</button>
+        </div>
+      </form>
+    </dialog>
+
+    <%# The chores' uploader, for the icon square above. %>
+    <%= render "shared/icon_cropper" %>
+
+    <%# Picking the spell a button casts: every spell this person can cast, searched
+        by name and by the tile it answers on. %>
+    <dialog class="familiar-modal familiar-hearth-spell-picker" data-hearth-spell-picker>
+      <div class="familiar-modal-form basic">
+        <h3 class="familiar-modal-title">Pick a spell</h3>
+        <input type="search" class="familiar-modal-input" data-btp-search
+               placeholder="Search spells…" autocomplete="off"
+               data-1p-ignore="true" data-lpignore="true">
+        <div class="familiar-hearth-spell-list" data-btp-list></div>
+        <p class="familiar-hearth-tag-empty" data-btp-empty hidden>No spells match that.</p>
+        <div class="familiar-modal-actions">
+          <button type="button" class="familiar-modal-btn" data-btp-cancel>Cancel</button>
+        </div>
+      </div>
+    </dialog>
+  <% end %>
+
+  <%# Picking a chore - a pin, what a credit button completes. The Chores
+      page's search over a grid of each chore's own icon (see
+      familiar/hearth_chore_picker.js). %>
+  <dialog class="familiar-modal familiar-hearth-chore-picker" data-hearth-chore-picker>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title" data-bcp-title>Pick a chore</h3>
+      <input type="search" class="familiar-modal-input" data-bcp-search
+             placeholder="Search chores…" autocomplete="off"
+             data-1p-ignore="true" data-lpignore="true">
+      <div class="familiar-hearth-chore-grid" data-bcp-grid></div>
+      <p class="familiar-hearth-tag-empty" data-bcp-empty hidden>No matches.</p>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-bcp-cancel>Cancel</button>
+      </div>
+    </div>
+  </dialog>
+</section>

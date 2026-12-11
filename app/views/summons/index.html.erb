@@ -1,0 +1,32 @@
+<%= meta_title "Questions", include_name: false %>
+<%= meta_description "Answer pending questions." %>
+
+<div class="skinny-container lists-index-container">
+  <div class="btn-container">
+    <a href="<%= account_path %>" class="btn">Account</a>
+  </div>
+  <div class="lists-title">Unanswered Questions</div>
+  <div class="lists">
+    <div class="list-field">
+      <%= text_field_tag "summons[question]", "", class: "filterable", placeholder: "Search questions" %>
+    </div>
+
+    <% @summonses.each do |summons| %>
+      <div class="list-item-container" data-list-id="<%= summons.id %>">
+        <div class="list-item-access">
+          <%= link_to summons_path(summons), method: :delete, class: "category-btn danger" do %>
+            <i class="fa fa-trash-o"></i>
+          <% end %>
+        </div>
+        <a href="<%= summons_path(summons) %>" class="list-item">
+          <span class="item-name"><%= summons.question %></span>
+        </a>
+        <div class="list-item-brief">
+          <div class="left-brief">
+            <%= summons.params.to_s.squish %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>

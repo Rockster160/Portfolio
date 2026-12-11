@@ -651,7 +651,7 @@
     // Build agenda_schedule payload from form state. `startsOn` preserves
     // the schedule's original start date during edit-series flows so the
     // rule edit doesn't shift starts_on onto the occurrence's date.
-    function buildSchedulePayload({ name, kind, color, startTime, endTime, date, endDate, triggerExpression, startsOn, allDay }) {
+    function buildSchedulePayload({ name, kind, color, startTime, endTime, date, endDate, invocationExpression, startsOn, allDay }) {
       const freq = freqSelect.value;
       const recurrence = { freq };
 
@@ -723,7 +723,7 @@
         starts_on:          startsOn || date,
         until_on:           untilOn,
         occurrence_count:   occurrenceCount,
-        trigger_expression: triggerExpression,
+        invocation_expression: invocationExpression,
         all_day:            !!allDay,
         recurrence,
       };
@@ -796,7 +796,7 @@
   // moving the start carries the end along and keeps the duration the range
   // had before that edit — measured across dates, so a multi-day span shifts
   // as a unit and a time-of-day move drags the end with it. A kind that has
-  // no end of its own (task, trigger) gets one seeded an hour past its start,
+  // no end of its own (task, invocation) gets one seeded an hour past its start,
   // so switching to Event reveals a real range instead of whatever the
   // hidden inputs were left holding.
   //
@@ -902,7 +902,7 @@
     // Switching agendas defaults the item color to the agenda's color
     // unless the user has manually changed it. Picking a Google agenda
     // also locks the kind to "event" — Google calendars only contain
-    // events, not tasks/triggers.
+    // events, not tasks/invocations.
     let colorTouched = false;
     function applyAgendaChange(id, color, _name, source) {
       if (!colorTouched && colorInput && color) {
@@ -934,7 +934,7 @@
       $$(".kind-btn", form).forEach((b) => b.classList.toggle("active", b.dataset.kind === activeKind));
       // End row (date + time) only meaningful for events.
       endRow?.classList.toggle("hidden", activeKind !== "event");
-      $(".add-trigger-field", form)?.classList.toggle("hidden", activeKind !== "trigger");
+      $(".add-invocation-field", form)?.classList.toggle("hidden", activeKind !== "invocation");
       // All-day only applies to events.
       alldayField?.classList.toggle("hidden", activeKind !== "event");
       if (activeKind !== "event" && alldayInput) alldayInput.checked = false;
@@ -1089,8 +1089,8 @@
       })();
       const freq = $(".add-freq", form).value;
       const color = colorInput?.value || null;
-      const triggerExpression = activeKind === "trigger"
-        ? ($(".add-trigger-expression", form)?.value || "").trim() || null
+      const invocationExpression = activeKind === "invocation"
+        ? ($(".add-invocation-expression", form)?.value || "").trim() || null
         : null;
 
       const closeModal = () => {
@@ -1136,7 +1136,7 @@
             arrive_early_minutes: arriveEarlyMinutes,
             travel_by:          travelBy,
             notes,
-            trigger_expression: triggerExpression,
+            invocation_expression: invocationExpression,
             notify_others:      notifyOthers,
           },
         };
@@ -1192,7 +1192,7 @@
       // schedule-create is persisted and replayed on next reconnect.
       const schedulePayload = sched.buildSchedulePayload({
         name, kind: activeKind, color,
-        startTime, endTime, date, endDate, triggerExpression,
+        startTime, endTime, date, endDate, invocationExpression,
         allDay: isAllDay,
       });
       schedulePayload.agenda_id = agendaId;
@@ -1246,13 +1246,13 @@
       if (startInput) startInput.value = d.startTime || "09:00";
       if (endInput) endInput.value = d.endTime || "10:00";
       // The source event's duration is what the end follows from here; a
-      // task/trigger source has no end of its own, so seed one off the start.
+      // task/invocation source has no end of its own, so seed one off the start.
       syncStartEnd({ hasEnd: activeKind === "event" });
 
       $(".add-location", form).value = d.location || "";
       $(".add-notes", form).value = d.notes || "";
-      const triggerExprInput = $(".add-trigger-expression", form);
-      if (triggerExprInput) triggerExprInput.value = d.triggerExpression || "";
+      const invocationExprInput = $(".add-invocation-expression", form);
+      if (invocationExprInput) invocationExprInput.value = d.invocationExpression || "";
 
       // Follow-ups are always one-off. Reset the recurrence UI.
       const freqSelect = $(".add-freq", form);
@@ -1346,7 +1346,7 @@
     function syncKind() {
       $$(".kind-btn", form).forEach((b) => b.classList.toggle("active", b.dataset.kind === activeKind));
       endRow?.classList.toggle("hidden", activeKind !== "event");
-      $(".add-trigger-field", form)?.classList.toggle("hidden", activeKind !== "trigger");
+      $(".add-invocation-field", form)?.classList.toggle("hidden", activeKind !== "invocation");
       // All-day toggle only applies to events. Hide for non-events but
       // don't reset its value — the user may toggle kind back and we want
       // to preserve what they were composing.
@@ -1358,7 +1358,7 @@
 
     // The nav-address override only makes sense for an event that has a
     // location to override. Keep it out of the way everywhere else (tasks,
-    // triggers, location-less events) so it doesn't clutter the form.
+    // invocations, location-less events) so it doesn't clutter the form.
     function syncNavField() {
       if (!navField) return;
       const hasLoc = !!locationInput?.value.trim();
@@ -1391,7 +1391,7 @@
     });
 
     // Mirror the add-modal behavior: picking a Google agenda forces kind
-    // to event and disables Task / Trigger buttons (Google calendars only
+    // to event and disables Task / Invocation buttons (Google calendars only
     // hold events). On switch back to a local agenda we re-enable.
     const editAgendaPicker = bindAgendaPicker(form, (_id, _color, _name, source) => {
       const isGoogle = source === "google";
@@ -1476,7 +1476,7 @@
         endTime:           endTime || "10:00",
         location:          d.location || "",
         notes:             d.notes || "",
-        triggerExpression: d.triggerExpression || "",
+        invocationExpression: d.invocationExpression || "",
         month:             (startDate || "").slice(0, 7),
       });
     });
@@ -1549,7 +1549,7 @@
         const allDayEnd = epochToIsoDate(d.endDate) || startDate;
         endDateInput.value = isAllDay ? allDayEnd : (endDateFromEnd || startDate);
       }
-      // A task or trigger has no end of its own; seeding one off the start
+      // A task or invocation has no end of its own; seeding one off the start
       // means switching the kind to Event opens on a real range instead of
       // the leftover defaults.
       syncStartEnd({ hasEnd: !!d.endAt });
@@ -1563,7 +1563,7 @@
       // nav field against the freshly-prefilled location.
       syncNavField();
       $(".add-notes", form).value = d.notes || "";
-      $(".add-trigger-expression", form).value = d.triggerExpression || "";
+      $(".add-invocation-expression", form).value = d.invocationExpression || "";
 
       const colorEl = $(".add-color", form);
       const colorHex = $(".color-hex-preview", form);
@@ -1703,7 +1703,7 @@
         endTime:           $(".add-end", form).value,
         location:          $(".add-location", form).value,
         notes:             $(".add-notes", form).value,
-        triggerExpression: $(".add-trigger-expression", form)?.value || "",
+        invocationExpression: $(".add-invocation-expression", form)?.value || "",
         month:             (dateVal || "").slice(0, 7),
       };
       if (window.hideModal) window.hideModal("#agenda-item-edit");
@@ -1732,8 +1732,8 @@
         }
         return localInputToEpoch(`${shiftIsoDate(endDate, 1)}T00:00`);
       })();
-      const triggerExpression = activeKind === "trigger"
-        ? ($(".add-trigger-expression", form).value || null)
+      const invocationExpression = activeKind === "invocation"
+        ? ($(".add-invocation-expression", form).value || null)
         : null;
       const color = $(".add-color", form)?.value || null;
 
@@ -1755,7 +1755,7 @@
           arrive_early_minutes: parseInt($(".add-arrive-early", form)?.value, 10) || 0,
           travel_by:          $(".add-travel-by", form)?.value || "car",
           notes:              $(".add-notes", form).value,
-          trigger_expression: triggerExpression,
+          invocation_expression: invocationExpression,
           notify_others:      notifyOthersChecked(form),
         },
       };
@@ -1768,7 +1768,7 @@
           name: payload.agenda_item.name,
           kind: activeKind,
           color,
-          startTime, endTime, date, endDate, triggerExpression,
+          startTime, endTime, date, endDate, invocationExpression,
           startsOn: currentScheduleData?.starts_on,
           allDay: isAllDay,
         });
@@ -1943,7 +1943,7 @@
       hidden_item_ids:       [],
       hidden_item_names:     {},
       hidden_name_patterns:  [],
-      hide_completed:        { task: false, event: false, trigger: false },
+      hide_completed:        { task: false, event: false, invocation: false },
       hide_tentative:        false,
       // Which calendar a new item lands on when nothing names one. null means
       // "oldest writable", which is what everything did before this existed.
@@ -1969,7 +1969,7 @@
       hidden_item_ids:       Array.isArray(prefs.hidden_item_ids) ? prefs.hidden_item_ids.map(String) : [],
       hidden_item_names:     Object.assign({}, prefs.hidden_item_names || {}),
       hidden_name_patterns:  Array.isArray(prefs.hidden_name_patterns) ? prefs.hidden_name_patterns.slice() : [],
-      hide_completed:        Object.assign({ task: false, event: false, trigger: false }, prefs.hide_completed || {}),
+      hide_completed:        Object.assign({ task: false, event: false, invocation: false }, prefs.hide_completed || {}),
       hide_tentative:        !!prefs.hide_tentative,
       default_agenda_id:     prefs.default_agenda_id == null ? null : String(prefs.default_agenda_id),
     };
@@ -3156,7 +3156,7 @@
       endTime:           source.endTime,
       location:          source.location,
       notes:             source.notes,
-      triggerExpression: source.triggerExpression,
+      invocationExpression: source.invocationExpression,
     });
   }
 
@@ -3365,7 +3365,7 @@
     subscribeMonitor();
 
     // Deep link: ?item=<display_id> auto-opens the details modal for that
-    // row once the page has rendered. Used by the Jarvis "schedule" reply
+    // row once the page has rendered. Used by the spoken "schedule" reply
     // link so the user lands directly on the new event.
     const itemParam = new URLSearchParams(window.location.search).get("item");
     if (itemParam) {

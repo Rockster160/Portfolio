@@ -1,0 +1,11 @@
+<%# One `enchantment` attunement and every spell attuned to it. %>
+<div class="ench-invocation">
+  <div class="ench-invocation-head">
+    <span class="ench-code"><%= attunement %></span>
+    <span class="ench-spacer"></span>
+    <a class="ench-add" href="<%= new_arcana_spell_path(attunement: attunement) %>">+ Spell</a>
+  </div>
+  <% spells.each do |spell| %>
+    <%= render "arcana/archetypes/spell", spell: spell, note: nil %>
+  <% end %>
+</div>

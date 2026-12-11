@@ -28,8 +28,8 @@ class ChoreBroadcaster
       },
     }
 
-    # Held for the commit: a board re-reads its chores the moment this lands,
-    # and a press made inside a transaction (a Buddy form submits under a lock)
+    # Held for the commit: a hearth re-reads its chores the moment this lands,
+    # and a press made inside a transaction (a familiar's form submits under a lock)
     # would otherwise be read back as the state before it.
     AfterCommit.run {
       User.where(id: recipient_ids).find_each do |r|

@@ -14,7 +14,7 @@ class AmazonEmailParser
   ORDER_HEADER_REGEX = /Order\s*#?\s*\d{3}-\d{7}-\d{7}/i
   # Subject prefixes Amazon uses for the shipment lifecycle. Redacted-category
   # emails (no product card) are routed by these, so a missing shape means the
-  # notification falls through to the Jarvis "no order card" flag instead of
+  # notification falls through to the Incantation "no order card" flag instead of
   # updating the order.
   LIFECYCLE_PREFIX_REGEX = /Ordered|Shipped|Delivered|Delivery update|Out for delivery|Arriving/
   DELIVERED_REGEXES = [
@@ -38,7 +38,7 @@ class AmazonEmailParser
   def parse
     @changed = false
     @doc = Nokogiri::HTML(@email.to_html)
-    return Jarvis.cmd("Add Amazon Email no order id: #{@email.id}") if order_id.blank?
+    return Incantation.speak(User.me, "Add Amazon Email no order id: #{@email.id}") if order_id.blank?
 
     delivered = delivered_email?
 
@@ -98,7 +98,7 @@ class AmazonEmailParser
   def parse_no_card_email(delivered)
     unless shipment_lifecycle_email?
       tag = delivered ? "delivered, no order card" : "no order card"
-      return Jarvis.cmd("Add Amazon Email #{tag}: #{@email.id}")
+      return Incantation.speak(User.me, "Add Amazon Email #{tag}: #{@email.id}")
     end
 
     all_siblings = AmazonOrder.by_order(order_id)
@@ -171,7 +171,7 @@ class AmazonEmailParser
 
   # True only for the shipment-lifecycle subject shapes we know how to handle
   # (Ordered/Shipped/Delivered/etc.). Refund, review-request, "Get ready for
-  # your delivery" marketing, etc. should fall back to the Jarvis-flag path.
+  # your delivery" marketing, etc. should fall back to the Incantation-flag path.
   def shipment_lifecycle_email?
     normalized_subject.match?(/^\s*(?:#{LIFECYCLE_PREFIX_REGEX})\b/i)
   end
@@ -431,6 +431,6 @@ class AmazonEmailParser
   end
 
   def error(msg="Failed to parse")
-    Jarvis.say("Add Amazon Email #{msg}: #{@email.id}")
+    Notify.say("Add Amazon Email #{msg}: #{@email.id}")
   end
 end

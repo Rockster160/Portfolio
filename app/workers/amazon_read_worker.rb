@@ -16,7 +16,7 @@ class AmazonReadWorker
     AmazonOrder.reload
     ids = (Array(order_ids) + AmazonOrder.open_order_ids).uniq
     return if ids.empty?
-    return if ByteLocal.amazon_read(ids)
+    return if MacAgent.amazon_read(ids)
     return if attempt >= TRIES
 
     self.class.perform_in(30.seconds, order_ids, attempt + 1)

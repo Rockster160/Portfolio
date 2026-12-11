@@ -44,12 +44,12 @@ RSpec.describe Api::V1::ListItemsController, type: :controller do
     end
   end
 
-  # Same rule as the app's controller: the trigger names what happened to the
+  # Same rule as the app's controller: the invocation names what happened to the
   # record, not which route did it.
-  describe "the item trigger's action" do
+  describe "the item invocation's action" do
     def fired
       actions = []
-      allow(Jil).to receive(:trigger) { |_user, scope, data, **_opts|
+      allow(Arcana).to receive(:invoke) { |_user, scope, data, **_opts|
         actions << data[:action] if scope == :item
       }
       yield

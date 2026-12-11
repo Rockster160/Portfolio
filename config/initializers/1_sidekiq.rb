@@ -35,7 +35,7 @@ Sidekiq.configure_server { |config|
   config.on(:startup) {
     next unless Rails.env.production?
 
-    ByteSyncWorker.perform_in(1.minute)
+    MacSyncWorker.perform_in(1.minute)
     ProductionScriptsDeployedWorker.perform_in(1.minute)
     MergeQueueDeployedWorker.perform_in(1.minute)
   }

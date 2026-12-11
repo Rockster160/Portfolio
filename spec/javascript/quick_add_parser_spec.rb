@@ -1,7 +1,7 @@
 require "rails_helper"
 
 # Locks the natural-language parser for the Agenda Quick Add modal at
-# the same capability tier as `Jarvis::Times` + `Jarvis::Durations`.
+# the same capability tier as `::Parsing::Times` + `::Parsing::Durations`.
 # Every case sets an explicit `now` so the assertions don't drift with
 # wall clock. Sections are organized as: (1) original three user
 # examples, (2) always-future + PM-default intent calls, (3) every
@@ -121,7 +121,7 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
     it("explicit am") { expect(by_name[:explicit_am][:startsAt]).to eq("2026-06-23 09:00") }
   end
 
-  describe "duration parsing (mirrors jarvis/durations)" do
+  describe "duration parsing (mirrors speak/durations)" do
     it("for 20m") { expect(by_name[:dur_for_20m][:durationMin]).to eq(20) }
     it("for an hour") { expect(by_name[:dur_for_an_hour][:durationMin]).to eq(60) }
     it("half hour") { expect(by_name[:dur_half_hour][:durationMin]).to eq(30) }
@@ -136,7 +136,7 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
 
     it("ignores duration-like substrings inside words (ham, 9am, Birmingham)") do
       # Pure-probe cases — call extractDuration directly. These mirror the
-      # Ruby-side Jarvis::Durations specs.
+      # Ruby-side ::Parsing::Durations specs.
       expect(by_name[:dur_probe_ham]).to   eq(minutes: 0)
       expect(by_name[:dur_probe_9am]).to   eq(minutes: 0)
       expect(by_name[:dur_probe_empty]).to eq(minutes: 0)

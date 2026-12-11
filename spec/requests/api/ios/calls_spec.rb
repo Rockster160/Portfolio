@@ -1,17 +1,17 @@
 require "rails_helper"
 
-# A call on the Mac, asked about in the Buddy thread: the question waits there
+# A call on the Mac, asked about in the Familiar thread: the question waits there
 # with a button per way of listening, and the answer goes back to the Mac.
-RSpec.describe "Buddy app calls", type: :request do
+RSpec.describe "Familiar app calls", type: :request do
   let(:user) { User.me }
-  let!(:conversation) { user.byte_conversations.create!(mode: :buddy, name: "Byte") }
+  let!(:conversation) { user.conversations.create!(mode: :familiar, name: "Byte") }
   let(:issued) { AppDevice.issue!(user, name: "Mac", apns_token: "beef") }
   let(:mac) { issued.first }
   let(:headers) { { "Authorization" => "Bearer #{issued.last}" } }
-  let(:action) { ByteAction.find_by(user: user, tool_name: Buddy::CallAsk::TOOL_NAME) }
+  let(:action) { ConversationAction.find_by(user: user, talent_name: Familiar::CallAsk::TALENT_NAME) }
 
   before do
-    allow(WebPushNotifications).to receive(:send_to_byte)
+    allow(WebPushNotifications).to receive(:send_to_familiar)
     allow(AppDevicePushWorker).to receive(:perform_async)
     allow(MonitorChannel).to receive(:broadcast_to)
   end
@@ -21,18 +21,18 @@ RSpec.describe "Buddy app calls", type: :request do
   end
 
   def outcome
-    action.byte_message.reload.metadata["buttons_outcome"]
+    action.message.reload.metadata["buttons_outcome"]
   end
 
   it "asks in the thread, with a button per way of listening, and pushes the buttons", :aggregate_failures do
     ask
 
     expect(response).to have_http_status(:created)
-    message = action.byte_message
-    expect(message.byte_conversation).to eq(conversation)
+    message = action.message
+    expect(message.conversation).to eq(conversation)
     expect(message.body).to eq("Sounds like a call just started in Discord. Want me to listen?")
     expect(message.metadata["buttons"].pluck("label")).to eq(["Chat", "Notes", "Meeting", "Interview", "Not now"])
-    expect(WebPushNotifications).to have_received(:send_to_byte).with(
+    expect(WebPushNotifications).to have_received(:send_to_familiar).with(
       hash_including(data: hash_including(actions: include(hash_including(title: "Meeting", value: "meeting")))),
     )
   end
@@ -42,7 +42,7 @@ RSpec.describe "Buddy app calls", type: :request do
     user.update!(password: "password123", password_confirmation: "password123")
     post login_path, params: { user: { username: user.username, password: "password123" } }
 
-    post byte_action_respond_path(request_id: action.request_id), params: { value: "meeting" }
+    post conversation_action_respond_path(request_id: action.request_id), params: { value: "meeting" }
 
     expect(response).to have_http_status(:ok)
     expect(outcome).to start_with("Recording the meeting · since ")
@@ -80,7 +80,7 @@ RSpec.describe "Buddy app calls", type: :request do
     travel_to(Time.zone.parse("2026-12-09 21:14:00 UTC")) {
       ask
       action.apply_decision!(value: "meeting", source: :user)
-      Buddy::CallAsk.tapped!(action, Buddy::CallAsk.button_for(action, "meeting"), user)
+      Familiar::CallAsk.tapped!(action, Familiar::CallAsk.button_for(action, "meeting"), user)
     }
     expect(outcome).to eq("Recording the meeting · since 2:14 PM")
 
@@ -94,7 +94,7 @@ RSpec.describe "Buddy app calls", type: :request do
   it "says when it stopped when listening stops before the call, and only once" do
     ask
     action.apply_decision!(value: "notes", source: :user)
-    Buddy::CallAsk.tapped!(action, Buddy::CallAsk.button_for(action, "notes"), user)
+    Familiar::CallAsk.tapped!(action, Familiar::CallAsk.button_for(action, "notes"), user)
 
     post "/api/ios/calls/c-1/stopped", headers: headers
     stopped = outcome
@@ -123,9 +123,9 @@ RSpec.describe "Buddy app calls", type: :request do
     expect(outcome).to start_with("Changed your mind: taking notes on the call · since ")
   end
 
-  describe "the mic row in the alert strip" do
+  describe "the mic row in the omen strip" do
     def row
-      BuddyAlert.status_open.find_by(user: user, key: "call_mic:#{mac.id}")
+      Omen.status_open.find_by(user: user, key: "call_mic:#{mac.id}")
     end
 
     it "stands while the call does, saying which app is on the mic", :aggregate_failures do
@@ -146,12 +146,12 @@ RSpec.describe "Buddy app calls", type: :request do
       user.update!(password: "password123", password_confirmation: "password123")
       post login_path, params: { user: { username: user.username, password: "password123" } }
 
-      post buddy_alert_act_path(row)
+      post omen_act_path(row)
 
-      asked = ByteMessage.find(response.parsed_body["message_id"])
+      asked = Message.find(response.parsed_body["message_id"])
       expect(asked.body).to eq("Sounds like a call just started in Discord. Want me to listen?")
-      expect(ByteAction.find_by(byte_message: asked).tool_input["call"]).to eq("c-1")
-      expect(ByteAction.pending.where(tool_name: Buddy::CallAsk::TOOL_NAME).count).to eq(1)
+      expect(ConversationAction.find_by(message: asked).talent_input["call"]).to eq("c-1")
+      expect(ConversationAction.pending.where(talent_name: Familiar::CallAsk::TALENT_NAME).count).to eq(1)
     end
   end
 
@@ -163,7 +163,7 @@ RSpec.describe "Buddy app calls", type: :request do
     end
 
     def slash(text)
-      post "/byte/messages", params: { body: text, conversation_id: conversation.id }, as: :json
+      post "/familiar/messages", params: { body: text, conversation_id: conversation.id }, as: :json
     end
 
     it "starts listening on the Mac in the style given, and says so", :aggregate_failures do
@@ -173,15 +173,15 @@ RSpec.describe "Buddy app calls", type: :request do
         mac.id,
         { "call_answer" => "meeting", "call" => "manual" },
       )
-      expect(conversation.byte_messages.last.body).to eq("Recording the meeting, on Mac.")
+      expect(conversation.messages.last.body).to eq("Recording the meeting, on Mac.")
     end
 
     it "asks how to listen when no style is given, in the thread it was typed in", :aggregate_failures do
       slash("/listen")
 
-      expect(action.byte_message.byte_conversation).to eq(conversation)
-      expect(action.byte_message.body).to eq("How should I listen to the call?")
-      expect(action.tool_input["call"]).to start_with("manual-")
+      expect(action.message.conversation).to eq(conversation)
+      expect(action.message.body).to eq("How should I listen to the call?")
+      expect(action.talent_input["call"]).to start_with("manual-")
     end
 
     it "says what's needed when no Mac has Calls on" do
@@ -189,7 +189,7 @@ RSpec.describe "Buddy app calls", type: :request do
 
       slash("/listen notes")
 
-      expect(conversation.byte_messages.last.body).to include("needs Calls on for a Mac")
+      expect(conversation.messages.last.body).to include("needs Calls on for a Mac")
     end
   end
 
@@ -200,6 +200,6 @@ RSpec.describe "Buddy app calls", type: :request do
     ask(call: "c-2", app: "Zoom")
 
     expect(first.reload).not_to be_pending
-    expect(first.byte_message.reload.metadata["buttons_outcome"]).to eq("Another call started")
+    expect(first.message.reload.metadata["buttons_outcome"]).to eq("Another call started")
   end
 end

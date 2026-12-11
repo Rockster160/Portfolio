@@ -17,11 +17,11 @@ class Oauth::Base
   # auth_params
   # exchange_params
 
-  USER_AGENT = "Jarvis-1.0".freeze
+  USER_AGENT = "Incantation-1.0".freeze
 
-  # Kept encrypted in the user's secrets rather than the plain-JSON oauth cache,
-  # which is readable on /jil/cache. Everything else (client_id, a service's own
-  # bookkeeping like Venmo's contact_ids) stays in the cache.
+  # Kept encrypted in the user's ciphers rather than the plain-JSON oauth crystal,
+  # which is readable on /arcana/crystals. Everything else (client_id, a service's own
+  # bookkeeping like Venmo's contact_ids) stays in the crystal.
   SECRET_FIELDS = [:client_secret, :access_token, :refresh_token, :id_token].freeze
 
   def self.secret_name(storage_key, field) = "oauth:#{storage_key}:#{field}"
@@ -94,7 +94,7 @@ class Oauth::Base
     end
   end
 
-  # Carried around by Jil as the connection, so it holds no secret; the secret
+  # Carried around by Arcana as the connection, so it holds no secret; the secret
   # is read back from storage on each request.
   def to_h
     @_overrides.merge(client_id: client_id)
@@ -119,8 +119,8 @@ class Oauth::Base
     self
   end
 
-  def cache
-    @cache ||= @user.caches.by(:oauth)
+  def crystal
+    @crystal ||= @user.crystals.by(:oauth)
   end
 
   def auth(params={})
@@ -187,13 +187,13 @@ class Oauth::Base
   def cache_set(key, val)
     return secret_set(key, val) if SECRET_FIELDS.include?(key.to_sym)
 
-    cache.dig_set(@storage_key, key, val) && val
+    crystal.dig_set(@storage_key, key, val) && val
   end
 
   def cache_get(key)
     return secret_get(key) if SECRET_FIELDS.include?(key.to_sym)
 
-    cache.dig(@storage_key, key)
+    crystal.dig(@storage_key, key)
   end
 
   # `initialize` reads every preset key before it has reached storage_key, and
@@ -201,19 +201,19 @@ class Oauth::Base
   def secret_get(field)
     return nil if @storage_key.blank?
 
-    @user.secrets.named(self.class.secret_name(@storage_key, field))&.value
+    @user.ciphers.named(self.class.secret_name(@storage_key, field))&.value
   end
 
   def secret_set(field, val)
     name = self.class.secret_name(@storage_key, field)
-    secret = @user.secrets.named(name)
+    cipher = @user.ciphers.named(name)
 
     if val.blank?
-      secret&.destroy!
-    elsif secret.nil?
-      @user.secrets.create!(name: name, value: val)
-    elsif secret.value != val
-      secret.update!(value: val)
+      cipher&.destroy!
+    elsif cipher.nil?
+      @user.ciphers.create!(name: name, value: val)
+    elsif cipher.value != val
+      cipher.update!(value: val)
     end
     val
   end

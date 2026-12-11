@@ -1,6 +1,6 @@
 // Natural-language parser for the Agenda Quick Add modal. Mirrors the
-// capabilities of `app/service/jarvis/times.rb` + `app/service/jarvis/
-// durations.rb` so the same phrases the user can speak to Jarvis also
+// capabilities of `app/service/parsing/times.rb` + `app/service/parsing/
+// durations.rb` so the same phrases the user can speak to Incantation also
 // work in the Agenda's keyboard surface.
 //
 // Grammar (all phases are order-independent in the input — each phase
@@ -64,7 +64,7 @@
 // the input carries no date hint — used by the Day/Week pages so quick
 // adds land on the currently-viewed date, not today.
 
-// ----- Duration grammar (mirrors jarvis/durations.rb) -----------------
+// ----- Duration grammar (mirrors parsing/durations.rb) -----------------
 
 const UNIT_MIN = {
   s: 1 / 60, sec: 1 / 60, secs: 1 / 60, second: 1 / 60, seconds: 1 / 60,
@@ -94,7 +94,7 @@ const DUR_STRIP_RE = new RegExp(
   "gi",
 );
 
-// Mirrors Jarvis::Durations.extract — total minutes across every
+// Mirrors ::Parsing::Durations.extract — total minutes across every
 // qty+unit atom in the text. Returns `{ minutes, rest, matched }`:
 //   * `minutes` is always a number (0 if nothing matched), so callers
 //     that just want "how many minutes is this string?" can read it

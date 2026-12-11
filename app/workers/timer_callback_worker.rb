@@ -7,7 +7,7 @@ class TimerCallbackWorker
   # whenever the timer starts/resumes/edits.
   #
   # Sound callbacks are skipped server-side (the page ticker handles
-  # those locally). Push / Jil / chain run here so the trigger fires
+  # those locally). Push / Arcana / chain run here so the trigger fires
   # even when no client is open.
   def perform(timer_id, callback_id)
     timer = Timer.find_by(id: timer_id)

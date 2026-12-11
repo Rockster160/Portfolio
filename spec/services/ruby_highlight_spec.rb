@@ -8,9 +8,9 @@ RSpec.describe RubyHighlight do
   let(:code) {
     <<~RUBY
       user = User.me
-      CODE = <<~'JIL'.strip
-        done = Buddy.yell("key", "hi", {})::Boolean
-      JIL
+      CODE = <<~'ARCANA'.strip
+        done = Familiar.yell("key", "hi", {})::Boolean
+      ARCANA
       puts "ok"
     RUBY
   }
@@ -20,23 +20,23 @@ RSpec.describe RubyHighlight do
 
     expect(segments.map(&:kind)).to eq([:code, :heredoc, :code])
     expect(text_of(segments)).to eq([
-      "user = User.me\nCODE = <<~'JIL'.strip",
-      "  done = Buddy.yell(\"key\", \"hi\", {})::Boolean",
-      "JIL\nputs \"ok\"",
+      "user = User.me\nCODE = <<~'ARCANA'.strip",
+      "  done = Familiar.yell(\"key\", \"hi\", {})::Boolean",
+      "ARCANA\nputs \"ok\"",
     ])
   end
 
-  it "checks a JIL heredoc and says when it passes" do
+  it "checks an ARCANA heredoc and says when it passes" do
     heredoc = described_class.segments(code)[1]
 
-    expect(heredoc).to be_jil
+    expect(heredoc).to be_arcana
     expect(heredoc).to be_valid
-    expect(heredoc.html).to include(%(<span class="rh-const">Buddy</span>))
+    expect(heredoc.html).to include(%(<span class="rh-const">Familiar</span>))
     expect(heredoc.html).to include(%(<span class="rh-cast">::Boolean</span>))
   end
 
-  it "marks a JIL heredoc that doesn't validate, with why" do
-    broken = code.sub("Buddy.yell", "Buddy.noSuchMethod")
+  it "marks an ARCANA heredoc that doesn't validate, with why" do
+    broken = code.sub("Familiar.yell", "Familiar.noSuchMethod")
 
     heredoc = described_class.segments(broken)[1]
 
@@ -57,7 +57,7 @@ RSpec.describe RubyHighlight do
 
     expect(segments.map(&:kind)).to eq([:code, :heredoc, :code, :heredoc, :code])
     expect(text_of(segments)).to eq(["run(<<~A, <<~B)", "  first \#{name}", "A", "  second", "B"])
-    expect(segments.select(&:heredoc?)).to all(have_attributes(jil: false))
+    expect(segments.select(&:heredoc?)).to all(have_attributes(arcana: false))
   end
 
   it "colors Ruby the way the editor does" do

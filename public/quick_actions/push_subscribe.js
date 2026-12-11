@@ -3,13 +3,13 @@
 
 const VAPID_PUBLIC_KEY =
   "BO7gUf6gNtfyxWRaYVjmL38uqi8TGKZZ9Fw7tEKzxCosTAtTERuv2ohHEiNB21CBs7ue5eOWMe2p4jtZjZTTAFU=";
-const OPT_OUT_KEY = "jarvis-push-opted-out";
+const OPT_OUT_KEY = "speak-push-opted-out";
 
 // A stable name for THIS install, sent with every subscription so a re-issued
 // endpoint updates the device's existing row instead of filing a new device.
 // Copied from app/javascript/src/support/push_device_id.js — this file is
 // served raw, outside the bundle, so it can't import it. The KEY must match:
-// Jarvis, Agenda, Timers and Chores share the apex origin and so share this id.
+// Incantation, Agenda, Timers and Chores share the apex origin and so share this id.
 const DEVICE_ID_KEY = "push-device-id";
 
 function pushDeviceId() {
@@ -25,7 +25,7 @@ function pushDeviceId() {
   }
 }
 
-export async function checkJarvisNotificationStatus() {
+export async function checkIncantationNotificationStatus() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "unsupported";
   if (Notification.permission === "denied") return "blocked";
   if (Notification.permission !== "granted") return "unregistered";
@@ -38,7 +38,7 @@ export async function checkJarvisNotificationStatus() {
 }
 
 // Soft re-registration on page load to recover from iOS clearing subscriptions
-export async function ensureJarvisServiceWorker() {
+export async function ensureIncantationServiceWorker() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
   if (Notification.permission !== "granted") return;
   if (localStorage.getItem(OPT_OUT_KEY) === "true") return;
@@ -62,7 +62,7 @@ export async function ensureJarvisServiceWorker() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          JarvisPushVersion: "2",
+          IncantationPushVersion: "2",
         },
         body: JSON.stringify({
           ...subscription.toJSON(),
@@ -112,7 +112,7 @@ export default function registerNotifications() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            JarvisPushVersion: "2",
+            IncantationPushVersion: "2",
             // "UserJWT": window.jwt,
           },
           body: JSON.stringify({

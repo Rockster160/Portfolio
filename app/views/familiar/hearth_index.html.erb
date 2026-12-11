@@ -1,0 +1,72 @@
+<%# The index of the hearths you have. Each card is a little preview — the pet
+    and the hearth's name — with the groups it watches below, and opens that
+    hearth's wall. A hearth is its own kind of thread, so it lives here rather
+    than in the chat drawer. %>
+<% page_theme = Conversation.default_theme_for(current_user) %>
+<%= meta_title "Hearths", include_name: false %>
+<%= content_for(:favicon) { render "familiar/favicon", familiar_page_theme: page_theme, kiosk: false } %>
+<%# Already dark — keeps Android Chrome's auto dark mode off it, as on show. %>
+<%= content_for(:meta) { tag.meta(name: "color-scheme", content: "dark") } %>
+
+<div class="familiar-hearth-index">
+  <header class="familiar-hearth-index-head">
+    <h1>Hearths</h1>
+    <%= form_with url: familiar_create_hearth_path, method: :post, class: "basic familiar-hearth-new" do %>
+      <input type="text" name="name" class="basic familiar-hearth-new-name" placeholder="New hearth name…"
+             autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false">
+      <button type="submit" class="familiar-hearth-new-btn">+ New hearth</button>
+    <% end %>
+  </header>
+
+  <% if @hearths.empty? %>
+    <p class="familiar-hearth-index-empty">
+      No hearths yet. Make one, then pick the groups it watches on the hearth itself.
+    </p>
+  <% else %>
+    <%# data-familiar-themes is the pet→faces table the live-mood script reads to
+        swap a card's face when its hearth's expression changes; see
+        FamiliarHelper#familiar_themes_json and pages/familiar/hearth_index.js. Renaming and
+        sharing live on the hearth itself. %>
+    <div class="familiar-hearth-index-grid" data-hearth-index
+         data-familiar-themes="<%= familiar_themes_json %>">
+      <% @hearths.each do |b| %>
+        <%# The pet wears what its hearth's pet is wearing: the strongest of a
+            held face (Whisper asleep, an omen's look), a dream's face and the
+            mood. Each kept on the card with its strength so the live script
+            can move any of them and still paint the right one. %>
+        <% held = Familiar::HearthFace.held_want(b) %>
+        <% dream = Familiar::HearthFace.dream_want(b) %>
+        <div class="familiar-hearth-card-wrap" data-hearth-card
+             data-conversation-id="<%= b.id %>"
+             data-familiar-theme="<%= b.familiar_theme %>"
+             data-mood-expression="<%= b.familiar_expression %>"
+             data-held-expression="<%= held&.first %>"
+             data-held-strength="<%= held&.last %>"
+             data-dream-expression="<%= dream&.first %>"
+             data-dream-strength="<%= dream&.last %>">
+          <%= link_to familiar_hearth_thread_path(b), class: "familiar-hearth-card" do %>
+            <div class="familiar-hearth-card-pet" data-hearth-card-pet
+                 style="background-image: url('<%= familiar_face_url(b.familiar_theme, Familiar::HearthFace.for(b)) %>')"
+                 aria-hidden="true"></div>
+            <div class="familiar-hearth-card-name" data-hearth-card-name><%= b.display_name %></div>
+            <div class="familiar-hearth-card-groups">
+              <% if b.chore_tags.any? %>
+                <% b.chore_tags.each do |group| %>
+                  <span class="familiar-hearth-card-group"><%= group %></span>
+                <% end %>
+              <% else %>
+                <span class="familiar-hearth-card-group is-empty">No groups yet</span>
+              <% end %>
+            </div>
+            <%# A hearth someone else in the house shared: theirs, their pet and
+                their chores. %>
+            <% unless b.user_id == current_user.id %>
+              <span class="familiar-hearth-card-shared-by">Shared by <%= b.user.username %></span>
+            <% end %>
+            <span class="familiar-hearth-card-opening" aria-hidden="true">Opening…</span>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</div>

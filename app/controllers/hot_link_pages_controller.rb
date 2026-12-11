@@ -20,7 +20,7 @@ class HotLinkPagesController < ApplicationController
   # after a lost reply, and its id makes the second one do nothing.
   def press
     raise ArgumentError, "an id is required" if params[:uuid].blank?
-    unless AppDevices::HotLinkPages::PRESS_KINDS.map(&:to_s).include?(params[:kind].to_s)
+    unless AppDevices::HotLinkPages::PRESS_KINDS.include?(params[:kind].to_s.to_sym)
       raise ArgumentError, "unknown kind #{params[:kind]}"
     end
 

@@ -56,7 +56,7 @@ end
 # with request headers to add under names of their own, or a lambda for a
 # payload whose useful part changes from one to the next.
 #
-# A request is sliced by its path, and a Jil trigger's log line by its scope,
+# A request is sliced by its path, and an invocation's log line by its scope,
 # since the same payload often arrives as one and is passed on as the other.
 module PrettyLoggerSlices
   # A telemetry record is one or two changed fields wrapped in the car's id,
@@ -114,7 +114,7 @@ module PrettyLoggerSlices
     "/webhooks/tesla_telemetry" => :tesla_telemetry,
   }.freeze
 
-  TRIGGERS = {
+  SCOPES = {
     tesla: :tesla_telemetry,
   }.freeze
 
@@ -152,37 +152,37 @@ module PrettyLoggerSlices
     }.join("\e[90m · \e[0m")
   }
 
-  # A trigger that arrives all day in the same shape logs as one line built by
-  # its lambda. The request that carried it, the tasks it runs and the triggers
-  # those set off all stay out of the log while it runs, so the line is the
-  # whole of it. Errors still log: they don't go through these lines.
+  # An invocation that arrives all day in the same shape logs as one line built
+  # by its lambda. The request that carried it, the spells it casts and the
+  # invocations those set off all stay out of the log while it runs, so the line
+  # is the whole of it. Errors still log: they don't go through these lines.
   INLINE = {
     report: SERVER_REPORT,
   }.freeze
 
   QUIET = :pretty_logger_quiet
 
-  def self.inline?(trigger)
-    INLINE.key?(trigger.to_s.to_sym)
+  def self.inline?(scope)
+    INLINE.key?(scope.to_s.to_sym)
   end
 
   def self.quiet?
     Thread.current[QUIET].present?
   end
 
-  # Logs the trigger and runs it. Inside an inline trigger nothing is logged.
-  def self.log_trigger(trigger, payload)
+  # Logs the invocation and runs it. Inside an inline one nothing is logged.
+  def self.log_invocation(scope, payload)
     return yield if quiet?
 
-    inline = INLINE[trigger.to_s.to_sym]
+    inline = INLINE[scope.to_s.to_sym]
     if inline.nil?
-      ::Jarvis.log("\e[35m[#{trigger}] \e[0m" + PrettyLogger.truncate(
-        PrettyLogger.pretty_message({ trigger => for_trigger(trigger, payload) }), 1000
+      ::Notify.log("\e[35m[#{scope}] \e[0m" + PrettyLogger.truncate(
+        PrettyLogger.pretty_message({ scope => for_scope(scope, payload) }), 1000
       ))
       return yield
     end
 
-    ::Jarvis.log("\e[35m[#{trigger}] \e[0m" + inline.call(payload.to_h.as_json.with_indifferent_access))
+    ::Notify.log("\e[35m[#{scope}] \e[0m" + inline.call(payload.to_h.as_json.with_indifferent_access))
     begin
       Thread.current[QUIET] = true
       yield
@@ -191,10 +191,10 @@ module PrettyLoggerSlices
     end
   end
 
-  # What the executor logs for a trigger: the slice for its scope, or the
+  # What the casting logs for an invocation: the slice for its scope, or the
   # payload as it came.
-  def self.for_trigger(trigger, payload)
-    slice = SLICES[TRIGGERS[trigger&.to_sym]]
+  def self.for_scope(scope, payload)
+    slice = SLICES[SCOPES[scope&.to_sym]]
     return payload if slice.nil? || !payload.respond_to?(:to_h)
 
     apply(slice, payload.to_h.as_json.with_indifferent_access)
@@ -214,9 +214,10 @@ module PrettyLoggerSlices
     }
   end
 
-  # The trigger's own line says all of it; see INLINE.
+  # The invocation's own line says all of it; see INLINE.
   def log_request(extra_text=nil)
-    return if request&.path&.start_with?("/jil/trigger") && PrettyLoggerSlices.inline?(request.params[:trigger])
+    scope = request&.params&.dig(:scope)
+    return if request&.path&.start_with?("/arcana/invoke") && PrettyLoggerSlices.inline?(scope)
 
     super
   end

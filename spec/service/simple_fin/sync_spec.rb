@@ -370,11 +370,11 @@ RSpec.describe SimpleFin::Sync do
     end
   end
 
-  describe "the bank_balance trigger" do
+  describe "the bank_balance invocation" do
     let(:fired) { [] }
 
     before do
-      allow(Jil).to receive(:trigger) { |_user, scope, data={}, **| fired << [scope, data] }
+      allow(Arcana).to receive(:invoke) { |_user, scope, data={}, **| fired << [scope, data] }
     end
 
     it "announces each account's balance in dollars on every sync" do
@@ -388,7 +388,7 @@ RSpec.describe SimpleFin::Sync do
         balance:   18_320.24,
         available: 18_320.24,
       )
-      matched = Jil::ListenerMatch.call("bank_balance:total::false", :bank_balance, balances.first)
+      matched = Arcana::AttunementMatch.call("bank_balance:total::false", :bank_balance, balances.first)
       expect(matched).to be(true)
     end
   end

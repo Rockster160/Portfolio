@@ -44,7 +44,7 @@ module JobApplicationsHelper
   # they wrote — and that is still true here. This turns two things into
   # anchors and changes nothing else:
   #
-  #   [what was sent](https://…)   a markdown link, the same shape Byte accepts
+  #   [what was sent](https://…)   a markdown link, the same shape Familiar accepts
   #   https://…                    a bare URL, because every note written
   #                                before this one has them
   #   ![Photo](/interviews/…)      a picture pasted into the body

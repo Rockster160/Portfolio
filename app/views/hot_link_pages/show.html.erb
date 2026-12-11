@@ -261,16 +261,16 @@
       var item = { id: uuid(), kind: action.kind, pressed_at: new Date().toISOString(), wait: !!action.inline }
       switch (action.kind) {
         case "command":
-        case "buddy":
+        case "familiar":
           item.text = (action.prefix || "") + (typed != null ? typed : (action.value || ""))
           item.data = action.data
           break
-        case "task":
-        case "routine":
+        case "spell":
+        case "ritual":
           item.key = action.value
           item.data = action.data
           break
-        case "trigger":
+        case "invocation":
           item.key = action.value || "ios_hot_link"
           item.data = Object.assign({}, action.data || {}, typed ? { text: typed } : {})
           break
@@ -472,7 +472,7 @@
       if (action.kind === "prompt") {
         if (typed == null) return ask(link, action)
         if (!typed) return
-        action = { kind: action.send_as || "buddy", prefix: action.prefix, data: action.data, inline: action.inline }
+        action = { kind: action.send_as || "familiar", prefix: action.prefix, data: action.data, inline: action.inline }
       } else if (link.hold_to_run) {
         return say(link, "Hold")
       }

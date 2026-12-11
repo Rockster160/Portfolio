@@ -30,7 +30,7 @@ class BoxImage < ApplicationRecord
   validates :box_key, presence: true
 
   # What the Inventory tree and the modal render from, and the same shape a
-  # Byte attachment takes so whatever draws one can draw the other.
+  # Familiar attachment takes so whatever draws one can draw the other.
   def wire
     return nil unless file.attached?
 
@@ -44,12 +44,12 @@ class BoxImage < ApplicationRecord
   end
 
   # Absolute and directly fetchable, for the model paths — same contract as
-  # ByteMessage#model_image_sources, including dropping a blob whose URL won't
+  # Message#model_image_sources, including dropping a blob whose URL won't
   # build rather than taking a whole turn down with it.
   def source
     return nil unless file.attached?
 
-    { filename: file.filename.to_s, content_type: file.content_type.to_s, url: file.url(expires_in: ByteMessage::SOURCE_URL_TTL) }
+    { filename: file.filename.to_s, content_type: file.content_type.to_s, url: file.url(expires_in: Message::SOURCE_URL_TTL) }
   rescue StandardError => e
     ::Rails.logger.warn("[BoxImage] source url failed for image #{id}: #{e.class}: #{e.message}")
     nil

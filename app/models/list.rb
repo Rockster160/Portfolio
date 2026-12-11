@@ -378,7 +378,7 @@ class List < ApplicationRecord
       "list_#{id}_html_channel",
       { list_html: rendered_message, timestamp: broadcast_stamp, version: version },
     )
-    ::Buddy::BoardList.broadcast!(self)
+    ::Familiar::HearthList.broadcast!(self)
     # A list widget on a phone isn't on the socket; it is told to ask again.
     ::AppPush.reload_widgets_later(users.to_a) if changed
   end
@@ -405,7 +405,7 @@ class List < ApplicationRecord
   # memory across several writes serializes the collection as it looked BEFORE
   # them.
   #
-  # That is what empties the 9pm Before Bed run. Task 512 holds one
+  # That is what empties the 9pm Before Bed run. Spell 512 holds one
   # `List.find("Before Bed")` and calls `add` on it three times; the first add
   # loads the association, and the second and third then broadcast the
   # one-item collection that first read cached. Three snapshots go out, all of

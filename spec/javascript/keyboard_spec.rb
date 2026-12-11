@@ -9,7 +9,7 @@ RSpec.describe "Keyboard check (JS-side)" do
     JsRunner.eval_module(<<~JS, symbolize: true)
       globalThis.window = {
         matchMedia: () => ({ matches: #{fine} }),
-        BuddyNative: #{native.to_json},
+        FamiliarNative: #{native.to_json},
       };
       const { hasKeyboard, inMacApp } = await import(#{module_path.to_json});
       console.log(JSON.stringify({ keyboard: hasKeyboard(), mac: inMacApp() }));

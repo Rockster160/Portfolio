@@ -34,13 +34,13 @@ require "shellwords"
 require "tmpdir"
 require "uri"
 
-RAILS_URL = ENV.fetch("BYTE_RAILS_URL", "https://ardesian.com")
+RAILS_URL = ENV.fetch("MAC_AGENT_RAILS_URL", "https://ardesian.com")
 MINI_SSH  = "coco@wildcats-mini".freeze
 MINI_HOME = "/Users/coco".freeze
 MINI_REPO = "#{MINI_HOME}/code/Portfolio".freeze
-MINI_BYTE = ENV.fetch("BYTE_MINI_URL", "http://wildcats-mini:8788")
+MINI_URL  = ENV.fetch("MAC_AGENT_MINI_URL", "http://wildcats-mini:8788")
 BASE      = "master".freeze
-BYTE_ENV  = {
+AUTHOR_ENV = {
   "GIT_AUTHOR_NAME"     => "Byte",
   "GIT_AUTHOR_EMAIL"    => "byte@ardesian.com",
   "GIT_COMMITTER_NAME"  => "Byte",
@@ -85,8 +85,8 @@ def post(url, body)
   http.read_timeout = 30
   request = Net::HTTP::Post.new(
     uri,
-    "Content-Type"  => "application/json",
-    "X-Byte-Secret" => ENV["BYTE_LOCAL_SECRET"].to_s,
+    "Content-Type"       => "application/json",
+    "X-Mac-Agent-Secret" => ENV["MAC_AGENT_SECRET"].to_s,
   )
   request.body = JSON.generate(body)
   http.request(request)
@@ -106,7 +106,7 @@ def snapshot!(name)
     git("write-tree", env: env)
   }
   message = "Handed off from #{`hostname -s`.strip}: #{name}"
-  git("commit-tree", tree, "-p", "HEAD", "-m", message, env: BYTE_ENV)
+  git("commit-tree", tree, "-p", "HEAD", "-m", message, env: AUTHOR_ENV)
 end
 
 def changed_paths(from, to)
@@ -294,7 +294,7 @@ def give_to_open_build(text)
   return nil if build_id.empty?
 
   response = post(
-    "#{MINI_BYTE}/byte/builder",
+    "#{MINI_URL}/familiar/builder",
     { action: :message, build_id: build_id.to_i, text: text },
   )
   return build_id if response.is_a?(Net::HTTPSuccess)
@@ -305,7 +305,7 @@ end
 
 def start_build(title, text)
   response = post(
-    URI.join(RAILS_URL, "/webhooks/byte/builds").to_s,
+    URI.join(RAILS_URL, "/webhooks/familiar/builds").to_s,
     { title: title, request: text },
   )
   unless response.is_a?(Net::HTTPSuccess)
@@ -374,14 +374,14 @@ end
 # ---- the command ----
 
 def handoff!(title:, brief_path:)
-  if ENV["BYTE_BUILD_ID"].to_s != ""
+  if ENV["FAMILIAR_BUILD_ID"].to_s != ""
     fail!("this is a Feature Builder or /q session: its work goes out with `builder-pr open`")
   end
   fail!("no such brief: #{brief_path}") unless brief_path && File.file?(brief_path)
   brief = File.read(brief_path).strip
   fail!("the brief is empty") if brief.empty?
-  if ENV["BYTE_LOCAL_SECRET"].to_s.empty?
-    fail!("BYTE_LOCAL_SECRET isn't set, so neither Rails nor the Mini would take this")
+  if ENV["MAC_AGENT_SECRET"].to_s.empty?
+    fail!("MAC_AGENT_SECRET isn't set, so neither Rails nor the Mini would take this")
   end
 
   git("fetch", "--quiet", "origin", BASE)
@@ -418,7 +418,7 @@ def handoff!(title:, brief_path:)
     build_id = build["id"].to_s
     File.write(build_file, build_id)
     said = "Started build ##{build_id}: #{build["title"]}. Its link, questions and PR arrive " \
-           "in the primary Buddy thread (#{build["page"]})."
+           "in the primary Familiar thread (#{build["page"]})."
   end
   mark_build!(folder, build_id)
 
@@ -449,7 +449,7 @@ title = nil
 brief_path = nil
 OptionParser.new { |opts|
   opts.banner = "usage: bin/handoff --title TITLE --file BRIEF"
-  opts.on("--title TITLE", "The build's name in Byte and on its PR") { |value| title = value }
+  opts.on("--title TITLE", "The build's name in Familiar and on its PR") { |value| title = value }
   opts.on("--file PATH", "The brief: what was done, why, and what was decided") { |value|
     brief_path = value
   }

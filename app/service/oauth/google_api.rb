@@ -11,7 +11,7 @@
 #     — Bound to a specific user+account. Every API call (and the auto-
 #       refresh on 401) reads/writes tokens against the GoogleAccount row.
 #
-# Tokens are NEVER stored in the legacy UserCache slot. The base class
+# Tokens are NEVER stored in the legacy Crystal slot. The base class
 # `Oauth::Base#auth` would do that — we override `auth` entirely so it
 # never runs, and write directly to the GoogleAccount columns.
 class Oauth::GoogleApi < Oauth::Base
@@ -91,7 +91,7 @@ class Oauth::GoogleApi < Oauth::Base
 
   # ---- Token exchange / refresh ----
   #
-  # Overrides Oauth::Base#auth so we never touch the legacy UserCache slot.
+  # Overrides Oauth::Base#auth so we never touch the legacy Crystal slot.
   # Handles both:
   #   * Initial code-grant: materialize a GoogleAccount from the id_token's
   #     email, then save tokens onto it.

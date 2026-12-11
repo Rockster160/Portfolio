@@ -6,8 +6,8 @@ RSpec.describe ScheduleCondition do
   let(:user) { create(:user) } # Denver, as everyone is
 
   def device(name, state)
-    allow(Buddy::DeviceStates).to receive(:find).and_call_original
-    allow(Buddy::DeviceStates).to receive(:find).with(user, name).and_return({ device: name, state: state })
+    allow(Familiar::DeviceStates).to receive(:find).and_call_original
+    allow(Familiar::DeviceStates).to receive(:find).with(user, name).and_return({ device: name, state: state })
   end
 
   describe "a device" do
@@ -37,7 +37,7 @@ RSpec.describe ScheduleCondition do
     end
 
     it "can't be answered for a device that never reports" do
-      allow(Buddy::DeviceStates).to receive(:find).and_return(nil)
+      allow(Familiar::DeviceStates).to receive(:find).and_return(nil)
 
       expect { described_class.met?({ device: "Moat", state: "full" }, user: user) }.to raise_error(/no device/)
     end
@@ -108,7 +108,7 @@ RSpec.describe ScheduleCondition do
 
     # The answerable part settles it; only a deciding unknown raises.
     it "says no at 3pm whatever the sensor is doing" do
-      allow(Buddy::DeviceStates).to receive(:find).and_return(nil)
+      allow(Familiar::DeviceStates).to receive(:find).and_return(nil)
 
       travel_to(Time.find_zone("America/Denver").parse("2026-10-23 15:00")) {
         expect(described_class.met?(rule, user: user)).to be(false)
@@ -140,7 +140,7 @@ RSpec.describe ScheduleCondition do
     end
 
     it "checks a device exists when it's set" do
-      allow(Buddy::DeviceStates).to receive(:find).and_return(nil)
+      allow(Familiar::DeviceStates).to receive(:find).and_return(nil)
 
       expect { described_class.validate!(rule, user) }.to raise_error(/no device called "Garage Door"/)
     end

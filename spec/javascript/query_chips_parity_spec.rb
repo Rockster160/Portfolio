@@ -72,13 +72,13 @@ RSpec.describe "Query chip parity (Ruby vs JS)" do
     # A value no longer on offer can't be clicked off, so it is dropped rather
     # than stranded.
     { query: "(kind:ghost OR kind:concept)", field: "kind", value: "stash", options: %w[concept stash] },
-    # The real starting state of the memories page.
+    # The real starting state of the lore page.
     {
-      query: SystemController::DEFAULT_MEMORY_QUERY, field: "status", value: "dropped",
+      query: SystemController::DEFAULT_LORE_QUERY, field: "status", value: "dropped",
       options: %w[active deferred done dropped],
     },
     {
-      query: SystemController::DEFAULT_MEMORY_QUERY, field: "status", value: "active",
+      query: SystemController::DEFAULT_LORE_QUERY, field: "status", value: "active",
       options: %w[active deferred done dropped],
     },
     # Banking's own fields, so the other page using this is covered too.

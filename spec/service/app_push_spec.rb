@@ -20,20 +20,20 @@ RSpec.describe AppPush do
       user, {
         title: "Byte",
         body:  "Dinner's ready",
-        tag:   "byte-9",
-        data:  { url: "/byte", count: 3, conversation_id: 4 },
-      }, channel: :byte
+        tag:   "familiar-9",
+        data:  { url: "/familiar", count: 3, conversation_id: 4 },
+      }, channel: :familiar
     )
 
     expect(sent.sole[:payload]).to include(
       aps:             hash_including(
         alert:       { title: "Byte", body: "Dinner's ready" },
         badge:       3,
-        "thread-id": "byte",
-        category:    "buddy.reply",
+        "thread-id": "familiar",
+        category:    "familiar.reply",
       ),
-      tag:             "byte-9",
-      url:             "/byte",
+      tag:             "familiar-9",
+      url:             "/familiar",
       conversation_id: 4,
     )
   end
@@ -41,18 +41,18 @@ RSpec.describe AppPush do
   it "rings a fired timer with the sound it makes on the page", :aggregate_failures do
     sound = { when: { type: :complete }, then: { type: :sound, chime: :bell, cadence: "10s" } }
     chimed = create(:timer, user: user, callbacks: [sound])
-    buddy = create(:timer, user: user, timer_page: Buddy::Timers.page_for(user))
+    familiar = create(:timer, user: user, timer_page: Familiar::Timers.page_for(user))
     plain = create(:timer, user: user)
 
-    expect([chimed, buddy, plain].map(&:alert_sound)).to eq([:timer_bell_10s, :buddy_alarm, nil])
+    expect([chimed, familiar, plain].map(&:alert_sound)).to eq([:timer_bell_10s, :familiar_alarm, nil])
 
     described_class.deliver(user, { title: "Tea", sound: chimed.alert_sound }, channel: :timers)
-    described_class.deliver(user, { title: "Hi" }, channel: :byte)
+    described_class.deliver(user, { title: "Hi" }, channel: :familiar)
     expect(sent.map { |args| args.dig(:payload, :aps, :sound) }).to eq(["timer_bell_10s.caf", "default"])
   end
 
   it "sends a count with nothing to show as a badge, and empties the tray at zero", :aggregate_failures do
-    described_class.deliver(user, { data: { count: 0 } }, channel: :byte)
+    described_class.deliver(user, { data: { count: 0 } }, channel: :familiar)
 
     expect(sent.pluck(:push_type)).to eq([:alert, :background])
     expect(sent.first[:payload]).to eq(aps: { badge: 0 })
@@ -66,7 +66,7 @@ RSpec.describe AppPush do
   end
 
   it "skips a channel the device didn't ask for" do
-    device.update!(preferences: { push_channels: ["byte"] })
+    device.update!(preferences: { push_channels: ["familiar"] })
     described_class.deliver(user, { title: "Chore" }, channel: :chores)
 
     expect(sent).to be_empty
@@ -74,7 +74,7 @@ RSpec.describe AppPush do
 
   it "leaves the badge off when the device turned badges off" do
     device.update!(preferences: { push_badges: false })
-    described_class.deliver(user, { title: "Hi", data: { count: 2 } }, channel: :byte)
+    described_class.deliver(user, { title: "Hi", data: { count: 2 } }, channel: :familiar)
 
     expect(sent.sole[:payload][:aps]).not_to have_key(:badge)
   end
@@ -84,12 +84,12 @@ RSpec.describe AppPush do
       title: "Garage open",
       data:  { actions: [{ id: "action-1", title: "Close", value: "1" }], answer: { kind: :action, request_id: "r1" } },
     }
-    described_class.deliver(user, payload, channel: :byte)
+    described_class.deliver(user, payload, channel: :familiar)
     expect(sent.last[:payload]).to include(actions: [hash_including(title: "Close")], answer: { kind: :action, request_id: "r1" })
-    expect(sent.last[:payload][:aps][:category]).to eq("buddy.dynamic")
+    expect(sent.last[:payload][:aps][:category]).to eq("familiar.dynamic")
 
     device.update!(features: ["push"])
-    described_class.deliver(user, payload, channel: :byte)
+    described_class.deliver(user, payload, channel: :familiar)
     expect(sent.last[:payload]).not_to have_key(:actions)
   end
 
@@ -100,9 +100,9 @@ RSpec.describe AppPush do
 
     before { lists_device }
 
-    # Every channel is Buddy's, so a Lists phone with push on hears none of them.
-    it "gets none of Buddy's notifications" do
-      described_class.deliver(user, { title: "Hi", data: { count: 2 } }, channel: :byte)
+    # Every channel is Familiar's, so a Lists phone with push on hears none of them.
+    it "gets none of Familiar's notifications" do
+      described_class.deliver(user, { title: "Hi", data: { count: 2 } }, channel: :familiar)
 
       expect(sent.pluck(:token)).to eq(["abc"])
     end
@@ -169,18 +169,18 @@ RSpec.describe AppPush do
 
   it "forgets a token Apple says is gone" do
     allow(Apns).to receive(:deliver).and_return(Apns::Result.new(status: 410, reason: :Unregistered))
-    described_class.deliver(user, { title: "Hi" }, channel: :byte)
+    described_class.deliver(user, { title: "Hi" }, channel: :familiar)
 
     expect(device.reload.apns_token).to be_nil
   end
 
   it "keeps web push from reaching the web app once the device stands in for it" do
     device.update!(preferences: { native_push_replaces_web_push: true })
-    sub = user.push_subs.create!(channel: :byte, endpoint: "https://web.push.apple.com/x", p256dh: "p", auth: "a", registered_at: Time.current)
+    sub = user.push_subs.create!(channel: :familiar, endpoint: "https://web.push.apple.com/x", p256dh: "p", auth: "a", registered_at: Time.current)
     allow(Rails.env).to receive(:development?).and_return(false)
     allow(WebPushNotifications).to receive(:deliver_push)
 
-    result = WebPushNotifications.send_to(user, { title: "Hi" }, channel: :byte)
+    result = WebPushNotifications.send_to(user, { title: "Hi" }, channel: :familiar)
 
     expect(result).to eq("Push success")
     expect(WebPushNotifications).not_to have_received(:deliver_push).with(anything, sub, anything, anything)
@@ -188,37 +188,37 @@ RSpec.describe AppPush do
   end
 
   describe AppDevices::NotificationActions do
-    it "offers a single-choice prompt's choices as buttons" do
-      prompt = user.prompts.create!(question: "Mood?", options: [{ type: "choices", question: "Mood", choices: ["Good", "Meh"] }])
+    it "offers a single-choice summons's choices as buttons" do
+      summons = user.summonses.create!(question: "Mood?", options: [{ type: "choices", question: "Mood", choices: ["Good", "Meh"] }])
 
-      expect(described_class.for_prompt(prompt)).to include(
+      expect(described_class.for_summons(summons)).to include(
         actions: [hash_including(title: "Good", value: "Good"), hash_including(title: "Meh")],
-        answer:  { kind: :prompt, prompt_id: prompt.id, question: "Mood" },
+        answer:  { kind: :summons, summons_id: summons.id, question: "Mood" },
       )
     end
 
     # The phone reads each value as text, and one that isn't drops every button.
     it "sends a yes/no or scale question's values as text, titled Yes and No", :aggregate_failures do
-      prompt = user.prompts.create!(question: "Done?", options: [{ type: "checkbox", question: "Done" }])
+      summons = user.summonses.create!(question: "Done?", options: [{ type: "checkbox", question: "Done" }])
 
-      actions = described_class.for_prompt(prompt)[:actions]
+      actions = described_class.for_summons(summons)[:actions]
 
       expect(actions.pluck(:value)).to eq(["true", "false"])
       expect(actions.pluck(:title)).to eq(["Yes", "No"])
     end
 
-    it "gives a text question a reply field and leaves a multi-question prompt to the app", :aggregate_failures do
-      text = user.prompts.create!(question: "Note?", options: [{ type: "text", question: "Note" }])
-      many = user.prompts.create!(question: "Two", options: [{ type: "text", question: "A" }, { type: "text", question: "B" }])
+    it "gives a text question a reply field and leaves a multi-question summons to the app", :aggregate_failures do
+      text = user.summonses.create!(question: "Note?", options: [{ type: "text", question: "Note" }])
+      many = user.summonses.create!(question: "Two", options: [{ type: "text", question: "A" }, { type: "text", question: "B" }])
 
-      expect(described_class.for_prompt(text)[:actions]).to eq(
+      expect(described_class.for_summons(text)[:actions]).to eq(
         [{ id: "prompt-reply", title: "Reply", input: true, placeholder: "Note" }],
       )
-      expect(described_class.for_prompt(many)).to eq({})
+      expect(described_class.for_summons(many)).to eq({})
     end
 
-    it "offers a multi-question prompt's shortcuts, which answer their own question alone" do
-      prompt = user.prompts.create!(question: "Who did: Laundry?", options: [
+    it "offers a multi-question summons's shortcuts, which answer their own question alone" do
+      summons = user.summonses.create!(question: "Who did: Laundry?", options: [
         {
           type:      "hidden",
           question:  "Who did it?",
@@ -230,9 +230,9 @@ RSpec.describe AppPush do
         { type: "text", question: "Other" },
       ])
 
-      expect(described_class.for_prompt(prompt)).to eq(
+      expect(described_class.for_summons(summons)).to eq(
         actions: [{ id: "choice-Alchemibluum", title: "Chelsea", value: "Alchemibluum" }],
-        answer:  { kind: :prompt, prompt_id: prompt.id, question: "Who did it?" },
+        answer:  { kind: :summons, summons_id: summons.id, question: "Who did it?" },
       )
     end
   end

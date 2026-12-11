@@ -1,5 +1,5 @@
 // A ChartBuilder payload as a Chart.js config. Shared by the Charts page and a
-// chart Buddy draws in the thread, so the two draw the same chart the same way.
+// chart the familiar draws in the thread, so the two draw the same chart the same way.
 
 import { registerBrokenAxis } from "./broken_axis.js"
 

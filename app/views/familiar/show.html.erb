@@ -1,0 +1,1224 @@
+<%# Which pet this page wears. Everything downstream — the tab title, the PWA
+    install name, the icon, the accent colour, the composer placeholder — reads
+    from the THEME rather than from who's logged in, so a thread themed to a
+    different companion than the account's default is that companion all the way
+    through. A non-familiar thread (claude/bash/speak) has no pet of its own and
+    falls back to the owner's default purely for stable branding. %>
+<% familiar_page_theme = @conversation.familiar? ? @conversation.familiar_theme : Conversation.default_theme_for(current_user) %>
+<% familiar_page_chrome = Familiar::Themes.for(familiar_page_theme) %>
+<%# A hearth's tab and home-screen name is the hearth's own, not its pet's. %>
+<%= meta_title (@hearth ? @conversation.display_name : familiar_page_chrome[:name]), include_name: false %>
+<%= meta_description "Direct chat channel to your automations." %>
+<%= content_for(:favicon) { render "familiar/favicon", familiar_page_theme: familiar_page_theme, kiosk: @kiosk, hearth: (@conversation if @hearth) } %>
+<%= content_for(:meta) do %>
+  <%# interactive-widget=resizes-content: Android Chrome shrinks the layout %>
+  <%# viewport when the soft keyboard opens so 100dvh + fixed positioning %>
+  <%# both react. iOS Safari 16+ does this on its own via dvh units. %>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <%# The page is already dark. Saying so stops Android Chrome's auto dark %>
+  <%# mode from re-darkening it, which inverts small dark images (the %>
+  <%# custom chore icons) into white silhouettes. %>
+  <meta name="color-scheme" content="dark">
+  <%# Shell validation marker for the service worker. Only pages that %>
+  <%# carry this meta are cached as the Familiar shell — a stray error page %>
+  <%# or auth interstitial without it never poisons the SW cache. %>
+  <meta name="familiar-shell" content="ok">
+  <%# Deploy version. Changes only on server revisions, unlike the shell %>
+  <%# HTML itself which fluctuates every request via the dynamic bootstrap %>
+  <%# JSON. The SW compares THIS across revalidates to decide whether an %>
+  <%# update is genuinely available — otherwise the reload "!" would %>
+  <%# retrigger on every stale-while-revalidate cycle. %>
+  <%# What the CLIENT is running — the bundles, the shell markup, the service %>
+  <%# worker. NOT the commit: the SW raises a reload prompt when this changes, %>
+  <%# and a deploy that only touched Ruby leaves the open page perfectly fine. %>
+  <meta name="familiar-version" content="<%= ShellVersion.current %>">
+<% end %>
+<%= content_for(:head_before_scripts) do %>
+  <script>
+    // Familiar lives on its own subdomain (familiar.lvh.me in dev, familiar.ardesian.com
+    // in prod). The app-wide ActionCable meta tag points at a fixed dev host
+    // (ws://localhost:3141/cable), so on a subdomain the WS handshake is
+    // cross-origin and the session cookie doesn't travel with it — the
+    // connection fails silently. Rewrite the meta to a same-host URL BEFORE
+    // application.js parses.
+    (function() {
+      var meta = document.querySelector('meta[name="action-cable-url"]');
+      if (!meta) return;
+      var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      meta.setAttribute('content', proto + '//' + location.host + '/cable');
+    })();
+  </script>
+<% end %>
+
+<%# `data-familiar-name` is the client's only source for what to call the pet.
+    applyFamiliarTheme repoints it (and the tab title) on every thread switch, so
+    nothing in the JS has to carry its own copy of the theme table. %>
+<%# Server-rendered inline so the thread paints at the right size on the very
+    first frame. Reading it from JS after boot means every reload flashes the
+    default size and then reflows. %>
+<div class="familiar-app"
+     style="--familiar-font-scale: <%= current_user.familiar_font_scale(familiar_device) / 100.0 %>; --familiar-pet-scale: <%= current_user.familiar_pet_scale(familiar_device) / 100.0 %>"
+     data-font-scale="<%= current_user.familiar_font_scale(familiar_device) %>"
+     data-device="<%= familiar_device %>"
+     data-font-scale-url="<%= familiar_font_scale_path %>"
+     data-pet-scale="<%= current_user.familiar_pet_scale(familiar_device) %>"
+     data-pet-scale-url="<%= familiar_pet_scale_path %>"
+     data-affirmation-url="<%= familiar_affirmation_action_path %>"
+     <%# Whether Familiar's timers ring and show on THIS surface. Only the wall %>
+     <%# surfaces carry their own switch - each hearth its own, the kiosk the %>
+     <%# person's; the chat is the timers' home and is always on, so it reports %>
+     <%# true and never offers the toggle. %>
+     data-timer-alerts="<%= @hearth ? @conversation.timer_alerts? : (@kiosk ? current_user.familiar_timer_alerts?(:kiosk) : true) %>"
+     data-timer-alerts-url="<%= familiar_timer_alerts_path %>"
+     <%# Tapping the pet (Familiar::Pat). %>
+     data-familiar-pat-url="<%= familiar_pat_path %>"
+     <%# A hearth shows only the timers placed on it or its groups: its owner's, %>
+     <%# and the household's once it's shared. %>
+     data-timer-hearth-id="<%= @conversation.id if @hearth %>"
+     data-timer-hearth-owner-id="<%= @conversation.user_id if @hearth %>"
+     data-timer-hearth-shared="<%= @hearth && @conversation.shared? %>"
+     data-monitor-channel="familiar"
+     data-messages-url="<%= message_history_path %>"
+     data-send-url="<%= messages_path %>"
+     data-csrf-url="<%= familiar_csrf_path %>"
+     data-conversations-url="<%= conversations_path %>"
+     data-claude-sessions-url="<%= familiar_claude_sessions_path %>"
+     data-initial-conversation-id="<%= @conversation.id %>"
+     data-familiar-theme="<%= familiar_page_theme %>"
+     data-familiar-name="<%= familiar_page_chrome[:name] %>"
+     <%# The pet a NON-Familiar thread wears. Claude and bash threads still show an %>
+     <%# avatar and a title, and this is what the client falls back to for them. %>
+     data-default-familiar-theme="<%= Conversation.default_theme_for(current_user) %>"
+     <%# Every pet's name, colour, icons and face set. The client repaints from %>
+     <%# this on a conversation switch, and needs pets with no open thread for %>
+     <%# the drawer rows and face warming. See FamiliarHelper#familiar_themes_json. %>
+     data-familiar-themes="<%= familiar_themes_json %>"
+     <%# Owner of the Mac. Only used to stop offering slash commands that would %>
+     <%# be refused anyway - the server is the actual gate. %>
+     data-familiar-owner="<%= current_user.me? %>"
+     <%# Who's looking. Reactions are stamped with the reactor's user id and both %>
+     <%# people see the same list, so this is what tells one of them apart. %>
+     data-familiar-user-id="<%= current_user.id %>"
+     <%# The six on the tapback row — most-recently-used, padded with defaults. %>
+     <%# Resolved server-side so the padding rule has one home. %>
+     data-reaction-recents="<%= Familiar::Reactions.recents_for(current_user).to_json %>"
+     <%# Wall-tablet view. Everything the kiosk drops - the header, the thread, %>
+     <%# the composer - is still rendered and still wired; this attribute is %>
+     <%# what hides it. Keeping one page means the socket, the expression %>
+     <%# state and the ritual runner have exactly one implementation. %>
+     data-kiosk="<%= @kiosk ? "true" : "false" %>"
+     <%# The chore hearth: the kiosk's surface with its groups of chores on it %>
+     <%# instead of the ritual pad. A second attribute rather than a third %>
+     <%# value on `data-kiosk`, because everything the kiosk hides this hides %>
+     <%# too - the hearth IS a kiosk, with a different pad. %>
+     data-hearth="<%= @hearth ? "true" : "false" %>"
+     <%# Who the hearth belongs to. A hearth's feeds have to match its OWNER, %>
+     <%# not whoever is looking - that's what keeps a shared hearth showing %>
+     <%# the owner's feeds while a housemate's own hearth watching the same %>
+     <%# group stays dark. See familiar/hearth_scope.js#feedOwnerMatches. %>
+     data-hearth-owner-id="<%= @conversation.user_id %>"
+     data-hearth-tags="<%= Array(@hearth_tags).to_json %>"
+     data-hearth-chore-dreams="<%= @conversation.chore_dreams? %>"
+     data-hearth-dream-pace="<%= @conversation.metadata.to_h.slice(*Conversation::DREAM_PACE_KEYS.values.map(&:first)).to_json %>"
+     data-hearth-dream-dismissed-at="<%= @conversation.dream_dismissed_at&.iso8601(3) %>"
+     data-hearth-pins="<%= @conversation.pinned_chore_ids.to_json %>"
+     data-hearth-list="<%= Familiar::HearthList.wire(@conversation).to_json if @hearth %>"
+     data-hearth-yells="<%= Familiar::HearthYell.wire(@conversation).to_json if @hearth %>"
+     data-chore-day="<%= @hearth_day&.iso8601 %>"
+     <%# The hearth's own set — chores AND rituals of its groups, each tagged %>
+     <%# with its `kind` — serialized for the first paint so a cold boot off %>
+     <%# the cached shell paints before the first fetch lands. %>
+     data-hearth-items="<%= Array(@hearth_items_json).to_json %>"
+     <%# When that set was true, so a page served from the offline cache can
+         tell whether the set this device kept since is newer. %>
+     data-hearth-items-at="<%= Time.current.iso8601(3) %>"
+     data-hearth-items-url="<%= familiar_hearth_items_path %>"
+     data-version-url="<%= familiar_version_path %>"
+     data-chore-cheer-url="<%= familiar_chore_cheer_path %>"
+     data-hearth-tag-url="<%= familiar_hearth_tag_path %>"
+     data-hearth-tags-url="<%= familiar_hearth_tags_path %>"
+     data-hearth-members-url="<%= familiar_hearth_members_path %>"
+     data-active-mode="<%= @conversation.mode %>">
+  <header class="familiar-header">
+    <%# Drawer trigger — sits before the avatar so it lands in the natural %>
+    <%# top-left slot the user's thumb reaches for. %>
+    <%# The badge counts unread across every OTHER conversation, so the drawer %>
+    <%# is worth opening without having to open it to find out. %>
+    <button type="button" class="familiar-drawer-toggle" data-familiar-drawer-toggle title="Conversations" aria-label="Open conversations">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/>
+      </svg>
+      <span class="familiar-drawer-badge" data-familiar-drawer-badge hidden></span>
+    </button>
+    <span class="familiar-avatar">
+      <%# `data-familiar-pet-avatar` marks every image that has to follow the open %>
+      <%# thread's pet; applyFamiliarTheme repoints them all on a switch. %>
+      <%= image_tag familiar_page_chrome[:avatar], alt: familiar_page_chrome[:name], data: { familiar_pet_avatar: true } %>
+    </span>
+    <span class="familiar-title">
+      <span class="familiar-title-row">
+        <span class="familiar-name" data-familiar-convo-name><%= @conversation.display_name %></span>
+        <span class="familiar-mode-chip" data-familiar-mode-chip data-mode="<%= @conversation.mode %>"><%= @conversation.mode %></span>
+        <span class="familiar-status" data-familiar-status>connecting…</span>
+      </span>
+    </span>
+    <%# Quiet syncing / offline badge. Empty when idle; the service %>
+    <%# worker fills it via shell_synced / shell_sync_failed messages. %>
+    <span class="familiar-sync-badge" data-familiar-sync data-state=""></span>
+    <%# Opens the layout's search-everything overlay - the one entry to it %>
+    <%# on a phone, where there is no Cmd+K. %>
+    <button type="button" class="familiar-search-toggle" data-global-search-open
+            title="Search everything" aria-label="Search everything">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5Zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14Z"/>
+      </svg>
+    </button>
+    <%# Everything Familiar can be asked to do without typing. One button rather %>
+    <%# than a row of five chips: the row cost a strip of the hero the whole %>
+    <%# time it was on screen and was tapped a handful of times a week. %>
+    <button type="button" class="conversation-actions-toggle" data-conversation-actions-toggle
+            title="Actions" aria-label="Familiar actions"
+            aria-haspopup="true" aria-expanded="false"
+            <%= 'hidden'.html_safe unless @conversation.mode == 'familiar' %>>
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M13 2 4.5 13.2h6L9.8 22l8.7-11.4h-6L13 2Z"/>
+      </svg>
+    </button>
+    <%# Reload — always tappable to force a hard refresh, and lights up %>
+    <%# with a "!" badge when the SW has staged a new shell version. %>
+    <button type="button" class="familiar-reload-btn" data-familiar-reload title="Reload" aria-label="Reload">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35Z"/>
+      </svg>
+    </button>
+
+    <%# The list, and every sub-list, in one popover hanging off the header's %>
+    <%# right edge. A choice that has its own options REPLACES the list in %>
+    <%# place rather than opening a second layer beside it, so there is only %>
+    <%# ever one thing on screen to read, and the back row says where you are. %>
+    <div class="conversation-actions-menu" data-conversation-actions-menu hidden>
+      <div class="conversation-actions-panel" data-actions-panel="root">
+        <%# Saved rituals, pinned ones first, at the top of the list itself. %>
+        <%# They sat a level down behind a "Quick" row until 2026-10-01, %>
+        <%# which put the one-tap things two taps away: "Hiding them behind %>
+        <%# several clicks is not quick." %>
+        <%#%>
+        <%# Rendered here AND re-read when the menu opens. Server-side so the %>
+        <%# rows are already in place on the first frame - a fetch on open was %>
+        <%# fine when this was a panel of its own, but at the top of the root %>
+        <%# list a loading line would push every row under it down on %>
+        <%# every open. The re-read is what makes a ritual saved since show up %>
+        <%# without a reload. %>
+        <div class="conversation-actions-list" data-familiar-quick-list>
+          <% current_user.rituals.for_quick.each do |ritual| %>
+            <button type="button" data-quick-ritual="<%= ritual.id %>"
+                    title="<%= ritual.description.presence %>"><%= ritual.name %></button>
+          <% end %>
+        </div>
+        <button type="button" data-familiar-action="suggest">
+          What now?<span class="conversation-actions-more" aria-hidden="true">&rsaquo;</span>
+        </button>
+        <button type="button" data-familiar-action="stash">
+          Stash<span class="conversation-actions-more" aria-hidden="true">&rsaquo;</span>
+        </button>
+        <button type="button" data-familiar-action="checkin">
+          Check-in<span class="conversation-actions-more" aria-hidden="true">&rsaquo;</span>
+        </button>
+        <%# The one row here that acts rather than opening its own options, and %>
+        <%# the one that can be switched off in Settings - see %>
+        <%# User#familiar_affirmation? for why it is a preference and not a ritual %>
+        <%# like everything above it. Rendered either way so the toggle can %>
+        <%# show and hide it without a reload. %>
+        <button type="button" data-familiar-action="affirmation" data-familiar-affirmation-row
+                <%= "hidden" unless current_user.familiar_affirmation? %>>Affirmation</button>
+        <%# Out of the app, like every other link Familiar draws. Familiar is an %>
+        <%# installed PWA, so following one in place leaves the activity log %>
+        <%# sitting where the conversation was, with no back button and no way %>
+        <%# home - the hearth links below stay in place because those pages are %>
+        <%# Familiar's own. %>
+        <%= link_to "What Familiar did", familiar_activities_path, class: "conversation-actions-link",
+              target: :_blank, rel: "noopener" %>
+      </div>
+
+      <%# What now?: optionally focus the suggestion on a bucket. "Anything" is %>
+      <%# the unfiltered "just tell me what to do" ask. %>
+      <div class="conversation-actions-panel" data-actions-panel="suggest" hidden>
+        <button type="button" class="conversation-actions-back" data-actions-back>
+          <span aria-hidden="true">&lsaquo;</span> What now — which side?
+        </button>
+        <button type="button" data-suggest="me">Me</button>
+        <button type="button" data-suggest="home">Home</button>
+        <button type="button" data-suggest="work">Work</button>
+        <button type="button" data-suggest="anything">Anything</button>
+      </div>
+
+      <%# Brain-dump: pick a bucket, then the NEXT message you send is filed as %>
+      <%# an idea. "Anything" lets Familiar sort + summarize it for you. %>
+      <div class="conversation-actions-panel" data-actions-panel="stash" hidden>
+        <button type="button" class="conversation-actions-back" data-actions-back>
+          <span aria-hidden="true">&lsaquo;</span> Stash an idea to…
+        </button>
+        <button type="button" data-stash="me">Me</button>
+        <button type="button" data-stash="home">Home</button>
+        <button type="button" data-stash="work">Work</button>
+        <button type="button" data-stash="anything">Anything</button>
+      </div>
+
+      <div class="conversation-actions-panel" data-actions-panel="checkin" hidden>
+        <button type="button" class="conversation-actions-back" data-actions-back>
+          <span aria-hidden="true">&lsaquo;</span> How are you feeling?
+        </button>
+        <button type="button" data-mood="great">Great</button>
+        <button type="button" data-mood="good">Good</button>
+        <button type="button" data-mood="okay">Okay</button>
+        <button type="button" data-mood="low">Low</button>
+        <button type="button" data-mood="rough">Rough</button>
+      </div>
+    </div>
+  </header>
+
+  <%# Familiar hero — only visible when the active conversation is mode=:familiar. %>
+  <%# Character up top with expression state + a small row of quick-prompt %>
+  <%# chips that just pre-fill the composer with a Familiar-directed message. %>
+  <%# Shrinks via CSS when the composer has focus so the keyboard doesn't %>
+  <%# eat both the messages AND the character. %>
+  <section class="familiar-hero"
+           data-familiar-hero
+           data-familiar-theme="<%= familiar_page_theme %>"
+           <%# Static default is `sleeping`: with no/broken JS, the familiar honestly %>
+           <%# looks asleep rather than fake-awake. JS wakes it to the stored %>
+           <%# mood (data-familiar-awake-expression) once the channel connects. %>
+           <%# A hearth opens on the face it is HOLDING when one stands (see %>
+           <%# Familiar::HearthFace) - that's true whatever the channel is doing. %>
+           data-familiar-expression="<%= @hearth_held_face || :sleeping %>"
+           data-familiar-awake-expression="<%= @conversation.familiar_expression %>"
+           data-familiar-active="<%= @conversation.mode == 'familiar' ? 'true' : 'false' %>"
+           <%= (@conversation.mode == 'familiar' ? '' : 'hidden').html_safe %>>
+    <%# Familiar timer chips — absolutely pinned to the hero's top-left, overlaying %>
+    <%# Familiar's area so they don't push the character down. Rendered by %>
+    <%# familiar/timers.js off the live Timer stack; empty + hidden when none. %>
+    <div class="familiar-timers" data-familiar-timers hidden></div>
+    <%# Hearth-only: the lead running timer blown up to a banner across the pet, %>
+    <%# so a break set from the wall is readable from across the room. Painted %>
+    <%# by familiar/timers.js off the same live stack as the chips (which carry any %>
+    <%# others); empty + hidden when nothing is running. %>
+    <% if @hearth %>
+      <div class="familiar-hearth-timer" data-familiar-timer-banner hidden></div>
+    <% end %>
+    <%# Hearth-only: the status rings, justified along the hero's bottom edge. %>
+    <%# Fed by the hearth-rings monitor and painted by familiar/rings.js; a wholly %>
+    <%# separate surface from the countdown-timer banner above, empty + hidden %>
+    <%# when none stand. %>
+    <% if @kiosk %>
+      <%# A wall screen's update, counting down along the top. Any touch puts it
+          back to the start; pause holds it, the arrow takes it now. Run by
+          reload_countdown.js. %>
+      <div class="familiar-reload-countdown" data-reload-countdown hidden>
+        <button type="button" class="familiar-reload-countdown-btn" data-reload-now
+                title="Reload now" aria-label="Reload now">
+          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor"
+                  stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </button>
+        <span class="familiar-reload-countdown-count" data-reload-count></span>
+        <button type="button" class="familiar-reload-countdown-btn" data-reload-pause>
+          <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+            <g class="familiar-reload-countdown-pause" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+              <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+            </g>
+            <path class="familiar-reload-countdown-play" d="M7 5l12 7-12 7z" fill="currentColor"></path>
+          </svg>
+        </button>
+      </div>
+    <% end %>
+    <% if @hearth %>
+      <div class="familiar-hearth-rings" data-hearth-rings hidden></div>
+      <%# Whether this screen can make its sounds: a speaker
+          in the corner beside the settings gear, struck through while sound
+          won't play. Driven by familiar/sound_toggle.js. %>
+      <button type="button" class="familiar-hearth-sound" data-hearth-sound data-state="on">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"></path>
+          <g class="familiar-hearth-sound-waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M16 9.5a3.5 3.5 0 0 1 0 5"></path>
+            <path d="M18.5 7a7 7 0 0 1 0 10"></path>
+          </g>
+          <g class="familiar-hearth-sound-off" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M16 9l5 6M21 9l-5 6"></path>
+          </g>
+        </svg>
+      </button>
+    <% end %>
+    <%# What Familiar is doing in the background - the mirror of the timers, pinned %>
+    <%# top-RIGHT. Reported by whatever is doing the work (the Mac, a worker) %>
+    <%# through /api/v1/background_processes; rendered by familiar/processes.js. %>
+    <%# Scoped to the person, not the thread, so it belongs to the chat: a hearth %>
+    <%# is its own surface and must not show the account's machinery (reading %>
+    <%# mail, filling applications) that has nothing to do with it. Left out of %>
+    <%# the DOM on a hearth, so processes.js never mounts there. %>
+    <% unless @hearth %>
+      <div class="familiar-processes" data-familiar-processes hidden></div>
+    <% end %>
+    <%# What the pet just said, as a speech bubble by its head — the wall's only
+        rendering of a reply, and the chore-hearth cheers. Lives in the hero (not
+        down in the pad) so it reads as coming FROM the character, with a tail
+        pointing down at it. Filled and cleared by familiar/kiosk.js; only the
+        kiosk/hearth surfaces show it. %>
+    <div class="familiar-kiosk-say" data-kiosk-say aria-live="polite" hidden></div>
+    <%# Hearth-only: the pet's THOUGHT bubble - what it wants or is mulling over
+        (a dream sent from Arcana, else one of the hearth's hot chores now and
+        then), as opposed to the speech bubble's omens. Off to the side of its
+        head with a trail of dots. Filled by familiar/dream.js. %>
+    <%# Hearth-only: one thing said to Familiar, hands-free. A tap opens the mic, a
+        pause sends it, and the reply comes back in the pet's speech bubble.
+        It goes to the main Familiar thread of whoever is signed in here rather than
+        to the hearth's own: a shared hearth's thread is its owner's, and the
+        person talking may not be. voice/session.js (`once`) owns both. %>
+    <% if @hearth && (voice_to = Conversation.primary_for(current_user)) %>
+      <div class="familiar-voice familiar-hearth-voice" data-hearth-voice hidden>
+        <div class="familiar-voice-body">
+          <span class="familiar-voice-mode" data-familiar-voice-mode hidden></span>
+          <div class="familiar-voice-text" data-familiar-voice-text hidden></div>
+          <div class="familiar-voice-hint" data-familiar-voice-hint hidden></div>
+        </div>
+        <button type="button" class="familiar-voice-stop" data-familiar-voice-stop aria-label="Stop listening">✕</button>
+      </div>
+      <button type="button" class="familiar-hearth-mic" data-hearth-mic
+              data-conversation-id="<%= voice_to.id %>" data-familiar-name="<%= voice_to.familiar_name %>"
+              aria-label="Talk to <%= voice_to.familiar_name %>" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11Z"/>
+        </svg>
+      </button>
+    <% end %>
+    <% if @hearth %>
+      <div class="familiar-hearth-dream" data-hearth-dream aria-live="polite" hidden></div>
+    <% end %>
+    <div class="familiar-char" aria-label="<%= familiar_page_chrome[:name] %>">
+      <div class="familiar-body" aria-hidden="true"></div>
+      <%# The face is a single background image — this pet's resolved art for the %>
+      <%# current expression — set here for the first paint (the static %>
+      <%# `sleeping` state) and updated by familiar/hero.js thereafter. No per-theme %>
+      <%# CSS: a companion is its images + sentiment map. %>
+      <div class="familiar-face" aria-hidden="true"
+           style="--familiar-face-url: url('<%= familiar_face_url(familiar_page_theme, @hearth_held_face || :sleeping) %>')"></div>
+      <div class="familiar-arm"  aria-hidden="true"></div>
+    </div>
+    <%# Debug-only picker: switch theme (Byte/Moss) and preview any face,
+        including ones not wired into the mood system. Remove once done. %>
+    <% face_names = ->(theme) {
+         Dir[Rails.root.join("app/assets/images/familiar/#{theme}/face_*.png")]
+           .map { |p| File.basename(p, ".png").delete_prefix("face_") }.sort
+       } %>
+    <div class="familiar-face-popover" data-familiar-face-popover hidden>
+      <span class="familiar-mood-label">Debug: theme + face</span>
+      <div class="familiar-face-themes" data-familiar-face-themes>
+        <% Familiar::Themes.keys.each do |theme| %>
+          <button type="button" data-familiar-theme-set="<%= theme %>"><%= Familiar::Themes.name_for(theme) %></button>
+        <% end %>
+      </div>
+      <%# One grid per theme; JS shows the one matching the live theme so the
+          picker only ever offers faces that theme actually has. %>
+      <% Familiar::Themes.keys.each do |theme| %>
+        <div class="familiar-face-choices" data-familiar-face-choices data-face-theme="<%= theme %>"<%= " hidden".html_safe unless familiar_page_theme.to_s == theme.to_s %>>
+          <% face_names.call(theme).each do |f| %>
+            <button type="button" data-face="<%= f %>"><%= f.tr('_', ' ') %></button>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <%# Conditions still standing open (Familiar::Omens), along the bottom of the %>
+    <%# hero. An omen owns ONE bubble for as long as it is open and a thread %>
+    <%# moves on around it, so without somewhere pinned, an outstanding thing %>
+    <%# is lost the moment it scrolls away. Bounded to about two rows with its %>
+    <%# own scroll — a house that has got away from you must not be able to %>
+    <%# push the character off the screen. Drawn from the database on every %>
+    <%# load; JS owns its rows. %>
+    <div class="familiar-omen-bar" data-familiar-omen-bar hidden></div>
+  </section>
+
+  <%= render "familiar/kiosk", chrome: familiar_page_chrome if @kiosk %>
+
+  <%# Slim strip glued to the bottom of the header showing the effective %>
+  <%# cwd (defaults to Portfolio) and the currently-adopted Claude session %>
+  <%# name, if any. Visually part of the header block — subtle secondary %>
+  <%# context, not a separate section. %>
+  <div class="familiar-pwd-bar" data-familiar-pwd data-visible="true">
+    <span class="familiar-pwd-icon" aria-hidden="true">›</span>
+    <span class="familiar-pwd-path" data-familiar-pwd-path><%= short_home(@conversation.metadata['cwd'] || "~/code/Portfolio") %></span>
+    <span class="familiar-pwd-session" data-familiar-pwd-session<%= " hidden" if @conversation.metadata['claude_session_name'].blank? %>>
+      <span class="familiar-pwd-sep" aria-hidden="true">·</span>
+      <span data-familiar-pwd-session-name><%= @conversation.metadata['claude_session_name'] %></span>
+    </span>
+    <%# Permission mode toggle — Claude-mode only. "auto" = the Mac approves %>
+    <%# tool calls without prompting (for long unattended features). %>
+    <% perm_mode = @conversation.metadata['permission_mode'] == 'auto' ? 'auto' : 'ask' %>
+    <button type="button" class="familiar-pwd-mode" data-familiar-pwd-mode data-mode="<%= perm_mode %>"
+            title="Permission mode — tap to toggle auto-approve"
+            <%= 'hidden'.html_safe unless @conversation.mode == 'claude' %>>
+      <span class="familiar-pwd-mode-dot" aria-hidden="true"></span>
+      <span data-familiar-pwd-mode-label><%= perm_mode %></span>
+    </button>
+  </div>
+
+  <%# Preload every face for the active theme so an expression change never %>
+  <%# flashes blank while the PNG/SVG fetches — they land in the browser %>
+  <%# cache up front, so the CSS background swap is instant. Off-screen (not %>
+  <%# display:none) to guarantee the fetch. %>
+  <% familiar_theme = familiar_page_theme.presence || "byte" %>
+  <div class="familiar-preload" aria-hidden="true">
+    <% Dir[Rails.root.join("app/assets/images/familiar/#{familiar_theme}/face_*.{png,svg}")].sort.each do |p| %>
+      <img src="<%= image_path("familiar/#{familiar_theme}/#{File.basename(p)}") %>" alt="" width="1" height="1" decoding="async">
+    <% end %>
+  </div>
+
+  <main class="familiar-thread" data-familiar-thread aria-live="polite" aria-relevant="additions">
+    <%# Older-history loading indicator. Hidden by default; JS toggles %>
+    <%# when a paginated fetch is in flight or "no more" is confirmed. %>
+    <div class="familiar-thread-loader" data-familiar-loader hidden>loading…</div>
+  </main>
+
+  <%# Floating jump-to-newest. Visible while user is scrolled off the %>
+  <%# bottom; the count reflects messages received while scrolled up. %>
+  <button type="button" class="familiar-jump-btn" data-familiar-jump aria-label="Jump to newest">
+    <span class="familiar-jump-arrow" aria-hidden="true">↓</span>
+    <span class="familiar-jump-count" data-familiar-jump-count></span>
+  </button>
+
+  <template data-message-tpl>
+    <article class="familiar-msg">
+      <%# Cancel affordance — only revealed for messages still held in the %>
+      <%# queue (Familiar asleep / offline). JS shows it; tapping drops the %>
+      <%# message before it dispatches. %>
+      <button type="button" class="familiar-msg-cancel" data-msg-cancel aria-label="Cancel message" hidden>✕</button>
+      <div class="familiar-msg-attachments" data-attachments></div>
+      <%# Collapsible thoughts (Claude's intermediate reasoning + tool %>
+      <%# uses). Hidden entirely for non-Claude messages. %>
+      <details class="familiar-msg-thoughts" data-thoughts hidden>
+        <summary data-thoughts-summary>Thinking</summary>
+        <div class="familiar-msg-thoughts-body" data-thoughts-body></div>
+      </details>
+      <%# Cross-user relay attribution header. Incoming: the sending Familiar's %>
+      <%# icon + name. Outgoing (your Familiar passed something along): your own %>
+      <%# Familiar's icon, an arrow, then the destination Familiar's icon + name. %>
+      <%# Hidden unless the message carries relay_peer metadata. %>
+      <div class="familiar-msg-peer" data-peer hidden>
+        <img class="familiar-msg-peer-icon" data-peer-from-icon alt="" aria-hidden="true" hidden>
+        <span class="familiar-msg-peer-arrow" data-peer-arrow hidden>→</span>
+        <img class="familiar-msg-peer-icon" data-peer-icon alt="" aria-hidden="true">
+        <span class="familiar-msg-peer-name" data-peer-name></span>
+      </div>
+      <%# What this message is answering — who said it and an excerpt, stamped %>
+      <%# at send time by Familiar::ThreadReply. Tapping it jumps to the original. %>
+      <%# Hidden unless the message carries a reply_to block. %>
+      <button type="button" class="familiar-msg-quote" data-quote hidden>
+        <span class="familiar-msg-quote-author" data-quote-author></span>
+        <span class="familiar-msg-quote-text" data-quote-text></span>
+      </button>
+      <div class="familiar-msg-body" data-body></div>
+      <%# A summary of notes taken out loud opens the notes it was written from. %>
+      <button type="button" class="familiar-msg-notes" data-notes-open hidden>Raw notes</button>
+      <%# Activity-chip footnote: which talent ran and with what. Its own element %>
+      <%# so it can sit quietly under the receipt instead of competing with it. %>
+      <div class="familiar-msg-activity-detail" data-activity-detail hidden></div>
+      <%# An omen's status line: how many times the condition has recurred, or %>
+      <%# when it was cleared. Open-versus-resolved itself is carried by the %>
+      <%# tint and the corner marker, so this stays empty on the plain case. %>
+      <div class="familiar-msg-omen" data-omen hidden></div>
+      <%# Tapbacks on a relayed message. Empty and hidden on everything else; %>
+      <%# filled by renderReactions on every paint. %>
+      <div class="familiar-msg-reactions" data-reactions hidden></div>
+      <div class="familiar-msg-meta">
+        <time data-time></time>
+        <span class="familiar-msg-state" data-state></span>
+      </div>
+    </article>
+  </template>
+
+  <%# Persistent sleeping chip — pinned above the composer while Familiar is %>
+  <%# asleep (usage cap) or the realtime channel is down. Stays until the %>
+  <%# familiar wakes; messages sent meanwhile queue below it with a cancel ✕. %>
+  <div class="familiar-sleep-chip" data-familiar-sleep-chip hidden>
+    <span class="familiar-sleep-chip-dot" aria-hidden="true">💤</span>
+    <span class="familiar-sleep-chip-text" data-familiar-sleep-text></span>
+  </div>
+
+  <%# The message being replied to, pinned above the composer from the moment %>
+  <%# one is picked out of the thread until the send goes (or the ✕ clears it). %>
+  <div class="familiar-reply-bar" data-familiar-reply-bar hidden>
+    <span class="familiar-reply-bar-mark" aria-hidden="true">↳</span>
+    <span class="familiar-reply-bar-label" data-familiar-reply-label></span>
+    <button type="button" class="familiar-reply-bar-clear" data-familiar-reply-clear aria-label="Cancel reply">✕</button>
+  </div>
+
+  <%# A hands-free session's bubble: what's being heard, what's held, the mode %>
+  <%# it's in and its hints. Over the composer, never in the thread, since none %>
+  <%# of it has been sent. voice/session.js owns it. %>
+  <div class="familiar-voice" data-familiar-voice hidden>
+    <span class="familiar-voice-mic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18">
+        <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11Z"/>
+      </svg>
+    </span>
+    <div class="familiar-voice-body">
+      <span class="familiar-voice-mode" data-familiar-voice-mode hidden></span>
+      <div class="familiar-voice-text" data-familiar-voice-text hidden></div>
+      <div class="familiar-voice-hint" data-familiar-voice-hint hidden></div>
+    </div>
+    <button type="button" class="familiar-voice-stop" data-familiar-voice-stop aria-label="Stop listening">✕</button>
+  </div>
+
+  <%# Slash-command autocomplete popover. Positioned above the composer, %>
+  <%# shown when the input's first char is `/`. JS fills / hides it. %>
+  <div class="familiar-slash-popover" data-familiar-slash-popover hidden role="listbox" aria-label="Slash commands"></div>
+
+  <form class="familiar-composer" data-familiar-composer autocomplete="off" data-mode="<%= @conversation.mode %>">
+    <%# Pending-image tray. Full-width first row (the composer wraps), holds a %>
+    <%# thumbnail chip per picked/pasted/dropped image while it uploads to %>
+    <%# /familiar/uploads. Hidden until something's in it; JS owns its contents. %>
+    <div class="familiar-attach-tray image-attach-tray" data-familiar-attach-tray hidden></div>
+    <%# Hidden file picker driven by the attach button below. %>
+    <input type="file" class="familiar-attach-input" data-familiar-file accept="image/*" multiple hidden aria-hidden="true">
+    <%# Single mode-adaptive avatar to the left of the input: %>
+    <%#   Claude  → this thread's pet image %>
+    <%#   Incantation  → Ardesian favicon (proxy for the Incantation mark) %>
+    <%#   Bash    → `$` in lime monospace %>
+    <%#   Familiar   → speech-bubble glyph in violet %>
+    <%# CSS on `.familiar-composer[data-mode="…"]` toggles which child is visible. %>
+    <%# In a Familiar thread this is also the voice switch (voice/session.js). %>
+    <span class="familiar-composer-avatar" data-familiar-composer-avatar role="button" aria-label="Voice" aria-pressed="false">
+      <img class="familiar-composer-avatar-img familiar-composer-avatar-claude" data-familiar-pet-avatar
+           src="<%= asset_path(familiar_page_chrome[:avatar]) %>" alt="<%= familiar_page_chrome[:name] %>">
+      <img class="familiar-composer-avatar-img familiar-composer-avatar-speak"
+           data-familiar-composer-avatar-speak src="" alt="Incantation">
+      <span class="familiar-composer-avatar-bash">$</span>
+      <span class="familiar-composer-avatar-familiar">💬</span>
+    </span>
+    <%# Bash is a shell REPL — auto-capitalize/correct/spellcheck mangle %>
+    <%# commands, flags, and paths, so they're off in that mode. JS keeps %>
+    <%# these in sync on conversation switch (conversations.js). %>
+    <% bash_mode = @conversation.mode.to_s == "bash" %>
+    <%# `emoji-autocomplete` is all it takes to get `:name` typing — the module %>
+    <%# self-initializes on every page and attaches by class, so the composer %>
+    <%# gets the same picker the /pages editor has, custom icons included. %>
+    <textarea
+      class="familiar-input emoji-autocomplete"
+      data-familiar-input
+      rows="1"
+      placeholder="Say something to <%= familiar_page_chrome[:name] %>…"
+      autocapitalize="<%= bash_mode ? 'none' : 'sentences' %>"
+      autocorrect="<%= bash_mode ? 'off' : 'on' %>"
+      spellcheck="<%= bash_mode ? 'false' : 'true' %>"
+      enterkeyhint="enter"
+    ></textarea>
+    <%# Attach an image. Bash is a shell REPL — no images there — so CSS hides %>
+    <%# this button in bash mode. %>
+    <button type="button" class="familiar-attach" data-familiar-attach aria-label="Attach image">
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"
+              d="M4 17V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6M4 17l4.5-4.5a2 2 0 0 1 2.8 0L16 17M14 13l1.8-1.8a2 2 0 0 1 2.8 0L20 13"/>
+        <circle cx="9" cy="9" r="1.6" fill="currentColor"/>
+      </svg>
+    </button>
+    <button type="submit" class="familiar-send" data-familiar-send aria-label="Send">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="currentColor" d="M3.4 20.6 22 12 3.4 3.4l-.1 6.7L17 12 3.3 13.9Z"/>
+      </svg>
+    </button>
+  </form>
+</div>
+
+  <%# Unread notices for OTHER conversations. Stacked, one per message, never %>
+  <%# merged — a run of them is a run of real events. Top-left under the %>
+  <%# header, by the hamburger badge counting the same thing; the bottom of %>
+  <%# the screen belongs to the composer and the keyboard. %>
+  <div class="familiar-notices" data-familiar-notices aria-live="polite"></div>
+
+  <%# Slide-in conversations drawer + backdrop. Hidden by default; %>
+  <%# .open on both elements when active. %>
+  <aside class="familiar-drawer" data-familiar-drawer aria-hidden="true">
+    <div class="familiar-drawer-header">
+      <span class="familiar-drawer-title">Conversations</span>
+      <button type="button" class="familiar-drawer-close" data-familiar-drawer-close aria-label="Close">×</button>
+    </div>
+    <button type="button" class="familiar-new-convo" data-familiar-new-convo>+ New conversation</button>
+    <ul class="familiar-convo-list" data-familiar-convo-list></ul>
+
+    <%# Rituals and reminders are both MANAGERS, not part of the conversation %>
+    <%# list, and rituals inline here is what crowded the drawer out. A row %>
+    <%# each, opening a real panel. %>
+    <nav class="familiar-drawer-links">
+      <button type="button" class="familiar-drawer-link" data-familiar-open-rituals>
+        <span class="familiar-drawer-link-icon" aria-hidden="true">⚡</span>
+        <span class="familiar-drawer-link-name">Rituals</span>
+        <span class="familiar-drawer-link-count" data-familiar-rituals-count></span>
+        <span class="familiar-drawer-link-chev" aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="familiar-drawer-link" data-familiar-open-reminders>
+        <span class="familiar-drawer-link-icon" aria-hidden="true">⏰</span>
+        <span class="familiar-drawer-link-name">Reminders</span>
+        <span class="familiar-drawer-link-count" data-familiar-reminders-count></span>
+        <span class="familiar-drawer-link-chev" aria-hidden="true">›</span>
+      </button>
+      <%# Hearths are threads of their own, kept out of the list above, so %>
+      <%# their index is the way in. A tab of its own, so the chat stays open. %>
+      <a class="familiar-drawer-link" href="<%= familiar_hearth_path %>" target="_blank" rel="noopener">
+        <span class="familiar-drawer-link-icon" aria-hidden="true">🧹</span>
+        <span class="familiar-drawer-link-name">Chore hearths</span>
+        <span class="familiar-drawer-link-count"></span>
+        <span class="familiar-drawer-link-chev" aria-hidden="true">›</span>
+      </a>
+      <button type="button" class="familiar-drawer-link" data-familiar-open-settings>
+        <span class="familiar-drawer-link-icon" aria-hidden="true">⚙️</span>
+        <span class="familiar-drawer-link-name">Settings</span>
+        <span class="familiar-drawer-link-count"></span>
+        <span class="familiar-drawer-link-chev" aria-hidden="true">›</span>
+      </button>
+      <%# Always there, phone or not: hot links are set up here before any app signs in. Inside
+          the app this opens the phone it's on; elsewhere, the list. On the main host, outside an
+          installed Familiar's scope, so a browser opens it in a tab rather than another Familiar
+          window; the phone's app keeps it either way. %>
+      <a class="familiar-drawer-link" href="<%= app_settings_url(subdomain: false) %>">
+        <span class="familiar-drawer-link-icon" aria-hidden="true">📱</span>
+        <span class="familiar-drawer-link-name">App Settings</span>
+        <span class="familiar-drawer-link-count"></span>
+        <span class="familiar-drawer-link-chev" aria-hidden="true">›</span>
+      </a>
+    </nav>
+    <%# Build fingerprint pinned to the bottom of the drawer so you can %>
+    <%# eyeball whether a "hard reload" actually landed a fresh shell. %>
+    <%# `shell` = the client-code version of the HTML at page-render time — %>
+    <%# the same value the SW compares, so it's the one worth eyeballing; %>
+    <%# `rev` = the deployed commit, which moves on every deploy whether or %>
+    <%# not the client changed. `sw` = version reported by the currently- %>
+    <%# active service worker (may lag if it cached an older shell). shell %>
+    <%# and sw should match on a real fresh load. %>
+    <footer class="familiar-drawer-version" data-familiar-version-footer>
+      <div><span class="k">shell</span> <span class="v" data-familiar-version-shell><%= ShellVersion.current[0, 7] %></span></div>
+      <div><span class="k">rev</span> <span class="v"><%= COMMIT_SHA[0, 7] %></span></div>
+      <div><span class="k">sw</span> <span class="v" data-familiar-version-sw>…</span></div>
+      <div><span class="k">app-h</span> <span class="v" data-familiar-version-apph>…</span></div>
+      <div><span class="k">vv-h</span> <span class="v" data-familiar-version-vvh>…</span></div>
+      <div><span class="k">win-h</span> <span class="v" data-familiar-version-winh>…</span></div>
+    </footer>
+  </aside>
+  <div class="familiar-drawer-backdrop" data-familiar-drawer-backdrop aria-hidden="true"></div>
+
+  <%# New-conversation dialog. Native <dialog> for accessibility + %>
+  <%# built-in dismiss behaviour. %>
+  <dialog class="familiar-modal" data-familiar-new-modal>
+    <form class="familiar-modal-form basic" data-familiar-new-form method="dialog" autocomplete="off">
+      <h3 class="familiar-modal-title">New conversation</h3>
+      <label class="familiar-modal-label">
+        Name
+        <input type="text" class="familiar-modal-input" name="name" placeholder="Optional (defaults to mode name)">
+      </label>
+      <%# Claude / Bash / Incantation all hand off to the owner's Mac, and %>
+      <%# FamiliarController#create_conversation pins everyone else to :familiar %>
+      <%# regardless. Offering them anyway showed Chelsea three choices that %>
+      <%# silently became a fourth. Owner sees the whole menu; for everyone %>
+      <%# else there's only one mode, so the row itself is pointless. %>
+      <% if current_user.me? %>
+        <label class="familiar-modal-label">
+          Mode
+          <select class="familiar-modal-input" name="mode" data-familiar-new-mode>
+            <option value="claude" selected>Claude — AI conversation, on the Mac Mini</option>
+            <option value="bash">Bash — shell commands on the laptop, no prefix</option>
+            <option value="speak">Incantation — automation commands</option>
+            <option value="familiar">Familiar — conversational LLM chat</option>
+          </select>
+        </label>
+
+        <%# Where the thread opens. Only the Mac modes have a working %>
+        <%# directory, so the row hides for Incantation and Familiar. The list is %>
+        <%# reported by the Mac and cached server-side (MacWorkspaces), so %>
+        <%# the picker still works with the Mac asleep — which is most of the %>
+        <%# time this modal gets opened from a phone. Free text, because a %>
+        <%# repo cloned since the last report is real even if we've not %>
+        <%# heard of it. %>
+        <label class="familiar-modal-label" data-familiar-new-cwd-row>
+          Starting directory
+          <input type="text" class="familiar-modal-input" name="cwd" list="mac-workspaces"
+                 placeholder="<%= MacWorkspaces::DEFAULT %>" data-familiar-new-cwd autocomplete="off">
+          <datalist id="mac-workspaces" data-familiar-workspace-list></datalist>
+        </label>
+
+        <%# The Mac lists sessions by a conversation's directory, so adopting %>
+        <%# creates the thread first and then opens the picker on it. %>
+        <label class="familiar-modal-label familiar-modal-check" data-familiar-new-adopt-row>
+          <input type="checkbox" name="adopt" value="1" data-familiar-new-adopt>
+          Adopt an existing Claude session
+        </label>
+      <% else %>
+        <input type="hidden" name="mode" value="familiar" data-familiar-new-mode>
+      <% end %>
+
+      <%# Which companion the thread wears. Shown only for a Familiar thread - %>
+      <%# there's no pet on a shell. Defaults to the account's own, which is %>
+      <%# what it used to be pinned to with no way to say otherwise. %>
+      <label class="familiar-modal-label" data-familiar-new-familiar-row <%= "hidden" if current_user.me? %>>
+        Familiar
+        <select class="familiar-modal-input" name="familiar_theme">
+          <% Familiar::Themes.keys.each do |theme| %>
+            <option value="<%= theme %>" <%= "selected" if theme == Conversation.default_theme_for(current_user) %>><%= Familiar::Themes.name_for(theme) %></option>
+          <% end %>
+        </select>
+      </label>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-new-cancel>Cancel</button>
+        <button type="submit" class="familiar-modal-btn familiar-modal-btn-primary">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <%# Per-conversation menu (rename/primary/pet/mute/archive). %>
+  <%# The notes a voice-notes summary was written from, as they were said. %>
+  <%# The header sits outside the scrolling body, so × stays put on hours of notes. %>
+  <dialog class="familiar-modal familiar-notes-modal" data-familiar-notes-modal>
+    <div class="familiar-notes-head">
+      <h3 class="familiar-modal-title">Raw notes</h3>
+      <button type="button" class="familiar-notes-close" data-familiar-notes-close aria-label="Close">×</button>
+    </div>
+    <%# The recording, when the app made one. A line's time plays from there. %>
+    <audio class="familiar-notes-audio" data-familiar-notes-audio controls preload="none" hidden></audio>
+    <div class="familiar-modal-form basic">
+      <ol class="familiar-notes-lines" data-familiar-notes-lines></ol>
+    </div>
+  </dialog>
+
+  <dialog class="familiar-modal" data-familiar-convo-menu>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title" data-familiar-menu-title>Conversation</h3>
+      <div class="familiar-menu-list">
+        <button type="button" class="familiar-menu-btn" data-familiar-menu-rename>Rename…</button>
+        <%# Familiar threads only, and hidden on the one that already holds it —
+            there is no unset, so on the primary thread this row would be a
+            button that does nothing. %>
+        <button type="button" class="familiar-menu-btn" data-familiar-menu-primary hidden>Make primary</button>
+        <%# Familiar threads only: a shell has no pet to swap. %>
+        <button type="button" class="familiar-menu-btn" data-familiar-menu-familiar hidden>Change Familiar…</button>
+        <%# Labelled Mute or Unmute when the menu opens. %>
+        <button type="button" class="familiar-menu-btn" data-familiar-menu-mute>Mute</button>
+        <button type="button" class="familiar-menu-btn familiar-menu-btn-danger" data-familiar-menu-archive>Archive</button>
+      </div>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-menu-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <%# Saved rituals — a phrase that runs a whole sequence. Built here or by %>
+  <%# talking to Familiar; the steps are talent calls with validated arguments, and %>
+  <%# the builder below offers the registry's own fields rather than a text box. %>
+  <dialog class="familiar-modal familiar-modal-wide" data-familiar-rituals-modal>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title">Rituals</h3>
+      <%# The star was the one control here nobody found, because nothing on %>
+      <%# screen said what it was for. %>
+      <%# `data-familiar-name-slot` is repainted by paintThemeChrome on every %>
+      <%# thread switch — server-rendered here so it never flashes a default. %>
+      <p class="familiar-modal-hint">★ pins one to the front of Quick and the kiosk. Drag ⠿ to reorder. Build one with ＋ Ritual, or ask <span data-familiar-name-slot><%= familiar_page_chrome[:name] %></span> after it does something worth repeating.</p>
+      <div class="familiar-manage-body" data-familiar-rituals>
+        <ul class="familiar-ritual-list" data-familiar-ritual-list></ul>
+        <p class="familiar-manage-empty" data-familiar-rituals-empty hidden>Nothing saved yet. Build one with ＋ Ritual below, or tell <span data-familiar-name-slot><%= familiar_page_chrome[:name] %></span> to "save that as a ritual" after it does something worth repeating.</p>
+
+        <%# A one-tap button for an Arcana automation. It becomes an ordinary %>
+        <%# one-step ritual, so it pins, orders, mutes and deletes like the %>
+        <%# rest and needs no separate handling on the wall. %>
+        <div class="familiar-arcana-picker" data-familiar-arcana-picker hidden>
+          <input type="search" class="familiar-arcana-search" data-familiar-arcana-search
+                 placeholder="Search automations" autocomplete="off" spellcheck="false">
+          <ul class="familiar-arcana-list" data-familiar-arcana-list></ul>
+          <p class="familiar-manage-empty" data-familiar-arcana-empty hidden></p>
+          <%# Answers "where's my spell?" in place. Anything whose attunement takes %>
+          <%# options can't be a button, because a button has nowhere to say %>
+          <%# what to pass — those stay conversational. %>
+          <p class="familiar-arcana-note">Only automations that fire by name are listed. Ones that take options (the HASS and Tesla sigils) need <span data-familiar-name-slot><%= familiar_page_chrome[:name] %></span> to ask you what to pass.</p>
+        </div>
+      </div>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-add-ritual>＋ Ritual</button>
+        <button type="button" class="familiar-modal-btn" data-familiar-add-arcana>＋ Arcana action</button>
+        <button type="button" class="familiar-modal-btn" data-familiar-rituals-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <%# The step builder, in a dialog of its own rather than unfolding under the %>
+  <%# list - it is a form you fill in and finish, and three bare fields stacked %>
+  <%# under three rituals read as part of the last one. %>
+  <%# %>
+  <%# The fields come from the talent registry, so only arguments that exist can %>
+  <%# be offered, and the server runs the same sanitize a ritual saved in %>
+  <%# conversation goes through: a name resolving to nothing is refused here %>
+  <%# with the talent's own sentence rather than saved broken. %>
+  <dialog class="familiar-modal" data-familiar-builder-modal>
+    <form class="familiar-modal-form basic" data-familiar-builder-form method="dialog" autocomplete="off">
+      <h3 class="familiar-modal-title" data-familiar-builder-title>New ritual</h3>
+
+      <div class="familiar-builder-about" data-familiar-builder-about>
+        <label class="familiar-modal-label">
+          Name
+          <input type="text" class="familiar-modal-input" data-familiar-builder-name
+                 maxlength="80" placeholder="Good night" spellcheck="false">
+        </label>
+        <label class="familiar-modal-label">
+          What it's for
+          <input type="text" class="familiar-modal-input" data-familiar-builder-desc
+                 maxlength="300" placeholder="Optional — the line under its name">
+        </label>
+      </div>
+
+      <%# The draft. Hidden entirely when adding to a ritual that already %>
+      <%# exists - its steps are on the row behind this dialog, and repeating %>
+      <%# them here would read as a second copy about to be saved. %>
+      <section class="familiar-builder-section" data-familiar-builder-made>
+        <h4 class="familiar-builder-heading">Steps</h4>
+        <ol class="familiar-builder-steps" data-familiar-builder-steps></ol>
+        <p class="familiar-builder-none" data-familiar-builder-none>Nothing yet — pick an action below.</p>
+      </section>
+
+      <%# Hidden while an action's arguments are showing: picking a second one %>
+      <%# mid-fill would quietly throw away what had been typed. %>
+      <section class="familiar-builder-section" data-familiar-builder-pick>
+        <label class="familiar-modal-label">
+          Action
+          <input type="search" class="familiar-modal-input" data-familiar-talent-search
+                 placeholder="Search actions" autocomplete="off" spellcheck="false">
+        </label>
+        <ul class="familiar-talent-list" data-familiar-talent-list></ul>
+        <p class="familiar-builder-none" data-familiar-talent-none hidden></p>
+      </section>
+
+      <section class="familiar-talent-args" data-familiar-talent-args hidden></section>
+
+      <p class="familiar-builder-error" data-familiar-builder-error role="alert" hidden></p>
+
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-builder-cancel>Cancel</button>
+        <button type="button" class="familiar-modal-btn familiar-modal-btn-primary" data-familiar-builder-save>Save ritual</button>
+      </div>
+    </form>
+  </dialog>
+
+  <%# Everything Familiar is holding for later: clock reminders and lookouts %>
+  <%# in one list, since they're the same promise from this side. %>
+  <%# Turning one OFF keeps it (that's why the off ones stay listed); the × %>
+  <%# is the one that's gone for good. %>
+  <dialog class="familiar-modal familiar-modal-wide" data-familiar-reminders-modal>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title">Reminders</h3>
+      <p class="familiar-modal-hint">Turning one off keeps it here so you can switch it back on. × deletes it. Ask <span data-familiar-name-slot><%= familiar_page_chrome[:name] %></span> to set a new one.</p>
+      <div class="familiar-manage-body">
+        <ul class="familiar-reminder-list" data-familiar-reminder-list></ul>
+        <p class="familiar-manage-empty" data-familiar-reminders-empty hidden>Nothing set right now.</p>
+      </div>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-reminders-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <%# Editing one. A repeat rule is a handful of controls that depend on each %>
+  <%# other and the words are a template with a preview under them, so this %>
+  <%# outgrew the row it used to happen inside. Fields are painted by %>
+  <%# reminders.js against whichever row was opened. %>
+  <dialog class="familiar-modal familiar-modal-wide" data-familiar-reminder-edit>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title" data-familiar-edit-title>Edit reminder</h3>
+
+      <label class="familiar-modal-label">
+        <span class="familiar-modal-label-text">What it says</span>
+        <textarea class="familiar-modal-input familiar-edit-body" data-familiar-edit-body rows="2"
+                  spellcheck="false" autocapitalize="sentences"></textarea>
+      </label>
+      <%# The preview is the documentation. A list of available variables tells %>
+      <%# you the names; seeing the sentence come out tells you what you wrote. %>
+      <%# Captioned, because an unlabelled line under a text field reads as %>
+      <%# another field that somehow filled itself in. %>
+      <div class="familiar-edit-preview" data-familiar-edit-preview hidden>
+        <span class="familiar-edit-preview-title" data-familiar-edit-preview-title>What you'll see</span>
+        <span class="familiar-edit-preview-body" data-familiar-edit-preview-body></span>
+      </div>
+      <p class="familiar-modal-hint familiar-edit-vars" data-familiar-edit-vars hidden></p>
+
+      <%# A lookout fires on a CONDITION and a reminder on a CLOCK, so a row only %>
+      <%# ever shows one of these two blocks. The condition comes first: it's %>
+      <%# the thing that decides whether this fires at all. %>
+      <label class="familiar-modal-label" data-familiar-edit-attunement-row hidden>
+        <span class="familiar-modal-label-text">Fires when</span>
+        <input class="familiar-modal-input familiar-reminder-mono" data-familiar-edit-attunement type="text"
+               spellcheck="false" autocapitalize="off" autocorrect="off"
+               placeholder="Arcana attunement, e.g. item:action:added">
+      </label>
+      <p class="familiar-modal-hint" data-familiar-edit-attunement-note hidden></p>
+
+      <%# How long the lookout stays armed. The doorbell one was only ever meant %>
+      <%# for a single day, and without this there's nothing that says so - it %>
+      <%# just keeps firing until somebody remembers to delete it. %>
+      <label class="familiar-modal-label" data-familiar-edit-expiry-row hidden>
+        <span class="familiar-modal-label-text">Keep lookout until (optional)</span>
+        <input class="familiar-modal-input" data-familiar-edit-expires type="date">
+      </label>
+
+      <div class="familiar-edit-row" data-familiar-edit-when hidden>
+        <label class="familiar-modal-label">
+          <span class="familiar-modal-label-text" data-familiar-edit-when-label>When</span>
+          <input class="familiar-modal-input" data-familiar-edit-at type="datetime-local">
+        </label>
+      </div>
+
+      <div class="familiar-edit-repeat" data-familiar-edit-repeat hidden>
+        <label class="familiar-modal-label">
+          <span class="familiar-modal-label-text">Repeats</span>
+          <select class="familiar-modal-input" data-familiar-edit-freq>
+            <option value="daily">Every day</option>
+            <option value="weekdays">Weekdays</option>
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+            <option value="yearly">Yearly</option>
+            <option value="custom">Every few…</option>
+          </select>
+        </label>
+
+        <%# Weekly: any combination of days, so it's toggles rather than a select. %>
+        <div class="familiar-edit-days" data-familiar-edit-days hidden></div>
+
+        <%# Monthly is two rules under one name - particular dates, or the Nth %>
+        <%# weekday. The choice comes first so only one set of inputs is shown. %>
+        <div class="familiar-edit-row" data-familiar-edit-monthly hidden>
+          <select class="familiar-modal-input" data-familiar-edit-monthmode>
+            <option value="date">On date(s)</option>
+            <option value="nth">On the…</option>
+          </select>
+          <input class="familiar-modal-input" data-familiar-edit-monthdays type="text"
+                 inputmode="numeric" placeholder="1, 15" spellcheck="false">
+          <select class="familiar-modal-input" data-familiar-edit-setpos hidden>
+            <option value="1">First</option>
+            <option value="2">Second</option>
+            <option value="3">Third</option>
+            <option value="4">Fourth</option>
+            <option value="-1">Last</option>
+          </select>
+        </div>
+
+        <div class="familiar-edit-row familiar-edit-every" data-familiar-edit-custom hidden>
+          <span class="familiar-edit-inline">Every</span>
+          <input class="familiar-modal-input familiar-edit-interval" data-familiar-edit-interval
+                 type="number" min="1" max="52" step="1" value="2">
+          <select class="familiar-modal-input" data-familiar-edit-unit>
+            <option value="day">days</option>
+            <option value="week">weeks</option>
+            <option value="month">months</option>
+          </select>
+        </div>
+
+        <div class="familiar-edit-row">
+          <label class="familiar-modal-label">
+            <span class="familiar-modal-label-text">At</span>
+            <input class="familiar-modal-input" data-familiar-edit-time type="time">
+          </label>
+          <label class="familiar-modal-label">
+            <span class="familiar-modal-label-text">Until (optional)</span>
+            <input class="familiar-modal-input" data-familiar-edit-until type="date">
+          </label>
+        </div>
+        <p class="familiar-modal-hint" data-familiar-edit-summary></p>
+      </div>
+
+      <p class="familiar-reminder-error" data-familiar-edit-error hidden></p>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-edit-cancel>Cancel</button>
+        <button type="button" class="familiar-modal-btn familiar-modal-btn-primary" data-familiar-edit-save>Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <%# Settings. Notifications and sound were two icons in the header until %>
+  <%# 2026-09-14, each holding a 36px slot on a row that also has to carry the %>
+  <%# thread name, the mode and the status - and each tapped a handful of %>
+  <%# times ever. They are preferences, so they live with the preferences. %>
+  <dialog class="familiar-modal" data-familiar-settings-modal>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title">Settings</h3>
+      <%# The hint is load-bearing rather than decoration: a browser can refuse %>
+      <%# push outright, and the old bell had nowhere to say so - it went red %>
+      <%# and put the explanation in a `title`, which a phone never shows. %>
+      <div class="familiar-setting">
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Notifications</span>
+          <span class="familiar-setting-hint" data-familiar-notify-hint>Checking…</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-setting-toggle" data-familiar-notify aria-pressed="false">Off</button>
+        </div>
+      </div>
+      <div class="familiar-setting">
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Sound</span>
+          <span class="familiar-setting-hint">Timer alarms, on this device.</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-setting-toggle" data-familiar-mute aria-pressed="true">On</button>
+        </div>
+      </div>
+      <%# Only the wall surfaces carry this. The chat is where timers are set and %>
+      <%# watched, so it always shows them; a hearth or kiosk can be made quiet %>
+      <%# without quieting the chat. Off hides the chips here entirely, and an %>
+      <%# "All" hearth only sweeps in every timer while it is on. %>
+      <% if @kiosk %>
+        <% timer_surface = @hearth ? :hearth : :kiosk %>
+        <% timer_alerts_on = @hearth ? @conversation.timer_alerts? : current_user.familiar_timer_alerts?(:kiosk) %>
+        <div class="familiar-setting">
+          <div class="familiar-setting-label">
+            <span class="familiar-setting-name">Timer alerts</span>
+            <span class="familiar-setting-hint">Show and ring Familiar's timers on this screen.</span>
+          </div>
+          <div class="familiar-setting-control">
+            <button type="button" class="familiar-setting-toggle<%= " on" if timer_alerts_on %>"
+                    data-familiar-timer-alerts data-surface="<%= timer_surface %>"
+                    aria-pressed="<%= timer_alerts_on %>"><%= timer_alerts_on ? "On" : "Off" %></button>
+          </div>
+        </div>
+      <% end %>
+      <%# Affirmation is a row in the actions list rather than a thing with %>
+      <%# options, and the only one there somebody might not want: "Affirmation %>
+      <%# should just be a Quick Action that can be removed if the user so %>
+      <%# chooses." Off takes the row away. %>
+      <div class="familiar-setting">
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Affirmation</span>
+          <span class="familiar-setting-hint">A row in the actions list.</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-setting-toggle<%= " on" if current_user.familiar_affirmation? %>"
+                  data-familiar-affirmation aria-pressed="<%= current_user.familiar_affirmation? %>"><%= current_user.familiar_affirmation? ? "On" : "Off" %></button>
+        </div>
+      </div>
+      <% unless @kiosk %>
+        <div class="familiar-setting">
+          <div class="familiar-setting-label">
+            <span class="familiar-setting-name">Briefing</span>
+            <span class="familiar-setting-hint">What your Today carries.</span>
+          </div>
+          <div class="familiar-setting-control">
+            <a class="familiar-setting-toggle" href="<%= app_briefing_path %>">Edit</a>
+          </div>
+        </div>
+      <% end %>
+      <div class="familiar-setting">
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Text size</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-drawer-step" data-familiar-font-smaller aria-label="Smaller text">−</button>
+          <span class="familiar-setting-value" data-familiar-font-value><%= current_user.familiar_font_scale(familiar_device) %>%</span>
+          <button type="button" class="familiar-drawer-step" data-familiar-font-bigger aria-label="Bigger text">+</button>
+        </div>
+      </div>
+      <%# The hero band is as tall as the pet, so this is also how much of the %>
+      <%# screen the thread gets. %>
+      <%# "Familiar" and not the pet on this thread: the scale is one number on %>
+      <%# the account and every one of them is drawn at it, so naming one of %>
+      <%# them here would promise a setting per pet that does not exist. %>
+      <div class="familiar-setting">
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Familiar size</span>
+          <span class="familiar-setting-hint">Smaller leaves more room for messages.</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-drawer-step" data-familiar-pet-smaller aria-label="Smaller Familiar">−</button>
+          <span class="familiar-setting-value" data-familiar-pet-value><%= current_user.familiar_pet_scale(familiar_device) %>%</span>
+          <button type="button" class="familiar-drawer-step" data-familiar-pet-bigger aria-label="Bigger Familiar">+</button>
+        </div>
+      </div>
+      <%# Hands-free. Each phrase list is saved when the field is left, and an %>
+      <%# empty one goes back to the defaults (User#familiar_voice). %>
+      <% unless @kiosk %>
+      <% voice_prefs = current_user.familiar_voice %>
+      <div class="familiar-setting-group" data-familiar-voice-settings data-url="<%= familiar_voice_path %>">
+        <div class="familiar-setting-group-title">Voice</div>
+        <% [
+          [:wait, "Wait", "Said at the end, holds the message."],
+          [:send, "Send", "Sends a held message."],
+          [:clear, "Clear", "Drops what hasn't sent, or takes back the last message."],
+          [:stop, "Stop", "Said alone, stops listening."],
+          [:notes, "Notes", "Said alone, keeps everything after it as notes, summarized when listening stops."],
+          [:meeting, "Meeting", "Said alone, records a meeting, with who said what in the app, summarized when listening stops."],
+          [:interview, "Interview", "Said alone, records an interview, with tips from Familiar as it goes, summarized when listening stops."],
+          [:address, "To Familiar", "Said first, goes to Familiar whatever the mode. {name} is the Familiar's name."],
+        ].each do |kind, name, hint| %>
+          <label class="familiar-setting familiar-setting-stacked">
+            <span class="familiar-setting-label">
+              <span class="familiar-setting-name"><%= name %></span>
+              <span class="familiar-setting-hint"><%= hint %></span>
+            </span>
+            <input type="text" class="familiar-setting-input" data-familiar-voice-kind="<%= kind %>"
+                   value="<%= voice_prefs[kind].join(", ") %>"
+                   autocapitalize="none" autocorrect="off" spellcheck="false">
+          </label>
+        <% end %>
+        <div class="familiar-setting">
+          <div class="familiar-setting-label">
+            <span class="familiar-setting-name">Pause</span>
+            <span class="familiar-setting-hint">How long a silence sends.</span>
+          </div>
+          <div class="familiar-setting-control">
+            <button type="button" class="familiar-drawer-step" data-familiar-voice-pause="-250" aria-label="Shorter pause">−</button>
+            <span class="familiar-setting-value" data-familiar-voice-pause-value data-ms="<%= voice_prefs[:pause_ms] %>"><%= number_with_precision(voice_prefs[:pause_ms] / 1000.0, precision: 2, strip_insignificant_zeros: true) %>s</span>
+            <button type="button" class="familiar-drawer-step" data-familiar-voice-pause="250" aria-label="Longer pause">+</button>
+          </div>
+        </div>
+      </div>
+      <% end %>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-settings-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <%# Which pet a Familiar thread wears. Same PATCH the wall picker uses. %>
+  <dialog class="familiar-modal" data-familiar-modal>
+    <div class="familiar-modal-form basic">
+      <h3 class="familiar-modal-title">Change Familiar</h3>
+      <div class="familiar-menu-list">
+        <% Familiar::Themes.keys.each do |theme| %>
+          <button type="button" class="familiar-menu-btn" data-familiar-pick="<%= theme %>"><%= Familiar::Themes.name_for(theme) %></button>
+        <% end %>
+      </div>
+      <div class="familiar-modal-actions">
+        <button type="button" class="familiar-modal-btn" data-familiar-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <% if current_user.me? %>
+    <%# Adopt-session picker. Populated from the Mac's /familiar/claude_sessions. %>
+    <dialog class="familiar-modal familiar-modal-wide" data-familiar-adopt-modal>
+      <div class="familiar-modal-form basic">
+        <h3 class="familiar-modal-title">Adopt Claude session</h3>
+        <p class="familiar-modal-hint" data-familiar-adopt-hint>Loading…</p>
+        <ul class="familiar-adopt-list" data-familiar-adopt-list></ul>
+        <div class="familiar-modal-actions">
+          <button type="button" class="familiar-modal-btn" data-familiar-adopt-close>Close</button>
+        </div>
+      </div>
+    </dialog>
+  <% end %>
+
+<script id="familiar-bootstrap" type="application/json">
+  <%= raw JSON.generate(
+    conversation:  @conversation.as_wire,
+    conversations: @conversations.map(&:as_wire),
+    messages:      @messages.map(&:as_wire),
+    omens:         Familiar::Omens.outstanding_wire(current_user),
+    voice:         current_user.familiar_voice,
+    familiar_sleep: {
+      sleep_until: (@conversation.familiar_sleep_until&.iso8601 if ::Familiar::SleepGuard.sleeping?(current_user)),
+      wake_string: (::Familiar::SleepGuard.wake_string(current_user) if ::Familiar::SleepGuard.sleeping?(current_user)),
+      reason:      ::Familiar::SleepGuard.reason(current_user),
+    },
+  ) %>
+</script>

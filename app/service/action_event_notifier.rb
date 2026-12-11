@@ -1,17 +1,17 @@
 # The side effects that must fire whenever an ActionEvent is added / changed /
-# removed: the `:event` Jil trigger (so watches + automations react) and the
+# removed: the `:event` invocation (so lookouts + automations react) and the
 # live broadcast (so open views update). Deliberately NOT a model callback —
 # backfills / bulk updates skip callbacks on purpose — so every code path that
-# mutates a single event calls this instead. Jil::Methods::ActionEvent and all
-# of Buddy's event tools (log/edit/delete + undo) go through here so they behave
+# mutates a single event calls this instead. Arcana::Runes::ActionEvent and all
+# of the familiar's event talents (log/edit/delete + dispel) go through here so they behave
 # identically to a normal in-app event mutation.
 class ActionEventNotifier
-  # `action` is :added | :changed | :removed. `auth`/`auth_id` are the Jil audit
-  # trail (Jil passes :trigger + task id; Buddy passes :buddy + user id).
-  def self.notify(user, event, action, update_streak: true, auth: :trigger, auth_id: nil)
+  # `action` is :added | :changed | :removed. `auth`/`auth_id` are the Arcana audit
+  # trail (Arcana passes :invoke + spell id; the familiar passes :familiar + user id).
+  def self.notify(user, event, action, update_streak: true, auth: :invoke, auth_id: nil)
     attrs = { action: action }
     attrs[:changes] = event.saved_changes if action == :changed && event.saved_changes.present?
-    ::Jil.trigger(user, :event, event.with_jil_attrs(attrs), auth: auth, auth_id: auth_id)
+    ::Arcana.invoke(user, :event, event.with_arcana_attrs(attrs), auth: auth, auth_id: auth_id)
 
     reset_following_streak(event) if action == :removed
 
@@ -57,7 +57,7 @@ class ActionEventNotifier
   end
 
   # Never at the cost of the event itself. Everything here is already stored by
-  # the time this runs; a cache write or a Jil re-render that fails must not
+  # the time this runs; a cache write or an Arcana re-render that fails must not
   # take the notification — or the alert that produced it — down with it.
   def self.republish_balance
     ::SimpleFin::DashboardCache.refresh!

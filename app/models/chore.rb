@@ -33,34 +33,34 @@
 #  parent_chore_id     :bigint
 #
 class Chore < ApplicationRecord
-  # GroupTaggable: the groups (tags) a chore belongs to, and so which boards show
+  # GroupTaggable: the groups (tags) a chore belongs to, and so which hearths show
   # it — `tagged`, `tag_names`, and write-time normalization of the `tags` array.
-  include Jilable, Orderable, GroupTaggable, Undoable
+  include Castable, Orderable, GroupTaggable, Dispellable
 
   # A hot pick is the daily draw's and a streak is counted from completions,
   # so both go with the chore; anything else pointing at one (a completion, a
-  # credit button, a pin to the dailies) stops an undo from deleting it.
+  # credit button, a pin to the dailies) stops a dispel from deleting it.
   # Reordering renumbers its neighbors.
-  undoable label: ->(chore) { "#{chore.name} chore" },
+  dispellable label: ->(chore) { "#{chore.name} chore" },
     ignore: [:sort_order],
     owns:   [:chore_hot_picks, :chore_streaks]
 
   orderable_by(sort_order: :asc)
   orderable_scope ->(chore) { Chore.where(chore_household_id: chore.chore_household_id) }
 
-  # Lifecycle triggers — fan out to Jil so user-written tasks can react
-  # to chore creation, edits, and archival. Listeners use the standard
-  # Tokenizing syntax against the trigger data, e.g.
+  # Lifecycle invocations — fan out to Arcana so spells can react
+  # to chore creation, edits, and archival. Attunements use the standard
+  # Tokenizing syntax against the invocation data, e.g.
   #   `chore action:archived name:Vitamins`.
-  # ChoreCompletion fires its own `chore_completion` triggers separately
-  # (one per tap / undo) so completion-focused tasks don't have to wade
+  # ChoreCompletion invokes its own `chore_completion` scope separately
+  # (one per tap / undo) so completion-focused spells don't have to wade
   # through every chore edit.
-  after_create_commit  :fire_jil_create_trigger
-  after_update_commit  :fire_jil_update_trigger
-  after_destroy_commit :fire_jil_destroy_trigger
+  after_create_commit  :invoke_created
+  after_update_commit  :invoke_updated
+  after_destroy_commit :invoke_destroyed
   before_validation :default_chore_household_from_creator, on: :create
   # Every persisted change fans out a Monitor broadcast so every open
-  # client refreshes — Jil-created chores, console scripts, and the
+  # client refreshes — Arcana-created chores, console scripts, and the
   # controller path all reach the same fanout without each call site
   # having to remember it.
   after_commit :broadcast_chore_change, on: [:create, :update, :destroy]
@@ -152,10 +152,10 @@ class Chore < ApplicationRecord
   belongs_to :parent_chore, class_name: "Chore", optional: true
   has_many :sub_chores,
     -> { where(archived_at: nil) },
-    class_name: "Chore",
+    class_name:  "Chore",
     foreign_key: :parent_chore_id,
-    inverse_of: :parent_chore,
-    dependent: :destroy
+    inverse_of:  :parent_chore,
+    dependent:   :destroy
   # Sub-chore taps now record `chore_id = self.id` directly (with
   # `parent_chore_id` denormalized for parent-aggregate queries), so a
   # sub-chore's `chore_completions` IS the complete history.
@@ -163,10 +163,10 @@ class Chore < ApplicationRecord
   # Every completion under this chore acting as a PARENT — i.e. the
   # completion's `chore_id` is one of this chore's sub-chores.
   has_many :sub_chore_completions,
-    class_name: "ChoreCompletion",
+    class_name:  "ChoreCompletion",
     foreign_key: :parent_chore_id,
-    inverse_of: :parent_chore,
-    dependent: :nullify
+    inverse_of:  :parent_chore,
+    dependent:   :nullify
   has_many :chore_hot_picks, dependent: :destroy
   has_many :chore_streaks, dependent: :destroy
   has_many :chore_dailies, dependent: :destroy
@@ -193,15 +193,15 @@ class Chore < ApplicationRecord
   # Cascade archive: archiving a parent archives every live sub-chore in
   # one shot so the user doesn't see orphan sub-chores after archive.
   # `update_all` skips callbacks — sub-chores shouldn't fan out
-  # their own :archived Jil triggers as a side effect of the parent's
+  # their own :archived invocations as a side effect of the parent's
   # archive — but DOES bump updated_at so /chores/sync picks them up.
-  # Inside the save rather than after its commit, so an undo of the archive
+  # Inside the save rather than after its commit, so a dispel of the archive
   # has the sub-chores written down too and brings them back with it.
   after_update :cascade_archive_to_sub_chores, if: :saved_change_to_archived_at?
 
   def assigned? = assigned_to_user_id.present?
 
-  # Coerce a free-form priority word (what Buddy hears a person say) to a
+  # Coerce a free-form priority word (what the familiar hears a person say) to a
   # valid enum key, or nil when it isn't one. Deliberately NOT falling
   # back to :normal — a caller passing "urgent" should be told it didn't
   # land, not have the chore quietly come out at the default.
@@ -267,13 +267,13 @@ class Chore < ApplicationRecord
     where("chores.assigned_to_user_id IN (SELECT users.id FROM users WHERE users.username ILIKE ?)", username.to_s)
   }
 
-  # What a board's hidden filter keeps off (ByteConversation#hidden_chore_filter).
+  # What a hearth's hidden filter keeps off (Conversation#hidden_chore_filter).
   # Each top-level term hides on its own, so `"Puppy Fed" group:home` hides both;
   # parentheses join terms into one, so `(group:pet Fae)` hides only the pet
   # chores matching Fae. Plain words in a row are one name, so `Puppy Fed` hides
   # Puppy Fed rather than everything with "puppy" or "fed" in it.
-  scope :board_hidden, ->(filter) {
-    terms = board_hidden_terms(filter)
+  scope :hearth_hidden, ->(filter) {
+    terms = hearth_hidden_terms(filter)
     next none if terms.empty?
 
     terms.map { |term| query(term) }.reduce(:or)
@@ -282,7 +282,7 @@ class Chore < ApplicationRecord
   # The top-level terms of a hidden filter, with a NOT kept on the term it
   # negates, a spelled-out OR dropped since the terms are alternatives anyway,
   # and a run of plain words quoted into the one name it spells.
-  def self.board_hidden_terms(filter)
+  def self.hearth_hidden_terms(filter)
     terms = []
     negation = nil
     words = []
@@ -308,7 +308,7 @@ class Chore < ApplicationRecord
         next
       end
 
-      if token.match?(BOARD_HIDDEN_PLAIN_WORD)
+      if token.match?(HEARTH_HIDDEN_PLAIN_WORD)
         words << token
         next
       end
@@ -322,7 +322,7 @@ class Chore < ApplicationRecord
   end
 
   # A bare word: no field, operator, quote or bracket - the pieces of a name.
-  BOARD_HIDDEN_PLAIN_WORD = /\A[^\s:"'()<>=!~-][^\s:"()<>=~]*\z/
+  HEARTH_HIDDEN_PLAIN_WORD = /\A[^\s:"'()<>=!~-][^\s:"()<>=~]*\z/
 
   def archived? = archived_at.present?
 
@@ -624,11 +624,11 @@ class Chore < ApplicationRecord
     (last.completed_at + threshold_seconds.seconds) <= now
   end
 
-  # The chore's "what would a Jil listener want?" payload. Mirrors
-  # AgendaItem / ActionEvent / Task — a single hash flattening the
-  # common fields plus an `action` discriminator the listener can
+  # The chore's "what would an attunement want?" payload. Mirrors
+  # AgendaItem / ActionEvent / Spell — a single hash flattening the
+  # common fields plus an `action` discriminator the attunement can
   # filter on (`chore action:archived`, `chore action:created`).
-  def jil_attrs(action:)
+  def arcana_attrs(action:)
     {
       id:                  id,
       action:              action,
@@ -662,17 +662,17 @@ class Chore < ApplicationRecord
       ChoreHouseholdMembership.where(user_id: created_by_user_id).pick(:chore_household_id)
   end
 
-  def fire_jil_create_trigger
-    ::Jil.trigger(created_by_user, :chore, with_jil_attrs(jil_attrs(action: :created)))
+  def invoke_created
+    ::Arcana.invoke(created_by_user, :chore, with_arcana_attrs(arcana_attrs(action: :created)))
   end
 
-  def fire_jil_update_trigger
-    # Surface the most-specific lifecycle event so listeners can match
+  def invoke_updated
+    # Surface the most-specific lifecycle event so attunements can match
     # the exact thing they care about (archive, mark-due, etc.) without
     # filtering every `:updated` event for the column they want.
     # Completion-driven clears use update_columns and skip callbacks,
     # so an `:unmarked_due` event here only fires for explicit user
-    # clears (UI button or Jil Chore.unmark_due) — not for a clear that
+    # clears (UI button or Arcana Chore.unmark_due) — not for a clear that
     # happened because the chore was completed.
     action = (
       if saved_change_to_archived_at? && archived_at.present?
@@ -683,11 +683,11 @@ class Chore < ApplicationRecord
         :updated
       end
     )
-    ::Jil.trigger(created_by_user, :chore, with_jil_attrs(jil_attrs(action: action)))
+    ::Arcana.invoke(created_by_user, :chore, with_arcana_attrs(arcana_attrs(action: action)))
   end
 
-  def fire_jil_destroy_trigger
-    ::Jil.trigger(created_by_user, :chore, with_jil_attrs(jil_attrs(action: :destroyed)))
+  def invoke_destroyed
+    ::Arcana.invoke(created_by_user, :chore, with_arcana_attrs(arcana_attrs(action: :destroyed)))
   end
 
   def broadcast_chore_change
@@ -718,18 +718,18 @@ class Chore < ApplicationRecord
       errors.add(:parent_chore_id, "does not exist")
       return
     end
-    errors.add(:parent_chore_id, "cannot itself be a sub-chore")  if parent.parent_chore_id.present?
-    errors.add(:parent_chore_id, "cannot be a one-off")            if parent.one_off
+    errors.add(:parent_chore_id, "cannot itself be a sub-chore") if parent.parent_chore_id.present?
+    errors.add(:parent_chore_id, "cannot be a one-off") if parent.one_off
     errors.add(:parent_chore_id, "must be in the same household") if parent.chore_household_id != chore_household_id
   end
 
   def cascade_archive_to_sub_chores
     return unless archived?
     return if parent_chore_id.present? # sub-chores don't have sub-chores
-    return if undo_write # the walk puts each sub-chore back itself
+    return if dispel_write # the walk puts each sub-chore back itself
 
     live = Chore.where(parent_chore_id: id, archived_at: nil)
-    ::Undoable.capture_update_all(live, archived_at: Time.current, updated_at: Time.current)
+    ::Dispellable.capture_update_all(live, archived_at: Time.current, updated_at: Time.current)
   end
 
   def threshold_seconds_is_valid_sentinel_or_positive

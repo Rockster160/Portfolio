@@ -1,4 +1,4 @@
-.ctr-surveys, .ctr-prompts {
+.ctr-surveys, .ctr-summons {
   .lists-index-container .list-items.survey-questions {
     input[type=checkbox], input[type=radio] { display: none; }
     input[type=checkbox]:hover:not(:checked) + label, input[type=radio]:hover:not(:checked) + label {
@@ -11,35 +11,35 @@
     }
   }
 
-  .prompt-duration-field {
+  .summons-duration-field {
     // The hint sits directly under its own box rather than in the flow of
     // questions, so a form with two durations never leaves you working out
     // which one a stray line belongs to.
     display: flex;
     flex-direction: column;
 
-    .prompt-duration-hint {
+    .summons-duration-hint {
       min-height: 1.2em;
       padding: 2px 4px 0;
       font-size: 0.8em;
       opacity: 0.75;
       text-align: right;
     }
-    .prompt-duration-hint[data-unreadable="true"] {
+    .summons-duration-hint[data-unreadable="true"] {
       opacity: 1;
       color: $danger;
     }
   }
 
   // One of a few, as pills: grey until picked, then the chip's own color.
-  .prompt-chips {
+  .summons-chips {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px;
     margin: 4px 0 8px;
 
-    .prompt-chip {
+    .summons-chip {
       cursor: pointer;
     }
 
@@ -65,14 +65,14 @@
   }
 
   // Small flags in a row, normally left alone.
-  .prompt-toggles {
+  .summons-toggles {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px;
     margin: 4px 0 8px;
 
-    .prompt-toggle {
+    .summons-toggle {
       cursor: pointer;
     }
 
@@ -100,12 +100,12 @@
   }
 
   // Resting on the last answer, which isn't an answer until it's touched.
-  .prompt-range-untouched {
+  .summons-range-untouched {
     filter: grayscale(1);
     opacity: 0.5;
   }
 
-  .prompt-hint {
+  .summons-hint {
     margin: 0;
     padding: 2px 4px 0;
     font-size: 0.8em;

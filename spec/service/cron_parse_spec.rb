@@ -1,8 +1,8 @@
 require "rails_helper"
 
 RSpec.describe CronParse do
-  # The end the person actually touches: a task whose cron is "sun:sunset-5m",
-  # against an anchor they created from a Jil task rather than one Ruby knows.
+  # The end the person actually touches: a spell whose prophecy is "sun:sunset-5m",
+  # against an anchor they created from a spell rather than one Ruby knows.
   describe "one anchor" do
     let(:user) { create(:user) }
     let(:tz) { ActiveSupport::TimeZone[user.timezone] }
@@ -17,10 +17,10 @@ RSpec.describe CronParse do
       }
     }
 
-    def task_with(cron)
-      Task.create!(
-        user: user, name: "Porch Lights", listener: "tell:porch", code: "// noop",
-        enabled: true, cron: cron
+    def spell_with(prophecy)
+      Spell.create!(
+        user: user, name: "Porch Lights", attunement: "incant:porch", code: "// noop",
+        enabled: true, prophecy: prophecy
       )
     end
 
@@ -88,8 +88,8 @@ RSpec.describe CronParse do
     end
 
     # `|` already meant "whichever comes first". Anchors join that on equal
-    # footing, so one task can hang off several of them at once.
-    describe "several anchors on one task" do
+    # footing, so one spell can hang off several of them at once.
+    describe "several anchors on one spell" do
       let!(:pickup) {
         user.anchors.create!(key: "trash:pickup").tap { |a|
           a.set_occurrence(tz.local(2026, 8, 19, 18, 0), identifier: "2026-08-19")
@@ -115,48 +115,48 @@ RSpec.describe CronParse do
       end
 
       it "re-resolves when either one moves" do
-        task = travel_to(now) { task_with("sun:sunset-5m | trash:pickup-1h") }
-        expect(task.next_trigger_at).to be_within(1.second).of(tz.local(2026, 8, 19, 17, 0))
+        spell = travel_to(now) { spell_with("sun:sunset-5m | trash:pickup-1h") }
+        expect(spell.next_cast_at).to be_within(1.second).of(tz.local(2026, 8, 19, 17, 0))
 
         travel_to(now) { pickup.set_occurrence(tz.local(2026, 8, 19, 19, 30), identifier: "2026-08-19") }
 
-        expect(task.reload.next_trigger_at).to be_within(1.second).of(tz.local(2026, 8, 19, 18, 30))
+        expect(spell.reload.next_cast_at).to be_within(1.second).of(tz.local(2026, 8, 19, 18, 30))
       end
 
       it "still validates with several anchors and a cron mixed in" do
         expect(
-          user.tasks.build(
-            name: "Mixed", listener: "tell:mixed", code: "// noop",
-            cron: "sun:sunset-5m | trash:pickup-1h | 0 6 * * *"
+          user.spells.build(
+            name: "Mixed", attunement: "incant:mixed", code: "// noop",
+            prophecy: "sun:sunset-5m | trash:pickup-1h | 0 6 * * *"
           ),
         ).to be_valid
       end
     end
 
-    describe "on a Task" do
-      it "arms next_trigger_at from the anchor on save" do
-        travel_to(now) { expect(task_with("sun:sunset-5m").next_trigger_at).to be_within(1.second).of(tonight - 5.minutes) }
+    describe "on a Spell" do
+      it "arms next_cast_at from the anchor on save" do
+        travel_to(now) { expect(spell_with("sun:sunset-5m").next_cast_at).to be_within(1.second).of(tonight - 5.minutes) }
       end
 
-      # The re-arm that makes it recurring: Jil::Executor saves the task after
-      # every run, and set_next_cron rolls it onto the next occurrence.
+      # The re-arm that makes it recurring: Arcana::Casting saves the spell after
+      # every run, and set_next_prophecy rolls it onto the next occurrence.
       it "re-arms to the next occurrence after it runs" do
-        task = travel_to(now) { task_with("sun:sunset-5m") }
+        spell = travel_to(now) { spell_with("sun:sunset-5m") }
 
         travel_to(tz.local(2026, 8, 19, 20, 20)) do
-          task.update!(last_trigger_at: Time.current)
+          spell.update!(last_cast_at: Time.current)
 
-          expect(task.next_trigger_at).to be_within(1.second).of(tomorrow - 5.minutes)
+          expect(spell.next_cast_at).to be_within(1.second).of(tomorrow - 5.minutes)
         end
       end
 
       it "is re-resolved when the anchor moves, without waiting for a run" do
-        task = travel_to(now) { task_with("sun:sunset-5m") }
-        expect(task.next_trigger_at).to be_within(1.second).of(tonight - 5.minutes)
+        spell = travel_to(now) { spell_with("sun:sunset-5m") }
+        expect(spell.next_cast_at).to be_within(1.second).of(tonight - 5.minutes)
 
         travel_to(now) { anchor.set_occurrence(tonight + 20.minutes, identifier: "2026-08-19") }
 
-        expect(task.reload.next_trigger_at).to be_within(1.second).of(tonight + 15.minutes)
+        expect(spell.reload.next_cast_at).to be_within(1.second).of(tonight + 15.minutes)
       end
 
       it "works the same for an anchor nobody wrote code for" do
@@ -165,44 +165,44 @@ RSpec.describe CronParse do
         )
 
         travel_to(now) do
-          expect(task_with("trash:pickup-30m").next_trigger_at).to(
+          expect(spell_with("trash:pickup-30m").next_cast_at).to(
             be_within(1.second).of(tz.local(2026, 8, 20, 6, 30)),
           )
         end
       end
 
-      it "leaves tasks on other crons alone" do
-        task = travel_to(now) { task_with("0 6 * * *") }
-        was  = task.next_trigger_at
+      it "leaves spells on other prophecies alone" do
+        spell = travel_to(now) { spell_with("0 6 * * *") }
+        was = spell.next_cast_at
 
         anchor.set_occurrence(tonight + 20.minutes, identifier: "2026-08-19")
 
-        expect(task.reload.next_trigger_at).to eq(was)
+        expect(spell.reload.next_cast_at).to eq(was)
       end
 
-      it "isn't fooled by a cron that merely mentions the domain" do
-        task = travel_to(now) { task_with("0 6 * * *") }
-        task.update_columns(cron: "0 6 * * * # sun:sunset in a comment")
-        was = task.next_trigger_at
+      it "isn't fooled by a prophecy that merely mentions the domain" do
+        spell = travel_to(now) { spell_with("0 6 * * *") }
+        spell.update_columns(prophecy: "0 6 * * * # sun:sunset in a comment")
+        was = spell.next_cast_at
 
         anchor.set_occurrence(tonight + 20.minutes, identifier: "2026-08-19")
 
-        expect(task.reload.next_trigger_at).to eq(was)
+        expect(spell.reload.next_cast_at).to eq(was)
       end
     end
   end
 
-  # When a task hangs off several anchors, moving ONE of them must never damage
+  # When a spell hangs off several anchors, moving ONE of them must never damage
   # what the others were scheduling. Every case here is "update anchor B, assert
-  # the task is still correct about A" — the failure mode being guarded against is
+  # the spell is still correct about A" — the failure mode being guarded against is
   # a second anchor's update quietly knocking out the real next run.
-  describe "several anchors on one task" do
+  describe "several anchors on one spell" do
     let(:user) { create(:user) }
     let(:tz) { ActiveSupport::TimeZone[user.timezone] }
     let(:now) { tz.local(2026, 8, 19, 12, 0) }
-    let(:cron) { "sun:sunset-5m | trash:pickup-1h" }
+    let(:prophecy) { "sun:sunset-5m | trash:pickup-1h" }
 
-    # sunset 20:24 → task at 20:19
+    # sunset 20:24 → spell at 20:19
     let!(:sunset) {
       user.anchors.create!(key: "sun:sunset").tap { |a|
         a.set_occurrence(tz.local(2026, 8, 19, 20, 24), identifier: "d1")
@@ -210,7 +210,7 @@ RSpec.describe CronParse do
       }
     }
 
-    # pickup 18:00 → task at 17:00, so pickup is the soonest to start with
+    # pickup 18:00 → spell at 17:00, so pickup is the soonest to start with
     let!(:pickup) {
       user.anchors.create!(key: "trash:pickup").tap { |a|
         a.set_occurrence(tz.local(2026, 8, 19, 18, 0), identifier: "w1")
@@ -218,20 +218,20 @@ RSpec.describe CronParse do
       }
     }
 
-    let!(:task) {
+    let!(:spell) {
       travel_to(now) do
-        user.tasks.create!(
-          name: "Multi", listener: "tell:multi", code: "// noop", enabled: true, cron: cron,
+        user.spells.create!(
+          name: "Multi", attunement: "incant:multi", code: "// noop", enabled: true, prophecy: prophecy,
         )
       end
     }
 
     def described_class_next
-      CronParse.next(cron, user)
+      CronParse.next(prophecy, user)
     end
 
     def next_run
-      task.reload.next_trigger_at
+      spell.reload.next_cast_at
     end
 
     def move(anchor, identifier, to)
@@ -276,7 +276,7 @@ RSpec.describe CronParse do
       end
 
       # The handover: pushing the leader past the other must promote the other,
-      # not leave the task pointed at a time nothing happens.
+      # not leave the spell pointed at a time nothing happens.
       it "past the other — the other takes over" do
         move(pickup, "w1", tz.local(2026, 8, 19, 23, 0))
 
@@ -330,7 +330,7 @@ RSpec.describe CronParse do
 
     # Regression: the NoMethodError rescue used to wrap the whole expression, so
     # ONE piece failing to resolve nilled every other piece too — a single bad
-    # anchor stopped the task dead even though the others were fine.
+    # anchor stopped the spell dead even though the others were fine.
     describe "when one piece fails to resolve" do
       before do
         allow(Anchor).to receive(:resolve).and_call_original
@@ -357,7 +357,7 @@ RSpec.describe CronParse do
     end
 
     describe "with a plain cron in the mix" do
-      let(:cron) { "sun:sunset-5m | trash:pickup-1h | 30 13 * * *" }
+      let(:prophecy) { "sun:sunset-5m | trash:pickup-1h | 30 13 * * *" }
 
       it "the cron can win" do
         expect(next_run).to be_within(1.second).of(tz.local(2026, 8, 19, 13, 30))
@@ -379,25 +379,25 @@ RSpec.describe CronParse do
       end
     end
 
-    # A cron may name an anchor that doesn't exist yet — the task can be the
+    # A prophecy may name an anchor that doesn't exist yet — the spell can be the
     # placeholder and the feeder can come later. It saves, warns, and schedules
     # off whichever anchors ARE ready in the meantime.
     describe "naming an anchor that doesn't exist yet" do
       let(:placeholder) {
         travel_to(now) do
-          user.tasks.create!(
-            name: "Premature", listener: "tell:pre", code: "// noop", enabled: true,
-            cron: "trash:pickup-1h | school:bell-15m"
+          user.spells.create!(
+            name: "Premature", attunement: "incant:pre", code: "// noop", enabled: true,
+            prophecy: "trash:pickup-1h | school:bell-15m"
           )
         end
       }
 
       it "saves, warns about the one that's missing, and schedules off the one that is ready" do
-        expect(placeholder.cron_warnings.join).to include("school:bell")
-        expect(placeholder.next_trigger_at).to be_within(1.second).of(tz.local(2026, 8, 19, 17, 0))
+        expect(placeholder.prophecy_warnings.join).to include("school:bell")
+        expect(placeholder.next_cast_at).to be_within(1.second).of(tz.local(2026, 8, 19, 17, 0))
       end
 
-      it "picks the new anchor up once it exists, with no edit to the task" do
+      it "picks the new anchor up once it exists, with no edit to the spell" do
         placeholder
 
         travel_to(now) do
@@ -406,27 +406,27 @@ RSpec.describe CronParse do
           )
         end
 
-        expect(placeholder.reload.next_trigger_at).to(
+        expect(placeholder.reload.next_cast_at).to(
           be_within(1.second).of(tz.local(2026, 8, 19, 14, 45)),
         )
-        expect(placeholder.cron_warnings).to be_empty
+        expect(placeholder.prophecy_warnings).to be_empty
       end
     end
 
     describe "three anchors" do
-      let(:cron) { "sun:sunset-5m | trash:pickup-1h | school:bell-15m" }
-      # Not `let!` — the task has to be created AFTER this exists, and the outer
-      # `let!(:task)` hook runs first. Forcing it from `task` gets the order right.
+      let(:prophecy) { "sun:sunset-5m | trash:pickup-1h | school:bell-15m" }
+      # Not `let!` — the spell has to be created AFTER this exists, and the outer
+      # `let!(:spell)` hook runs first. Forcing it from `spell` gets the order right.
       let(:bell) {
         user.anchors.create!(key: "school:bell").tap { |a|
           a.set_occurrence(tz.local(2026, 8, 19, 15, 0), identifier: "b1")
         }
       }
-      let!(:task) {
+      let!(:spell) {
         bell
         travel_to(now) do
-          user.tasks.create!(
-            name: "Multi", listener: "tell:multi", code: "// noop", enabled: true, cron: cron,
+          user.spells.create!(
+            name: "Multi", attunement: "incant:multi", code: "// noop", enabled: true, prophecy: prophecy,
           )
         end
       }

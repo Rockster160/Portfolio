@@ -1,4 +1,4 @@
-# A widget's contents, written by a Jil task (`Widget.set`) and drawn by the
+# A widget's contents, written by a spell (`Widget.set`) and drawn by the
 # phone app. The shape is the app's PanelData: title, rows, buttons, chart, an
 # image or SVG, and what a press does. Stored as given, so a new field reaches
 # the app without a server change.

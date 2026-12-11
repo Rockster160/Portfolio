@@ -7,7 +7,7 @@ RSpec.describe AgendaTravelChain do
     # execution discards any edit landing mid-run — the enqueue is coalesced
     # into a pass that has already read the old row, and nothing recomputes it
     # afterwards. Prod left two rows holding a leave_at for their old start:
-    # agenda_items 1069 (moved by the Buddy tool) and 1048 (moved by a PATCH
+    # agenda_items 1069 (moved by a Familiar talent) and 1048 (moved by a PATCH
     # from the UI). Two writers, one pipeline.
     it "dedups without discarding a change made mid-run" do
       expect(AgendaTravelChainSyncWorker.sidekiq_options).to include("lock" => :until_executing)
@@ -36,16 +36,16 @@ RSpec.describe AgendaTravelChain do
 
     def make_event(start_at:, agenda_schedule: nil, extra_meta: {})
       evt = agenda.agenda_items.create!(
-        name: "TMS",
-        kind: :event,
-        start_at: start_at,
-        end_at: start_at + 1.hour,
-        location: "Office",
+        name:            "TMS",
+        kind:            :event,
+        start_at:        start_at,
+        end_at:          start_at + 1.hour,
+        location:        "Office",
         agenda_schedule: agenda_schedule,
       )
       if extra_meta.any?
         evt.update_columns(
-          metadata: evt.metadata.merge(extra_meta),
+          metadata:   evt.metadata.merge(extra_meta),
           updated_at: ::Time.current,
         )
         evt.reload
@@ -75,29 +75,29 @@ RSpec.describe AgendaTravelChain do
 
     it "cascades from an AgendaSchedule to its future items and the schedule's own metadata" do
       schedule = ::AgendaSchedule.create!(
-        agenda: agenda,
-        name: "TMS",
-        kind: :event,
-        location: "Office",
-        start_time: "09:00:00",
+        agenda:           agenda,
+        name:             "TMS",
+        kind:             :event,
+        location:         "Office",
+        start_time:       "09:00:00",
         duration_minutes: 60,
-        recurrence: { freq: "daily" },
-        starts_on: 1.month.ago.to_date,
-        metadata: {
+        recurrence:       { freq: "daily" },
+        starts_on:        1.month.ago.to_date,
+        metadata:         {
           "travel_minutes" => 0,
-          "travel" => { "stale" => true },
-          "kept"   => "yes",
+          "travel"         => { "stale" => true },
+          "kept"           => "yes",
         },
       )
       future_evt = make_event(
-        start_at: 2.days.from_now.beginning_of_hour,
+        start_at:        2.days.from_now.beginning_of_hour,
         agenda_schedule: schedule,
-        extra_meta: { "travel_minutes" => 0, "travel" => { "stale" => true } },
+        extra_meta:      { "travel_minutes" => 0, "travel" => { "stale" => true } },
       )
       past_evt = make_event(
-        start_at: 2.days.ago.beginning_of_hour,
+        start_at:        2.days.ago.beginning_of_hour,
         agenda_schedule: schedule,
-        extra_meta: { "travel" => { "kept_because_past" => true } },
+        extra_meta:      { "travel" => { "kept_because_past" => true } },
       )
 
       described_class.reset_and_recompute_for(schedule)
@@ -118,20 +118,20 @@ RSpec.describe AgendaTravelChain do
 
     it "handles an Agenda by sweeping schedules + future items" do
       schedule = ::AgendaSchedule.create!(
-        agenda: agenda,
-        name: "TMS",
-        kind: :event,
-        location: "Office",
-        start_time: "09:00:00",
+        agenda:           agenda,
+        name:             "TMS",
+        kind:             :event,
+        location:         "Office",
+        start_time:       "09:00:00",
         duration_minutes: 60,
-        recurrence: { freq: "daily" },
-        starts_on: 1.month.ago.to_date,
-        metadata: { "travel_minutes" => 0 },
+        recurrence:       { freq: "daily" },
+        starts_on:        1.month.ago.to_date,
+        metadata:         { "travel_minutes" => 0 },
       )
       future_evt = make_event(
-        start_at: 1.day.from_now.beginning_of_hour,
+        start_at:        1.day.from_now.beginning_of_hour,
         agenda_schedule: schedule,
-        extra_meta: { "travel_minutes" => 0 },
+        extra_meta:      { "travel_minutes" => 0 },
       )
 
       described_class.reset_and_recompute_for(agenda)

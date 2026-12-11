@@ -27,7 +27,7 @@ module ScheduleCondition
     # Every one required unless `match` says any.
     #
     # Takes what the model sends - a JSON array of plain objects, or the array
-    # itself - and folds in the single check a tool may also have been given
+    # itself - and folds in the single check a talent may also have been given
     # through its older arguments, so the two ways of saying it combine instead
     # of one quietly winning.
     def from_rows(rows, match: :all, also: nil)

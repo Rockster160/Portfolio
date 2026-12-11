@@ -234,16 +234,16 @@ import { snapshotGate } from "../../../lists/snapshot_order";
     cell.listSocket.send({ get: true });
   }
 
-  function setupJarvisSocket() {
-    cell.jarvisSocket = new CellWS(
+  function setupIncantationSocket() {
+    cell.speakSocket = new CellWS(
       cell,
-      Server.socket("JarvisChannel", function () {}),
+      Server.socket("IncantationChannel", function () {}),
     );
   }
 
-  function sendJarvisCommand(text) {
-    if (cell.jarvisSocket) {
-      cell.jarvisSocket.send({ action: "command", words: text });
+  function sendIncantationCommand(text) {
+    if (cell.speakSocket) {
+      cell.speakSocket.send({ action: "command", words: text });
     }
   }
 
@@ -283,7 +283,7 @@ import { snapshotGate } from "../../../lists/snapshot_order";
       subscribeToButtonMonitors();
       subscribeToDurations();
       subscribeToList();
-      setupJarvisSocket();
+      setupIncantationSocket();
     },
     reloader: function () {
       render();
@@ -312,7 +312,7 @@ import { snapshotGate } from "../../../lists/snapshot_order";
       if (/^log\s+/i.test(text)) {
         const logText = text.replace(/^log\s+/i, "").trim();
         if (logText) {
-          sendJarvisCommand(`Log Whisper ${logText}`);
+          sendIncantationCommand(`Log Whisper ${logText}`);
         }
         return;
       }

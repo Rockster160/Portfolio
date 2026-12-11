@@ -49,19 +49,19 @@ RSpec.describe Oauth::Base do
     let(:user) { create(:user) }
     let(:api) { described_class.new(user, service: "spotify_api") }
 
-    def secret(field) = user.secrets.named("oauth:spotify_api:#{field}")
-    def cached = user.caches.by(:oauth).reload.data.to_h.deep_stringify_keys["spotify_api"].to_h
+    def cipher(field) = user.ciphers.named("oauth:spotify_api:#{field}")
+    def crystal = user.crystals.by(:oauth).reload.data.to_h.deep_stringify_keys["spotify_api"].to_h
 
-    it "keeps the secret fields encrypted in the user's secrets, never in the cache" do
+    it "keeps the secret fields encrypted in the user's ciphers, never in the crystal" do
       api.client_id = "client-123"
       api.client_secret = "shh"
       api.access_token = "acc"
       api.refresh_token = "ref"
       api.id_token = "idt"
 
-      expect(secret(:client_secret).value).to eq("shh")
-      expect(secret(:access_token).value).to eq("acc")
-      expect(cached).to eq("client_id" => "client-123")
+      expect(cipher(:client_secret).value).to eq("shh")
+      expect(cipher(:access_token).value).to eq("acc")
+      expect(crystal).to eq("client_id" => "client-123")
     end
 
     it "reads them back through a fresh instance" do
@@ -74,25 +74,25 @@ RSpec.describe Oauth::Base do
       expect(fresh.base_headers[:Authorization]).to eq("Bearer acc")
     end
 
-    it "writes the tokens an exchange hands back into secrets" do
+    it "writes the tokens an exchange hands back into ciphers" do
       allow(Api).to receive(:post).and_return({ access_token: "new-acc", refresh_token: "new-ref" })
 
       api.refresh
 
-      expect(secret(:access_token).value).to eq("new-acc")
-      expect(secret(:refresh_token).value).to eq("new-ref")
-      expect(cached).not_to have_key("access_token")
+      expect(cipher(:access_token).value).to eq("new-acc")
+      expect(cipher(:refresh_token).value).to eq("new-ref")
+      expect(crystal).not_to have_key("access_token")
     end
 
     it "updates one row per field rather than piling them up" do
       api.access_token = "one"
       api.access_token = "two"
 
-      expect(user.secrets.where("name LIKE 'oauth:%'").count).to eq(1)
-      expect(secret(:access_token).value).to eq("two")
+      expect(user.ciphers.where("name LIKE 'oauth:%'").count).to eq(1)
+      expect(cipher(:access_token).value).to eq("two")
     end
 
-    it "leaves the secret out of the hash Jil carries around" do
+    it "leaves the secret out of the hash Arcana carries around" do
       api.client_secret = "shh"
 
       expect(api.to_h.to_s).not_to include("shh")

@@ -34,7 +34,7 @@ class QuickActionsController < ApplicationController
   end
 
   def sync_badge
-    render json: { count: current_user.prompts.unanswered.reload.count }
+    render json: { count: current_user.summonses.unanswered.reload.count }
   end
 
   def render_widget
@@ -52,7 +52,7 @@ class QuickActionsController < ApplicationController
           locals:  { widget_data: widget_data, modal_id: "modal-#{widget_hex}" },
         )
         # Command modal currently expects modal to be present on load
-        # when :jarvis
+        # when :speak
         #   render_to_string(
         #     partial: "widget_modal",
         #     locals: { widget_data: widget_data, modal_id: "modal-#{widget_hex}" }

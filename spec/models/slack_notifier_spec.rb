@@ -53,7 +53,7 @@ RSpec.describe SlackNotifier do
       begin
         raise "boom"
       rescue StandardError
-        described_class.notify("Task Whisper Hungry Check failed")
+        described_class.notify("Spell Whisper Hungry Check failed")
       end
 
       expect(SlackWorker).not_to have_received(:perform_async)
@@ -181,13 +181,13 @@ RSpec.describe SlackNotifier do
   describe ".format_exception" do
     it "keeps the first frames of a deep stack and counts the rest" do
       exception = RuntimeError.new("deep").tap { |e|
-        e.set_backtrace(Array.new(40) { |i| "/releases/1/app/service/jil/executor.rb:#{i}" })
+        e.set_backtrace(Array.new(40) { |i| "/releases/1/app/service/arcana/casting.rb:#{i}" })
       }
 
       lines = described_class.format_exception(exception).lines(chomp: true)
 
       expect(lines.length).to eq(described_class::BACKTRACE_LINES + 1)
-      expect(lines.first).to eq("/app/service/jil/executor.rb:0")
+      expect(lines.first).to eq("/app/service/arcana/casting.rb:0")
       expect(lines.last).to eq("… 28 more")
     end
   end

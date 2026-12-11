@@ -7,7 +7,7 @@ require "open3"
 # imports the real module, exercises every case its spec has an opinion about,
 # and prints one JSON blob. So the answer is the same for every example that
 # reads it — but held in a `let` it was recomputed for each one, and
-# spec/javascript spent most of its time starting node. byte_markdown alone
+# spec/javascript spent most of its time starting node. familiar_markdown alone
 # spawned it forty-nine times to read the same forty-nine keys.
 #
 # `eval_module` is for the specs that hand the module their own input. Memoized

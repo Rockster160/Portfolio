@@ -78,7 +78,7 @@ const cases = [
   // still future, so the nearest-future rule picks 8pm today.
   { name: "future_roll_ambiguous_8", result: run("Standup at 8", MON_10_23) },
 
-  // === Duration variants (mirror jarvis/durations.rb) ==================
+  // === Duration variants (mirror speak/durations.rb) ==================
   { name: "dur_for_20m",        result: run("Standup for 20m", MON_10_23) },
   { name: "dur_for_an_hour",    result: run("Coffee for an hour", MON_10_23) },
   { name: "dur_half_hour",      result: run("Walk for half hour", MON_10_23) },

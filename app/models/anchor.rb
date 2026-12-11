@@ -14,17 +14,17 @@
 #
 # An anchor holds no logic and computes nothing. It is a key the user owns
 # ("sun:sunset", "trash:pickup", "school:bell") plus the upcoming timestamps
-# somebody told it about - normally a Jil task, via Jil::Methods::Anchor. That
-# is the whole point: adding a new anchor is something you do from a task, not
+# somebody told it about - normally a spell, via Arcana::Runes::Anchor. That
+# is the whole point: adding a new anchor is something you do from a spell, not
 # something anyone edits Ruby for.
 #
 # The value being allowed to MOVE is what makes this worth a record rather than
-# a cron string. A cron resolves once and is then a fixed stamp; an anchor keeps
+# a prophecy. A prophecy resolves once and is then a fixed stamp; an anchor keeps
 # the question, so everything scheduled against it can be re-asked and corrected
 # when the answer changes - see `propagate!`.
 #
-# The expression syntax, the retention rule and the Jil calls are documented in
-# docs/jil_anchors.md.
+# The expression syntax, the retention rule and the Arcana calls are documented in
+# docs/arcana_anchors.md.
 class Anchor < ApplicationRecord
   belongs_to :user
   has_many :occurrences, class_name: "AnchorOccurrence", dependent: :destroy, inverse_of: :anchor
@@ -59,8 +59,8 @@ class Anchor < ApplicationRecord
   # create it by hand first. A domain the app feeds itself (see
   # AnchorFeeder::FED_DOMAINS) gets its key created and stated on the spot.
   #
-  # Any other domain is left to whoever feeds it - `sun:sunset` comes from a Jil
-  # task, and creating an empty one here would hand back a key that silently
+  # Any other domain is left to whoever feeds it - `sun:sunset` comes from a
+  # spell, and creating an empty one here would hand back a key that silently
   # never resolves.
   def self.subscribe!(expression, user:)
     parsed = ::AnchorExpression.parse(expression)
@@ -92,7 +92,7 @@ class Anchor < ApplicationRecord
     "agenda:start"  => "anything starting",
     "agenda:end"    => "anything ending",
     "agenda:leave"  => "leaving",
-    "trigger:start" => "the next scheduled trigger",
+    "vow:start"     => "the next vow",
   }.freeze
 
   def self.describe(expression)
@@ -138,7 +138,7 @@ class Anchor < ApplicationRecord
   end
 
   # The occurrence an expression lands on, and the offset to apply - so a caller
-  # that needs to REMEMBER which one it bound to (a derived trigger) gets the
+  # that needs to REMEMBER which one it bound to (a derived vow) gets the
   # identity rather than just the time.
   def self.occurrence_for(expression, user: nil, after: nil)
     parsed = ::AnchorExpression.parse(expression)
@@ -155,9 +155,9 @@ class Anchor < ApplicationRecord
     occurrence && [occurrence, parsed[:offset_seconds]]
   end
 
-  # Strictly greater than, never equal: a task re-resolves the instant it fires,
-  # and `>=` would hand back the occurrence it just ran, leaving next_trigger_at
-  # equal to now. JilRunnerWorker would find it pending again immediately and
+  # Strictly greater than, never equal: a spell re-resolves the instant it fires,
+  # and `>=` would hand back the occurrence it just ran, leaving next_cast_at
+  # equal to now. VowRunnerWorker would find it pending again immediately and
   # loop. The offset moves the comparison rather than the result, because what
   # has to still be ahead is the OFFSET time, not the moment itself.
   def next_occurrence(after:, offset_seconds: 0, identifier: nil)
@@ -196,31 +196,31 @@ class Anchor < ApplicationRecord
 
   # Everything scheduled against this anchor, moved onto the current answer.
   #
-  # Tasks re-resolve wholesale: `Task#set_next_cron` recomputes from the cron, so
-  # saving is the whole fix. Derived triggers are bound to a specific occurrence
+  # Spells re-resolve wholesale: `Spell#set_next_prophecy` recomputes from the prophecy,
+  # so saving is the whole fix. Derived vows are bound to a specific occurrence
   # by FK, so they follow that one exactly - no window, no nearest-match, and
   # nothing that assumes the anchor repeats daily.
   def propagate!
-    { triggers: propagate_triggers!, tasks: propagate_tasks!, reminders: propagate_reminders! }
+    { vows: propagate_vows!, spells: propagate_spells!, reminders: propagate_reminders! }
   end
 
-  # A move that puts a trigger in the past removes it rather than letting it
-  # fire on the spot - see ScheduledTrigger#follow_source!.
-  def propagate_triggers!
-    scope = ::ScheduledTrigger.not_started.where(anchor_occurrence_id: occurrences.select(:id))
-    scope.includes(:anchor_occurrence).find_each.count { |trigger| trigger.follow_source!.present? }
+  # A move that puts a vow in the past removes it rather than letting it
+  # fire on the spot - see Vow#follow_source!.
+  def propagate_vows!
+    scope = ::Vow.not_started.where(anchor_occurrence_id: occurrences.select(:id))
+    scope.includes(:anchor_occurrence).find_each.count { |vow| vow.follow_source!.present? }
   end
 
-  # Buddy reminders hang off the EXPRESSION rather than an occurrence, because a
+  # The familiar's reminders hang off the EXPRESSION rather than an occurrence, because a
   # standing rule ("half an hour before any interview") is about the next one
   # each time and not about a particular one. So they are re-asked the way a
-  # task's cron is: clear `fire_at`, save, and the model resolves it again.
+  # spell's prophecy is: clear `fire_at`, save, and the model resolves it again.
   #
   # A pinned reminder is included and must be: its occurrence moving is exactly
   # the case this exists for, and the identifier means it re-resolves onto the
   # same one.
   def propagate_reminders!
-    scope = ::BuddyReminder.pending.where(user_id: user_id).where("anchor ILIKE ?", "%#{key}%")
+    scope = ::FamiliarReminder.pending.where(user_id: user_id).where("anchor ILIKE ?", "%#{key}%")
 
     scope.find_each.count { |reminder|
       next false unless ::AnchorExpression.parse(reminder.anchor)&.dig(:key) == key
@@ -232,7 +232,7 @@ class Anchor < ApplicationRecord
         # Nothing left to hang off, and what that MEANS depends on which kind of
         # rule it is. A pinned one was about a single occurrence that has now
         # been or been dropped, so it is over rather than due this instant - the
-        # same call ScheduledTrigger#follow_source! makes. A standing one is
+        # same call Vow#follow_source! makes. A standing one is
         # about the next of a class, so it parks and arms again when the next
         # one turns up.
         reminder.anchor_pinned? ? reminder.update!(cancelled_at: ::Time.current) : reminder.update!(fire_at: nil)
@@ -244,26 +244,26 @@ class Anchor < ApplicationRecord
     }
   end
 
-  def propagate_tasks!
+  def propagate_spells!
     domain = key.split(":").first
 
-    user.tasks.active.enabled.where("cron ILIKE ?", "%#{domain}:%").find_each.count { |task|
-      next false unless ::CronParse.anchors(task.cron).include?(key)
+    user.spells.active.enabled.where("prophecy ILIKE ?", "%#{domain}:%").find_each.count { |spell|
+      next false unless ::CronParse.anchors(spell.prophecy).include?(key)
 
-      was = task.next_trigger_at
-      task.save!
-      task.next_trigger_at != was
+      was = spell.next_cast_at
+      spell.save!
+      spell.next_cast_at != was
     }
   end
 
-  # Trim history to KEEP_PAST, never dropping one a pending trigger is still
-  # bound to - that trigger has not fired yet and would lose its anchor.
+  # Trim history to KEEP_PAST, never dropping one a pending vow is still
+  # bound to - that vow has not fired yet and would lose its anchor.
   def prune!
     past = occurrences.where(occurs_at: ..::Time.current).order(occurs_at: :desc)
     stale = past.offset(KEEP_PAST).pluck(:id)
     return 0 if stale.empty?
 
-    pending = ::ScheduledTrigger.not_started.where(anchor_occurrence_id: stale).pluck(:anchor_occurrence_id)
+    pending = ::Vow.not_started.where(anchor_occurrence_id: stale).pluck(:anchor_occurrence_id)
     droppable = stale - pending
     return 0 if droppable.empty?
 

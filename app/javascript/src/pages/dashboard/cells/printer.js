@@ -371,7 +371,7 @@ let contrastText = function (hex, text) {
 
       if (!isPrinterOn()) {
         $.ajax({
-          url: "/jil/trigger/printer-power-on",
+          url: "/arcana/invoke/printer-power-on",
           type: "POST",
           dataType: "json",
         });

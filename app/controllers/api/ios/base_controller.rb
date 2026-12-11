@@ -38,10 +38,10 @@ class Api::Ios::BaseController < ApplicationController
     "#{request.base_url}#{"/" unless path.to_s.start_with?("/")}#{path}"
   end
 
-  # Byte lives on its own subdomain.
-  def byte_url(path="/")
-    host = request.host.sub(/\A(www|byte)\./, "")
+  # The Familiar app lives on its own subdomain.
+  def familiar_url(path="/")
+    host = request.host.sub(/\A(www|familiar)\./, "")
     port = request.port.in?([80, 443]) ? "" : ":#{request.port}"
-    "#{request.scheme}://byte.#{host}#{port}#{path}"
+    "#{request.scheme}://familiar.#{host}#{port}#{path}"
   end
 end

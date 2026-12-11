@@ -135,34 +135,34 @@ RSpec.describe "Background processes", type: :request do
     end
 
     # A chip standing for a state someone is in: the × is how they end it.
-    it "fires the chip's trigger, with its data, as whoever raised it" do
+    it "invokes the chip's scope, with its data, as whoever raised it" do
       owner = create(:user)
       BackgroundProcess.report!(
         user:     user,
         key:      "sick",
         name:     "Sick",
         state:    :waiting,
-        metadata: { trigger: "sick", data: { action: "better" }, owner_id: owner.id },
+        metadata: { invoke: "sick", data: { action: "better" }, owner_id: owner.id },
       )
-      allow(Jil).to receive(:trigger)
+      allow(Arcana).to receive(:invoke)
 
       delete "/api/v1/background_processes/sick"
 
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         owner,
         "sick",
         hash_including("action" => "better", "key" => "sick", "dismissed_by" => user.username),
-        auth: :trigger,
+        auth: :invoke,
       )
     end
 
     it "fires nothing for a chip raised without one" do
       post "/api/v1/background_processes", params: { key: "jobhunt:line", name: "Preparing" }
-      allow(Jil).to receive(:trigger)
+      allow(Arcana).to receive(:invoke)
 
       delete "/api/v1/background_processes/jobhunt:line"
 
-      expect(Jil).not_to have_received(:trigger)
+      expect(Arcana).not_to have_received(:invoke)
     end
   end
 
@@ -176,32 +176,32 @@ RSpec.describe "Background processes", type: :request do
         key:      "sick",
         name:     "Sick",
         state:    :waiting,
-        metadata: { trigger: "sick", tap: "sick", tap_data: { action: "check_in" }, owner_id: owner.id },
+        metadata: { invoke: "sick", tap: "sick", tap_data: { action: "check_in" }, owner_id: owner.id },
       )
-      allow(Jil).to receive(:trigger)
+      allow(Arcana).to receive(:invoke)
 
       post "/api/v1/background_processes/sick/tap"
 
       expect(json["fired"]).to be(true)
-      expect(Jil).to have_received(:trigger).with(
+      expect(Arcana).to have_received(:invoke).with(
         owner,
         "sick",
         hash_including("action" => "check_in", "key" => "sick", "tapped_by" => user.username),
-        auth: :trigger,
+        auth: :invoke,
       )
       expect(BackgroundProcess.live_find(user, "sick")).to be_present
     end
 
     it "fires nothing for a chip raised without one, or no chip at all" do
       post "/api/v1/background_processes", params: { key: "jobhunt:line", name: "Preparing" }
-      allow(Jil).to receive(:trigger)
+      allow(Arcana).to receive(:invoke)
 
       post "/api/v1/background_processes/jobhunt:line/tap"
       expect(json["fired"]).to be(false)
       post "/api/v1/background_processes/never:ran/tap"
       expect(json["fired"]).to be(false)
 
-      expect(Jil).not_to have_received(:trigger)
+      expect(Arcana).not_to have_received(:invoke)
     end
   end
 
@@ -220,14 +220,14 @@ RSpec.describe "Background processes", type: :request do
 
   describe "a local script with the shared secret" do
     before do
-      allow(ByteLocal).to receive(:valid_secret?).and_return(false)
-      allow(ByteLocal).to receive(:valid_secret?).with("shh").and_return(true)
+      allow(MacAgent).to receive(:valid_secret?).and_return(false)
+      allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
     end
 
     it "reports without a session" do
       post "/api/v1/background_processes",
         params:  { key: "mail:watcher", name: "Reading mail", user_id: user.id },
-        headers: { "X-Byte-Secret" => "shh" }
+        headers: { "X-Mac-Agent-Secret" => "shh" }
 
       expect(response).to have_http_status(:ok)
       expect(BackgroundProcess.live_for(user).count).to eq(1)
@@ -236,7 +236,7 @@ RSpec.describe "Background processes", type: :request do
     it "is turned away with the wrong secret" do
       post "/api/v1/background_processes",
         params:  { key: "mail:watcher", name: "Reading mail", user_id: user.id },
-        headers: { "X-Byte-Secret" => "nope" }
+        headers: { "X-Mac-Agent-Secret" => "nope" }
 
       expect(response).to have_http_status(:unauthorized)
       expect(BackgroundProcess.count).to eq(0)

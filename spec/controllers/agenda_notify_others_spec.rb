@@ -1,13 +1,13 @@
 require "rails_helper"
 
 # The "Notify others" opt-in: a checked box on a SHARED agenda enqueues the
-# cross-user Buddy briefing after a successful save; unchecked / absent, or a
+# cross-user Familiar briefing after a successful save; unchecked / absent, or a
 # solo agenda, never does.
 RSpec.describe "Agenda 'Notify others' opt-in" do
   let(:user)    { create(:user) }
   let(:partner) { create(:user) }
 
-  before { ByteConversation.create!(user: partner, mode: :buddy, name: "Buddy") }
+  before { Conversation.create!(user: partner, mode: :familiar, name: "Familiar") }
 
   describe AgendaItemsController, type: :controller do
     let!(:shared) { create(:agenda, user: user) }

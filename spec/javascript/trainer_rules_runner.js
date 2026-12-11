@@ -57,7 +57,7 @@ const slotsAfterUndo = T.sessionFor(b, "full", "2026-11-23").done.plank.length;
 T.editSet(b, full, squats, 2, at(2026, 11, 23, 17, 17), { reps: 12, weight: 25 });
 
 const mondayProgress = T.progress(full, T.sessionFor(b, "full", "2026-11-23"));
-b.settings.log = { event: true, name: "Workout", trigger: "workout_logged" };
+b.settings.log = { event: true, name: "Workout", invoke: "workout_logged" };
 const finish = T.finish(b, full, at(2026, 11, 23, 17, 42));
 const refusedAfterFinish = T.toggleSet(b, full, plank, 1, at(2026, 11, 23, 17, 43)).refused;
 const finishAgain = T.finish(b, full, at(2026, 11, 23, 17, 44));

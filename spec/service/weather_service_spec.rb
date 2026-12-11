@@ -28,13 +28,13 @@ RSpec.describe WeatherService do
     end
   end
 
-  # Weather Refresh is Rocco's task, so his is the only weather cache in the
+  # Weather Refresh is Rocco's spell, so his is the only weather crystal in the
   # house - and this read only ever looked at the CALLING user's. Everyone else
   # missed, fell through to `own`, and billed their own forecast at whatever
   # moment their briefing happened to run.
   #
   # 10 Sep is what that costs: three briefings half an hour apart, Byte saying
-  # "low of 55°F" off the cache and Suki and Moss saying "low of 54°F" off
+  # "low of 55°F" off the crystal and Suki and Moss saying "low of 54°F" off
   # fetches of their own. Three people, one house, one day, three answers.
   describe ".shared" do
     let(:owner) { User.me }
@@ -42,7 +42,7 @@ RSpec.describe WeatherService do
     let(:forecast) { { "daily" => [{ "temp" => { "max" => 86, "min" => 55 } }] } }
 
     def hold!(user, at: Time.current, low: 55)
-      user.caches.dig_set(
+      user.crystals.dig_set(
         :weather, { "fetched_at" => at.iso8601, "forecast" => { "daily" => [{ "temp" => { "max" => 86, "min" => low } }] } }
       )
     end
@@ -142,7 +142,7 @@ RSpec.describe WeatherService do
       base = 1_700_000_000  # fixed so day names are deterministic-ish; \w{3} matches any
       payload = {
         "timezone_offset" => 0,
-        "daily" => [
+        "daily"           => [
           { "dt" => base,             "weather" => [{ "main" => "Clear" }],  "pop" => 0.0 },                    # today → skipped
           { "dt" => base + 1 * 86400, "weather" => [{ "main" => "Rain" }],   "pop" => 0.6 },                    # rain
           { "dt" => base + 2 * 86400, "weather" => [{ "main" => "Clear" }],  "pop" => 0.05, "wind_speed" => 5 }, # calm → skip
@@ -157,7 +157,7 @@ RSpec.describe WeatherService do
     it "returns nil for an unremarkable week" do
       payload = {
         "timezone_offset" => 0,
-        "daily" => [
+        "daily"           => [
           { "dt" => 1,     "weather" => [{ "main" => "Clear" }],  "pop" => 0.0 },
           { "dt" => 86400, "weather" => [{ "main" => "Clouds" }], "pop" => 0.1, "wind_speed" => 6 },
         ],

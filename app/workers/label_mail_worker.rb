@@ -36,7 +36,7 @@ class LabelMailWorker
     mail_id = email.mail_id.to_s
     return if mail_id.blank? || mail_id.start_with?("no-message-id-")
 
-    result = ByteLocal.label_mail(message_id: mail_id)
+    result = MacAgent.label_mail(message_id: mail_id)
 
     # `labelled` is the job done; `absent` is the mail already being dealt with.
     # Everything else is logged as a warning so it can be FOUND - the first

@@ -615,7 +615,7 @@ html.html-ctr-timers {
   }
 
   // Disabled timers are a UI-only block. Server-side mutations (chain
-  // ops, Jil) still hit the row so callbacks can flip a target back
+  // ops, Arcana) still hit the row so callbacks can flip a target back
   // ON; the renderer just refuses to fire click handlers and the
   // visual greys out so the user knows it's parked.
   &.is-disabled {
@@ -1362,7 +1362,7 @@ html:has(.timers-modal[open]) { overflow: hidden; }
     }
 
     // Args wrap row — multiple inputs side-by-side, wrapping cleanly
-    // when the modal is narrow. Single-input args (jil trigger, push
+    // when the modal is narrow. Single-input args (an invocation, push
     // title, countdown_at remaining_text) still get the full width.
     .cb-args {
       display: flex;

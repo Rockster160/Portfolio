@@ -20,7 +20,7 @@ RSpec.describe RecordLinksController, type: :controller do
   end
 
   before do
-    allow(ByteLocal).to receive(:deliver).and_return(nil)
+    allow(MacAgent).to receive(:deliver).and_return(nil)
     allow(MonitorChannel).to receive(:broadcast_to)
     RecordLink.delete_all
     Chore.where(chore_household: household).delete_all

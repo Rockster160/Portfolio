@@ -11,7 +11,7 @@ RSpec.describe AppPush::Timers do
       features:             ["live_activities"],
     ).first
   }
-  let(:timer) { Buddy::Timers.create!(user: user, seconds: 300, label: "Pasta") }
+  let(:timer) { Familiar::Timers.create!(user: user, seconds: 300, label: "Pasta") }
   let(:sent) { [] }
 
   around { |example| Sidekiq::Testing.fake! { example.run } }
@@ -53,7 +53,7 @@ RSpec.describe AppPush::Timers do
       "relevance-score": 1,
     )
 
-    Buddy::Timers.stop!(timer)
+    Familiar::Timers.stop!(timer)
     described_class.sync(timer, :archived)
     expect(sent.last[:payload][:aps]).to include(event: "end")
     expect(AppLiveActivity.find_by(activity_id: "A1").ended_at).to be_present
@@ -74,7 +74,7 @@ RSpec.describe AppPush::Timers do
     before { ringing }
 
     it "tells a phone that rings timers with a quiet note that cancels it", :aggregate_failures do
-      Buddy::Timers.stop!(timer)
+      Familiar::Timers.stop!(timer)
       described_class.sync(timer, :archived)
 
       expect(notes.length).to eq(1)
@@ -89,14 +89,14 @@ RSpec.describe AppPush::Timers do
 
     it "says nothing once it has rung, or to a phone not ringing timers", :aggregate_failures do
       travel_to(timer.end_at + 1.minute) {
-        Buddy::Timers.stop!(timer)
+        Familiar::Timers.stop!(timer)
         described_class.sync(timer, :archived)
       }
       expect(notes).to be_empty
 
       ringing.update!(preferences: { alarms_ring_timers: false })
-      other = Buddy::Timers.create!(user: user, seconds: 300, label: "Tea")
-      Buddy::Timers.stop!(other)
+      other = Familiar::Timers.create!(user: user, seconds: 300, label: "Tea")
+      Familiar::Timers.stop!(other)
       described_class.sync(other, :archived)
       expect(notes).to be_empty
     end

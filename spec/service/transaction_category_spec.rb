@@ -3,9 +3,9 @@ require "rails_helper"
 RSpec.describe TransactionCategory do
   let(:user) { User.me }
 
-  # Ported from Jil task 453 on 2026-08-12. Checked against all 456 distinct
+  # Ported from spell 453 on 2026-08-12. Checked against all 456 distinct
   # merchant names in production: 383 matched the stored category exactly and
-  # every disagreement was a human override in the prompt, not a rule.
+  # every disagreement was a human override in the summons, not a rule.
   describe ".for_merchant" do
     it "names a category for a merchant it knows" do
       expect(described_class.for_merchant("COSTCO WHSE #1043")).to eq(:groceries)
@@ -20,9 +20,9 @@ RSpec.describe TransactionCategory do
       expect(described_class.for_merchant("AMZN Mktp US*PRIME VIDEO")).to eq(:subscriptions)
     end
 
-    # Jil compiled every rule with Regexp::IGNORECASE. Losing that would break
+    # Arcana compiled every rule with Regexp::IGNORECASE. Losing that would break
     # the two lowercase rules — and pay checks with them.
-    it "ignores case, as the Jil rules did" do
+    it "ignores case, as the Arcana rules did" do
       expect(described_class.for_merchant("direct deposit")).to eq(:"pay check")
       expect(described_class.for_merchant("DIRECT DEPOSIT")).to eq(:"pay check")
       expect(described_class.for_merchant("costco")).to eq(:groceries)

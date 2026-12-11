@@ -7,16 +7,16 @@
 // meaning anything the first time it lies.
 //
 // Every path that could set one used to be a push handler:
-// `byte_worker.js`, `agenda_worker.js`, `whisper_worker.js`, `push_worker.js`
+// `familiar_worker.js`, `agenda_worker.js`, `whisper_worker.js`, `push_worker.js`
 // all call `setAppBadge(data.count)` and nothing else ever wrote the badge
-// again. Byte alone had a page-side painter, and it only ran when its unread
+// again. Familiar alone had a page-side painter, and it only ran when its unread
 // tracker CHANGED — so a badge stamped by a push while the app was closed was
 // never repainted on the way in, because arriving at zero unread is not a
 // change from zero unread. Prod: a 1 that outlived every message it counted.
 //
 // So the default here is unconditional: on load, and on every return from the
 // background, the badge goes to zero. A page that actually knows the number
-// (Byte, which tracks unread per conversation) calls `ownAppBadge` and its
+// (Familiar, which tracks unread per conversation) calls `ownAppBadge` and its
 // count is used instead — still repainted at those same moments, so it can
 // correct the badge upward as well as clear it.
 

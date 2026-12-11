@@ -201,7 +201,7 @@ module Transcripts
     # conversation added up to, and an answer written off the top of the file is
     # the generic interview advice this exists instead of.
     def ask(input)
-      result = Buddy::GPT::Client.new(model: MODEL, reasoning_effort: :medium).stream(
+      result = Familiar::Oracle::Client.new(model: MODEL, reasoning_effort: :medium).stream(
         instructions: input,
         input:        [{ role: :user, content: [{ type: :input_text, text: "How did I do?" }] }],
       )

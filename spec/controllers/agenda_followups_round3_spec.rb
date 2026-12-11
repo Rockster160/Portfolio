@@ -17,7 +17,7 @@ RSpec.describe AgendaItemsController, type: :controller do
   }
   let(:gcal_agenda) {
     create(:agenda, user: user, source: :google, external_id: "cal-r3",
-           google_account: google_account)
+      google_account: google_account)
   }
   let(:gcal_agenda_b) {
     create(:agenda, user: user, source: :google, external_id: "cal-r3b", google_account: google_account)
@@ -152,10 +152,10 @@ RSpec.describe AgendaItemsController, type: :controller do
       )
     }
 
-    it "refuses to update an event on a Google agenda to kind=trigger" do
+    it "refuses to update an event on a Google agenda to kind=invocation" do
       patch :update, params: {
         id:          item.id,
-        agenda_item: { kind: "trigger", name: "Synced" },
+        agenda_item: { kind: "invocation", name: "Synced" },
       }, format: :json
 
       expect(response).to have_http_status(:unprocessable_entity)
@@ -263,7 +263,7 @@ RSpec.describe AgendaSchedule, type: :model do
 end
 
 RSpec.describe GoogleCalendar::Sync, type: :model do
-  describe "no-op sync skips :agenda_sync trigger" do
+  describe "no-op sync skips the :agenda_sync invocation" do
     let(:user) { create(:user) }
     let(:google_account) {
       GoogleAccount.create!(user: user, email: "noop@example.com", access_token: "t", refresh_token: "r")
@@ -280,11 +280,11 @@ RSpec.describe GoogleCalendar::Sync, type: :model do
 
     it "doesn't fire :agenda_sync when the page returns zero events" do
       allow(api).to receive(:list_events).and_return({ items: [], nextSyncToken: "n1" })
-      triggered = []
-      allow(::Jil::Executor).to receive(:trigger) { |_u, scope, _d, **_kw| triggered << scope }
+      invoked = []
+      allow(::Arcana::Casting).to receive(:invoke) { |_u, scope, _d, **_kw| invoked << scope }
 
       described_class.new(agenda).run!
-      expect(triggered).not_to include(:agenda_sync)
+      expect(invoked).not_to include(:agenda_sync)
     end
 
     it "doesn't fire :agenda_sync when every event in the page is fast-skipped" do
@@ -305,11 +305,11 @@ RSpec.describe GoogleCalendar::Sync, type: :model do
         updated: "2026-05-22T08:00:00Z",
       }
       allow(api).to receive(:list_events).and_return({ items: [event], nextSyncToken: "n1" })
-      triggered = []
-      allow(::Jil::Executor).to receive(:trigger) { |_u, scope, _d, **_kw| triggered << scope }
+      invoked = []
+      allow(::Arcana::Casting).to receive(:invoke) { |_u, scope, _d, **_kw| invoked << scope }
 
       described_class.new(agenda).run!
-      expect(triggered).not_to include(:agenda_sync)
+      expect(invoked).not_to include(:agenda_sync)
     end
 
     it "DOES fire :agenda_sync when at least one event was applied" do
@@ -320,11 +320,11 @@ RSpec.describe GoogleCalendar::Sync, type: :model do
         etag: %("e1"), updated: "2026-05-22T08:00:00Z",
       }
       allow(api).to receive(:list_events).and_return({ items: [event], nextSyncToken: "n2" })
-      triggered = []
-      allow(::Jil::Executor).to receive(:trigger) { |_u, scope, _d, **_kw| triggered << scope }
+      invoked = []
+      allow(::Arcana::Casting).to receive(:invoke) { |_u, scope, _d, **_kw| invoked << scope }
 
       described_class.new(agenda).run!
-      expect(triggered).to include(:agenda_sync)
+      expect(invoked).to include(:agenda_sync)
     end
   end
 end

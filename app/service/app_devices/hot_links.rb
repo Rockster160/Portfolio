@@ -9,10 +9,10 @@ module AppDevices
       :open,
       :command,
       :log,
-      :buddy,
-      :task,
-      :routine,
-      :trigger,
+      :familiar,
+      :spell,
+      :ritual,
+      :invocation,
       :check_in,
       :prompt,
       :voice,
@@ -22,29 +22,29 @@ module AppDevices
     ].freeze
     # What holding a link on the watch can do: what runs where it is, with
     # nothing to open or ask.
-    HOLD_KINDS = [:command, :buddy, :task, :routine, :trigger].freeze
+    HOLD_KINDS = [:command, :familiar, :spell, :ritual, :invocation].freeze
     # What the watch can run on a hold in place of a tap.
-    HOLD_TO_RUN_KINDS = [:command, :log, :buddy, :task, :routine, :trigger, :list_toggle].freeze
+    HOLD_TO_RUN_KINDS = [:command, :log, :familiar, :spell, :ritual, :invocation, :list_toggle].freeze
     # What a link can do in a place its own kind can't run: whatever runs on
     # a tap from a value or a question alone, so never a folder, a voice link,
     # a check-in or a list's item.
-    INSTEAD_KINDS = [:command, :log, :buddy, :prompt, :task, :routine, :trigger, :open, :url].freeze
+    INSTEAD_KINDS = [:command, :log, :familiar, :prompt, :spell, :ritual, :invocation, :open, :url].freeze
     # How many links a folder holds, as many as the watch's own list.
     FOLDER_MAX = 20
-    # Where a voice link's words go: Buddy, a command, or a list it adds them
+    # Where a voice link's words go: Familiar, a command, or a list it adds them
     # to (`list_toggle`, the kind the app already sends a list's typed item as).
-    VOICE_SENDS_TO = [:buddy, :command, :list_toggle].freeze
-    # A link's color until one is picked: the board's task buttons' own.
+    VOICE_SENDS_TO = [:familiar, :command, :list_toggle].freeze
+    # A link's color until one is picked: the hearth's spell buttons' own.
     DEFAULT_COLOR = "#0EA5E9".freeze
     # What each kind has to name before it can run, and what to call it when it's missing.
     NEEDS_VALUE = {
-      task:        "a task",
-      routine:     "a routine",
+      spell:       "a spell",
+      ritual:      "a ritual",
       list_toggle: "a list",
       command:     "a command",
       log:         "an event",
-      buddy:       "a message",
-      trigger:     "a trigger",
+      familiar:    "a message",
+      invocation:  "an invocation",
       open:        "a path",
       url:         "a link",
     }.freeze
@@ -257,7 +257,7 @@ module AppDevices
       kind = action["kind"].to_s
       data = json_data(action["data"])
       data = { "item" => item(action) } if kind == "list_toggle"
-      choices = kind == "voice" ? VOICE_SENDS_TO : [:buddy, :command]
+      choices = kind == "voice" ? VOICE_SENDS_TO : [:familiar, :command]
       send_as = choices.find { |choice| choice.to_s == action["send_as"].to_s }
       # Only a voice link sending to a list names anything to send to.
       value = action["value"].to_s.strip.presence unless kind == "voice" && send_as != :list_toggle

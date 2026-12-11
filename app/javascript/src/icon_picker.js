@@ -6,7 +6,7 @@
 // out of `_icon_picker.html.erb` + ~150 lines inside `_page_script.html.erb`,
 // bound to `[data-icon-stack]` and `chore-icon-picked` events, which makes it
 // unusable anywhere else. This mounts its own DOM and takes a callback, so any
-// page can open it. Byte's reactions are the first caller; the chores picker
+// page can open it. Familiar's reactions are the first caller; the chores picker
 // can move onto this later without either of them changing what a pick MEANS.
 //
 // A pick is one of the shapes IconPool produces:

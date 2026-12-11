@@ -56,7 +56,7 @@ RSpec.describe AgendasController, type: :controller do
 
         expect(response).to be_successful
         body = response.body
-        %w[task event trigger].each { |kind| expect(body).to include(%(data-completed-kind="#{kind}")) }
+        %w[task event invocation].each { |kind| expect(body).to include(%(data-completed-kind="#{kind}")) }
         expect(body).to match(/class="kind-btn active"\s+data-kind="event"/)
 
         expect(body).to include('id="agenda-search"')
@@ -110,10 +110,10 @@ RSpec.describe AgendasController, type: :controller do
             agenda: {
               name: "Work",
               notification_setting: {
-                notify_task_oneoff:    "0",
-                notify_task_recurring: "1",
-                notify_event_oneoff:   "0",
-                notify_trigger_oneoff: "1",
+                notify_task_oneoff:       "0",
+                notify_task_recurring:    "1",
+                notify_event_oneoff:      "0",
+                notify_invocation_oneoff: "1",
               },
             },
           }, format: :json
@@ -121,10 +121,10 @@ RSpec.describe AgendasController, type: :controller do
         expect(response).to be_successful
 
         setting = AgendaNotificationSetting.find_by(user: user, agenda: Agenda.find_by(name: "Work"))
-        expect(setting.notify_task_oneoff).to    be false
-        expect(setting.notify_task_recurring).to be true
-        expect(setting.notify_event_oneoff).to   be false
-        expect(setting.notify_trigger_oneoff).to be true
+        expect(setting.notify_task_oneoff).to       be false
+        expect(setting.notify_task_recurring).to    be true
+        expect(setting.notify_event_oneoff).to      be false
+        expect(setting.notify_invocation_oneoff).to be true
       end
     end
 

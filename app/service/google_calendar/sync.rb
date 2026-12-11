@@ -11,10 +11,10 @@ class GoogleCalendar::Sync
   VIDEO_ENTRY_TYPES = %w[video].freeze
   PHONE_ENTRY_TYPES = %w[phone sip].freeze
 
-  # Thread-local key that suppresses AgendaItem#fire_jil_trigger inside a
+  # Thread-local key that suppresses AgendaItem#invoke_arcana inside a
   # sync run, AND coalesces per-agenda broadcasts into a single one at the
   # tail. Read by AgendaItem; toggled here.
-  SUPPRESS_KEY = :gcal_sync_suppress_jil_triggers
+  SUPPRESS_KEY = :gcal_sync_suppress_invocations
 
   attr_reader :agenda, :user, :api
 
@@ -59,12 +59,12 @@ class GoogleCalendar::Sync
   def run_synced(allow_rebootstrap:, reason:)
     @deferred_overrides = []      # buffered across pages — see flush_deferred
     @deferred_cancellations = []  # ditto for cancellation handle_cancellation
-    @applied_count = 0            # counted across apply_event for the tail trigger
+    @applied_count = 0            # counted across apply_event for the tail invocation
     # Bootstrap = no prior sync_token. Initial connects (or rebootstraps
     # after a Gone) page through potentially hundreds of events, so
-    # per-row Jil triggers stay suppressed there. Steady-state
+    # per-row invocations stay suppressed there. Steady-state
     # incremental syncs touch a handful of rows per webhook/poll, so we
-    # let :agenda_item fire normally — derived-trigger Jil tasks then
+    # let :agenda_item fire normally — spells attuned to it then
     # treat Google-imported items the same as manual creates.
     @bootstrap = @agenda.sync_token.blank?
     # Timezone is per-user, never per-agenda. Storage is UTC truth; display
@@ -75,11 +75,11 @@ class GoogleCalendar::Sync
     page_token = nil
     sync_token = nil
 
-    # Suppress per-row Jil triggers + per-row Agenda broadcasts for the
+    # Suppress per-row invocations + per-row Agenda broadcasts for the
     # duration of the sync. We fan out ONE broadcast + ONE :agenda_sync
-    # trigger at the tail. Only applies during bootstrap (no prior
-    # sync_token) — incremental syncs let the per-row triggers fire so
-    # Jil rules treat Google rows the same as manual creates.
+    # invocation at the tail. Only applies during bootstrap (no prior
+    # sync_token) — incremental syncs let the per-row invocations fire so
+    # spells treat Google rows the same as manual creates.
     with_suppression(active: @bootstrap) {
       loop do
         response = fetch_page(page_token: page_token)
@@ -107,14 +107,14 @@ class GoogleCalendar::Sync
     )
     @account.clear_reauth_required!
     @agenda.broadcast!
-    # Single :agenda_sync trigger at the tail (per-row :agenda_item
-    # triggers were suppressed above). Lets Jil tasks react to "the
+    # Single :agenda_sync invocation at the tail (per-row :agenda_item
+    # invocations were suppressed above). Lets spells react to "the
     # calendar just refreshed" without firing once per imported event.
     # Skipped on no-op syncs — Google's webhook + 15-min poll cron
-    # generate plenty of empty deltas, no reason to spam listeners.
+    # generate plenty of empty deltas, no reason to spam attunements.
     if @applied_count.positive?
       sync_data = { agenda_id: @agenda.id, agenda_name: @agenda.name, reason: reason.to_s, applied: @applied_count }
-      ::Jil.trigger(@user, :agenda_sync, sync_data)
+      ::Arcana.invoke(@user, :agenda_sync, sync_data)
     end
     :ok
   rescue ::RestClient::Gone
@@ -411,7 +411,7 @@ class GoogleCalendar::Sync
     # and which nothing writes back to Google. See InterviewLink.
     ::InterviewLink.link!(item, user: @agenda.user)
     # apply_event counts an applied row by what this RETURNS, and an applied
-    # count of zero skips the single `:agenda_sync` Jil trigger at the tail of
+    # count of zero skips the single `:agenda_sync` invocation at the tail of
     # the sync. Anything added below has to leave a truthy value behind it.
     true
   end
@@ -438,7 +438,7 @@ class GoogleCalendar::Sync
 
     # 1. Match by Google's stable override id when we've seen it before.
     # 2. Else claim a locally-materialized phantom row sitting on the same
-    #    occurrence date — the notification + Jil overdue-search workers
+    #    occurrence date — the notification + spell overdue-search workers
     #    materialize a master's phantom into a real row at occurrence time
     #    so they can stamp `notified_at` / `ended_fired_at` / show up in
     #    queries, and that row carries no `external_uid`. Claiming it

@@ -120,7 +120,7 @@ function soundActionOf(cb) {
 // `then.type == "sound"`. The ticker watches each running countdown
 // and fires the chime locally when the remaining time crosses the
 // configured threshold. Server-side these stay UNscheduled (sound is
-// always client-only); push/jil/chain mid-countdown triggers fire
+// always client-only); push/arcana/chain mid-countdown triggers fire
 // from TimerCallbackWorker independently.
 function countdownAtSoundCallbacks(t) {
   return (t.callbacks || []).filter(
@@ -289,7 +289,7 @@ export function renderCountdownCard(timer, actions) {
 
     // Repeat lifecycle: on the !fired→fired transition for a repeating
     // timer, flash the card and POST /start. The server-side worker
-    // has already fired the :complete callbacks (push/jil/chain); this
+    // has already fired the :complete callbacks (push/arcana/chain); this
     // restart just resets the lifecycle so the cycle continues.
     if (fired && t.repeat && !repeatRestartRequested) {
       repeatRestartRequested = true;

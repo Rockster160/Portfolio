@@ -2,7 +2,7 @@ class ApplicationRecord < ActiveRecord::Base
   self.abstract_class = true
   attr_accessor :new_attributes
 
-  include Jsonable, Jilable
+  include Jsonable, Castable
 
   # A date term nothing could be made of. Raised rather than handed back as the
   # raw string it came in as — see `parse_date`.
@@ -12,7 +12,7 @@ class ApplicationRecord < ActiveRecord::Base
   #
   # FAIL CLOSED, never open. The alternative — dropping the term — is how a
   # search silently WIDENS: `timestamp>` with a blank value used to match every
-  # row, so a Jil task summing a day of calories summed all of history, and the
+  # row, so a spell summing a day of calories summed all of history, and the
   # nightly Whisper cleanup would have deleted every Whisper event rather than
   # the ones older than a week. Nothing about the output said so.
   #
@@ -393,7 +393,7 @@ class ApplicationRecord < ActiveRecord::Base
   scope :query, ->(q) {
     # One search, one set of complaints. Reset here rather than in the caller:
     # this is where a search begins, and every path into the pipeline —
-    # controller, Jil, Buddy — comes through it.
+    # controller, Arcana, the familiar — comes through it.
     reset_search_notes
     next search_scope.all if q.to_s.strip.blank?
 
@@ -438,7 +438,7 @@ class ApplicationRecord < ActiveRecord::Base
   def serialize(opts={})
     as_json(
       opts.reverse_merge(except: [:created_at, :updated_at]),
-    ).merge(@execution_attrs || {}).with_indifferent_access
+    ).merge(@cast_attrs || {}).with_indifferent_access
   end
 
   def new(attrs={})

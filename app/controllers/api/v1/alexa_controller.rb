@@ -1,7 +1,7 @@
 class Api::V1::AlexaController < Api::V1::BaseController
   skip_before_action :verify_authenticity_token
   skip_before_action :authorize_user
-  # Spoken words are the person's own, so Jarvis opens them as words rather
+  # Spoken words are the person's own, so Incantation opens them as words rather
   # than this request opening them as an API call.
   skip_around_action :open_interaction
   before_action :authorize_alexa_user!
@@ -9,8 +9,8 @@ class Api::V1::AlexaController < Api::V1::BaseController
   def alexa
     return render json: alexa_response("No command found") if alexa_command.blank?
 
-    Jarvis.say("Alexa via #{@current_user&.username}: #{alexa_command}") unless alexa_command.starts_with?("log")
-    response = Jarvis.command(@current_user, alexa_command)
+    Notify.say("Alexa via #{@current_user&.username}: #{alexa_command}") unless alexa_command.starts_with?("log")
+    response = Incantation.speak(@current_user, alexa_command)
 
     render json: alexa_response(response.presence || true)
   end
@@ -32,7 +32,7 @@ class Api::V1::AlexaController < Api::V1::BaseController
           ssml: "<speak><audio src=\"soundbank://soundlibrary/ui/gameshow/amzn_ui_sfx_gameshow_neutral_response_01\"/></speak>",
         }
       else
-        words = words.to_s.presence || "No response from Jarvis"
+        words = words.to_s.presence || "No response from Incantation"
         {
           type: "PlainText",
           text: words.split("\n").first(2).join(": "), # Only return the first item

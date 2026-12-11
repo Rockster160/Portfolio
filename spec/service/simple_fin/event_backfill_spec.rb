@@ -81,7 +81,7 @@ RSpec.describe SimpleFin::EventBackfill do
       expect(BankTransaction.count).to eq(1)
     end
 
-    it "counts an event already holding a row as skipped rather than redoing it" do
+    it "counts an event already holding a row as skipped rather than recasting it" do
       event = alert
       SimpleFin::EventTransaction.sync(event)
 

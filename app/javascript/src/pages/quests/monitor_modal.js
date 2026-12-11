@@ -1,5 +1,5 @@
 // The monitor form: a name, icon and section for the card, and the monitor
-// channel of the Jil task it shows.
+// channel of the spell it shows.
 
 import { bindIconStack } from "../../icon_stack";
 import { bindShownPills } from "./shown_pills";

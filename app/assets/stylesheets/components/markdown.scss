@@ -66,7 +66,7 @@
     }
   }
 
-  // A picture written in the markdown, styled the same as Byte's: never wider
+  // A picture written in the markdown, styled the same as Familiar's: never wider
   // than the text and never stretched past its own size. A `|300` cap arrives
   // as an inline max-width on top of this.
   .md-img {
@@ -145,7 +145,7 @@
     }
   }
 
-  .md-jil {
+  .md-arcana {
     margin: 6px 0;
 
     &:empty::before {
@@ -153,7 +153,7 @@
       color: #777;
     }
 
-    &.md-jil-failed {
+    &.md-arcana-failed {
       color: #777;
       font-style: italic;
     }

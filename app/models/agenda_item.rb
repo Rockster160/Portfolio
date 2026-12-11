@@ -2,45 +2,45 @@
 #
 # Table name: agenda_items
 #
-#  id                   :bigint           not null, primary key
-#  all_day              :boolean          default(FALSE), not null
-#  arrive_early_minutes :integer          default(0), not null
-#  cancelled_at         :datetime
-#  color                :string
-#  completed_at         :datetime
-#  detached_at          :datetime
-#  end_at               :datetime
-#  ended_fired_at       :datetime
-#  external_etag        :text
-#  external_uid         :text
-#  external_updated_at  :datetime
-#  fired_at             :datetime
-#  kind                 :integer          not null
-#  local_color          :string
-#  locally_modified_at  :datetime
-#  location             :string
-#  metadata             :jsonb            not null
-#  name                 :string           not null
-#  notes                :text
-#  notified_at          :datetime
-#  original_start_at    :datetime
-#  start_at             :datetime         not null
-#  status               :integer          default("confirmed"), not null
-#  travel_by            :string           default("car"), not null
-#  travel_nav_address   :string
-#  trigger_expression   :text
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  agenda_id            :bigint           not null
-#  agenda_schedule_id   :bigint
-#  client_mutation_id   :string
+#  id                    :bigint           not null, primary key
+#  all_day               :boolean          default(FALSE), not null
+#  arrive_early_minutes  :integer          default(0), not null
+#  cancelled_at          :datetime
+#  color                 :string
+#  completed_at          :datetime
+#  detached_at           :datetime
+#  end_at                :datetime
+#  ended_fired_at        :datetime
+#  external_etag         :text
+#  external_uid          :text
+#  external_updated_at   :datetime
+#  fired_at              :datetime
+#  invocation_expression :text
+#  kind                  :integer          not null
+#  local_color           :string
+#  locally_modified_at   :datetime
+#  location              :string
+#  metadata              :jsonb            not null
+#  name                  :string           not null
+#  notes                 :text
+#  notified_at           :datetime
+#  original_start_at     :datetime
+#  start_at              :datetime         not null
+#  status                :integer          default("confirmed"), not null
+#  travel_by             :string           default("car"), not null
+#  travel_nav_address    :string
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  agenda_id             :bigint           not null
+#  agenda_schedule_id    :bigint
+#  client_mutation_id    :string
 #
 class AgendaItem < ApplicationRecord
-  include Jilable, Undoable, TravelBy
+  include Castable, Dispellable, TravelBy
 
-  # Stamps the notifier, the trigger firer and the calendar sync write by
+  # Stamps the notifier, the invocation firer and the calendar sync write by
   # themselves.
-  undoable label: ->(item) { item.name },
+  dispellable label: ->(item) { item.name },
     ignore: [
       :notified_at,
       :fired_at,
@@ -49,7 +49,7 @@ class AgendaItem < ApplicationRecord
       :external_updated_at,
       :locally_modified_at,
     ],
-    owns:   [:derived_triggers]
+    owns:   [:derived_vows]
 
   KINDS = AgendaSchedule::KINDS
   PHANTOM_ID_RE = /\Ap-(\d+)-(\d{4}-\d{2}-\d{2})\z/
@@ -58,13 +58,13 @@ class AgendaItem < ApplicationRecord
   # is NOT NULL and every synced row has to land somewhere; this is what a
   # person creating something means by "no answer", and it is 5.
   #
-  # Always 5 unless somebody names a different amount of time; Buddy otherwise
+  # Always 5 unless somebody names a different amount of time; the familiar otherwise
   # writes 0 onto anything with no place attached.
   DEFAULT_ARRIVE_EARLY_MINUTES = 5
 
   attr_accessor :phantom
 
-  enum :kind, { task: 0, event: 1, trigger: 2 }
+  enum :kind, { task: 0, event: 1, invocation: 2 }
   # Mirrors Google's event status vocabulary. `confirmed` is the default
   # everywhere; `tentative` surfaces visually + filters; `cancelled` hides
   # the row from item queries (kept as a soft-delete tombstone so a sync
@@ -73,12 +73,12 @@ class AgendaItem < ApplicationRecord
 
   belongs_to :agenda
   belongs_to :agenda_schedule, optional: true
-  # Derived ScheduledTriggers — automations whose execute_at is computed
+  # Derived Vows — automations whose execute_at is computed
   # from this item's start_at. The FK has `ON DELETE CASCADE` so source
   # destroys clean up automatically at the DB layer; the Rails-level
   # `dependent: :destroy` is here as a safety net for code paths that
   # bypass the cascade (e.g. dependent destroys from above).
-  has_many :derived_triggers, class_name: "ScheduledTrigger",
+  has_many :derived_vows, class_name: "Vow",
     foreign_key: :source_item_id,
     dependent: :destroy,
     inverse_of: :source_item
@@ -91,10 +91,10 @@ class AgendaItem < ApplicationRecord
   before_save :clear_notified_at_on_future_reschedule
   before_save :drop_color_of_previous_agenda
   after_update :broadcast_agenda_change!, if: :saved_change_to_agenda_id?
-  after_update_commit :propagate_to_derived_triggers, if: :times_changed?
-  after_update_commit :purge_pending_derived_triggers, if: :saved_change_to_status?
-  after_commit :fire_jil_trigger, on: [:create, :update]
-  after_commit :fire_jil_destroy_trigger, on: :destroy, unless: :agenda_gone?
+  after_update_commit :propagate_to_derived_vows, if: :times_changed?
+  after_update_commit :purge_pending_derived_vows, if: :saved_change_to_status?
+  after_commit :invoke_arcana, on: [:create, :update]
+  after_commit :invoke_destroyed, on: :destroy, unless: :agenda_gone?
   after_commit :broadcast_agenda_refresh, on: [:create, :update]
   after_commit :broadcast_agenda_removal, on: :destroy, unless: :agenda_gone?
   after_commit :enqueue_travel_chain_sync, on: [:create, :update, :destroy], unless: :agenda_gone?
@@ -117,8 +117,8 @@ class AgendaItem < ApplicationRecord
   scope :pending,       -> { incomplete } # back-compat alias
   scope :not_cancelled, -> { where.not(status: :cancelled) }
   # Events auto-disappear once end_at passes — overdue applies to tasks
-  # and triggers only. `upcoming`/`past` are kind-aware so events stay
-  # "upcoming" while in progress (end_at >= now); tasks/triggers flip to
+  # and invocations only. `upcoming`/`past` are kind-aware so events stay
+  # "upcoming" while in progress (end_at >= now); tasks/invocations flip to
   # past at start_at because they have no duration.
   scope :overdue,    -> { where.not(kind: :event).incomplete.where(start_at: ...Time.current) }
   scope :upcoming,   -> {
@@ -160,7 +160,7 @@ class AgendaItem < ApplicationRecord
     when "phantom"               then none
     when "task", "tasks"         then where(kind: :task)
     when "event", "events"       then where(kind: :event)
-    when "trigger", "triggers"   then where(kind: :trigger)
+    when "invocation", "invocations"   then where(kind: :invocation)
     else none
     end
   }
@@ -304,17 +304,17 @@ class AgendaItem < ApplicationRecord
   # An item is crossed out in the UI when:
   #   * The user marked it completed.
   #   * It's an event whose end has passed — events are time-bounded.
-  #   * It's a trigger whose firing time has passed.
+  #   * It's an invocation whose firing time has passed.
   # Drives the `.crossed-out` CSS class and the hide-completed filter.
   #
   # Crossed-out ≠ checked. The checkbox renders based on `completed?` only
-  # (manual user action); time-passed events / triggers strike through
+  # (manual user action); time-passed events / invocations strike through
   # visually but the checkbox stays unchecked until the user clicks it.
   # Tasks NEVER auto-cross-out — they wait on the checkbox.
   def crossed_out_at(now: Time.current)
     return completed_at if completed?
     return end_at if event? && end_at.present? && end_at <= now
-    return start_at if trigger? && start_at.present? && start_at <= now
+    return start_at if invocation? && start_at.present? && start_at <= now
 
     nil
   end
@@ -324,7 +324,7 @@ class AgendaItem < ApplicationRecord
   end
 
   # Row-level mirror of `scope :past` — kind-aware, because only events have a
-  # duration. An event is over when its END passes; a task or trigger has no
+  # duration. An event is over when its END passes; a task or invocation has no
   # span, so it flips at start. Distinct from `crossed_out?`, which is a UI
   # rule that deliberately leaves tasks alone.
   def past?(now: Time.current)
@@ -334,7 +334,7 @@ class AgendaItem < ApplicationRecord
   end
 
   # Distinct from `completed?` — `fired?` means the firing worker ran the
-  # trigger, but the user-facing checkbox stays unchecked. The user can
+  # invocation, but the user-facing checkbox stays unchecked. The user can
   # still mark complete (post-fire personal tracking) or pre-mark complete
   # to skip the firing entirely. Stored on AgendaItem because phantoms
   # don't need it (phantoms haven't been materialized yet).
@@ -360,11 +360,11 @@ class AgendaItem < ApplicationRecord
   # The INCOMING drive in seconds, falling back to the minute figure.
   #
   # Not every writer produces both. The legacy pair — `travel_minutes` +
-  # `travel_location`, which is what the Jil refresh task writes — carries no
+  # `travel_location`, which is what the travel refresh spell writes — carries no
   # seconds at all, and an item that has only ever been touched by that has a
-  # perfectly good drive time that reads as zero: an item created by Buddy can
+  # perfectly good drive time that reads as zero: an item created by the familiar can
   # hold `travel_minutes` and nothing else, so asked to set a leave time on it
-  # the tool answers that it has no drive time — with the minutes sitting right
+  # the talent answers that it has no drive time — with the minutes sitting right
   # there.
   def travel_seconds
     secs = travel_hash["travel_seconds"].to_i
@@ -396,10 +396,10 @@ class AgendaItem < ApplicationRecord
   # the drive time next to it described different journeys.
   #
   # It reached two people because every reader formats these through
-  # `Buddy::Clock`, which prints a clock time and throws the DATE away: a
+  # `Familiar::Clock`, which prints a clock time and throws the DATE away: a
   # departure on another day came out as a perfectly ordinary "leave by
   # 2:49pm". Everyone on the item is then told to leave nearly an hour after it
-  # started, and only finds out when the Jil travel notices get it right.
+  # started, and only finds out when the Arcana travel notices get it right.
   #
   # So the bound is here, on the model, rather than in any one caller - there
   # are four of them and the two that were named in the report were not all of
@@ -560,7 +560,7 @@ class AgendaItem < ApplicationRecord
     update!(status: :cancelled, cancelled_at: Time.current)
   end
 
-  # Parses the trigger expression on a kind=trigger item. The expression is
+  # Parses the invocation expression on a kind=invocation item. The expression is
   # colon-delimited; quoted segments may contain spaces. Examples:
   #   "goodMorning"                       → ["goodMorning", { agenda_item: ... }]
   #   "notify:tone:soft"                  → ["notify", { tone: "soft", agenda_item: ... }]
@@ -568,13 +568,13 @@ class AgendaItem < ApplicationRecord
   # Augments the data with a tie-back so listening tasks can see what fired them.
   # We do our own segmenting here to preserve inner quotes verbatim inside a
   # segment (so `command:Remind me to "add water to plants"` keeps the nested
-  # quotes for Jarvis to see). Tokenizing::TriggerData.parse handles quoted
+  # quotes for Incantation to see). Tokenizing::InvokeData.parse handles quoted
   # segments uniformly but unwraps inner quotes the same as outer.
-  def parsed_trigger
-    return [nil, {}] unless trigger?
-    return [nil, {}] if trigger_expression.blank?
+  def parsed_invocation
+    return [nil, {}] unless invocation?
+    return [nil, {}] if invocation_expression.blank?
 
-    segments = self.class.parse_trigger_segments(trigger_expression.to_s.strip)
+    segments = self.class.parse_invocation_segments(invocation_expression.to_s.strip)
     return [nil, {}] if segments.blank?
 
     scope = segments.shift
@@ -602,9 +602,9 @@ class AgendaItem < ApplicationRecord
   # inside `"..."` is treated as data, not a separator. Only the OUTER pair of
   # quotes wrapping an entire segment is stripped — inner quotes are preserved
   # so users can write things like `command:Remind me to "add water to plants"`
-  # and have Jarvis see the inner quotes verbatim (otherwise Jarvis would
+  # and have Incantation see the inner quotes verbatim (otherwise Incantation would
   # parse "add water to plants" as a nested list command).
-  def self.parse_trigger_segments(str)
+  def self.parse_invocation_segments(str)
     segments = []
     buf = +""
     in_quote = false
@@ -665,38 +665,38 @@ class AgendaItem < ApplicationRecord
         :metadata,
       ],
     }.merge(opts)).merge(
-      id:                 display_id,
-      status:             status,
-      color:              display_color,
-      agenda_name:        agenda&.name,
-      agenda_color:       agenda&.color,
-      agenda_slug:        agenda&.parameterized_name,
-      phantom:            phantom?,
-      crossed_out:        crossed_out?,
-      recurring:          recurring?,
-      detached:           detached?,
-      trigger_expression: trigger_expression,
-      start_at:           start_at&.to_i,
-      end_at:             end_at&.to_i,
-      original_start_at:  original_start_at&.to_i,
-      completed_at:       completed_at&.to_i,
-      fired_at:           fired_at&.to_i,
-      detached_at:        detached_at&.to_i,
-      cancelled_at:       cancelled_at&.to_i,
-      updated_at:         updated_at&.to_i,
-      schedule:           agenda_schedule&.serialize_for_edit,
-      attendees:          attendees,
-      organizer:          organizer,
-      self_response:      self_response,
-      needs_response:     needs_response?,
-      declined:           declined?,
-      mail_invite:        mail_invite?,
-      client_mutation_id: client_mutation_id,
-      presentation_attrs: presentation_attrs,
+      id:                    display_id,
+      status:                status,
+      color:                 display_color,
+      agenda_name:           agenda&.name,
+      agenda_color:          agenda&.color,
+      agenda_slug:           agenda&.parameterized_name,
+      phantom:               phantom?,
+      crossed_out:           crossed_out?,
+      recurring:             recurring?,
+      detached:              detached?,
+      invocation_expression: invocation_expression,
+      start_at:              start_at&.to_i,
+      end_at:                end_at&.to_i,
+      original_start_at:     original_start_at&.to_i,
+      completed_at:          completed_at&.to_i,
+      fired_at:              fired_at&.to_i,
+      detached_at:           detached_at&.to_i,
+      cancelled_at:          cancelled_at&.to_i,
+      updated_at:            updated_at&.to_i,
+      schedule:              agenda_schedule&.serialize_for_edit,
+      attendees:             attendees,
+      organizer:             organizer,
+      self_response:         self_response,
+      needs_response:        needs_response?,
+      declined:              declined?,
+      mail_invite:           mail_invite?,
+      client_mutation_id:    client_mutation_id,
+      presentation_attrs:    presentation_attrs,
     )
   end
 
-  def jil_serialize(additional={})
+  def arcana_serialize(additional={})
     serialize.merge(agenda: { id: agenda.id, name: agenda.name }).merge(additional)
   end
 
@@ -714,19 +714,19 @@ class AgendaItem < ApplicationRecord
   def presentation_attrs
     travel = metadata.is_a?(Hash) ? (metadata["travel"] || {}) : {}
     {
-      "item-id"              => display_id,
-      "item-url"             => "/agenda_items/#{display_id}",
-      "phantom"              => phantom?,
-      "recurring"            => recurring?,
-      "agenda-schedule-id"   => agenda_schedule_id,
-      "detached"             => detached?,
-      "kind"                 => kind,
-      "color"                => display_color,
-      "agenda-id"            => agenda_id,
-      "agenda-name"          => agenda&.name,
-      "agenda-color"         => agenda&.color,
-      "agenda-source"        => agenda&.source,
-      "all-day"              => all_day?,
+      "item-id"               => display_id,
+      "item-url"              => "/agenda_items/#{display_id}",
+      "phantom"               => phantom?,
+      "recurring"             => recurring?,
+      "agenda-schedule-id"    => agenda_schedule_id,
+      "detached"              => detached?,
+      "kind"                  => kind,
+      "color"                 => display_color,
+      "agenda-id"             => agenda_id,
+      "agenda-name"           => agenda&.name,
+      "agenda-color"          => agenda&.color,
+      "agenda-source"         => agenda&.source,
+      "all-day"               => all_day?,
       # Inclusive last-day midnight, anchored in the user's timezone — NOT
       # `to_time` (which lands in Rails' Time.zone, defaulting to UTC) and
       # NOT `end_at.to_i` (which is the exclusive next-day-midnight per
@@ -734,46 +734,46 @@ class AgendaItem < ApplicationRecord
       # with the day the browser will format it into for any user whose
       # browser shares their tz. Mirrors `optimistic_item.js` (`endAt -
       # 86400` for all-day) and `recurrence.js` for phantom parity.
-      "end-date"             => end_date&.in_time_zone(user.timezone)&.beginning_of_day&.to_i,
-      "start-at"             => start_at&.to_i,
-      "end-at"               => end_at&.to_i,
+      "end-date"              => end_date&.in_time_zone(user.timezone)&.beginning_of_day&.to_i,
+      "start-at"              => start_at&.to_i,
+      "end-at"                => end_at&.to_i,
       # The row's slot in the parent recurrence pattern BEFORE detach —
       # used by the recurring-scope-modal preview to shift the
       # describeRecurrence output against the right anchor weekday/day.
       # Without this, dragging a Sat-landing detached row to Thursday
       # would shift "Sat → Thu" against a `by_day: [fri]` rule and the
       # pattern preview would silently stay on Fridays.
-      "original-start-at"    => original_start_at&.to_i,
-      "name"                 => name,
-      "notes"                => notes,
-      "location"             => location,
-      "nav-address"          => travel_nav_address,
-      "resolved-address"     => travel["location_address"],
-      "arrive-early-minutes" => arrive_early_minutes.to_i,
-      "travel-by"            => travel_by,
-      "travel-minutes"       => travel["travel_minutes"].to_i,
-      "travel-from-kind"     => travel["travel_from_kind"],
-      "travel-from"          => travel["travel_from"],
-      "chain-predecessor-id" => travel["chain_predecessor_id"],
-      "chain-successor-id"   => travel["chain_successor_id"],
-      "chain-prev-end-epoch" => travel["chain_prev_end_at"],
-      "leave-at-epoch"       => travel["leave_at"],
-      "post-travel-to"       => travel["post_travel_to"],
-      "post-travel-minutes"  => travel["post_travel_minutes"].to_i,
-      "post-arrive-at-epoch" => travel["post_arrive_at"],
+      "original-start-at"     => original_start_at&.to_i,
+      "name"                  => name,
+      "notes"                 => notes,
+      "location"              => location,
+      "nav-address"           => travel_nav_address,
+      "resolved-address"      => travel["location_address"],
+      "arrive-early-minutes"  => arrive_early_minutes.to_i,
+      "travel-by"             => travel_by,
+      "travel-minutes"        => travel["travel_minutes"].to_i,
+      "travel-from-kind"      => travel["travel_from_kind"],
+      "travel-from"           => travel["travel_from"],
+      "chain-predecessor-id"  => travel["chain_predecessor_id"],
+      "chain-successor-id"    => travel["chain_successor_id"],
+      "chain-prev-end-epoch"  => travel["chain_prev_end_at"],
+      "leave-at-epoch"        => travel["leave_at"],
+      "post-travel-to"        => travel["post_travel_to"],
+      "post-travel-minutes"   => travel["post_travel_minutes"].to_i,
+      "post-arrive-at-epoch"  => travel["post_arrive_at"],
       # JSON-encoded leg breakdown for multi-stop travel rendering. Each
       # entry: `{to, drive_seconds, dwell_seconds}`. Absent when there are
       # no waypoints — a single-drive band is rendered from travel-minutes
       # alone. `from` is omitted from the payload since chain rendering
       # only needs each stop's destination + leg/dwell sizes.
-      "before-legs"          => leg_payload(travel["before_legs"]),
-      "after-legs"           => leg_payload(travel["after_legs"]),
-      "trigger-expression"   => trigger_expression,
-      "schedule"             => agenda_schedule&.serialize_for_edit&.to_json,
-      "attendees"            => attendees.to_json,
-      "organizer"            => organizer.to_json,
-      "self-response"        => self_response,
-      "mail-invite"          => mail_invite?,
+      "before-legs"           => leg_payload(travel["before_legs"]),
+      "after-legs"            => leg_payload(travel["after_legs"]),
+      "invocation-expression" => invocation_expression,
+      "schedule"              => agenda_schedule&.serialize_for_edit&.to_json,
+      "attendees"             => attendees.to_json,
+      "organizer"             => organizer.to_json,
+      "self-response"         => self_response,
+      "mail-invite"           => mail_invite?,
     }
   end
 
@@ -791,71 +791,71 @@ class AgendaItem < ApplicationRecord
     }.to_json
   end
 
-  # Emits a Jil trigger so user tasks listening on `agenda_item` (e.g. the
-  # dashboard re-broadcast trigger) can react to lifecycle changes. Mirrors
-  # the Task / ActionEvent pattern — passes the record with execution attrs
+  # Invokes `agenda_item` so spells attuned to it (e.g. the dashboard
+  # re-broadcast spell) can react to lifecycle changes. Mirrors
+  # the Spell / ActionEvent pattern — passes the record with cast attrs
   # rather than a serialized hash so Ruby's kwargs separation doesn't fire.
   #
-  # Trigger-kind items are skipped: they fire their OWN scope via
-  # FireDueAgendaTriggersWorker (or Jarvis for `command:` form), and the
+  # Invocation-kind items are skipped: they fire their OWN scope via
+  # FireDueAgendaInvocationsWorker (or Incantation for `command:` form), and the
   # auto-complete stamp that follows that fire would otherwise emit a
   # second, noisier :agenda_item event for the same row.
-  def fire_jil_trigger
-    return if trigger?
-    # Suppressed mid-sync: GoogleCalendar::Sync fans out one trigger + one
+  def invoke_arcana
+    return if invocation?
+    # Suppressed mid-sync: GoogleCalendar::Sync fans out one invocation + one
     # broadcast at the tail of a sync rather than per-row. Avoids
-    # trigger-storms on initial backfill of a busy calendar.
+    # invocation storms on initial backfill of a busy calendar.
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]
-    # Metadata is Jil-derived (travel time, etc.) — writing it shouldn't
-    # refire the agenda_item trigger and re-run the same task.
+    # Metadata is Arcana-derived (travel time, etc.) — writing it shouldn't
+    # invoke agenda_item again and re-run the same spell.
     return if metadata_only_change?
 
     action = saved_change_to_id? ? :created : :updated
-    fire_jil_trigger_for_viewers(action)
+    invoke_for_viewers(action)
   end
 
-  # One trigger per viewer (see Agenda#jil_trigger_viewers), each carrying whose
+  # One invocation per viewer (see Agenda#invocation_viewers), each carrying whose
   # calendar it came off.
   #
-  # Those attrs ride in the EXECUTION attrs rather than in `jil_serialize`,
-  # because the payload a listener is matched against is `serialize` (see
-  # ApplicationRecord#serialize, which merges the execution attrs in) and
-  # `jil_serialize` never reaches it. `serialize` is also the FE's payload, and
+  # Those attrs ride in the CAST attrs rather than in `arcana_serialize`,
+  # because the payload an attunement is matched against is `serialize` (see
+  # ApplicationRecord#serialize, which merges the cast attrs in) and
+  # `arcana_serialize` never reaches it. `serialize` is also the FE's payload, and
   # a `username` lookup in there would be an N+1 across every agenda view.
   #
   # Flat keys, to match the `agenda_slug` / `agenda_name` already on the item,
-  # so all of these filter the way a listener already does:
+  # so all of these filter the way an attunement already does:
   #
   #   agenda_item:mine:true                  - only my own calendars
   #   agenda_item:owner:Alchemibluum         - or only hers
   #   agenda_item:mine:false                 - only what's shared in to me
   #
-  # Everything about WHOSE the item is travels with the event, so a task decides
+  # Everything about WHOSE the item is travels with the event, so a spell decides
   # for itself rather than having the decision made upstream by whichever
   # account happened to own the calendar.
-  def fire_jil_trigger_for_viewers(action)
-    agenda.jil_trigger_viewers.each { |viewer|
-      # `with_jil_attrs` stashes the attrs ON this record and returns `self`, so
+  def invoke_for_viewers(action)
+    agenda.invocation_viewers.each { |viewer|
+      # `with_arcana_attrs` stashes the attrs ON this record and returns `self`, so
       # every pass of this loop hands out the same object and only the last
-      # `mine` survives it. That's safe here and only here: Task#match_run runs
-      # `Jil::Executor.call` INLINE, so a viewer's matched tasks have all
+      # `mine` survives it. That's safe here and only here: Spell#match_run runs
+      # `::Arcana.cast` INLINE, so a viewer's matched spells have all
       # finished before the next viewer's attrs are written over the top.
       #
       # Anything that ever holds this payload past the call - a deferred
       # dispatcher, an enqueued worker taking the record rather than a
       # serialization of it - would read the wrong viewer's `mine`, and would
       # need its own copy rather than this one.
-      attrs = { action: action }.merge(agenda.jil_viewer_attrs(viewer))
-      ::Jil.trigger(viewer, :agenda_item, with_jil_attrs(attrs))
+      attrs = { action: action }.merge(agenda.arcana_viewer_attrs(viewer))
+      ::Arcana.invoke(viewer, :agenda_item, with_arcana_attrs(attrs))
     }
   end
 
   # True when this commit reflects either (a) no real attribute change at
   # all — Rails still fires after_commit on no-op `update!` calls — or
-  # (b) a Jil-side metadata write. Either way the :agenda_item trigger
-  # would only re-run the same listener with stale-or-identical data;
-  # short-circuit instead so the Jil-side `evt.update!` doesn't recurse
-  # back into its own task.
+  # (b) an Arcana-side metadata write. Either way the :agenda_item invocation
+  # would only re-run the same attuned spell with stale-or-identical data;
+  # short-circuit instead so the Arcana-side `evt.update!` doesn't recurse
+  # back into its own spell.
   def metadata_only_change?
     return true if saved_changes.empty?
     return true if (saved_changes.keys - ["metadata", "updated_at"]).empty? && saved_change_to_metadata?
@@ -863,14 +863,14 @@ class AgendaItem < ApplicationRecord
     false
   end
 
-  def fire_jil_destroy_trigger
-    return if trigger?
+  def invoke_destroyed
+    return if invocation?
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]
 
-    # Same reach as create/update: a task that schedules something off a
+    # Same reach as create/update: a spell that schedules something off a
     # partner's event needs the removal as much as the addition, or it tears
     # nothing down.
-    fire_jil_trigger_for_viewers(:destroyed)
+    invoke_for_viewers(:destroyed)
   end
 
   # Enqueue the travel-chain sync only when something the chain actually
@@ -960,28 +960,28 @@ class AgendaItem < ApplicationRecord
     saved_change_to_start_at? || saved_change_to_end_at?
   end
 
-  # When this item's start_at or end_at moves, every derived ScheduledTrigger
+  # When this item's start_at or end_at moves, every derived Vow
   # follows the edge it was measured from (`source_edge`) - see
-  # ScheduledTrigger#follow_source!, which also drops a row the move put in the
+  # Vow#follow_source!, which also drops a row the move put in the
   # past. Already-started rows are skipped — their automation has already
   # begun.
-  def propagate_to_derived_triggers
-    derived_triggers.not_started.find_each { |sched|
-      sched.source_item = self
-      sched.follow_source!
+  def propagate_to_derived_vows
+    derived_vows.not_started.find_each { |vow|
+      vow.source_item = self
+      vow.follow_source!
     }
   end
 
   # When an occurrence becomes cancelled — directly via cancel_occurrence!
   # or as fallout from AgendaSchedule#add_excluded_date! sweeping this row
-  # — its pending "N minutes before" triggers must not fire; the event
-  # isn't happening. Sidekiq's JilRunnerWorker is per-user, so we don't
-  # touch the queued job; the runner queries scheduled_triggers.ready at
+  # — its pending "N minutes before" vows must not fire; the event
+  # isn't happening. Sidekiq's VowRunnerWorker is per-user, so we don't
+  # touch the queued job; the runner queries vows.ready at
   # execute time and simply won't find the deleted rows.
-  def purge_pending_derived_triggers
+  def purge_pending_derived_vows
     return unless cancelled?
 
-    ::Undoable.capture_delete_all(derived_triggers.not_started)
+    ::Dispellable.capture_delete_all(derived_vows.not_started)
   end
 
   # Fan out a combined broadcast for both the old and new agendas — each
@@ -1005,7 +1005,7 @@ class AgendaItem < ApplicationRecord
   end
 
   # Every open Agenda repaints off this one broadcast, so it belongs to the
-  # record rather than to whoever wrote it. Byte adding an event, an undo
+  # record rather than to whoever wrote it. The familiar adding an event, a dispel
   # putting one back, a script moving one — all of it is news to a page that
   # is already on screen, and none of it went through the controller that
   # used to be the only thing announcing a change. Without this the page
@@ -1035,7 +1035,7 @@ class AgendaItem < ApplicationRecord
 
   # The calendar itself is going away, not this one item. Every destroy-time
   # callback here speaks ABOUT an agenda — it broadcasts a removal against it,
-  # fires a Jil trigger at everyone who can see it, resolves the owner through
+  # invokes Arcana for everyone who can see it, resolves the owner through
   # it — and by the time after_commit runs there is no agenda left to speak
   # about. Items swept in through the schedule cascade (agenda → schedules →
   # items) don't even carry a loaded one, so `agenda` is a fresh lookup that

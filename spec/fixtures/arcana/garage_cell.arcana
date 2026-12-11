@@ -1,0 +1,60 @@
+garage = Crystal.read("garage")::Hash
+state = garage.get("state")::String
+timestamp = garage.get("timestamp")::Numeric
+was = garage.get("was")::String
+color = String.new("grey")::String
+icon = String.new("mdi-garage_open")::String
+direction = String.new("")::String
+now = Date.now()::Date
+timeDiff = now.adjust("-", timestamp)::Numeric
+hour = Duration.new(1, "hours")::Duration
+j4d00 = Universal.if({
+p9635 = Boolean.compare(timeDiff, "<", hour)::Boolean
+}, {
+i9c02 = Universal.if({
+  b0aab = Boolean.eq(state, "open")::Boolean
+}, {
+  x5eab = Universal.set(color, "orange")::Any
+}, {})::Any
+t34bb = Universal.if({
+  hf2c3 = Boolean.eq(state, "closed")::Boolean
+}, {
+  wa029 = Universal.set(color, "green")::Any
+  p45a4 = Universal.set(icon, "mdi-garage")::Any
+}, {})::Any
+p3d1c = Universal.if({
+  ub4b4 = Boolean.eq(state, "between")::Boolean
+}, {
+  y35d8 = Universal.set(color, "yellow; animation: 1s infinite blink")::Any
+  p13e9 = Universal.if({
+    i6e2a = Boolean.eq(was, "open")::Boolean
+  }, {
+    x9d1f = Universal.set(direction, "↓")::Any
+  }, {
+    b6841 = Universal.set(direction, "↑")::Any
+  })::Any
+}, {
+  of2b4 = Universal.comment("Been > 1 hour since last received")::None
+})::Any
+}, {})::Any
+j9d84 = Universal.if({
+sc979 = Universal.input_data()::Hash
+e589c = sc979.get("pressed")::Boolean
+}, {
+# u7c8b = Universal.if({
+#     m49e9 = state.match("closed")::String
+#   }, {
+#     ic6de = Universal.comment("Toggle Garage (open)")::None
+#   }, {
+#     p2838 = Universal.comment("Toggle Garage (close)")::None
+#   })::Any
+}, {})::Any
+rc012 = Universal.if({
+w11df = Boolean.eq(color, "grey")::Boolean
+}, {
+v2237 = Universal.comment("Resync Garage (Trigger \`request\` through WS)")::None
+d379b = Spell.find("70da51c2-83b3-4e50-abe1-4fbeda49279b")::Spell
+idf9a = d379b.cast("")::Spell
+}, {})::Any
+cams = Universal.comment("Custom: Home States")::String
+ode01 = Universal.return("#{cams}\n\n#{direction}[ico #{icon} font-size: 100px; color: #{color};]\n\n\n")::String

@@ -23,10 +23,10 @@
 class AppDeviceSubmission < ApplicationRecord
   KINDS = [
     :command,
-    :buddy,
-    :trigger,
-    :task,
-    :routine,
+    :familiar,
+    :invocation,
+    :spell,
+    :ritual,
     :list_toggle,
     :list_change,
     :log,
@@ -42,13 +42,13 @@ class AppDeviceSubmission < ApplicationRecord
   validates :uuid, presence: true, uniqueness: true
   validates :kind, inclusion: { in: KINDS.map(&:to_s) }
 
-  # The reply to a Buddy message lands asynchronously, so it is looked up on read
+  # The reply to a message for the familiar lands asynchronously, so it is looked up on read
   # instead of being written back here by the turn.
   def reply_text
     return response if response.present?
-    return unless kind == "buddy" && message_id.present?
+    return unless kind == "familiar" && message_id.present?
 
-    reply = ByteMessage.where(direction: :inbound, state: :delivered).where(
+    reply = Message.where(direction: :inbound, state: :delivered).where(
       "metadata->>'in_reply_to' = ?", message_id.to_s
     ).order(:id).last
     return if reply.nil?
@@ -58,14 +58,14 @@ class AppDeviceSubmission < ApplicationRecord
   end
 
   def serialize(duplicate: false)
-    message = message_id.present? ? ByteMessage.find_by(id: message_id) : nil
+    message = message_id.present? ? Message.find_by(id: message_id) : nil
     {
       id:              uuid,
       status:          status,
       duplicate:       duplicate,
       response:        reply_text,
       message_id:      message_id,
-      conversation_id: message&.byte_conversation_id,
+      conversation_id: message&.conversation_id,
       error:           error,
       data:            data.presence,
     }.compact

@@ -5,7 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Buddy</title>
+  <title>Familiar</title>
   <style>
     :root {
       --bg: #F3F7FF; --surface: #ffffff; --surface-2: #eef3fb; --line: #d5e2f5;
@@ -70,9 +70,9 @@
   <script>
     (function() {
       const params = new URLSearchParams(location.search)
-      const kind = params.get("send_as") === "command" ? "command" : "buddy"
+      const kind = params.get("send_as") === "command" ? "command" : "familiar"
       const prefix = params.get("prefix") || ""
-      const title = params.get("placeholder") || (kind === "command" ? "Command" : "Buddy")
+      const title = params.get("placeholder") || (kind === "command" ? "Command" : "Familiar")
       const form = document.querySelector("form")
       const input = form.querySelector("textarea")
       const card = form.querySelector(".card")
@@ -97,7 +97,7 @@
         exchange.className = "exchange"
         exchange.append(line(prefix + text), reply)
         card.append(exchange)
-        window.webkit.messageHandlers.buddy.postMessage({ name: "send", args: {
+        window.webkit.messageHandlers.familiar.postMessage({ name: "send", args: {
           kind:   kind,
           text:   text,
           prefix: prefix,
@@ -125,7 +125,7 @@
         if (history.length > 1) {
           history.back()
         } else {
-          location.href = "/byte"
+          location.href = "/familiar"
         }
       })
     })()

@@ -1,9 +1,8 @@
 # Removes a chore completion the SAME way a tap-undo in the Chores app does:
 # destroy it, rebuild the streak, and broadcast so every open Chores client
-# updates. Buddy's undo paths (Buddy::Reverter for a Level-2 complete_chore, and
-# the undo_chore_completion tool) go through here, so undoing from Buddy fires
-# the same callbacks/broadcasts as undoing in the app — the earlier bug was the
-# Buddy undo removing the completion but never broadcasting the change.
+# updates. Familiar's paths (Familiar::Reverter dispelling a Level-2 complete_chore,
+# and the remove_chore_completion talent) go through here, so a completion the
+# familiar takes away fires the same callbacks/broadcasts as undoing in the app.
 class ChoreCompletionUndoer
   # `actor` is whoever is undoing. The streak and the cards being rebuilt belong
   # to the person the completion CREDITED, and since a chore can be marked done
@@ -16,7 +15,7 @@ class ChoreCompletionUndoer
 
     leaf = completion.chore
     credited = completion.user || actor
-    completion.destroy! # fires the :uncompleted Jil trigger via ChoreCompletion callbacks
+    completion.destroy! # invokes :uncompleted via ChoreCompletion callbacks
     ChoreStreak.rebuild_for!(credited, leaf)
     related = (leaf.parent_chore if leaf.respond_to?(:sub_chore?) && leaf.sub_chore?)
     ChoreBroadcaster.broadcast_changes!(credited, leaf, related: related, actor_tab_id: actor_tab_id)

@@ -112,13 +112,13 @@ class AgendaSyncController < ApplicationController
   def serialized_notification_settings
     AgendaNotificationSetting.where(user_id: current_user.id).map { |s|
       {
-        agenda_id:                s.agenda_id,
-        notify_task_oneoff:       s.notify_task_oneoff,
-        notify_task_recurring:    s.notify_task_recurring,
-        notify_event_oneoff:      s.notify_event_oneoff,
-        notify_event_recurring:   s.notify_event_recurring,
-        notify_trigger_oneoff:    s.notify_trigger_oneoff,
-        notify_trigger_recurring: s.notify_trigger_recurring,
+        agenda_id:                   s.agenda_id,
+        notify_task_oneoff:          s.notify_task_oneoff,
+        notify_task_recurring:       s.notify_task_recurring,
+        notify_event_oneoff:         s.notify_event_oneoff,
+        notify_event_recurring:      s.notify_event_recurring,
+        notify_invocation_oneoff:    s.notify_invocation_oneoff,
+        notify_invocation_recurring: s.notify_invocation_recurring,
       }
     }
   end

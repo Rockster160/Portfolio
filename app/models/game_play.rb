@@ -85,7 +85,7 @@ class GamePlay < ApplicationRecord
 
   # Started client-side (even offline), so `started_at` and the first roll
   # may already exist by the time this hits the server. Only the ActionEvent
-  # creation happens here - it needs `play_id` in `data` AT CREATION so Task
+  # creation happens here - it needs `play_id` in `data` AT CREATION so Spell
   # 283 (which fires on `event:action:added`) sees it in the same read and
   # skips the manual-logging prompt. See _scripts/plans/game_tracker_plan.md.
   def ensure_action_event!

@@ -185,7 +185,7 @@ import { dash_colors } from "../vars";
     // new events in it is a push. Without a reloader this cell had no way back
     // to the truth — a push that never landed (dead socket with no close event,
     // so no `connected` and no resync) left it showing a moved event at its old
-    // time indefinitely, while Upcoming — same trigger, same task 345, same
+    // time indefinitely, while Upcoming — same invocation, same spell 345, same
     // socket — healed itself on this exact timer.
     //
     // It also buys the load-time resync: `connected` fires from inside

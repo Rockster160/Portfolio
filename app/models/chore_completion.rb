@@ -25,9 +25,9 @@
 #  user_id                   :bigint           not null
 #
 class ChoreCompletion < ApplicationRecord
-  include Jilable, Undoable
+  include Castable, Dispellable
 
-  undoable label: ->(completion) { completion.chore&.name }
+  dispellable label: ->(completion) { completion.chore&.name }
 
   belongs_to :chore
   belongs_to :user
@@ -46,18 +46,18 @@ class ChoreCompletion < ApplicationRecord
   before_validation :sync_parent_chore_id
   before_validation :drop_redundant_recorder
 
-  # Fan out lifecycle as Jil triggers so users can wire automations
+  # Invoke Arcana on each lifecycle change so users can wire automations
   # against chore completion + undo (e.g. log an ActionEvent, post to
-  # SMS, etc.). Pattern mirrors AgendaItem / Task / ActionEvent.
-  after_create_commit  :fire_jil_create_trigger
-  after_update_commit  :fire_jil_update_trigger
-  after_destroy_commit :fire_jil_destroy_trigger
+  # SMS, etc.). Pattern mirrors AgendaItem / Spell / ActionEvent.
+  after_create_commit  :invoke_created
+  after_update_commit  :invoke_updated
+  after_destroy_commit :invoke_destroyed
   # A stand-in waiting to hear who did it, undone before anyone answered: the
   # question about it goes with it, wherever the undo came from.
   after_destroy_commit :retract_who_question
   # Every completion moves a chore in or out of the due set, so the "Chores"
-  # list has to be redrawn. Deliberately NOT on the Jil bus like the trigger
-  # above: an anonymous completion (and a skip, which is one) fires no trigger
+  # list has to be redrawn. Deliberately NOT on the Arcana bus like the invocation
+  # above: an anonymous completion (and a skip, which is one) invokes nothing
   # at all, and those are exactly the two that take a chore off the list.
   after_commit :sync_chore_list, on: [:create, :update, :destroy]
   # Note: marked_due_at is NOT cleared here on completion. Same-day
@@ -148,7 +148,7 @@ class ChoreCompletion < ApplicationRecord
   scope :credited, -> { where(anonymous: false) }
   # A skipped occurrence. `anonymous` is the wider category — "credited
   # to nobody" — and every uncredited behavior (cooldown held, carryover
-  # satisfied, grey ring, no streak, no Jil trigger) already keys on it,
+  # satisfied, grey ring, no streak, no invocation) already keys on it,
   # so a skip carries it too. This column is the narrower claim: nobody
   # did the thing, and the occurrence was let go on purpose. The two
   # differ only in what they say — an anonymous row means somebody
@@ -162,16 +162,16 @@ class ChoreCompletion < ApplicationRecord
 
   def credited_to_other? = recorded_by_user_id.present? && recorded_by_user_id != user_id
 
-  # Snapshot of the fields a Jil task is most likely to want to read
+  # Snapshot of the fields a spell is most likely to want to read
   # off `chore_completion.*` — the chore name + paid amount + day key
-  # + skipped reason. Keeps the trigger payload self-contained so
-  # listeners don't have to round-trip to the DB for common fields.
+  # + skipped reason. Keeps the invocation payload self-contained so
+  # attunements don't have to round-trip to the DB for common fields.
   #
   # `changes` (optional) is a saved_changes-style hash of
-  # `{ field => [old, new] }`. Surfaced on :edited so listeners can
+  # `{ field => [old, new] }`. Surfaced on :edited so attunements can
   # tell what actually changed (and skip work when their interest
   # didn't move) without re-querying the DB.
-  def jil_attrs(action:, changes: nil)
+  def arcana_attrs(action:, changes: nil)
     base = {
       id:                    id,
       action:                action,
@@ -186,7 +186,7 @@ class ChoreCompletion < ApplicationRecord
       completed_at:          completed_at&.iso8601(3),
       completed_by_user_id:  user_id,
       completed_by_username: user&.username,
-      # Present on every payload so a listener can branch on it without
+      # Present on every payload so an attunement can branch on it without
       # having to know whether the key exists. `recorded_by_*` names the
       # person who marked it, which is the same person unless somebody was
       # credited for work they did but did not record.
@@ -214,41 +214,41 @@ class ChoreCompletion < ApplicationRecord
     self.parent_chore_id = chore&.parent_chore_id
   end
 
-  def fire_jil_create_trigger
+  def invoke_created
     return if anonymous
 
-    fan_out_trigger(jil_attrs(action: :completed))
+    fan_out_invocation(arcana_attrs(action: :completed))
   end
 
-  def fire_jil_update_trigger
+  def invoke_updated
     # No-op when nothing actually changed (Rails can fire after_update_commit
-    # on touch-only saves). The trigger payload exposes saved_changes so
-    # listeners can compare old vs new and short-circuit idempotently.
+    # on touch-only saves). The invocation payload exposes saved_changes so
+    # attunements can compare old vs new and short-circuit idempotently.
     return if saved_changes.blank?
     return if anonymous
 
-    fan_out_trigger(jil_attrs(action: :edited, changes: saved_changes))
+    fan_out_invocation(arcana_attrs(action: :edited, changes: saved_changes))
   end
 
-  def fire_jil_destroy_trigger
+  def invoke_destroyed
     return if anonymous
 
-    fan_out_trigger(jil_attrs(action: :uncompleted))
+    fan_out_invocation(arcana_attrs(action: :uncompleted))
   end
 
   def retract_who_question
     ChoreWhoDidIt.retract!(self)
   end
 
-  # Household-shared chores fire the trigger against every household
-  # member so listener tasks owned by any member fire — otherwise a
+  # Household-shared chores invoke Arcana for every household
+  # member so spells owned by any member run — otherwise a
   # completion by one member silently no-ops another member's
   # automations (e.g. "remove list item on completion"). Personal
   # chores stay scoped to the completing user.
-  def fan_out_trigger(attrs)
-    payload = with_jil_attrs(attrs)
-    trigger_target_users.each do |target|
-      ::Jil.trigger(target, :chore_completion, payload)
+  def fan_out_invocation(attrs)
+    payload = with_arcana_attrs(attrs)
+    invocation_targets.each do |target|
+      ::Arcana.invoke(target, :chore_completion, payload)
     end
   end
 
@@ -258,10 +258,10 @@ class ChoreCompletion < ApplicationRecord
   # for it.
   #
   # A personal chore marked done and credited to somebody else sends the
-  # trigger to THEM alone - and if they own no RecordLinks, the item sits on the
+  # invocation to THEM alone - and if they own no RecordLinks, the item sits on the
   # Chores list looking undone. Crediting somebody must not quietly hand your
   # automations to them.
-  def trigger_target_users
+  def invocation_targets
     return [user, recorded_by_user].compact.uniq unless chore.share_household?
 
     User.where(chore_household_id: chore.chore_household_id).to_a

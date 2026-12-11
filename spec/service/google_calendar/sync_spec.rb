@@ -689,7 +689,7 @@ RSpec.describe GoogleCalendar::Sync do
   #   * excluded_dates merge on recurring-master upsert
   #   * cancellation deferral when master is on a later page
   #   * all-day event timezone interpretation
-  #   * trigger suppression / single tail broadcast during sync
+  #   * invocation suppression / single tail broadcast during sync
   describe "followups" do
     let(:user) {
       u = create(:user)
@@ -854,14 +854,14 @@ RSpec.describe GoogleCalendar::Sync do
         )
 
         event = {
-          id:          "evt-master-merge",
-          status:      "confirmed",
-          summary:     "Standup (renamed)",
-          start:       { dateTime: "2026-05-01T09:00:00-04:00" },
-          end:         { dateTime: "2026-05-01T09:30:00-04:00" },
-          recurrence:  ["RRULE:FREQ=DAILY"],
-          etag:        %("e-new"),
-          updated:     "2026-05-22T08:00:00Z",
+          id:         "evt-master-merge",
+          status:     "confirmed",
+          summary:    "Standup (renamed)",
+          start:      { dateTime: "2026-05-01T09:00:00-04:00" },
+          end:        { dateTime: "2026-05-01T09:30:00-04:00" },
+          recurrence: ["RRULE:FREQ=DAILY"],
+          etag:       %("e-new"),
+          updated:    "2026-05-22T08:00:00Z",
         }
         allow(api).to receive(:list_events).and_return(page([event]))
 
@@ -981,8 +981,8 @@ RSpec.describe GoogleCalendar::Sync do
       end
     end
 
-    describe "trigger suppression during sync" do
-      it "doesn't fire per-row Jil :agenda_item triggers (but DOES fire one :agenda_sync at the tail)" do
+    describe "invocation suppression during sync" do
+      it "doesn't make per-row :agenda_item invocations (but DOES make one :agenda_sync at the tail)" do
         event = {
           id:      "evt-bulk-1",
           status:  "confirmed",
@@ -993,16 +993,16 @@ RSpec.describe GoogleCalendar::Sync do
           updated: "2026-05-22T08:00:00Z",
         }
         allow(api).to receive(:list_events).and_return(page([event]))
-        triggered_scopes = []
+        invoked_scopes = []
         # rspec-mocks' verify_partial_doubles trips on Ruby 3 kwargs
         # separation when the method signature mixes positional + keyword
         # args. Patch the underlying executor instead — same observation,
         # without the verifier's strict-kwargs intercept.
-        allow(::Jil::Executor).to receive(:trigger) { |_u, scope, _d, **_kw| triggered_scopes << scope }
+        allow(::Arcana::Casting).to receive(:invoke) { |_u, scope, _d, **_kw| invoked_scopes << scope }
 
         described_class.new(agenda).run!
-        expect(triggered_scopes).not_to include(:agenda_item)
-        expect(triggered_scopes).to include(:agenda_sync)
+        expect(invoked_scopes).not_to include(:agenda_item)
+        expect(invoked_scopes).to include(:agenda_sync)
       end
     end
   end

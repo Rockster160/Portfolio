@@ -2,12 +2,12 @@ require "rails_helper"
 
 RSpec.describe FeatureBuilder::Quick do
   let(:user) { User.me }
-  let(:thread) { user.byte_conversations.create!(name: :Buddy, mode: :buddy) }
+  let(:thread) { user.conversations.create!(name: :Familiar, mode: :familiar) }
 
   before { allow(FeatureBuildStartWorker).to receive(:perform_async) }
 
   def said(body, direction: :outbound, at: Time.current, metadata: {})
-    thread.byte_messages.create!(
+    thread.messages.create!(
       user:       user,
       direction:  direction,
       state:      direction == :outbound ? :sent : :delivered,
@@ -26,7 +26,7 @@ RSpec.describe FeatureBuilder::Quick do
       expect(build.request).to start_with("Quick request: why did the gate sound twice?")
       expect(posted.body).to eq("/q why did the gate sound twice?")
       expect(posted.metadata).to include("feature_build_id" => build.id)
-      expect(build.byte_message.body).to include("Starting a quick session on the Mini")
+      expect(build.message.body).to include("Starting a quick session on the Mini")
       expect(FeatureBuildStartWorker).to have_received(:perform_async).with(build.id, "why did the gate sound twice?")
     end
 
@@ -43,7 +43,7 @@ RSpec.describe FeatureBuilder::Quick do
       described_class.start!(user: user, conversation: thread, text: " ")
 
       expect(FeatureBuild.count).to eq(0)
-      expect(thread.byte_messages.last.body).to include("usage")
+      expect(thread.messages.last.body).to include("usage")
     end
   end
 
@@ -81,7 +81,7 @@ RSpec.describe FeatureBuilder::Quick do
       reply = said("one more thing", metadata: { feature_build_id: earlier.id })
 
       expect { FeatureBuilder.answer_from_thread!(earlier, reply) }.not_to change(FeatureBuild, :count)
-      expect(thread.byte_messages.last.body).to include("no session left")
+      expect(thread.messages.last.body).to include("no session left")
     end
   end
 
@@ -108,11 +108,11 @@ RSpec.describe FeatureBuilder::Quick do
   end
 
   describe ".close_idle!" do
-    before { allow(ByteLocal).to receive(:builder).and_return(true) }
+    before { allow(MacAgent).to receive(:builder).and_return(true) }
 
     def quick_build(created_at)
       FeatureBuild.create!(
-        user: user, byte_conversation: thread, title: "Q", request: "q", kind: :quick,
+        user: user, conversation: thread, title: "Q", request: "q", kind: :quick,
         status: :running, created_at: created_at
       )
     end

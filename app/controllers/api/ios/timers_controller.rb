@@ -7,7 +7,7 @@ class Api::Ios::TimersController < Api::Ios::BaseController
     timers = Timer.live.countdown.where(user_id: current_user.chore_household_user_ids)
     timers = timers.where("started_at IS NOT NULL OR paused_at IS NOT NULL OR fired_at IS NOT NULL")
     timers = timers.order(:end_at).select { |timer|
-      timer.user_id == current_user.id || Buddy::Timers.audience(timer).include?(current_user)
+      timer.user_id == current_user.id || Familiar::Timers.audience(timer).include?(current_user)
     }
     render json: timers.map { |timer| AppPush::Timers.wire(timer) }
   end
@@ -30,7 +30,7 @@ class Api::Ios::TimersController < Api::Ios::BaseController
   end
 
   def cancel
-    Buddy::Timers.stop!(timer)
+    Familiar::Timers.stop!(timer)
     render json: AppPush::Timers.wire(timer.reload)
   end
 
@@ -39,7 +39,7 @@ class Api::Ios::TimersController < Api::Ios::BaseController
   def timer
     @timer ||= (
       current_user.timers.live.find_by(id: params[:id]) ||
-        Buddy::Timers.reachable(current_user, params[:id]) ||
+        Familiar::Timers.reachable(current_user, params[:id]) ||
         raise(ActiveRecord::RecordNotFound)
     )
   end

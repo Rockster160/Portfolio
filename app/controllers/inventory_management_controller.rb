@@ -74,12 +74,12 @@ class InventoryManagementController < ApplicationController
   end
 
   # Photos of what's actually inside a box, so "which tote is the camping gear
-  # in" has an answer you can look at. Attaching goes through ByteImageIntake:
+  # in" has an answer you can look at. Attaching goes through ImageIntake:
   # an unreadable HEIC and a 30MB PNG are refused here on exactly the terms
-  # they're refused in Byte, rather than on a second set written out again.
+  # they're refused in a familiar thread, rather than on a second set written out again.
   def attach_image
     box = current_user.boxes.from_key(params[:box_id])
-    images = ByteImageIntake.call(params[:files])
+    images = ImageIntake.call(params[:files])
     return render json: { error: images.error }, status: :unprocessable_entity unless images.ok?
 
     images.blobs.each { |blob|

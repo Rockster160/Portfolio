@@ -5,7 +5,7 @@ RSpec.describe PrettyLoggerShortTokens do
   let(:request) {
     instance_double(
       ActionDispatch::Request,
-      path:                "/byte/incoming",
+      path:                "/familiar/incoming",
       filtered_parameters: {
         "action" => "create",
         "image"  => token,

@@ -10,7 +10,7 @@ class TeslaTelemetry
   #
   # All the raw recording, deep-merging, unit conversion, and shape
   # projection happens in TeslaCacheStore. TeslaTelemetry only owns the
-  # "did something interesting just change?" → Jil trigger logic.
+  # "did something interesting just change?" → invocation logic.
 
   # Tire pressure threshold in PSI. Tesla reports BAR; TeslaCacheStore
   # converts to PSI during compose, so by the time we read car_data the
@@ -38,7 +38,7 @@ class TeslaTelemetry
   def initialize(data)
     @raw = data.to_h.symbolize_keys
     @user = User.me
-    @prev = @user.caches.get(:car_data) || {}
+    @prev = @user.crystals.get(:car_data) || {}
   end
 
   def process
@@ -52,7 +52,7 @@ class TeslaTelemetry
     detect_travel_changes
     detect_trip_changes
     check_tire_pressure
-    fire_general_trigger
+    invoke_tesla_spells
 
     TeslaCommand.broadcast
   end
@@ -80,15 +80,15 @@ class TeslaTelemetry
 
     if prev_speed.zero? && new_speed.positive?
       payload = { speed: new_speed }
-      ::Jil.trigger(@user, :tesla_drive_start, payload)
+      ::Arcana.invoke(@user, :tesla_drive_start, payload)
     elsif prev_speed.positive? && new_speed.zero?
       empty = {}
-      ::Jil.trigger(@user, :tesla_drive_stop, empty)
+      ::Arcana.invoke(@user, :tesla_drive_stop, empty)
     end
   end
 
   # Fires `:tesla_shift` on ANY gear transition (P→D, D→N, R→D, etc.)
-  # so Jil tasks can pattern-match specific shifts via the listener
+  # so spells can pattern-match specific shifts via the attunement
   # (e.g. `tesla_shift:shift:N`). `:tesla_parked` remains a dedicated
   # sugar for the P transition — see `detect_park_changes`.
   def detect_shift_changes
@@ -101,7 +101,7 @@ class TeslaTelemetry
     return if new_shift.blank?
 
     payload = { shift: new_shift, previous: prev_shift }
-    ::Jil.trigger(@user, :tesla_shift, payload)
+    ::Arcana.invoke(@user, :tesla_shift, payload)
   end
 
   # Fires `:tesla_parked` when the user shifts INTO Park. This is the
@@ -119,7 +119,7 @@ class TeslaTelemetry
 
     if new_shift.to_s == "P"
       payload = { shift: new_shift, previous: prev_shift }
-      ::Jil.trigger(@user, :tesla_parked, payload)
+      ::Arcana.invoke(@user, :tesla_parked, payload)
       locate_parked_car
     end
   end
@@ -128,7 +128,7 @@ class TeslaTelemetry
   # to a minute back down the road, and the car may send no other. See
   # TeslaParkedLocationWorker.
   def locate_parked_car
-    return unless @user.caches.get(:car_leg).to_h[:driving]
+    return unless @user.crystals.get(:car_leg).to_h[:driving]
 
     ::TeslaParkedLocationWorker.perform_async
     ::TeslaParkedLocationWorker.perform_in((POSITION_LAG_MS / 1000) + 5, false)
@@ -147,7 +147,7 @@ class TeslaTelemetry
     return if new_state.nil?
 
     payload = { state: new_state, previous: prev_state }
-    ::Jil.trigger(@user, :tesla_charge, payload)
+    ::Arcana.invoke(@user, :tesla_charge, payload)
   end
 
   # HvacPower is the real "car has actually started / actually stopped"
@@ -164,7 +164,7 @@ class TeslaTelemetry
 
     scope = new_on ? :tesla_hvac_on : :tesla_hvac_off
     empty = {}
-    ::Jil.trigger(@user, scope, empty)
+    ::Arcana.invoke(@user, scope, empty)
   end
 
   # The car's own account of its legs, wherever it goes: it has left when it
@@ -173,7 +173,7 @@ class TeslaTelemetry
   # its owner.
   #
   # Fires `trytravel` rather than recording anything itself, so every source
-  # arrives through the one Jil funnel the person can edit. `source: :tesla` is
+  # arrives through the one Arcana funnel the person can edit. `source: :tesla` is
   # what keeps it quiet — TravelResolver only lets the phone announce. A second
   # report goes out under `:phone` when the phone was aboard; see
   # `carrying_him?`.
@@ -196,7 +196,7 @@ class TeslaTelemetry
   # Two pushes processed at once would both read a leg still open and both
   # report its arrival, so the leg is read, moved on and written back under a
   # lock, and the second push reads the leg the first one closed. The reports
-  # are decided inside it and sent after, so the Jil they run never holds the
+  # are decided inside it and sent after, so the Arcana they run never holds the
   # next push up. A push that can't get the lock in time reports nothing: the
   # push holding it is already reporting this leg.
   def detect_travel_changes
@@ -209,16 +209,16 @@ class TeslaTelemetry
     ) { move_leg }
     return unless attempt.lock_was_acquired?
 
-    @reports.each { |payload| ::Jil.trigger(@user, :trytravel, payload) }
+    @reports.each { |payload| ::Arcana.invoke(@user, :trytravel, payload) }
   end
 
   def move_leg
-    leg = @user.caches.get(:car_leg)
+    leg = @user.crystals.get(:car_leg)
     spot = leg[:parked] || leg[:leaving]
     now = left?(leg, spot) ? drive_off(spot) : leg
     now = parked_now? ? pull_in(now) : underway(now)
 
-    @user.caches.set(:car_leg, now) unless now == leg
+    @user.crystals.set(:car_leg, now) unless now == leg
   end
 
   # Sitting in Park, its position alone isn't believed: GPS wanders in a
@@ -350,13 +350,13 @@ class TeslaTelemetry
 
     if prev_dest.nil? && new_dest.present?
       payload = trip_payload(new_trip)
-      ::Jil.trigger(@user, :tesla_trip_started, payload)
+      ::Arcana.invoke(@user, :tesla_trip_started, payload)
     elsif prev_dest.present? && new_dest.nil?
       empty = {}
-      ::Jil.trigger(@user, :tesla_trip_ended, empty)
+      ::Arcana.invoke(@user, :tesla_trip_ended, empty)
     elsif prev_dest.present? && new_dest.present? && dest_changed?(prev_dest, new_dest)
       payload = trip_payload(new_trip)
-      ::Jil.trigger(@user, :tesla_trip_updated, payload)
+      ::Arcana.invoke(@user, :tesla_trip_updated, payload)
     end
   end
 
@@ -407,8 +407,8 @@ class TeslaTelemetry
     "#{dir == "f" ? "Front" : "Back"} #{side == "l" ? "Left" : "Right"}"
   end
 
-  def fire_general_trigger
-    ::Jil.trigger(@user, :tesla, @raw)
+  def invoke_tesla_spells
+    ::Arcana.invoke(@user, :tesla, @raw)
   end
 
   def speed_in_record

@@ -1,5 +1,5 @@
 RSpec.describe DropLogTrackersWorker, type: :worker do
-  def log_at(time, url: "/jil/trigger/report", ip: "10.0.0.1", user_id: 1)
+  def log_at(time, url: "/arcana/invoke/report", ip: "10.0.0.1", user_id: 1)
     LogTracker.create!(
       http_method: "POST",
       url:         url,

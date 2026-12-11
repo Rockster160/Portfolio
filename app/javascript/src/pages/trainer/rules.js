@@ -34,7 +34,7 @@ const DEFAULT_SETTINGS = {
   autoFinish: false,
   sound:      true,
   defaults:   { sets: 3, reps: "10", seconds: 30, load: "dumbbell" },
-  log:        { event: true, name: "Workout", trigger: "" },
+  log:        { event: true, name: "Workout", invoke: "" },
 };
 
 const MEASURES = ["reps", "time", "sets"];
@@ -323,10 +323,10 @@ function finish(board, workout, now) {
       data:      { Duration: minutes, Sets: done, Exercises: exercises, source: "trainer" },
     });
   }
-  if (String(log.trigger || "").trim()) {
+  if (String(log.invoke || "").trim()) {
     hooks.push({
-      kind:    "trigger",
-      trigger: log.trigger.trim(),
+      kind:    "invocation",
+      invoke:  log.invoke.trim(),
       data:    { workout: workout.name, minutes, sets: done, total, exercises, action: "finish" },
     });
   }
@@ -354,7 +354,7 @@ function findFinish(board, id) {
 }
 
 function payloadFor(_board, _entry, hook) {
-  if (hook.kind === "trigger") return { kind: "trigger", trigger: hook.trigger, data: hook.data };
+  if (hook.kind === "invocation") return { kind: "invocation", invoke: hook.invoke, data: hook.data };
   return { kind: "event", name: hook.name, notes: hook.notes, timestamp: hook.timestamp, data: hook.data };
 }
 
