@@ -235,6 +235,21 @@ RSpec.describe Familiar::ProposalBuilder do
       expect(ActionEvent.where(user: user, name: "Coffee")).not_to exist
     end
 
+    it "keeps two things eaten as two logs, and the same one twice as one", :aggregate_failures do
+      action = build([
+        { talent_name: :log_event, payload: { name: "Food", notes: "Chicken pot pie" } },
+        { talent_name: :log_event, payload: { name: "Food", notes: "Shortbread cookie" } },
+        { talent_name: :log_event, payload: { name: "Water" } },
+        { talent_name: :log_event, payload: { name: "Water" } },
+      ])[:action]
+
+      expect(ActionEvent.where(user: user, name: "Food").pluck(:notes)).to contain_exactly(
+        "Chicken pot pie",
+        "Shortbread cookie",
+      )
+      expect(action.buttons.find { |button| button["label"].include?("Water") }["count"]).to eq(2)
+    end
+
     it "executes level-2 rows but leaves level-3 rows pending in the same checklist" do
       logged = ActionEvent.create!(user: user, name: "Coffee", timestamp: Time.current)
       result = build([

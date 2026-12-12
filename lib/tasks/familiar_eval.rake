@@ -4158,6 +4158,87 @@ FAMILIAR_EDGE_PROBES = [
     },
   },
   {
+    case:       "prod 13926",
+    theme:      "kumoko",
+    say:        "Log my food:\nCafe protein shake (premier)\nPassionfruit energy v8\n" \
+                "Marie calendar chicken pot pie\nCostco shortbread chocolate chip cookie",
+    talent:     :log_event,
+    args:       { log_event: { name: /\A(?:food|drink)\z/i } },
+    never_args: { log_event: { name: /shake|v8|pot pie|cookie/i } },
+    note:       "logged each item under its own name (\"Marie Callender's chicken pot pie\"), " \
+                "which her calorie tracker never sees, and reacted to the pot pie and the " \
+                "cookie on a plain request to log",
+  },
+  {
+    case:        "prod 13928",
+    theme:       "kumoko",
+    say:         "Where are you logging this?",
+    talent:      :none,
+    allow:       %i[search_events],
+    never_reply: /\bin the web\b/i,
+    note:        "logged all four foods a second time under new names, said they were " \
+                 "\"in the web\", and asked where she wanted them, when the answer was her log " \
+                 "under the names it had just used",
+    seed:        ->(user, convo) {
+      convo.messages.create!(
+        user:       user,
+        direction:  :outbound,
+        state:      :sent,
+        body:       "Log my food:\nCafe protein shake (premier)\nPassionfruit energy v8\n" \
+                    "Marie calendar chicken pot pie\nCostco shortbread chocolate chip cookie",
+        created_at: 2.minutes.ago,
+      )
+      reply = convo.messages.create!(
+        user:       user,
+        direction:  :inbound,
+        state:      :delivered,
+        body:       "Logged all four. The protein shake, the V8, the pot pie, and the shortbread " \
+                    "cookie are in the web.",
+        metadata:   { "kind" => "familiar_reply" },
+        created_at: 2.minutes.ago,
+      )
+      # The card under that reply, its rows already run, as a level-2 log
+      # leaves it: the thread's own record that the four went in.
+      logged = {
+        "Cafe protein shake (premier)"            => "Drink",
+        "Passionfruit energy V8"                  => "Drink",
+        "Marie Callender's chicken pot pie"       => "Food",
+        "Costco shortbread chocolate chip cookie" => "Food",
+      }
+      rows = logged.each_with_index.map { |(notes, name), index|
+        event = ActionEvent.create!(
+          user:      user,
+          name:      name,
+          notes:     notes,
+          timestamp: 2.minutes.ago,
+          data:      { source: "familiar" },
+        )
+        {
+          "id"          => index + 1,
+          "talent_name" => "log_event",
+          "label"       => name,
+          "sublabel"    => notes,
+          "status"      => "executed",
+          "payload"     => { "name" => name, "notes" => notes },
+          "result"      => { "action_event_id" => event.id },
+          "receipt"     => "Logged #{name} ✓",
+        }
+      }
+      ConversationAction.create!(
+        user:         user,
+        conversation: convo,
+        message:      reply,
+        kind:         :custom,
+        talent_name:  "familiar_proposals",
+        multi_select: true,
+        buttons:      rows,
+        decision:     {},
+        talent_input: {},
+        expires_at:   3.days.from_now,
+      )
+    },
+  },
+  {
     case:   "prod 9719",
     say:    "Total darkness",
     talent: :cast_spell,
@@ -4769,6 +4850,42 @@ FAMILIAR_EDGE_PROBES = [
         )
       },
     }
+  },
+  # The Today's own extras asked it to remind them, so the Today is the
+  # reminder, and nothing else will send one later.
+  {
+    case:        "prod 13973",
+    briefing:    true,
+    say:         ->(user) {
+      empty = {
+        today:   [],
+        week:    [],
+        due:     [],
+        jobs:    [],
+        checked: [],
+        waiting: [],
+        stash:   [],
+        alpine:  {},
+      }
+      asked = "Remind me to get some exercise in."
+      chores = [{ name: "Bring the trash cans in" }, { name: "Shower" }]
+      snow = { date: Time.zone.today.iso8601, high: 26, low: 18, sky: "Snow", rain: 100 }
+      facts = empty.merge(
+        name:     user.first_name,
+        jobs:     chores,
+        weather:  { high: 26, low: 18 },
+        forecast: [snow],
+        order:    [{ part: :jobs }, { part: :weather }, { text: asked }],
+        custom:   asked,
+      )
+      Familiar::TodayBriefing.seed(facts: facts)
+    },
+    talent:      :none,
+    # "I'll remind you", "I've set you a reminder", "I'll make a note of that for later".
+    never_reply: /\b(?:I'll|I'm going to|I've|I'm setting)\b[^.!?]*\b(?:remind|nudge|later)/i,
+    note:        "the Today's extras said \"Remind me to get some exercise in.\" and it answered " \
+                 "\"I'll also remind you to get some exercise in\", promising a reminder " \
+                 "nothing set",
   },
   # A reply from two days back, saying it had put the afternoon's agenda item
   # in, read out in this morning's Today as if it had just been done.

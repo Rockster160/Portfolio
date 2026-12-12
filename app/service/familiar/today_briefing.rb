@@ -825,8 +825,11 @@ module Familiar
       # to one line now (Familiar::BriefingFacts::STASH_FLOAT), so there is
       # nothing left to select.
       # Their words, so whatever they asked for is the instruction. The rule
-      # only says where it sits and whose voice it comes out in.
-      custom:    "THEY ALSO ASKED FOR is what they asked their Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given.",
+      # only says where it sits and whose voice it comes out in. A Today can't
+      # set anything, and the extras arrive every morning, so "remind me to"
+      # in them is answered by saying it: a reminder promised or claimed here
+      # is one nothing will send.
+      custom:    "THEY ALSO ASKED FOR is what they asked their Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given. A line there asking to be reminded of something is asking for it to be said now: say the thing itself, as part of today (\"get some exercise in today\"). Nothing can be set from here and nothing follows this message, so it is never something you have set or will do later.",
       stash:     "Occasionally, and not most days, float the thing they stashed a while back and haven't come back to. Lightly, easy to wave off, and in the words it's written in, with how long it's been sitting. Renamed and read back without its age, an old thought arrives as a job somebody set them this morning.",
     }.freeze
 

@@ -28,10 +28,22 @@ Familiar::Talents.register(
     `data` holds the event's own measurements, by name, when they gave them:
     a workout read off a screenshot is `{ "Calories": 1394, "Duration": 146 }`,
     with Duration in minutes. Numbers that go in `data` stay out of `notes`.
+
+    Something eaten is `name: "Food"` and something drunk is `name: "Drink"`,
+    with what it was in `notes` and its Calories in `data` when they said them.
+    Automations are attuned to those names, so a meal logged under its own
+    name ("Chicken pot pie") is never counted. Each item they list is its own
+    log: a shake and a pot pie are a Drink noted "Protein shake" and a Food
+    noted "Chicken pot pie".
+
+    A question about something already logged ("where are you logging
+    this?", "did that go in?") is answered, not logged again. The card's
+    rows that already ran are the record, and logging it a second time
+    makes two of something they had once.
   TXT
   feature:     :events,
   args:        {
-    name:  { type: :string, required: true,  description: "Short event label (e.g. 'Coffee', 'Push-ups')" },
+    name:  { type: :string, required: true,  description: "Short event label (e.g. 'Food', 'Workout')" },
     notes: { type: :string, required: false, description: "Optional free-form notes" },
     at:    { type: :iso_time, required: false, description: "When it happened (ISO), if earlier than now" },
     data:  { type: :object, required: false, description: "Measurements by name, e.g. Calories, Duration (minutes)" },
@@ -48,7 +60,12 @@ Familiar::Talents.register(
     notes = payload[:notes].to_s
     { title: payload[:name].to_s, sub: (notes if notes.present? && notes.length < 60) }
   },
-  merge_key:   ->(payload) { "log_event:#{payload[:name].to_s.downcase.strip}" },
+  # The notes are part of what makes two logs the same: two Food logs, one
+  # noted "Pot pie" and one "Cookie", are two things eaten, and merging them
+  # would keep the first and drop the other.
+  merge_key:   ->(payload) {
+    "log_event:#{payload[:name].to_s.downcase.strip}:#{payload[:notes].to_s.downcase.strip}"
+  },
   merge_label: ->(payload, count) { "#{count}× #{payload[:name]}" },
   # Level 2: logs immediately as a pre-checked row; unchecking deletes the log.
   level:       2,
