@@ -432,4 +432,66 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
   };
 }
 
+// Snowboys: each one asks whether it came out perfect, and a perfect one adds
+// to a hidden tally. Big snowflakes are owed for every perfect snowboy made
+// that day or in the three days before it, so perfect ones on consecutive
+// days stack, and a snowboy that wasn't perfect owes nothing.
+{
+  const snowboy = Q.newItem({
+    id: "snowboy", name: "Snowboy", ask: "{Perfect:Select [Yes, No]}",
+    effects: [{ on: "complete", kind: "add", item: "perfect", amount: 1, if: { label: "Perfect", value: "Yes" } }],
+  });
+  const perfect = Q.newItem({ id: "perfect", name: "Perfect snowboys", hidden: true, target: { mode: "none" } });
+  const flake = Q.newItem({
+    id: "flake", name: "Big snowflake",
+    target: { mode: "ref", item: "perfect", when: "days", days: 4 },
+  });
+  const b = { settings: { resetHour: 4 }, counts: {}, log: [], items: [snowboy, flake, perfect] };
+  const yes = { values: { Perfect: "Yes" }, text: "Yes" };
+  const no = { values: { Perfect: "No" }, text: "No" };
+  const day = d => at(2026, 12, d, 12);
+  const owed = d => ({
+    target:  Q.resolveTarget(b, flake, Q.gameDate(day(d), 4)),
+    visible: Q.isVisible(b, flake, day(d)),
+  });
+
+  const before = owed(10);
+  Q.tap(b, snowboy, day(10), 1, yes);
+  const built = owed(10);
+  Q.tap(b, snowboy, day(11), 1, yes);
+  Q.tap(b, snowboy, day(12), 1, yes);
+  const stacked = owed(12);
+  Q.tap(b, flake, day(12));
+  const tapped = { count: Q.countOf(b, flake, Q.gameDate(day(12), 4)), done: Q.isDone(b, flake, Q.gameDate(day(12), 4)) };
+  Q.tap(b, flake, day(12));
+  Q.tap(b, flake, day(12));
+  const allTapped = Q.isDone(b, flake, Q.gameDate(day(12), 4));
+  const lastDay = owed(13);
+  const meltingDay = owed(15);
+  const gone = owed(16);
+
+  const plain = { settings: { resetHour: 4 }, counts: {}, log: [], items: [
+    Q.newItem({ ...snowboy, id: "snowboy" }), Q.newItem({ ...flake }), Q.newItem({ ...perfect }),
+  ] };
+  Q.tap(plain, plain.items[0], day(10), 1, no);
+  const notPerfect = Q.resolveTarget(plain, plain.items[1], Q.gameDate(day(11), 4));
+
+  const undoBoard = { settings: { resetHour: 4 }, counts: {}, log: [], items: [
+    Q.newItem({ ...snowboy }), Q.newItem({ ...flake }), Q.newItem({ ...perfect }),
+  ] };
+  Q.tap(undoBoard, undoBoard.items[0], day(10), 1, yes);
+  Q.undo(undoBoard, undoBoard.items[0], day(10));
+  const undone = Q.resolveTarget(undoBoard, undoBoard.items[1], Q.gameDate(day(10), 4));
+
+  cases.snowboy = {
+    before, built, stacked, tapped, all_tapped: allTapped, last_day: lastDay, melting_day: meltingDay, gone,
+    not_perfect: notPerfect, undone,
+    answers: [
+      Q.answerMatches(snowboy.effects[0], { values: { Perfect: " yes " } }),
+      Q.answerMatches(snowboy.effects[0], null),
+      Q.answerMatches({ on: "tap" }, null),
+    ],
+  };
+}
+
 process.stdout.write(JSON.stringify({ cases }));

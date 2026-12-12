@@ -84,7 +84,9 @@ function dateFor(date, when) {
 
 // How many times a quest needs doing. null means it's a plain counter with no
 // finish line (a shovel's health). A target taken from another quest is that
-// quest's count on the chosen day, times `scale`.
+// quest's count on the chosen day, times `scale` — or, for `when: "days"`, its
+// counts added up over the last `days` game days, today included, so what was
+// done on each of them stacks.
 function resolveTarget(board, item, date) {
   const t = item?.target || {};
   if (t.mode === "none") return null;
@@ -92,10 +94,22 @@ function resolveTarget(board, item, date) {
   if (t.mode === "ref") {
     const ref = findItem(board, t.item);
     const scale = Number.isFinite(Number(t.scale)) && t.scale !== "" ? Number(t.scale) : 1;
-    return Math.max(0, Math.round(countOf(board, ref, dateFor(date, t.when)) * scale));
+    return Math.max(0, Math.round(refCount(board, ref, date, t) * scale));
   }
   const n = parseInt(t.value, 10);
   return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function spanOf(target) {
+  const n = parseInt(target?.days, 10);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function refCount(board, ref, date, target) {
+  if (target.when !== "days") return countOf(board, ref, dateFor(date, target.when));
+  let total = 0;
+  for (let back = 0; back < spanOf(target); back++) total += countOf(board, ref, addDays(date, -back));
+  return total;
 }
 
 function isDone(board, item, date) {
@@ -378,13 +392,24 @@ function newId(prefix) {
   return `${prefix}${rand}`;
 }
 
+// An effect with `if: { label, value }` only happens when the tap's answer to
+// that question was that value, case aside. Without answers it never does.
+function answerMatches(effect, answers) {
+  const cond = effect.if;
+  if (!cond?.label) return true;
+  const given = answers?.values?.[cond.label];
+  if (given == null) return false;
+  return String(given).trim().toLowerCase() === String(cond.value ?? "").trim().toLowerCase();
+}
+
 // One tap (or `times` taps from multi mode) on a quest. Mutates the board and
 // answers the log entry, or null when there was nothing to do — a finished
 // quest doesn't count past its target, and a locked one isn't tapped at all.
 //
 // Effects and hooks marked `on: "tap"` fire for the tap; `on: "complete"` fire
-// only for the tap that reaches the target. Effects don't chain: a rock adding
-// to the shovel doesn't run the shovel's own effects.
+// only for the tap that reaches the target, and one that names an answer only
+// when the tap was given it. Effects don't chain: a rock adding to the shovel
+// doesn't run the shovel's own effects.
 //
 // The day's rules scale the tap, and one scaled to nothing is no tap at all:
 // no count, no effects, no hooks.
@@ -410,7 +435,7 @@ function tap(board, item, now, times = 1, answers = null) {
   const fires = on => on === "tap" || (on === "complete" && completed);
 
   (item.effects || []).forEach(effect => {
-    if (!fires(effect.on)) return;
+    if (!fires(effect.on) || !answerMatches(effect, answers)) return;
     const change = applyEffect(board, effect, date, effect.on === "tap" ? times : 1);
     if (change) changes.push(change);
   });
@@ -528,6 +553,7 @@ function fireAuto(board, item, date, period, now) {
   const { count, target } = autoState(board, item, date);
   const changes = [];
   (item.effects || []).forEach(effect => {
+    if (!answerMatches(effect, null)) return;
     const change = applyEffect(board, effect, date);
     if (change) changes.push(change);
   });
@@ -644,7 +670,7 @@ function newItem(attrs = {}) {
 
 const QuestRules = {
   dayKey, addDays, gameDate, periodKey, resetHourOf, findItem, countOf,
-  resolveTarget, isDone, findOption, fixedDay, rotationEntry, mainOn, extrasOn, isHere,
+  resolveTarget, isDone, answerMatches, findOption, fixedDay, rotationEntry, mainOn, extrasOn, isHere,
   dropMissingVisitors, dropMissingRules, scheduleMatches, conditionPasses, isVisible, isAuto, isLocked,
   isCancelled, rulesOn, ruleFactor, factorFor, isQuiet,
   autoState,

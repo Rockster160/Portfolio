@@ -233,4 +233,33 @@ RSpec.describe "the quest board rules (JS-side)" do
       expect(cases[:ask_parse].slice(:blank, :junk, :text)).to eq(blank: nil, junk: nil, text: "7")
     end
   end
+  describe "perfect snowboys owing big snowflakes" do
+    let(:snowboy) { cases[:snowboy] }
+
+    it "owes one the day a perfect snowboy is built, and nothing before" do
+      expect(snowboy[:before]).to eq(target: 0, visible: false)
+      expect(snowboy[:built]).to eq(target: 1, visible: true)
+    end
+
+    it "stacks perfect snowboys from the last four days, one tap each" do
+      expect(snowboy[:stacked]).to eq(target: 3, visible: true)
+      expect(snowboy[:tapped]).to eq(count: 1, done: false)
+      expect(snowboy[:all_tapped]).to be(true)
+    end
+
+    it "lets each one go after its fourth day" do
+      expect(snowboy[:last_day]).to eq(target: 3, visible: true)
+      expect(snowboy[:melting_day]).to eq(target: 1, visible: true)
+      expect(snowboy[:gone]).to eq(target: 0, visible: false)
+    end
+
+    it "owes nothing for a snowboy that wasn't perfect, or one taken back" do
+      expect(snowboy[:not_perfect]).to eq(0)
+      expect(snowboy[:undone]).to eq(0)
+    end
+
+    it "matches the answer case aside, and never without one" do
+      expect(snowboy[:answers]).to eq([true, false, true])
+    end
+  end
 end

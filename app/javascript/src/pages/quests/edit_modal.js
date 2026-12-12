@@ -4,6 +4,7 @@
 // already uses any of it.
 
 import QuestRules from "./rules";
+import QuestAsk from "./ask";
 import { bindIconStack, suggestIconFromName } from "../../icon_stack";
 import { createSearchPicker } from "../../summons_search";
 
@@ -125,7 +126,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     const chip = e.target.closest("[data-chips] .pill");
     if (chip) { chip.classList.toggle("active"); return; }
     const add = e.target.closest("[data-add-row]");
-    if (add) { addRow(add.dataset.addRow, {}); return; }
+    if (add) { addRow(add.dataset.addRow, {}); syncAnswerInputs(); return; }
     const remove = e.target.closest("[data-remove-row]");
     if (remove) remove.closest(".quests-row")?.remove();
   });
@@ -140,6 +141,8 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     n?.classList.toggle("hidden", field("auto_match")?.value !== "atLeast");
   }
   field("auto_match").addEventListener("change", syncAutoMatch);
+  field("target_when").addEventListener("change", syncTargetDays);
+  field("ask").addEventListener("input", syncAnswerInputs);
 
   // ---- repeating rows
   const rowBuilders = {
@@ -193,9 +196,14 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
       item.addEventListener("change", sync);
       kind.addEventListener("change", sync);
       sync();
+      const answer = el("input", {
+        type: "text", "data-k": "if", "data-effect-if": "", class: "quests-narrow",
+        placeholder: "if Perfect = Yes", "aria-label": "Only if the answer is",
+        value: fx.if?.label ? `${fx.if.label} = ${fx.if.value ?? ""}` : "",
+      });
       return [
         select("on", [["tap", "Each tap"], ["complete", "On complete"]], fx.on || "tap"),
-        kind, amount, preposition, itemPicker, to, value,
+        kind, amount, preposition, itemPicker, to, value, answer,
       ];
     },
     hooks(h) {
@@ -220,10 +228,35 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     form.querySelector(`[data-rows="${kind}"]`).appendChild(row);
   }
 
+  // "Perfect = Yes" → only when the tap's Perfect answer was Yes.
+  function readAnswerCondition(text) {
+    const at = String(text || "").indexOf("=");
+    if (at === -1) return null;
+    const label = text.slice(0, at).trim();
+    return label ? { label, value: text.slice(at + 1).trim() } : null;
+  }
+
+  // An effect can wait on an answer only when the quest asks something.
+  function syncAnswerInputs() {
+    const asks = QuestAsk.asks({ ask: field("ask").value });
+    form.querySelectorAll("[data-effect-if]").forEach(input => {
+      input.classList.toggle("hidden", !asks && !input.value);
+    });
+  }
+
+  // The day count only means something for "over the last".
+  function syncTargetDays() {
+    const days = field("target_when").value === "days";
+    field("target_days").classList.toggle("hidden", !days);
+    form.querySelector("[data-target-days-label]").classList.toggle("hidden", !days);
+  }
+
   function readEffect(v) {
     const fx = { on: v("on"), kind: v("kind") || "add", item: v("item") };
     if (fx.kind === "add") fx.amount = Number(v("amount")) || 0;
     if (fx.kind === "set") fx.value = Math.max(0, Math.round(Number(v("value")) || 0));
+    const cond = readAnswerCondition(v("if"));
+    if (cond) fx.if = cond;
     return fx;
   }
 
@@ -266,6 +299,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     iconSuggest.suggest();
     field("target_value").value = t.mode === "fixed" ? (t.value || 1) : 1;
     field("target_when").value = t.when || "yesterday";
+    field("target_days").value = t.mode === "ref" && t.when === "days" ? (t.days || 1) : 4;
     field("target_scale").value = t.mode === "ref" && t.scale != null && t.scale !== 1 ? t.scale : "";
     field("section").value = item.section || "";
     field("auto_match").value = t.mode === "auto" ? (t.match || "all") : "all";
@@ -297,6 +331,8 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     form.querySelector('[data-rows="auto"]').replaceChildren();
     if (t.mode === "auto") (t.conditions || []).forEach(row => addRow("auto", row));
     syncShowFor();
+    syncTargetDays();
+    syncAnswerInputs();
 
     advanced.open = !!(
       item.hidden || item.locked || item.section || (item.step > 1) || s.days?.length || s.months?.length ||
@@ -319,6 +355,7 @@ export function setupEditModal({ getBoard, onSave, onDelete, onReset, onSetCount
     if (mode === "ref") {
       target.item = field("target_item").value;
       target.when = field("target_when").value;
+      if (target.when === "days") target.days = Math.max(1, parseInt(field("target_days").value, 10) || 1);
       const scale = parseFloat(field("target_scale").value);
       if (Number.isFinite(scale)) target.scale = scale;
     }
