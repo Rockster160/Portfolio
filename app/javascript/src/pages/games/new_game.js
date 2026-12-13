@@ -7,7 +7,7 @@
 // goes first; the last game's players ride along so that step starts filled.
 import { api } from "./api";
 import { parseDice } from "./dice";
-import { esc, uuid, keepAboveKeyboard } from "./util";
+import { esc, uuid, keepAboveKeyboard, matchesQuery } from "./util";
 
 const DICE_CHOICES = [
   { value: "", label: "None" },
@@ -87,7 +87,7 @@ function boot() {
 
   // A picked game shows only its own chip (tap it to pick another); with
   // nothing typed, the eight most recently played plus "More"; typing
-  // filters across every saved game.
+  // filters across every saved game by name, alias or tag.
   let showAllChips = false;
   function drawChips() {
     const q = nameInput.value.trim().toLowerCase();
@@ -95,7 +95,7 @@ function boot() {
     let matches;
     let more = 0;
     if (selected) matches = [selected];
-    else if (q) matches = templates.filter((t) => t.name.toLowerCase().includes(q));
+    else if (q) matches = templates.filter((t) => matchesQuery([t.name, ...(t.aliases || []), ...(t.tags || [])], q));
     else {
       matches = showAllChips ? templates : templates.slice(0, 8);
       more = templates.length - matches.length;
@@ -106,6 +106,7 @@ function boot() {
       </button>
     `).join("")
       + (more ? `<button type="button" class="games-chip" data-more>+${more} more</button>` : "")
+      + (selected?.setup ? `<a class="games-chip" href="/games/templates/${selected.id}/setup">Setup ›</a>` : "")
       + (selected ? `<a class="games-chip" href="/games/templates/${selected.id}">Settings &amp; stats ›</a>` : "");
     chipsEl.hidden = matches.length === 0 && !more;
     chipsEl.querySelectorAll("[data-template]").forEach((btn) => {

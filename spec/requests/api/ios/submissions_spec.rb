@@ -421,6 +421,24 @@ RSpec.describe "Familiar app submissions", type: :request do
       expect(ActionEvent.exists?(older.id)).to be(true)
     end
 
+    it "takes back only the log with its notes, when it has them", :aggregate_failures do
+      sprite = user.action_events.create!(name: "Drink", notes: "Sprite Zero", timestamp: pressed - 2.minutes)
+      pepsi = user.action_events.create!(name: "Drink", notes: "Pepsi Zero", timestamp: pressed - 1.minute)
+
+      submit(kind: "unlog", key: "Drink", text: "Sprite Zero", pressed_at: pressed.iso8601)
+
+      expect(ActionEvent.exists?(sprite.id)).to be(false)
+      expect(ActionEvent.exists?(pepsi.id)).to be(true)
+    end
+
+    it "drops only the log its early take-back was for, by its notes" do
+      submit(kind: "unlog", key: "Drink", text: "Sprite Zero", pressed_at: (pressed + 1.minute).iso8601)
+      submit(kind: "log", key: "Drink", text: "Pepsi Zero", pressed_at: pressed.iso8601)
+      submit(kind: "log", key: "Drink", text: "Sprite Zero", pressed_at: (pressed + 30.seconds).iso8601)
+
+      expect(user.action_events.where(name: "Drink").pluck(:notes)).to eq(["Pepsi Zero"])
+    end
+
     it "never takes back one from before the window" do
       old = user.action_events.create!(name: "Shower", timestamp: pressed - 6.minutes)
 

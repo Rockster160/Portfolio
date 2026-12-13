@@ -8,17 +8,21 @@ class GamesController < ApplicationController
   before_action :set_household_play, only: [:show, :replay]
   before_action :set_template, only: [
     :edit_template,
+    :show_setup,
     :update_template,
     :destroy_template,
     :update_setup,
     :upload_setup_image,
   ]
 
-  # GET /games
+  # GET /games - `q` narrows the games to the ones whose name, alias or tags
+  # hold every word of it.
   def index
     @active_play = current_user.game_plays.active.order(started_at: :desc).first
     @history = history_rows
+    @query = params[:q].to_s.squish
     @tiles = template_tiles(@history)
+    @tiles = @tiles.select { |tile| tile[:template].matches?(@query) } if @query.present?
     render :index
   end
 
@@ -154,6 +158,18 @@ class GamesController < ApplicationController
     render :edit_template
   end
 
+  # GET /games/templates/:id/setup - the game's setup and player-order notes
+  # as a play would show them, read without starting one. Notes that change
+  # with the player count open at the count of the game's last play.
+  def show_setup
+    counts = GameNotes::PLAYER_COUNTS
+    last = household_plays.where(game_template_id: @template.id).order(:created_at).last
+    seated = params[:players].presence || Array(last&.players).size.nonzero? || 2
+    @players = seated.to_i.clamp(counts.min, counts.max)
+    @dynamic = GameNotes.dynamic?(@template.setup_notes) || GameNotes.dynamic?(@template.order_notes)
+    render :setup
+  end
+
   # PATCH /games/templates/:id
   def update_template
     if @template.update(template_form_params)
@@ -180,14 +196,7 @@ class GamesController < ApplicationController
   def update_setup
     notes = params.permit(:setup_notes, :order_notes).to_h
     @template.update!(notes.transform_values { |text| text.to_s.strip.presence })
-    render json: {
-      setup_notes:           @template.setup_notes,
-      setup_html:            @template.setup_html,
-      setup_html_by_players: @template.setup_html_by_players,
-      order_notes:           @template.order_notes,
-      order_html:            @template.order_html,
-      order_html_by_players: @template.order_html_by_players,
-    }
+    render json: @template.rendered_notes
   end
 
   # POST /games/templates/:id/setup_images - one photo, answered with the
@@ -248,7 +257,8 @@ class GamesController < ApplicationController
   end
 
   # The edit form sends dice as a choice plus an "other" box, and the list
-  # fields as typed text ("1, 2, 5"; one alias per line or comma).
+  # fields as typed text ("1, 2, 5"; one alias per line or comma). The notes
+  # save as they're typed, so they change here only when a form sends them.
   def template_form_params
     raw = params.require(:game_template).permit(
       :name,
@@ -263,10 +273,11 @@ class GamesController < ApplicationController
       :first_player,
       :setup_notes,
       :order_notes,
+      :tags,
     )
     dice = raw[:dice_choice] == "other" ? raw[:dice_other] : raw[:dice_choice]
     name = raw[:name].to_s.strip
-    {
+    attributes = {
       name:          name,
       dice:          dice.to_s.strip.downcase.presence,
       scoring:       raw[:scoring],
@@ -276,9 +287,12 @@ class GamesController < ApplicationController
       aliases:       raw[:aliases].to_s.split(/[,\n]/).map(&:strip).compact_blank.uniq.reject { |a| a.casecmp?(name) },
       phases:        GameTemplate.parse_phases(raw[:phases]),
       first_player:  raw[:first_player].presence || :keep,
-      setup_notes:   raw[:setup_notes].to_s.strip.presence,
-      order_notes:   raw[:order_notes].to_s.strip.presence,
+      tags:          GameTemplate.parse_tags(raw[:tags]),
     }
+    [:setup_notes, :order_notes].each do |field|
+      attributes[field] = raw[field].to_s.strip.presence if raw.key?(field)
+    end
+    attributes
   end
 
   # One feed: finished/abandoned plays from this app, plus any legacy `Game`

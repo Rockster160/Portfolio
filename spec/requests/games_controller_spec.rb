@@ -24,6 +24,25 @@ RSpec.describe GamesController do
       get games_path
       expect(response).to have_http_status(:success)
     end
+
+    it "narrows the games to the ones whose name, alias or tags hold every word searched" do
+      user.game_templates.create!(name: "Wingspan", tags: ["chill", "engine building"])
+      user.game_templates.create!(name: "Codenames", aliases: ["Spy words"], tags: ["party"])
+      user.game_templates.create!(name: "Twilight Imperium", tags: ["competitive"])
+      tile_names = -> {
+        Nokogiri::HTML(response.body).css(".games-tile-name").map { |name| name.text.strip }
+      }
+
+      get games_path(q: "chill")
+      expect(tile_names.call).to eq(["Wingspan"])
+
+      get games_path(q: "spy party")
+      expect(tile_names.call).to eq(["Codenames"])
+
+      get games_path(q: "chill party")
+      expect(tile_names.call).to be_empty
+      expect(response.body).to include("No games match.")
+    end
   end
 
   describe "GET /games/new" do
@@ -169,6 +188,56 @@ RSpec.describe GamesController do
 
       expect(response).to have_http_status(:unprocessable_entity)
       expect(template.reload.setup_images.count).to eq(0)
+    end
+  end
+
+  describe "GET /games/templates/:id/setup" do
+    let(:template) { user.game_templates.create!(name: "Slime Colony") }
+
+    it "shows the setup and player order as drawn, without starting a game" do
+      template.update!(setup_notes: "## Each player\n- 3 slimes", order_notes: "Youngest goes first")
+
+      expect { get game_template_setup_path(template) }.not_to change(GamePlay, :count)
+
+      expect(response).to have_http_status(:success)
+      expect(response.body).to include("<h2>Each player</h2>", "Youngest goes first")
+    end
+
+    it "draws notes that change with the player count for the count picked, else the last play's" do
+      template.update!(setup_notes: "Draw {{ players > 2 ? 5 : 4 }} cards")
+      build_play(game_template_id: template.id, players: [{ "name" => "A" }, { "name" => "B" }, { "name" => "C" }])
+
+      get game_template_setup_path(template)
+      expect(response.body).to include("Draw 5 cards")
+
+      get game_template_setup_path(template, players: 2)
+      expect(response.body).to include("Draw 4 cards")
+      expect(response.body).not_to include("Draw 5 cards")
+    end
+
+    it "says so when there are no notes yet" do
+      get game_template_setup_path(template)
+
+      expect(response.body).to include("No setup notes yet.")
+    end
+
+    it "is linked from New game for a game with notes" do
+      template.update!(setup_notes: "Ten slimes")
+      user.game_templates.create!(name: "Risk")
+
+      get new_game_path
+
+      templates = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-games-templates-json]").text)
+      expect(templates.to_h { |t| [t["name"], t["setup"]] }).to eq("Slime Colony" => true, "Risk" => false)
+    end
+
+    it "does not show another user's game" do
+      other = create(:user).game_templates.create!(name: "Risk", setup_notes: "Their secret setup")
+
+      get game_template_setup_path(other)
+
+      expect(response).not_to have_http_status(:success)
+      expect(response.body).not_to include("Their secret setup")
     end
   end
 
@@ -490,6 +559,36 @@ RSpec.describe GamesController do
         { "name" => "Swarm", "laps" => 2, "steps" => ["2", "1", "0"] },
       ])
       expect(template.first_player).to eq("lowest_score")
+    end
+
+    it "saves tags typed as text, and shows them back" do
+      update!(tags: "Chill, #party,  chill")
+
+      expect(template.reload.tags).to eq(["chill", "party"])
+      get game_template_path(template)
+      expect(response.body).to include('value="chill, party"')
+    end
+
+    it "leaves the notes alone when the settings form is saved without them" do
+      template.update!(setup_notes: "Each player takes 3 slimes", order_notes: "Youngest first")
+
+      update!(name: "Catan")
+
+      expect(template.reload).to have_attributes(
+        setup_notes: "Each player takes 3 slimes",
+        order_notes: "Youngest first",
+      )
+    end
+
+    it "hands the notes editor both notes, as written and as drawn" do
+      template.update!(setup_notes: "Draw {{ players > 2 ? 5 : 4 }} cards")
+
+      get game_template_path(template)
+
+      notes = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-games-notes-json]").text)
+      expect(notes["template_id"]).to eq(template.id)
+      expect(notes["setup_notes"]).to eq("Draw {{ players > 2 ? 5 : 4 }} cards")
+      expect(notes["setup_html_by_players"]["3"]).to include("Draw 5 cards")
     end
 
     it "saves setup notes from the settings form, and clears them when emptied" do

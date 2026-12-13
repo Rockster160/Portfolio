@@ -34,14 +34,23 @@
 
     <a class="games-btn games-btn-primary games-btn-block games-btn-lg" href="<%= new_game_path %>">New game</a>
 
-    <% if @tiles.any? %>
-      <h2 class="games-section-title">Play again</h2>
+    <% if @tiles.any? || @query.present? %>
+      <%# Narrows by name, alias or tag: as it's typed on the page, and by the
+          server for a link or without scripts, where every match is shown. %>
+      <div class="games-section-row">
+        <h2 class="games-section-title">Play again</h2>
+        <form class="basic games-search" method="get" action="<%= games_path %>" data-games-search-form>
+          <input type="search" name="q" value="<%= @query %>" placeholder="Name or tag" aria-label="Search games"
+            autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+        </form>
+      </div>
       <div class="games-tiles">
         <% @tiles.each_with_index do |tile, i| %>
           <% t = tile[:template] %>
           <%# The tile starts a game (the common case, one tap); the corner
               button opens the game's own page - settings, stats, history. %>
-          <div class="games-tile" <%= "data-games-extra-tile hidden" if i >= tile_limit %>>
+          <div class="games-tile" data-games-search="<%= [t.name, *t.aliases, *t.tags].join("\n") %>"
+            <%= "data-games-extra-tile hidden" if i >= tile_limit && @query.blank? %>>
             <a class="games-tile-play" href="<%= new_game_path(template_id: t.id) %>">
               <span class="games-tile-name"><%= t.name %></span>
               <span class="games-tile-meta">
@@ -54,8 +63,9 @@
           </div>
         <% end %>
       </div>
-      <% if @tiles.size > tile_limit %>
-        <button type="button" class="games-btn games-btn-block games-more" onclick="document.querySelectorAll('[data-games-extra-tile]').forEach((el) => { el.hidden = false }); this.remove()">
+      <div class="games-card games-empty" data-games-search-empty <%= "hidden" if @tiles.any? %>>No games match.</div>
+      <% if @tiles.size > tile_limit && @query.blank? %>
+        <button type="button" class="games-btn games-btn-block games-more" data-games-more onclick="document.querySelectorAll('[data-games-extra-tile]').forEach((el) => { el.hidden = false; el.removeAttribute('data-games-extra-tile') }); this.remove()">
           Show all <%= @tiles.size %> games
         </button>
       <% end %>

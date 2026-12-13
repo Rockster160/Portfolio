@@ -19,6 +19,9 @@
     <header class="games-topbar">
       <a class="games-icon-btn" href="<%= games_path %>" aria-label="All games">‹</a>
       <h1><%= title %></h1>
+      <% if t.setup? || t.order_notes.present? %>
+        <a class="games-chip" href="<%= game_template_setup_path(t) %>">Setup</a>
+      <% end %>
       <a class="games-chip" href="<%= new_game_path(template_id: t.id) %>">Play ›</a>
     </header>
 
@@ -90,31 +93,30 @@
           <p class="games-hint">Games logged by hand under these exact names count as <%= title %>.</p>
         </div>
 
+        <div>
+          <div class="games-setting-label games-info-anchor">
+            Tags
+            <button type="button" class="panel-info" data-panel-info aria-expanded="false" aria-label="About tags">i</button><span class="panel-info-tip" role="tooltip" hidden>Moods and anything else to find <%= title %> by when searching games, separated by commas.</span>
+          </div>
+          <input type="text" name="game_template[tags]" value="<%= t.tags_text %>"
+            placeholder="chill, party, competitive" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+
+        <%# Both notes save as they're typed, the way the setup screen's do,
+            so neither is part of this form. %>
+        <script type="application/json" data-games-notes-json>
+          <%== t.rendered_notes.merge(template_id: t.id).to_json %>
+        </script>
+        <template data-games-notes-help><%= render "games/notes_help" %></template>
+
         <details class="games-advanced" <%= "open" if t.order_notes.present? %>>
           <summary>Player order</summary>
-          <div>
-            <textarea name="game_template[order_notes]" rows="5" spellcheck="true" data-games-setup-notes
-              class="emoji-autocomplete"
-              placeholder="Youngest player goes first&#10;Play passes to the left"><%= t.order_notes %></textarea>
-            <div class="games-setup-tools">
-              <button type="button" class="games-btn" data-games-setup-photo data-template-id="<%= t.id %>">Add photo</button>
-              <span class="games-hint">Markdown. How turn order goes and who starts - shown beside the players while setting up.</span>
-            </div>
-          </div>
+          <div class="games-notes" data-games-notes="order_notes" data-empty="No player order notes yet."></div>
         </details>
 
         <details class="games-advanced" <%= "open" if t.setup? %>>
           <summary>Setup instructions</summary>
-          <div>
-            <textarea name="game_template[setup_notes]" rows="8" spellcheck="true" data-games-setup-notes
-              class="emoji-autocomplete"
-              placeholder="## Each player&#10;- 3 slimes in their color&#10;- 2 AP tokens"><%= t.setup_notes %></textarea>
-            <div class="games-setup-tools">
-              <button type="button" class="games-btn" data-games-setup-photo data-template-id="<%= t.id %>">Add photo</button>
-              <span class="games-hint">Markdown. Paste or drop a photo in to place it at the cursor. With notes, Start opens them first and times setup on its own.
-                <code>{{ players > 2 ? 5 : 4 }}</code> or <code>{% if players == 2 %}…{% endif %}</code> changes with how many are playing.</span>
-            </div>
-          </div>
+          <div class="games-notes" data-games-notes="setup_notes" data-empty="No setup notes yet."></div>
         </details>
 
         <details class="games-advanced" <%= "open" if t.phases.any? %>>

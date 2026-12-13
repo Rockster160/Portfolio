@@ -1,0 +1,48 @@
+<% content_for :title, "#{@template.name} setup" %>
+<% content_for :favicon do %>
+  <%= render "games/favicon" %>
+<% end %>
+<% content_for :viewport_tag do %>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<% end %>
+
+<% t = @template %>
+<% order_html = t.order_html(players: @players) %>
+<% setup_html = t.setup_html(players: @players) %>
+
+<div class="games-app">
+  <div class="games-page games-setup-page">
+    <header class="games-topbar">
+      <a class="games-icon-btn" href="<%= game_template_path(t) %>" aria-label="<%= t.name %> settings">‹</a>
+      <h1><%= t.name %></h1>
+      <a class="games-chip" href="<%= new_game_path(template_id: t.id) %>">Play ›</a>
+    </header>
+
+    <% if @dynamic %>
+      <form class="basic games-player-count" method="get" action="<%= game_template_setup_path(t) %>">
+        <div class="games-field-label">Players</div>
+        <div class="games-segmented" role="group" aria-label="Players">
+          <% GameNotes::PLAYER_COUNTS.each do |count| %>
+            <button type="submit" name="players" value="<%= count %>" aria-pressed="<%= count == @players %>"><%= count %></button>
+          <% end %>
+        </div>
+      </form>
+    <% end %>
+
+    <% if order_html %>
+      <h2 class="games-section-title">Player order</h2>
+      <div class="games-setup-doc"><%= order_html %></div>
+    <% end %>
+
+    <% if setup_html %>
+      <h2 class="games-section-title">Setup</h2>
+      <div class="games-setup-doc"><%= setup_html %></div>
+    <% end %>
+
+    <% unless order_html || setup_html %>
+      <div class="games-card games-empty">
+        No setup notes yet. <a href="<%= game_template_path(t) %>">Write them</a> on <%= t.name %>'s page.
+      </div>
+    <% end %>
+  </div>
+</div>

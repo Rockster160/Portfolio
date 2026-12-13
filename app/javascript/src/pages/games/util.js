@@ -44,6 +44,14 @@ export function minutesLabel(mins) {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
+// Every word typed has to be somewhere in one of the texts - a game's name,
+// aliases and tags - the same rule as GameTemplate#matches? on the server.
+export function matchesQuery(texts, query) {
+  const words = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+  const haystack = texts.map((text) => String(text || "").toLowerCase());
+  return words.every((word) => haystack.some((text) => text.includes(word)));
+}
+
 export function buzz(ms = 12) {
   if (navigator.vibrate) navigator.vibrate(ms);
 }

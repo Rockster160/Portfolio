@@ -953,10 +953,13 @@ $(document).ready(function() {
 
     function rowButtons() {
       const buttons = element("div", "panel-buttons")
+      const duplicate = element("button", "panel-btn", "Duplicate")
+      duplicate.type = "button"
+      duplicate.dataset.hotLinkDuplicate = ""
       const remove = element("button", "panel-btn panel-btn-danger", "Remove")
       remove.type = "button"
       remove.dataset.hotLinkRemove = ""
-      buttons.appendChild(remove)
+      buttons.append(duplicate, remove)
       return buttons
     }
 
@@ -1058,6 +1061,7 @@ $(document).ready(function() {
       if (changed) changed.classList.add("is-saving")
       request(form.action, "POST", new FormData(form)).then(function(reply) {
         settle(reply.hot_links || [])
+        joinFolders()
         keepInstead(reply.hot_links || [])
         placed(reply.places)
         regroup()
@@ -1109,6 +1113,56 @@ $(document).ready(function() {
       this.setAttribute("aria-expanded", String(open))
       this.closest("[data-hot-link]").querySelector("[data-hot-link-editor]").hidden = !open
     })
+    // A copy is the row as it stands, under a name of its own and with no id,
+    // so the save gives it one the way it does a new link. A select's choice
+    // and a folder's picks are copied by hand: cloning keeps neither.
+    $(hotLinks).on("click", "[data-hot-link-duplicate]", function() {
+      const row = this.closest("[data-hot-link]")
+      const copy = row.cloneNode(true)
+      const index = "hot_links[" + Date.now() + "]"
+      const fields = row.querySelectorAll("select")
+      copy.querySelectorAll("select").forEach(function(select, at) { select.value = fields[at].value })
+      copy.querySelectorAll("[name]").forEach(function(input) {
+        input.name = input.name.replace(/^hot_links\[\d+\]/, index)
+      })
+      copy.querySelector("[name$='[id]']").value = ""
+      copy.querySelector("[data-folder-inputs]").replaceChildren()
+      copy.dataset.hotLinkCopyOf = linkId(row)
+      copy.classList.remove("is-saving")
+      row.querySelector("[data-hot-link-toggle]").setAttribute("aria-expanded", "false")
+      row.querySelector("[data-hot-link-editor]").hidden = true
+      copy.querySelector("[data-hot-link-toggle]").setAttribute("aria-expanded", "true")
+      copy.querySelector("[data-hot-link-editor]").hidden = false
+      const after = childrenOf(row) || row
+      after.after(copy)
+      showFields(copy)
+      drawPicker(copy.querySelector("[data-hot-link-folder]"))
+      bindIcon(copy)
+      searchLists(copy)
+      copy.querySelector("[name$='[title]']").focus()
+      save(copy)
+    })
+
+    // Once a copy has its id, it joins each folder its original is in, right
+    // after it, where the folder has room.
+    function joinFolders() {
+      saved.querySelectorAll("[data-hot-link-copy-of]").forEach(function(copy) {
+        const id = linkId(copy)
+        if (!id) return
+
+        const original = copy.dataset.hotLinkCopyOf
+        delete copy.dataset.hotLinkCopyOf
+        saved.querySelectorAll("[data-hot-link-folder]").forEach(function(picker) {
+          const ids = pickedIds(picker)
+          const at = ids.indexOf(original)
+          if (at < 0 || ids.length >= parseInt(picker.dataset.max, 10)) return
+
+          ids.splice(at + 1, 0, id)
+          pick(picker, ids)
+        })
+      })
+    }
+
     $(hotLinks).on("click", "[data-hot-link-remove]", function() {
       // A removed folder's links go back to the list where it was.
       this.closest("[data-hot-link]").remove()

@@ -484,6 +484,57 @@ html.html-ctr-games body {
   .games-setup-go { flex: 2 !important; }
   .games-setup-tools { display: flex; gap: 8px; align-items: center; margin-top: 8px; .games-btn { min-height: 44px; } .games-hint { margin: 0; } }
 
+  // The notes on a game's own page and its read-only setup page sit in the
+  // page's flow, so they grow with what's written rather than scrolling.
+  .games-notes .games-setup-doc, .games-setup-page .games-setup-doc { flex: none; overflow: visible; }
+  .games-notes .games-setup-edit textarea { min-height: 220px; }
+  .games-notes .games-setup-tools .games-error { margin: 0; font-size: 13px; text-align: left; }
+  .games-setup-page .games-player-count { margin-bottom: 4px; }
+
+  // The ? beside a notes editor, opening what the notes can hold.
+  .games-notes-help {
+    width: 36px; height: 36px; margin-left: auto; border-radius: 50%; border: 1px solid var(--g-line);
+    font-size: 16px; font-weight: 700; --btn-fg: var(--g-text-3);
+  }
+  .games-play-foot .games-notes-help { align-self: center; margin-left: 0; }
+  .games-notes-help-list {
+    margin: 0; display: flex; flex-direction: column; gap: 10px;
+    dt code {
+      display: inline-block; font-size: 14px; white-space: pre-wrap; word-break: break-word;
+      background: var(--g-surface-2); padding: 2px 7px; border-radius: 6px;
+    }
+    dd { margin: 3px 0 0; font-size: 14px; color: var(--g-text-2); }
+  }
+
+  // An ⓘ after a setting's label, its note shown under the label on a tap
+  // (components/panel_info.js) - the panel form's tooltip in the games colors.
+  .games-info-anchor { position: relative; display: flex; align-items: center; }
+  .panel-info {
+    width: 20px; height: 20px; margin-left: 6px; padding: 0; flex: none;
+    display: inline-flex !important; align-items: center; justify-content: center; border-radius: 50%;
+    border: 1px solid var(--g-line); background: var(--g-surface-2); --btn-fg: var(--g-text-3);
+    font: italic 700 12px/1 Georgia, serif;
+    &[aria-expanded="true"] { background: var(--g-accent); border-color: var(--g-accent); --btn-fg: var(--g-accent-fg); }
+  }
+  .panel-info-tip {
+    position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30;
+    padding: 10px 12px; border-radius: 12px; background: var(--g-text); color: var(--g-surface);
+    font-size: 14px; font-weight: 450; line-height: 1.4; box-shadow: var(--g-shadow);
+  }
+
+  // Play again's title, with the search across from it.
+  .games-section-row {
+    display: flex; align-items: center; gap: 12px; margin: 26px 2px 10px;
+    .games-section-title { margin: 0; flex: none; }
+  }
+  .games-search {
+    flex: 1; min-width: 0; display: flex; justify-content: flex-end;
+    input[type="search"] {
+      max-width: 190px; padding: 6px 12px !important; font-size: 15px !important;
+      border-radius: 999px !important; background: transparent !important;
+    }
+  }
+
   // Phases: every phase across the top, the current one's steps below with
   // Next beside them. Only drawn for a game that has phases.
   .games-phase { flex: none; display: flex; flex-direction: column; gap: 6px; }

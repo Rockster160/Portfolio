@@ -82,13 +82,13 @@ module AppDevices
       }
     end
 
-    # When each event a log link logs was last logged, keyed as the page keys
-    # them, lowercased.
+    # When each log link's event was last logged, by its name and notes.
     def logged(user, links)
-      names = links.filter_map { |link|
-        link["action"]["value"] if link["action"]["kind"] == "log"
+      keys = links.filter_map { |link|
+        action = link["action"]
+        EventLog.key(action["value"], action["notes"]) if action["kind"] == "log"
       }
-      EventLog.latest(user, names).to_h { |name, at| [name.downcase, at&.iso8601] }
+      EventLog.latest(user, keys).transform_values { |at| at&.iso8601 }
     end
 
     # Two pages can't share an address, so a name is unique as its address is.

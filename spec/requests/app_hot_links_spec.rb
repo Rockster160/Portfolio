@@ -83,6 +83,7 @@ RSpec.describe "Familiar app hot links", type: :request do
     new_row = page.css("[data-hot-links-saved] > [data-hot-link]").last
     expect(new_row["data-hot-link-new"]).not_to be_nil
     expect(new_row.at_css("[data-hot-link-editor]")["hidden"]).not_to be_nil
+    expect([row, new_row].map { |each| each.css("[data-hot-link-duplicate]").size }).to eq([1, 0])
     expect(page.css("[data-place-toggle]").map(&:text).map(&:squish)).to eq(
       ["Phone menu 1 of 4", "Watch 1 of 20"],
     )

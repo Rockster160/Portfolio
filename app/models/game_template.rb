@@ -14,6 +14,7 @@
 #  scoring       :integer          default("individual"), not null
 #  setup_notes   :text
 #  short_key     :text             not null
+#  tags          :text             default([]), not null, is an Array
 #  win           :integer          default("high"), not null
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null
@@ -191,6 +192,18 @@ class GameTemplate < ApplicationRecord
     notes_html_by_players(order_notes)
   end
 
+  # Both notes as written and as drawn, the keys a setup screen reads.
+  def rendered_notes
+    {
+      setup_notes:           setup_notes,
+      setup_html:            setup_html,
+      setup_html_by_players: setup_html_by_players,
+      order_notes:           order_notes,
+      order_html:            order_html,
+      order_html_by_players: order_html_by_players,
+    }
+  end
+
   # "3 Assimilate, 5 Bloom, 1" - the + Score sheet's buttons, each an amount
   # with an optional name. Older games stored bare numbers; both read back.
   def self.parse_score_presets(text)
@@ -207,6 +220,24 @@ class GameTemplate < ApplicationRecord
 
       { amount: amount.to_i, label: label.presence }.compact
     }.uniq.first(MAX_SCORE_PRESETS)
+  end
+
+  # "Chill, #party, Competitive" - what a game is found by besides its name,
+  # its mood among them. Lowercased so "Chill" and "chill" are one tag.
+  def self.parse_tags(text)
+    text.to_s.split(/[,\n]/).map { |tag| tag.squish.delete_prefix("#").downcase }.compact_blank.uniq
+  end
+
+  # Every word typed has to be somewhere in the name, an alias or a tag, so
+  # "chill cards" narrows to the chill card games rather than adding to them.
+  def matches?(query)
+    words = query.to_s.downcase.split
+    texts = [name, *Array(aliases), *Array(tags)].map { |text| text.to_s.downcase }
+    words.all? { |word| texts.any? { |text| text.include?(word) } }
+  end
+
+  def tags_text
+    Array(tags).join(", ")
   end
 
   def score_presets_text

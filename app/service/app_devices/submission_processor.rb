@@ -128,7 +128,7 @@ module AppDevices
         when :list_toggle then toggle_list
         when :list_change then change_list
         when :log then EventLog.log!(user, name: key, notes: text, at: pressed_at)
-        when :unlog then EventLog.take_back!(user, name: key, at: pressed_at)
+        when :unlog then EventLog.take_back!(user, name: key, notes: text, at: pressed_at)
         when :answer then answer
         when :timer then control_timer
         end

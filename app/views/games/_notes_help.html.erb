@@ -1,0 +1,55 @@
+<%# What a game's setup and player-order notes take: the markdown that
+    Markdown renders, and the Liquid GameNotes runs first with `players` set
+    to how many are playing. Drawn into a <template> and shown in a sheet. %>
+<% sections = {
+  "Text" => [
+    ["## Each player", "A heading. One # to six, biggest first."],
+    ["**Ten** slimes", "Bold. *Ten* is bold too."],
+    ["_only once_", "Italic."],
+    ["~old rule~", "Struck through."],
+    ["`AP`", "Set apart, like a label on a card."],
+    ["[Rules](https://…)", "A link."],
+    [":slime", "Type a colon and a name to pick an emoji or icon."],
+  ],
+  "Lists and layout" => [
+    ["- 3 slimes", "A bullet list, one line each. * works too."],
+    ["1. Shuffle\n2. Deal 5", "A numbered list, two lines or more."],
+    ["> Keep the box lid nearby", "A quote, set off from the rest."],
+    ["---", "A line across."],
+    [": Round 1 :", "Centered."],
+    ["| Players | Cards |\n|---|---|\n| 2 | 7 |", "A table. The dashed row makes the first a header."],
+    ["+++ Variants\n…\n+++", "A drawer that opens on a tap. +++v starts it open."],
+  ],
+  "Photos and color" => [
+    ["![Board](/games/…)", "A photo. Add photo, paste or drop one in to place it."],
+    ["![Board|300](/games/…)", "Capped at 300px wide. |50% for half, |300x200 for both."],
+    ["[[#e8a83e]](Gold tiles)", "Words on a colored chip."],
+    ["[[#e8a83e]]()", "Just the color, as a dot."],
+  ],
+  "Changing with the player count" => [
+    ["{{ players }}", "How many are playing."],
+    ["{{ players | times: 3 }}", "Math on it: plus, minus, times, divided_by."],
+    ["{{ players > 2 ? 5 : 4 }}", "One value or the other."],
+    ["{{ players == 2 ? \"Remove purple\" : \"Keep all\" }}", "Words either way. && and || join conditions."],
+    ["{% if players == 2 %}…{% elsif players >= 4 %}…{% else %}…{% endif %}", "Whole lines that only show for some counts."],
+    ["{% unless players > 3 %}…{% endunless %}", "Shown unless the condition holds."],
+    ["{% case players %}{% when 2 %}…{% when 3, 4 %}…{% endcase %}", "Different text for each count."],
+    ["players > 2 and players < 5", "Conditions take == != > < >= <= and/or."],
+  ],
+} %>
+<div class="games-notes-help-body">
+  <% sections.each do |title, rows| %>
+    <div class="games-sheet-section">
+      <div class="games-sheet-label"><%= title %></div>
+      <dl class="games-notes-help-list">
+        <% rows.each do |example, meaning| %>
+          <div>
+            <dt><code><%= example %></code></dt>
+            <dd><%= meaning %></dd>
+          </div>
+        <% end %>
+      </dl>
+    </div>
+  <% end %>
+  <p class="games-hint">Notes using players get a picker for the count, so each can be checked before a game.</p>
+</div>

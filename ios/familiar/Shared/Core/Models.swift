@@ -477,14 +477,18 @@ struct HotLink: Codable, Equatable, Identifiable, Hashable {
     if holdToRun == true { return pressed }
     if let hold { return hold }
     guard action.kind == .log, let name = action.value else { return nil }
-    return ButtonAction(kind: .unlog, value: name)
+    return ButtonAction(kind: .unlog, value: name, notes: action.notes)
   }
 
-  /// The event a log link logs, as the watch keys its times.
-  var loggedName: String? {
-    guard action.kind == .log, let name = action.value?.trimmingCharacters(in: .whitespaces), !name.isEmpty
-    else { return nil }
-    return name.lowercased()
+  /// The event a log link logs, as the watch and the server key its times: its name, and its notes
+  /// on the next line when it has them, so a Drink noted "Sprite Zero" keeps its own time.
+  var loggedKey: String? {
+    guard action.kind == .log else { return nil }
+    let parts = [action.value, action.notes].map { part in
+      (part ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ").lowercased()
+    }
+    guard !parts[0].isEmpty else { return nil }
+    return parts.filter { !$0.isEmpty }.joined(separator: "\n")
   }
 
   /// What a press does, asking with the link's title when it doesn't set a question of its own.

@@ -72,6 +72,23 @@ RSpec.describe "Hot link pages", type: :request do
     expect(body["press"]).to eq("/hot_links/kitchen/press")
   end
 
+  it "gives each drink its own last log time, by what it was" do
+    drinks = [["sprite", "Sprite Zero"], ["pepsi", "Pepsi Zero"]].map { |id, notes|
+      { id: id, title: notes, action: { kind: "log", value: "Drink", notes: notes } }
+    }
+    user.update!(hot_links: links + drinks)
+    page = AppDevices::HotLinkPages.create!(user, "Tesla")
+    AppDevices::HotLinkPages.save_links!(user, page["id"], ["sprite", "pepsi"])
+    sprite_at = 40.minutes.ago.change(usec: 0)
+    ActionEvent.create!(user: user, name: "Drink", notes: "Sprite Zero", timestamp: sprite_at)
+    ActionEvent.create!(user: user, name: "Drink", notes: "Cherry Coke", timestamp: 5.minutes.ago)
+
+    get hot_link_page_path("tesla", format: :json), headers: headers
+
+    logged = response.parsed_body["logged"].transform_values { |at| at && Time.zone.parse(at) }
+    expect(logged).to eq("drink\nsprite zero" => sprite_at, "drink\npepsi zero" => nil)
+  end
+
   it "draws each link as the page runs it, with its own icon", :aggregate_failures do
     page = AppDevices::HotLinkPages.create!(user, "Kitchen")
     other = AppDevices::HotLinkPages.create!(user, "Hall")
@@ -109,6 +126,8 @@ RSpec.describe "Hot link pages", type: :request do
     html = Nokogiri::HTML(response.body)
     expect(html.at_css("title").text).to eq("Kitchen")
     expect(html.css("link[rel=stylesheet], script[src]")).to be_empty
+    expect(html.at_css("link[rel='shortcut icon']")["href"]).to eq("/arcana_favicon/favicon.ico")
+    expect(html.at_css("meta[name=apple-mobile-web-app-title]")["content"]).to eq("Kitchen")
   end
 
   it "is missing for a page that isn't theirs" do

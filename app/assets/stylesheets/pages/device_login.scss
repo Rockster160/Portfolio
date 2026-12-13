@@ -24,14 +24,14 @@
     display: block;
   }
 
-  // A used code is spent: the QR goes blank rather than staying scannable.
+  // A used code is spent, so everything for using it goes, and the check
+  // takes the QR's place. Hiding only the QR left its white plate behind.
   &.used {
-    .device-login-qr svg {
-      visibility: hidden;
-    }
-
+    .device-login-qr,
+    .device-login-hint,
+    .device-login-divider,
     .device-login-code {
-      opacity: 0.35;
+      display: none;
     }
   }
 }
@@ -98,6 +98,13 @@
   margin-top: 20px;
   font-size: 18px;
   color: #4caf50;
+
+  .ti {
+    display: block;
+    margin-bottom: 12px;
+    font-size: 120px;
+    line-height: 1;
+  }
 }
 
 .device-login-replaced,

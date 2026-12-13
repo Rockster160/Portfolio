@@ -25,6 +25,9 @@
           phases:       t.phases,
           first_player: t.first_player,
           score_presets: t.score_presets,
+          aliases:      t.aliases,
+          tags:         t.tags,
+          setup:        t.setup? || t.order_notes.present?,
           last_players: Array(@last_players[t.id]).map { |p| p.slice("name", "color", "team") },
         }
       }.to_json %>

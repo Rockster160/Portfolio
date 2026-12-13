@@ -96,4 +96,27 @@ RSpec.describe GameTemplate do
       )
     end
   end
+
+  describe "tags" do
+    it "reads tags typed as text, lowercased, without a leading # or repeats" do
+      expect(described_class.parse_tags("Chill, #party,\n competitive , chill,,")).to eq(
+        ["chill", "party", "competitive"],
+      )
+    end
+
+    it "is found by its name, an alias or a tag, every word typed narrowing it" do
+      template = user.game_templates.create!(
+        name:    "Wingspan",
+        aliases: ["Birds"],
+        tags:    ["chill", "engine building"],
+      )
+
+      expect(template).to be_matches("CHILL")
+      expect(template).to be_matches("engine")
+      expect(template).to be_matches("birds chill")
+      expect(template).to be_matches("wing")
+      expect(template).not_to be_matches("chill party")
+      expect(template).to be_matches("  ")
+    end
+  end
 end

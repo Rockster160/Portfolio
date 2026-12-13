@@ -290,7 +290,7 @@ final class WatchStore: ObservableObject {
   private func loggedLately(_ link: HotLink) -> Bool {
     let since = Date().addingTimeInterval(-Self.undoWindow)
     if let press = presses[link.id], press.undo != true, press.status != .failed, press.at > since { return true }
-    guard let name = link.loggedName, let at = logged[name] else { return false }
+    guard let key = link.loggedKey, let at = logged[key] else { return false }
     return at > since
   }
 
@@ -298,9 +298,9 @@ final class WatchStore: ObservableObject {
   /// server has its own press; until then, or when its press didn't go, it shows the press.
   func mark(for link: HotLink) -> Press? {
     let press = presses[link.id]
-    guard let name = link.loggedName else { return press }
+    guard let key = link.loggedKey else { return press }
     if let press, press.status != .done { return press }
-    let real = logged[name].map { Press(at: $0, status: .done) }
+    let real = logged[key].map { Press(at: $0, status: .done) }
     if let press, press.undo != true, press.at > (real?.at ?? .distantPast) { return press }
     return real
   }
@@ -409,8 +409,8 @@ final class WatchStore: ObservableObject {
   /// The real time each log link's event was last logged. On opening it's fetched at most once a
   /// minute; a log or a take-back landing, or the refresh button, fetches it straight away.
   func fetchLogged(force: Bool = false) {
-    let names = Set(library.compactMap(\.loggedName)).sorted()
-    guard signedIn, !names.isEmpty else { return }
+    let keys = Set(library.compactMap(\.loggedKey)).sorted()
+    guard signedIn, !keys.isEmpty, let json = try? JSONEncoder().encode(keys) else { return }
     guard !fetchingLogged else {
       fetchLoggedAgain = fetchLoggedAgain || force
       return
@@ -421,7 +421,7 @@ final class WatchStore: ObservableObject {
     Task {
       if let reply = try? await APIClient.shared.get(
         "api/ios/logs",
-        query: ["names": names.joined(separator: ",")],
+        query: ["keys": String(decoding: json, as: UTF8.self)],
         as: LoggedReply.self,
       ) {
         loggedFetchedAt = started
@@ -441,7 +441,7 @@ final class WatchStore: ObservableObject {
     logged = Dictionary(rows.compactMap { row in row.at.map { (row.name.lowercased(), $0) } }) { first, _ in first }
     SharedStore.save(logged.map { Logged(name: $0.key, at: $0.value) }, key: Self.loggedKey)
     var changed = presses
-    for link in library where link.loggedName != nil {
+    for link in library where link.loggedKey != nil {
       guard let press = changed[link.id], press.status == .done, let doneAt = press.doneAt, doneAt < started else { continue }
       changed[link.id] = nil
     }
@@ -454,9 +454,9 @@ final class WatchStore: ObservableObject {
   /// A log or a take-back the server now has: a take-back clears the time it took back at once,
   /// and either one fetches the real times again.
   private func landed(_ press: Press, on linkId: String) {
-    guard let link = library.first(where: { $0.id == linkId }), let name = link.loggedName else { return }
-    if press.undo == true, let at = logged[name], at > press.at.addingTimeInterval(-Self.undoWindow) {
-      logged[name] = nil
+    guard let link = library.first(where: { $0.id == linkId }), let key = link.loggedKey else { return }
+    if press.undo == true, let at = logged[key], at > press.at.addingTimeInterval(-Self.undoWindow) {
+      logged[key] = nil
     }
     fetchLogged(force: true)
   }

@@ -13,7 +13,7 @@ import { textColorFor } from "./colors";
 import { openSheet, closeSheet } from "./sheet";
 import { keypadHtml, wireKeypad } from "./keypad";
 import { mountPlayerEditor } from "./player_editor";
-import { pickAndInsertPhoto, wirePhotoPasteAndDrop } from "./setup_photos";
+import { NOTES, notesHtml as drawnNotes, playerCountShown as countShown, playerCountHtml as countHtml, helpButtonHtml, makeNotesEditor } from "./notes_editor";
 import { parsePhases, phasesText, positionOf, playerIndexAt, advance, pickLead } from "./phases";
 import { esc, clock, ago, buzz, localInputValue } from "./util";
 
@@ -192,40 +192,18 @@ function boot() {
   // on setting out the table). Either is a tap away at any point, since setting
   // out the table can change who sits where. The game clock starts from "Start
   // first turn", so neither counts as playing.
-  const NOTES = {
-    order_notes: { html: "order_html", byPlayers: "order_html_by_players", placeholder: "How turn order goes and who starts" },
-    setup_notes: { html: "setup_html", byPlayers: "setup_html_by_players", placeholder: "Setup notes" },
-  };
+  const playerCountShown = () => countShown(play(), { picked: ui.playerCount, seated: players().length });
+  const notesHtml = (field) => drawnNotes(play(), field, playerCountShown());
+  const playerCountHtml = (field) => countHtml(play(), field, playerCountShown());
 
-  // Notes that change with how many are playing come drawn for every count.
-  // The one shown is whatever was tapped, else how many are seated.
-  function playerCountShown() {
-    if (ui.playerCount) return ui.playerCount;
-    const counts = Object.keys(play().setup_html_by_players || play().order_html_by_players || {}).map(Number);
-    if (!counts.length) return players().length;
-    return Math.min(Math.max(players().length, Math.min(...counts)), Math.max(...counts));
-  }
-
-  function notesHtml(field) {
-    const byPlayers = play()[NOTES[field].byPlayers];
-    return byPlayers?.[playerCountShown()] ?? play()[NOTES[field].html];
-  }
-
-  function playerCountHtml(field) {
-    const byPlayers = play()[NOTES[field].byPlayers];
-    if (!byPlayers) return "";
-    const shown = playerCountShown();
-    return `
-      <div class="games-player-count">
-        <div class="games-field-label">Players</div>
-        <div class="games-segmented" role="group" aria-label="Players">
-          ${Object.keys(byPlayers).map((count) => `
-            <button type="button" data-player-count="${count}" aria-pressed="${Number(count) === shown}">${count}</button>
-          `).join("")}
-        </div>
-      </div>
-    `;
-  }
+  const notesEditor = makeNotesEditor({
+    templateId: () => play().game_template_id,
+    onSaved: (changed) => {
+      store.patchActivePlay(changed);
+      saveStoreSnapshot(store);
+    },
+    onFailed: () => toast("Couldn't save - check the connection"),
+  });
 
   function renderSetup() {
     const unsynced = stuckCount();
@@ -234,9 +212,9 @@ function boot() {
     // A game with no setup notes opens straight into writing them, once.
     if (tab === "setup" && !ui.setupOpened) {
       ui.setupOpened = true;
-      if (template && !play().setup_notes) startEditing("setup_notes");
+      if (template && !play().setup_notes) notesEditor.start("setup_notes", "");
     }
-    const editing = ui.editing;
+    const editing = notesEditor.field;
     const next = tab === "players"
       ? '<button type="button" class="games-btn games-btn-primary games-setup-go" data-setup-tab="setup">Setup ›</button>'
       : `<button type="button" class="games-btn games-btn-primary games-setup-go" data-setup-start ${players().length ? "" : "disabled"}>Start first turn ›</button>`;
@@ -258,11 +236,12 @@ function boot() {
       ${editing ? `
         <div class="games-setup-doc games-setup-edit">
           <textarea data-notes-editor class="emoji-autocomplete" spellcheck="true"
-            placeholder="${NOTES[editing].placeholder}">${esc(ui.draft)}</textarea>
+            placeholder="${NOTES[editing].placeholder}">${esc(notesEditor.draft)}</textarea>
         </div>
         <div class="games-play-foot">
+          ${helpButtonHtml()}
           <button type="button" class="games-btn" data-notes-photo>Add photo</button>
-          <button type="button" class="games-btn" data-notes-done data-submit-shortcut>Done</button>
+          <button type="button" class="games-btn" data-notes-done>Done</button>
           ${next}
         </div>
       ` : tab === "players" ? `
@@ -293,7 +272,8 @@ function boot() {
       btn.addEventListener("click", () => goToSetupTab(btn.dataset.setupTab));
     });
     root.querySelector("[data-notes-edit]")?.addEventListener("click", (e) => {
-      startEditing(e.currentTarget.dataset.notesEdit);
+      const field = e.currentTarget.dataset.notesEdit;
+      notesEditor.start(field, play()[field]);
       render();
     });
     root.querySelector("[data-notes-done]")?.addEventListener("click", () => goToSetupTab(tab));
@@ -304,7 +284,10 @@ function boot() {
         render();
       });
     });
-    if (editing) { wireNotesEditor(); return; }
+    if (editing) {
+      notesEditor.wire(root.querySelector("[data-notes-editor]"), root.querySelector("[data-notes-photo]"), () => goToSetupTab(tab));
+      return;
+    }
     if (tab !== "players") return;
 
     const editor = mountPlayerEditor(root.querySelector("[data-setup-editor]"), {
@@ -317,7 +300,7 @@ function boot() {
   }
 
   async function startFirstTurn() {
-    if (!(await leaveNotes())) return;
+    if (!(await notesEditor.leave())) return;
     if (!players().length) { goToSetupTab("players"); return; }
     const startedAt = new Date();
     const minutes = Math.round((startedAt - new Date(play().setup_started_at)) / 60000);
@@ -328,65 +311,9 @@ function boot() {
   }
 
   async function goToSetupTab(tab) {
-    if (!(await leaveNotes())) return;
+    if (!(await notesEditor.leave())) return;
     ui.setupTab = tab;
     render();
-  }
-
-  // The notes belong to the game, so what's written while setting up is there
-  // next time too. Each pause in typing saves; leaving waits for the last save
-  // and stays put if it couldn't land, so nothing typed is lost.
-  let savedNotes = null;
-  let notesSaving = Promise.resolve(true);
-  let notesTimer = null;
-
-  function startEditing(field) {
-    ui.editing = field;
-    ui.draft = play()[field] || "";
-    savedNotes = ui.draft;
-  }
-
-  function wireNotesEditor() {
-    const textarea = root.querySelector("[data-notes-editor]");
-    const photo = root.querySelector("[data-notes-photo]");
-    photo.addEventListener("click", () => pickAndInsertPhoto(play().game_template_id, textarea, photo));
-    wirePhotoPasteAndDrop(play().game_template_id, textarea, photo);
-    textarea.addEventListener("input", () => {
-      ui.draft = textarea.value;
-      clearTimeout(notesTimer);
-      notesTimer = setTimeout(saveNotes, 800);
-    });
-    if (!ui.draft) textarea.focus();
-  }
-
-  function saveNotes() {
-    clearTimeout(notesTimer);
-    const field = ui.editing;
-    const notes = ui.draft;
-    if (!field || notes == null || notes === savedNotes) return notesSaving;
-    notesSaving = notesSaving.then(async () => {
-      try {
-        const saved = await api.saveNotes(play().game_template_id, field, notes);
-        savedNotes = notes;
-        const { html, byPlayers } = NOTES[field];
-        store.patchActivePlay({ [field]: saved[field], [html]: saved[html], [byPlayers]: saved[byPlayers] });
-        saveStoreSnapshot(store);
-        return true;
-      } catch (e) {
-        toast("Couldn't save - check the connection");
-        return false;
-      }
-    });
-    return notesSaving;
-  }
-
-  // Resolves false, staying in the editor, when the last save didn't land.
-  async function leaveNotes() {
-    if (!ui.editing) return true;
-    if (!(await saveNotes())) return false;
-    ui.editing = null;
-    ui.draft = null;
-    return true;
   }
 
   function openSetupNotesSheet() {

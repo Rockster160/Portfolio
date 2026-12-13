@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="<%= @data[:name] %>">
+  <%= render "arcana/favicon", title: @data[:name] %>
   <title><%= @data[:name] %></title>
   <style>
     * { box-sizing: border-box; }
@@ -247,13 +247,20 @@
     function held(link) {
       if (link.hold_to_run) return pressed(link)
       if (link.hold) return link.hold
-      if (link.action.kind === "log" && link.action.value) return { kind: "unlog", value: link.action.value }
+      if (link.action.kind === "log" && link.action.value) {
+        return { kind: "unlog", value: link.action.value, notes: link.action.notes }
+      }
       return null
     }
 
-    function loggedName(link) {
-      var name = link.action.kind === "log" && (link.action.value || "").trim()
-      return name ? name.toLowerCase() : null
+    // A log is looked up by its name and its notes, as the server keys it: a Drink noted
+    // "Sprite Zero" keeps its own time apart from the Drink noted "Pepsi Zero".
+    function loggedKey(link) {
+      if (link.action.kind !== "log") return null
+      var parts = [link.action.value, link.action.notes].map(function(part) {
+        return (part || "").replace(/\s+/g, " ").trim().toLowerCase()
+      }).filter(Boolean)
+      return link.action.value && parts.length ? parts.join("\n") : null
     }
 
     // The same item the watch queues for each kind.
@@ -285,6 +292,7 @@
           break
         case "unlog":
           item.key = action.value
+          item.text = action.notes
           break
         default:
           return null
@@ -302,7 +310,7 @@
     // the server has its own press; until then, or when its press didn't go, it shows the press.
     function mark(link) {
       var press = presses[link.id]
-      var name = loggedName(link)
+      var name = loggedKey(link)
       if (!name) return press
       if (press && press.status !== "done") return press
       var real = logged[name] ? { at: logged[name], status: "done" } : null
@@ -521,7 +529,7 @@
       var since = Date.now() - UNDO_WINDOW
       var press = presses[link.id]
       if (press && !press.undo && press.status !== "failed" && press.at > since) return true
-      var name = loggedName(link)
+      var name = loggedKey(link)
       return !!(name && logged[name] > since)
     }
 
@@ -669,7 +677,7 @@
     // A take-back the server has clears the time it took back at once, and either a log or
     // a take-back fetches the real times again.
     function landed(press, link) {
-      var name = link && loggedName(link)
+      var name = link && loggedKey(link)
       if (!name) return
       if (press.undo && logged[name] > press.at - UNDO_WINDOW) delete logged[name]
       refresh(false)
@@ -694,7 +702,7 @@
         Object.keys(presses).forEach(function(id) {
           var press = presses[id]
           var link = library[id]
-          if (link && loggedName(link) && press.status === "done" && press.doneAt && press.doneAt < started) delete presses[id]
+          if (link && loggedKey(link) && press.status === "done" && press.doneAt && press.doneAt < started) delete presses[id]
         })
         store(PRESSES, presses)
         if (pressedRefresh) buzz(15)

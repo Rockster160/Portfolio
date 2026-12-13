@@ -1,7 +1,6 @@
 // Photos in a game's setup notes. "Add photo", a pasted picture, or one
 // dropped on the box all upload to the game and drop the markdown that shows
-// it in at the cursor. Used by the settings page (wired below) and the setup
-// screen of a live play.
+// it in at the cursor. Wired by the notes editor wherever it's open.
 import { api } from "./api";
 
 export function pickAndInsertPhoto(templateId, textarea, button) {
@@ -63,19 +62,4 @@ function insertAtCursor(textarea, text) {
   textarea.focus();
   // Typing is what saves an editor that saves as it goes.
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
-}
-
-function boot() {
-  document.querySelectorAll("[data-games-setup-photo]").forEach((button) => {
-    const textarea = button.closest("details, form")?.querySelector("[data-games-setup-notes]");
-    if (!textarea) return;
-    button.addEventListener("click", () => pickAndInsertPhoto(button.dataset.templateId, textarea, button));
-    wirePhotoPasteAndDrop(button.dataset.templateId, textarea, button);
-  });
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", boot);
-} else {
-  boot();
 }
