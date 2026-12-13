@@ -231,6 +231,21 @@ RSpec.describe GamesController do
       expect(templates.to_h { |t| [t["name"], t["setup"]] }).to eq("Slime Colony" => true, "Risk" => false)
     end
 
+    it "hands New game each game's setup notes drawn for every player count, to show under its rules" do
+      template.update!(setup_notes: "Deal **{{ players > 2 ? 5 : 4 }}** slimes")
+      user.game_templates.create!(name: "Risk", order_notes: "Youngest starts")
+
+      get new_game_path
+
+      templates = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-games-templates-json]").text)
+      notes = templates.to_h { |t| [t["name"], t["notes"]] }
+      expect(notes["Risk"]).to be_nil
+      expect(notes["Slime Colony"]["setup_html_by_players"].values_at("2", "3")).to match([
+        a_string_including("<strong>4</strong>"),
+        a_string_including("<strong>5</strong>"),
+      ])
+    end
+
     it "does not show another user's game" do
       other = create(:user).game_templates.create!(name: "Risk", setup_notes: "Their secret setup")
 

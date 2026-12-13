@@ -8,6 +8,7 @@
 import { api } from "./api";
 import { parseDice } from "./dice";
 import { esc, uuid, keepAboveKeyboard, matchesQuery } from "./util";
+import { notesHtml, playerCountHtml, playerCountShown } from "./notes_editor";
 
 const DICE_CHOICES = [
   { value: "", label: "None" },
@@ -69,12 +70,14 @@ function boot() {
     settingsOpen: false,
     diceOther: false,
     players: [],
+    setupCount: null,
   };
 
   const nameInput = root.querySelector("[data-games-template-input]");
   const chipsEl = root.querySelector("[data-games-template-chips]");
   const newHint = root.querySelector("[data-games-new-hint]");
   const settingsEl = root.querySelector("[data-games-settings]");
+  const setupEl = root.querySelector("[data-games-setup-notes]");
   const startBtn = root.querySelector("[data-games-start]");
   keepAboveKeyboard(root.querySelector(".games-actionbar"));
 
@@ -131,6 +134,7 @@ function boot() {
 
   function selectTemplate(t) {
     state.templateId = t.id;
+    state.setupCount = null;
     nameInput.value = t.name;
     state.settings = settingsFrom(t);
     fillPlayersFrom(t);
@@ -260,6 +264,30 @@ function boot() {
     });
   }
 
+  // ---------- setup notes ----------
+
+  // A picked game's setup notes sit under its rules, as they read at the
+  // table, so the box can be set out before Set up. Notes that change with
+  // the player count start at how many played last time.
+  function drawSetupNotes() {
+    const notes = templates.find((t) => t.id === state.templateId)?.notes;
+    setupEl.hidden = !notes;
+    if (!notes) return;
+
+    const count = playerCountShown(notes, { picked: state.setupCount, seated: state.players.length || 2 });
+    setupEl.innerHTML = `
+      <div class="games-field-label">Setup</div>
+      ${playerCountHtml(notes, "setup_notes", count)}
+      <div class="games-setup-doc">${notesHtml(notes, "setup_notes", count)}</div>
+    `;
+    setupEl.querySelectorAll("[data-player-count]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.setupCount = Number(btn.dataset.playerCount);
+        drawSetupNotes();
+      });
+    });
+  }
+
   // ---------- start ----------
 
   function validate() {
@@ -274,6 +302,7 @@ function boot() {
   function refresh() {
     drawChips();
     drawSettings();
+    drawSetupNotes();
     validate();
   }
 

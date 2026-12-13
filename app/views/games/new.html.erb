@@ -28,6 +28,7 @@
           aliases:      t.aliases,
           tags:         t.tags,
           setup:        t.setup? || t.order_notes.present?,
+          notes:        (t.rendered_notes.slice(:setup_html, :setup_html_by_players) if t.setup?),
           last_players: Array(@last_players[t.id]).map { |p| p.slice("name", "color", "team") },
         }
       }.to_json %>
@@ -41,6 +42,8 @@
     </section>
 
     <section class="games-field-block" data-games-settings></section>
+
+    <section class="games-field-block" data-games-setup-notes hidden></section>
 
     <div class="games-actionbar">
       <div>
