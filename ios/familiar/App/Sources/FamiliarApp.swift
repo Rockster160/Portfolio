@@ -18,6 +18,9 @@ struct FamiliarApp: App {
         }
     }
     .onChange(of: scenePhase) { _, phase in
+      // The page can't tell a Mac window behind other apps from one being read, and only a page
+      // in front marks a thread read, which takes its notifications off the other devices.
+      model.shell.emit("familiar:active", detail: ["active": phase == .active])
       switch phase {
       case .active: model.didBecomeActive()
       case .background:

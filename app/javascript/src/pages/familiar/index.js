@@ -16,6 +16,7 @@
 // the no-DOM-redraw-on-sync rule.
 
 import { Monitor } from "../dashboard/cells/monitor";
+import { beingLookedAt, watchLooking } from "./looking";
 import {
   loadMessages,
   upsertPersisted,
@@ -1939,7 +1940,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // app icon.
   //
   // "Caught up" needs all three: something new arrived, the window is actually
-  // being looked at, and the thread is scrolled to the bottom. A message that
+  // being looked at (in front, not just visible behind other windows), and the
+  // thread is scrolled to the bottom. A message that
   // lands while the app is backgrounded, or while they're reading history
   // further up, has NOT been read — marking it would delete the one signal
   // telling them to come back.
@@ -1950,7 +1952,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // number that the app itself showed nowhere.
   function markCurrentReadIfCaughtUp() {
     if (!unseenInCurrent || !atBottom) return;
-    if (document.visibilityState !== "visible") return;
+    if (!beingLookedAt()) return;
 
     unseenInCurrent = false;
     markConversationRead(currentConversationId);
@@ -4266,6 +4268,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   window.addEventListener("online", scheduleDrain);
   window.addEventListener("focus", scheduleDrain);
+  watchLooking(markCurrentReadIfCaughtUp);
 
   async function refetchHistory() {
     if (!navigator.onLine || !messagesUrl) return;
