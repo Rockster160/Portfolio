@@ -447,10 +447,21 @@ html:has(.ctr-spells.act-index) {
 }
 
 .list-sync-status {
+  // Always holds its one line, shown or not, so the rows below never move
+  // while a tap is being synced. It sits in the title's bottom padding.
+  height: 18px;
+  margin-top: -10px;
+  line-height: 18px;
   text-align: center;
   font-size: 13px;
   color: $grey-blue;
-  padding: 2px 0 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  &.quiet {
+    visibility: hidden;
+  }
 
   &.offline {
     color: $text-color;
@@ -458,9 +469,17 @@ html:has(.ctr-spells.act-index) {
   }
 }
 
-// A row whose change hasn't reached the server yet.
-.list-container .list-items .list-item-container.item-pending .list-item {
+// A row whose change hasn't reached the server yet. Drawn over the row rather
+// than as a border, so the text doesn't shift or rewrap.
+.list-container .list-items .list-item-container.item-pending .list-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   border-left: 3px dashed rgba($grey-blue, 0.7);
+  border-radius: 5px 0 0 5px;
+  pointer-events: none;
 }
 
 @keyframes pulse {

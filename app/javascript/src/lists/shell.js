@@ -95,7 +95,7 @@ function cleanHtml(el) {
   const status = copy.querySelector(".list-sync-status");
   if (status) {
     status.textContent = "";
-    status.classList.add("hidden");
+    status.classList.add("quiet");
   }
   return copy.outerHTML;
 }
@@ -146,7 +146,9 @@ function renderStatus() {
   if (waiting > 0) parts.push(waiting + " waiting");
 
   el.textContent = parts.join(" · ");
-  el.classList.toggle("hidden", parts.length === 0);
+  // A page kept offline may still carry "hidden", which would drop the line.
+  el.classList.remove("hidden");
+  el.classList.toggle("quiet", parts.length === 0);
   el.classList.toggle("offline", offline());
 
   clearInterval(ageTimer);

@@ -18,7 +18,7 @@
       <a href="<%= edit_list_path(list) %>" class="btn pull-right">Edit</a>
     </div>
     <div class="list-title"><%= list.name.titleize %></div>
-    <div class="list-sync-status hidden" aria-live="polite"></div>
+    <div class="list-sync-status quiet" aria-live="polite"></div>
     <div class="list-description"><%= auto_link list.description %></div>
     <% if list.collaborators.any? %>
       <div class="collaborators pull-left text-left">
