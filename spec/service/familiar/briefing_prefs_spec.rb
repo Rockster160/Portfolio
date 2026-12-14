@@ -159,7 +159,13 @@ RSpec.describe Familiar::BriefingPrefs do
 
       expect(seed).to include("#{Familiar::TodayBriefing::CUSTOM_HEADING}\nGet some exercise in today.\n\nWEATHER")
       expect(seed).to include(Familiar::TodayBriefing::WRITING_RULES[:custom])
-      expect(seed).not_to include(Familiar::TodayBriefing::CLEAR_DAY)
+    end
+
+    it "says the day is clear when the weather is all there is", :aggregate_failures do
+      allow(WeatherService).to receive_messages(week_outlook: "", today_figures: { notable: "Today: snow" })
+      seed = Familiar::TodayBriefing.seed(user, chat)
+
+      expect(seed).to include("#{Familiar::TodayBriefing::CLEAR_DAY}\n\nWEATHER")
     end
 
     it "says the day is clear before their lines when they are all there is", :aggregate_failures do

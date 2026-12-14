@@ -172,6 +172,19 @@ RSpec.describe Dispel do
         expect(ActionEvent.exists?(coffee.id)).to be(true)
       end
 
+      it "picks one named for the words over a newer one that only touched something by that name" do
+        pressed = did("Whisper Quiet Btn") {
+          ActionEvent.create!(user: user, name: "Nap", timestamp: Time.current, data: {})
+        }
+        answered = did("answer Set Whisper to Home?") {
+          ActionEvent.create!(user: user, name: "Quiet", timestamp: Time.current, data: {})
+        }
+
+        expect(described_class.call(user, "quiet")).to eq("Reverted Whisper Quiet Btn")
+        expect(ActionEvent.exists?(pressed.id)).to be(false)
+        expect(ActionEvent.exists?(answered.id)).to be(true)
+      end
+
       it "matches on what was touched when the label doesn't say" do
         list = create(:list, user: user)
         event = did("hmm") { ActionEvent.create!(user: user, name: "Shower", timestamp: Time.current, data: {}) }

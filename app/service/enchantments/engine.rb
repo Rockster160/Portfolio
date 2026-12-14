@@ -17,6 +17,9 @@ module Enchantments
   class Engine
     MAX_DEPTH = 15
     DEPTH_KEY = :enchantments_depth
+    # How many slots one skip may pass over to reach one still ahead: a
+    # schedule held for days still lands, and one that can't is left there.
+    SKIP_LIMIT = 100
 
     attr_reader :object
 
@@ -693,11 +696,22 @@ module Enchantments
       every = clock.every(timer)
       slots_left = record["fired_at"].blank? || timer["each_slot"]
       if scheduled?(timer) && slots_left && record["override"].blank?
-        record["skip"] = record["skip"].to_i + 1
+        skip_past_now(timer, record, clock, armed_at)
       elsif every
         record["override"] = iso([due, @now].max + every)
       else
         record["skipped"] = true
+      end
+    end
+
+    # A held timer's next slot can already be behind the clock, and passing
+    # over only that one leaves it waiting on another slot that has also gone
+    # by. So the skip goes on to the first slot still ahead.
+    def skip_past_now(timer, record, clock, armed_at)
+      SKIP_LIMIT.times do
+        record["skip"] = record["skip"].to_i + 1
+        due = clock.due(timer, record, armed_at)
+        break if due.nil? || due > @now
       end
     end
 

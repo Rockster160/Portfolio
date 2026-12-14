@@ -261,9 +261,12 @@ module Familiar
     end
 
     # Whether anything about the day itself is in there, as opposed to only
-    # their own lines.
+    # their own lines. The sky isn't something on the day: given nothing but
+    # "Today: snow", the model has no day to tell them about.
     def day?(facts)
-      block(facts.merge(order: ordered(facts).reject { |line| line[:text] })).present?
+      parts = ordered(facts).reject { |line| line[:text] || line[:part] == :weather }
+      # An empty order reads as the default one, which has the sky back in it.
+      parts.any? && block(facts.merge(order: parts)).present?
     end
 
     # Facts from before the order was written down read in the default order.

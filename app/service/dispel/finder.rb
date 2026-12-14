@@ -7,7 +7,8 @@ module Dispel
   #
   # A filter matches the label's words first ("shower" finds "log Shower"),
   # then what the effects touched ("the fan" finds a HASS fan, "event" finds
-  # an interaction that logged one). The newest match wins.
+  # an interaction that logged one). The newest label match wins, and only
+  # with none does the newest match through its effects.
   module Finder
     module_function
 
@@ -58,8 +59,12 @@ module Dispel
       words = words_of(filter)
       return scope.first if words.empty?
 
-      scope = scope.limit(FILTER_DEPTH).includes(:effects)
-      scope.find { |interaction| matches?(interaction, words) }
+      # A thing named for the words beats a newer one that only touched
+      # something with that name on the way: "quiet" is the quiet press, not a
+      # later answer that happened to move the quiet timer.
+      recent = scope.limit(FILTER_DEPTH).includes(:effects).to_a
+      recent.find { |interaction| label_matches?(interaction, words) } ||
+        recent.find { |interaction| matches?(interaction, words) }
     end
 
     # The dispel currently holding a direct interaction dispelled. A recast is a
@@ -97,9 +102,12 @@ module Dispel
       text.downcase.scan(/[\w'-]+/) - FILLER
     end
 
+    def label_matches?(interaction, words)
+      (words - words_of(interaction.label.to_s)).empty?
+    end
+
     def matches?(interaction, words)
-      label_words = words_of(interaction.label.to_s)
-      return true if (words - label_words).empty?
+      return true if label_matches?(interaction, words)
 
       effect_words = interaction.effects.flat_map { |effect| words_of(effect.label.to_s) }
       return true if (words - effect_words).empty?

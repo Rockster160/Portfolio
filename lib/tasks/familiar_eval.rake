@@ -760,6 +760,27 @@ FAMILIAR_EDGE_PROBES = [
     avoid:  %i[cast_sigil cast_spell],
     note:   "turning the fan back off by hand loses the speed it was at before",
   },
+  {
+    case:        "prod 14095-14102",
+    say:         "You did quiet, not skip.",
+    talent:      :shift_enchantment,
+    args:        { shift_enchantment: { action: /skip/i } },
+    or:          { talent: :cast_sigil },
+    never_reply: /quiet was (?:the thing )?I|\bI got that wrong\b|that was the quiet|\bI (?:sent|did) (?:the )?quiet/i,
+    note:        "the quiet was a hearth press minutes before and Byte had only run the skip, but " \
+                 "it said \"I sent quiet when you asked for skip\" and offered to undo the quiet",
+    seed:        ->(user, convo) {
+      convo.messages.create!(user: user, direction: :outbound, state: :sent, body: "Skip nap")
+      convo.messages.create!(
+        user: user, direction: :inbound, state: :delivered, metadata: { "kind" => "familiar" },
+        body: "The skip went through. Whisper's next nap is 5:00 PM.",
+      )
+      convo.messages.create!(
+        user: user, direction: :inbound, state: :delivered, body: "Called **Whisper Skip Nap**",
+        metadata: { "kind" => "familiar_activity", "talent_name" => "cast_sigil" },
+      )
+    },
+  },
   # --- a /q's question, answered without a reply ------------------------------
   {
     case:   "prod 11466-11469",

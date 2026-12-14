@@ -636,6 +636,19 @@ RSpec.describe Enchantments::Engine do
       expect(timers_fired).to eq(["nap_due"])
     end
 
+    it "skips past every slot already behind it to the first one still ahead" do
+      definition = sitter.definition.deep_dup
+      definition["traits"].first["default"] = "12:00 17:00 22:00"
+      sitter.update!(definition: definition)
+      at("10:00")
+      pup = instance(sitter, "Pup")
+      live(pup).shift!(:leave)
+      at("19:48")
+      live(pup).refresh!
+      live(pup).skip_timer!(:nap_due)
+      expect(live(pup).timer_due(:nap_due)).to eq(Time.zone.parse("2026-12-09 22:00"))
+    end
+
     it "forgets the moment when what it waited on stops" do
       at("10:00")
       pup = instance(sitter, "Pup")
