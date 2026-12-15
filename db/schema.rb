@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_13_000403) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_15_193431) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -799,6 +799,11 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_13_000403) do
     t.date "dismissed_until"
     t.text "tags", default: [], null: false, array: true
     t.jsonb "who_did_it", default: {}, null: false
+    t.integer "priority_bump"
+    t.datetime "priority_bumped_at"
+    t.integer "escalate_after_days"
+    t.integer "escalate_to"
+    t.integer "skip_if_done_within_days"
     t.index ["archived_at"], name: "index_chores_on_archived_at"
     t.index ["assigned_to_user_id"], name: "index_chores_on_assigned_to_user_id"
     t.index ["chore_household_id", "archived_at"], name: "index_chores_on_chore_household_id_and_archived_at"
@@ -829,6 +834,17 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_13_000403) do
     t.integer "total_pennies"
     t.jsonb "scores"
     t.index ["user_id"], name: "index_climbs_on_user_id"
+  end
+
+  create_table "companies", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.text "code", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_companies_on_user_and_name", unique: true
+    t.index ["user_id", "code"], name: "index_companies_on_user_id_and_code", unique: true
+    t.index ["user_id"], name: "index_companies_on_user_id"
   end
 
   create_table "contact_tags", force: :cascade do |t|
@@ -1454,6 +1470,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_13_000403) do
     t.text "notes"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "company_id", null: false
+    t.index ["company_id"], name: "index_invoices_on_company_id"
     t.index ["user_id"], name: "index_invoices_on_user_id"
   end
 
@@ -2567,6 +2585,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_13_000403) do
   add_foreign_key "chores", "users", column: "assigned_to_user_id"
   add_foreign_key "chores", "users", column: "created_by_user_id"
   add_foreign_key "ciphers", "users"
+  add_foreign_key "companies", "users"
   add_foreign_key "contact_tags", "contacts"
   add_foreign_key "contact_tags", "tags"
   add_foreign_key "conversation_actions", "conversations"
@@ -2621,6 +2640,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_13_000403) do
   add_foreign_key "interview_preps", "agenda_items"
   add_foreign_key "interview_preps", "job_applications"
   add_foreign_key "interview_preps", "messages", on_delete: :nullify
+  add_foreign_key "invoices", "companies"
   add_foreign_key "invoices", "users"
   add_foreign_key "job_applications", "users"
   add_foreign_key "job_notes", "job_applications"

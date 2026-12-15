@@ -492,6 +492,17 @@ export function renderMultiSelect(container, message) {
     container.appendChild(row);
   });
 
+  // What the rest of the request does once these are tapped. Only while a row
+  // is still waiting: after the tap it has run, and has rows of its own.
+  const then = Array.isArray(meta.then) ? meta.then : [];
+  const waiting = buttons.some((b) => (b.status || "pending") === "pending");
+  if (then.length > 0 && waiting && !expired) {
+    const next = document.createElement("div");
+    next.className = "familiar-msg-action-then";
+    next.textContent = `Then: ${then.join(", ")}`;
+    container.appendChild(next);
+  }
+
   // Confirm mode: one Send button submits the whole checked set at once, so
   // the recipient can pick several options before answering. Only shown while
   // rows remain live.

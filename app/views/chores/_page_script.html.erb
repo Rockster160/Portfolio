@@ -4092,6 +4092,10 @@
     setCooldownSeconds(0);
     setPillValue("freq", "never");
     setPillValue("priority", "normal");
+    setPillValue("priority_bump", "");
+    setField("escalate_after_days", "");
+    setField("escalate_to", "high");
+    setField("skip_if_done_within_days", "");
     setPillValue("show_on_today_view", "when_scheduled");
     setPillValue("hot_eligibility", "when_available");
     setPillValue("sharing_mode", "household");
@@ -4221,7 +4225,13 @@
     setField("reward_pebbles", reward);
     const oneOffCb = editForm.querySelector('[data-field="one_off"]');
     if (oneOffCb) oneOffCb.checked = !!c.one_off;
-    setPillValue("priority", c.priority || "normal");
+    // `priority` is what it ranks at now, a bump or escalation included; the
+    // form edits the chore's own.
+    setPillValue("priority", c.base_priority || c.priority || "normal");
+    setPillValue("priority_bump", c.priority_bump || "");
+    setField("escalate_after_days", c.escalate_after_days || "");
+    setField("escalate_to", c.escalate_to || "high");
+    setField("skip_if_done_within_days", c.skip_if_done_within_days || "");
     setPillValue("sharing_mode", c.sharing_mode || "household");
     setPillValue("assigned_to_user_id", c.assigned_to_user_id || "");
     setPillValue("show_on_today_view", c.show_on_today_view || "when_scheduled");
@@ -4684,6 +4694,10 @@
         starts_on: getField("starts_on") || null,
         marked_due_at: getField("marked_due_at") || null,
         priority: getField("priority") || "normal",
+        priority_bump: getField("priority_bump") || "",
+        escalate_after_days: getField("escalate_after_days") || "",
+        escalate_to: getField("escalate_after_days") ? getField("escalate_to") : "",
+        skip_if_done_within_days: getField("skip_if_done_within_days") || "",
         show_on_today_view: getField("show_on_today_view") || "when_scheduled",
         hot_eligibility: getField("hot_eligibility") || "when_available",
         sharing_mode: sharingMode,

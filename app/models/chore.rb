@@ -2,35 +2,40 @@
 #
 # Table name: chores
 #
-#  id                  :bigint           not null, primary key
-#  aliases             :jsonb            not null
-#  archived_at         :datetime
-#  dismissed_until     :date
-#  hot_eligibility     :integer          default("when_available"), not null
-#  icon                :text
-#  marked_due_at       :datetime
-#  name                :text             not null
-#  notes               :text
-#  notes_template      :text
-#  one_off             :boolean          default(FALSE), not null
-#  priority            :integer          default("normal"), not null
-#  recurrence          :jsonb
-#  reward_pebbles      :integer          default(0), not null
-#  sharing_mode        :integer          default("personal"), not null
-#  short_name          :text
-#  show_on_today_view  :integer          default("when_scheduled"), not null
-#  sort_order          :integer
-#  starts_on           :date
-#  tags                :text             default([]), not null, is an Array
-#  target_count        :integer          default(1), not null
-#  threshold_seconds   :integer
-#  who_did_it          :jsonb            not null
-#  created_at          :datetime         not null
-#  updated_at          :datetime         not null
-#  assigned_to_user_id :bigint
-#  chore_household_id  :bigint           not null
-#  created_by_user_id  :bigint           not null
-#  parent_chore_id     :bigint
+#  id                       :bigint           not null, primary key
+#  aliases                  :jsonb            not null
+#  archived_at              :datetime
+#  dismissed_until          :date
+#  escalate_after_days      :integer
+#  escalate_to              :integer
+#  hot_eligibility          :integer          default("when_available"), not null
+#  icon                     :text
+#  marked_due_at            :datetime
+#  name                     :text             not null
+#  notes                    :text
+#  notes_template           :text
+#  one_off                  :boolean          default(FALSE), not null
+#  priority                 :integer          default("normal"), not null
+#  priority_bump            :integer
+#  priority_bumped_at       :datetime
+#  recurrence               :jsonb
+#  reward_pebbles           :integer          default(0), not null
+#  sharing_mode             :integer          default("personal"), not null
+#  short_name               :text
+#  show_on_today_view       :integer          default("when_scheduled"), not null
+#  skip_if_done_within_days :integer
+#  sort_order               :integer
+#  starts_on                :date
+#  tags                     :text             default([]), not null, is an Array
+#  target_count             :integer          default(1), not null
+#  threshold_seconds        :integer
+#  who_did_it               :jsonb            not null
+#  created_at               :datetime         not null
+#  updated_at               :datetime         not null
+#  assigned_to_user_id      :bigint
+#  chore_household_id       :bigint           not null
+#  created_by_user_id       :bigint           not null
+#  parent_chore_id          :bigint
 #
 class Chore < ApplicationRecord
   # GroupTaggable: the groups (tags) a chore belongs to, and so which hearths show
@@ -122,13 +127,26 @@ class Chore < ApplicationRecord
   #     — :none scores zero and drops out of the pool entirely.
   #   * The card's bottom-left flag, shown for :critical / :high only.
   # Values descend deliberately: `ORDER BY priority DESC` is the sort.
-  enum :priority, {
+  #
+  # Every one of those reads `effective_priority`, never this column alone:
+  # a bump or an escalation below can only raise it.
+  PRIORITY_LEVELS = {
     critical: 4,
     high:     3,
     normal:   2,
     low:      1,
     none:     0,
-  }, default: :normal, prefix: :priority
+  }.freeze
+  enum :priority, PRIORITY_LEVELS, default: :normal, prefix: :priority
+
+  # A temporary priority, held until the chore is next completed and then
+  # ignored (see `bump_active?`). `priority_bumped_at` is what "next" is
+  # measured from, so taking a completion back puts the bump back with it.
+  enum :priority_bump, PRIORITY_LEVELS, prefix: :bumped
+
+  # Rises to `escalate_to` once the chore has been outstanding for
+  # `escalate_after_days` days, and drops back the moment it's done.
+  enum :escalate_to, PRIORITY_LEVELS, prefix: :escalates_to
 
   # Whether this chore can become a Hot Pick:
   #   :when_available — eligible whenever the worker's normal rules permit
@@ -189,6 +207,8 @@ class Chore < ApplicationRecord
   validate :threshold_seconds_is_valid_sentinel_or_positive
   validate :anchor_chore_is_valid
   validate :sub_chore_constraints
+  validates :escalate_after_days, :skip_if_done_within_days,
+    numericality: { only_integer: true, greater_than_or_equal_to: 1 }, allow_nil: true
 
   # Cascade archive: archiving a parent archives every live sub-chore in
   # one shot so the user doesn't see orphan sub-chores after archive.
@@ -468,9 +488,9 @@ class Chore < ApplicationRecord
   end
 
   # Visibility for a given calendar `date` and user. Fixed-pattern
-  # schedules (daily/weekdays/weekly/monthly/yearly/custom) ignore the
-  # user — they fire on their pattern. Relative schedules anchor to
-  # `last_completed_day` for that user, falling back to starts_on /
+  # schedules (daily/weekdays/weekly/monthly/yearly/custom) fire on their
+  # pattern, less any day `done_shortly_before?` lets go. Relative schedules
+  # anchor to `last_completed_day` for that user, falling back to starts_on /
   # created_at so the first appearance still happens.
   def matches_day?(date, user=nil, last_completed_day: :unset, anchor_last_day: :unset)
     return false unless scheduled?
@@ -499,15 +519,102 @@ class Chore < ApplicationRecord
 
     return false if starts_on && date < starts_on
 
-    case freq
-    when :daily    then true
-    when :weekdays then (1..5).cover?(date.wday)
-    when :weekly   then weekday_indices.include?(date.wday)
-    when :monthly  then matches_month_day?(date)
-    when :yearly   then starts_on && date.month == starts_on.month && date.day == starts_on.day
-    when :custom   then matches_custom?(date)
-    else false
-    end
+    on_pattern = (
+      case freq
+      when :daily    then true
+      when :weekdays then (1..5).cover?(date.wday)
+      when :weekly   then weekday_indices.include?(date.wday)
+      when :monthly  then matches_month_day?(date)
+      when :yearly   then starts_on && date.month == starts_on.month && date.day == starts_on.day
+      when :custom   then matches_custom?(date)
+      else false
+      end
+    )
+    return false unless on_pattern
+
+    !done_shortly_before?(date, user, last_completed_day)
+  end
+
+  # A pattern day is let go when the chore was done in the
+  # `skip_if_done_within_days` days before it, so mail got on Monday makes
+  # Tuesday's trip unnecessary. A completion ON the day is that day's own and
+  # never skips it.
+  #
+  # `last_completed_day` is the caller's last completion before today. Checked
+  # against an earlier day it can only be later than that day, which never
+  # skips it - and a completion after a missed day has already cleared it.
+  def done_shortly_before?(date, user, last_completed_day=:unset)
+    days = skip_if_done_within_days.to_i
+    return false unless days.positive?
+
+    last = last_completed_day == :unset ? last_done_day_before(date, user) : last_completed_day
+    last.present? && last < date && last >= date - days
+  end
+
+  # Anyone sharing the chore's cooldown counts, or anyone at all with no
+  # viewer to scope by. Letting an occurrence go isn't doing it.
+  def last_done_day_before(date, user=nil)
+    scope = ChoreCompletion.where("chore_id = :id OR parent_chore_id = :id", id: id)
+    scope = scope.where(user_id: cooldown_scope_user_ids(user)) if user
+    scope.where(occurrence_skipped: false, day_key: ...date).maximum(:day_key)
+  end
+
+  # What every list, card, hearth and draw ranks the chore by: the highest of
+  # its own priority, a bump still holding, and an escalation it has reached.
+  # `outstanding_since` is the chore-day it has been waiting since, which only
+  # ChoreSerializer knows; without it an escalation is never reached.
+  def effective_priority(outstanding_since: nil, day: nil)
+    levels = [priority]
+    levels << priority_bump if bump_active?
+    levels << escalate_to if escalated?(outstanding_since, day)
+    levels.compact.max_by { |level| PRIORITY_LEVELS[level.to_sym] }.to_s
+  end
+
+  # For a caller holding a chore rather than a serializer. Only an escalation
+  # needs a viewer's due date, so nothing else pays for working one out. With
+  # no viewer it is read for whoever the chore is for.
+  def effective_priority_for(user=nil, day: nil)
+    return effective_priority unless escalation?
+
+    viewer = user || assigned_to_user || created_by_user
+    ChoreSerializer.new(self, viewer: viewer, day: day).effective_priority
+  end
+
+  def escalation?
+    escalate_after_days.present? && escalate_to.present?
+  end
+
+  def escalated?(outstanding_since, day)
+    return false unless escalation? && outstanding_since && day
+
+    (day - outstanding_since).to_i >= escalate_after_days
+  end
+
+  # Whether the bump still holds: nothing has been done since it was set, by
+  # anyone. Letting an occurrence go isn't doing it.
+  def bump_active?
+    return false if priority_bump.nil?
+    return true if priority_bumped_at.nil?
+
+    scope = ChoreCompletion.where("chore_id = :id OR parent_chore_id = :id", id: id)
+    scope.where(occurrence_skipped: false, completed_at: priority_bumped_at..).none?
+  end
+
+  # Raises the chore until it's next done. "none"/"clear"/nil takes the bump
+  # off. A level at or below its own priority is kept but changes nothing.
+  def bump_priority!(level)
+    return update!(priority_bump: nil, priority_bumped_at: nil) if Chore.clears_bump?(level)
+
+    key = Chore.priority_key(level)
+    raise ArgumentError, "unknown priority #{level.inspect}" if key.nil?
+
+    update!(priority_bump: key, priority_bumped_at: Time.current)
+  end
+
+  # "none" is a priority level too, but nobody bumps a chore DOWN to none.
+  # Said about a bump it means take the bump off.
+  def self.clears_bump?(level)
+    level.nil? || %w[none clear off].include?(level.to_s.strip.downcase)
   end
 
   # `matches_day?` narrowed to the day the chore ACTUALLY comes round, with
@@ -644,22 +751,27 @@ class Chore < ApplicationRecord
   # filter on (`chore action:archived`, `chore action:created`).
   def arcana_attrs(action:)
     {
-      id:                  id,
-      action:              action,
-      name:                name,
-      short_name:          display_short_name,
-      icon:                icon,
-      reward_pebbles:      reward_pebbles,
-      priority:            priority,
-      target_count:        target_count,
-      threshold_seconds:   threshold_seconds,
-      sharing_mode:        sharing_mode,
-      one_off:             one_off,
-      archived:            archived?,
-      marked_due_at:       marked_due_at&.iso8601(3),
-      created_by_user_id:  created_by_user_id,
-      assigned_to_user_id: assigned_to_user_id,
-      parent_chore_id:     parent_chore_id,
+      id:                       id,
+      action:                   action,
+      name:                     name,
+      short_name:               display_short_name,
+      icon:                     icon,
+      reward_pebbles:           reward_pebbles,
+      priority:                 priority,
+      effective_priority:       effective_priority,
+      priority_bump:            (priority_bump if bump_active?),
+      escalate_after_days:      escalate_after_days,
+      escalate_to:              escalate_to,
+      skip_if_done_within_days: skip_if_done_within_days,
+      target_count:             target_count,
+      threshold_seconds:        threshold_seconds,
+      sharing_mode:             sharing_mode,
+      one_off:                  one_off,
+      archived:                 archived?,
+      marked_due_at:            marked_due_at&.iso8601(3),
+      created_by_user_id:       created_by_user_id,
+      assigned_to_user_id:      assigned_to_user_id,
+      parent_chore_id:          parent_chore_id,
     }
   end
 

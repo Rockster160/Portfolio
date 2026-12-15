@@ -5141,4 +5141,100 @@ RSpec.describe Familiar::Oracle::Turn do
       expect(client.calls.length).to eq(1)
     end
   end
+
+  # "Add a chore for Cleaning Vacuum, then mark it done": the second call names
+  # what the first one makes.
+  describe "a request that makes something and then acts on it" do
+    def rows
+      Array(reply.metadata["buttons"])
+    end
+
+    it "runs each step as it's called, so the next one finds what the last one made", :aggregate_failures do
+      client = run([
+        {
+          tool_calls: [
+            { name: :create_chore,   call_id: "c1", arguments: { "name" => "Cleaning Vacuum", "one_off" => "true" } },
+            { name: :complete_chore, call_id: "c2", arguments: { "chore" => "Cleaning Vacuum" } },
+          ],
+        },
+        { text: "Added it and marked it done." },
+      ])
+
+      outputs = client.calls.last.input.select { |i| i[:type] == :function_call_output }
+      statuses = outputs.map { |o| JSON.parse(o[:output])["status"] }
+      chore = Chore.find_by(name: "Cleaning Vacuum")
+
+      expect(statuses).to eq(%w[done_dispellable done_dispellable])
+      expect(chore.chore_completions.count).to eq(1)
+      expect(rows.pluck("status")).to eq(%w[executed executed])
+    end
+
+    it "takes back what already ran when the turn then fails" do
+      run([
+        { tool_calls: [{ name: :create_chore, arguments: { "name" => "Cleaning Vacuum", "one_off" => "true" } }] },
+        { error: "boom" },
+      ])
+
+      expect(Chore.where(name: "Cleaning Vacuum", archived_at: nil)).to be_empty
+    end
+
+    describe "behind a checkbox" do
+      before do
+        Familiar::Talents.register(
+          name:        :spec_make_tea,
+          summary:     "spec-only",
+          description: "makes a thing once tapped",
+          args:        { name: { type: :string, required: true } },
+          confirm:     ->(payload, _ctx) { { summary: "Make #{payload[:name]}?", resolved: {} } },
+          label:       ->(payload, _ctx) { "Make #{payload[:name]}" },
+          execute:     ->(payload, ctx) {
+            event = ActionEvent.create!(user: ctx.user, name: payload[:name], timestamp: Time.current)
+            { id: event.id }
+          },
+          receipt:     ->(_result, _ctx) { "Made it" },
+        )
+        Familiar::Talents.register(
+          name:        :spec_note_tea,
+          summary:     "spec-only",
+          description: "acts on a thing that has to exist",
+          args:        { name: { type: :string, required: true } },
+          level:       2,
+          confirm:     ->(payload, ctx) {
+            event = ActionEvent.where(user: ctx.user).find_by(name: payload[:name])
+            raise "nothing called #{payload[:name]}" if event.nil?
+
+            { summary: "Note #{payload[:name]}?", resolved: { event_id: event.id } }
+          },
+          label:       ->(payload, _ctx) { "Note #{payload[:name]}" },
+          execute:     ->(payload, _ctx) {
+            ActionEvent.find(payload[:event_id]).update!(notes: "noted")
+            {}
+          },
+          receipt:     ->(_result, _ctx) { "Noted it" },
+        )
+      end
+
+      it "lines the next step up behind the tap and runs it on what the tap made", :aggregate_failures do
+        client = run([
+          {
+            tool_calls: [
+              { name: :spec_make_tea, call_id: "c1", arguments: { "name" => "Tea" } },
+              { name: :spec_note_tea, call_id: "c2", arguments: { "name" => "Tea" } },
+            ],
+          },
+          { text: "Tap to make it, and I'll note it after." },
+        ])
+
+        output = client.calls.last.input.find { |i| i[:type] == :function_call_output && i[:call_id] == "c2" }
+        expect(JSON.parse(output[:output])["status"]).to eq("queued")
+        expect(rows.pluck("status")).to eq(["pending"])
+        expect(reply.metadata["then"]).to eq(["Note Tea"])
+
+        action = ConversationAction.find_by(request_id: reply.metadata["action_request_id"])
+        Familiar::ProposalExecutor.perform(action.id, [1])
+
+        expect(ActionEvent.find_by(user: user, name: "Tea").notes).to eq("noted")
+      end
+    end
+  end
 end

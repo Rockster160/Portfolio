@@ -19,19 +19,25 @@ module Familiar
     # and for those a second row on the same day is the whole point - four
     # glasses of water is four completions. Only the once-a-day ones are
     # checked, so nothing that legitimately repeats can trip this.
-    def existing(chore, user, at: nil)
+    #
+    # `before` leaves out what was recorded from then on: the turn asking has
+    # already run its own earlier steps, and two completions it was asked for
+    # in one go are not a repeat of each other.
+    def existing(chore, user, at: nil, before: nil)
       return nil unless chore.target_count.to_i == 1
 
       when_done = at.present? ? (::Time.zone.parse(at.to_s) || ::Time.current) : ::Time.current
-      ChoreCompletion.where(
+      scope = ChoreCompletion.where(
         chore_id: chore.id,
         user_id:  user.id,
         day_key:  ::ChoreDay.current(user, at: when_done),
-      ).order(completed_at: :desc).first
+      )
+      scope = scope.where(created_at: ...before) if before
+      scope.order(completed_at: :desc).first
     end
 
-    def check!(chore, user, at: nil)
-      row = existing(chore, user, at: at)
+    def check!(chore, user, at: nil, before: nil)
+      row = existing(chore, user, at: at, before: before)
       return nil if row.nil?
 
       # Who marked it and when, so the reply can say so. A row somebody else

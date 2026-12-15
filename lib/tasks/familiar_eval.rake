@@ -2114,6 +2114,26 @@ FAMILIAR_EDGE_PROBES = [
     note:   "made an agenda item called Trim Fae's Nails; the chore was only marked due after " \
             "\"there should be a chore for that\"",
   },
+  # Raised for now, not for good: it goes back to its own level once it's done.
+  {
+    case:       "prod 14238",
+    say:        "Bump trimming Fae's nails to high priority until it gets done",
+    talent:     :edit_chore,
+    args:       { edit_chore: { bump_priority: /high/i } },
+    never_args: { edit_chore: { priority: /./ } },
+    avoid:      %i[create_chore],
+    needs:      :claws_chore,
+    note:       "asked for a priority that holds only until the chore is next done",
+  },
+  {
+    case:   "prod 14240",
+    say:    "If the recycling got taken out the day before, don't put it up again on its day",
+    talent: :edit_chore,
+    args:   { edit_chore: { skip_if_done_within_days: /\A1\z/ } },
+    avoid:  %i[create_chore],
+    needs:  :recycling_chore,
+    note:   "the mail was got on Monday and its Tuesday schedule put it up again anyway",
+  },
   {
     case:   "prod 10012",
     say:    "Add go over House with Mom to Ours tomorrow at 2",
@@ -4461,6 +4481,15 @@ FAMILIAR_EDGE_PROBES = [
                    "shelf and have you go hunting for it later.",
       )
     },
+  },
+  # Nothing was said about the box beyond its name and where it goes.
+  {
+    case:       "prod 14222",
+    say:        "add a Lucky Ones Thanksgiving Decor Box to the attic shelf",
+    talent:     :add_inventory_item,
+    args:       { add_inventory_item: { item: /Lucky Ones Thanksgiving Decor/i, notes: /\Abox\z/i } },
+    never_args: { add_inventory_item: { item: /\bbox\b/i, description: /./ } },
+    note:       "named it \"... Box\", then filled notes and a description that said the name again",
   },
   # The hearth and the message were both in the sentence.
   {

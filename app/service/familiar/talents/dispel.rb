@@ -19,6 +19,11 @@ Familiar::Talents.register(
     that went out of the house (a print, a text) can't be called back; the
     reply says which. Pass that on as it comes.
 
+    A request that made something and then acted on it ("add the chore, then
+    mark it done") is several steps, each undone on its own: one call per
+    step, newest first. When it was done to the wrong thing, undo the steps,
+    then do the whole request again on the right one.
+
     When it comes back with nothing to dispel, say so plainly. Do not go looking
     for something else to dispel.
   TXT

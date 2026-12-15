@@ -9330,6 +9330,13 @@ $hearth-cell-max: 200px;
   // Small caption below the title for non-default details (an assignee
   // that isn't the current user, a past completion time, extra function
   // args being passed). Muted so the title stays the anchor.
+  .familiar-msg-action-then {
+    font-size: 82%;
+    opacity: 0.55;
+    margin: 2px 0 0 4px;
+    word-break: break-word;
+  }
+
   .familiar-msg-action-sublabel {
     font-size: 82%;
     line-height: 1.3;

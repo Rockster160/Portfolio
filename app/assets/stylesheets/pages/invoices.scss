@@ -1,5 +1,5 @@
-// The invoice itself is paper whatever the account's theme: white, dark ink,
-// sized in inches so the printed page and the PDF match the screen.
+// The invoice itself is paper whatever the account's theme: white and dark
+// ink, the same look the downloaded PDF is drawn in.
 .invoice-sheet {
   background: #fff;
   color: #1f2933;
@@ -52,6 +52,7 @@
 }
 
 .panel-app .invoice-editor { max-width: 1180px; }
+.invoice-actions { display: flex; gap: 8px; align-items: center; }
 .invoice-editor-columns {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start;
   > * { min-width: 0; }
@@ -78,29 +79,4 @@
 @media (min-width: 1000px) {
   .invoice-editor-columns { grid-template-columns: 420px minmax(0, 1fr); }
   .invoice-preview { position: sticky; top: 16px; }
-}
-
-html.html-ctr-invoices.html-act-show {
-  &, body { background: #e4e7eb; margin: 0; }
-}
-.invoice-print-bar {
-  display: flex; justify-content: space-between; align-items: center; max-width: 8.5in; margin: 0 auto;
-  padding: 14px 4px; font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
-  a { color: #1f2933; text-decoration: none; font-weight: 600; }
-  button { border-radius: 10px; padding: 8px 18px; font-weight: 650; }
-}
-.invoice-paper {
-  width: 8.5in; max-width: 100%; min-height: 11in; margin: 0 auto 40px; background: #fff;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18);
-  page: invoice;
-}
-
-@page invoice { size: letter; margin: 0; }
-
-@media print {
-  html.html-ctr-invoices.html-act-show {
-    &, body { background: #fff; }
-    body > :not(.invoice-print), .invoice-print-bar { display: none !important; }
-    .invoice-paper { width: auto; min-height: 0; margin: 0; box-shadow: none; }
-  }
 }

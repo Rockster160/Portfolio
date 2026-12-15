@@ -62,77 +62,84 @@ class ChoreSerializer
 
   def as_json(*)
     {
-      id:                   chore.id,
-      name:                 chore.name,
-      short_name:           chore.short_name.presence || chore.name,
+      id:                       chore.id,
+      name:                     chore.name,
+      short_name:               chore.short_name.presence || chore.name,
       # `icon` is the RESOLVED value the client renders (a data URL for
       # hicon:<id> refs, or the raw glyph/ti-*/data-URL otherwise).
       # `icon_ref` is the storage value — what the edit form's hidden
       # input carries so PATCH round-trips the reference instead of the
       # heavy resolved payload.
-      icon:                 display_icon,
-      icon_ref:             chore.icon.to_s,
-      icon_kind:            icon_kind, # "emoji" | "image" | "svg" | "ti_icon" | "empty"
-      aliases:              chore.aliases_array,
+      icon:                     display_icon,
+      icon_ref:                 chore.icon.to_s,
+      icon_kind:                icon_kind, # "emoji" | "image" | "svg" | "ti_icon" | "empty"
+      aliases:                  chore.aliases_array,
       # Which groups it is filed under, and so which hearths are responsible for
       # it. Empty for a chore no hearth shows.
-      tags:                 chore.tags,
-      notes_template:       chore.notes_template.to_s,
-      notes:                chore.notes.to_s,
-      link_url:             chore.link_url,
-      reward_pebbles:       chore.reward_pebbles,
-      reward_label:         chore.reward_label,
+      tags:                     chore.tags,
+      notes_template:           chore.notes_template.to_s,
+      notes:                    chore.notes.to_s,
+      link_url:                 chore.link_url,
+      reward_pebbles:           chore.reward_pebbles,
+      reward_label:             chore.reward_label,
       # Urgency. Drives the Today/Scheduled sort, the card's bottom-left
-      # flag (critical / high only), and the Hot Pick selection weight.
-      priority:             chore.priority,
-      priority_rank:        Chore.priorities[chore.priority],
+      # flag (critical / high only), and the Hot Pick selection weight. The
+      # EFFECTIVE one, a bump or escalation included; `base_priority` is the
+      # chore's own, which is what the edit form shows and saves.
+      priority:                 effective_priority,
+      priority_rank:            Chore.priorities[effective_priority],
+      base_priority:            chore.priority,
+      priority_bump:            (chore.priority_bump if chore.bump_active?),
+      escalate_after_days:      chore.escalate_after_days,
+      escalate_to:              chore.escalate_to,
+      skip_if_done_within_days: chore.skip_if_done_within_days,
       # Daily target — when > 1, the card's progress ring fills as
       # `done_count_today / target_count` instead of flipping fully on
       # the first tap. `done` state stays binary (any tap counts) so
       # streaks, Today carryover, and Arcana :completed are unchanged.
-      target_count:         chore.target_count,
-      progress_count:       progress_count,
+      target_count:             chore.target_count,
+      progress_count:           progress_count,
       # Was this occurrence let go? Drives the edit modal's Skip /
       # Unskip button and the full-progress clamp above.
-      skipped_today:        skipped_today?,
+      skipped_today:            skipped_today?,
       # Waved off without settling the occurrence: the chore greys out but its
       # cycle is untouched, nothing is credited and nothing is paid, so there
       # is no ChoreCompletion behind this at all. `skipped_today` is the other
       # gesture - that one lets the occurrence GO, and comes back next due.
-      dismissed:            dismissed?,
-      dismissed_until:      chore.dismissed_until&.iso8601,
+      dismissed:                dismissed?,
+      dismissed_until:          chore.dismissed_until&.iso8601,
       # Sharing-mode belongs to the parent for sub-chores — sub-chore
       # taps credit the parent, so the client must show the parent's
       # semantics to stay coherent. The cooldown VALUE is a sub-chore
       # override, not a straight inherit — see `effective_threshold`.
-      threshold_seconds:    effective_threshold,
-      cooldown_kind:        cooldown_kind, # "none" | "fixed" | "day_reset"
-      one_off:              chore.one_off,
-      sharing_mode:         effective_chore.sharing_mode,
-      parent_chore_id:      chore.parent_chore_id,
-      assigned_to_user_id:  chore.assigned_to_user_id,
-      show_on_today_view:   chore.show_on_today_view,
-      hot_eligibility:      chore.hot_eligibility,
-      starts_on:            chore.starts_on&.iso8601,
-      recurrence:           chore.recurrence || {},
-      sort_order:           chore.sort_order,
-      archived:             chore.archived?,
-      marked_due_at:        chore.marked_due_at&.iso8601(3),
-      marked_due_on:        marked_due_on,
-      updated_at:           chore.updated_at.iso8601(3),
+      threshold_seconds:        effective_threshold,
+      cooldown_kind:            cooldown_kind, # "none" | "fixed" | "day_reset"
+      one_off:                  chore.one_off,
+      sharing_mode:             effective_chore.sharing_mode,
+      parent_chore_id:          chore.parent_chore_id,
+      assigned_to_user_id:      chore.assigned_to_user_id,
+      show_on_today_view:       chore.show_on_today_view,
+      hot_eligibility:          chore.hot_eligibility,
+      starts_on:                chore.starts_on&.iso8601,
+      recurrence:               chore.recurrence || {},
+      sort_order:               chore.sort_order,
+      archived:                 chore.archived?,
+      marked_due_at:            chore.marked_due_at&.iso8601(3),
+      marked_due_on:            marked_due_on,
+      updated_at:               chore.updated_at.iso8601(3),
       # Per-viewer derived fields
-      done_count_today:     done_count_today,
-      last_completed_at:    last_completion&.completed_at&.iso8601(3),
-      actor_username:       actor_username,
-      last_actor_username:  last_actor_username,
-      last_actor_anonymous: last_actor_anonymous?,
-      hot_multiplier:       hot_multiplier,
-      hot_pick:             own_hot_multiplier.present?,
-      streak_multiplier:    streak_multiplier,
-      today_visible:        today_visible?,
-      due_today:            due_today?,
-      on_dailies:           on_dailies?,
-      scheduled_due_on:     scheduled_due_on&.iso8601,
+      done_count_today:         done_count_today,
+      last_completed_at:        last_completion&.completed_at&.iso8601(3),
+      actor_username:           actor_username,
+      last_actor_username:      last_actor_username,
+      last_actor_anonymous:     last_actor_anonymous?,
+      hot_multiplier:           hot_multiplier,
+      hot_pick:                 own_hot_multiplier.present?,
+      streak_multiplier:        streak_multiplier,
+      today_visible:            today_visible?,
+      due_today:                due_today?,
+      on_dailies:               on_dailies?,
+      scheduled_due_on:         scheduled_due_on&.iso8601,
     }
   end
 
@@ -159,6 +166,44 @@ class ChoreSerializer
     return chore.after_chore_due_on_for(anchor_last_day) if chore.after_chore?
 
     most_recent_scheduled_day
+  end
+
+  # The priority every view ranks it by (Chore#effective_priority), given the
+  # day it has been waiting since, which is worked out here where due-ness is.
+  def effective_priority
+    @effective_priority ||= chore.effective_priority(outstanding_since: outstanding_since, day: day)
+  end
+
+  # How far back a fixed schedule is searched for the first day it was missed.
+  OUTSTANDING_LOOKBACK = 60
+
+  # The chore-day it has been waiting since, or nil when it isn't waiting on
+  # anyone: off Today, or done today. Only an escalation reads it, so nothing
+  # else pays for it.
+  #
+  # A fixed schedule waits from the FIRST day it came round after it was last
+  # done, not the latest, so a weekly chore missed twice has waited two weeks.
+  def outstanding_since
+    return nil unless chore.escalation?
+    return nil if chore.archived? || !today_visible?
+    return nil if done_count_today >= chore.target_count
+
+    return scheduled_due_on if chore.marked_due? || chore.relative? || chore.after_chore?
+    return first_missed_day if chore.scheduled?
+    return chore.starts_on || created_day if chore.one_off
+
+    last = last_completion_before_today&.day_key
+    last ? last + 1 : created_day
+  end
+
+  def first_missed_day
+    last = last_completion_before_today&.day_key
+    from = [last ? last + 1 : day - OUTSTANDING_LOOKBACK, day - OUTSTANDING_LOOKBACK].max
+    (from..day).find { |date| chore.matches_day?(date, viewer, last_completed_day: last) }
+  end
+
+  def created_day
+    ChoreDay.current(viewer, at: chore.created_at)
   end
 
   # Whether the viewer has pinned this chore to their personal Dailies

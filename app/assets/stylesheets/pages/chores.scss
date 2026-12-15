@@ -248,6 +248,19 @@ body:has(.env-banner) .chores-page .chores-toolbar {
   .chores-toolbar .search-wrap + .btn {
     margin-left: auto;
   }
+  // Too narrow for one row: the mode buttons take the first line, and search
+  // keeps the add button beside it on the second, rather than wrapping the
+  // add button onto a line of its own. The basis leaves room for that button
+  // and the gap, so the two always fit together.
+  @media (max-width: 520px) {
+    .chores-toolbar .search-wrap {
+      flex: 1 1 calc(100% - 60px);
+      min-width: 0;
+    }
+    .chores-toolbar .search-wrap input[type="search"] {
+      min-width: 0;
+    }
+  }
   // Inline clear button rendered ON TOP of the input's right edge.
   // Hidden until the input has content (toggled in JS).
   .search-clear {

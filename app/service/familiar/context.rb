@@ -1030,8 +1030,11 @@ module Familiar
         # Only when it's NOT the default. Stamping "normal" on every row
         # spends tokens saying nothing and trains Familiar to read the field
         # as noise; the levels that carry information are the other four.
-        if chore.respond_to?(:priority) && chore.priority.present? && !chore.priority_normal?
-          out[:priority] = chore.priority.to_s
+        # The effective level, so a bump or escalation reads the way the card
+        # shows it.
+        if chore.respond_to?(:effective_priority_for)
+          level = chore.effective_priority_for
+          out[:priority] = level unless level == "normal"
         end
         if chore.respond_to?(:assigned?) && chore.assigned?
           out[:assigned_to] = chore.assigned_to_user&.first_name

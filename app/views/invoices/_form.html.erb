@@ -1,0 +1,96 @@
+<% saved = @invoice.persisted? %>
+<% addresses = (
+  if saved
+    { invoice_form: invoice_path(@invoice) }
+  else
+    {
+      invoice_new:     invoices_path,
+      invoice_preview: preview_invoices_path,
+      invoice_start:   new_invoice_path(format: :json),
+    }
+  end
+) %>
+<%= tag.form(class: "basic invoice-form", data: addresses) do %>
+  <label class="panel-field">
+    <span class="panel-field-label panel-info-anchor">
+      Company
+      <%= render(
+        "app_devices/info",
+        label: "Company",
+        text:  "Picking a company fills in its last invoice, dated today, with the months in it moved on and numbered as its next. A new name adds the company when the invoice is saved.",
+      ) %>
+    </span>
+    <input
+      type="text"
+      name="company"
+      list="invoice-companies"
+      value="<%= @invoice.company&.name %>"
+      placeholder="Search or add a company"
+      autocomplete="off"
+      <%= "autofocus" unless saved %>
+    >
+    <datalist id="invoice-companies">
+      <% current_user.companies.order(:name).each do |company| %>
+        <option value="<%= company.name %>"></option>
+      <% end %>
+    </datalist>
+  </label>
+
+  <div class="invoice-dates">
+    <label class="panel-field">
+      <span class="panel-field-label panel-info-anchor">
+        Number
+        <%= render(
+          "app_devices/info",
+          label: "Number",
+          text:  "Year, company code, then that company's invoice count, as 2026-ABM-002. Follows the company until a number is typed in; clear it to go back.",
+        ) %>
+      </span>
+      <input type="text" name="number" value="<%= @invoice.number %>">
+    </label>
+    <label class="panel-field">
+      <span class="panel-field-label">Issued</span>
+      <input type="date" name="issued_on" value="<%= @invoice.issued_on %>">
+    </label>
+    <label class="panel-field">
+      <span class="panel-field-label">Due</span>
+      <input type="date" name="due_on" value="<%= @invoice.due_on %>">
+    </label>
+  </div>
+
+  <label class="panel-field">
+    <span class="panel-field-label">From</span>
+    <textarea name="sender" rows="5" placeholder="Name&#10;Address&#10;Email"><%= @invoice.sender %></textarea>
+  </label>
+
+  <label class="panel-field">
+    <span class="panel-field-label">Bill to</span>
+    <textarea name="recipient" rows="5" placeholder="Company&#10;Attn&#10;Address"><%= @invoice.recipient %></textarea>
+  </label>
+
+  <div class="panel-field">
+    <span class="panel-field-label">Lines</span>
+    <div class="invoice-items-edit" data-invoice-items>
+      <% Array(@invoice.items).each do |item| %>
+        <%= render "invoices/item", item: item.to_h.stringify_keys %>
+      <% end %>
+    </div>
+    <template data-invoice-item-template><%= render "invoices/item", item: { "quantity" => 1 } %></template>
+    <button type="button" class="panel-btn panel-gap" data-invoice-item-add>Add line</button>
+  </div>
+
+  <label class="panel-field">
+    <span class="panel-field-label">Notes</span>
+    <textarea name="notes" rows="3"><%= @invoice.notes %></textarea>
+  </label>
+
+  <% if saved %>
+    <%= link_to(
+      "Delete invoice",
+      invoice_path(@invoice),
+      method: :delete,
+      class:  "panel-btn panel-btn-danger",
+      data:   { confirm: "Delete invoice #{@invoice.number}?" },
+    ) %>
+  <% end %>
+<% end %>

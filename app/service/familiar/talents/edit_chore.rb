@@ -1,8 +1,8 @@
 Familiar::Talents.register(
   name:        :edit_chore,
   summary:     "Mark a chore DUE - still to do (\"mark X as due\", \"we need to do X today\"/" \
-               "\"tomorrow\") - or change one: rename, schedule, assignee, urgency, groups, " \
-               "notes, daily count, archive.",
+               "\"tomorrow\") - or change one: rename, schedule, assignee, urgency, a bump until " \
+               "it's done, groups, notes, daily count, archive.",
   description: <<~TXT,
     Edit an existing chore. Use to rename, change the schedule, reassign, set
     when it's next due, change how urgent it is, or archive/unarchive a chore
@@ -10,9 +10,22 @@ Familiar::Talents.register(
 
     `priority` is urgency, not payout — it sorts the chore up the Today list,
     weights its odds of being picked as a Hot Pick, and flags the card when
-    it's critical or high. "Bump the vet thing up", "that one's urgent now",
-    "stop pushing the litter box at me" are all priority edits. The pebble
+    it's critical or high. It is the chore's standing level: "make the litter
+    box high priority", "stop pushing the litter box at me". The pebble
     reward is a separate thing; don't reach for one when they meant the other.
+
+    `bump_priority` raises it for NOW, until it's next done, and then it falls
+    back to its own level by itself: "bump Trim Fae Nails to high", "that
+    one's urgent until it's done", "push the vet thing up for now". A bump
+    with no level named is "high". "none" takes a bump off.
+
+    `escalate_after_days` with `escalate_to` makes it rise by itself once it
+    has been waiting that many days, and drop back when it's done: "if the
+    gutters sit for a week, make them high". 0 takes the rule off.
+
+    `skip_if_done_within_days` lets a scheduled day go when the chore was done
+    that many days before it: "if I got the mail the day before, don't put it
+    up on Tuesday" is 1. 0 takes the rule off.
 
     `due` vs `schedule` — these are different things and mixing them up is the
     easy mistake. `schedule` is the RECURRENCE, how often it comes back ("every
@@ -38,16 +51,36 @@ Familiar::Talents.register(
   TXT
   feature:     :chores,
   args:        {
-    chore:       { type: :string, required: true,  description: "Fuzzy name of the chore to edit" },
-    name:        { type: :string, required: false, description: "New name" },
-    schedule:    { type: :string, required: false, description: "New RECURRENCE, e.g. 'every Sunday'" },
-    due:         { type: :string, required: false, description: "When it's next due - 'today', 'tomorrow', a weekday, YYYY-MM-DD, ISO datetime, or 'none'. A one-off, not the recurrence" },
-    assignee:    { type: :string, required: false, description: "New assignee (household member first name)" },
-    priority:    { type: :string, required: false, description: "New urgency: critical, high, normal, low, or none" },
-    disabled:    { type: :string, required: false, description: "'true' to archive, 'false' to unarchive" },
-    groups:      { type: :string, required: false, description: "The FULL comma-separated list of groups, or 'none'" },
-    notes:       { type: :string, required: false, description: "The chore's notes in full, or 'none' to clear" },
-    times_a_day: { type: :integer, required: false, description: "Times a day it's done before it counts as done (1-99)" },
+    chore:                    { type: :string, required: true,  description: "Fuzzy name of the chore to edit" },
+    name:                     { type: :string, required: false, description: "New name" },
+    schedule:                 { type: :string, required: false, description: "New RECURRENCE, e.g. 'every Sunday'" },
+    due:                      { type: :string, required: false, description: "When it's next due - 'today', 'tomorrow', a weekday, YYYY-MM-DD, ISO datetime, or 'none'. A one-off, not the recurrence" },
+    assignee:                 { type: :string, required: false, description: "New assignee (household member first name)" },
+    priority:                 { type: :string, required: false, description: "New urgency: critical, high, normal, low, or none" },
+    disabled:                 { type: :string, required: false, description: "'true' to archive, 'false' to unarchive" },
+    groups:                   { type: :string, required: false, description: "The FULL comma-separated list of groups, or 'none'" },
+    notes:                    { type: :string, required: false, description: "The chore's notes in full, or 'none' to clear" },
+    times_a_day:              { type: :integer, required: false, description: "Times a day it's done before it counts as done (1-99)" },
+    bump_priority:            {
+      type:        :string,
+      required:    false,
+      description: "Urgency for now, held until it's next done: critical, high, normal, low, or none to take it off",
+    },
+    escalate_after_days:      {
+      type:        :integer,
+      required:    false,
+      description: "Days it can wait before rising to escalate_to - 0 takes the rule off",
+    },
+    escalate_to:              {
+      type:        :string,
+      required:    false,
+      description: "The urgency it rises to: critical, high, normal, or low",
+    },
+    skip_if_done_within_days: {
+      type:        :integer,
+      required:    false,
+      description: "Let a scheduled day go when it was done this many days before - 0 takes the rule off",
+    },
   },
   confirm:     ->(payload, ctx) {
     chore = ctx.resolve_chore(payload[:chore])
@@ -62,6 +95,7 @@ Familiar::Talents.register(
     # actually wants changed.
     given = payload.values_at(
       :name, :schedule, :due, :assignee, :priority, :disabled, :groups, :notes, :times_a_day,
+      :bump_priority, :escalate_after_days, :escalate_to, :skip_if_done_within_days,
     )
     if given.all? { |v| v.to_s.strip.blank? }
       raise "nothing to change on #{chore.name} - say what should be different"
@@ -87,6 +121,15 @@ Familiar::Talents.register(
       raise "unknown priority #{payload[:priority].inspect} — use critical, high, normal, low, or none"
     end
 
+    bump = payload[:bump_priority].to_s.strip.presence
+    if bump
+      bump = Chore.clears_bump?(bump) ? "clear" : Chore.priority_key(bump)
+      raise "unknown bump #{payload[:bump_priority].inspect} — use critical, high, normal, low, or none" if bump.nil?
+    end
+
+    escalation = Familiar::ChoreRules.escalation(payload, chore)
+    skip_days = Familiar::ChoreRules.days(payload[:skip_if_done_within_days], :skip_if_done_within_days)
+
     groups = payload[:groups].to_s.strip
     tags = (groups.casecmp?("none") ? [] : GroupTaggable.normalize(groups)) if groups.present?
 
@@ -101,6 +144,11 @@ Familiar::Talents.register(
         due_at_iso:  (due == :clear ? "clear" : due&.iso8601),
         # nil leaves the groups alone; [] is "none".
         tags:        tags,
+        # "clear" takes a bump off; nil leaves it alone.
+        bump:        bump,
+        escalation:  escalation,
+        # 0 is "no rule"; nil leaves it alone.
+        skip_days:   skip_days,
       },
     }
   },
@@ -120,6 +168,7 @@ Familiar::Talents.register(
     diffs << "assign → #{User.find_by(id: payload[:assignee_id])&.first_name}" if payload[:assignee_id]
     diffs << "notes → #{payload[:notes].to_s.first(30)}" if payload[:notes].present?
     diffs << "#{payload[:times_a_day]}× a day" if payload[:times_a_day].present?
+    diffs.concat(Familiar::ChoreRules.label_lines(payload))
     diffs << (payload[:disabled] == "true" ? "archive" : "unarchive") if payload.key?(:disabled)
     { title: base, sub: diffs.join("\n").presence }
   },
@@ -144,6 +193,7 @@ Familiar::Talents.register(
     if payload.key?(:disabled)
       attrs[:archived_at] = payload[:disabled] == "true" ? Time.current : nil
     end
+    attrs.merge!(Familiar::ChoreRules.attrs(payload))
     chore.update!(attrs) unless attrs.empty?
     {
       chore_id:       chore.id,

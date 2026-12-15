@@ -414,6 +414,51 @@
           <input type="hidden" data-field="hot_eligibility" value="when_available">
         </div>
 
+        <%# ----- Bump until done -----
+          A priority on top of the chore's own, held until it's next
+          completed. Opens showing a bump that's still holding; one that
+          a completion has already used up comes down blank. %>
+        <div class="form-section">
+          <label class="field-label">Bump Until Done</label>
+          <div class="pill-group" data-pill-group="priority_bump">
+            <button type="button" class="pill active" data-value="">Off</button>
+            <button type="button" class="pill" data-value="high">High</button>
+            <button type="button" class="pill" data-value="critical">Critical</button>
+          </div>
+          <input type="hidden" data-field="priority_bump" value="">
+          <span class="field-hint">Ranks it higher until it's next done, then it goes back to its Priority.</span>
+        </div>
+
+        <%# ----- Escalation — rises to a priority once it has waited the
+          given number of days, and back down when it's done. Blank days
+          is no rule. ----- %>
+        <div class="form-section">
+          <label class="field-label">Rise When Waiting</label>
+          <div class="repeat-detail">
+            <span class="field-hint">After</span>
+            <input type="number" min="1" data-field="escalate_after_days" class="interval-input"
+                   autocomplete="off" data-1p-ignore="true" data-lpignore="true">
+            <span class="field-hint">days waiting, rank it</span>
+            <select data-field="escalate_to" class="unit-select">
+              <option value="high">High</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+          <span class="field-hint">Leave the days blank to keep its Priority however long it waits.</span>
+        </div>
+
+        <%# ----- Skip if done recently — lets a scheduled day go when
+          the chore was done within this many days before it. ----- %>
+        <div class="form-section" data-recurring-only>
+          <label class="field-label">Skip If Done Within</label>
+          <div class="repeat-detail">
+            <input type="number" min="1" data-field="skip_if_done_within_days" class="interval-input"
+                   autocomplete="off" data-1p-ignore="true" data-lpignore="true">
+            <span class="field-hint">days before a scheduled day</span>
+          </div>
+          <span class="field-hint">Got it done early? The next scheduled day is let go instead of coming due again.</span>
+        </div>
+
         <%# ----- Parent Chore (sub-chore opt-in) -----
           Same chore-picker affordance as the Follows-another-chore
           row above so the UX is consistent: a button trigger that

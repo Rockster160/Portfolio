@@ -76,6 +76,15 @@ RSpec.describe "Familiar inventory talents" do
       expect(receipt).to include("[Headlamp](#{page})")
     end
 
+    it "names a box it had to make once on the receipt, without the handle", :aggregate_failures do
+      result, = run(:add_inventory_item, { item: "Softener Salt", inside: "Pantry", make_boxes: true })
+      receipt = Familiar::Talents[:add_inventory_item][:receipt].call(result, ctx)
+
+      expect(receipt.scan("Pantry").size).to eq(1)
+      expect(receipt).not_to include("#", "—", "made")
+      expect(receipt).to end_with("in Pantry (new box) ✓")
+    end
+
     it "refuses to invent a box that doesn't exist" do
       expect { run(:add_inventory_item, { item: "Skis", inside: "Ski Locker" }) }.to raise_error(/Ski Locker/)
     end

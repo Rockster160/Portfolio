@@ -360,6 +360,51 @@ RSpec.describe "Familiar chore talents" do
         expect(chore.priority).to eq("high")
       end
 
+      it "bumps it until it's next done, apart from its own priority", :aggregate_failures do
+        run(:edit_chore, { chore: "Litter Box", bump_priority: "high" })
+        expect(chore.reload).to have_attributes(priority: "normal", effective_priority: "high")
+
+        run(:edit_chore, { chore: "Litter Box", bump_priority: "none" })
+        expect(chore.reload.priority_bump).to be_nil
+
+        expect { run(:edit_chore, { chore: "Litter Box", bump_priority: "asap" }) }
+          .to raise_error(/unknown bump/)
+      end
+
+      it "sets, half-changes and clears an escalation and a skip rule", :aggregate_failures do
+        run(
+          :edit_chore,
+          { chore: "Litter Box", escalate_after_days: 7, escalate_to: "high", skip_if_done_within_days: 1 },
+        )
+        expect(chore.reload).to have_attributes(
+          escalate_after_days:      7,
+          escalate_to:              "high",
+          skip_if_done_within_days: 1,
+        )
+
+        run(:edit_chore, { chore: "Litter Box", escalate_to: "critical" })
+        expect(chore.reload).to have_attributes(escalate_after_days: 7, escalate_to: "critical")
+
+        run(:edit_chore, { chore: "Litter Box", escalate_after_days: 0, skip_if_done_within_days: 0 })
+        expect(chore.reload).to have_attributes(
+          escalate_after_days:      nil,
+          escalate_to:              nil,
+          skip_if_done_within_days: nil,
+        )
+
+        expect { run(:edit_chore, { chore: "Litter Box", escalate_after_days: 3 }) }
+          .to raise_error(/both/)
+      end
+
+      it "takes a bump back off on a dispel" do
+        Interaction.start(user, source: :familiar) {
+          run(:edit_chore, { chore: "Litter Box", bump_priority: "critical" })
+        }
+
+        Dispel.call(user)
+        expect(chore.reload.priority_bump).to be_nil
+      end
+
       it "puts the prior priority back on a dispel" do
         Interaction.start(user, source: :familiar) {
           run(:edit_chore, { chore: "Litter Box", priority: "none" })
@@ -427,6 +472,13 @@ RSpec.describe "Familiar chore talents" do
 
       expect(Familiar::Context.send(:slim_chore, critical)[:priority]).to eq("critical")
       expect(Familiar::Context.send(:slim_chore, ordinary)).not_to have_key(:priority)
+    end
+
+    it "surfaces a bump on the context row as the level the chore ranks at" do
+      bumped = create(:chore, created_by_user: user, priority: :normal)
+      bumped.bump_priority!(:high)
+
+      expect(Familiar::Context.send(:slim_chore, bumped)[:priority]).to eq("high")
     end
   end
 

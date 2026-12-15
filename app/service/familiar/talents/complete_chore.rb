@@ -95,7 +95,7 @@ Familiar::Talents.register(
   guard:       ->(payload, ctx) {
     chore = Chore.find_by(id: payload[:chore_id])
     credit = User.find_by(id: payload[:credit_user_id]) || ctx.user
-    Familiar::ChoreDuplicate.check!(chore, credit, at: payload[:completed_at]) if chore
+    Familiar::ChoreDuplicate.check!(chore, credit, at: payload[:completed_at], before: ctx.turn_began) if chore
   },
   label:       ->(payload, ctx) {
     chore = Chore.find_by(id: payload[:chore_id])

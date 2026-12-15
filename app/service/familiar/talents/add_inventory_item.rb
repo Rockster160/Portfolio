@@ -15,7 +15,9 @@ Familiar::Talents.register(
 
     `item` is the thing, named the way they'd search for it later - "Camp
     Stove", not "the camp stove I got from Dave". A count goes in `notes`, not
-    the name: "wire clips x4" is item "Wire Clips", notes "4".
+    the name: "wire clips x4" is item "Wire Clips", notes "4". So does the
+    kind of container when they say one: "the Thanksgiving decor box" is item
+    "Thanksgiving Decor", notes "Box".
 
     `inside` is the box it goes in. One name finds that box wherever it is
     ("camping tote", "tool cubes"). A path walks down from the first name,
@@ -29,16 +31,19 @@ Familiar::Talents.register(
     marker are all filed the same way. Set `make_boxes` when they're setting
     up a place as they describe it, or have said to create what isn't there:
     the boxes along the path that don't exist yet are made in it, in order.
-    Set it on EVERY call that names a box that doesn't exist yet, including
-    boxes an earlier call in the same reply is making - every call is checked
-    before any of them runs. Without it, a path that leads nowhere comes back
-    as an error naming the step that's missing, and then the question is
-    whether to make it, not what the existing boxes are called.
+    Each call runs as it's made, so a box an earlier call just made is there
+    for the next one: file into it, move things into it, or print its label.
+    Without `make_boxes`, a path that leads nowhere comes back as an error
+    naming the step that's missing, and then the question is whether to make
+    it, not what the existing boxes are called.
 
     `notes` is the short line that shows under the name in the tree - a count,
     a size, a colour, which one it is. `description` is for anything longer.
-    Both are searchable later, so what they said about the thing is worth
-    keeping: "12 of them, the long ones" is how they'll find it again.
+    Both stay EMPTY unless they said something about the thing beyond its name
+    and where it goes: "12 of them, the long ones" is worth keeping, and
+    "Thanksgiving decorations, from Lucky Ones" under a box already named
+    Lucky Ones Thanksgiving Decor is the name said twice. Never fill either in
+    from the name, the place, or a guess at what's inside.
 
     One call per thing. Several things into the same box is several calls.
   TXT
@@ -123,8 +128,9 @@ Familiar::Talents.register(
   },
   receipt:     ->(result, _ctx) {
     made = Array(result[:made] || result["made"])
-    also = made.any? ? " (made #{made.join(" > ")})" : ""
+    # The new boxes are already named in the path, so this only flags them.
+    also = { 0 => "", 1 => " (new box)" }.fetch(made.size, " (new boxes)")
     item = result[:url].present? ? "[#{result[:item]}](#{result[:url]})" : "**#{result[:item]}**"
-    "Filed #{item} in #{result[:where]} — `##{result[:box_key]}`#{also} ✓"
+    "Filed #{item} in #{result[:where]}#{also} ✓"
   },
 )

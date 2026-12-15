@@ -72,9 +72,35 @@ module Familiar
         # built on them.
         next nil if Familiar::Talents.answers?(talent) && !Familiar::Talents.acts?(talent)
 
+        # Already ran during the turn (see Turn#run_now!): its row is built
+        # from what came back, and nothing about it is checked or run again.
+        if m[:ran]
+          next {
+            talent:    talent,
+            payload:   m[:ran][:payload],
+            args:      m[:payload],
+            count:     m[:ran][:outcomes].size,
+            merge_key: safely { talent[:merge_key].call(m[:ran][:payload]) } || SecureRandom.uuid,
+            ran:       m[:ran],
+          }
+        end
+
         payload, errors = Familiar::Talents.validate_payload(talent, m[:payload], zone: Familiar::Day.zone(user))
         next nil if errors.any?
         next nil unless Familiar::Features.allows_payload?(user, talent, payload)
+
+        # Names something a checkbox earlier in the turn will make, so it can't
+        # be looked up until that is tapped (see rehydrate_calls).
+        if m[:resolve_after_tap]
+          next {
+            talent:            talent,
+            payload:           payload,
+            args:              payload,
+            count:             payload[Familiar::Talents::COUNT_ARG] || 1,
+            merge_key:         SecureRandom.uuid,
+            resolve_after_tap: true,
+          }
+        end
 
         # A form talent's confirm is its PRE-SUBMIT gate and runs when the person
         # sends. Running it here rejects a half-filled form for being half-filled
@@ -106,13 +132,15 @@ module Familiar
       return { action: nil, auto_ran: false, forms: [] } if raw.empty?
 
       # Merge duplicates by merge_key. Count sums; payload takes the first.
-      merged = raw
-        .group_by { |p| p[:merge_key] }
-        .map { |_key, group|
-          first = group.first
-          total_count = group.sum { |g| g[:count] }
-          first.merge(count: total_count)
-        }
+      # Calls that already ran only merge with each other, and their row then
+      # holds every run, so unticking it takes all of them back.
+      groups = raw.group_by { |p| [p[:ran].present?, p[:merge_key]] }
+      merged = groups.values.map { |group|
+        first = group.first
+        total_count = group.sum { |g| g[:count] }
+        ran = ({ payload: first[:ran][:payload], outcomes: group.flat_map { |g| g[:ran][:outcomes] } } if first[:ran])
+        first.merge(count: total_count, ran: ran).compact
+      }
 
       # ORDER matters, not just level. "Move it to Ours and let her know"
       # produces add_agenda_item (level 3, a checkbox) plus message_partner
@@ -571,7 +599,9 @@ module Familiar
         level2, rest = split_hoistable(merged)
         steps = rest.each_with_object([]) { |p, out|
           kind = step_kind(p)
-          if SOLO_KINDS.exclude?(kind) && out.last && out.last[:kind] == kind
+          # One waiting on a tap starts a step of its own, so it can't share a
+          # checklist with the very row it's waiting on.
+          if SOLO_KINDS.exclude?(kind) && out.last && out.last[:kind] == kind && !p[:resolve_after_tap]
             out.last[:calls] << p
           else
             out << { kind: kind, calls: [p] }
@@ -612,7 +642,10 @@ module Familiar
       def split_hoistable(merged)
         waited = false
         merged.partition { |p|
-          hoistable = !waited && p[:talent][:level] == 2 && Familiar::StepVars.references(p[:payload], p[:talent]).empty?
+          hoistable = p[:ran].present? || (
+            !waited && !p[:resolve_after_tap] && p[:talent][:level] == 2 &&
+            Familiar::StepVars.references(p[:payload], p[:talent]).empty?
+          )
           waited ||= blocks_hoist?(p)
           hoistable
         }
@@ -772,6 +805,9 @@ module Familiar
           "action_expires_at" => action.expires_at&.iso8601, # so the client can grey out stale rows
           "multi_select"      => true,
           "buttons"           => buttons,
+          # What runs once these are tapped, named so the person and the next
+          # turn can both see the rest of the request is still coming.
+          "then"              => queue_titles(user, deferred, vars).presence,
         ))
         action
       end
@@ -798,7 +834,10 @@ module Familiar
       def run_steps!(user, conversation, message, steps, vars={})
         ran = false
         while (step = steps.shift)
-          calls, broken = rehydrate_calls(step, vars).partition { |p| p[:missing].blank? }
+          calls = rehydrate_calls(step, vars, resolve: [user, conversation])
+          unresolved, calls = calls.partition { |p| p[:unresolved] }
+          report_unresolved(user, conversation, unresolved) if unresolved.any?
+          calls, broken = calls.partition { |p| p[:missing].blank? }
           report_missing_vars(user, conversation, broken) if broken.any?
           next if calls.empty?
 
@@ -1016,7 +1055,8 @@ module Familiar
                 # Carried through so a step that posts later still replaces
                 # whatever it's a corrected version of.
                 "merge_key"   => p[:merge_key],
-              }
+                "resolve"     => (true if p[:resolve_after_tap]),
+              }.compact
             },
           }
         }
@@ -1039,32 +1079,70 @@ module Familiar
       # being dropped, because the caller has to SAY so - passing a literal
       # `{{hers}}` to a spell, or quietly skipping the step, are the two
       # failures worth more than the step itself.
-      def rehydrate_calls(step, vars={})
+      #
+      # With `resolve`, a call that was lined up behind a tap because what it
+      # names didn't exist yet is looked up now, against whatever the tap made.
+      # One that still finds nothing comes back carrying `unresolved`, for the
+      # same reason: the person hears what didn't follow.
+      def rehydrate_calls(step, vars={}, resolve: nil)
         Array(step["calls"]).filter_map { |row|
           talent = Familiar::Talents[row["talent_name"].to_s.to_sym]
           next nil if talent.nil?
 
           payload, missing = Familiar::StepVars.fill((row["payload"] || {}).symbolize_keys, vars, talent)
-          {
+          call = {
             talent:    talent,
             payload:   payload,
             count:     (row["count"] || 1).to_i,
             merge_key: row["merge_key"],
             missing:   missing.presence,
           }.compact
+          next call unless resolve && row["resolve"] && missing.blank?
+
+          resolve_now(resolve, call)
         }
+      end
+
+      # `resolve` is [user, conversation]. A name that now matches several
+      # things puts the choice up as buttons, whose tap runs the call, so it
+      # drops out of this step rather than guessing.
+      def resolve_now(resolve, call)
+        user, conversation = resolve
+        ctx = Familiar::TalentContext.new(user, conversation: conversation)
+        confirm = call[:talent][:confirm].call(call[:payload], ctx)
+        call.merge(payload: call[:payload].merge(confirm[:resolved] || {}))
+      rescue Familiar::Ambiguous => e
+        asked = Familiar::Disambiguation.ask!(
+          user: user, conversation: conversation, talent: call[:talent], payload: call[:payload], error: e,
+        )
+        asked ? nil : call.merge(unresolved: e.message)
+      rescue StandardError => e
+        call.merge(unresolved: e.message)
+      end
+
+      def report_unresolved(user, conversation, calls)
+        ctx = Familiar::TalentContext.new(user)
+        lines = calls.map { |p|
+          title, = extract_title_sub(safely { p[:talent][:label].call(p[:payload], ctx) })
+          "#{title.presence || p[:talent][:name].to_s.tr("_", " ")}: #{p[:unresolved]}"
+        }
+        post_message(user, conversation, "I couldn't follow that up. #{lines.join("; ")}")
       end
 
       # "Message <name>", not "message partner" — the talent's own label proc
       # already renders its payload for a human, so reuse it rather than
       # humanizing a snake_case name at someone.
       def queue_summary(user, steps, vars={})
+        queue_titles(user, steps, vars).to_sentence.presence || "the follow-up"
+      end
+
+      def queue_titles(user, steps, vars={})
         ctx = Familiar::TalentContext.new(user)
-        titles = steps.flat_map { |step| rehydrate_calls(step, vars) }.map { |p|
+        titles = rehydrate_steps(steps).flat_map { |step| rehydrate_calls(step, vars) }.map { |p|
           title, = extract_title_sub(safely { p[:talent][:label].call(p[:payload], ctx) })
           title.presence || p[:talent][:name].to_s.tr("_", " ")
         }
-        titles.uniq.to_sentence.presence || "the follow-up"
+        titles.uniq
       end
 
       def post_message(user, conversation, body)
@@ -1271,7 +1349,7 @@ module Familiar
         payload = base["payload"].symbolize_keys
         count = (base["count"] || 1).to_i
 
-        outcomes = Array.new(count) { Familiar::Talents.dispatch(talent, payload, ctx) }
+        outcomes = p[:ran]&.dig(:outcomes) || Array.new(count) { Familiar::Talents.dispatch(talent, payload, ctx) }
         base = base.merge("activity_ids" => outcomes.filter_map { |o| o[:activity_id] })
 
         if outcomes.all? { |o| o[:ok] }

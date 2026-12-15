@@ -1,0 +1,15 @@
+<% content_for :title, "New invoice" %>
+<div class="panel-app">
+  <div class="panel-page invoice-editor">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= invoices_path %>" aria-label="Invoices">‹</a>
+      <h1>New invoice</h1>
+      <button type="button" class="panel-btn panel-btn-primary" data-invoice-save>Save</button>
+    </header>
+
+    <div class="invoice-editor-columns">
+      <%= render "invoices/form" %>
+      <div class="invoice-preview" data-invoice-sheet><%= render "invoices/sheet" %></div>
+    </div>
+  </div>
+</div>

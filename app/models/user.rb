@@ -96,6 +96,7 @@ class User < ApplicationRecord
   has_many :list_builders, dependent: :destroy
   has_many :boxes, dependent: :destroy
   has_many :invoices, dependent: :destroy
+  has_many :companies, dependent: :destroy
   has_many :short_links, dependent: :destroy
   has_many :tomes, dependent: :destroy
   has_many :spells, dependent: :destroy

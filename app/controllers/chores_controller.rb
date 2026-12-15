@@ -980,7 +980,8 @@ class ChoresController < ApplicationController
       :name, :short_name, :icon, :reward_pebbles, :target_count, :threshold_seconds,
       :one_off, :starts_on, :show_on_today_view, :hot_eligibility, :priority,
       :sharing_mode, :assigned_to_user_id, :notes_template, :notes,
-      :marked_due_at, :parent_chore_id,
+      :marked_due_at, :parent_chore_id, :priority_bump, :escalate_after_days, :escalate_to,
+      :skip_if_done_within_days,
       aliases:    [],
       tags:       [],
       recurrence: {}
@@ -1016,6 +1017,23 @@ class ChoresController < ApplicationController
         date ? ChoreDay.starts_at(date, current_user) : nil
       end
     end
+
+    # The bump holds until the chore is next done after `priority_bumped_at`,
+    # so saving the form again with the same live bump keeps its stamp rather
+    # than restarting it.
+    if permitted.key?(:priority_bump)
+      level = permitted[:priority_bump].presence
+      level = nil if Chore.clears_bump?(level)
+      permitted[:priority_bump] = level
+      unless level && @chore&.bump_active? && @chore.priority_bump == level
+        permitted[:priority_bumped_at] = (Time.current if level)
+      end
+    end
+
+    # A blank field is "no rule", never zero.
+    [:escalate_after_days, :escalate_to, :skip_if_done_within_days].each { |key|
+      permitted[key] = permitted[key].presence if permitted.key?(key)
+    }
 
     permitted
   end

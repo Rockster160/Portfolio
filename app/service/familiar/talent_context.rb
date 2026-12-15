@@ -8,13 +8,18 @@ module Familiar
   class TalentContext
     # `said` is the message being answered, for a guard whose question depends
     # on how the person put it. Empty outside a turn.
-    attr_reader :user, :proposal, :conversation, :said
+    #
+    # `turn_began` is when that turn started. Steps run as the turn makes them,
+    # so a guard asking "is this already recorded?" would otherwise find what
+    # an earlier step of the same request just recorded.
+    attr_reader :user, :proposal, :conversation, :said, :turn_began
 
-    def initialize(user, proposal: nil, conversation: nil, said: nil)
+    def initialize(user, proposal: nil, conversation: nil, said: nil, turn_began: nil)
       @user         = user
       @proposal     = proposal
       @conversation = conversation
       @said         = said.to_s
+      @turn_began   = turn_began
     end
 
     # The pet's display name for the thread this talent ran in ("Byte"/"Moss"/

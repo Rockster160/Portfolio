@@ -186,7 +186,7 @@ class ChoreDailyResetWorker
   end
 
   def priority_weight_for(chore)
-    PRIORITY_WEIGHT.fetch(chore.priority.to_s.to_sym, BASELINE_WEIGHT)
+    PRIORITY_WEIGHT.fetch(chore.effective_priority_for.to_sym, BASELINE_WEIGHT)
   end
 
   # Cumulative-sum weighted random sample WITHOUT replacement. O(N×K)

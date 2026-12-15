@@ -140,7 +140,10 @@ RSpec.describe Familiar::TalentIndex do
       rounds += Array.new(8) { { tool_calls: [{ name: :get_context, arguments: { "sections" => ["chores_all"] } }] } }
       client = run(rounds)
 
-      expect(client.calls.length).to eq(Familiar::Oracle::Turn::MAX_ROUNDS + 1)
+      # The opener, the capped rounds, and the closing round that is offered no
+      # talents and only writes the reply.
+      expect(client.calls.length).to eq(Familiar::Oracle::Turn::MAX_ROUNDS + 2)
+      expect(client.calls.last.tools).to be_empty
     end
 
     # A pick has no arguments, so it must never reach the talent: "cancel my

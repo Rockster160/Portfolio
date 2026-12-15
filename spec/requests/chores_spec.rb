@@ -247,6 +247,29 @@ RSpec.describe "Chores", type: :request do
     expect(chore.reload.target_count).to eq(3)
   end
 
+  it "PATCH bumps a chore until it's next done, and saving it again keeps the bump's start", :aggregate_failures do
+    chore = create(:chore, created_by_user: user, priority: :normal)
+    json = { "CONTENT_TYPE" => "application/json", "Accept" => "application/json" }
+
+    patch "/chores/items/#{chore.id}", params: { chore: { priority_bump: "high" } }.to_json, headers: json
+    expect(response.parsed_body["chore"]).to include("priority" => "high", "base_priority" => "normal")
+    stamped = chore.reload.priority_bumped_at
+
+    travel(1.hour) {
+      patch "/chores/items/#{chore.id}", params: { chore: { priority_bump: "high" } }.to_json, headers: json
+    }
+    expect(chore.reload.priority_bumped_at).to eq(stamped)
+
+    patch "/chores/items/#{chore.id}",
+      params:  { chore: { priority_bump: "", escalate_after_days: "", skip_if_done_within_days: "2" } }.to_json,
+      headers: json
+    expect(chore.reload).to have_attributes(
+      priority_bump:            nil,
+      escalate_after_days:      nil,
+      skip_if_done_within_days: 2,
+    )
+  end
+
   it "PATCH round-trips a hicon:<id> ref and returns the resolved data URL" do
     tiny_png_url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg=="
     household = ChoreHousehold.create!(name: "Home", owner_user: user)

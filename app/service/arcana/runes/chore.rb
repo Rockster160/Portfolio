@@ -14,6 +14,11 @@ class Arcana::Runes::Chore < Arcana::Runes::Base
     :reward_pebbles,
     :assigned_to,
     :show_on_today_view,
+    :priority,
+    :priority_bump,
+    :escalate_after_days,
+    :escalate_to,
+    :skip_if_done_within_days,
   ].freeze
 
   # Read straight off the record: `chore.name()::String`.
@@ -74,6 +79,7 @@ class Arcana::Runes::Chore < Arcana::Runes::Base
     today = ::Chore.show_on_today_views.key?(today_key) ? today_key.to_sym : nil
     starts_on = parse_date(attrs.delete(:starts_on))
     marked_due_at = parse_marked_due(attrs.delete(:marked_due_at))
+    attrs = priority_rules(attrs)
 
     chore = household.chores.create(
       attrs.merge(
@@ -123,9 +129,64 @@ class Arcana::Runes::Chore < Arcana::Runes::Base
     attrs[:marked_due_at] = parse_marked_due(attrs[:marked_due_at]) if attrs.key?(:marked_due_at)
     attrs[:one_off] = @casting.transmute(attrs[:one_off], :Boolean) if attrs.key?(:one_off)
     attrs[:reward_pebbles] = @casting.transmute(attrs[:reward_pebbles], :Numeric).to_i if attrs.key?(:reward_pebbles)
+    attrs = priority_rules(attrs)
 
     chore.update(attrs)
     chore.reload
+  end
+
+  # The priority fields a ChoreData block can carry, made safe to save: a
+  # level that isn't one is dropped rather than saved as the default, a bump
+  # is stamped so it holds until the chore is next done, and a day count of
+  # zero or less is no rule at all.
+  def priority_rules(attrs)
+    attrs = attrs.dup
+    [:priority, :escalate_to].each { |key|
+      next unless attrs.key?(key)
+
+      level = ::Chore.priority_key(attrs[key])
+      if level
+        attrs[key] = level
+      else
+        attrs.delete(key)
+      end
+    }
+    if attrs.key?(:priority_bump)
+      level = attrs[:priority_bump]
+      level = ::Chore.clears_bump?(level) ? nil : ::Chore.priority_key(level)
+      attrs[:priority_bump]      = level
+      attrs[:priority_bumped_at] = (Time.current if level)
+    end
+    [:escalate_after_days, :skip_if_done_within_days].each { |key|
+      next unless attrs.key?(key)
+
+      days = @casting.transmute(attrs[key], :Numeric).to_i
+      attrs[key] = (days if days.positive?)
+    }
+    attrs
+  end
+
+  # Chore.bump_priority("Trim Fae Nails", "high") → ranks the chore at that
+  # priority until it's next done, then it falls back to its own. "none"
+  # takes a bump off. Returns the Chore, or nil when nothing matched or the
+  # level isn't one.
+  def bump_priority(name_or_chore, level)
+    chore = load_chore(name_or_chore)
+    return nil if chore.nil?
+    return nil unless ::Chore.clears_bump?(level) || ::Chore.priority_key(level)
+
+    chore.bump_priority!(level)
+    chore
+  end
+
+  # Chore.current_priority("Trim Fae Nails") → the priority it ranks at right
+  # now, a bump or escalation included, as the Chores page shows it. Nil when
+  # nothing matched.
+  def current_priority(name_or_chore)
+    chore = load_chore(name_or_chore)
+    return nil if chore.nil?
+
+    ::ChoreSerializer.new(chore, viewer: @casting.user).as_json[:priority]
   end
 
   def ensure_household
@@ -193,6 +254,28 @@ class Arcana::Runes::Chore < Arcana::Runes::Base
 
   def show_on_today_view(value)
     { show_on_today_view: value }
+  end
+
+  def priority(value)
+    { priority: value }
+  end
+
+  # Held until the chore is next done. "none" takes a bump off.
+  def priority_bump(value)
+    { priority_bump: value }
+  end
+
+  def escalate_after_days(value)
+    { escalate_after_days: value }
+  end
+
+  def escalate_to(value)
+    { escalate_to: value }
+  end
+
+  # Lets a scheduled day go when the chore was done this many days before it.
+  def skip_if_done_within_days(value)
+    { skip_if_done_within_days: value }
   end
   # Backward-compat alias for prod spells that pre-date the
   # show_on_daily_view → show_on_today_view rename. New spells should

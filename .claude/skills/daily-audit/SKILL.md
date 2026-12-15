@@ -48,20 +48,17 @@ anything, check that it still needs fixing:
 - **Did it take?** For a `⚠️`, find what still goes wrong after the deploy
   before touching the code that deploy changed.
 
-## 3. Ask what would be a guess
+## 3. Decide, don't ask
 
-When the fix depends on a choice the report can't settle (two plausible
-behaviors, a product call, something that may be intended), ask about every
-such finding at once in a single AskUserQuestion. Get on with the findings
-that don't depend on the answers in the meantime.
+Never stop to ask. The point of the run is that it makes the changes without
+anyone watching it. Where a fix depends on a choice nothing settles (two
+plausible behaviors, a product call, something that may be intended), pick the
+option that best serves what the person was plainly after, do it, and write the
+choice down for the reply. They go over the decisions once everything is done
+and tweak whatever they'd have chosen differently.
 
-Each question stands on its own, for someone who hasn't seen the report:
-
-- what went wrong, when, and what they would have noticed;
-- what you found the cause to be;
-- what each option would change for them.
-
-Leave out the message ids and file names. They don't help anyone choose.
+A note asking for something new ("I should be able to...") is built, not
+deferred, unless doing it would break the HARD RULES or reach other people.
 
 ## 4. Fix each one by what it is
 
@@ -81,8 +78,8 @@ Leave out the message ids and file names. They don't help anyone choose.
 - **A production error**: fix it where it is raised from. The backtrace is on
   its `error_reports` row.
 - **Spell speed**: only when the report found the cause. Otherwise skip it.
-- **A finding that's fine as it is** (said so in your answers, or in an earlier
-  reply in the Daily Audit thread): add a line to NOT FINDINGS in
+- **A finding that's fine as it is** (said so in an earlier reply in the Daily
+  Audit thread): add a line to NOT FINDINGS in
   `DailyAudit.standing_rules`, so the next run doesn't raise it again.
 - **Feature requests to merge, close or update**: check each against
   prod-query and the code first, then write a prodExec script that does all of
@@ -105,3 +102,7 @@ in words that need no report to follow, and then what was done, or why nothing
 was. Present each script as
 `Tested ✓ Validated ✓ — prodExec lib/scripts/<name>.rb`. Then end with
 **Skipped**, **Needs you** and the commit lines, as CLAUDE.md lays out.
+
+Then **Decided**: every choice made without asking, one line each - what was
+decided and the option not taken - so they can be changed in one reply. Left
+out when there were none.

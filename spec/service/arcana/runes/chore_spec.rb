@@ -288,4 +288,47 @@ RSpec.describe Arcana::Runes::Chore, type: :service do
       expect(methods.update("nope-no-chore", { show_on_today_view: "always" })).to be_nil
     end
   end
+
+  describe "priority" do
+    it "bumps a chore until it's next done, and reads what it ranks at", :aggregate_failures do
+      expect(methods.bump_priority("Vitamins", "high")).to eq(vitamins)
+      expect(methods.current_priority("Vitamins")).to eq("high")
+
+      ChoreCompleter.new(vitamins, user).call
+      expect(methods.current_priority("Vitamins")).to eq("normal")
+    end
+
+    it "refuses a level that isn't one, leaving the chore alone", :aggregate_failures do
+      expect(methods.bump_priority("Vitamins", "asap")).to be_nil
+      expect(vitamins.reload.priority_bump).to be_nil
+    end
+
+    it "carries the priority rules on a ChoreData update", :aggregate_failures do
+      methods.update(
+        "Floss",
+        {
+          priority:                 "low",
+          priority_bump:            "critical",
+          escalate_after_days:      3,
+          escalate_to:              "high",
+          skip_if_done_within_days: 2,
+        },
+      )
+
+      expect(floss.reload).to have_attributes(
+        priority:                 "low",
+        priority_bump:            "critical",
+        escalate_after_days:      3,
+        escalate_to:              "high",
+        skip_if_done_within_days: 2,
+      )
+      expect(floss.priority_bumped_at).to be_present
+    end
+
+    it "drops a level that isn't one rather than saving the default" do
+      methods.update("Floss", { priority: "urgent", escalate_to: "soon" })
+
+      expect(floss.reload).to have_attributes(priority: "normal", escalate_to: nil)
+    end
+  end
 end

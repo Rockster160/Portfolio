@@ -70,6 +70,18 @@ module Familiar
                 "check. #{AGAIN}",
       }.freeze
 
+      # The call names something the checkbox above will make, so it can only
+      # be looked up once that has been tapped. `resolve_after_tap` is read off
+      # by talent_output and never reaches the model.
+      RESOLVE_AFTER_TAP_ACK = {
+        status:            "queued",
+        resolve_after_tap: true,
+        note:              "Lined up BEHIND the checkbox above: what it names isn't there " \
+                           "until they tap, so it runs on whatever that makes, once they do. It " \
+                           "has NOT run. Say it follows once they confirm - never that it's done. " \
+                           "#{AGAIN}",
+      }.freeze
+
       CHAINED_ACK = {
         status: "queued",
         note:   "Lined up BEHIND the step you asked for first. It is NOT in front of them yet - it " \
@@ -394,7 +406,15 @@ module Familiar
       # signature is what the call RESOLVED to with the volatile bits dropped, so
       # the same chore asked for twice in one turn is recognisable as a repeat
       # even when the model varies the wording or the timestamp between attempts.
-      def self.resolve_call(talent, call, user:, conversation:, gate: nil, said: nil)
+      #
+      # `behind_tap` is set when an earlier call in the turn is still waiting on
+      # a tap. A thing that tap would make doesn't exist yet, so a call that
+      # names one can't be looked up now: it is lined up behind the tap and
+      # looked up when it is released (see ProposalBuilder#rehydrate_calls).
+      #
+      # The fourth element is the payload the call resolved to, for a call
+      # Turn runs on the spot (see #run_now!).
+      def self.resolve_call(talent, call, user:, conversation:, gate: nil, said: nil, behind_tap: false, turn_began: nil)
         # The schema was never offered, so getting here means the model invented
         # the name. Reads as "doesn't exist" rather than "you're not allowed",
         # because for this person it doesn't.
@@ -416,7 +436,7 @@ module Familiar
           return [resolve_failure("#{talent[:name]} can't watch for `#{gated.first}: #{payload[gated.first]}` - that isn't part of this person's setup"), nil, nil]
         end
 
-        ctx = Familiar::TalentContext.new(user, conversation: conversation, said: said)
+        ctx = Familiar::TalentContext.new(user, conversation: conversation, said: said, turn_began: turn_began)
         opens = gate_kind_for(talent, payload, user: user)
         # A form talent's confirm is its PRE-SUBMIT gate and runs when they send,
         # so running it here would reject a form for being incomplete — which is
@@ -430,8 +450,10 @@ module Familiar
           return [ack_for(talent, gate: gate, opens: opens), signature, opens]
         end
 
-        confirm   = talent[:confirm].call(payload, ctx)
-        resolved  = payload.merge(confirm[:resolved] || {})
+        confirm = confirm_or_wait(talent, payload, ctx, behind_tap: behind_tap)
+        return [RESOLVE_AFTER_TAP_ACK, nil, opens] if confirm == :after_tap
+
+        resolved = payload.merge(confirm[:resolved] || {})
         # The one place a talent gets to refuse a call for a reason that isn't
         # "that doesn't exist" - and the only place it should, because this is
         # the model ASKING. The rescue below turns the raise into something it
@@ -448,6 +470,7 @@ module Familiar
           ack_for(talent, gate: gate, opens: opens).merge(resolved: confirm[:summary].to_s.presence).compact,
           signature,
           opens,
+          resolved,
         ]
       # A resolve that found several records and no way to choose. The
       # candidates go up as buttons and a tap runs the original call, so the
@@ -466,6 +489,16 @@ module Familiar
         [failure, nil, nil]
       rescue StandardError => e
         [resolve_failure(e.message), nil, nil]
+      end
+
+      # The talent's own lookup, or `:after_tap` when it found nothing but the
+      # thing it names may be what an earlier checkbox makes.
+      def self.confirm_or_wait(talent, payload, ctx, behind_tap:)
+        talent[:confirm].call(payload, ctx)
+      rescue StandardError
+        raise unless behind_tap && !Familiar::Talents.answers?(talent)
+
+        :after_tap
       end
 
       # The `note` is the whole safeguard: an ordinary level-1 ack tells the
@@ -723,6 +756,7 @@ module Familiar
       end
 
       def run!
+        @turn_began = Time.current
         @reply = create_reply
         # A client that can start the mood reading itself, the moment the
         # model replies, gets what it needs to up front. See Familiar::Sentiment.
@@ -1676,13 +1710,15 @@ module Familiar
 
         # An acting answering talent does its work inside resolve_call.
         commit_inbound if Familiar::Talents.acts?(talent)
-        result, signature, opens = self.class.resolve_call(
+        result, signature, opens, resolved = self.class.resolve_call(
           talent,
           call,
           user:         @user,
           conversation: @conversation,
           gate:         @gate_kind,
           said:         @inbound.body,
+          behind_tap:   @gate_kind == :rows,
+          turn_began:   @turn_began,
         )
 
         if signature && @prior.include?(signature)
@@ -1698,6 +1734,11 @@ module Familiar
           @asked_choice = true
           result = result.except(:asked_choice)
         end
+        if result[:resolve_after_tap]
+          after_tap << call[:call_id]
+          result = result.except(:resolve_after_tap)
+        end
+        result = run_now!(talent, call, resolved, result) if runs_now?(talent, result, resolved)
         if result[:status].to_s == "failed"
           @failed << call[:call_id]
           # Kept across a second attempt, for a reply that ends up having to
@@ -1723,7 +1764,76 @@ module Familiar
         # person meets, and everything the model asks for after it waits on that,
         # matching how ProposalBuilder actually splits them.
         @gate_kind ||= opens if result[:status].to_s != "failed"
+        @holds_back ||= holds_back?(talent, resolved) if result[:status].to_s != "failed"
         JSON.generate(result)
+      end
+
+      # Calls that ran the moment they were made, by call id: the payload they
+      # ran with and what came back. ProposalBuilder puts their rows up from
+      # these rather than running them a second time.
+      def ran_now
+        @ran_now ||= {}
+      end
+
+      # Calls lined up behind a tap, to be looked up once it is released.
+      def after_tap
+        @after_tap ||= Set.new
+      end
+
+      # A level-2 call is one ProposalBuilder runs straight away, ahead of any
+      # checkbox (see its split_hoistable), and its ack already says it ran.
+      # Running it HERE instead makes that true while the turn is still going,
+      # so the next call can find what it made: "add a box to storage, then
+      # print its label" had the label looking for a box that only appeared once
+      # the reply was written. The same rules hold it back as hold back a
+      # hoist: anything earlier that makes the rest wait, and a `{{name}}`
+      # still to be collected.
+      def runs_now?(talent, result, resolved)
+        return false if resolved.nil? || result[:status].to_s == "failed"
+        return false unless talent[:level] == 2 && [nil, :rows].include?(@gate_kind) && !@holds_back
+        return false if Familiar::Rituals.runner?(talent) || Familiar::Talents.form?(talent)
+        return false if holds_back?(talent, resolved)
+
+        Familiar::StepVars.references(resolved, talent).empty?
+      end
+
+      # A wait, a question to someone else, or a form whose answer decides
+      # what follows: whatever comes after one of these has to wait for it.
+      # The same line ProposalBuilder#blocks_hoist? draws.
+      def holds_back?(talent, payload)
+        return false if payload.nil?
+        return true if Familiar::Talents.waits?(talent, payload) || Familiar::Talents.awaits_reply?(talent, payload)
+
+        Familiar::Talents.form?(talent) && payload[:continue_if].present?
+      end
+
+      def run_now!(talent, call, resolved, ack)
+        commit_inbound
+        payload = resolved.to_h { |key, value| [key.to_sym, value.is_a?(Time) ? value.iso8601 : value] }
+        shape   = { "id" => nil, "payload" => payload.stringify_keys, "talent_name" => talent[:name].to_s }
+        ctx     = Familiar::TalentContext.new(@user, proposal: shape, conversation: @conversation)
+        count   = (resolved[Familiar::Talents::COUNT_ARG] || 1).to_i
+        outcomes = Array.new(count) { Familiar::Talents.dispatch(talent, payload, ctx) }
+        return self.class.resolve_failure(outcomes.first[:error]) if outcomes.none? { |o| o[:ok] }
+
+        ran_now[call[:call_id]] = { payload: resolved, outcomes: outcomes }
+        @acted = true
+        ack
+      end
+
+      # Whatever ran during a turn that then failed, or said nothing, goes back:
+      # nothing would ever show it ran, and the turn is about to say it didn't.
+      def take_back_ran_now!
+        ids = ran_now.values.flat_map { |ran| ran[:outcomes].filter_map { |o| o[:activity_id] } }
+        return if ids.empty?
+
+        made = FamiliarActivity.where(id: ids).where.not(interaction_id: nil).select(:interaction_id)
+        Interaction.not_dispelled.where(id: made).order(id: :desc).each { |interaction|
+          Dispel.revert!(interaction)
+        }
+        ran_now.clear
+      rescue StandardError => e
+        Familiar::Errors.report(section: "oracle.turn.take_back", exception: e, user: @user)
       end
 
       # An answering talent already ran in talent_output and reported there, so it
@@ -3909,6 +4019,7 @@ module Familiar
       # stamps it before the turn starts, because the stamp is also the claim
       # that stops a second worker delivering the same one.
       def finalize_silence
+        take_back_ran_now!
         @reply.update!(
           state:    :delivered,
           body:     "",
@@ -3924,6 +4035,7 @@ module Familiar
       # else is one turn going wrong and must not put the house to sleep.
       def finalize_failure(error, kind: nil)
         Rails.logger.warn("[Familiar::Oracle::Turn] turn failed: #{error}")
+        take_back_ran_now!
         Familiar::Outage.down!(detail: error.to_s) if kind == :outage
         retrying = retry_seed!(kind)
         @reply.update!(
@@ -5293,7 +5405,12 @@ module Familiar
           # steps reach ProposalBuilder as ordinary markers — so they order,
           # gate, and wait exactly like the same calls typed out by hand.
           Familiar::Rituals.expand(@user, talent, payload) ||
-            [{ talent_name: call[:name], payload: payload }]
+            [{
+              talent_name:       call[:name],
+              payload:           payload,
+              ran:               ran_now[call[:call_id]],
+              resolve_after_tap: (true if after_tap.include?(call[:call_id])),
+            }.compact]
         }
         markers = drop_lone_questions(markers)
         return { action: nil, auto_ran: false, forms: [] } if markers.empty?

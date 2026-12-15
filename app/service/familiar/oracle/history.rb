@@ -399,8 +399,35 @@ module Familiar
         # model's own words it teaches the next briefing to write tables.
         return nil unless prose_reply?(message) || fast_path?(message)
 
-        body = rang_at(message, body)
+        body = with_rows(message, rang_at(message, body))
         { role: :assistant, content: dated_weather(message, Familiar::ForecastTable.strip(body), today) }
+      end
+
+      ROW_STATES = {
+        "executed"  => "done",
+        "partial"   => "partly done",
+        "pending"   => "waiting on a tap",
+        "dispelled" => "undone",
+        "failed"    => "failed",
+      }.freeze
+
+      # The checklist under a reply, as it stands now. A request that made
+      # something and then acted on it is a chain of rows, sometimes with the
+      # rest still lined up behind a tap, and a correction the turn after
+      # ("that chore already existed") can only be handled by a turn that knows
+      # which steps ran, which were undone, and which haven't happened yet.
+      def with_rows(message, body)
+        meta = message.metadata.is_a?(Hash) ? message.metadata : {}
+        return body unless meta["talent_name"].to_s == "familiar_proposals"
+
+        rows = Array(meta["buttons"]).filter_map { |row|
+          state = ROW_STATES[row["status"].to_s]
+          "#{row["label"]} (#{state})" if state && row["label"].present?
+        }
+        rows << "then, once those are tapped: #{Array(meta["then"]).join(", ")}" if Array(meta["then"]).any?
+        return body if rows.empty?
+
+        "#{body}\n[checklist under this reply: #{rows.join("; ")}]"
       end
 
       # A reminder going off is posted in Familiar's voice as a bare "Reminder:"

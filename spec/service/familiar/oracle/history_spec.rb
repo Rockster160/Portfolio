@@ -910,4 +910,30 @@ RSpec.describe Familiar::Oracle::History do
       }
     end
   end
+
+  describe "a reply with a checklist under it" do
+    it "says which rows ran, which were undone, and what is still lined up", :aggregate_failures do
+      convo.messages.create!(
+        user:      user,
+        direction: :inbound,
+        state:     :delivered,
+        body:      "Tap to add it, and I'll mark it done.",
+        metadata:  {
+          "kind"        => "familiar_reply",
+          "talent_name" => "familiar_proposals",
+          "buttons"     => [
+            { "label" => "Cleaning Vacuum", "status" => "pending" },
+            { "label" => "Mop", "status" => "dispelled" },
+          ],
+          "then"        => ["Mark Cleaning Vacuum done"],
+        },
+      )
+
+      content = build.last[:content]
+
+      expect(content).to start_with("Tap to add it, and I'll mark it done.")
+      expect(content).to include("Cleaning Vacuum (waiting on a tap)", "Mop (undone)")
+      expect(content).to include("then, once those are tapped: Mark Cleaning Vacuum done")
+    end
+  end
 end
