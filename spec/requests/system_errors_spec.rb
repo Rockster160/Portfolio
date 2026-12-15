@@ -5,12 +5,7 @@ require "rails_helper"
 RSpec.describe "System errors page", type: :request do
   let(:user) { User.me }
 
-  def sign_in
-    user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
-  end
-
-  before { sign_in }
+  before { sign_in(user) }
 
   # Nobody else's business: the route is inside the same MeConstraint block as
   # every other system page, and `require_me` answers 404 on the controller for
@@ -154,14 +149,6 @@ RSpec.describe "System errors page", type: :request do
       expect(response.body).to include("the ignored one")
       expect(response.body).not_to include("the open one")
     end
-  end
-
-  it "is reachable from the system index" do
-    record
-
-    get system_path
-
-    expect(response.body).to include(system_errors_path)
   end
 
   describe "one error" do

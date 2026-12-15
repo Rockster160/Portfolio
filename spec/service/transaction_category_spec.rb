@@ -67,8 +67,8 @@ RSpec.describe TransactionCategory do
     it "tells tabletop from video gaming" do
       expect(described_class.for_item("ORIFANTOU 7PCS Metal DND Dice Set")).to eq(:hobby)
       expect(described_class.for_item("ANYCUBIC PLA 3D Printer Filament")).to eq(:hobby)
-      expect(described_class.for_item("eXtremeRate Replacement 3D Joystick for Nintendo Switch"))
-        .to eq(:fun)
+      joystick = "eXtremeRate Replacement 3D Joystick for Nintendo Switch"
+      expect(described_class.for_item(joystick)).to eq(:fun)
     end
 
     # `shopping` is a failure, not a bucket — it says only "a shop sold it".

@@ -22,6 +22,9 @@ RSpec.describe "Familiar companion relay" do
       # Random test users aren't in MOSS_USER_IDS, so differentiate the two
       # households' themes explicitly for the attribution assertions.
       allow(Conversation).to receive(:default_theme_for) { |u| u == chelsea ? "moss" : "byte" }
+      # Nothing here reads the pet icon, and the asset pipeline digests a file
+      # on its first lookup, which costs seconds for a pet no earlier example used.
+      allow(ActionController::Base.helpers).to receive(:image_path) { |path| "/assets/#{path}" }
     end
 
     def source(conversation, src)

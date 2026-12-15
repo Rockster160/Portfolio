@@ -33,9 +33,9 @@ RSpec.describe ChoreDailyResetWorker do
     expect(ChoreHotPick.where(day_key: ChoreDay.current).count).to be_between(7, 8) # 5 low + 2 med (+ maybe 1 premium)
   end
 
-  # A single task carrying a recurrence stays on the list until it's completed
-  # once; completion then finishes it like any one-off.
-  it "archives one-offs (recurring or not) completed on the previous day" do
+  # A single task carrying a recurrence stays on the list until it is completed
+  # once, and a sub-chore is archived on its own while its parent carries on.
+  it "archives one-offs (recurring or not, sub-chores too) completed on the previous day", :aggregate_failures do
     today = ChoreDay.current
     oneoff = create(:chore, created_by_user: user, one_off: true, reward_pebbles: 3)
     untouched_oneoff = create(:chore, created_by_user: user, one_off: true, reward_pebbles: 3)
@@ -43,14 +43,26 @@ RSpec.describe ChoreDailyResetWorker do
       :chore, created_by_user: user, one_off: true, reward_pebbles: 3,
       recurrence: { freq: :daily }
     )
-    create(:chore_completion, user: user, chore: oneoff, day_key: today - 1)
-    create(:chore_completion, user: user, chore: scheduled, day_key: today - 1)
+    parent = create(:chore, created_by_user: user, one_off: false, reward_pebbles: 5)
+    sub = create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3)
+    [oneoff, scheduled, sub].each { |chore|
+      create(:chore_completion, user: user, chore: chore, day_key: today - 1)
+    }
 
     described_class.new.perform
 
-    expect(oneoff.reload.archived?).to be(true)
-    expect(scheduled.reload.archived?).to be(true)
+    expect([oneoff, scheduled, sub].map { |chore| chore.reload.archived? }).to all(be(true))
     expect(untouched_oneoff.reload.archived?).to be(false)
+    expect(parent.reload.archived?).to be(false)
+  end
+
+  it "keeps one-offs in the hot pick pool" do
+    one_off = create(:chore, created_by_user: user, one_off: true, reward_pebbles: 3)
+    Chore.where.not(id: one_off.id).update_all(archived_at: Time.current)
+
+    described_class.new.generate_hot_picks!(ChoreDay.current(user))
+
+    expect(ChoreHotPick.where(day_key: ChoreDay.current(user), chore_id: one_off.id)).to exist
   end
 
   describe "#clear_completed_marked_due!" do

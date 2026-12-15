@@ -205,8 +205,8 @@ RSpec.describe "Familiar commands that named a time" do
         }
       end
 
-      # A plain countdown beside it was the model's way of saying "later". The
-      # sigil goes on the clock, and the countdown doesn't ring over it.
+      # A plain countdown beside a command is the model's way of saying "later".
+      # The sigil goes on the clock, and the countdown doesn't ring over it.
       it "clocks it beside a bare countdown, and drops the countdown" do
         bare = wait_call(id: "t2").merge(arguments: { "seconds" => 120 })
         client = run([{ tool_calls: [play_call, bare] }, { text: "Two minutes." }], text: "Play the whisper wake sound in 2 minutes")

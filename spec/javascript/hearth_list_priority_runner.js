@@ -3,23 +3,6 @@
 // bubble, the newest very high one in its thought bubble while it shouts (the
 // alarm's face flip) until that item is checked off.
 
-import esbuild from "esbuild";
-import { fileURLToPath } from "url";
-
-const built = await esbuild.build({
-  stdin: {
-    contents: `
-      export { initHearthDream } from "./dream.js";
-      export { initHearthOmen } from "./hearth_omen";
-    `,
-    resolveDir: fileURLToPath(new URL("../../app/javascript/src/pages/familiar/", import.meta.url)),
-  },
-  bundle: true,
-  format: "esm",
-  write: false,
-  logLevel: "silent",
-});
-
 // The flip runs on an interval; one tick is enough to see it.
 const intervals = new Map();
 let nextId = 1;
@@ -51,9 +34,8 @@ function fakeEl() {
   };
 }
 
-const { initHearthDream, initHearthOmen } = await import(
-  "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64")
-);
+const { initHearthDream } = await import("../../app/javascript/src/pages/familiar/dream.js");
+const { initHearthOmen } = await import("../../app/javascript/src/pages/familiar/hearth_omen.js");
 
 const faces = [];
 const holds = new Map();

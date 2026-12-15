@@ -4,46 +4,28 @@ RSpec.describe JobNote do
   let(:user) { create(:user) }
   let(:job) { user.job_applications.create!(company: "Acme") }
 
-  describe "the body" do
-    # The tag and the timestamp are a whole fact on their own. Requiring words
-    # as well is what put "Applied." underneath a chip already saying APPLIED.
-    it "is optional once the note carries a tag" do
-      note = job.notes.create!(tag: :applied, occurred_at: 1.day.ago)
+describe "the body" do
+  # The tag and the timestamp are a whole fact on their own. Requiring words
+  # as well is what put "Applied." underneath a chip already saying APPLIED.
+  # An untagged note IS its words; without them there is nothing there.
+  it "is optional once the note carries a tag, and required for an untagged note", :aggregate_failures do
+    expect(job.notes.new(tag: :applied, occurred_at: 1.day.ago)).to be_valid
 
-      expect(note.body).to be_nil
-    end
-
-    # An untagged note IS its words. Without them there is nothing there.
-    it "is required for an untagged note" do
-      note = job.notes.new(tag: :note)
-
-      expect(note).not_to be_valid
-      expect(note.errors[:body]).to be_present
-    end
-
-    it "stores blank as nothing rather than an empty string" do
-      note = job.notes.create!(tag: :interview, body: "   ")
-
-      expect(note.body).to be_nil
-    end
-
-    # Indentation is how someone hangs sub-notes off a line. `strip` took it off
-    # the FIRST line and left it on the rest, which is ragged in exactly the
-    # case the indentation was there for.
-    it "keeps the indentation, including on the first line" do
-      note = job.notes.create!(body: "\n\n    Call notes:\n      - asked about Rails\n\n")
-
-      expect(note.body).to eq("    Call notes:\n      - asked about Rails")
-    end
-
-    # Pasted email arrives full of CRLF, and a stray \r is one more invisible
-    # character to reason about later.
-    it "normalizes Windows line endings" do
-      note = job.notes.create!(body: "Hi Rocco,\r\n\r\nMonday works.")
-
-      expect(note.body).to eq("Hi Rocco,\n\nMonday works.")
-    end
+    untagged = job.notes.new(tag: :note)
+    expect(untagged).not_to be_valid
+    expect(untagged.errors[:body]).to be_present
   end
+
+  # Indentation is how someone hangs sub-notes off a line, so it stays on the
+  # first line too; pasted email arrives full of CRLF.
+  it "stores blank as nothing, keeps indentation, and normalizes line endings", :aggregate_failures do
+    body = ->(text) { job.notes.new(tag: :interview, body: text).tap(&:valid?).body }
+
+    expect(body.call("   ")).to be_nil
+    expect(body.call("\n\n    Call notes:\n      - asked about Rails\n\n")).to eq("    Call notes:\n      - asked about Rails")
+    expect(body.call("Hi Rocco,\r\n\r\nMonday works.")).to eq("Hi Rocco,\n\nMonday works.")
+  end
+end
 
   describe "defaults" do
     it "stamps occurred_at with now when nobody said, and keeps one set by hand" do
@@ -608,47 +590,164 @@ RSpec.describe JobNote do
     end
   end
 
-  # The interview exists twice over, deliberately: the note's own row and the
-  # company's invite, synced in from the calendar it was sent to. The invite
-  # goes back out to the organizer when it is edited, so nothing of the note's
-  # is written into it.
-  describe "an interview that is also a calendar invite" do
+  # ONE ROW FOR ONE INTERVIEW. The beat takes the company's invite as its row
+  # rather than writing a second one beside it. The invite's notes are the event
+  # description and go back out to the attendees, so the link to the application
+  # lives on `metadata`, which nothing sends outward (see InterviewLink).
+  describe "the company's own invite for the interview" do
+    let!(:agenda) { create(:agenda, user: user) }
+    let(:application) { user.job_applications.create!(company: "Clio", role: "Senior Engineer") }
+    let(:at) { 1.day.from_now.change(min: 15, sec: 0, usec: 0) }
     let(:google) { user.agendas.create!(name: "rocco@example.com", source: :google) }
-    let(:at) { 3.days.from_now.change(hour: 11, min: 0, sec: 0) }
 
-    def invite(name, start_at: at, uid: "evt-1")
-      google.agenda_items.create!(
-        name: name, kind: :event, start_at: start_at, end_at: start_at + 1.hour,
-        status: :confirmed, external_uid: uid
+    # The company's own booking, as `Emails::InviteSync` leaves it: keyed on the
+    # invite's UID, with no `external_uid` because it never went near Google.
+    def mail_invite(name: "Rocco Nicholls - Clio Screening Interview", location: nil)
+      agenda.agenda_items.create!(
+        name:     name,
+        kind:     :event,
+        start_at: at,
+        end_at:   at + 45.minutes,
+        location: location,
+        notes:    "Join the Zoom. This interview may be recorded.",
+        metadata: { "invite" => { "uid" => "uid-clio-1", "method" => "REQUEST" } },
       )
     end
 
-    it "writes its own row beside the invite, whichever lands first, and leaves the invite alone" do
-      item = invite("Technical Interview Acme")
-      note = job.notes.create!(body: "Confirmed for 11am.", tag: :scheduled, follow_up_at: at)
-      expect(note.reload.agenda_item_id).not_to eq(item.id)
-      expect(item.reload.name).to eq("Technical Interview Acme")
-      expect(item.notes).to be_blank
-
-      later = job.notes.create!(tag: :scheduled, follow_up_at: at + 1.day)
-      mine = later.reload.agenda_item_id
-      invite("Technical Interview Acme", start_at: at + 1.day, uid: "evt-2")
-      expect(later.reload.agenda_item_id).to eq(mine)
-      expect(AgendaItem.find_by(id: mine)).to be_present
+    def scheduled_beat
+      application.notes.create!(
+        tag:          :scheduled,
+        occurred_at:  Time.current,
+        follow_up_at: at,
+        body:         "45 minutes with Patrick.",
+      )
     end
 
-    # The notes field of an invite is its DESCRIPTION, which the event writer
-    # pushes back to Google and every attendee reads.
-    it "never writes into a row that came from a calendar" do
-      item = invite("Technical Interview Acme")
-      note = job.notes.create!(tag: :scheduled, follow_up_at: at)
-      note.update_columns(agenda_item_id: item.id)
+    describe "when the company already booked that minute" do
+      it "takes the invite as its row instead of writing a second one" do
+        invite = mail_invite
 
-      note.update!(body: "Ask about the team")
+        expect { scheduled_beat }.not_to(change { agenda.agenda_items.count })
+        expect(application.notes.last.agenda_item_id).to eq(invite.id)
+      end
 
-      expect(item.reload.notes).to be_blank
-      expect(note.reload.agenda_item_id).not_to eq(item.id)
-      expect(note.follow_up_item.notes).to include("Ask about the team")
+      it "stamps the invite, so the prep chain resolves it" do
+        invite = mail_invite
+        scheduled_beat
+
+        expect(invite.reload.job_application_id).to eq(application.id)
+      end
+
+      it "leaves the organizer's own notes alone" do
+        invite = mail_invite
+        scheduled_beat
+
+        expect(invite.reload.notes).to eq("Join the Zoom. This interview may be recorded.")
+      end
+
+      # The hazard the ownership guard exists for: a mail invite has no
+      # `external_uid`, so a guard reading only that column called the adopted
+      # booking the note's own and the next save with no follow-up time on it
+      # would have destroyed the company's booking.
+      it "never destroys the invite when the follow-up is cleared" do
+        invite = mail_invite
+        note = scheduled_beat
+
+        note.update!(follow_up_at: nil)
+
+        expect(AgendaItem.exists?(invite.id)).to be(true)
+      end
+
+      it "does not write into the invite when the booking moves" do
+        invite = mail_invite
+        note = scheduled_beat
+
+        note.update!(follow_up_at: at + 1.hour)
+
+        expect(invite.reload.start_at).to eq(at)
+      end
+    end
+
+    describe "what it will not adopt" do
+      it "writes its own row when the company booked a different minute" do
+        mail_invite
+        note = application.notes.create!(
+          tag:          :scheduled,
+          occurred_at:  Time.current,
+          follow_up_at: at + 3.hours,
+          body:         "A second session.",
+        )
+
+        expect(note.agenda_item_id).to be_present
+        expect(AgendaItem.find(note.agenda_item_id).metadata["invite"]).to be_nil
+      end
+
+      it "writes its own row when the only booking is somebody else's company" do
+        mail_invite(name: "Interview with Acme")
+        note = scheduled_beat
+
+        expect(AgendaItem.find(note.agenda_item_id).metadata["invite"]).to be_nil
+      end
+
+      # A chase task is a different thing to do at a different time, and the
+      # interview's invite is not the row for it.
+      it "never adopts anything for a chase task" do
+        mail_invite
+        note = application.notes.create!(
+          tag:          :note,
+          occurred_at:  Time.current,
+          follow_up_at: at,
+          body:         "Chase Patrick if nothing lands.",
+        )
+
+        expect(AgendaItem.find(note.agenda_item_id).metadata["invite"]).to be_nil
+      end
+    end
+
+    describe "what the invite gains" do
+      it "does not overwrite a location the invite already has" do
+        invite = mail_invite(location: "https://zoom.us/j/123")
+        scheduled_beat
+
+        expect(invite.reload.location).to eq("https://zoom.us/j/123")
+      end
+    end
+
+    describe "an invite synced down from Google" do
+      def google_invite(start_at: at)
+        google.agenda_items.create!(
+          name: "Technical Interview Clio", kind: :event, start_at: start_at,
+          end_at: start_at + 1.hour, status: :confirmed, external_uid: "evt-1"
+        )
+      end
+
+      it "is adopted the same way, with nothing written on it but the link" do
+        invite = google_invite
+        note = scheduled_beat
+
+        expect(note.reload.agenda_item_id).to eq(invite.id)
+        expect(invite.reload.notes).to be_blank
+        expect(invite.metadata["job_application_id"]).to eq(application.id)
+      end
+
+      it "never takes the note's words when the note is edited" do
+        invite = google_invite
+        note = scheduled_beat
+
+        note.update!(body: "Ask about the team")
+
+        expect(invite.reload.notes).to be_blank
+        expect(note.follow_up_item).to be_nil
+      end
+
+      it "leaves the note on its own row when the invite lands after it" do
+        note = scheduled_beat
+        mine = note.reload.agenda_item_id
+        google_invite
+
+        expect(note.reload.agenda_item_id).to eq(mine)
+        expect(AgendaItem.exists?(mine)).to be(true)
+      end
     end
   end
 

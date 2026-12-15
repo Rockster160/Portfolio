@@ -12,7 +12,7 @@ RSpec.describe "Inventory photos", type: :request do
   let(:user) { create(:user) }
   let!(:tote) { create(:box, user: user, name: "Camping Tote") }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def jpeg(name="tote.jpg")
     file = Tempfile.new([name, ".jpg"])

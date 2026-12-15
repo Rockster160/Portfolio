@@ -131,32 +131,35 @@ RSpec.describe AddressBook do
       expect(book.to_traveltime_param(contact)).to eq("Resolved Address")
     end
 
-    it "returns nil for blank input" do
+    it "returns nil for blank input, and for a URL without any lookup" do
+      expect(book).not_to receive(:match_contact)
       expect(book.to_traveltime_param("   ")).to be_nil
+      expect(book.to_traveltime_param("https://meet.google.com/abc")).to be_nil
     end
 
-    # The 16h-drive bug: a bare venue name handed straight to Distance Matrix
-    # geocodes globally. Anchor it to a plausible local point first.
+    # A bare venue name handed straight to Distance Matrix geocodes globally,
+    # so it is anchored to a plausible local point first.
     context "when a bare venue name geocodes implausibly far" do
+      let(:venue) { "The Neurodiversity Clinic" }
+      let(:melbourne) { [-37.8796922, 145.0230786] }
+
       before {
         allow(book).to receive(:match_contact).and_return(nil)
         allow(book).to receive(:current_loc).and_return([40.51, -112.01])
       }
 
       it "falls back to a location-biased Places point and returns coords" do
-        allow(book).to receive(:coords_for_location).with("The Neurodiversity Clinic")
-          .and_return([-37.8796922, 145.0230786]) # Melbourne — the wrong continent
-        allow(book).to receive(:nearest_from_name).with("The Neurodiversity Clinic", extract: :loc)
-          .and_return([40.57, -111.86]) # the clinic down the road
-        expect(book.to_traveltime_param("The Neurodiversity Clinic")).to eq("40.57,-111.86")
+        allow(book).to receive(:coords_for_location).with(venue).and_return(melbourne)
+        allow(book).to receive(:nearest_from_name).with(venue, extract: :loc).and_return(
+          [40.57, -111.86],
+        )
+        expect(book.to_traveltime_param(venue)).to eq("40.57,-111.86")
       end
 
       it "reports no drive rather than a wrong one when Places can't place it either" do
-        allow(book).to receive(:coords_for_location).with("The Neurodiversity Clinic")
-          .and_return([-37.8796922, 145.0230786])
-        allow(book).to receive(:nearest_from_name).with("The Neurodiversity Clinic", extract: :loc)
-          .and_return(nil)
-        expect(book.to_traveltime_param("The Neurodiversity Clinic")).to be_nil
+        allow(book).to receive(:coords_for_location).with(venue).and_return(melbourne)
+        allow(book).to receive(:nearest_from_name).with(venue, extract: :loc).and_return(nil)
+        expect(book.to_traveltime_param(venue)).to be_nil
       end
     end
   end
@@ -523,12 +526,21 @@ RSpec.describe AddressBook do
     def pick(*places) = book.pick_establishment(stop, places)&.dig(:name)
 
     it "takes the nearest" do
-      expect(pick(place("CVS", 107, 165), place("Trader Joe's", 45, 26), place("Calle Tacos", 105, 45))).to eq("Trader Joe's")
+      picked = pick(
+        place("CVS", 107, 165),
+        place("Trader Joe's", 45, 26),
+        place("Calle Tacos", 105, 45),
+      )
+      expect(picked).to eq("Trader Joe's")
     end
 
     it "takes the store over the clinic inside it" do
-      expect(pick(place("Hobby Lobby", 96, 2681), place("Petco", 45, 1045), place("Vetco Vaccination Clinic", 42, 16)))
-        .to eq("Petco")
+      picked = pick(
+        place("Hobby Lobby", 96, 2681),
+        place("Petco", 45, 1045),
+        place("Vetco Vaccination Clinic", 42, 16),
+      )
+      expect(picked).to eq("Petco")
     end
 
     it "takes the grocery store over the post office counter inside it" do
@@ -569,6 +581,37 @@ RSpec.describe AddressBook do
 
     it "skips an answer about an area" do
       expect(book.stoppable_place?(place("neighborhood", "political"))).to be(false)
+    end
+  end
+
+  describe ".non_travelable?" do
+    it "rejects URLs, video-conf hosts, placeholders, phone numbers and blanks" do
+      [
+        "https://example.com",
+        "http://example.com/x",
+        "www.example.com",
+        "meet.google.com/abc-defg-hij",
+        "zoom.us/j/123",
+        "companyname.zoom.us/j/123",
+        "teams.microsoft.com/l/meetup-join/...",
+        "tbd",
+        "Online",
+        "virtual",
+        "N/A",
+        "+1 555-123-4567",
+        "(555) 123-4567",
+        "",
+        "   ",
+        nil,
+      ].each { |location|
+        expect(described_class.non_travelable?(location)).to be(true), location.inspect
+      }
+    end
+
+    it "accepts real addresses + contact-name-like strings" do
+      ["123 Main St", "Home", "Sarah's house", "Cherry Creek Mall, Denver CO"].each { |location|
+        expect(described_class.non_travelable?(location)).to be(false), location
+      }
     end
   end
 end

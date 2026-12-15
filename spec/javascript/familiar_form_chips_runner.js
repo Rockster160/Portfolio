@@ -43,6 +43,7 @@ class El {
 }
 
 const posted = [];
+globalThis.window = globalThis;
 globalThis.document = {
   activeElement: null,
   createElement: (tag) => new El(tag),

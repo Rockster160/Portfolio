@@ -1,9 +1,8 @@
 require "rails_helper"
 
-# The drawer's unread counter was a tally incremented once per BROADCAST, and a
-# broadcast is not a message: a Claude turn re-sends the same row every time its
-# text grows, so one reply working through a long task pushed the badge up by
-# dozens while nothing had been said yet.
+# The drawer's unread counter counts messages, not broadcasts: a Claude turn
+# re-sends the same row every time its text grows, so a tally per broadcast
+# climbs by dozens while nothing has been said yet.
 RSpec.describe "Familiar unread counting" do
   let(:result) { JsRunner.output("spec/javascript/familiar_unread_runner.js") }
 
@@ -12,7 +11,6 @@ RSpec.describe "Familiar unread counting" do
       expect(result["counts"]["settled_inbound"]).to be(true)
     end
 
-    # The bug, stated directly.
     it "ignores anything still in flight" do
       counts = result["counts"]
 

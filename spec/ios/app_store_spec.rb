@@ -65,6 +65,10 @@ RSpec.describe AppStore do
     $stdin = StringIO.new("#{answers.join("\n")}\n")
     $stdout = StringIO.new
     yield
+  rescue Interrupt
+    # What the wizard raises on running out of input, and RSpec lets an
+    # Interrupt end the whole run without failing anything.
+    raise "the flow asked for more answers than the spec gave:\n#{$stdout.string}"
   ensure
     $stdin = STDIN
     $stdout = STDOUT
@@ -135,9 +139,9 @@ RSpec.describe AppStore do
       ],
     )
 
-    run(AppStore::TestFlight.new(config), connect, ["y", "Try the widget", "y", ""])
+    run(AppStore::TestFlight.new(config), connect, ["n", "Try the widget", ""])
 
-    group = { name: "Familiar team", isInternalGroup: true, hasAccessToAllBuilds: true }
+    group = { name: config.group, isInternalGroup: true, hasAccessToAllBuilds: true }
     tester = { email: "pat@example.com", firstName: "Pat", lastName: "Lee" }
     expect(connect.writes).to contain_exactly(
       [:update, :builds, "build7", { usesNonExemptEncryption: false }, {}],

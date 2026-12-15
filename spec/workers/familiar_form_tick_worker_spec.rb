@@ -3,7 +3,7 @@ require "rails_helper"
 # A summons form with a live duration on it: re-run its load step every minute
 # while it waits, and only then.
 RSpec.describe FamiliarFormTickWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let!(:conversation) {
     user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
   }

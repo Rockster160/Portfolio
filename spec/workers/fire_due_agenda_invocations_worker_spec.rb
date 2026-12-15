@@ -18,13 +18,37 @@ RSpec.describe FireDueAgendaInvocationsWorker do
       expect(item.completed_at).to be_nil
     end
 
-    it "skips an invocation still in the future, and one already completed" do
-      create(:agenda_item, agenda: agenda, kind: :invocation,
-        start_at: 5.minutes.from_now, invocation_expression: "later")
-      create(:agenda_item, agenda: agenda, kind: :invocation,
-        start_at: 1.minute.ago, completed_at: Time.current, invocation_expression: "done")
+    it "skips one already fired, one still ahead, and one already completed" do
+      [
+        { start_at: 5.minutes.ago, fired_at: 4.minutes.ago },
+        { start_at: 5.minutes.from_now },
+        { start_at: 1.minute.ago, completed_at: Time.current },
+      ].each do |attrs|
+        create(:agenda_item, agenda: agenda, kind: :invocation, invocation_expression: "ping", **attrs)
+      end
       expect(::Arcana).not_to receive(:invoke)
       described_class.new.perform
+    end
+    
+    it "says a `command:` invocation through Incantation, quoted or not, keeping inner quotes" do
+      items = [
+        'command:"Remind me to wash dishes"',
+        "command:Remind me to take out trash",
+        'command:Remind me to "add water to plants"',
+      ].map { |expression|
+        create(:agenda_item, agenda: agenda, kind: :invocation,
+          start_at: 5.minutes.ago, invocation_expression: expression)
+      }
+      allow(::Incantation).to receive(:speak)
+      expect(::Arcana).not_to receive(:invoke)
+    
+      described_class.new.perform
+    
+      expect(::Incantation).to have_received(:speak).with(owner, "Remind me to wash dishes")
+      expect(::Incantation).to have_received(:speak).with(owner, "Remind me to take out trash")
+      expect(::Incantation).to have_received(:speak).with(owner, 'Remind me to "add water to plants"')
+      expect(items.map { |item| item.reload.fired_at }).to all(be_present)
+      expect(items.map(&:completed_at)).to all(be_nil)
     end
   end
 

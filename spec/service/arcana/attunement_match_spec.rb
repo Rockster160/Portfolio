@@ -104,4 +104,215 @@ RSpec.describe Arcana::AttunementMatch do
       expect(described_class.known_scope?("chore_completion", user: user)).to be(true)
     end
   end
+
+  describe "exclusion" do
+    def hit?(attunement, data, scope: :travel)
+      described_class.call(attunement, scope, data)
+    end
+
+    let(:home) { { action: "departed", departed: "Home", lat: 40.4805, lng: -111.9982 } }
+    let(:work) { { action: "departed", departed: "Work", lat: 40.53, lng: -112.01 } }
+
+    # The tokenizer reads a leading `-` per value ("some value isn't this one"),
+    # which made `-departed::Home` fire on Home and nowhere else.
+    describe "excluding a term" do
+      it "matches only events the term does not, however it's written" do
+        ["-departed::Home", "!departed::Home", "NOT departed::Home"].each { |term|
+          expect(hit?("travel:action::departed #{term}", home)).to be(false), term
+          expect(hit?("travel:action::departed #{term}", work)).to be(true), term
+        }
+      end
+
+      it "excludes trivially when the payload doesn't carry the key" do
+        expect(hit?("travel:action::departed -departed::Home", { action: "departed" })).to be(true)
+      end
+
+      it "excludes a regex or a nested path the same way" do
+        item = { action: "added", list: { name: "Groceries" } }
+
+        expect(hit?("item:action::added -list:name:/^groc/", item, scope: :item)).to be(false)
+        expect(hit?("item:action::added -list:name::Claude", item, scope: :item)).to be(true)
+      end
+    end
+
+    describe "near()" do
+      it "matches a payload's coordinates within the radius" do
+        expect(hit?("travel:action::departed near(40.4805 -111.9982)", home)).to be(true)
+        expect(hit?("travel:action::departed near(40.4805 -111.9982)", work)).to be(false)
+        expect(hit?("travel:action::departed near(40.4805, -111.9982, 10km)", work)).to be(true)
+      end
+
+      it "excludes like any other term" do
+        expect(hit?("travel:action::departed -near(40.4805 -111.9982 550m)", home)).to be(false)
+        expect(hit?("travel:action::departed -near(40.4805 -111.9982 550m)", work)).to be(true)
+      end
+
+      it "reads under a key path" do
+        parked = { tesla: { lat: 40.4805, lng: -111.9982 } }
+
+        expect(hit?("tesla_parked tesla:near(40.4805 -111.9982)", parked, scope: :tesla_parked)).to be(true)
+      end
+
+      # "Can't tell" is not "somewhere else": a payload with no coordinates
+      # matches neither the place nor its exclusion.
+      it "never matches without coordinates" do
+        bare = { action: "departed", location: "Home" }
+
+        expect(hit?("travel:action::departed near(40.4805 -111.9982)", bare)).to be(false)
+        expect(hit?("travel:action::departed -near(40.4805 -111.9982)", bare)).to be(false)
+      end
+
+      it "is refused when its arguments could never work" do
+        expect(described_class.fault("travel near(home)")).to include("needs a latitude")
+        expect(described_class.fault("travel near(40.4 -111.9 far)")).to include("needs a latitude")
+        expect(described_class.fault("travel near(40.4 -111.9 200m)")).to be_nil
+      end
+    end
+
+    it "reads the scope off an attunement that starts with a bare one" do
+      expect(described_class.scope_of("travel action::arrived")).to eq("travel")
+      expect(described_class.scope_of("item:list:name::Claude")).to eq("item")
+    end
+  end
+
+  describe "faults" do
+    # The `item` payload as ListItem#arcana_serialize builds it.
+    let(:payload) {
+      {
+        id:      9001,
+        name:    "Look at the audit",
+        action:  "added",
+        list:    { id: 379, name: "Claude", description: nil },
+        section: { id: 127, name: "Broker" },
+      }
+    }
+
+    describe "a key path written with dots" do
+      it "names the colon form it should have been" do
+        fault = described_class.fault("item:action:added list.name::Claude")
+
+        expect(fault).to include("list.name")
+        expect(fault).to include("list:name")
+      end
+
+      it "catches one nested behind the scope too" do
+        expect(described_class.fault("item:list.name::Claude")).to be_present
+      end
+
+      it "passes an attunement whose keys are separated properly" do
+        expect(described_class.fault("item:action:added list:name::Claude section:name::Broker")).to be_nil
+      end
+
+      it "leaves a dot inside a VALUE alone" do
+        [
+          "email:from:rocco11nicholls@gmail.com",
+          'email:from:"no.reply.alerts@chase.com"',
+          "email:from:/Chase@e\\.chase\\.com/",
+          "transactions:amount::12.50",
+        ].each { |attunement| expect(described_class.fault(attunement)).to be_nil }
+      end
+
+      it "leaves a bare term alone, which is a value and not a key" do
+        expect(described_class.fault("item:action:added no.reply@chase.com")).to be_nil
+      end
+
+      it "leaves the real attunements already running alone" do
+        [
+          "item:action::added",
+          'item:list:name::"Before Bed"',
+          "event:add name::Game",
+          "event:ANY(add changed) name:ANY(food soda drink)",
+          "travel:action::OR(arrived departed)",
+          "email:from:venmo subject:/Chelsea Haven paid you/",
+          "tesla_shift:shift:N",
+          "hass-sensor:location::Doorbell",
+        ].each { |attunement| expect(described_class.fault(attunement)).to be_nil }
+      end
+    end
+
+    describe "a lookout will not save with one" do
+      let(:user) { create(:user) }
+      let(:conversation) { Conversation.create!(user: user) }
+
+      def lookout_with(attunement)
+        Lookout.new(
+          user:          user,
+          conversation:  conversation,
+          body:          "something landed",
+          invoked_scope: "item",
+          attunement:    attunement,
+        )
+      end
+
+      it "refuses it, saying which colon form was meant" do
+        lookout = lookout_with("item:action:added list.name::Claude")
+
+        expect(lookout).not_to be_valid
+        expect(lookout.errors[:attunement].join).to include("list:name")
+      end
+
+      it "saves the same lookout once the dots are colons" do
+        expect(lookout_with("item:action:added list:name::Claude")).to be_valid
+      end
+    end
+
+    describe "what the dots would have cost" do
+      it "matches nothing as written, and everything once the dots are colons" do
+        expect(described_class.call("item:action:added list.name::Claude section.name::Broker", :item, payload)).to be(false)
+        expect(described_class.call("item:action:added list:name::Claude section:name::Broker", :item, payload)).to be(true)
+      end
+
+      it "does not need the scope repeated on every term" do
+        expect(described_class.call("item:action:added name::Claude", :item, payload)).to be(true)
+        expect(described_class.call("item:action:added item:list:id::379", :item, payload)).to be(true)
+      end
+    end
+  end
+
+  describe "enchantment invocations" do
+    def hears?(attunement, payload)
+      described_class.call(attunement, attunement.split(":").first, payload)
+    end
+
+    let(:base) {
+      { "sleep" => "napping", "loose" => true, "instance" => "Whisper", "archetype" => "Pet" }
+    }
+
+    it "tells entering from leaving" do
+      off = base.merge("enchantment" => "sleep", "off" => "awake", "to" => "napping")
+      expect(hears?("enchantment::Whisper off::awake", off)).to be(true)
+      expect(hears?("enchantment::Whisper on::napping", off)).to be(false)
+      expect(hears?("enchantment::Kennel off::awake", off)).to be(false)
+    end
+
+    it "filters on the rest of the instance, so a spell needs no logic" do
+      roaming = base.merge("sign" => "roaming", "on" => "roaming")
+      attunement = "enchantment::Whisper on::roaming loose::true"
+      expect(hears?(attunement, roaming)).to be(true)
+      expect(hears?(attunement, roaming.merge("loose" => false))).to be(false)
+    end
+
+    it "hears a timer by name, the archetype across instances, and changed" do
+      {
+        ["enchantment::Whisper timer::take_cover", { "timer" => "take_cover" }] => true,
+        ["enchantment::Whisper timer::wake", { "timer" => "take_cover" }]       => false,
+        ["enchantment::Pet on::napping", { "on" => "napping" }]                 => true,
+        ["enchantment::Whisper changed::true", { "changed" => true }]           => true,
+        ["enchantment::Whisper changed::true", { "on" => "napping" }]           => false,
+      }.each { |(attunement, change), heard|
+        expect(hears?(attunement, base.merge(change))).to be(heard), attunement
+      }
+    end
+
+    it "hears a named item coming off a named list" do
+      attunement = "item:action::removed list:name::\"Whisper TODO\" name::\"Foodies! 🍖\""
+      item = {
+        "name"   => "Foodies! 🍖",
+        "action" => "removed",
+        "list"   => { "id" => 1, "name" => "Whisper TODO" },
+      }
+      expect(hears?(attunement, item)).to be(true)
+      expect(hears?(attunement, item.merge("action" => "added"))).to be(false)
+    end
+  end
 end

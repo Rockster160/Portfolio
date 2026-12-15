@@ -16,10 +16,11 @@
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #
+
 require "rails_helper"
 
 RSpec.describe FamiliarUsage do
-  let(:user)  { User.me }
+  let(:user)  { create(:user) }
   let(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar") }
   let(:message) {
     convo.messages.create!(user: user, direction: :inbound, state: :delivered, body: "hi")

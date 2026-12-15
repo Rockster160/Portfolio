@@ -34,8 +34,10 @@ RSpec.describe Arcana::Runes::Monitor do
 
       execute
 
-      expect(MonitorChannel).to have_received(:broadcast_to)
-        .with(user, hash_including(owner_id: user.id)).at_least(:once)
+      expect(MonitorChannel).to have_received(:broadcast_to).with(
+        user,
+        hash_including(owner_id: user.id),
+      ).at_least(:once)
     end
 
     # A card that asked for its own view of a channel gets the answer to

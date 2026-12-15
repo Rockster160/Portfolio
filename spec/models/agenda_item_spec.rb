@@ -83,6 +83,72 @@ RSpec.describe AgendaItem do
         expect(item_with({ "travel_minutes" => 47, "travel_seconds" => 2793 }).travel_seconds).to eq(2793)
         expect(build(:agenda_item, agenda: agenda, metadata: {}).travel_seconds).to be_nil
       end
+
+      # An epoch left behind by a previous placement of the item. Every reader
+      # formats these through Familiar::Clock, which prints a clock time and drops
+      # the date, so a stale one reads as a plausible time on the wrong day.
+      describe "a stamped travel epoch" do
+        let(:start_at) { Time.zone.parse("2026-09-15 14:45:00") }
+
+        def stamped(travel)
+          item_with(travel, ends: start_at + 90.minutes)
+        end
+
+        def leave_by(row, now: Time.current)
+          Familiar::Context.send(:leave_by, row, user, now: now)
+        end
+
+        it "refuses a day-stale stamp and falls back to arithmetic", :aggregate_failures do
+          row = stamped({
+            "leave_at"            => 1_789_418_975,
+            "post_arrive_at"      => 1_789_428_394,
+            "travel_seconds"      => 2757,
+            "post_travel_seconds" => 2794,
+          })
+
+          expect(row.leave_at).to be_nil
+          expect(row.home_at).to eq(Time.zone.at(row.end_at.to_i + 2794))
+          expect(leave_by(row)).to be_nil
+        end
+
+        it "keeps one that belongs to its event and reads it out" do
+          leave = (start_at - 51.minutes).to_i
+          row = stamped({ "leave_at" => leave, "travel_seconds" => 2757 })
+
+          expect(row.leave_at).to eq(Time.zone.at(leave))
+          expect(leave_by(row, now: start_at - 1.hour)).to be_present
+        end
+
+        # The window is the 12h floor or the drive itself, whichever is longer, and
+        # never after the start.
+        it "judges a departure against a window before the start", :aggregate_failures do
+          lead = ->(ahead, travel) { stamped({ "leave_at" => (start_at - ahead).to_i, **travel }) }
+
+          expect(lead.call(13.hours, "travel_minutes" => 46).leave_at).to be_nil
+          expect(lead.call(11.hours, "travel_minutes" => 46).leave_at).to be_present
+          expect(lead.call(-4.minutes, "travel_minutes" => 46).leave_at).to be_nil
+
+          long = lead.call(14.hours, "travel_seconds" => 14.hours.to_i)
+          expect(long.leave_at).to eq(start_at - 14.hours)
+          said = leave_by(long, now: start_at - 15.hours)
+          expect(said).to eq(Familiar::Clock.day_at(long.leave_at, zone: user.timezone))
+          expect(said).to match(/\A[A-Z][a-z]{2} /)
+        end
+
+        # A window around the event, not "the same calendar day", and a task has no
+        # end to judge an arrival against so it keeps what it was given.
+        it "keeps a drive home that lands the next morning, and any on a task", :aggregate_failures do
+          home = Time.zone.parse("2026-09-16 00:32:00")
+          late = item_with({ "post_arrive_at" => home.to_i }, ends: home - 47.minutes)
+          expect(late.home_at).to eq(home)
+
+          task = build(
+            :agenda_item, agenda: agenda, kind: :task, start_at: start_at, end_at: nil,
+            metadata: { "travel" => { "post_arrive_at" => 1_789_418_975 } }
+          )
+          expect(task.home_at).to eq(Time.zone.at(1_789_418_975))
+        end
+      end
     end
 
     describe "moving to another agenda" do
@@ -190,6 +256,55 @@ RSpec.describe AgendaItem do
         item.update!(arrive_early_minutes: 10)
         expect(invoked).to eq([[:agenda_item, :updated], [:agenda_item, :updated]])
       end
+
+      it "parses an invocation item's expression into scope and data with a tieback", :aggregate_failures do
+        invocation = ->(expression) {
+          build(:agenda_item, agenda: agenda, kind: "invocation", name: "Morning routine",
+            invocation_expression: expression, start_at: 1.hour.from_now)
+        }
+
+        item = invocation.call("goodMorning")
+        scope, data = item.parsed_invocation
+        expect(scope).to eq("goodMorning")
+        expect(data[:agenda_item]).to include(agenda_id: agenda.id, name: "Morning routine")
+
+        scope, data = invocation.call("notify:tone:soft").parsed_invocation
+        expect([scope, data[:tone]]).to eq(["notify", "soft"])
+        scope, data = invocation.call('alert:"my key":value').parsed_invocation
+        expect([scope, data[:"my key"]]).to eq(["alert", "value"])
+
+        expect(invocation.call(nil).parsed_invocation).to eq([nil, {}])
+        task = build(:agenda_item, agenda: agenda, kind: "task", start_at: 1.hour.from_now)
+        expect(task.parsed_invocation).to eq([nil, {}])
+      end
+
+      it "gives an invocation drawn from a schedule no end" do
+        sched = create(:agenda_schedule, agenda: agenda, kind: "invocation",
+          name: "Morning ping", invocation_expression: "ping",
+          recurrence: { "freq" => "daily" }, starts_on: Date.current)
+        phantom = sched.phantom_for(Date.current + 30)
+
+        expect(phantom.end_at).to be_nil
+        expect(phantom.invocation_expression).to eq("ping")
+      end
+    end
+
+    it "releases its pending vows when it is cancelled" do
+      item = create(:agenda_item, agenda: agenda, kind: :event,
+        start_at: 1.day.from_now, end_at: 1.day.from_now + 30.minutes)
+      pending = ::Vow.create!(
+        user_id:        user.id,
+        invoke:         "test-invocation",
+        execute_at:     item.start_at - 15.minutes,
+        offset_seconds: -900,
+        name:           "warmup",
+        source_item_id: item.id,
+        data:           {},
+      )
+
+      item.update!(status: :cancelled, cancelled_at: Time.current)
+
+      expect(::Vow.exists?(pending.id)).to be false
     end
 
     describe "travel by" do
@@ -459,6 +574,147 @@ RSpec.describe AgendaItem do
 
         expect(sent).to be_empty
       end
+    end
+  end
+
+  # Who an agenda item's Arcana invocation reaches, and what it tells them.
+  # `AgendaItem#user` is whoever OWNS the calendar, which is a different
+  # question from whose day the event is on: a calendar shared IN is part of
+  # the recipient's day too, so their spells have to hear about it.
+  describe "Arcana invocation reach" do
+    let(:owner)  { create(:user, username: "Alchemibluum") }
+    let(:sharer) { create(:user, username: "Rockster160") }
+    let(:agenda) { create(:agenda, user: owner) }
+
+    # [user, serialized payload] for every :agenda_item invocation raised in the
+    # block.
+    #
+    # SNAPSHOTTED at the moment of the call, on purpose. An Arcana invocation's payload is
+    # the AR record itself (`with_arcana_attrs` stashes the extra attrs on it and
+    # hands back `self`), so all the fires in one fan-out share one object and only
+    # the last one's attrs survive the loop. That's fine where it matters —
+    # Spell#match_run runs `::Arcana.cast` INLINE, so each viewer's spells have
+    # finished before the next viewer's attrs are written — but it means a test
+    # holding the object and reading it afterwards is reading the wrong fire.
+    def agenda_invocations
+      calls = []
+      allow(::Arcana).to receive(:invoke) { |user, scope, payload|
+        calls << [user, payload.serialize(use_global_id: false)] if scope == :agenda_item
+      }
+      yield
+      calls
+    end
+
+    def create_item!
+      create(
+        :agenda_item, agenda: agenda, kind: "event",
+        name: "Games @ lucky ones", start_at: 1.hour.from_now, end_at: 2.hours.from_now
+      )
+    end
+
+    describe "a calendar shared in" do
+      before { AgendaShare.create!(agenda: agenda, user: sharer) }
+
+      it "reaches both the owner and the person it's shared with, on create, update and destroy" do
+        item = nil
+        created = agenda_invocations { item = create_item! }
+        updated = agenda_invocations { item.update!(name: "Games, moved") }
+        destroyed = agenda_invocations { item.destroy! }
+
+        [created, updated, destroyed].each do |fired|
+          expect(fired.map(&:first)).to contain_exactly(owner, sharer)
+        end
+      end
+
+      # The payload an attunement matches against is `serialize` — which merges the
+      # cast attrs in — NOT `arcana_serialize`, which never reaches matching.
+      # Carrying `mine`/`owner` lets a spell skip one person's calendar without
+      # knowing the slug of every calendar they own.
+      it "tells each recipient whose calendar it is, and an attunement can filter on it", :aggregate_failures do
+        fired = agenda_invocations { create_item! }
+        ours = fired.find { |u, _| u == owner }.last
+        theirs = fired.find { |u, _| u == sharer }.last
+
+        expect(ours[:mine]).to be(true)
+        expect(theirs[:mine]).to be(false)
+        expect([ours[:owner], theirs[:owner]]).to all(eq("Alchemibluum"))
+        expect(theirs[:owner_id]).to eq(owner.id)
+        expect(theirs[:action]).to eq(:created)
+        expect(theirs[:agenda_slug]).to eq(agenda.parameterized_name)
+
+        matches = ->(attunement, payload) {
+          Arcana::AttunementMatch.call(attunement, "agenda_item", payload, serialized: payload)
+        }
+        expect(matches.call("agenda_item:mine:true", ours)).to be(true)
+        expect(matches.call("agenda_item:mine:true", theirs)).to be(false)
+        expect(matches.call("agenda_item:mine:false", theirs)).to be(true)
+        expect(matches.call("agenda_item:owner:Alchemibluum", theirs)).to be(true)
+        expect(matches.call("agenda_item:owner:Someone-Else", theirs)).to be(false)
+        # An unfiltered attunement keeps matching every agenda the person can see.
+        expect(matches.call("agenda_item:action:created", ours)).to be(true)
+        expect(matches.call("agenda_item:action:created", theirs)).to be(true)
+      end
+    end
+
+    describe "a calendar shared with nobody" do
+      it "fires once, for the owner" do
+        fired = agenda_invocations { create_item! }
+
+        expect(fired.map(&:first)).to eq([owner])
+      end
+    end
+
+    # A recurring thing on a partner's calendar is on the day exactly as much as a
+    # one-off is, so the series had no business being the half that stayed
+    # invisible. Same reach, same spelling — an attunement shouldn't have to check
+    # which scope it's on to know what `mine` means.
+    describe "a recurring series" do
+      before { AgendaShare.create!(agenda: agenda, user: sharer) }
+
+      def schedule_invocations
+        calls = []
+        allow(::Arcana).to receive(:invoke) { |user, scope, payload|
+          calls << [user, payload.serialize(use_global_id: false)] if scope == :agenda_schedule
+        }
+        yield
+        calls
+      end
+
+      def create_schedule!
+        create(
+          :agenda_schedule, agenda: agenda, kind: "event", duration_minutes: 60,
+          name: "Yoga", start_time: "09:25", recurrence: { "freq" => "daily" }
+        )
+      end
+
+      it "reaches both, saying whose calendar it is in the same words an item does" do
+        fired  = schedule_invocations { create_schedule! }
+        ours   = fired.find { |u, _| u == owner }.last
+        theirs = fired.find { |u, _| u == sharer }.last
+
+        expect(fired.map(&:first)).to contain_exactly(owner, sharer)
+        expect(ours[:mine]).to be(true)
+        expect(theirs[:mine]).to be(false)
+        expect(theirs[:owner]).to eq("Alchemibluum")
+        expect(theirs[:owner_id]).to eq(owner.id)
+      end
+    end
+
+    # Suppressed mid-sync so a backfill doesn't storm; fanning out must not have
+    # quietly turned that back on, times two.
+    it "stays silent during a Google sync" do
+      AgendaShare.create!(agenda: agenda, user: sharer)
+
+      fired = agenda_invocations {
+        Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY] = true
+        begin
+          create_item!
+        ensure
+          Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY] = nil
+        end
+      }
+
+      expect(fired).to be_empty
     end
   end
 

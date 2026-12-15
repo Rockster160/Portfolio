@@ -134,8 +134,8 @@ RSpec.describe DailyAudit do
       # failure nobody was told about - the first one was announced.
       it "doesn't call a held-back repeat unannounced" do
         travel_to(now - 2.hours) {
-          ErrorReport.record!(section: "sync", exception: StandardError.new("a"))
-            .update!(channel: "#zygy-alerts")
+          report = ErrorReport.record!(section: "sync", exception: StandardError.new("a"))
+          report.update!(channel: "#zygy-alerts")
         }
         travel_to(now - 1.hour) { ErrorReport.record!(section: "sync", exception: StandardError.new("a")) }
 

@@ -8,7 +8,7 @@ RSpec.describe FeatureBuildStartWorker do
 
   after { ActiveStorage::Current.url_options = nil }
 
-  let(:user)   { User.me }
+  let(:user)   { create(:user) }
   let(:thread) { user.conversations.create!(mode: :familiar) }
   let(:build)  {
     allow(described_class).to receive(:perform_async)

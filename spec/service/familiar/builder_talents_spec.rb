@@ -35,8 +35,8 @@ RSpec.describe "Familiar builder talents" do
   describe "show_builder" do
     it "names every builder, and reads one's stock and another's calories", :aggregate_failures do
       expect(run(:show_builder, {})[:builders]).to contain_exactly(
-        { name: "Pantry", kind: "List Builder", items: 2, list: "Shopping" },
-        { name: "Food", kind: "Meal Builder", items: 1 },
+        { name: "Pantry", kind: "Stock", items: 2, list: "Shopping" },
+        { name: "Food", kind: "Meals", items: 1 },
       )
 
       result = run(:show_builder, { builder: "pantry" })
@@ -52,6 +52,23 @@ RSpec.describe "Familiar builder talents" do
       MealBuilder.create!(user: create(:user), name: "Snacks", items: [])
 
       expect(Familiar::Builders.summary(other).pluck(:name)).to eq(["Pantry"])
+    end
+
+    it "takes the page's kind, by its new name or its old one, for their only page of it", :aggregate_failures do
+      ["my stock", "Stock", "list builder", "the List Builders"].each { |said|
+        expect(run(:show_builder, { builder: said })[:builder]).to eq("Pantry")
+      }
+      ["Meals", "meal builder", "my food builder"].each { |said|
+        expect(run(:show_builder, { builder: said })[:builder]).to eq("Food")
+      }
+      expect(run(:show_builder, { builder: "Food", kind: "meal" })[:builder]).to eq("Food")
+      expect(run(:show_builder, { builder: "Food", kind: "Meals" })[:builder]).to eq("Food")
+    end
+
+    it "asks which page when they have more than one of the kind they named" do
+      ListBuilder.create!(user: user, list: shopping, name: "Fridge", items: [])
+
+      expect { run(:show_builder, { builder: "my stock" }) }.to raise_error(/more than one Stock page: Pantry and Fridge/)
     end
   end
 

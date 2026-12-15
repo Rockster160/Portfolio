@@ -32,6 +32,7 @@ VEHICLE_FIELDS = %w[
   VehicleSpeed
   Gear
   ChargeState
+  DetailedChargeState
   ChargePort
   Odometer
   Location
@@ -55,6 +56,7 @@ VEHICLE_FIELDS = %w[
   RouteLine
   OriginLocation
   DestinationLocation
+  DestinationName
 ].freeze
 
 NOISE_MSG_VALUES = %w[socket_connected socket_disconnected request_start request_end].freeze

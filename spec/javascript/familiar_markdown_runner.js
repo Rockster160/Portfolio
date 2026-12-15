@@ -60,8 +60,7 @@ const cases = {
   hicon_in_code_untouched: "write `[hicon Fae]` for that",
   hicon_unknown_shape_left_alone: "[hicon]",
 
-  // Addresses. The first two are the travel notices verbatim - the messages
-  // Rocco was looking at when he asked for this.
+  // Addresses. The first two are travel notices as they are sent.
   addr_time_to_go:
     "Time to go - Eye Follow Up. 21m drive to 11820 S State St Suite 320 Draper, UT, United States.",
   addr_leave_by:

@@ -161,9 +161,9 @@ RSpec.describe SimpleFin::Sync do
 
   describe ".run!" do
     it "fetches through the client and folds the result" do
-      allow(SimpleFin::Client).to receive(:accounts)
-        .with(balances_only: true)
-        .and_return(payload([account_data]))
+      allow(SimpleFin::Client).to receive(:accounts).with(balances_only: true).and_return(
+        payload([account_data]),
+      )
 
       result = described_class.run!(balances_only: true)
 

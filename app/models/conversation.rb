@@ -589,12 +589,14 @@ class Conversation < ApplicationRecord
   # instant for a fresh account can't both win — the loser just doesn't get the
   # flag, and `primary_among` still answers correctly from the oldest id.
   # Deliberately not fatal: failing to claim a default is never a reason to
-  # refuse someone a conversation.
+  # refuse someone a conversation. The savepoint is what makes it so: a failed
+  # statement aborts the whole surrounding transaction, the create included,
+  # unless it is rolled back to a point inside it.
   def claim_primary_if_first
     return unless familiar?
     return if user.conversations.primary.exists?
 
-    update_columns(primary_at: Time.current)
+    self.class.transaction(requires_new: true) { update_columns(primary_at: Time.current) }
   rescue ActiveRecord::RecordNotUnique, ActiveRecord::StatementInvalid => e
     Rails.logger.info("[Conversation] primary already claimed for user=#{user_id}: #{e.class}")
   end

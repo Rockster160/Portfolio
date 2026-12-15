@@ -170,8 +170,9 @@ RSpec.describe ChartBuilder do
       transactions
 
       expect(build(false)[:datasets].find { |ds| ds[:label] == "Positive" }[:data]).to eq([150.0])
-      expect(build(false)[:datasets].find { |ds| ds[:label] == "Positive" }[:color])
-        .to eq(described_class::POSITIVE_COLOR)
+      expect(build(false)[:datasets].find { |ds| ds[:label] == "Positive" }[:color]).to(
+        eq(described_class::POSITIVE_COLOR),
+      )
     end
 
     it "does not render zero as -0" do

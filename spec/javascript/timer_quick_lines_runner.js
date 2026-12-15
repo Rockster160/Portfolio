@@ -1,20 +1,12 @@
 // Feeds page-builder lines through the real parser and prints, per case,
 // the timers it would create and the preview text, for
 // timer_quick_lines_spec.rb. Pure string -> attrs, no DOM.
-//
-// The module imports its neighbours without extensions, the way esbuild
-// resolves them for the real build, so it's bundled here the same way.
-const { build } = await import("esbuild");
-const bundled = await build({
-  entryPoints: [new URL("../../app/javascript/src/pages/timers/quick_lines.js", import.meta.url).pathname],
-  bundle:      true,
-  format:      "esm",
-  write:       false,
-  logLevel:    "silent",
-});
-const { linesToTimers, parseLine, describeLine, serializeLine } = await import(
-  `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`
-);
+import {
+  linesToTimers,
+  parseLine,
+  describeLine,
+  serializeLine,
+} from "../../app/javascript/src/pages/timers/quick_lines.js";
 
 const cases = {
   bare_duration: "10s # This adds a 10s countdown",

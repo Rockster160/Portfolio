@@ -14,6 +14,7 @@
 #  hidden_item_ids      :jsonb            not null
 #  default_agenda_id    :bigint
 #
+
 require "rails_helper"
 
 RSpec.describe AgendaPreference, type: :model do

@@ -178,7 +178,7 @@ RSpec.describe "Recording transcripts", type: :request do
     answer(RecordingTranscript.sole, interview)
     user.update!(password: "password123", password_confirmation: "password123")
     host! "familiar.example.com"
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
 
     get "/familiar/voice_notes/#{notes.sole.id}", as: :json
 
@@ -193,7 +193,7 @@ RSpec.describe "Recording transcripts", type: :request do
 
     before {
       user.update!(password: "password123", password_confirmation: "password123")
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
     }
 
     it "goes to the Mini and comes back as a transcript with speakers and times", :aggregate_failures do

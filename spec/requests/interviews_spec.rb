@@ -7,7 +7,7 @@ RSpec.describe "Interview tracker", type: :request do
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg=="
   }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   # The number printed on one status chip, by its label.
   def chip_count(label)
@@ -1123,86 +1123,69 @@ RSpec.describe "Interview tracker", type: :request do
   end
 
   describe "GET /interviews/:id" do
-    # Every note carries the same fieldset, so without a per-note id namespace
-    # the page ships a dozen inputs called `job_note_body` and each label
-    # focuses whichever one the browser reached first.
-    it "gives every field on the page its own id" do
-      job = user.job_applications.create!(company: "Acme")
-      2.times { |i| job.notes.create!(body: "Note #{i}") }
-
-      get interview_path(job)
-
-      ids = response.body.scan(/\bid="([^"]+)"/).flatten
-      expect(ids.tally.select { |_id, count| count > 1 }).to be_empty
-    end
-
-    # Here the picker DOES have a record behind it, so it saves on its own.
-    it "puts the square in the title, wired to save immediately" do
+    # One application carrying every kind of beat, so a single render answers
+    # for the whole page:
+    #   - every note carries the same fieldset, so without a per-note id
+    #     namespace the page ships a dozen inputs called `job_note_body` and each
+    #     label focuses whichever one the browser reached first;
+    #   - the square in the title has a record behind it, so it saves on its
+    #     own, and an existing mark is there on first paint;
+    #   - the way back is the only one (this app has no global nav), so it sits
+    #     above the card rather than under a long timeline;
+    #   - `simple_format` collapsed leading spaces, so indentation is checked
+    #     verbatim;
+    #   - a mail's link goes above the note it came from, not at the far end;
+    #   - A ROW IS ONE LINE: a beat says what it was and keeps the message
+    #     behind an arrow;
+    #   - a call and its transcript are one thing that happened, so the
+    #     recording rides on its beat;
+    #   - how it went shows both numbers, because they disagree;
+    #   - newest first, and the add-note form above the timeline, because the
+    #     page is opened when something just happened.
+    it "renders an application's page", :aggregate_failures do
       job = user.job_applications.create!(company: "Acme", logo: "🏢")
-
-      get interview_path(job)
-
-      expect(response.body).to include(%(data-logo-url="#{interview_path(job)}"))
-      expect(response.body).to include("data-icon-stack")
-      # Rendered server-side too, so an existing mark is there on first paint
-      # rather than appearing once the pool loads.
-      expect(response.body).to include(%(<span class="icon-glyph">🏢</span>))
-    end
-
-    # It is the only way back to the wall — this app has no global nav — and it
-    # spent a while under the timeline, where a job with twenty notes hid it
-    # entirely.
-    it "puts the way back above the card, not under the timeline" do
-      job = user.job_applications.create!(company: "Acme")
-      job.notes.create!(body: "Applied")
-
-      get interview_path(job)
-
-      back = response.body.index("All applications")
-      expect(back).to be < response.body.index("app-card-container")
-    end
-
-    # `simple_format` collapsed leading spaces on sight, so aligned sub-notes
-    # arrived on the page squashed against the margin.
-    it "prints a note's indentation verbatim" do
-      job = user.job_applications.create!(company: "Acme")
+      job.notes.create!(body: "Older thing", occurred_at: 9.days.ago)
+      job.notes.create!(body: "Newer thing", occurred_at: 1.day.ago)
       job.notes.create!(body: "Call notes:\n      - asked about Rails")
-
-      get interview_path(job)
-
-      expect(response.body).to include("Call notes:\n      - asked about Rails")
-    end
-
-    # A note that keeps the whole message runs to several screens, and a link to
-    # the mail it came from is no use at the far end of it.
-    it "puts the mail's link above the note it came from" do
-      job = user.job_applications.create!(company: "Acme")
-      job.notes.create!(
-        body: "Thanks for applying.", source: "Email", url: "https://ardesian.com/emails/51703",
-      )
-
-      get interview_path(job)
-
-      expect(response.body.index("emails/51703")).to be < response.body.index("Thanks for applying.")
-    end
-
-    # A ROW IS ONE LINE. Twelve mails printed in full is a mailbox rather than a
-    # history, so the row says what it was and the message is behind the arrow.
-    it "shows one line per beat and keeps the message behind an arrow" do
-      job = user.job_applications.create!(company: "Acme")
+      job.notes.create!(body: "Thanks for applying.", source: "Email", url: "https://ardesian.com/emails/51703")
       job.notes.create!(
         tag:          :scheduled,
         summary:      "Hiring manager round booked for Tue 3pm",
         body:         "Hi Rocco,\n\nYour video interview is scheduled for Tue at 3:00 PM MDT.",
         follow_up_at: 2.days.from_now,
       )
+      job.notes.create!(tag: :interview, body: "Panel.", did_well: 8, liked_them: 4)
+      call = job.notes.create!(tag: :recruiter_call, body: "Spoke to Dana.")
+      transcript = job.transcripts.create!(
+        job_note: call,
+        title:    "Recruiter screen",
+        turns:    [
+          { "speaker" => "Speaker 1", "text" => "Tell me about yourself." },
+          { "speaker" => "Speaker 2", "text" => "I have been writing Rails for ten years." },
+        ],
+      )
+      transcript.rename_speakers!("Speaker 2" => { "name" => "Rocco", "me" => "1" })
 
       get interview_path(job)
 
-      expect(response.body).to include("Hiring manager round booked for Tue 3pm")
-      expect(response.body).to include("<summary>The whole of it</summary>")
-      expect(response.body.index("The whole of it"))
-        .to be < response.body.index("Your video interview is scheduled")
+      body = response.body
+      expect(response).to have_http_status(:ok)
+      ids = body.scan(/\bid="([^"]+)"/).flatten
+      expect(ids.tally.select { |_id, count| count > 1 }).to be_empty
+
+      expect(body).to include(%(data-logo-url="#{interview_path(job)}"), "data-icon-stack")
+      expect(body).to include(%(<span class="icon-glyph">🏢</span>))
+      expect(body.index("All applications")).to be < body.index("app-card-container")
+      expect(body.index("+ Add a note")).to be < body.index("Timeline")
+      expect(body.index("Newer thing")).to be < body.index("Older thing")
+
+      expect(body).to include("Call notes:\n      - asked about Rails")
+      expect(body.index("emails/51703")).to be < body.index("Thanks for applying.")
+      expect(body).to include("Hiring manager round booked for Tue 3pm", "<summary>The whole of it</summary>")
+      expect(body.index("The whole of it")).to be < body.index("Your video interview is scheduled")
+      expect(body).to match(%r{did\s*<strong>8</strong>/10})
+      expect(body).to match(%r{liked\s*<strong>4</strong>/10})
+      expect(body).to include("Recruiter screen", "I have been writing Rails for ten years.", "is-mine")
     end
 
     # An arrow that opens onto the same sentence again is a control that does
@@ -1215,29 +1198,6 @@ RSpec.describe "Interview tracker", type: :request do
 
       expect(response.body).to include("Left a voicemail.")
       expect(response.body).not_to include("The whole of it")
-    end
-
-    # A call and the transcript of that call are one thing that happened. The
-    # transcript was a separate section further down that you had to know to go
-    # and look in.
-    it "carries the recording on the beat it belongs to" do
-      job = user.job_applications.create!(company: "Acme")
-      note = job.notes.create!(tag: :recruiter_call, body: "Spoke to Dana.")
-      transcript = job.transcripts.create!(
-        job_note: note,
-        title:    "Recruiter screen",
-        turns:    [
-          { "speaker" => "Speaker 1", "text" => "Tell me about yourself." },
-          { "speaker" => "Speaker 2", "text" => "I have been writing Rails for ten years." },
-        ],
-      )
-      transcript.rename_speakers!("Speaker 2" => { "name" => "Rocco", "me" => "1" })
-
-      get interview_path(job)
-
-      expect(response.body).to include("Recruiter screen")
-      expect(response.body).to include("I have been writing Rails for ten years.")
-      expect(response.body).to include("is-mine")
     end
 
     # The whole path: the form posts it, the controller permits it, the row
@@ -1276,42 +1236,6 @@ RSpec.describe "Interview tracker", type: :request do
       expect(note.reload.body).to include("Two engineers and the manager")
       expect(note).not_to be_rated
       expect(note.sentiment).to eq({})
-    end
-
-    # How it went, on the row. Both numbers, because the whole reason there are
-    # two of them is that they disagree.
-    it "shows what he scored a conversation out of ten" do
-      job = user.job_applications.create!(company: "Acme")
-      job.notes.create!(tag: :interview, body: "Panel.", did_well: 8, liked_them: 4)
-
-      get interview_path(job)
-
-      expect(response.body).to match(%r{did\s*<strong>8</strong>/10})
-      expect(response.body).to match(%r{liked\s*<strong>4</strong>/10})
-    end
-
-    # Where the application stands is the last thing that happened, so it goes
-    # at the top rather than at the end of a long scroll.
-    it "shows the newest note first" do
-      job = user.job_applications.create!(company: "Acme")
-      job.notes.create!(body: "Older thing", occurred_at: 9.days.ago)
-      job.notes.create!(body: "Newer thing", occurred_at: 1.day.ago)
-
-      get interview_path(job)
-
-      expect(response).to have_http_status(:ok)
-      expect(response.body.index("Newer thing")).to be < response.body.index("Older thing")
-    end
-
-    # You open this page because something just happened. Writing comes first,
-    # and what you write lands directly beneath the form.
-    it "puts the add-note form above the timeline" do
-      job = user.job_applications.create!(company: "Acme")
-      job.notes.create!(body: "Something happened")
-
-      get interview_path(job)
-
-      expect(response.body.index("+ Add a note")).to be < response.body.index("Timeline")
     end
   end
 

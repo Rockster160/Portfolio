@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe FeatureBuild do
   describe ".for_pull_request" do
-    let(:build) { described_class.create!(user: User.me, title: "Dark mode", request: "dark mode") }
+    let(:build) { described_class.create!(user: create(:user), title: "Dark mode", request: "dark mode") }
 
     it "finds the build its branch names, under either prefix" do
       expect(described_class.for_pull_request({ "head" => { "ref" => "byte/#{build.id}-dark-mode" } })).to eq(build)

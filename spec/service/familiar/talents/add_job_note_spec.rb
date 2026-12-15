@@ -1,11 +1,8 @@
 require "rails_helper"
 
-# Prod 56/57, 16 Sep. ApartmentIQ's calendar invite and Ashley's confirmation
-# email arrived five seconds apart, so the same booking was announced twice —
-# and BOTH cards proposed a Scheduled note with no `follow_up_at`. The time was
-# sitting in each card's own summary line ("Sep 17 at 2pm MDT") and in neither
-# of their fields, so `sync_follow_up` returned early both times and the day the
-# interview was booked for stayed empty.
+# A beat on an application's timeline. A `scheduled` beat is the booking, so it
+# carries the time and lands on the calendar; everything else is dated when it
+# happened.
 RSpec.describe "add_job_note talent" do
   let(:user) { create(:user) }
   let(:conversation) {
@@ -24,6 +21,64 @@ RSpec.describe "add_job_note talent" do
     talent[:execute].call(confirm(**payload)[:resolved], ctx)
   end
 
+  describe "logging a beat" do
+    it "finds a fuzzily-named company, including a settled one", :aggregate_failures do
+      user.job_applications.create!(company: "CSC Generation")
+      user.job_applications.create!(company: "Corporate Talents", status: :rejected)
+
+      result = execute(company: "CSC Generation, Inc.", note: "They want to book a call", tag: :heard_back)
+      expect(result[:company]).to eq("CSC Generation")
+      expect(JobNote.last.tag).to eq("heard_back")
+      # Only the one descriptor when nothing was settled.
+      expect(result[:reverts].length).to eq(1)
+
+      result = execute(company: "Corporate Talents", note: "no reason given", tag: :note)
+      expect(result[:company]).to eq("Corporate Talents")
+      expect(result[:status]).to eq("rejected")
+    end
+
+    it "refuses a company not on the board, an empty note, or an email that isn't theirs", :aggregate_failures do
+      expect { confirm(company: "Wayfarer Labs", note: "hi", tag: :note) }.to raise_error(RuntimeError)
+      expect { confirm(note: "  ", tag: :note) }.to raise_error(RuntimeError)
+      expect { confirm(note: "x", tag: :note, email_id: 0) }.to raise_error(RuntimeError)
+      expect(JobNote.count).to be_zero
+    end
+
+    it "stamps the note from the email and marks the email logged", :aggregate_failures do
+      email = user.emails.create!(
+        direction:  :inbound,
+        mail_id:    "beat-1",
+        subject:    "We received your application",
+        blurb:      "Thanks for applying.",
+        timestamp:  3.days.ago,
+        job_triage: { job: true, kind: "application status", company: "ApartmentIQ" },
+      )
+
+      result = execute(note: "Application received", tag: :heard_back, email_id: email.id)
+
+      note = JobNote.last
+      expect(note.occurred_at.to_date).to eq(3.days.ago.to_date)
+      expect(note.source).to eq("Email")
+      expect(note.url).to include("/emails/#{email.id}")
+      expect(email.reload.job_triage[:job_note_id]).to eq(note.id)
+      expect(result[:settled]).to be(false)
+    end
+
+    # JobNote#settle_application bails on destroy, so dispelling the note alone
+    # would take the row away and leave the application marked rejected.
+    it "closes the application on a settling tag, and puts the status back on dispel", :aggregate_failures do
+      result = execute(note: "No thanks", tag: :rejected)
+
+      expect(result[:settled]).to be(true)
+      expect(job.reload.status).to eq("rejected")
+
+      result[:reverts].each { |rv| Familiar::Reverter.call(rv) }
+
+      expect(JobNote.count).to be_zero
+      expect(job.reload.status).to eq("active")
+    end
+  end
+
   describe "a booked interview" do
     it "puts the appointment on the calendar as a timed event, for the mail's own length" do
       execute(tag: :scheduled, follow_up_at: at, duration_minutes: 20, note: "Phone screen.")
@@ -38,8 +93,9 @@ RSpec.describe "add_job_note talent" do
     # The whole failure: a Scheduled row that claims an interview and cannot say
     # when, which writes nothing to the agenda and says nothing about it.
     it "refuses to book one with no time" do
-      expect { confirm(tag: :scheduled, note: "Interview on Thursday at 2pm.") }
-        .to raise_error(/needs its time/)
+      expect {
+        confirm(tag: :scheduled, note: "Interview on Thursday at 2pm.")
+      }.to raise_error(/needs its time/)
     end
 
     it "still books an hour when the mail never said" do
@@ -62,26 +118,25 @@ RSpec.describe "add_job_note talent" do
     it "allows one that moved" do
       execute(tag: :scheduled, follow_up_at: at, note: "The invite.")
 
-      expect { confirm(tag: :scheduled, follow_up_at: at + 1.day, note: "Moved.") }
-        .not_to raise_error
+      expect {
+        confirm(tag: :scheduled, follow_up_at: at + 1.day, note: "Moved.")
+      }.not_to raise_error
     end
   end
 
-  # Prod 5 Oct, Neighbor. A mail from luke@neighbor.com arranging a technical
-  # video interview was filed `interview`. Two things were wrong and the second
-  # is the expensive one: it put a conversation on the timeline that had not
-  # happened, and because only `scheduled` reaches the calendar, the interview
-  # being arranged went on no agenda at all. The seed's rule covered "names a
-  # TIME" and "called off" and had nothing to say about either.
+  # Only `scheduled` reaches the calendar, so an interview still being arranged
+  # is a booking and not a conversation that happened.
   describe "an interview that has not happened yet" do
     it "refuses a time on it, because that is the booking" do
-      expect { confirm(tag: :interview, follow_up_at: at, note: "Video interview.") }
-        .to raise_error(/takes no follow_up_at/)
+      expect {
+        confirm(tag: :interview, follow_up_at: at, note: "Video interview.")
+      }.to raise_error(/takes no follow_up_at/)
     end
 
     it "refuses one dated ahead of now" do
-      expect { confirm(tag: :interview, occurred_at: 2.days.from_now, note: "Video interview.") }
-        .to raise_error(/still ahead/)
+      expect {
+        confirm(tag: :interview, occurred_at: 2.days.from_now, note: "Video interview.")
+      }.to raise_error(/still ahead/)
     end
 
     # The beat it should have been. Same mail, the tag that books.
@@ -102,10 +157,7 @@ RSpec.describe "add_job_note talent" do
     end
   end
 
-  # Prod 15 Sep: three Aledade PBC roles applied to in one day. The resolver
-  # took a company and only a company and answered with the first row, so two of
-  # those jobs were filed onto a third one's timeline — three separate outcomes
-  # set to resolve as one.
+  # Several roles at one company: a beat must land on the row it is about.
   describe "a company with more than one job on the board" do
     let!(:backend) {
       user.job_applications.create!(company: "ApartmentIQ", role: "Senior Backend Engineer")
@@ -129,19 +181,21 @@ RSpec.describe "add_job_note talent" do
     # Answerable beats silent. A note on the wrong job is permanent; a question
     # naming the roles can simply be answered.
     it "asks which one rather than picking" do
-      expect { confirm(tag: :heard_back, note: "They wrote back.") }
-        .to raise_error(/has 2 applications on the board.*Senior Backend Engineer/m)
+      expect {
+        confirm(tag: :heard_back, note: "They wrote back.")
+      }.to raise_error(/has 2 applications on the board.*Senior Backend Engineer/m)
     end
 
     it "asks again rather than guessing when the role names neither" do
-      expect { confirm(role: "Designer", tag: :heard_back, note: "They wrote.") }
-        .to raise_error(/has 2 applications/)
+      expect {
+        confirm(role: "Designer", tag: :heard_back, note: "They wrote.")
+      }.to raise_error(/has 2 applications/)
     end
   end
 
-  # Deciding whether a mail really is a rejection means READING it, and the row
-  # used to offer no way there - the sublabel is set with textContent (it holds
-  # the sender's words) so a link in it renders as literal markdown.
+  # Deciding whether a mail really is a rejection means READING it. The sublabel
+  # is set with textContent (it holds the sender's words), so a link in it would
+  # render as literal markdown; the hint is where the way there goes.
   describe "the mail behind the card" do
     let(:email) {
       user.emails.create!(
@@ -154,10 +208,7 @@ RSpec.describe "add_job_note talent" do
     }
 
     # Through `confirm`, because the payload a hint really gets is the RESOLVED
-    # one and `job_id` only exists there. Built from a hand-written hash, this
-    # helper was testing a payload nothing ships: every example here ran with no
-    # `job_id`, so "says nothing when there is no mail" passed for the wrong
-    # reason and went on passing when it had become wrong.
+    # one and `job_id` only exists there.
     def hint(**payload)
       talent[:hint].call(confirm(**payload)[:resolved], ctx)
     end
@@ -169,9 +220,7 @@ RSpec.describe "add_job_note talent" do
     end
 
     # A booking arrives BY MAIL, so a `scheduled` card always takes the mail
-    # branch - which named the company and linked only the message. Reserv and
-    # Neighbor, 8 Oct: four cards reading "Scheduled - <company>" with a time
-    # on them and no way through to the application.
+    # branch, and it still needs a way through to the application.
     it "offers the row alongside the mail" do
       words = hint(email_id: email.id, tag: :scheduled, follow_up_at: at)
 
@@ -182,10 +231,7 @@ RSpec.describe "add_job_note talent" do
 
     # NEVER NOTHING. The receipt is the only other slot that can carry a link and
     # it does not exist until the row is ticked, so a pending card with no hint
-    # has nowhere to go at all - which is what a beat with no email we kept was.
-    # Neighbor, 5 Oct: "💼 Interview — Neighbor" and one sentence, and his
-    # answer was that he could not confirm something carrying no usable
-    # information.
+    # has nowhere to go at all.
     it "offers the row when there is no mail to read" do
       words = hint(tag: :heard_back, note: "They wrote.")
 
@@ -354,12 +400,15 @@ RSpec.describe "add_job_note talent" do
       note
     }
 
-    it "revises it rather than filing a second one" do
+    it "revises it rather than filing a second one, keeping the mail's own words", :aggregate_failures do
+      filed.update!(source: "Email")
+
       expect {
-        execute(tag: :acknowledged, email_id: email.id, note: "Thanks!")
+        execute(tag: :acknowledged, email_id: email.id, note: "They thanked me for applying")
       }.not_to(change { job.notes.count })
 
       expect(filed.reload.tag).to eq("acknowledged")
+      expect(filed.body).to eq("Thanks!")
     end
 
     # Unticking must put the tag back, never take the mail off the board.

@@ -19,8 +19,8 @@ RSpec.describe TrackerLogger do
     expect(LogTracker.last.ip_count).to eq(1)
   end
 
-  # The regression this whole change exists to prevent: deriving ip_count by
-  # counting log_trackers was a full scan of a 2.8GB table on every request.
+  # Counting log_trackers is a full scan of a very large table, so the count
+  # is kept alongside instead of derived.
   it "never reads log_trackers to work the count out" do
     queries = []
     subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, payload|

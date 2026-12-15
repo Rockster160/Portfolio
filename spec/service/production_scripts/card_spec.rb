@@ -26,11 +26,21 @@ RSpec.describe ProductionScripts::Card do
   }
   let(:script) {
     ProductionScripts.create!(
-      user: user, feature_build: build, title: "Lowes Airsports key", code: code, commit_sha: "abc1234", edited_by: :mini,
+      user:          user,
+      feature_build: build,
+      title:         "Lowes Airsports key",
+      code:          code,
+      commit_sha:    "abc1234",
+      edited_by:     :mini,
     )
   }
 
-  before { allow(Familiar::CompanionDelivery).to receive(:notify) }
+  # Whether the commit is live only feeds the approval chip, and asking means
+  # shelling out to git on every save.
+  before {
+    allow(Familiar::CompanionDelivery).to receive(:notify)
+    allow(ProductionScripts).to receive(:deployed?).and_return(true)
+  }
 
   it "posts into the build's thread, and draws from the script as it is now" do
     card = described_class.post!(script)

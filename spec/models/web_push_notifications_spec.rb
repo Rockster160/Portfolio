@@ -1,80 +1,145 @@
 require "rails_helper"
 
-# Every subscription is created with `userVisibleOnly: true`, which promises the
-# browser that a push results in something the person can see. WebKit enforces
-# it by revoking the SUBSCRIPTION when a worker takes a push and shows nothing,
-# so a push carrying only a count, or only a dismissal, costs that device its
-# notifications until the app is opened again.
 RSpec.describe WebPushNotifications do
   let(:user) { create(:user) }
 
-  let!(:sub) {
+  let!(:phone) {
     UserPushSubscription.create!(
       user: user, channel: :familiar, endpoint: "https://push/phone",
+      p256dh: "k", auth: "a", registered_at: 2.days.ago
+    )
+  }
+  let!(:desk) {
+    UserPushSubscription.create!(
+      user: user, channel: :familiar, endpoint: "https://push/desk",
       p256dh: "k", auth: "a", registered_at: Time.current
     )
   }
 
-  def payloads_pushed
+  # The arguments of every push handed to WebPush. Rails.env.development?
+  # short-circuits send_to with a puts, so these run as the test env.
+  def pushed
     sent = []
-    allow(WebPush).to receive(:payload_send) { |args| sent << JSON.parse(args[:message]) }
+    allow(WebPush).to receive(:payload_send) { |args| sent << args }
     yield
     sent
   end
 
+  def send_familiar(payload, **options)
+    described_class.send_to(user, payload, channel: :familiar, **options)
+  end
+
+  def subscribe(channel, endpoint)
+    UserPushSubscription.create!(
+      user: user, channel: channel, endpoint: endpoint,
+      p256dh: "k", auth: "a", registered_at: Time.current
+    )
+  end
+
+  # Every subscription is created with `userVisibleOnly: true`, which promises the
+  # browser that a push results in something the person can see. WebKit enforces
+  # it by revoking the SUBSCRIPTION when a worker takes a push and shows nothing,
+  # so a push carrying only a count, or only a dismissal, costs that device its
+  # notifications until the app is opened again.
   describe "a push with nothing to show" do
-    it "never leaves for a bare count" do
-      sent = payloads_pushed { described_class.send_to(user, { data: { count: 0 } }, channel: :familiar) }
-
-      expect(sent).to be_empty
-    end
-
-    it "never leaves for a dismissal" do
-      sent = payloads_pushed {
-        described_class.send_to(user, { dismiss: true, tag: "familiar-1" }, channel: :familiar)
+    it "never leaves for a bare count, a dismissal, or nothing at all" do
+      sent = pushed {
+        send_familiar({ data: { count: 0 } })
+        send_familiar({ dismiss: true, tag: "familiar-1" })
+        send_familiar({})
       }
 
       expect(sent).to be_empty
     end
 
-    it "never leaves empty" do
-      sent = payloads_pushed { described_class.send_to(user, {}, channel: :familiar) }
-
-      expect(sent).to be_empty
-    end
-  end
-
-  it "still carries the count on a push that shows something" do
-    sent = payloads_pushed {
-      described_class.send_to(user, { title: "hi", data: { count: 2 } }, channel: :familiar)
-    }
-
-    expect(sent.map { |p| p.dig("data", "count") }).to eq([2])
-  end
-
-  it "goes out with a body and no title" do
-    sent = payloads_pushed { described_class.send_to(user, { body: "hello" }, channel: :familiar) }
-
-    expect(sent.pluck("body")).to eq(["hello"])
-  end
-
-  describe "Arcana dismiss" do
-    let!(:whisper_sub) {
-      UserPushSubscription.create!(
-        user: user, channel: :whisper, endpoint: "https://push/whisper",
-        p256dh: "k", auth: "a", registered_at: Time.current
-      )
-    }
-
-    it "sends nothing from either dismiss" do
-      code = <<~'ARCANA'
+    it "sends nothing from either Arcana dismiss" do
+      subscribe(:whisper, "https://push/whisper")
+      code = <<~ARCANA
         a = PushNotification.dismiss("tag-a")::Any
         b = Whisper.dismiss("tag-b")::Any
       ARCANA
 
-      sent = payloads_pushed { ::Arcana.cast(user, code) }
+      expect(pushed { ::Arcana.cast(user, code) }).to be_empty
+    end
+  end
 
-      expect(sent).to be_empty
+  it "carries the count on a push that shows something, and goes out with only a body" do
+    counted = pushed { send_familiar({ title: "hi", data: { count: 2 } }) }
+    bodied = pushed { send_familiar({ body: "hello" }) }
+
+    expect(counted.map { |args| JSON.parse(args[:message]).dig("data", "count") }).to eq([2, 2])
+    expect(bodied.map { |args| JSON.parse(args[:message])["body"] }).to eq(["hello", "hello"])
+  end
+
+  describe "fan-out" do
+    def endpoints(&block) = pushed(&block).pluck(:endpoint)
+
+    it "reaches every registered device on the channel, unless narrowed to some", :aggregate_failures do
+      subscribe(:speak, "https://push/speak")
+
+      expect(endpoints { send_familiar({ title: "hi" }) }).to contain_exactly(
+        "https://push/phone", "https://push/desk"
+      )
+      expect(endpoints { send_familiar({ title: "hi" }, subscriptions: [phone]) }).to eq(["https://push/phone"])
+    end
+
+    it "skips a device whose registration was revoked" do
+      phone.update!(registered_at: nil)
+
+      expect(endpoints { send_familiar({ title: "hi" }) }).to eq(["https://push/desk"])
+    end
+
+    # Sent with no `users:`, the list of everyone subscribed is a User relation
+    # handed to `where`, and the query has to build.
+    it "reaches every subscriber on a channel when nobody is named" do
+      subscribe(:whisper, "https://push/whisper")
+
+      sent = endpoints {
+        described_class.send_to_familiar({ title: "hi" })
+        described_class.send_to_whisper({ title: "Fed!" })
+      }
+
+      expect(sent).to contain_exactly("https://push/phone", "https://push/desk", "https://push/whisper")
+    end
+
+    # One dead endpoint has to cost only itself.
+    it "still delivers to the others when one device is gone, retiring only that one", :aggregate_failures do
+      allow(SlackNotifier).to receive(:notify)
+      gone = instance_double(Net::HTTPGone, body: "gone", code: "410", message: "Gone")
+      sent = []
+      allow(WebPush).to receive(:payload_send) { |args|
+        raise WebPush::ExpiredSubscription.new(gone, "push") if args[:endpoint] == "https://push/phone"
+
+        sent << args[:endpoint]
+      }
+
+      expect(send_familiar({ title: "hi" })).to eq("Push success")
+
+      expect(sent).to eq(["https://push/desk"])
+      expect(phone.reload.registered_at).to be_nil
+      expect(phone.retired_at).to be_present
+      expect(desk.reload.registered_at).to be_present
+      expect(desk.retired_at).to be_nil
+    end
+  end
+
+  # Every endpoint here is web.push.apple.com, where a normal-urgency push is
+  # one Apple may hold until the phone next wakes on its own.
+  describe "urgency" do
+    # These sends are serial, so each one also needs a finite deadline or one
+    # push service that never answers holds every device behind it.
+    it "marks a message as high, with a finite deadline on every send" do
+      sent = pushed { send_familiar({ title: "hi" }) }
+
+      expect(sent.pluck(:urgency)).to all(eq("high"))
+      expect(sent).to all(include(open_timeout: be_positive, read_timeout: be_positive))
+    end
+
+    it "keeps a timed-out device registered, since a timeout proves nothing" do
+      allow(WebPush).to receive(:payload_send).and_raise(Net::ReadTimeout)
+
+      expect { send_familiar({ title: "hi" }) }.not_to raise_error
+      expect(phone.reload.registered_at).to be_present
     end
   end
 end

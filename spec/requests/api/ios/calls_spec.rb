@@ -40,7 +40,7 @@ RSpec.describe "Familiar app calls", type: :request do
   it "sends a press in the thread back to the Mac that asked, and says what it chose", :aggregate_failures do
     ask
     user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
 
     post conversation_action_respond_path(request_id: action.request_id), params: { value: "meeting" }
 
@@ -144,7 +144,7 @@ RSpec.describe "Familiar app calls", type: :request do
       first = action
       AppDevices::Answer.call(user: user, data: { request_id: first.request_id, value: "not_now" })
       user.update!(password: "password123", password_confirmation: "password123")
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
 
       post omen_act_path(row)
 
@@ -159,7 +159,7 @@ RSpec.describe "Familiar app calls", type: :request do
     before do
       mac.update!(platform: :macos, features: mac.features | ["calls"], permissions: { calls: "granted" })
       user.update!(password: "password123", password_confirmation: "password123")
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
     end
 
     def slash(text)

@@ -20,6 +20,16 @@ RSpec.describe Familiar::TimersController, type: :controller do
   end
 
   describe "GET #index" do
+    it "answers anyone who can open Familiar, and refuses everyone else" do
+      sign_in create(:user, id: 4)
+      get :index
+      expect(response).to be_successful
+
+      sign_in create(:user)
+      get :index
+      expect(response).to have_http_status(:forbidden)
+    end
+
     it "returns the Familiar page id and only Familiar timers" do
       mine = familiar_timer(label: "Tea")
       other_page = user.timer_pages.create!(slug: "work", name: "Work")

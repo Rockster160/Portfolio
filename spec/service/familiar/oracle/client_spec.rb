@@ -51,10 +51,8 @@ RSpec.describe Familiar::Oracle::Client do
   end
 
   describe "text streaming" do
-    # Prod message 1106 landed as "...keep an eye on that.Yep, I'm watching for
-    # the next deploy to finish." - one API call, no newline anywhere in the
-    # body. Two separate message items had their deltas appended into the same
-    # buffer with nothing between them, fusing two replies mid-sentence.
+    # One call can stream several message items. Appending their deltas into one
+    # buffer with nothing between them fuses two replies mid-sentence.
     it "keeps separate output items apart instead of fusing them mid-sentence" do
       stub_sse(sse(
         text_delta("You got it. ",   item_id: "msg_1"),
@@ -66,9 +64,8 @@ RSpec.describe Familiar::Oracle::Client do
       expect(run[:text]).to eq("You got it. I'll watch it.\n\nYep, watching.")
     end
 
-    # Prod message 1313 read "Here's what you've got.\n\nHere's what you've got."
-    # - one call, two message items, the same sentence in both. Keeping the seam
-    # is right; keeping the repeat is just making them read it twice.
+    # Two message items can carry the same sentence. Keeping the seam is right;
+    # keeping the repeat makes them read it twice.
     it "drops a part that only repeats one it already kept" do
       stub_sse(sse(
         text_delta("Here's what you've got.", item_id: "msg_1"),
@@ -204,9 +201,10 @@ RSpec.describe Familiar::Oracle::Client do
     end
   end
 
-  # A spent balance is the account being unusable, which is what puts the house
-  # to sleep (Familiar::Outage), however it comes back.
-  describe "a spent balance" do
+  # Only the ACCOUNT being unusable puts the house to sleep (Familiar::Outage).
+  # Everything else is one turn going wrong, and sleeping every companion over a
+  # 502 would be worse than the 502.
+  describe "what puts the house to sleep" do
     let(:quota) {
       {
         message: "You have no credits remaining. Add credits to continue using the API.",
@@ -214,6 +212,16 @@ RSpec.describe Familiar::Oracle::Client do
         code:    "insufficient_quota",
       }
     }
+
+    def raised(status, body=nil)
+      Class.new(StandardError) {
+        attr_accessor :response
+      }.new("boom").tap { |e| e.response = { status: status, body: body }.compact }
+    end
+
+    def kind(exception)
+      described_class.new.send(:kind_of, exception)
+    end
 
     it "is an outage when the request is rejected" do
       stub_sse(JSON.generate({ error: quota }), status: 429)
@@ -238,12 +246,34 @@ RSpec.describe Familiar::Oracle::Client do
 
       expect(run[:error_kind]).to be_nil
     end
+
+    # A spent balance is a 429 that carries `insufficient_quota`.
+    it "sleeps on a rejected key, payment required, or a spent balance" do
+      spent = { "error" => { "type" => "insufficient_quota", "message" => "You have no credits remaining." } }
+
+      expect(kind(raised(401))).to eq(:outage)
+      expect(kind(raised(403))).to eq(:outage)
+      expect(kind(raised(402))).to eq(:outage)
+      expect(kind(raised(429, spent))).to eq(:outage)
+      expect(kind(raised(400, spent))).to eq(:outage)
+    end
+
+    # The account working and being asked too fast, a server error, a bad
+    # request, and a timeout that never reached the provider at all.
+    it "does NOT sleep on a rate limit, a server error, a bad request or a timeout" do
+      limited = { "error" => { "type" => "rate_limit_exceeded", "message" => "Rate limit reached" } }
+
+      expect(kind(raised(429, limited))).to be_nil
+      expect(kind(raised(500))).to be_nil
+      expect(kind(raised(400))).to be_nil
+      expect(kind(StandardError.new("execution expired"))).to be_nil
+    end
   end
 
   describe "the wall-clock deadline" do
     # Faraday's request_timeout is per-READ, so a stream that keeps trickling
-    # never trips it. One prod turn ran 3m45s that way and blocked every message
-    # behind it on the conversation lock.
+    # never trips it, and one such stream would hold every message behind it on
+    # the conversation lock.
     def stream_with_deadline(deadline)
       described_class.new.stream(
         instructions: "x", input: [{ role: :user, content: "hi" }], deadline: deadline,
@@ -277,11 +307,9 @@ RSpec.describe Familiar::Oracle::Client do
       expect(result[:error]).to eq("timed out")
     end
 
-    # Prod 5932: a 90-second job-mail turn came back "timed out" with usage on
-    # the row — and usage only ever rides a TERMINAL event, so something had
-    # reached the end and whatever it said was being thrown away. The clock is
-    # checked after every event, terminal ones included, so a response that
-    # failed and only then blew the budget landed in this rescue.
+    # The clock is checked after every event, terminal ones included, so a
+    # response that failed and only then ran out of budget lands in the timeout
+    # rescue. What the stream said is the reason; the clock is not.
     it "keeps the reason the stream gave rather than blaming the clock" do
       stub_sse(sse({
         type:     "response.failed",
@@ -389,10 +417,9 @@ RSpec.describe Familiar::Oracle::Client do
       })
     end
 
-    # Familiar shipped with no reasoning parameter at all, which measured as zero
-    # reasoning tokens over 53 prod calls - the model was never thinking before
-    # it answered. `low` beat both no-parameter and `medium` on tool-call
-    # reliability AND latency; see the constant for the numbers.
+    # With no reasoning parameter the model does not think before it answers.
+    # `low` beats both no parameter and `medium` on tool-call reliability and
+    # latency; see the constant.
     it "asks for low reasoning effort by default, and omits tools when none are given" do
       stub_sse(sse(text_delta("ok"), completed))
 

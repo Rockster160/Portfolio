@@ -79,7 +79,7 @@ RSpec.describe ApplicationRecord do
   # matches NOTHING. The alternative — dropping it — is how a search silently
   # widens, and a page full of rows looks like it worked.
   describe "a term that cannot be read" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
 
     let!(:events) {
       User.timezone {
@@ -185,7 +185,7 @@ RSpec.describe ApplicationRecord do
   # ActionEvents for "notes", or bank transactions for "transfer", raised
   # NoMethodError instead of searching. Every model with `search_terms` had it.
   describe "query" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
 
     describe ActionEvent do
       let!(:matching) {

@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe QrLabelsController do
   let(:user) { create(:user, role: :admin) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   describe "a game's label" do
     it "labels a game with its short link and name" do

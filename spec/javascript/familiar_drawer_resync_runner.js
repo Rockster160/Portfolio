@@ -63,6 +63,7 @@ function elementFor(selector) {
 
 globalThis.document = {
   querySelector: (selector) => elementFor(selector),
+  querySelectorAll: () => [],
   createElement: (tag) => {
     const el = fakeElement(tag);
     el.classList.owner = el;

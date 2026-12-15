@@ -214,11 +214,9 @@ RSpec.describe ChoreListSync do
       expect { other.list_items.add("Wash the Dog") }.not_to change(Chore, :count)
     end
 
-    # Prod 16 Sep. "Unpack Dishes" is an alias of chore 78 "Unload Dishwasher",
-    # so the uphill half resolved it and marked the chore due — and then the
-    # mirror added a row under the chore's real name and left the typed one
-    # sitting at the bottom, because `known_chore?` read names and not aliases.
-    # Two rows for one chore, only one of which meant anything.
+    # An alias resolves to the chore and marks it due, so the mirror has to
+    # recognize the typed row as that chore too, or it adds a second row under
+    # the real name.
     it "replaces an item typed under a chore's alias with the chore's own name" do
       chore = chore!("Unload Dishwasher", aliases: ["unpack dishes"])
 
@@ -287,8 +285,9 @@ RSpec.describe ChoreListSync do
       ChoreCompleter.new(chore, user).call
       list.list_items.add("Wipe Counters") # put the stale row back by hand
 
-      expect { described_class.new(user).on_item("Wipe Counters", :removed) }
-        .not_to change { chore.chore_completions.count }
+      expect { described_class.new(user).on_item("Wipe Counters", :removed) }.not_to(
+        change { chore.chore_completions.count },
+      )
     end
   end
 

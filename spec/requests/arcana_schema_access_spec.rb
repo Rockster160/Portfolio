@@ -8,17 +8,12 @@ RSpec.describe "Arcana schema access", type: :request do
   let(:owner) { User.me }
   let(:other) { create(:user) }
 
-  def sign_in_as(target)
-    target.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: target.username, password: "password123" } }
-  end
-
   def owner_spell(code)
     Spell.create!(user: owner, name: "Drive", attunement: "incant:drive", code: code, enabled: true)
   end
 
   it "offers the owner-only classes to the owner's editor" do
-    sign_in_as(owner)
+    sign_in(owner)
     get arcana_spell_path(owner_spell("// noop"))
 
     expect(response.body).to include("[Tesla]")
@@ -26,7 +21,7 @@ RSpec.describe "Arcana schema access", type: :request do
   end
 
   it "withholds them from someone else's editor" do
-    sign_in_as(other)
+    sign_in(other)
     get new_arcana_spell_path
 
     expect(response.body).not_to include("[Tesla]")
@@ -38,7 +33,7 @@ RSpec.describe "Arcana schema access", type: :request do
   it "keeps a class the shared spell on screen uses and withholds the rest", :aggregate_failures do
     spell = owner_spell("nav = Tesla.navigate(dest)::Boolean")
     spell.shared_spells.create!(user: other)
-    sign_in_as(other)
+    sign_in(other)
 
     get arcana_spell_path(spell)
 
@@ -53,7 +48,7 @@ RSpec.describe "Arcana schema access", type: :request do
   it "carries the schema whole, whatever characters its descriptions use" do
     tricky = "[Text]\n  #shout(String) // say `it` loud, \"quoted\", ${not} </script> & more\n"
     allow(Arcana::Schema).to receive(:for).and_return(tricky)
-    sign_in_as(owner)
+    sign_in(owner)
 
     get arcana_spell_path(owner_spell("// noop"))
 

@@ -76,7 +76,7 @@ RSpec.describe ReceiveEmailWorker, type: :worker do
     let(:bucket) { "ardesian-emails" }
     let(:object_key) { "venmo-chelsea-test-#{SecureRandom.hex(4)}" }
     let(:content) { fixture("venmo_chelsea_payment.eml") }
-    let(:user) { ::User.me }
+    let(:user) { create(:user) }
 
     let!(:spell) {
       user.spells.create!(

@@ -204,8 +204,9 @@ RSpec.describe AnchorFeeder do
       described_class.call(user)
 
       today = ChoreDay.current(user)
-      expect(anchor.occurrences.find_by(identifier: "#{chore.id}:#{today.iso8601}").occurs_at)
-        .to be_within(1.second).of(due_at(today))
+      expect(anchor.occurrences.find_by(identifier: "#{chore.id}:#{today.iso8601}").occurs_at).to(
+        be_within(1.second).of(due_at(today)),
+      )
     end
 
     it "keeps today even once 4am has gone, so a new rule works this morning" do
@@ -229,8 +230,9 @@ RSpec.describe AnchorFeeder do
       travel_to(Time.current.in_time_zone(user.timezone).change(hour: 10, min: 0)) {
         described_class.call(user)
 
-        expect(Anchor.resolve("chore:shower+7h", user: user))
-          .to be_within(1.second).of(ChoreDay.starts_at(ChoreDay.current(user), user) + 7.hours)
+        expect(Anchor.resolve("chore:shower+7h", user: user)).to(
+          be_within(1.second).of(ChoreDay.starts_at(ChoreDay.current(user), user) + 7.hours),
+        )
       }
     end
 
@@ -243,8 +245,9 @@ RSpec.describe AnchorFeeder do
 
       described_class.call(user)
 
-      expect(anchor.occurrences.pluck(:identifier))
-        .to contain_exactly("#{chore.id}:#{(ChoreDay.current(user) + 3).iso8601}")
+      expect(anchor.occurrences.pluck(:identifier)).to(
+        contain_exactly("#{chore.id}:#{(ChoreDay.current(user) + 3).iso8601}"),
+      )
     end
 
     it "finds one by its alias, because that is what gets said out loud" do

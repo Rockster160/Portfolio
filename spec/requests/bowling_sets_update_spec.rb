@@ -5,7 +5,7 @@ RSpec.describe "Bowling series update", type: :request do
   let(:league) { BowlingLeague.create!(user: user, name: "Tuesday") }
   let(:set) { BowlingSet.create!(league: league) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   it "saves a series that has no games yet" do
     patch bowling_set_path(set), params: { bowling_set: { league_id: league.id, lane_number: 7 } }, as: :json

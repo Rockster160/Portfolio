@@ -251,8 +251,8 @@ RSpec.describe Familiar::TimerCycle do
         expect(timers.last.duration_ms).to eq(90_000)
       end
 
-      # A timer with no length used to clamp to one second and fire immediately,
-      # which reads as a bug in the countdown rather than in the call.
+      # Clamping a missing length to a second would fire the timer at once, which
+      # reads as a fault in the countdown rather than in the call.
       it "refuses a timer with no length at all" do
         expect { talent[:confirm].call({ label: "Nothing" }, ctx) }.to raise_error(/needs a length/)
       end

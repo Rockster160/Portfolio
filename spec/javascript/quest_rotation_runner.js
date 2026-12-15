@@ -2,23 +2,8 @@
 // what has been picked this week, a fixed day displaced, an extra turning up
 // beside the day's pick — and prints JSON for quest_rotation_spec.rb.
 
-import esbuild from "esbuild";
-import { fileURLToPath } from "url";
-
-const built = await esbuild.build({
-  stdin: {
-    contents:   `export { default as R } from "./rotation"; export { default as Q } from "./rules";`,
-    resolveDir: fileURLToPath(new URL("../../app/javascript/src/pages/quests/", import.meta.url)),
-  },
-  bundle:   true,
-  format:   "esm",
-  write:    false,
-  logLevel: "silent",
-});
-
-const { R, Q } = await import(
-  "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64")
-);
+import R from "../../app/javascript/src/pages/quests/rotation.js";
+import Q from "../../app/javascript/src/pages/quests/rules.js";
 
 const day = (m, d) => new Date(2026, m - 1, d);
 const WED = day(11, 11);

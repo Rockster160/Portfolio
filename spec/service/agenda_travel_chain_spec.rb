@@ -29,6 +29,7 @@ RSpec.describe AgendaTravelChain do
       # Local, plausible drives throughout; the bound is tested in address_book_spec.
       allow(address_book).to receive(:plausible_drive?).and_return(true)
       allow(address_book).to receive(:match_contact).and_return(nil)
+      allow(address_book).to receive(:address_in_phrase).and_return(nil)
       allow(address_book).to receive(:geocode) { |addr| [40.0 + addr.to_s.length * 0.001, -111.0] }
       allow(address_book).to receive(:traveltime_seconds).and_return(900)
       allow(::AddressBook).to receive(:non_travelable?).and_return(false)

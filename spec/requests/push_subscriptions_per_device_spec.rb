@@ -9,7 +9,7 @@ RSpec.describe "Push subscription registration", type: :request do
   let(:phone)   { "https://web.push.apple.com/PHONE-ENDPOINT" }
   let(:desktop) { "https://fcm.googleapis.com/fcm/send/DESKTOP-ENDPOINT" }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def subscribe(endpoint, channel: "familiar", device_id: nil)
     body = { endpoint: endpoint, channel: channel, keys: { auth: "a-#{endpoint}", p256dh: "p-#{endpoint}" } }

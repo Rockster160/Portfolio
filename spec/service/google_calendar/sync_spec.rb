@@ -1006,4 +1006,56 @@ RSpec.describe GoogleCalendar::Sync do
       end
     end
   end
+
+  describe "no-op sync skips the :agenda_sync invocation" do
+    let(:user) { create(:user) }
+    let(:google_account) {
+      GoogleAccount.create!(user: user, email: "noop@example.com", access_token: "t", refresh_token: "r")
+    }
+    let(:agenda) {
+      create(:agenda, user: user, source: :google, external_id: "cal-noop", google_account: google_account)
+    }
+    let(:api) { instance_double(Oauth::GoogleApi) }
+
+    before do
+      allow(Oauth::GoogleApi).to receive(:for_account).with(google_account).and_return(api)
+      allow(api).to receive(:get_calendar).and_return(nil)
+    end
+
+    it "doesn't fire :agenda_sync when the page returns zero events" do
+      allow(api).to receive(:list_events).and_return({ items: [], nextSyncToken: "n1" })
+      invoked = []
+      allow(::Arcana::Casting).to receive(:invoke) { |_u, scope, _d, **_kw| invoked << scope }
+
+      described_class.new(agenda).run!
+      expect(invoked).not_to include(:agenda_sync)
+    end
+
+    it "doesn't fire :agenda_sync when every event in the page is fast-skipped" do
+      AgendaItem.create!(
+        agenda:        agenda,
+        kind:          :event,
+        name:          "Already synced",
+        start_at:      Time.zone.parse("2026-05-23T14:00:00-04:00"),
+        end_at:        Time.zone.parse("2026-05-23T15:00:00-04:00"),
+        external_uid:  "evt-cached",
+        external_etag: %("matching-etag"),
+      )
+      event = {
+        id:      "evt-cached",
+        status:  "confirmed",
+        summary: "Already synced",
+        start: { dateTime: "2026-05-23T14:00:00-04:00" },
+        end:   { dateTime: "2026-05-23T15:00:00-04:00" },
+        etag:  %("matching-etag"),
+        updated: "2026-05-22T08:00:00Z",
+      }
+      allow(api).to receive(:list_events).and_return({ items: [event], nextSyncToken: "n1" })
+      invoked = []
+      allow(::Arcana::Casting).to receive(:invoke) { |_u, scope, _d, **_kw| invoked << scope }
+
+      described_class.new(agenda).run!
+      expect(invoked).not_to include(:agenda_sync)
+    end
+  end
 end

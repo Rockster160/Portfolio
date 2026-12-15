@@ -3,22 +3,7 @@ require "rails_helper"
 # The hands-free session in notes, driven by a fake recognizer: what it hears
 # becomes lines saved to the notes.
 RSpec.describe "Voice session notes (JS-side)" do
-  let(:bundle) {
-    out = Rails.root.join("tmp/spec_voice_session.mjs").to_s
-    source = Rails.root.join("app/javascript/src/pages/familiar/voice/session.js").to_s
-    esbuild = Rails.root.join("node_modules/.bin/esbuild").to_s
-    _, stderr, status = Open3.capture3(
-      esbuild,
-      source,
-      "--bundle",
-      "--format=esm",
-      "--log-level=error",
-      "--outfile=#{out}",
-    )
-    raise "esbuild failed: #{stderr}" unless status.success?
-
-    out
-  }
+  let(:session_module) { Rails.root.join("app/javascript/src/pages/familiar/voice/session.js").to_s }
 
   # `steps` is the JS run once interview mode is on: `say(text, runs)`,
   # `wait(ms)`, `hide()`, `stopped(error)` for the app's listener giving out,
@@ -30,6 +15,12 @@ RSpec.describe "Voice session notes (JS-side)" do
   def run(steps, stored: {}, start: true, pressed: nil)
     JsRunner.eval_module(
       <<~JS,
+        // The session runs on pauses of hundreds of milliseconds, so its clock is
+        // mocked: `wait` moves time forward in small steps and lets each step's
+        // promises settle, which is the order a real clock would run them in.
+        import { mock } from "node:test";
+        mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
+
         const el = () => {
           const node = {
             hidden: false, textContent: "", children: [], value: "",
@@ -75,7 +66,7 @@ RSpec.describe "Voice session notes (JS-side)" do
         globalThis.navigator = {};
         globalThis.pressedCall = #{pressed.to_json};
 
-        const { initVoice } = await import(#{bundle.to_json});
+        const { initVoice } = await import(#{session_module.to_json});
         const lines = [];
         const saves = [];
         const finished = [];
@@ -98,7 +89,13 @@ RSpec.describe "Voice session notes (JS-side)" do
         const say = (text, runs = null) => {
           (listeners["familiar:voice"] || []).forEach((fn) => fn({ detail: { type: "partial", text, runs } }));
         };
-        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        const settle = () => new Promise((resolve) => setImmediate(resolve));
+        const wait = async (ms) => {
+          for (let elapsed = 0; elapsed < ms; elapsed += 10) {
+            mock.timers.tick(10);
+            await settle();
+          }
+        };
         const hide = () => {
           document.hidden = true;
           documentListeners.visibilitychange.forEach((fn) => fn());

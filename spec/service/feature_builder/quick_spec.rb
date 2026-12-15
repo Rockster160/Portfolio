@@ -1,7 +1,11 @@
 require "rails_helper"
 
 RSpec.describe FeatureBuilder::Quick do
-  let(:user) { User.me }
+  # The merge queue locks its owner's row, so the owner is a user of this
+  # example's own rather than the shared User.me row other processes lock too.
+  let(:user) { create(:user, role: :admin) }
+
+  before { allow(User).to receive(:me).and_return(user) }
   let(:thread) { user.conversations.create!(name: :Familiar, mode: :familiar) }
 
   before { allow(FeatureBuildStartWorker).to receive(:perform_async) }

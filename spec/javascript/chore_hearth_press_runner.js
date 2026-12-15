@@ -656,4 +656,6 @@ out.clear_after = {
   none: listSummary({}),
 };
 
-process.stdout.write(JSON.stringify(out, null, 2));
+// The hearth's own retry queue keeps real timers running for seconds after the
+// answer is in, so node is let go once the answer has been written.
+process.stdout.write(JSON.stringify(out, null, 2), () => process.exit(0));

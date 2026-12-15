@@ -76,8 +76,9 @@ RSpec.describe Transcripts::Debrief do
     it "is read once by itself and after that only when it is asked for" do
       model_says(said)
 
-      expect { described_class.call(transcript) }
-        .to change { transcript.reload.debriefed_at }.from(nil)
+      expect { described_class.call(transcript) }.to(
+        change { transcript.reload.debriefed_at }.from(nil),
+      )
 
       expect(described_class.call(transcript).error).to eq(:done)
       expect(described_class.call(transcript, again: true).ok).to be(true)

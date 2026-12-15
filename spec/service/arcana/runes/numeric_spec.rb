@@ -68,4 +68,15 @@ RSpec.describe Arcana::Runes::Numeric do
       expect(ctx[:output]).to eq([])
     end
   end
+
+  describe "op ^log" do
+    it "computes log base n" do
+      {
+        "a = Numeric.new(8)::Numeric\nr = a.op(\"^log\", \"2\")::Numeric"   => 3.0,
+        "a = Numeric.new(100)::Numeric\nr = a.op(\"^log\", \"10\")::Numeric" => 2.0,
+      }.each { |code, expected|
+        expect(::Arcana.cast(user, code, {}).ctx.dig(:vars, :r, :value)).to eq(expected), code
+      }
+    end
+  end
 end

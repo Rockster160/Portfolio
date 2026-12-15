@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "Activity" do
   let(:user) { create(:user) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def log!(name)
     Interaction.open(user, source: :words, label: "log #{name}") {

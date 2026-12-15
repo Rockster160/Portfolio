@@ -4514,6 +4514,32 @@ FAMILIAR_EDGE_PROBES = [
     needs:  :pantry_builder,
     note:   "made a Pantry box at the top of the inventory and filed Softener Salt in it as \"0 in stock\"",
   },
+  # The builders were renamed Stock and Meals on the site; both names have to reach them.
+  {
+    case:   "stock by its new name",
+    say:    "what's on my Stock pages?",
+    talent: :show_builder,
+    avoid:  %i[show_list search_inventory],
+    needs:  :pantry_builder,
+    note:   "the site calls List Builders \"Stock\" now, which the talents didn't say",
+  },
+  {
+    case:   "stock by its old name",
+    say:    "put paper towels on the pantry list builder, we have 3",
+    talent: :add_builder_item,
+    args:   { add_builder_item: { builder: /\Apantry/i, stock: 3 } },
+    avoid:  %i[add_list_item add_inventory_item],
+    needs:  :pantry_builder,
+    note:   "List Builder is the old name for a Stock page, still in use",
+  },
+  {
+    case:   "meals by its new name",
+    say:    "how many calories is the protein shake on my Meals?",
+    talent: :show_builder,
+    avoid:  %i[search_inventory show_list],
+    needs:  :food_shake,
+    note:   "the site calls Meal Builders \"Meals\" now, which the talents didn't say",
+  },
   # Nothing was said about the box beyond its name and where it goes.
   {
     case:       "prod 14222",

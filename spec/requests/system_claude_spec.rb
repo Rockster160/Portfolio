@@ -15,12 +15,7 @@ RSpec.describe "Claude on the Mini page", type: :request do
     )
   }
 
-  def sign_in
-    user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
-  end
-
-  before { sign_in }
+  before { sign_in(user) }
 
   it "lists past builds with their branch and PR" do
     build.update!(status: :finished)

@@ -28,12 +28,12 @@ RSpec.describe "Post-login forwarding", type: :request do
     expect(response).to have_http_status(:ok)
 
     # 3. Log in -> back to /api_keys, not the lists fallback.
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
     expect(response).to redirect_to(api_keys_path)
   end
 
   it "falls back to /lists when there is no prior destination" do
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
     expect(response).to redirect_to(lists_path)
   end
 
@@ -67,7 +67,7 @@ RSpec.describe "Post-login forwarding", type: :request do
       get "/chores/icons.json"
       expect(session[:forwarding_url]).to eq(api_keys_path)
 
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
       expect(response).to redirect_to(api_keys_path)
     end
   end

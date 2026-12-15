@@ -25,6 +25,7 @@
 #  birth_year       :integer
 #  maiden_name      :text
 #
+
 require "rails_helper"
 
 RSpec.describe Contact, type: :model do

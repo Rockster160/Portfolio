@@ -238,4 +238,44 @@ RSpec.describe Familiar::ListChecklist do
       expect(Message.count).to eq(0)
     end
   end
+
+  # Asking to be shown a list hands back this card, so a tick checks the item off
+  # the real list rather than leaving them to go and do it elsewhere.
+  describe "show_list" do
+    let(:conversation) {
+      user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
+    }
+    let(:ctx)    { Familiar::TalentContext.new(user, conversation: conversation) }
+    let(:talent) { Familiar::Talents[:show_list] }
+
+    def show(name: "before bed")
+      talent[:execute].call(talent[:confirm].call({ list: name }, ctx)[:resolved], ctx)
+    end
+
+    it "heads the card with the list's name, says what didn't fit, and counts what it drew", :aggregate_failures do
+      12.times { |i| create(:list_item, list: list, name: "Item #{i + 1}") }
+
+      expect(show[:shown]).to eq(described_class::MAX_ROWS)
+      expect(user.messages.last.body).to start_with("Before Bed")
+      expect(user.messages.last.body).to include("+2 more on the list")
+      expect(action.buttons.pluck("talent_name").uniq).to eq(["remove_list_item"])
+    end
+
+    # The card IS the answer, so there is nothing to add on top of one that went
+    # up. An empty list posts no card at all, and that is the one case where
+    # silence leaves them looking at nothing.
+    it "stays quiet when the card went up, and speaks when it couldn't", :aggregate_failures do
+      create(:list_item, list: list, name: "Oat milk")
+      expect(talent[:receipt].call(show, ctx)).to be_nil
+
+      list.list_items.destroy_all
+      result = show
+      expect(result[:shown]).to eq(0)
+      expect(talent[:receipt].call(result, ctx)).to be_present
+    end
+
+    it "refuses a list they don't have" do
+      expect { show(name: "wine cellar") }.to raise_error(/no list matching/)
+    end
+  end
 end

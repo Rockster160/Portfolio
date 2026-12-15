@@ -19,6 +19,7 @@ RSpec.describe "Hearth dreams" do
     }.merge(over)
   end
 
+  let(:dream_module) { Rails.root.join("app/javascript/src/pages/familiar/dream.js").to_s }
   let(:items) {
     [
       chore(7, 2.0),
@@ -36,7 +37,7 @@ RSpec.describe "Hearth dreams" do
 
   let(:js) {
     JsRunner.eval_module(<<~JS)
-      const { pickChoreDream, mulberry32 } = await import(#{Rails.root.join("app/javascript/src/pages/familiar/dream.js").to_s.to_json});
+      const { pickChoreDream, mulberry32 } = await import(#{dream_module.to_json});
       const items = #{items.to_json};
       const hearths = #{hearths.to_json};
       const times = #{times.map { |t| (t.to_f * 1000).to_i }.to_json};
@@ -79,7 +80,7 @@ RSpec.describe "Hearth dreams" do
     let(:offset) { -360 }
     let(:paced) {
       JsRunner.eval_module(<<~JS)
-        const { pickChoreDream } = await import(#{Rails.root.join("app/javascript/src/pages/familiar/dream.js").to_s.to_json});
+        const { pickChoreDream } = await import(#{dream_module.to_json});
         const items = #{items.to_json};
         const times = #{times.map { |t| (t.to_f * 1000).to_i }.to_json};
         const paces = #{paces.map { |p| { every: p[:every], blank: p[:blank], rest: p[:rest], quietFrom: p[:quiet_from], quietTo: p[:quiet_to] } }.to_json};
@@ -123,7 +124,7 @@ RSpec.describe "Hearth dreams" do
     let(:tapped) { Time.utc(2026, 10, 16, 9, 10) }
     let(:dismissed) {
       JsRunner.eval_module(<<~JS)
-        const { pickChoreDream } = await import(#{Rails.root.join("app/javascript/src/pages/familiar/dream.js").to_s.to_json});
+        const { pickChoreDream } = await import(#{dream_module.to_json});
         const items = #{items.to_json};
         const pace = { every: 30, blank: 0, rest: 0 };
         const picks = #{[12, 29, 31].map { |m| ((tapped.beginning_of_hour + m.minutes).to_f * 1000).to_i }.to_json}
@@ -135,7 +136,11 @@ RSpec.describe "Hearth dreams" do
     it "dreams of nothing for the rest of that draw, then picks up again, on both sides" do
       ruby = [12, 29, 31].map { |m|
         Familiar::HearthDream.pick(
-          items, 42, at: tapped.beginning_of_hour + m.minutes, pace: { every: 30, blank: 0, rest: 0 }, dismissed_at: tapped,
+          items,
+          42,
+          at:           tapped.beginning_of_hour + m.minutes,
+          pace:         { every: 30, blank: 0, rest: 0 },
+          dismissed_at: tapped,
         )&.dig(:id)
       }
 
@@ -150,5 +155,37 @@ RSpec.describe "Hearth dreams" do
     picks = [0, 10, 29].map { |m| Familiar::HearthDream.pick(items, 42, at: start + m.minutes)&.dig(:id) }
 
     expect(picks.uniq.size).to eq(1)
+  end
+
+  # The yell the pet shouts is the newest one standing; one whose time has run
+  # out is gone even before the server says so.
+  describe "the yell it shows" do
+    let(:now) { Time.utc(2026, 11, 11, 18) }
+    let(:yells) {
+      [
+        { key: "mail", body: "Mail", raised_at: (now - 5.minutes).iso8601(3) },
+        {
+          key:        "dinner",
+          body:       "Dinner",
+          raised_at:  (now - 1.minute).iso8601(3),
+          expires_at: (now + 9.minutes).iso8601(3),
+        },
+        { key: "old", body: "Old", raised_at: now.iso8601(3), expires_at: (now - 1.second).iso8601(3) },
+      ]
+    }
+    let(:shown) {
+      at = [now, now + 10.minutes].map { |time| (time.to_f * 1000).to_i }
+      JsRunner.eval_module(
+        <<~JS,
+          const { standingYell } = await import(#{dream_module.to_json});
+          const yells = #{yells.to_json};
+          console.log(JSON.stringify(#{at.to_json}.map((t) => standingYell(yells, t)?.key ?? null)));
+        JS
+      )
+    }
+
+    it "shows the newest standing yell, and falls back to an older one once it runs out" do
+      expect(shown).to eq(%w[dinner mail])
+    end
   end
 end

@@ -9,6 +9,12 @@ RSpec.describe Familiar::Sentiment do
 
   before do
     allow(MonitorChannel).to receive(:broadcast_to)
+    # A companion is re-read from disk on every lookup so edits show up in
+    # development; the statistical examples below make thousands of lookups.
+    companions = {}
+    allow(Familiar::Companion).to receive(:find).and_wrap_original { |original, theme|
+      companions[theme.to_s] ||= original.call(theme)
+    }
     # spec/support/familiar_sentiment.rb answers "couldn't read it" for the whole
     # suite so no unrelated example calls out. This is the file that means to.
     allow(described_class).to receive(:read).and_call_original
@@ -34,10 +40,12 @@ RSpec.describe Familiar::Sentiment do
     )
   end
 
+  # The corners and midpoints of the reading space: enough to show a range
+  # never leaves a reading unanswered, without walking every step of it.
   def grid_readings
-    grid = (0..10).step(2).to_a
+    grid = [0.0, 0.5, 1.0]
     grid.product(grid, grid, grid).map { |w, p, g, s|
-      { warmth: w / 10.0, play: p / 10.0, weight: g / 10.0, strain: s / 10.0 }
+      { warmth: w, play: p, weight: g, strain: s }
     }
   end
 
@@ -89,13 +97,13 @@ RSpec.describe Familiar::Sentiment do
       }
     end
 
-    # Two faces at one point means one of them is never returned.
+    # A face always wins a reading taken at its own point, unless another face
+    # sits on the very same point, and then one of the two is never returned.
     it "leaves every face somewhere it wins", :aggregate_failures do
-      readings = grid_readings
-
       themes.each { |theme|
-        reached = readings.map { |reading| Familiar::Faces.nearest(theme, reading, skip: []) }.uniq
-        unreachable = Familiar::Faces.selectable(theme) - reached
+        unreachable = Familiar::Faces.selectable(theme).reject { |face|
+          Familiar::Faces.nearest(theme, Familiar::Faces.profile(face, theme), skip: []) == face
+        }
         expect(unreachable).to be_empty, "#{theme} can never show #{unreachable.inspect}"
       }
     end

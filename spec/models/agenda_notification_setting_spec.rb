@@ -14,6 +14,7 @@
 #  agenda_id                   :bigint           not null
 #  user_id                     :bigint           not null
 #
+
 require "rails_helper"
 
 RSpec.describe AgendaNotificationSetting do

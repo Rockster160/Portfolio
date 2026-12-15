@@ -27,8 +27,8 @@ RSpec.describe MessageNotifier do
 
   def looking(*subs)
     subs.each { |sub|
-      allow(Rails.cache).to receive(:read)
-        .with(described_class.presence_key(user, sub)).and_return(Time.current.to_i)
+      key = described_class.presence_key(user, sub)
+      allow(Rails.cache).to receive(:read).with(key).and_return(Time.current.to_i)
     }
   end
 
@@ -74,8 +74,9 @@ RSpec.describe MessageNotifier do
       convo.update!(last_read_at: 1.hour.ago)
       deliver({ "kind" => "familiar" })
 
-      expect(WebPushNotifications).to have_received(:send_to_familiar)
-        .with(hash_including(data: hash_including(count: 1)))
+      expect(WebPushNotifications).to have_received(:send_to_familiar).with(
+        hash_including(data: hash_including(count: 1)),
+      )
     end
 
     it "counts every thread, not just the one that fired" do
@@ -85,8 +86,9 @@ RSpec.describe MessageNotifier do
 
       deliver({ "kind" => "familiar" })
 
-      expect(WebPushNotifications).to have_received(:send_to_familiar)
-        .with(hash_including(data: hash_including(count: 2)))
+      expect(WebPushNotifications).to have_received(:send_to_familiar).with(
+        hash_including(data: hash_including(count: 2)),
+      )
     end
   end
 

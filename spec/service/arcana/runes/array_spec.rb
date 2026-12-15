@@ -1021,4 +1021,74 @@ RSpec.describe Arcana::Runes::Array do
       expect(ctx[:output]).to eq([])
     end
   end
+
+  describe "finding, sorting and indexing" do
+    def value_of(code) = ::Arcana.cast(user, code, {}).ctx.dig(:vars, :r, :value)
+
+    def expect_rows(rows)
+      rows.each { |code, expected| expect(value_of(code)).to eq(expected), code }
+    end
+
+    it "finds a falsy-looking 0, and returns nil when nothing matches" do
+      code = <<-'ARCANA'
+        arr = Array.new({
+          a1 = Numeric.new(1)::Numeric
+          a2 = Numeric.new(0)::Numeric
+          a3 = Numeric.new(3)::Numeric
+        })::Array
+        found = arr.find({
+          item = Keyword.Value()::Numeric
+          r = Boolean.compare(item, "==", "TARGET")::Boolean
+        })::Any
+      ARCANA
+
+      found = ->(target) {
+        ::Arcana.cast(user, code.sub("TARGET", target), {}).ctx.dig(:vars, :found, :value)
+      }
+      expect(found.call("0")).to eq(0)
+      expect(found.call("5")).to be_nil
+    end
+
+    it "sorts strings in either direction" do
+      code = <<-'ARCANA'
+        arr = Array.new({
+          a1 = String.new("banana")::String
+          a2 = String.new("apple")::String
+          a3 = String.new("cherry")::String
+        })::Array
+        r = arr.sort("DIRECTION")::Array
+      ARCANA
+
+      expect_rows([
+        [code.sub("DIRECTION", "Ascending"), ["apple", "banana", "cherry"]],
+        [code.sub("DIRECTION", "Descending"), ["cherry", "banana", "apple"]],
+      ])
+    end
+
+    it "returns the index of a string or numeric element, cast to 0 when absent" do
+      strings = <<-'ARCANA'
+        arr = Array.new({
+          a1 = String.new("a")::String
+          a2 = String.new("b")::String
+          a3 = String.new("c")::String
+        })::Array
+        r = arr.index("TARGET")::Numeric
+      ARCANA
+      numbers = <<-'ARCANA'
+        arr = Array.new({
+          a1 = Numeric.new(10)::Numeric
+          a2 = Numeric.new(20)::Numeric
+          a3 = Numeric.new(30)::Numeric
+        })::Array
+        target = Numeric.new(20)::Numeric
+        r = arr.index(target)::Numeric
+      ARCANA
+
+      expect_rows([
+        [strings.sub("TARGET", "b"), 1],
+        [strings.sub("TARGET", "z"), 0],
+        [numbers, 1],
+      ])
+    end
+  end
 end

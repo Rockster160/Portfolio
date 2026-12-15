@@ -1,5 +1,5 @@
 // How strongly each thing that wants the pet's face wants it - the twin of
-// Familiar::FaceStrength, held to it by spec/javascript/face_strength_parity_spec.rb.
+// Familiar::FaceStrength, held to it by spec/javascript/familiar_hero_faces_spec.rb.
 // The strongest shows; the mood takes part too, at IDLE while it's resting and
 // MOOD otherwise, so a dream's face shows only over an idle pet unless it was
 // raised stronger, and a standing condition beats a mood unless raised weaker.

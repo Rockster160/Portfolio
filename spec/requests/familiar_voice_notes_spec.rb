@@ -7,10 +7,10 @@ RSpec.describe "Voice notes", type: :request do
     user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current)
   }
 
-  def sign_in
-    user.update!(password: "password123", password_confirmation: "password123")
+  # Familiar answers only on its own subdomain.
+  def sign_in(account=user)
     host! "familiar.example.com"
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    super(account)
   end
 
   def notes!(verb, **params)

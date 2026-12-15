@@ -144,8 +144,9 @@ RSpec.describe Emails::CalendarInvite do
   it "takes the join link as the place when the invite leaves it empty" do
     invite = described_class.parse(teams)
 
-    expect(invite[:location])
-      .to eq("https://gov.teams.microsoft.us/l/meetup-join/19%3agcch%3ameeting_a42a%40thread.v2/0")
+    expect(invite[:location]).to(
+      eq("https://gov.teams.microsoft.us/l/meetup-join/19%3agcch%3ameeting_a42a%40thread.v2/0"),
+    )
   end
 
   it "takes the link the meeting states over the program it names as the room" do
@@ -171,8 +172,8 @@ RSpec.describe Emails::CalendarInvite do
   end
 
   it "has no place for a booking that names none" do
-    expect(described_class.parse(outlook.sub("LOCATION;LANGUAGE=en-US:+1 385-259-9640", ""))[:location])
-      .to be_nil
+    unplaced = outlook.sub("LOCATION;LANGUAGE=en-US:+1 385-259-9640", "")
+    expect(described_class.parse(unplaced)[:location]).to be_nil
   end
 
   # EVERY Exchange invite carries RRULEs that are nothing to do with the

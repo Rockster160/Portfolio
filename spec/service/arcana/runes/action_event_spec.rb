@@ -193,10 +193,8 @@ RSpec.describe Arcana::Runes::ActionEvent do
         expect_successful_arcana
 
         expect(ctx.dig(:vars, :count, :value)).to eq(1)
-        remaining = ::ActionEvent
-          .where(user: user, name: "Whisper", notes: "Inside")
-          .where("timestamp < ?", 7.days.ago)
-          .count
+        remaining = ::ActionEvent.where(user: user, name: "Whisper", notes: "Inside")
+        remaining = remaining.where("timestamp < ?", 7.days.ago).count
         expect(remaining).to eq(1)
       end
     end

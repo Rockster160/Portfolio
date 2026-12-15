@@ -7,8 +7,9 @@ RSpec.describe WeatherService do
         "current" => { "temp" => 72.4, "feels_like" => 72.0, "weather" => [{ "description" => "clear sky" }] },
         "daily"   => [{ "temp" => { "max" => 88.6, "min" => 61.2 }, "pop" => 0.2 }],
       }
-      expect(described_class.format_summary(payload))
-        .to eq("currently 72°F, clear sky. today high 89°F / low 61°F. chance of rain 20%.")
+      expect(described_class.format_summary(payload)).to(
+        eq("currently 72°F, clear sky. today high 89°F / low 61°F. chance of rain 20%."),
+      )
     end
 
     it "adds feels-like only when it diverges, and drops rain at 0%" do

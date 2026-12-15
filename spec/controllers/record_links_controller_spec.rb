@@ -4,8 +4,6 @@ require "rails_helper"
 # since a link that matches nothing looks exactly like one whose condition
 # hasn't happened yet.
 RSpec.describe RecordLinksController, type: :controller do
-  render_views
-
   let(:user)      { User.me }
   let(:household) { user.chore_household }
 
@@ -29,6 +27,8 @@ RSpec.describe RecordLinksController, type: :controller do
   end
 
   describe "GET #index" do
+    render_views
+
     def rows
       Nokogiri::HTML(response.body).css("li.record-link-row")
     end
@@ -72,6 +72,8 @@ RSpec.describe RecordLinksController, type: :controller do
   end
 
   describe "POST #create" do
+    render_views
+
     def create!(**params)
       post :create, params: {
         source_kind: :event,
@@ -119,28 +121,28 @@ RSpec.describe RecordLinksController, type: :controller do
       expect(RecordLink.last.source_scope).to be_nil
     end
 
-    it "drops ask_who when the target isn't a chore" do
-      create!(
-        source_kind: :chore, source_name: "Coffee Run", target_kind: :agenda,
-        target_name: "Coffee", ask_who: "1"
-      )
-
-      expect(RecordLink.last.ask_who).to be(false)
-    end
-
-    it "keeps ask_who on a chore target" do
+    it "keeps ask_who on a chore target only" do
       create!(ask_who: "1")
       expect(RecordLink.last.ask_who).to be(true)
+
+      create!(
+        source_kind: :chore,
+        source_name: "Coffee Run",
+        target_kind: :agenda,
+        target_name: "Coffee",
+        ask_who:     "1",
+      )
+      expect(RecordLink.last.ask_who).to be(false)
     end
   end
 
   describe "PATCH #update" do
-    it "turns one off" do
+    it "turns one off and renames an endpoint" do
       link = link!
 
-      patch :update, params: { id: link.id, enabled: false }
+      patch :update, params: { id: link.id, enabled: false, source_name: "Cold Brew" }
 
-      expect(link.reload.enabled).to be(false)
+      expect(link.reload).to have_attributes(enabled: false, source_name: "Cold Brew")
     end
 
     it "loosens the match, ignoring a mode it doesn't recognise" do
@@ -151,14 +153,6 @@ RSpec.describe RecordLinksController, type: :controller do
 
       patch :update, params: { id: link.id, source_name_match: "contains" }
       expect(link.reload.source_name_match).to eq("contains")
-    end
-
-    it "renames an endpoint" do
-      link = link!
-
-      patch :update, params: { id: link.id, source_name: "Cold Brew" }
-
-      expect(link.reload.source_name).to eq("Cold Brew")
     end
 
     # Flipping a kind would reverse the cascade, and a link pointing the other

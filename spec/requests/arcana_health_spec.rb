@@ -11,7 +11,7 @@ RSpec.describe "Automation health page", type: :request do
   end
 
   before {
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
   }
 
   it "renders this person's problems and none of another person's" do

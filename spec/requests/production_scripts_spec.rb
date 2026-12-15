@@ -69,12 +69,8 @@ RSpec.describe "Production scripts", type: :request do
   end
 
   describe "on the System pages" do
-    def sign_in
-      user.update!(password: "password123", password_confirmation: "password123")
-      post login_path, params: { user: { username: user.username, password: "password123" } }
-    end
 
-    before { sign_in }
+    before { sign_in(user) }
 
     it "counts what's waiting or failed on the System page" do
       script
@@ -143,7 +139,7 @@ RSpec.describe "Production scripts", type: :request do
   describe "on its card in Familiar" do
     before {
       user.update!(password: "password123", password_confirmation: "password123")
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
     }
 
     it "is approved and skipped from the card, and every card for it is repainted" do

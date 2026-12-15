@@ -18,10 +18,10 @@ RSpec.describe "Familiar hearth list", type: :request do
   let!(:cards) { list.list_items.create!(name: "Cards", section: high) }
   let!(:keys) { list.list_items.create!(name: "🔑 Keys", section: very_high) }
 
-  def sign_in
-    user.update!(password: "password123", password_confirmation: "password123")
+  # Familiar answers only on its own subdomain.
+  def sign_in(account=user)
     host! "familiar.example.com"
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    super(account)
   end
 
   before { sign_in }
@@ -37,12 +37,10 @@ RSpec.describe "Familiar hearth list", type: :request do
     response.parsed_body["items"].select { |item| item["kind"] == "list" }
   end
 
-  it "puts nothing from a list on a hearth that has none" do
-    expect(items).to be_empty
-  end
-
   describe "connecting a list" do
-    it "shows its items as circles, very high first, a leading emoji as the picture", :aggregate_failures do
+    # A permanent item can't be checked off, so it has no circle to press.
+    it "shows its checkable items as circles, very high first, a leading emoji as the picture", :aggregate_failures do
+      list.list_items.create!(name: "Milk", permanent: true)
       connect
       expect(response).to have_http_status(:ok)
 
@@ -88,14 +86,9 @@ RSpec.describe "Familiar hearth list", type: :request do
       expect(hearth.reload.metadata).not_to have_key("hearth_list")
     end
 
-    it "leaves out items that can't be checked off" do
-      list.list_items.create!(name: "Milk", permanent: true)
-      connect
+    it "puts nothing on a hearth without one, and disconnects with no list" do
+      expect(items).to be_empty
 
-      expect(items.pluck("name")).not_to include("Milk")
-    end
-
-    it "disconnects with no list" do
       connect
       connect(list_id: "")
 

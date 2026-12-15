@@ -1,16 +1,9 @@
 require "rails_helper"
 
-# Logging "Teeth" stopped ticking the teeth chore, and nothing looked broken.
-#
-# The chore had been split into per-person sub-chores that morning — one Teeth
-# for each of them under a parent that holds them. The link still matched, the
-# completion still got written, and it landed on the PARENT: a container that
-# is `show_on_today_view: never`, so the row was real, correct-looking in the
-# database, and invisible on the only screen anybody reads.
-#
-# The card that stayed unticked reads its own completions only (a leaf matches
-# `chore_id`, a parent matches `chore_id OR parent_chore_id`), so a completion
-# on the family credits nobody in it.
+# A chore split into per-person sub-chores keeps its parent as a container that
+# never shows on Today. A link naming the chore has to credit the sub-chore of
+# whoever logged it: a completion on the parent is real but invisible, and the
+# card for each sub-chore reads only its own completions.
 RSpec.describe "Logging an event for a chore that's been split per person" do
   before do
     allow(MonitorChannel).to receive(:broadcast_to)

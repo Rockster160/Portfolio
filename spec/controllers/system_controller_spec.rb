@@ -1,10 +1,8 @@
 require "rails_helper"
 
 RSpec.describe SystemController, type: :controller do
-  describe "the controller" do
-    let(:me) { FactoryBot.create(:user, phone: "5550001000", role: :admin) }
-    let(:other_admin) { FactoryBot.create(:user, phone: "5550001001", role: :admin) }
-    let(:standard) { FactoryBot.create(:user, phone: "5550001002") }
+  describe "access and connections" do
+    let(:me) { create(:user, role: :admin) }
 
     before do
       allow(User).to receive(:me).and_return(me)
@@ -15,9 +13,9 @@ RSpec.describe SystemController, type: :controller do
     render_views
 
     it "is 404 for anyone but User.me, signed out, standard or another admin" do
-      [nil, standard, other_admin].each do |viewer|
+      [nil, create(:user), create(:user, role: :admin)].each do |viewer|
         sign_in(viewer) if viewer
-        [:index, :connections].each do |action|
+        [:index, :connections, :gpt_spending, :lore].each do |action|
           get action
           expect(response).to have_http_status(:not_found), "#{viewer&.id.inspect} #{action}"
         end
@@ -26,11 +24,6 @@ RSpec.describe SystemController, type: :controller do
 
     context "when signed in as User.me" do
       before { sign_in me }
-
-      it "renders the index" do
-        get :index
-        expect(response).to be_successful
-      end
 
       # pg_stat_activity may be empty in restricted test environments; what
       # matters is the structure when rows do come back.
@@ -242,14 +235,6 @@ RSpec.describe SystemController, type: :controller do
         expect(chart_payload["datasets"]).to be_empty
       end
     end
-
-    describe "access" do
-      it "is not found for non-me users" do
-        sign_in create(:user)
-        get :gpt_spending
-        expect(response).to have_http_status(:not_found)
-      end
-    end
   end
 
   # Curating the lore the companions have kept, outside the Familiar app.
@@ -257,6 +242,18 @@ RSpec.describe SystemController, type: :controller do
     render_views
 
     let(:me)    { FactoryBot.create(:user, phone: "5550004000", role: :admin) }
+    let!(:preference) {
+      me.lore.create!(kind: :preference, content: "Drinks oat milk lattes.", severity: 5, tags: %w[food])
+    }
+    let!(:followup) {
+      me.lore.create!(
+        kind: :followup, content: "Their cat is in hospital.", severity: 70,
+        tags: %w[pets health], check_in_at: 2.days.from_now
+      )
+    }
+    let!(:theirs) {
+      other.lore.create!(kind: :concept, content: "Their own private thing.", severity: 20)
+    }
     let(:other) { FactoryBot.create(:user, phone: "5550004001") }
 
     before do
@@ -266,18 +263,6 @@ RSpec.describe SystemController, type: :controller do
       sign_in(me)
     end
 
-    let!(:preference) {
-      me.lore.create!(kind: :preference, content: "Drinks oat milk lattes.", severity: 5, tags: %w[food])
-    }
-    let!(:followup) {
-      me.lore.create!(
-        kind: :followup, content: "Their cat is in hospital.", severity: 70,
-        tags: %w[pets health], check_in_at: 2.days.from_now,
-      )
-    }
-    let!(:theirs) {
-      other.lore.create!(kind: :concept, content: "Their own private thing.", severity: 20)
-    }
 
     describe "GET #lore" do
       def visible?(content) = response.body.include?(content)
@@ -311,8 +296,8 @@ RSpec.describe SystemController, type: :controller do
       # in, ORed with a sibling value, or taken back out if it's already there.
       describe "chips writing into the search bar" do
         def chip_queries
-          response.body.scan(/<a\b[^>]*\bdata-query-chip\b[^>]*?href="[^"]*\?q=([^"]*)"/m)
-            .flatten.map { |q| CGI.unescape(q.tr("+", " ")) }
+          hrefs = response.body.scan(/<a\b[^>]*\bdata-query-chip\b[^>]*?href="[^"]*\?q=([^"]*)"/m)
+          hrefs.flatten.map { |q| CGI.unescape(q.tr("+", " ")) }
         end
 
         it "adds, ORs and removes terms against what's already in the bar" do
@@ -378,15 +363,6 @@ RSpec.describe SystemController, type: :controller do
           shown.each { |c| expect(visible?(c)).to be(true), "#{q}: expected #{c}" }
           hidden.each { |c| expect(visible?(c)).to be(false), "#{q}: did not expect #{c}" }
         end
-      end
-
-      it "is refused to anyone who isn't me" do
-        allow(User).to receive(:me).and_return(other)
-        allow_any_instance_of(User).to receive(:me?).and_return(false)
-
-        get(:lore)
-
-        expect(response).not_to have_http_status(:ok)
       end
     end
 

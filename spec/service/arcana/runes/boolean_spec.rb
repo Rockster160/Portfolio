@@ -152,4 +152,37 @@ RSpec.describe Arcana::Runes::Boolean do
       expect(ctx[:output]).to eq([])
     end
   end
+
+  describe "comparing values of different types" do
+    def value_of(code) = ::Arcana.cast(user, code, {}).ctx.dig(:vars, :r, :value)
+
+    def expect_rows(rows)
+      rows.each { |code, expected| expect(value_of(code)).to eq(expected), code }
+    end
+
+    # Two declared values, then `r` set by the comparison given.
+    def pair(type, a, b, compare)
+      "a = #{type}.new(#{a})::#{type}\nb = #{type}.new(#{b})::#{type}\nr = #{compare}::Boolean"
+    end
+
+    # Booleans bypass `.presence`, so false is not treated as blank.
+    it "eq compares strings and booleans by value" do
+      expect_rows([
+        ['r = Boolean.eq("hello", "hello")::Boolean', true],
+        ['r = Boolean.eq("hello", "world")::Boolean', false],
+        [pair(:Boolean, false, false, "Boolean.eq(a, b)"), true],
+        [pair(:Boolean, true, false, "Boolean.eq(a, b)"), false],
+      ])
+    end
+
+    it "compare magic-casts across numeric and string operands" do
+      expect_rows([
+        ["a = Numeric.new(2)::Numeric\nr = Boolean.compare(a, \"==\", \"2\")::Boolean", true],
+        [pair(:Numeric, 2, 2, 'Boolean.compare(a, "==", b)'), true],
+        ['r = Boolean.compare("2", "==", "2")::Boolean', true],
+        ["a = Numeric.new(2)::Numeric\nr = Boolean.compare(a, \"!=\", \"3\")::Boolean", true],
+        ["a = Numeric.new(5)::Numeric\nr = Boolean.compare(a, \">\", \"3\")::Boolean", true],
+      ])
+    end
+  end
 end

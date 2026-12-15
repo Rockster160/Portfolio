@@ -148,8 +148,8 @@ RSpec.describe Familiar::ReminderFirer do
       described_class.fire!(remind!("take the trash out"))
 
       expect(bodies.last).to eq("Reminder: take the trash out")
-      expect(WebPushNotifications).to have_received(:send_to_familiar)
-        .with(hash_including(title: "take the trash out"))
+      pushed = hash_including(title: "take the trash out")
+      expect(WebPushNotifications).to have_received(:send_to_familiar).with(pushed)
     end
   end
 
@@ -167,8 +167,9 @@ RSpec.describe Familiar::ReminderFirer do
 
     it "runs the ritual it names, by any run-verb, rather than reading it out", :aggregate_failures do
       ["run my wind down ritual", "trigger wind down", "fire wind down", "start wind down"].each { |text|
-        expect { described_class.fire!(remind!(text)) }
-          .to change { ActionEvent.where(user_id: user.id).count }.by(1)
+        expect {
+          described_class.fire!(remind!(text))
+        }.to change { ActionEvent.where(user_id: user.id).count }.by(1)
       }
       expect(bodies).not_to include(a_string_starting_with("Reminder:"))
     end
@@ -277,6 +278,211 @@ RSpec.describe Familiar::ReminderFirer do
       reminder = remind!("Check whether the package came.", kind: :prompt)
 
       expect(seed_for(reminder)).to eq("Check whether the package came.")
+    end
+  end
+
+  # Real replies only. A skip files a `familiar_activity` receipt, which is
+  # deliberately not a message - it explains a silence without breaking it.
+  def said
+    convo.messages.where(direction: :inbound).reject { |m| m.metadata["kind"] == "familiar_activity" }.map(&:body)
+  end
+
+  describe "with a condition" do
+    let(:tz) { ActiveSupport::TimeZone["America/Denver"] }
+    let!(:chore) {
+      create(:chore, created_by_user: user, chore_household: household, name: "Charge Villager Car")
+    }
+
+    def condition(over = {})
+      {
+        "find"   => "chore_completions",
+        "query"  => "name:\"Charge Villager Car\" is:today",
+        "expect" => "missing",
+      }.merge(over)
+    end
+
+    def reminder!(**attrs)
+      remind!("Charge the village car", fire_at: 1.minute.ago, **attrs)
+    end
+
+    def completed!(at: Time.current)
+      ChoreCompletion.create!(chore: chore, user: user, completed_at: at, day_key: ChoreDay.current(user, at: at))
+    end
+
+    describe "a condition at fire time" do
+      it "delivers while the chore is still outstanding, with no skip mark or receipt", :aggregate_failures do
+        rem = reminder!(condition: condition)
+
+        described_class.fire!(rem)
+
+        expect(said.join).to include("Charge the village car")
+        expect(rem.reload.metadata["last_skipped_at"]).to be_nil
+        kinds = convo.messages.where(direction: :inbound).map { |m| m.metadata["kind"] }
+        expect(kinds).not_to include("familiar_activity")
+      end
+
+      # Skipping is not the same as never being due: the row still moves, and a
+      # `familiar_activity` chip (dropped by unread count and push) explains the
+      # silence without breaking it.
+      it "says nothing once the chore is done, but records it came due and leaves a receipt", :aggregate_failures do
+        completed!
+        rem = reminder!(condition: condition)
+
+        described_class.fire!(rem)
+
+        expect(said).to be_empty
+        expect(rem.reload.fired_at).to be_present
+        expect(rem.metadata["last_skipped_at"]).to be_present
+
+        chip = convo.messages.where(direction: :inbound).last
+        expect(chip.metadata["kind"]).to eq("familiar_activity")
+        expect(chip.metadata["ok"]).to be(false)
+      end
+
+      it "carries on exactly as before when there's no condition" do
+        described_class.fire!(reminder!)
+
+        expect(said.join).to include("Charge the village car")
+      end
+
+      # Skipping tonight is not skipping every night.
+      it "rolls a recurring one forward rather than ending it" do
+        completed!
+        rem = reminder!(condition: condition, recurrence: { "freq" => "daily", "at" => "21:00" })
+
+        described_class.fire!(rem)
+
+        expect(rem.reload.fired_at).to be_nil
+        expect(rem.fire_at).to be > Time.current
+      end
+
+      # A needless nudge is noise; a silently vanished one is worse.
+      it "delivers anyway when the condition can't be evaluated" do
+        allow(Familiar::Errors).to receive(:report)
+
+        described_class.fire!(reminder!(condition: condition("find" => "nonsense")))
+
+        expect(said.join).to include("Charge the village car")
+        expect(Familiar::Errors).to have_received(:report)
+      end
+
+      # The condition gates the whole fire path, not just the text one.
+      it "holds back a reminder that would have RUN something" do
+        ritual = Ritual.create!(
+          user: user, name: "car charge",
+          steps: [Ritual.step(:mac_command, { command: "dark_monitors" })],
+        )
+        completed!
+
+        described_class.fire!(reminder!(body: "run car charge", condition: condition))
+
+        expect(ritual.reload.run_count).to eq(0)
+      end
+    end
+
+    # Recurrence is date-only and shared with the calendar (plus a JS port with a
+    # parity spec), so the sub-daily half lives on the reminder: Recurrence still
+    # says WHICH DAYS, this says which times within them.
+    describe "repeating within a day" do
+      def hourly_window
+        { "freq" => "daily", "at" => "21:00", "until_at" => "23:00", "every_minutes" => 60 }
+      end
+
+      # `created_at` is where a recurrence counts from when the rule names no
+      # start of its own, so it is pinned to the dates asserted below.
+      def dated!(**attrs)
+        reminder!(created_at: tz.parse("2026-08-12 08:00"), **attrs)
+      end
+
+      it "walks 9, 10, 11 and then stops for the night" do
+        rem = dated!(recurrence: hourly_window)
+
+        fires = []
+        at = tz.parse("2026-08-12 20:00")
+        4.times do
+          at = rem.next_fire_at(from: at)
+          fires << at.in_time_zone(tz).strftime("%-m/%-d %-I:%M %p")
+        end
+
+        expect(fires).to eq(["8/12 9:00 PM", "8/12 10:00 PM", "8/12 11:00 PM", "8/13 9:00 PM"])
+        expect(rem.intraday?).to be(true)
+      end
+
+      it "leaves an ordinary daily reminder firing once" do
+        rem = dated!(recurrence: { "freq" => "daily", "at" => "21:00" })
+
+        first  = rem.next_fire_at(from: tz.parse("2026-08-12 20:00"))
+        second = rem.next_fire_at(from: first)
+
+        expect(second.to_date).to eq(first.to_date + 1)
+        expect(rem.intraday?).to be(false)
+      end
+
+      # A step of zero never advances, and this runs inside the every-minute
+      # sweep. Floored rather than rejected so a bad rule still terminates.
+      it "refuses to build a window that never advances" do
+        rem = dated!(recurrence: hourly_window.merge("every_minutes" => 0))
+
+        expect(rem.slots_on(tz.parse("2026-08-12").to_date, tz).length).to be <= FamiliarReminder::MAX_INTRADAY_SLOTS
+      end
+
+      it "combines with the day pattern rather than replacing it" do
+        rem = dated!(recurrence: hourly_window.merge("freq" => "weekly", "by_day" => ["sat"]))
+
+        first = rem.next_fire_at(from: tz.parse("2026-08-12 20:00")) # a Wednesday
+        expect(first.in_time_zone(tz).strftime("%A %-I:%M %p")).to eq("Saturday 9:00 PM")
+
+        second = rem.next_fire_at(from: first)
+        expect(second.in_time_zone(tz).strftime("%A %-I:%M %p")).to eq("Saturday 10:00 PM")
+      end
+
+      # An end date, so tonight's window doesn't come back tomorrow.
+      it "stops for good at the until date" do
+        rem = dated!(recurrence: hourly_window.merge("until_on" => "2026-08-12"))
+
+        last = rem.next_fire_at(from: tz.parse("2026-08-12 22:30"))
+        expect(last.in_time_zone(tz).hour).to eq(23)
+        expect(rem.next_fire_at(from: last)).to be_nil
+      end
+    end
+  end
+
+  # Aimed at someone else in the household, a reminder is a message from the
+  # person who set it, just one that leaves later.
+  describe "a reminder set for someone else" do
+    let(:chelsea) { create(:user) }
+    let!(:hers)   { chelsea.conversations.create!(mode: :familiar, name: "Moss", last_message_at: Time.current) }
+
+    before do
+      ChoreHouseholdMembership.create!(chore_household: household, user: chelsea, role: :manager)
+      chelsea.update_column(:chore_household_id, household.id)
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain)
+    end
+
+    # Bridged like message_partner, leaving the setter the copy that says it went.
+    it "reaches her as a relay from him, in her thread, with his copy, and closes the reminder", :aggregate_failures do
+      reminder = remind!("we need to remind mom about the puppy", notify_user: chelsea, fire_at: 1.minute.ago)
+      described_class.fire!(reminder)
+
+      relay = FamiliarRelay.last
+      expect(relay).to have_attributes(from_user: user, to_user: chelsea, status: "delivered")
+      expect(relay.body).to eq("we need to remind mom about the puppy")
+
+      hers_copy = chelsea.messages.where("metadata->>'kind' = 'familiar_relay'").last
+      expect(hers_copy.conversation).to eq(hers)
+      expect(hers_copy.body).to eq("we need to remind mom about the puppy")
+      expect(hers_copy.metadata.dig("relay_peer", "name")).to be_present
+
+      copy = user.messages.where("metadata->>'source' = 'relay_copy'").last
+      expect(copy.body).to eq("we need to remind mom about the puppy")
+      expect(reminder.reload.fired_at).to be_present
+    end
+
+    it "delivers to the asker as usual when it's their own" do
+      reminder = remind!("check the oven", fire_at: 1.minute.ago)
+
+      expect { described_class.fire!(reminder) }.not_to change(FamiliarRelay, :count)
+      expect(Familiar::CompanionDelivery).to have_received(:deliver_plain).with(hash_including(user: user))
     end
   end
 end

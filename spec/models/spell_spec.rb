@@ -124,7 +124,7 @@ RSpec.describe Spell, type: :model do
   end
 
   describe "sigil args" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
 
     def build_spell(attunement)
       Spell.new(user: user, name: "T", attunement: attunement, code: "")
@@ -255,7 +255,7 @@ RSpec.describe Spell, type: :model do
 
   describe "#used_classes" do
     def build_spell(code)
-      described_class.new(user: User.me, name: "T", attunement: "", code: code)
+      described_class.new(user: create(:user), name: "T", attunement: "", code: code)
     end
 
     it "names the classes a spell calls" do

@@ -68,8 +68,9 @@ RSpec.describe Transcripts::Tidy do
     it "marks the recording as gone over, so the next pass is asked for" do
       model_says(fixes)
 
-      expect { described_class.call(transcript) }
-        .to change { transcript.reload.tidied_at }.from(nil)
+      expect { described_class.call(transcript) }.to(
+        change { transcript.reload.tidied_at }.from(nil),
+      )
 
       expect(described_class.call(transcript).error).to eq(:done)
       expect(described_class.call(transcript, again: true).ok).to be(true)

@@ -17,7 +17,7 @@ require "rails_helper"
 
 RSpec.describe ActionEvent do
   describe "the model" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
 
     it "saves the name and notes squished" do
       event = user.action_events.create!(name: " Food ", notes: "  Chicken   Burrito ")
@@ -53,7 +53,7 @@ RSpec.describe ActionEvent do
   # The search pipeline strips the parentheses from `ILIKE ANY (array[...])`
   # when it extracts a scope's WHERE clause, so the scope must not rely on them.
   describe "search_data_merchant" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
 
     def event(merchant)
       described_class.create!(
@@ -96,10 +96,12 @@ RSpec.describe ActionEvent do
 
   # terminal-pet lives on the owner's Mac; a drink or a meal they log feeds it.
   describe "feeding the pet" do
+    let(:user) { User.me }
+
     before { allow(PetWorker).to receive(:tell) }
 
     it "feeds 10 for a drink, saying what it was and when" do
-      event = User.me.action_events.create!(name: "Drink", notes: "Mtn Dew Zero")
+      event = user.action_events.create!(name: "Drink", notes: "Mtn Dew Zero")
 
       expect(PetWorker).to have_received(:tell).with(
         :feed,
@@ -111,20 +113,20 @@ RSpec.describe ActionEvent do
     end
 
     it "feeds 80 for food, whatever the case of the name" do
-      event = User.me.action_events.create!(name: "food")
+      event = user.action_events.create!(name: "food")
 
       expect(PetWorker).to have_received(:tell).with(:feed, 80, :food, [], "@#{event.timestamp.to_i}")
     end
 
     it "sends a backdated event's own time, not when it was logged" do
       at = 1.hour.ago.change(usec: 0)
-      User.me.action_events.create!(name: "Food", notes: "Pizza", timestamp: at)
+      user.action_events.create!(name: "Food", notes: "Pizza", timestamp: at)
 
       expect(PetWorker).to have_received(:tell).with(:feed, 80, :food, ["Pizza"], "@#{at.to_i}")
     end
 
     it "keeps the notes to five words with no @ the Mac would read as a time" do
-      User.me.action_events.create!(name: "Food", notes: "@home chicken rice beans salsa cheese guac")
+      user.action_events.create!(name: "Food", notes: "@home chicken rice beans salsa cheese guac")
 
       expect(PetWorker).to have_received(:tell).with(
         :feed,
@@ -136,7 +138,7 @@ RSpec.describe ActionEvent do
     end
 
     it "says nothing for any other event" do
-      User.me.action_events.create!(name: "Shower")
+      user.action_events.create!(name: "Shower")
 
       expect(PetWorker).not_to have_received(:tell)
     end
@@ -148,7 +150,7 @@ RSpec.describe ActionEvent do
     end
 
     it "says nothing when an existing drink is edited" do
-      event = User.me.action_events.create!(name: "Drink")
+      event = user.action_events.create!(name: "Drink")
       RSpec::Mocks.space.proxy_for(PetWorker).reset
       allow(PetWorker).to receive(:tell)
 

@@ -42,7 +42,7 @@ RSpec.describe "Slime Colony chain transitions" do
       { id: "phase-increment", when: { type: "complete" }, then: { type: "chain", target_timer_id: phase.id,  op: "increment", by: 1 } },
     ])
 
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
   end
 
   def advance!(timer)

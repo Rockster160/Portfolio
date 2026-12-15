@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe FeatureBuildFinishWorker do
-  let(:build) { FeatureBuild.create!(user: User.me, title: "Dark mode", request: "dark mode", status: :running) }
+  let(:build) { FeatureBuild.create!(user: create(:user), title: "Dark mode", request: "dark mode", status: :running) }
 
   before { allow(described_class).to receive(:perform_in) }
 

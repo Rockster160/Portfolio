@@ -2,13 +2,11 @@ require "rails_helper"
 
 RSpec.describe "Home screen icons", type: :request do
   let(:user) { User.me }
-  let(:password) { "password123" }
   let(:png) { "\x89PNG\r\n\x1A\n".b + ("pixels" * 10) }
   let(:data_url) { "data:image/png;base64,#{Base64.strict_encode64(png)}" }
 
   before do
-    user.update!(password: password, password_confirmation: password)
-    post "/login", params: { user: { username: user.username, password: password } }
+    sign_in(user)
   end
 
   shared_examples "an installable page" do |key, path, description|

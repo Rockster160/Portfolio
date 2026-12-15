@@ -19,10 +19,11 @@
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #
+
 require "rails_helper"
 
 RSpec.describe ConversationAction, type: :model do
-  let(:user)  { User.me }
+  let(:user)  { create(:user) }
   let(:convo) { user.conversations.create!(name: "test", mode: :claude) }
 
   it "auto-generates a request_id and expires_at on create" do

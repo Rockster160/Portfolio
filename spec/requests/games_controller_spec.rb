@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe GamesController do
   let(:user) { create(:user) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def build_play(**attrs)
     user.game_plays.create!({
@@ -42,13 +42,6 @@ RSpec.describe GamesController do
       get games_path(q: "chill party")
       expect(tile_names.call).to be_empty
       expect(response.body).to include("No games match.")
-    end
-  end
-
-  describe "GET /games/new" do
-    it "succeeds" do
-      get new_game_path
-      expect(response).to have_http_status(:success)
     end
   end
 

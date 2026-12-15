@@ -6,10 +6,6 @@ RSpec.describe "Retrying a message that didn't go through", type: :request do
     user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
   }
 
-  def sign_in_as(target)
-    post login_path, params: { user: { username: target.username, password: "password123" } }
-  end
-
   def message(state:, direction: :outbound)
     convo.messages.create!(user: user, direction: direction, state: state, body: "are you there?")
   end
@@ -18,7 +14,7 @@ RSpec.describe "Retrying a message that didn't go through", type: :request do
     allow(MonitorChannel).to receive(:broadcast_to)
     allow(SlackNotifier).to receive(:notify)
     user.update!(password: "password123", password_confirmation: "password123")
-    sign_in_as(user)
+    sign_in(user)
     Familiar::Outage.clear!
   end
 

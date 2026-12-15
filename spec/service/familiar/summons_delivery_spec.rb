@@ -293,4 +293,79 @@ RSpec.describe Familiar::SummonsDelivery do
       expect { loose.destroy! }.not_to raise_error
     end
   end
+
+  # Summonses sharing a `queue` param are asked one at a time
+  # (Familiar::SummonsQueue); the next is posted when the one ahead is dealt with.
+  describe "a queue of forms" do
+    before { allow(WebPushNotifications).to receive(:send_to_familiar) }
+
+    def ask(title, queue: :check_in)
+      user.summonses.create!(
+        question: title,
+        params:   { queue: queue }.compact,
+        options:  [{ type: :text, question: "Notes", default: "" }],
+      )
+    end
+
+    def posted?(summons)
+      described_class.open_forms(user, summons.id).exists?
+    end
+
+    def answer(summons)
+      summons.update!(response: { "Notes" => "done" })
+      Arcana.invoke(user, :summons, summons.with_arcana_attrs(status: :complete))
+    end
+
+    it "asks one at a time, in the order they were made" do
+      first  = ask("Period")
+      second = ask("Meltdown")
+
+      expect(described_class.post!(user, first)).to be_present
+      expect(described_class.post!(user, second)).to be_nil
+      expect(posted?(second)).to be(false)
+
+      answer(first)
+
+      expect(posted?(second)).to be(true)
+      expect(WebPushNotifications).to have_received(:send_to_familiar).twice
+    end
+
+    it "asks the next one when the one ahead is skipped" do
+      first  = ask("Period")
+      second = ask("Meltdown")
+      described_class.post!(user, first)
+
+      first.destroy
+      Arcana.invoke(user, :summons, first.with_arcana_attrs(status: :skip))
+
+      expect(posted?(second)).to be(true)
+      expect(described_class.open_forms(user, second.id).count).to eq(1)
+    end
+
+    it "never holds a summons from another queue, or one with none" do
+      ask("Period")
+
+      expect(Familiar::SummonsQueue.waiting?(ask("Who did it?", queue: :chores))).to be(false)
+      expect(Familiar::SummonsQueue.waiting?(ask("Who did it?", queue: nil))).to be(false)
+    end
+
+    it "pushes only the one being asked when a spell makes several" do
+      ::Arcana.cast(
+        user,
+        <<~'ARCANA',
+          firstData = Hash.new({
+            firstQueue = Keyval.new("queue", "check_in")::Keyval
+          })::Hash
+          first = Summons.create("Period", firstData, {
+            firstNotes = SummonsQuestion.text("Notes", "")::SummonsQuestion
+          }, true)::Summons
+          second = Summons.create("Meltdown", firstData, {
+            secondNotes = SummonsQuestion.text("Notes", "")::SummonsQuestion
+          }, true)::Summons
+        ARCANA
+      )
+
+      expect(WebPushNotifications).to have_received(:send_to_familiar).once
+    end
+  end
 end

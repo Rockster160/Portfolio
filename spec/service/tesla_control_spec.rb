@@ -1,12 +1,22 @@
 require "rails_helper"
 
 RSpec.describe TeslaControl do
-  # Pins the defensive nil-check on `RestClient::ExceptionWithResponse#response`
-  # inside `TeslaControl#tesla_exc_code`. Some failure modes (connection
-  # reset, DNS, timeout-without-response) raise the response-bearing
-  # exception class with `response == nil` — calling `.code` on nil leaks
-  # `NoMethodError` into the worker exception report instead of the
-  # wakeup_retry's intentional `else` branch.
+  describe "who may drive" do
+    let(:other_user) { create(:user) }
+
+    it "lets User.me through and refuses anyone else, or no one" do
+      expect { TeslaControl.guard!(User.me) }.not_to raise_error
+      expect { TeslaControl.new(User.me) }.not_to raise_error
+
+      expect { TeslaControl.guard!(other_user) }.to raise_error(TeslaNotAuthorized)
+      expect { TeslaControl.guard!(nil) }.to raise_error(TeslaNotAuthorized)
+      expect { TeslaControl.new(other_user) }.to raise_error(TeslaNotAuthorized)
+    end
+  end
+
+  # Some failure modes (connection reset, DNS, timeout without a response)
+  # raise the response-bearing exception class with `response == nil`, and
+  # wakeup_retry's `else` branch relies on that reading as a 500.
   describe "exception codes" do
     let(:control) { TeslaControl.new(User.me) }
 
@@ -77,8 +87,9 @@ RSpec.describe TeslaControl do
         { name: "Plunge Spot", address: "100 Plunge Way, Alpine, UT 84004, USA", loc: [40.4, -111.7] },
       )
 
-      expect(described_class.resolve_destination("the plunge in Alpine"))
-        .to eq("100 Plunge Way, Alpine, UT 84004, USA")
+      expect(described_class.resolve_destination("the plunge in Alpine")).to(
+        eq("100 Plunge Way, Alpine, UT 84004, USA"),
+      )
     end
 
     it "falls back to the raw text when nothing resolves" do

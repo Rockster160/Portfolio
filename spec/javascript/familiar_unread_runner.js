@@ -133,9 +133,8 @@ out.counts = {
 
 // ---- a thread the drawer has no row for -----------------------------------
 // `list_conversations` is `.active`, and so is the server's own total, but the
-// page counted anything that wasn't the thread on screen. Conversation 43 is
-// archived standup-prep plumbing that a scheduled job still posts into: its
-// 9:15 AM post on 9 Sep put a 1 on the hamburger that nothing could take off.
+// page has to count only those too: an archived thread a scheduled job still
+// posts into would otherwise put a number on the hamburger nothing could clear.
 {
   const t = new UnreadTracker();
   t.seedAll([{ id: 21, unread_count: 0 }, { id: 37, unread_count: 0 }]);

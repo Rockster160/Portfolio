@@ -643,10 +643,12 @@ RSpec.describe Arcana::Runes::Familiar do
             owner, "door", { "direction" => "close", "pressed_by" => housemate.first_name }, auth: :invoke,
           )
           expect(action_for(owner).reload).to be_decided
-          expect(action_for(owner).message.reload.metadata["buttons_outcome"])
-            .to eq("#{housemate.first_name} pressed \"Close the door\"")
-          expect(action_for(housemate).message.reload.metadata["buttons_outcome"])
-            .to eq("You pressed \"Close the door\"")
+          expect(action_for(owner).message.reload.metadata["buttons_outcome"]).to(
+            eq("#{housemate.first_name} pressed \"Close the door\""),
+          )
+          expect(action_for(housemate).message.reload.metadata["buttons_outcome"]).to(
+            eq("You pressed \"Close the door\""),
+          )
         end
 
         it "shows a button's own words when it gives them" do

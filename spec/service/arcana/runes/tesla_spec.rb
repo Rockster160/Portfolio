@@ -32,6 +32,13 @@ RSpec.describe Arcana::Runes::Tesla do
     allow(::Notify).to receive(:say) { |msg, *| says << msg }
   end
 
+  def cast!(code)
+    Arcana::Validator.validate!(code)
+    arcana = ::Arcana.cast(user, code, {})
+    expect(arcana.ctx[:error]).to be_nil
+    arcana.ctx[:vars]
+  end
+
   def expect_say(matcher)
     expect(@says.any? { |said| matcher === said }).to be(true),
       "expected a say matching #{matcher.inspect}; got #{@says.inspect}"
@@ -110,8 +117,22 @@ RSpec.describe Arcana::Runes::Tesla do
     expect(@says).to be_empty
   end
 
-  it "stays quiet for a non-me user" do
+  it "refuses every action for a non-me user without touching the car or saying anything" do
     allow(user).to receive(:me?).and_return(false)
+    expect(::TeslaControl).not_to receive(:me)
+
+    %i[
+      start stop honk flashLights lockDoors unlockDoors closeWindows ventWindows popFrunk popTrunk
+      defrost heatDriver heatPassenger
+    ].each { |action|
+      expect(tesla.public_send(action)).to be(false), "#{action} ran for a non-me user"
+    }
+    toggles = %i[trunk doors windows climate charging chargePort setDefrost sentry steeringHeat]
+    toggles.each { |action|
+      expect(tesla.public_send(action, "toggle")).to be(false), "#{action} ran for a non-me user"
+    }
+    expect(tesla.seatHeat("driver", "high")).to be(false)
+    expect(tesla.setTemp(70)).to be(false)
     expect(tesla.navigate("Costco")).to be(false)
     expect(@says).to be_empty
   end
@@ -310,17 +331,54 @@ RSpec.describe Arcana::Runes::Tesla do
     end
 
     it "runs from Arcana code" do
-      code = <<~'ARCANA'
-        closed = Tesla.trunk("close")::Boolean
-        heated = Tesla.seatHeat("driver", "low")::Boolean
-      ARCANA
-      Arcana::Validator.validate!(code)
-      allow(user).to receive(:me?).and_return(true)
-      arcana = ::Arcana.cast(user, code, {})
-      expect(arcana.ctx[:error]).to be_nil
-      expect(arcana.ctx[:vars][:closed][:value]).to be(true)
+      vars = cast!(
+        <<~'ARCANA',
+          closed = Tesla.trunk("close")::Boolean
+          heated = Tesla.seatHeat("driver", "low")::Boolean
+        ARCANA
+      )
+      expect(vars[:closed][:value]).to be(true)
       expect(control).to have_received(:pop_boot).with(:close)
       expect(control).to have_received(:seat_heat).with(:driver, 1)
+    end
+  end
+
+  describe "cast from Arcana" do
+    before { allow(user.address_book).to receive(:traveltime_seconds).and_return(nil) }
+
+    it "merges every TeslaStartOptions builder into one start" do
+      vars = cast!(
+        <<~'ARCANA',
+          started = Tesla.start({
+            tso1 = TeslaStartOptions.navigate("Home")::Hash
+            tso2 = TeslaStartOptions.temp(70)::Hash
+            tso3 = TeslaStartOptions.heatDriver(true)::Hash
+            tso4 = TeslaStartOptions.vent(true)::Hash
+          })::Boolean
+        ARCANA
+      )
+
+      expect(vars[:started][:value]).to be(true)
+      expect(control).to have_received(:start_car)
+      expect(control).to have_received(:set_temp).with(70.0)
+      expect(control).to have_received(:navigate).with("Home")
+      expect(control).to have_received(:heat_driver)
+      expect(control).to have_received(:windows).with(:open)
+    end
+
+    it "starts the car from an empty block, and navigates and adds a stop directly" do
+      vars = cast!(
+        <<~'ARCANA',
+          started = Tesla.start({})::Boolean
+          nav = Tesla.navigate("Bedrock 1234 Some St")::Boolean
+          added = Tesla.addStop("Costco")::Boolean
+        ARCANA
+      )
+
+      expect(vars.values_at(:started, :nav, :added).pluck(:value)).to all(be(true))
+      expect(control).to have_received(:start_car)
+      expect(control).to have_received(:navigate).with("Bedrock 1234 Some St")
+      expect(control).to have_received(:add_stop).with("Costco")
     end
   end
 end

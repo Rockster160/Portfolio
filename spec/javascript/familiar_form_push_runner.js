@@ -58,6 +58,7 @@ class El {
 
 let served = null;
 globalThis.CSS = { escape: (s) => s };
+globalThis.window = globalThis;
 globalThis.document = {
   activeElement: null,
   createElement: (tag) => new El(tag),

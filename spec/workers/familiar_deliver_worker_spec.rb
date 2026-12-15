@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe FamiliarDeliverWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
 
   def build_message(mode)
     convo = user.conversations.create!(name: "t", mode: mode)

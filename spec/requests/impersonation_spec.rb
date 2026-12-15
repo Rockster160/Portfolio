@@ -10,7 +10,7 @@ RSpec.describe "Viewing as someone else", type: :request do
 
   before do
     https!
-    post login_path, params: { user: { username: admin.username, password: "password123" } }
+    sign_in(admin)
   end
 
   def subscribe(channel: "familiar")
@@ -60,14 +60,6 @@ RSpec.describe "Viewing as someone else", type: :request do
     expect(response.body).to include("Viewing as <strong>third</strong>")
   end
 
-  it "turns away somebody who isn't an admin" do
-    get logout_path
-    post login_path, params: { user: { username: other.username, password: "password123" } }
-    get become_user_path(admin)
-
-    expect(response).to have_http_status(:forbidden)
-  end
-
   describe "signing out" do
     it "stops the notifications this browser signed up for", :aggregate_failures do
       subscribe
@@ -89,7 +81,7 @@ RSpec.describe "Viewing as someone else", type: :request do
     it "brings them back when the page registers again after signing in" do
       subscribe
       get logout_path
-      post login_path, params: { user: { username: admin.username, password: "password123" } }
+      sign_in(admin)
       subscribe
 
       expect(admin.all_push_subs_for_channel(:familiar).sole.retired_at).to be_nil

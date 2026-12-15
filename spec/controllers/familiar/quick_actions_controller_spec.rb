@@ -37,4 +37,20 @@ RSpec.describe Familiar::QuickActionsController, type: :controller do
     expect(seed("affirmation")).to include("chores_done_today")
     expect(seed("suggest", category: "home")).to include("chores_pending_today")
   end
+
+  it "lets anyone who can open Familiar arm the stash, and refuses everyone else" do
+    eve = create(:user, id: 4)
+    convo = eve.conversations.create!(mode: :familiar)
+    sign_in eve
+
+    post :create, params: { kind: :stash, category: :home, conversation_id: convo.id }
+
+    expect(response).to be_successful
+    expect(Familiar::Stash.armed_category(convo.reload)).to eq("home")
+
+    sign_in create(:user)
+    post :create, params: { kind: :stash, category: :home, conversation_id: convo.id }
+
+    expect(response).to have_http_status(:forbidden)
+  end
 end

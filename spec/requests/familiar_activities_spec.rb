@@ -2,15 +2,9 @@ require "rails_helper"
 
 RSpec.describe "Familiar activity", type: :request do
   let(:user) { User.me }
-  let(:password) { "password123" }
   let(:convo) { Conversation.create!(user: user, mode: :familiar, name: "Kitchen") }
 
   before { allow(ActionEventNotifier).to receive(:notify) }
-
-  def sign_in(as)
-    as.update!(password: password, password_confirmation: password)
-    post "/login", params: { user: { username: as.username, password: password } }
-  end
 
   def logged(owner, name)
     ctx = Familiar::TalentContext.new(owner, conversation: (convo if owner == user))

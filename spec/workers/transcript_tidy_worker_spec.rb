@@ -5,7 +5,7 @@ require "rails_helper"
 # their keys - a shared chip would take the first one's down and say the work
 # had finished while the rest of it ran.
 RSpec.describe TranscriptTidyWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let(:job) { user.job_applications.create!(company: "Podium", role: "Staff Engineer") }
   let(:transcript) {
     job.transcripts.create!(

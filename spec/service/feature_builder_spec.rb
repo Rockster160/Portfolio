@@ -1,7 +1,9 @@
 require "rails_helper"
 
 RSpec.describe FeatureBuilder do
-  let(:user)   { User.me }
+  # The merge queue locks its owner's row, so the owner is a user of this
+  # example's own rather than the shared User.me row other processes lock too.
+  let(:user)   { create(:user, role: :admin) }
   let(:thread) { user.conversations.create!(mode: :familiar, last_message_at: Time.current) }
   let(:build)  {
     allow(FeatureBuildStartWorker).to receive(:perform_async)
@@ -11,6 +13,7 @@ RSpec.describe FeatureBuilder do
   let(:branch) { "byte/#{build.id}-dark-mode" }
 
   before {
+    allow(User).to receive(:me).and_return(user)
     allow(FeatureBuilderFeedbackWorker).to receive(:perform_in)
     ActiveStorage::Current.url_options = { host: "example.com", protocol: "https" }
   }

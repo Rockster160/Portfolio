@@ -11,7 +11,7 @@ RSpec.describe "List items API", type: :request do
   let(:list) { user_list.list }
   let!(:section) { create(:section, list: list, name: "Portfolio") }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def add(name, section_name)
     post "/api/v1/lists/#{list.id}/list_items",
@@ -68,7 +68,7 @@ RSpec.describe "List items API", type: :request do
     end
 
     it "acks when a signed-in person removes it" do
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
       remove
 
       expect(item.reload).to be_deleted

@@ -631,7 +631,7 @@ RSpec.describe RecordLinks::Propagator do
       expect(item.reload.completed_at).to be_nil
     end
 
-    # `overdue` reproduces spell 370, which swept overdue Shower items too.
+    # `overdue` sweeps items left undone on earlier days as well as today's.
     it "reaches back for overdue items when the link says so" do
       link!(:event, "Shower", :agenda, "Shower", target_scope: "overdue")
       item = agenda_item!("Shower", at: 3.days.ago.change(hour: 9))

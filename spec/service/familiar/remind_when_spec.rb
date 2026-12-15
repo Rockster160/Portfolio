@@ -258,4 +258,689 @@ RSpec.describe "remind_when talent" do
       expect { run(text: "do laundry", when: "chore", target: "Brush Teeth") }.to change(Lookout, :count).by(1)
     end
   end
+
+  # A lookout that DOES something instead of saying something.
+  #
+  # The load-bearing property is that no model sits between the sensor and the
+  # light: the spell is resolved when the lookout is SET, so firing it is an
+  # invocation and a receipt, at 2am, with nothing to think about.
+  describe "doing something instead of saying something" do
+    # `hass-sensor` isn't in KNOWN_SCOPES; it's recognized because a real spell
+    # is attuned to it. Mirrors how the house sensors actually work.
+    let!(:sensor_spell) {
+      Spell.create!(
+        user: user, name: "Doggy Door Log", attunement: "hass-sensor:device_name::doggy_door",
+        code: "", enabled: true, familiar_enabled: true
+      )
+    }
+    let!(:quiet) {
+      Spell.create!(
+        user: user, name: "Whisper Quiet", attunement: "whisper-quiet", description: "Drops the volume",
+        code: "", enabled: true, familiar_enabled: true
+      )
+    }
+
+    before do
+      allow(::Arcana).to receive(:invoke).and_return(true)
+      Rails.cache.delete("arcana:wired_scopes:#{user.id}")
+    end
+
+    def doorbell(**extra)
+      {
+        text:        "quiet the house",
+        when:        "custom",
+        attunement:  "hass-sensor:device_name::doggy_door",
+        when_phrase: "when the doggy door opens",
+        **extra,
+      }
+    end
+
+    describe "setting one" do
+      it "makes an action lookout that names the spell and the delay" do
+        expect { run(doorbell(run: "Whisper Quiet", delay: 10)) }.to change(Lookout, :count).by(1)
+
+        lookout = Lookout.last
+        expect(lookout.kind).to eq("action")
+        expect(lookout.run_scope).to eq("whisper-quiet")
+        expect(lookout.run_spell_name).to eq("Whisper Quiet")
+        expect(lookout.run_delay).to eq(10)
+      end
+
+      it "still makes an ordinary reminder lookout when no spell is named" do
+        run(doorbell)
+
+        expect(Lookout.last.kind).to eq("prompt")
+        expect(Lookout.last.run_delay).to eq(0)
+      end
+
+      it "refuses a spell name that matches nothing rather than wiring up a dud" do
+        run(doorbell(run: "Nonexistent Thing"))
+
+        expect(Lookout.count).to eq(0)
+      end
+
+      # Nothing builds a payload when a sensor trips, so a filtered attunement would
+      # be set up and then never fire — the exact failure a lookout must not have.
+      it "refuses a spell whose attunement needs data" do
+        Spell.create!(
+          user: user, name: "Categorize", attunement: "event:add name::Transaction",
+          code: "", enabled: true, familiar_enabled: true
+        )
+
+        run(doorbell(run: "Categorize"))
+
+        expect(Lookout.count).to eq(0)
+      end
+
+      it "does not both tell someone and run something" do
+        run(doorbell(run: "Whisper Quiet", notify: "Chelsea"))
+
+        expect(Lookout.count).to eq(0)
+      end
+
+      it "caps an absurd delay rather than holding a job for an hour" do
+        run(doorbell(run: "Whisper Quiet", delay: 99_999))
+
+        expect(Lookout.last.run_delay).to eq(Lookout::MAX_ACTION_DELAY)
+      end
+    end
+
+    describe "firing one" do
+      def lookout!(delay:)
+        run(doorbell(run: "Whisper Quiet", delay: delay))
+        Lookout.last
+      end
+
+      it "fires the spell straight away when there's no delay, leaving only a receipt", :aggregate_failures do
+        w = lookout!(delay: 0)
+
+        Familiar::LookoutMatcher.fire!(w)
+
+        expect(::Arcana).to have_received(:invoke).with(user, :"whisper-quiet", {}, hash_including(auth: :familiar))
+        chip = convo.messages.where("metadata->>'source' = 'lookout'").last
+        expect(chip.body).to include("Whisper Quiet")
+        expect(chip.metadata["kind"]).to eq("familiar_activity")
+        expect(convo.messages.where("metadata->>'kind' = 'familiar_invocation'")).to be_empty
+      end
+
+      it "hands a delayed one to a job, which runs it when it lands" do
+        w = lookout!(delay: 10)
+
+        Sidekiq::Testing.fake! {
+          LookoutActionWorker.clear
+          Familiar::LookoutMatcher.fire!(w)
+
+          expect(LookoutActionWorker.jobs.size).to eq(1)
+        }
+        expect(::Arcana).not_to have_received(:invoke).with(user, :"whisper-quiet", any_args)
+
+        LookoutActionWorker.new.perform(w.id)
+
+        expect(::Arcana).to have_received(:invoke).with(user, :"whisper-quiet", {}, hash_including(auth: :familiar))
+      end
+
+      # Ten seconds is short, but "cancel that" inside the window is exactly when
+      # someone means it, and a cancelled lookout firing anyway is worse than late.
+      it "doesn't run it if the lookout was cancelled inside the window" do
+        w = lookout!(delay: 10)
+        w.update!(cancelled_at: Time.current)
+
+        LookoutActionWorker.new.perform(w.id)
+
+        expect(::Arcana).not_to have_received(:invoke).with(user, :"whisper-quiet", any_args)
+      end
+    end
+
+    # `run` can name a sigil and carry its arguments.
+    describe "running a sigil with its arguments" do
+      let!(:navigate) {
+        Spell.create!(
+          user: user, name: "Tesla Navigate", familiar_enabled: true, enabled: true,
+          attunement: 'sigil("Destination" TAB String)::String', code: ""
+        )
+      }
+
+      def depart_lookout!(**extra)
+        run(doorbell(text: "Heading to Petsmart.", run: "Tesla Navigate", run_args: { destination: "Petsmart" }, **extra))
+        Lookout.last
+      end
+
+      it "stores the call, arguments and all" do
+        w = depart_lookout!
+
+        expect(w.kind).to eq("action")
+        expect(w.run_spell_name).to eq("Tesla Navigate")
+        expect(w.run_calls).to eq(
+          [{ talent_name: :cast_sigil, payload: { name: "Tesla Navigate", destination: "Petsmart" } }],
+        )
+      end
+
+      it "refuses a sigil that matches nothing" do
+        run(doorbell(run: "Teleport", run_args: { destination: "Petsmart" }))
+
+        expect(Lookout.count).to eq(0)
+      end
+
+      it "runs the call when the lookout fires, with no model turn" do
+        w = depart_lookout!
+        ran = nil
+        allow(Familiar::ProposalBuilder).to receive(:run_markers!) { |args| ran = args }
+
+        Familiar::LookoutMatcher.fire!(w)
+
+        expect(ran[:markers]).to eq(w.run_calls)
+        expect(ran[:body]).to eq("Heading to Petsmart.")
+        expect(::Arcana).not_to have_received(:invoke)
+      end
+
+      it "reaches the sigil with the destination it was set with" do
+        w = depart_lookout!
+        called = nil
+        allow_any_instance_of(Spell).to receive(:execute) { |spell, *args, **kw|
+          called = [spell.name, args, kw]
+          nil
+        }
+
+        Familiar::LookoutMatcher.fire!(w)
+
+        expect(called&.first).to eq("Tesla Navigate")
+        expect(called.inspect).to include("Petsmart")
+      end
+
+      it "waits out a delay the same way an invocation does" do
+        w = depart_lookout!(delay: 10)
+        allow(Familiar::ProposalBuilder).to receive(:run_markers!)
+
+        Sidekiq::Testing.fake! {
+          LookoutActionWorker.clear
+          Familiar::LookoutMatcher.fire!(w)
+
+          expect(LookoutActionWorker.jobs.size).to eq(1)
+        }
+        expect(Familiar::ProposalBuilder).not_to have_received(:run_markers!)
+
+        LookoutActionWorker.new.perform(w.id)
+
+        expect(Familiar::ProposalBuilder).to have_received(:run_markers!)
+      end
+    end
+
+    # An attunement on the front of a whole chain: a saved ritual, or steps written
+    # for this one lookout, run with no model turn when the condition hits.
+    describe "running a sequence" do
+      let(:steps_json) {
+        [
+          { talent_name: "set_timer", payload: { minutes: 2, then_continue: true } },
+          { talent_name: "cast_spell", payload: { name: "Whisper Quiet" } },
+        ].to_json
+      }
+      let!(:ritual) {
+        user.rituals.create!(name: "Wind Down", steps: [Ritual.step(:cast_spell, { name: "Whisper Quiet" })])
+      }
+
+      it "stores steps written for the lookout, checked the way a ritual's are" do
+        run(doorbell(text: "Winding down.", steps: steps_json))
+
+        w = Lookout.last
+        expect(w.kind).to eq("action")
+        expect(w.run_steps.pluck("talent_name")).to eq(["set_timer", "cast_spell"])
+        expect(w.run_spell_name).to include("wait 2 min", "cast spell: Whisper Quiet")
+      end
+
+      it "refuses a step that can't run, before anything is armed" do
+        run(doorbell(steps: [{ talent_name: "cast_spell", payload: { name: "Teleporter" } }].to_json))
+
+        expect(Lookout.count).to eq(0)
+      end
+
+      it "refuses steps alongside a single spell" do
+        run(doorbell(run: "Whisper Quiet", steps: steps_json))
+
+        expect(Lookout.count).to eq(0)
+      end
+
+      it "plays the steps through the ritual runner when it fires" do
+        run(doorbell(text: "Winding down.", steps: steps_json))
+        w = Lookout.last
+        ran = nil
+        allow(Familiar::ProposalBuilder).to receive(:run_markers!) { |args| ran = args }
+
+        Familiar::LookoutMatcher.fire!(w)
+
+        expect(ran[:markers].pluck(:talent_name)).to eq([:set_timer, :cast_spell])
+        expect(ran[:body]).to eq("Winding down.")
+        expect(w.reload.fired_at).to be_present
+      end
+
+      it "names a saved ritual and runs whatever it holds when it fires" do
+        run(doorbell(ritual: "wind down"))
+        w = Lookout.last
+        expect(w.run_ritual_id).to eq(ritual.id)
+        expect(w.run_spell_name).to eq("Wind Down")
+
+        allow(Familiar::Rituals).to receive(:run!)
+        Familiar::LookoutMatcher.fire!(w)
+
+        expect(Familiar::Rituals).to have_received(:run!).with(ritual, conversation: convo)
+      end
+
+      it "says so instead of running a ritual that has been switched off" do
+        run(doorbell(ritual: "Wind Down"))
+        w = Lookout.last
+        ritual.update!(enabled: false)
+        allow(Familiar::Rituals).to receive(:run!)
+
+        Familiar::LookoutMatcher.fire!(w)
+
+        expect(Familiar::Rituals).not_to have_received(:run!)
+        expect(convo.messages.last.body).to include("Wind Down")
+      end
+
+      it "refuses a ritual that doesn't exist" do
+        run(doorbell(ritual: "Nope"))
+
+        expect(Lookout.count).to eq(0)
+      end
+    end
+  end
+
+  # Home Assistant posts to /arcana/webhook, which takes the scope off the request,
+  # so scopes like `hass-sensor` never appear as a literal in app code. A spell
+  # already attuned to a scope is the evidence that it fires.
+  describe "on the house, through an integration's scope" do
+    let(:talent) { Familiar::Talents[:remind_when] }
+
+    let!(:doorbell) {
+      spell!(
+        "hass-sensor:location:doorbell type:rang rang:true",
+        name:        "Doorbell Rung",
+        description: "Sends a push notification when the doorbell sensor reports a ring",
+      )
+    }
+    let!(:cameras) {
+      spell!(
+        "hass-sensor:location",
+        name:        "Hass Cameras",
+        description: "Records camera detections (pet, person, vehicle, motion) per location",
+      )
+    }
+
+    def spell!(attunement, name:, description: nil)
+      Spell.create!(
+        user: user, name: name, attunement: attunement, description: description,
+        code: "// noop", enabled: true
+      )
+    end
+
+    def ctx
+      Familiar::TalentContext.new(user, conversation: convo)
+    end
+
+    def set!(attunement, phrase: "when someone is seen at the front door")
+      args    = { text: "someone's out front", when: "custom", attunement: attunement, when_phrase: phrase }
+      confirm = talent[:confirm].call(args, ctx)
+      talent[:execute].call(args.merge(confirm[:resolved]), ctx)
+    end
+
+    def detection(location:, subject: "person", detected: true)
+      { "detected" => detected, "location" => location, "subject" => subject, "device_name" => "#{location} Cam" }
+    end
+
+    before { Rails.cache.clear }
+
+    describe "accepting a scope only an integration fires" do
+      it "sets a lookout on it that fires for a person at the doorbell and nothing else", :aggregate_failures do
+        result = set!("hass-sensor:location:/^Doorbell$/ subject:person detected:true")
+        lookout = Lookout.last
+
+        expect(result[:lookout_id]).to eq(lookout.id)
+        expect(lookout.invoked_scope).to eq("hass-sensor")
+        expect(lookout.matches?(detection(location: "Doorbell"))).to be(true)
+        expect(lookout.matches?(detection(location: "Doorbell", subject: "pet"))).to be(false)
+        expect(lookout.matches?(detection(location: "Driveway"))).to be(false)
+        expect(lookout.matches?(detection(location: "Doorbell", detected: false))).to be(false)
+      end
+
+      it "takes the doorbell ring attunement verbatim off their own spell" do
+        set!("hass-sensor:location:doorbell type:rang rang:true", phrase: "when the doorbell rings")
+        ring = { "location" => "doorbell", "type" => "rang", "rang" => true }
+
+        expect(Lookout.last.matches?(ring)).to be(true)
+      end
+    end
+
+    # The relaxation is bounded by real attunements, not by giving up on the check -
+    # a scope no spell has ever been attuned to is still a lookout that sits there
+    # forever, and they'd never find out.
+    describe "still refusing what could never fire" do
+      it "rejects an invented scope" do
+        expect { set!("hass-doorbel:rang:true") }.to raise_error(/"hass-doorbel"/)
+      end
+
+      it "rejects one the person has no spell for, even if someone else does" do
+        Spell.create!(
+          user:       create(:user),
+          name:       "Their sensor",
+          attunement: "hass-whatever",
+          code:       "// noop",
+          enabled:    true,
+        )
+
+        expect { set!("hass-whatever:x:1") }.to raise_error(/fire/)
+      end
+
+      it "refuses to store one past the talent either" do
+        lookout = Lookout.new(
+          user: user, conversation: convo, body: "x",
+          invoked_scope: "hass-nope", attunement: "hass-nope:x", match: {}
+        )
+
+        expect(lookout).not_to be_valid
+      end
+
+      # An archived or disabled spell is not evidence the scope still fires.
+      it "doesn't count a spell that isn't running" do
+        spell!("hass-retired", name: "Old").update!(enabled: false)
+
+        expect { set!("hass-retired:x:1") }.to raise_error(/fire/)
+      end
+    end
+
+    describe "the invocation actually reaching the lookout" do
+      it "fires the lookout off a webhook-shaped invocation, and only for the detection asked for" do
+        set!("hass-sensor:location:/^Doorbell$/ subject:person detected:true")
+        lookout = Lookout.last
+        allow(Familiar::CompanionDelivery).to receive(:deliver_prompt)
+
+        ::Arcana.invoke(user, :"hass-sensor", detection(location: "Backyard"))
+        expect(Familiar::CompanionDelivery).not_to have_received(:deliver_prompt)
+
+        ::Arcana.invoke(user, :"hass-sensor", detection(location: "Doorbell"))
+        expect(Familiar::CompanionDelivery).to have_received(:deliver_prompt).once
+        expect(lookout.reload.fired_at).to be_present
+      end
+    end
+
+    describe "finding it in the first place" do
+      let(:guide) { Familiar::Oracle::AttunementTalent.new(user, convo) }
+
+      def search(about)
+        JSON.parse(guide.call("about" => about, "scope" => nil))
+      end
+
+      # The word they used is "doorbell". Nothing anywhere exposes the string
+      # "hass-sensor" to them or to the model, so the search has to bridge it.
+      it "bridges the word they said to the scope a spell is attuned to", :aggregate_failures do
+        doorbell = search("doorbell")
+        expect(doorbell.fetch("matches").pluck("attunement")).to include("hass-sensor:location:doorbell type:rang rang:true")
+        # Scope names are unguessable from outside, so the index is how the model
+        # learns `hass-sensor` is a thing at all.
+        expect(doorbell.fetch("scopes")).to include("hass-sensor" => 2)
+
+        expect(search("front yard camera").fetch("matches").pluck("attunement")).to include("hass-sensor:location")
+      end
+
+      it "comes back empty for something not wired, or filler words alone", :aggregate_failures do
+        expect(search("aquarium").fetch("matches")).to be_empty
+        expect(search("the a my").fetch("matches")).to be_empty
+      end
+    end
+  end
+
+  # "Tell me when Whisper wakes up," asked by someone who isn't the one who logs
+  # Whisper's events.
+  #
+  # Every one of her events is an ActionEvent on the OWNER's account, and
+  # LookoutMatcher only looks at lookouts belonging to the user whose invocation fired,
+  # so the lookout is owned by him and tells the asker through notify_user.
+  describe "on somebody else's events" do
+    let(:rocco) { create(:user) }
+    let(:eve)   { create(:user, username: "Eve") }
+    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: rocco) }
+    let!(:rocco_convo) { Conversation.create!(user: rocco, mode: :familiar, name: "Byte") }
+    let!(:eve_convo) { Conversation.create!(user: eve, mode: :familiar, name: "Suki") }
+    let(:talent) { Familiar::Talents[:remind_when] }
+
+    before do
+      # ChoreHousehold auto-adds its owner (rocco) as a manager member.
+      ChoreHouseholdMembership.create!(chore_household: household, user: eve, role: :member)
+      rocco.update!(chore_household_id: household.id)
+      eve.update!(chore_household_id: household.id)
+
+      # Whisper is the owner's dog wherever this runs, the same way her state
+      # crystal and her spells are his.
+      allow(User).to receive(:me).and_return(rocco)
+      allow(Familiar::CompanionDelivery).to receive(:deliver_prompt)
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain)
+    end
+
+    def set_lookout(user, conversation, target, **extra)
+      ctx     = Familiar::TalentContext.new(user, conversation: conversation)
+      payload = { text: "🐶 Whisper's up!", when: :whisper, target: target }.merge(extra)
+      confirm = talent[:confirm].call(payload, ctx)
+      result  = talent[:execute].call(payload.merge(confirm[:resolved]), ctx)
+      [Lookout.last, confirm, result]
+    end
+
+    describe "who the lookout belongs to" do
+      it "owns it by the person whose events they are, and tells the one who asked" do
+        lookout, = set_lookout(eve, eve_convo, "up")
+
+        expect(lookout.user).to eq(rocco)          # so the invocation actually reaches it
+        expect(lookout.notify_user).to eq(eve)     # and she's still the one told
+        expect(lookout.invoked_scope).to eq("event")
+        expect(lookout.attunement).to eq("event:action::added name::Whisper notes::Up")
+      end
+
+      it "is an ordinary self-lookout when the owner sets it himself" do
+        lookout, = set_lookout(rocco, rocco_convo, "up")
+
+        expect(lookout.user).to eq(rocco)
+        expect(lookout.notify_user).to be_nil
+      end
+
+      it "refuses someone outside the house" do
+        stranger = create(:user)
+        ctx = Familiar::TalentContext.new(stranger, conversation: Conversation.create!(user: stranger, mode: :familiar, name: "B"))
+
+        payload = { text: "x", when: :whisper, target: "up" }
+        expect { talent[:confirm].call(payload, ctx) }.to raise_error(/isn't in your house/)
+      end
+    end
+
+    describe "which state" do
+      it "maps each state, and the words people use for it, to its event note", :aggregate_failures do
+        {
+          "up"            => "Up",
+          "nap"           => "Nap",
+          "bedtime"       => "Sleep",
+          "home"          => "Home",
+          "out"           => "Gone",
+          "wakes up"      => "Up",
+          "naptime"       => "Nap",
+          "comes home"    => "Home",
+          "for the night" => "Sleep",
+          "overnight"     => "Sleep",
+        }.each { |target, notes|
+          expect(set_lookout(eve, eve_convo, target).first.attunement).to end_with("notes::#{notes}"), target
+        }
+      end
+
+      # "Down" or "bed" is a nap as often as bedtime, and guessing silently sets
+      # a lookout that fires at the wrong end of the day. "nap" and "bedtime",
+      # the answers it asks for, resolve above.
+      it "asks which one rather than guessing at a word that could be either", :aggregate_failures do
+        ctx = Familiar::TalentContext.new(eve, conversation: eve_convo)
+
+        ["down", "goes down", "sleep", "asleep", "goes to sleep", "bed", "goes to bed"].each { |word|
+          payload = { text: "x", when: :whisper, target: word }
+          expect { talent[:confirm].call(payload, ctx) }.to raise_error(/bedtime/), word
+        }
+      end
+
+      it "lists the real states when handed something else" do
+        ctx = Familiar::TalentContext.new(eve, conversation: eve_convo)
+
+        payload = { text: "x", when: :whisper, target: "hungry" }
+        expect { talent[:confirm].call(payload, ctx) }.to raise_error(/up, nap, bedtime, home, out/)
+      end
+    end
+
+    # Every one of her events is named "Whisper" and only the notes say which.
+    describe "what it matches" do
+      it "fires on her waking up and nothing else she does" do
+        lookout, = set_lookout(eve, eve_convo, "up")
+
+        expect(lookout.matches?(action: "added", name: "Whisper", notes: "Up")).to be(true)
+        expect(lookout.matches?(action: "added", name: "Whisper", notes: "Nap")).to be(false)
+        expect(lookout.matches?(action: "added", name: "Whisper", notes: "1")).to be(false)
+        expect(lookout.matches?(action: "added", name: "Whisper", notes: "Fed")).to be(false)
+        expect(lookout.matches?(action: "removed", name: "Whisper", notes: "Up")).to be(false)
+      end
+    end
+
+    describe "end to end, off a real event" do
+      it "reaches her when he logs Whisper getting up" do
+        set_lookout(eve, eve_convo, "up")
+
+        event = rocco.action_events.create!(name: "Whisper", notes: "Up", timestamp: Time.current)
+        Arcana.invoke(rocco, :event, event.with_arcana_attrs(action: :added))
+
+        relay = FamiliarRelay.last
+        expect(relay).to be_present
+        expect(relay.from_user).to eq(rocco)
+        expect(relay.to_user).to eq(eve)
+        expect(relay.body).to include("Whisper's up!")
+      end
+
+      it "stays quiet when she does something else" do
+        set_lookout(eve, eve_convo, "up")
+
+        event = rocco.action_events.create!(name: "Whisper", notes: "Fed", timestamp: Time.current)
+        expect {
+          Arcana.invoke(rocco, :event, event.with_arcana_attrs(action: :added))
+        }.not_to change(FamiliarRelay, :count)
+      end
+    end
+
+    # The alarm talent shares LookoutCondition::CONDITIONS, so "wake me when the puppy
+    # gets up" comes along for free.
+    describe "the alarm talent" do
+      it "hangs an alarm off the same condition" do
+        ctx = Familiar::TalentContext.new(eve, conversation: eve_convo)
+        confirm = Familiar::Talents[:alarm][:confirm].call(
+          { label: "Puppy's up", when: :whisper, target: "up" }, ctx
+        )
+
+        expect(confirm[:resolved][:invoked_scope]).to eq("event")
+        expect(confirm[:resolved][:attunement]).to eq("event:action::added name::Whisper notes::Up")
+      end
+    end
+  end
+
+  # Cross-user lookouts: "whenever something's added to our Agenda, let him
+  # know". The lookout is owned by whoever the invocation is for (an agenda's
+  # owner), and delivery is redirected to notify_user's companion.
+  describe "owned by one person, telling another" do
+    let(:rocco)   { create(:user) }
+    let(:chelsea) { create(:user) }
+    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: rocco) }
+    let!(:rocco_convo) { Conversation.create!(user: rocco, mode: :familiar, name: "Familiar") }
+
+    before do
+      # ChoreHousehold auto-adds its owner (rocco) as a manager member.
+      ChoreHouseholdMembership.create!(chore_household: household, user: chelsea, role: :member)
+      rocco.update!(chore_household_id: household.id)
+      chelsea.update!(chore_household_id: household.id)
+
+      allow(Familiar::CompanionDelivery).to receive(:deliver_prompt)
+      allow(Familiar::CompanionDelivery).to receive(:deliver_plain)
+    end
+
+    # A lookout aimed at somebody else is a message from whoever set it, waiting on
+    # a condition instead of a clock — so it goes out bridged, exactly like an
+    # immediate message_partner, rather than poking the recipient's companion with
+    # a seed. That's what leaves the sender a copy saying it went.
+    describe "LookoutMatcher.fire! with a notify_user" do
+      def fire!
+        convo = Conversation.create!(user: chelsea, mode: :familiar, name: "Hers")
+        lookout = Lookout.create!(
+          user: chelsea, notify_user: rocco, conversation: convo,
+          kind: "prompt", body: "something landed on the shared agenda",
+          invoked_scope: "agenda_item", attunement: "agenda_item:action::created", one_shot: false
+        )
+        Familiar::LookoutMatcher.fire!(lookout, { name: "Vet appt" })
+        lookout
+      end
+
+      it "relays it from whoever set it, with the detail, and leaves the sender a copy", :aggregate_failures do
+        lookout = fire!
+
+        relay = FamiliarRelay.last
+        expect(relay.from_user).to eq(chelsea)
+        expect(relay.to_user).to eq(rocco)
+        expect(relay.body).to include("something landed on the shared agenda", "Vet appt")
+        expect(lookout.reload.last_fired_at).to be_present
+
+        copy = chelsea.messages.where("metadata->>'source' = 'relay_copy'").last
+        expect(copy&.body).to include("something landed on the shared agenda")
+      end
+
+      # An `event` lookout matches on the event NAME, so the payload's name only
+      # restates the attunement and is not news to the recipient.
+      it "doesn't staple on a detail that only restates what the lookout matched" do
+        lookout = Lookout.create!(
+          user: rocco, notify_user: chelsea, conversation: rocco_convo,
+          kind: "prompt", body: "I'm on my way home.",
+          invoked_scope: "event", attunement: "event:name::Transaction action::added",
+          one_shot: true
+        )
+        Familiar::LookoutMatcher.fire!(lookout, { "name" => "Transaction", "action" => "added" })
+
+        expect(FamiliarRelay.last.body).to eq("I'm on my way home.")
+      end
+    end
+
+    describe "remind_when on an agenda" do
+      it "owns the lookout by the calendar's owner and routes the heads-up to the requester" do
+        # Chelsea owns the shared calendar; Rocco (editor) sets up the lookout.
+        agenda = Agenda.create!(user: chelsea, name: "Ours")
+        AgendaShare.create!(agenda: agenda, user: rocco, permission: :editor)
+
+        talent = Familiar::Talents[:remind_when]
+        ctx = Familiar::TalentContext.new(rocco, conversation: rocco_convo)
+        payload = { text: "something was added to Ours", when: :agenda, target: "Ours", repeat: true }
+        confirm = talent[:confirm].call(payload, ctx)
+        talent[:execute].call(payload.merge(confirm[:resolved]), ctx)
+
+        lookout = Lookout.last
+        expect(lookout.invoked_scope).to eq("agenda_item")
+        expect(lookout.user).to eq(chelsea)            # owner, so the invocation reaches it
+        expect(lookout.notify_user).to eq(rocco)       # requester still gets told
+        expect(lookout.attunement).to eq("agenda_item:action::created agenda_id::#{agenda.id}")
+      end
+
+      it "sends a household member a heads-up on their own condition (notify arg)" do
+        talent = Familiar::Talents[:remind_when]
+        ctx = Familiar::TalentContext.new(rocco, conversation: rocco_convo)
+        payload = { text: "Rocco finished the dishes", when: :chore, target: "dishes", notify: chelsea.username, repeat: true }
+        confirm = talent[:confirm].call(payload, ctx)
+        result  = talent[:execute].call(payload.merge(confirm[:resolved]), ctx)
+
+        lookout = Lookout.last
+        expect(lookout.user).to eq(rocco)              # fires on Rocco's own chore
+        expect(lookout.notify_user).to eq(chelsea)
+        expect(result[:recipient_name]).to eq(chelsea.first_name)
+      end
+    end
+
+    describe "agenda_item is a watchable scope" do
+      it "matches on agenda_id + created action" do
+        lookout = Lookout.new(invoked_scope: "agenda_item", attunement: "agenda_item:action::created agenda_id::42")
+        expect(lookout.matches?({ action: "created", agenda_id: 42, name: "x" })).to be(true)
+        expect(lookout.matches?({ action: "created", agenda_id: 99 })).to be(false)
+        expect(lookout.matches?({ action: "updated", agenda_id: 42 })).to be(false)
+      end
+    end
+  end
 end

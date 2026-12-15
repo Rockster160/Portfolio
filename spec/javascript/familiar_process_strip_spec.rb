@@ -77,8 +77,11 @@ RSpec.describe "Familiar background process strip" do
   describe "the links" do
     it "are drawn, as anchors that open in their own tab" do
       expect(result["links"]).to eq([
-        { "label" => "Listing", "href" => "https://hearths.greenhouse.io/x/jobs/1",
-          "target" => "_blank" },
+        {
+          "label"  => "Listing",
+          "href"   => "https://hearths.greenhouse.io/x/jobs/1",
+          "target" => "_blank",
+        },
         { "label" => "Line", "href" => "http://localhost:8790/line", "target" => "_blank" },
       ])
     end
@@ -90,13 +93,9 @@ RSpec.describe "Familiar background process strip" do
     end
   end
 
-  # Rocco, 17 Sep, of the × that replaced the swipe: "the whole layout changes
-  # and the x moves and then the click gets registered on the alert itself which
-  # opens the tab instead of closing the check. Also swiping is now getting
-  # triggered as a click ... A drag on it should not be counted as a click."
-  #
-  # Both are one missing rule: a tap belongs to the element the gesture STARTED
-  # on, and a gesture that travelled is not a tap.
+  # A tap belongs to the element the gesture STARTED on, and a gesture that
+  # travelled is not a tap. Pressing the × re-renders the strip, so without the
+  # first half the release lands on whichever chip moved under it.
   describe "what counts as a tap" do
     it "ignores a drag that happens to end on a chip" do
       expect(result["after_drag_opened"]).to eq([])
@@ -114,7 +113,7 @@ RSpec.describe "Familiar background process strip" do
     end
 
     # A keyboard press has no pointer behind it and is not a stray click.
-    it "takes Enter on the × " do
+    it "takes Enter on the ×" do
       expect(result["keyboard_requests"]).to eq(["DELETE /api/v1/background_processes/jobhunt%3Aline"])
     end
   end
@@ -139,12 +138,8 @@ RSpec.describe "Familiar background process strip" do
     end
   end
 
-  # It was a swipe until 17 Sep and it never worked: the gesture needs the
-  # pointer captured, and when the capture didn't take, `pointerup` went to
-  # whatever was under the finger by then. The chip stayed where it had been
-  # dragged - frequently off the edge of the strip - nothing was ever sent, and
-  # it was still there on the next device to look. Rocco: "the swipe away
-  # feature has just been bad from the start".
+  # Every chip closes with an ×, which needs no pointer capture to land on the
+  # chip it was pressed on.
   describe "the × on a chip" do
     it "is on every chip, and says which one it closes" do
       expect(result["running"].first["closes"]).to be(true)
@@ -152,9 +147,9 @@ RSpec.describe "Familiar background process strip" do
       expect(result["close_aria"]).to eq("Dismiss Preparing")
     end
 
-    # Same rule the timer chips had to learn (prod timer 94): a chip that leaves
-    # on the tap is indistinguishable from one that leaves on a failed request,
-    # and the failure means work nobody can see still running.
+    # As with the timer chips: a chip that leaves on the tap looks the same as
+    # one whose request failed, and that failure is work nobody can see still
+    # running.
     it "asks the server rather than deciding" do
       expect(result["ok_requests"]).to eq(["DELETE /api/v1/background_processes/jobhunt%3Aline"])
       expect(result["after_ok_dismiss"]).to eq([])

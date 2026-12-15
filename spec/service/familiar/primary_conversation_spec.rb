@@ -8,8 +8,8 @@ require "rails_helper"
 RSpec.describe "Familiar primary conversation" do
   let(:user) { create(:user) }
 
-  # Deliberately created oldest-first and then touched newest-first, because
-  # that is the shape the old rule got wrong.
+  # Created oldest-first and touched newest-first, so recency and creation order
+  # disagree.
   let!(:first)  { user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: 3.hours.ago) }
   let!(:second) { user.conversations.create!(mode: :familiar, name: "Moss", last_message_at: 1.minute.ago) }
 
@@ -26,8 +26,13 @@ RSpec.describe "Familiar primary conversation" do
       expect(Conversation.primary_for(user)).to eq(first)
     end
 
-    it "skips a wall tablet, an eval thread, or an archived one", :aggregate_failures do
-      [{ metadata: { "kiosk" => true } }, { metadata: { "eval" => "true" } }, { archived: true }].each do |attrs|
+    it "skips a wall tablet, a hearth, an eval thread, or an archived one", :aggregate_failures do
+      [
+        { metadata: { "kiosk" => true } },
+        { metadata: { "hearth" => true } },
+        { metadata: { "eval" => "true" } },
+        { archived: true },
+      ].each do |attrs|
         first.update!(metadata: {}, archived: false)
         first.update!(attrs)
 
@@ -67,8 +72,9 @@ RSpec.describe "Familiar primary conversation" do
     it "refuses a second primary at the database level" do
       Conversation.pin_primary!(second)
 
-      expect { first.update!(primary_at: Time.current) }
-        .to raise_error(ActiveRecord::RecordNotUnique)
+      expect {
+        first.update!(primary_at: Time.current)
+      }.to raise_error(ActiveRecord::RecordNotUnique)
     end
 
     it "lets each person have their own, without touching anybody else's", :aggregate_failures do
@@ -124,6 +130,98 @@ RSpec.describe "Familiar primary conversation" do
     user.conversations.update_all(primary_at: nil)
     expect(Conversation.primary_for(user)).to eq(first)
     expect(first.reload.as_wire[:primary]).to be(false)
+  end
+
+  # A wall tablet (kiosk) and a hearth are screens in a room, not devices that
+  # follow one person around. Nothing addressed to a person - the morning
+  # briefing, a reminder, a relay - lands on either. Every picker orders by
+  # last_message_at, so both are the newest threads here.
+  describe "a screen on the wall" do
+    let!(:wall) {
+      user.conversations.create!(
+        mode: :familiar, name: "Glimmer", last_message_at: 1.second.ago, metadata: { "kiosk" => true },
+      )
+    }
+    let!(:hearth) {
+      user.conversations.create!(
+        mode: :familiar, name: "Kitchen", last_message_at: 1.second.ago, metadata: { "hearth" => true },
+      )
+    }
+
+    it "keeps a hearth in its own scope, out of the chat list", :aggregate_failures do
+      expect(hearth.hearth?).to be(true)
+      expect(user.conversations.hearth).to contain_exactly(hearth)
+      expect(user.conversations.not_hearth).to contain_exactly(first, second, wall)
+    end
+
+    # An eval run leaves the eval thread holding the newest last_message_at too.
+    it "sends every unasked-for message to the person's own thread", :aggregate_failures do
+      user.conversations.create!(
+        mode: :familiar, name: "evals", last_message_at: Time.current, metadata: { "eval" => true },
+      )
+
+      expect(Conversation.for_self_initiated(user)).to eq(first)
+      expect(Familiar::TodaySchedule.ensure!(user).conversation).to eq(first)
+      expect(Familiar::CompanionRelay.conversation_for(user)).to eq(first)
+      expect(Familiar::SummonsDelivery.send(:conversation_for, user)).to eq(first)
+      expect(Familiar::Announce.send(:conversation_for, user)).to eq(first)
+    end
+
+    it "falls back to a wall tablet when it is the only live thread, never to a hearth", :aggregate_failures do
+      [first, second].each { |convo| convo.update!(archived: true) }
+      expect(Conversation.for_self_initiated(user)).to eq(wall)
+
+      [first, second].each(&:destroy!)
+      expect(Conversation.for_self_initiated(user)).to eq(wall)
+
+      wall.destroy!
+      expect(Conversation.primary_for(user)).to be_nil
+      expect(Conversation.for_self_initiated(user)).to be_nil
+    end
+
+    describe "pushes off the wall" do
+      before { allow(WebPushNotifications).to receive(:send_to_familiar) }
+
+      def message_in(convo, metadata: {})
+        convo.messages.create!(
+          user: user, direction: :inbound, state: :delivered, body: "dinner started",
+          metadata: metadata, delivered_at: Time.current
+        )
+      end
+
+      # `always_notify?` exists to beat presence suppression for things nobody is
+      # waiting on. The kiosk rule is not a presence rule and must outrank it.
+      it "sends nothing from the wall, however the message got there or whatever it carries" do
+        MessageNotifier.notify(user, message_in(wall))
+        MessageNotifier.notify(user, message_in(wall, metadata: { "self_initiated" => true }))
+        MessageNotifier.notify(user, message_in(wall, metadata: { "buttons" => [{ "status" => "pending" }] }))
+        Familiar::CompanionDelivery.deliver_plain(
+          user: user, conversation: wall, text: "kettle's done", metadata: { "self_initiated" => true },
+        )
+        Familiar::CompanionRelay.send(:push, user, "Rocco: on my way", conversation: wall)
+
+        expect(WebPushNotifications).not_to have_received(:send_to_familiar)
+      end
+
+      it "still pushes the identical message on their own thread" do
+        MessageNotifier.notify(user, message_in(first, metadata: { "self_initiated" => true }))
+
+        expect(WebPushNotifications).to have_received(:send_to_familiar)
+      end
+    end
+
+    # A ritual somebody already tapped in the kitchen is not waiting for anyone,
+    # but the drawer still shows the wall has been busy.
+    it "leaves the wall's traffic out of the home-screen badge but keeps its own count", :aggregate_failures do
+      first.update!(last_read_at: 1.day.ago)
+      second.update!(last_read_at: 1.day.ago)
+      wall.update!(last_read_at: 1.day.ago)
+      3.times { wall.messages.create!(user: user, direction: :inbound, state: :delivered, body: "ok") }
+      first.messages.create!(user: user, direction: :inbound, state: :delivered, body: "ok")
+
+      expect(Conversation.unread_total_for(user)).to eq(1)
+      expect(wall.unread_count).to eq(3)
+    end
   end
 
   describe "how often it asks the database" do

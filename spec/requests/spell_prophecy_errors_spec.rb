@@ -6,12 +6,8 @@ require "rails_helper"
 RSpec.describe "Spell prophecy errors", type: :request do
   let(:user) { create(:user) }
 
-  def sign_in_as(target)
-    post login_path, params: { user: { username: target.username, password: "password123" } }
-  end
-
   before do
-    sign_in_as(user)
+    sign_in(user)
     user.anchors.create!(key: "sun:sunset").set_occurrence(1.hour.from_now, identifier: "today")
   end
 

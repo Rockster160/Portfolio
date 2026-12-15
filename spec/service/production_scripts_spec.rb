@@ -2,17 +2,24 @@ require "rails_helper"
 
 RSpec.describe ProductionScripts do
   let(:user) { User.me }
-  let(:head) { `git -C #{Rails.root} rev-parse HEAD`.strip }
+  let(:head) { "a" * 40 }
   let(:unknown) { "0" * 40 }
   let(:script) {
     described_class.create!(user: user, title: "Fix it", code: "puts 1", commit_sha: head, edited_by: :mini)
   }
 
-  before { allow(ProductionScriptRunWorker).to receive(:perform_async) }
+  # Asking git costs a subprocess per save, so everything but `.deployed?`
+  # itself treats `head` as the only live commit.
+  before {
+    allow(ProductionScriptRunWorker).to receive(:perform_async)
+    allow(described_class).to receive(:deployed?) { |sha| sha == head }
+  }
 
   describe ".deployed?" do
+    before { allow(described_class).to receive(:deployed?).and_call_original }
+
     it "knows a commit that is part of what's running from one that isn't" do
-      expect(described_class.deployed?(head)).to be(true)
+      expect(described_class.deployed?(`git -C #{Rails.root} rev-parse HEAD`.strip)).to be(true)
       expect(described_class.deployed?(unknown)).to be(false)
       expect(described_class.deployed?("not a sha")).to be(false)
     end

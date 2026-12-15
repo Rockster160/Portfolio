@@ -1,17 +1,6 @@
 // The browser error reporter (error_reporter.js): what it sends to the error
 // log and what it keeps to itself. Printed as JSON for error_reporter_spec.rb.
 
-import esbuild from "esbuild";
-import { fileURLToPath } from "url";
-
-const built = await esbuild.build({
-  entryPoints: [fileURLToPath(new URL("../../app/javascript/error_reporter.js", import.meta.url))],
-  bundle: true,
-  format: "esm",
-  write: false,
-  logLevel: "silent",
-});
-
 const handlers = {};
 globalThis.window = {
   location: { pathname: "/lists/42", href: "https://example.com/lists/42?x=1" },
@@ -26,7 +15,7 @@ globalThis.fetch = async (url, opts) => {
   return { ok: true };
 };
 
-await import("data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64"));
+await import("../../app/javascript/error_reporter.js");
 
 const fire = (name, event) => handlers[name](event);
 const thrown = (message, stack) => Object.assign(new TypeError(message), stack ? { stack } : {});

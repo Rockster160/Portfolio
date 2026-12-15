@@ -289,6 +289,93 @@ RSpec.describe AgendaSchedule do
       end
     end
 
+    describe "#materialize_upcoming!" do
+      # How MANY occurrences land depends on where `now` sits inside
+      # MATERIALIZE_WINDOW, so these pin the shape of each one instead.
+      it "writes the occurrences inside the window, each with the end its kind calls for", :aggregate_failures do
+        travel_to(Time.utc(2026, 5, 14, 18, 0)) {
+          ping = build_schedule(kind: "invocation", name: "Ping", invocation_expression: "morning_ping",
+            start_time: "14:00", recurrence: { "freq" => "daily" }, starts_on: Date.current)
+          standup = build_schedule(kind: "event", name: "Stand-Up", duration_minutes: 30,
+            start_time: "14:00", recurrence: { "freq" => "daily" }, starts_on: Date.current)
+          stretch = build_schedule(kind: "task", name: "Stretch",
+            start_time: "14:00", recurrence: { "freq" => "daily" }, starts_on: Date.current)
+
+          expect(ping.agenda_items.pluck(:invocation_expression)).to be_present
+          expect(ping.agenda_items.pluck(:invocation_expression)).to all(eq("morning_ping"))
+          expect(standup.agenda_items).not_to be_empty
+          standup.agenda_items.each { |item|
+            expect(item.end_at).to be_within(1.second).of(item.start_at + 30.minutes)
+          }
+          expect(stretch.agenda_items).not_to be_empty
+          expect(stretch.agenda_items.map(&:end_at)).to all(be_nil)
+        }
+      end
+
+      it "leaves an occurrence beyond the window as a phantom" do
+        expect {
+          build_schedule(kind: "invocation", name: "Late ping", invocation_expression: "late_ping",
+            start_time: "08:00", recurrence: { "freq" => "daily" }, starts_on: Date.current + 7)
+          build_schedule(kind: "event", name: "Far event", duration_minutes: 30,
+            start_time: "08:00", recurrence: { "freq" => "daily" }, starts_on: Date.current + 7)
+        }.not_to change(AgendaItem, :count)
+      end
+    end
+
+    describe "#add_excluded_date!" do
+      let(:zone) { ActiveSupport::TimeZone["America/Denver"] }
+      let(:excluded) { Date.new(2026, 7, 3) }
+      let(:sched) {
+        build_schedule(kind: :event, duration_minutes: 30, start_time: "15:30",
+          recurrence: { "freq" => "weekdays" }, starts_on: excluded - 30)
+      }
+
+      def occurrence(day, **attrs)
+        at = zone.local(2026, 7, day, 15, 30)
+        create(:agenda_item, agenda: agenda, agenda_schedule: sched, kind: :event,
+          start_at: at, end_at: at + 30.minutes, original_start_at: at, **attrs)
+      end
+
+      def vow_for(item, offset:)
+        ::Vow.create!(user_id: user.id, invoke: "test-invocation", name: "vow #{offset}",
+          execute_at: item.start_at + offset, offset_seconds: offset, source_item_id: item.id,
+          data: {})
+      end
+
+      before do
+        allow(::AgendaTravelChainSyncWorker).to receive(:perform_async)
+        allow(::Arcana).to receive(:invoke)
+        allow(::Arcana::Vows).to receive_messages(add_job: nil, update: nil)
+      end
+
+      it "cancels the occurrence on that date and releases only its pending vows", :aggregate_failures do
+        item = occurrence(3)
+        pending = vow_for(item, offset: -45.minutes)
+        fired = vow_for(item, offset: -60.minutes)
+        fired.update_columns(started_at: 1.hour.ago)
+
+        sched.add_excluded_date!(excluded)
+
+        expect(item.reload.status).to eq("cancelled")
+        expect(item.cancelled_at).to be_present
+        expect(::Vow.exists?(pending.id)).to be false
+        expect(::Vow.exists?(fired.id)).to be true
+      end
+
+      # A detached row is an explicit change to that one occurrence, so excluding
+      # the pattern's date doesn't speak for it; it is still happening, vows and all.
+      it "leaves a detached override and other dates alone", :aggregate_failures do
+        detached = occurrence(3, detached_at: 1.day.ago)
+        other = occurrence(6)
+        vows = [vow_for(detached, offset: -300), vow_for(other, offset: -600)]
+
+        sched.add_excluded_date!(excluded)
+
+        expect([detached.reload.status, other.reload.status]).to all(eq("confirmed"))
+        expect(vows.map { |vow| ::Vow.exists?(vow.id) }).to all(be true)
+      end
+    end
+
     describe "Arcana invocation lifecycle" do
       def invocation_capture
         invoked = []
@@ -526,6 +613,46 @@ RSpec.describe AgendaSchedule do
       sched = create(:agenda_schedule, agenda: agenda)
 
       expect(agenda_payloads { sched.update!(name: sched.name) }).to be_empty
+    end
+  end
+
+  describe "#serialize_for_edit" do
+    it "carries kind, all_day, start_time, duration, location, notes for the edit modal" do
+      agenda = create(:agenda)
+      sched = agenda.agenda_schedules.create!(
+        kind:             :event,
+        name:             "Yoga",
+        start_time:       "07:30",
+        starts_on:        Date.current,
+        duration_minutes: 45,
+        all_day:          false,
+        location:         "Studio",
+        notes:            "Bring mat",
+        recurrence:       { freq: "weekly", by_day: %w[mon wed fri] },
+      )
+
+      payload = sched.serialize_for_edit
+      expect(payload[:kind]).to eq("event")
+      expect(payload[:all_day]).to be(false)
+      expect(payload[:start_time]).to eq("07:30")
+      expect(payload[:duration_minutes]).to eq(45)
+      expect(payload[:location]).to eq("Studio")
+      expect(payload[:notes]).to eq("Bring mat")
+      expect(payload[:freq]).to eq(:weekly)
+    end
+  end
+
+  describe "#build_phantom" do
+    it "carries the schedule's all_day flag onto the phantom AgendaItem" do
+      agenda = create(:agenda)
+      sched = agenda.agenda_schedules.create!(
+        kind: :event, name: "Birthday",
+        start_time: "00:00", starts_on: Date.new(2026, 7, 10),
+        duration_minutes: 24 * 60, all_day: true,
+        recurrence: { freq: "yearly" }
+      )
+      phantom = sched.build_phantom(Date.new(2027, 7, 10))
+      expect(phantom.all_day).to be(true)
     end
   end
 end

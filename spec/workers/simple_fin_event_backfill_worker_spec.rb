@@ -4,7 +4,7 @@ require "rails_helper"
 # the walk is through. A worker that ran once and stopped would leave the
 # backfill silently 250 events in.
 RSpec.describe SimpleFinEventBackfillWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let!(:card) {
     BankAccount.create!(
       simplefin_id: "A2", name: "AMZ Prime (7283)", last4: "7283", kind: :credit,

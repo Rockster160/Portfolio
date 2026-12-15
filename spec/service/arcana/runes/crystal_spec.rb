@@ -1,4 +1,4 @@
-RSpec.describe "Arcana Crystal Operations" do
+RSpec.describe Arcana::Runes::Crystal do
   include ActiveJob::TestHelper
 
   let(:user) { User.me }

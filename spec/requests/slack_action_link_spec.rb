@@ -4,10 +4,6 @@ RSpec.describe "Tapping a Slack action link", type: :request do
   let(:user) { User.me }
   let(:other) { create(:user) }
 
-  def sign_in_as(target)
-    post login_path, params: { user: { username: target.username, password: "password123" } }
-  end
-
   around { |example|
     kept = Slack::Actions.registry.dup
     example.run
@@ -20,7 +16,7 @@ RSpec.describe "Tapping a Slack action link", type: :request do
   end
 
   it "runs the handler and shows what it said" do
-    sign_in_as(user)
+    sign_in(user)
 
     get "/slack/action/spec_thing", params: { id: 7 }
 
@@ -32,7 +28,7 @@ RSpec.describe "Tapping a Slack action link", type: :request do
   # a forwarded Slack message must not hand anyone else the controls.
   it "is 404 for anyone else" do
     other.update!(password: "password123", password_confirmation: "password123")
-    sign_in_as(other)
+    sign_in(other)
 
     get "/slack/action/spec_thing"
 

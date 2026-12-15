@@ -2,7 +2,6 @@ require "rails_helper"
 
 RSpec.describe "Spell short links and touchstones", type: :request do
   let(:user) { User.me }
-  let(:password) { "password123" }
   let(:spell) {
     user.spells.create!(
       name:       "Porch Lights",
@@ -15,8 +14,7 @@ RSpec.describe "Spell short links and touchstones", type: :request do
 
   before do
     allow(::Arcana::Casting).to receive(:async_call)
-    user.update!(password: password, password_confirmation: password)
-    post "/login", params: { user: { username: user.username, password: password } }
+    sign_in(user)
     # After signing in: Rack::Attack counts logins in whatever cache it sees first
     allow(Rails).to receive(:cache).and_return(ActiveSupport::Cache::MemoryStore.new)
   end
@@ -88,7 +86,7 @@ RSpec.describe "Spell short links and touchstones", type: :request do
     before do
       spell.shared_spells.create!(user: friend)
       delete "/logout"
-      post "/login", params: { user: { username: friend.username, password: "password123" } }
+      sign_in(friend)
     end
 
     it "opens their invoke page and runs on their scan, as the owner" do
@@ -109,7 +107,7 @@ RSpec.describe "Spell short links and touchstones", type: :request do
   it "finds nothing for someone it isn't shared with" do
     stranger = create(:user)
     delete "/logout"
-    post "/login", params: { user: { username: stranger.username, password: "password123" } }
+    sign_in(stranger)
 
     get "/r/#{spell.short_key}"
     expect(response).not_to have_http_status(:ok)

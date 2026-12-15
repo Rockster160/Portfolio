@@ -121,16 +121,17 @@ RSpec.describe Arcana::SigilSignature do
       # MODE; the signature says the missing one is `keep`, which holds whatever
       # the thermostat is already running.
       it "fills the hole with the declared default instead of shifting" do
-        expect(described_class.params(thermostat, { "zone" => "upstairs", "temperature" => 70 }))
-          .to eq(["upstairs", "keep", 70])
+        given = { "zone" => "upstairs", "temperature" => 70 }
+        expect(described_class.params(thermostat, given)).to eq(["upstairs", "keep", 70])
       end
 
       it "leaves a hole nil when the signature declares no default" do
         sig = '"Camera" TAB ["doorbell" "driveway"]("doorbell") BR "When" TAB String BR ' \
               '"Event" TAB ["any" "person"]("any")'
 
-        expect(described_class.params(sig, { "camera" => "driveway", "event" => "person" }))
-          .to eq(["driveway", nil, "person"])
+        expect(described_class.params(sig, { "camera" => "driveway", "event" => "person" })).to(
+          eq(["driveway", nil, "person"]),
+        )
       end
     end
 
@@ -138,8 +139,9 @@ RSpec.describe Arcana::SigilSignature do
       let(:quiet) { '"Quiet for" TAB Numeric(30) TAB "minutes" TAB "or until" TAB String()' }
 
       it "leaves a named slot to its default rather than handing it the extra" do
-        expect(described_class.params(quiet, { "minutes" => 147, "quiet_for" => 147 }))
-          .to eq([147, ""])
+        expect(described_class.params(quiet, { "minutes" => 147, "quiet_for" => 147 })).to(
+          eq([147, ""]),
+        )
       end
 
       it "still lines up by position when none of the names match" do
@@ -151,8 +153,9 @@ RSpec.describe Arcana::SigilSignature do
       it "keeps them in the order they arrived, which is all there is to go on" do
         given = { "icon" => "🍎", "kind" => "Need", "query" => "food" }
 
-        expect(described_class.params('String:Icon TAB ["Need" "Want"] Text:Query', given))
-          .to eq(["🍎", "Need", "food"])
+        expect(described_class.params('String:Icon TAB ["Need" "Want"] Text:Query', given)).to(
+          eq(["🍎", "Need", "food"]),
+        )
       end
 
       it "falls back to the given order when nothing can be parsed" do

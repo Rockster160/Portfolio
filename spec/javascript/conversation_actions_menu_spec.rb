@@ -1,17 +1,9 @@
 require "rails_helper"
 
-# Rocco, 2026-09-09: "The actions bar of buttons is used very little for how
-# much space it uses. Instead, let's collapse it into the top bar."
-#
-# It was five chips in a row under the pet — Quick, What now?, Stash, Check-in,
-# Affirmation — each of the first four opening a popover that covered Familiar.
-# Now it's one header button and one popover: a root list, and a panel per
-# choice that has its own options, swapping in place.
-#
-# The part worth holding onto in a test is that "in place" is real. Four
-# separate popovers each with their own open/close pair is what it was, and the
-# way that fails is two of them on screen at once — which is exactly what the
-# old stylesheet had a `display: none !important` rule to paper over.
+# The conversation's actions live behind one header button and one popover: a
+# root list, and a panel per choice that has its own options, swapping in place.
+# "In place" is the part worth holding: separate popovers each with their own
+# open/close pair fail by having two on screen at once.
 RSpec.describe "Conversation actions menu" do
   let(:result) { JsRunner.output("spec/javascript/conversation_actions_menu_runner.js") }
 
@@ -96,17 +88,11 @@ RSpec.describe "Conversation actions menu" do
     end
   end
 
-  # Rocco, 2026-10-01: "Other quick actions should be immediately available in
-  # the list that shows up when clicking the quick action button. Hiding them
-  # behind several clicks is not quick."
-  #
-  # They were behind a "Quick" row of their own, which made the one-tap things
-  # two taps. Now they ARE the top of the root list, rendered by the server and
-  # re-read on each open.
+  # Saved rituals are the top of the root list, one tap away, rendered by the
+  # server and re-read on each open.
   describe "the saved rituals" do
-    # Server-rendered, so they are there on the first frame. Fetching them on
-    # open was fine while they had a panel to themselves; at the top of the
-    # root list a loading line pushes every row under it down on every open.
+    # Server-rendered, so they are there on the first frame: at the top of the
+    # root list, a loading line would push every row under it down on each open.
     it "is already in the list before any request answers" do
       expect(result["rows_at_boot"]).to eq([{ "id" => "5", "label" => "Wind down" }])
     end
@@ -130,17 +116,16 @@ RSpec.describe "Conversation actions menu" do
       expect(result["after_ritual"]["open"]).to be(false)
     end
 
-    # It used to write "Couldn't load those." in, which was right when that was
-    # the whole content of the panel. Here the rows are already correct, and a
-    # request nobody asked for is no reason to take them away.
+    # The rows are already correct, and a refresh nobody asked for failing is
+    # no reason to take them away.
     it "leaves the rows standing when the re-read fails" do
       expect(result["after_failed_refresh"]["rows"]).to eq(
         [{ "id" => "5", "label" => "Wind down" }, { "id" => "9", "label" => "Cup water" }],
       )
     end
 
-    # A redraw clears the rows it drew last time, or an emptied list still
-    # shows the ritual that used to be in it.
+    # A redraw clears the rows it drew last time, or an emptied list would
+    # still show the last ritual it had.
     it "clears the rows when there are none left" do
       expect(result["empty"]["rows"]).to eq(0)
     end

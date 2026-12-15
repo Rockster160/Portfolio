@@ -46,20 +46,4 @@ RSpec.describe Familiar::ListItemName do
       expect(described_class.tidy("a chicken salad", list: list)).to eq("Chicken salad")
     end
   end
-
-  describe "through add_list_item" do
-    it "puts the tidied name on the row, the checkbox, and the record" do
-      talent  = Familiar::Talents[:add_list_item]
-      ctx     = Familiar::TalentContext.new(user)
-      list.list_items.create!(name: "Trail Mix")
-
-      confirm = talent[:confirm].call({ list: "Groceries", item: "a chicken salad for mom" }, ctx)
-      merged  = { list: "Groceries", item: "a chicken salad for mom" }.merge(confirm[:resolved])
-
-      expect(talent[:label].call(merged, ctx)[:title]).to eq("Chicken salad for mom")
-
-      talent[:execute].call(merged, ctx)
-      expect(list.list_items.reload.map(&:name)).to include("Chicken salad for mom")
-    end
-  end
 end

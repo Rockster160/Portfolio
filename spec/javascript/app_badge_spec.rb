@@ -1,20 +1,9 @@
 require "rails_helper"
 
-# The home-screen badge showed a 1 that no message anywhere accounted for: every
-# conversation the icon counts was read, the server's total was 0, and the
-# number sat there anyway.
-#
-# Nothing was writing it wrongly. Nothing was writing it at all. Four service
-# workers call `setAppBadge(data.count)` on a push and that was the only code in
-# the app that ever touched the icon; the one page-side painter (Familiar's) ran off
-# its unread tracker's `onChange`, and opening the app with nothing unread is
-# not a change from nothing unread. So a badge a push left behind had no path
-# back to zero — not opening the app, not reading the thread, not anything the
-# person could do.
-#
-# A badge is a claim that something is waiting, and opening the app is the only
-# answer to it available to them. One that survives being opened can't be got
-# rid of, and stops meaning anything the first time it lies.
+# The page side of the home-screen badge. Service workers set it from a push
+# (familiar_worker_spec.rb); opening the app clears it, unconditionally, because
+# a badge is a claim that something is waiting and opening the app is the only
+# answer the person has to it. One that survives being opened can't be got rid of.
 RSpec.describe "PWA home-screen badge" do
   let(:result) { JsRunner.output("spec/javascript/app_badge_runner.js") }
 

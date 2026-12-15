@@ -12,7 +12,7 @@ RSpec.describe "Household Icons API", type: :request do
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg=="
   }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   describe "GET /chores/icons.json" do
     it "returns the household's icons in pool-row shape" do

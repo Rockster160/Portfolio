@@ -8,12 +8,8 @@ RSpec.describe "Background processes", type: :request do
 
   def json = response.parsed_body["data"]
 
-  def sign_in!
-    post login_path, params: { user: { username: user.username, password: "password123" } }
-  end
-
   describe "POST /api/v1/background_processes" do
-    before { sign_in! }
+    before { sign_in(user) }
 
     it "starts one" do
       post "/api/v1/background_processes",
@@ -91,7 +87,7 @@ RSpec.describe "Background processes", type: :request do
   end
 
   describe "PATCH /api/v1/background_processes/:key" do
-    before { sign_in! }
+    before { sign_in(user) }
 
     it "puts back one that was cleared mid-run" do
       post "/api/v1/background_processes", params: { key: "jobhunt:line", name: "Preparing", current: 1 }
@@ -113,7 +109,7 @@ RSpec.describe "Background processes", type: :request do
   end
 
   describe "DELETE /api/v1/background_processes/:key" do
-    before { sign_in! }
+    before { sign_in(user) }
 
     # The browser encodes the colon in "jobhunt:line" as %3A, so the path the
     # strip actually sends is not the one written here by hand.
@@ -167,7 +163,7 @@ RSpec.describe "Background processes", type: :request do
   end
 
   describe "POST /api/v1/background_processes/:key/tap" do
-    before { sign_in! }
+    before { sign_in(user) }
 
     it "fires the chip's tap, with its data, as whoever raised it" do
       owner = create(:user)
@@ -206,7 +202,7 @@ RSpec.describe "Background processes", type: :request do
   end
 
   describe "GET /api/v1/background_processes" do
-    before { sign_in! }
+    before { sign_in(user) }
 
     it "lists what is running, and only this person's" do
       post "/api/v1/background_processes", params: { key: "jobhunt:line", name: "Preparing" }

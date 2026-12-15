@@ -52,8 +52,9 @@ RSpec.describe TravelResolver do
     it "takes separate keys, a pair, or the offline queue's string, and none from a place name" do
       expect(described_class.coord_from(lat: 40.1, lng: -111.9)).to eq([40.1, -111.9])
       expect(described_class.coord_from(coord: [40.1, -111.9])).to eq([40.1, -111.9])
-      expect(described_class.coord_from(location: "40.48045593063188,-111.9983115258447"))
-        .to eq([40.48045593063188, -111.9983115258447])
+      expect(described_class.coord_from(location: "40.48045593063188,-111.9983115258447")).to(
+        eq([40.48045593063188, -111.9983115258447]),
+      )
       expect(described_class.coord_from(location: "Home")).to be_nil
     end
   end

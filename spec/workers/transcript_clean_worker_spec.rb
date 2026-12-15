@@ -4,7 +4,7 @@ require "rails_helper"
 # the read of how it went rather than after it, so it is the other half of the
 # pair that has to work out between them which one finished last.
 RSpec.describe TranscriptCleanWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let(:job) { user.job_applications.create!(company: "Podium", role: "Staff Engineer") }
   let(:transcript) {
     job.transcripts.create!(

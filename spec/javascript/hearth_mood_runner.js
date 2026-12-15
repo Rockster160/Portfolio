@@ -2,26 +2,10 @@
 // the pet holding its face for each pet, under the mood's own key, until it is
 // resolved. Printed as JSON for hearth_mood_spec.rb.
 
-import esbuild from "esbuild";
-import { fileURLToPath } from "url";
-
-const built = await esbuild.build({
-  stdin: {
-    contents: `export { initHearthOmen } from "./hearth_omen";`,
-    resolveDir: fileURLToPath(new URL("../../app/javascript/src/pages/familiar/", import.meta.url)),
-  },
-  bundle: true,
-  format: "esm",
-  write: false,
-  logLevel: "silent",
-});
-
 globalThis.window = { setTimeout: () => 0, setInterval: () => 0 };
 globalThis.clearInterval = () => {};
 
-const { initHearthOmen } = await import(
-  "data:text/javascript;base64," + Buffer.from(built.outputFiles[0].text).toString("base64")
-);
+const { initHearthOmen } = await import("../../app/javascript/src/pages/familiar/hearth_omen.js");
 
 const holds = new Map();
 const hero = {

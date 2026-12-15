@@ -1,18 +1,11 @@
 require "rails_helper"
 
 RSpec.describe MessageIntake do
-  # One send, one message, however many times the client asks.
-  #
-  # The client mints a `local_id` per composed message and its outbound queue
-  # retries on any uncertain outcome — a dropped response, a PWA backgrounded
-  # mid-send, a double-fired tap. queue.js has always documented the other half of
-  # that contract as ours: "the server treats a repeat with the same local_id as
-  # idempotent." It didn't.
-  #
-  # Prod 3781/3783: one send, two rows, same local_id and the same client-stamped
-  # created_at to the millisecond. Two rows meant two turns, two replies, and
-  # "light covers" put on the agenda twice. It had happened once before, in July
-  # (1397/1399), and nothing in the thread says which of the pair is real.
+  # One send, one message, however many times the client asks. The client
+  # mints a `local_id` per composed message and its outbound queue retries on
+  # any uncertain outcome (a dropped response, a backgrounded PWA, a double
+  # tap), so a repeat with the same local_id has to land on the same row: two
+  # rows mean two turns and two replies.
   describe "idempotency" do
     let(:user)  { User.me }
     let(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current) }
@@ -81,8 +74,9 @@ RSpec.describe MessageIntake do
       first = send!("Also add light covers")
       allow_any_instance_of(described_class).to receive(:existing_for_local_id).and_return(nil, first)
 
-      expect { expect(send!("Also add light covers").id).to eq(first.id) }
-        .not_to change(Message, :count)
+      expect { expect(send!("Also add light covers").id).to eq(first.id) }.not_to(
+        change(Message, :count),
+      )
     end
   end
 

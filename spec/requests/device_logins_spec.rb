@@ -3,10 +3,6 @@ require "rails_helper"
 RSpec.describe "Device logins", type: :request do
   let(:user) { create(:user) }
 
-  def sign_in_as(target)
-    post login_path, params: { user: { username: target.username, password: "password123" } }
-  end
-
   # /account signs anonymous visitors up as guests, so it can't tell us whether
   # a session took. /api_keys is behind `authorize_user`, and reloading the QR
   # page names the user the session actually belongs to.
@@ -29,7 +25,7 @@ RSpec.describe "Device logins", type: :request do
     end
 
     it "issues a token and renders the QR and the code" do
-      sign_in_as(user)
+      sign_in(user)
       get device_login_path
 
       token = DeviceLoginToken.find_by(user: user)
@@ -43,7 +39,7 @@ RSpec.describe "Device logins", type: :request do
     end
 
     it "replaces the previous token on reload" do
-      sign_in_as(user)
+      sign_in(user)
       get device_login_path
       first = DeviceLoginToken.find_by(user: user)
       get device_login_path
@@ -60,7 +56,7 @@ RSpec.describe "Device logins", type: :request do
     end
 
     it "reports live, then used once the code signs another device in" do
-      sign_in_as(user)
+      sign_in(user)
       get device_login_path
       token = DeviceLoginToken.find_by(user: user)
 
@@ -72,7 +68,7 @@ RSpec.describe "Device logins", type: :request do
     end
 
     it "reports expired" do
-      sign_in_as(user)
+      sign_in(user)
       get device_login_path
       token = DeviceLoginToken.find_by(user: user)
       token.update!(expires_at: 1.second.ago)
@@ -81,7 +77,7 @@ RSpec.describe "Device logins", type: :request do
     end
 
     it "reports replaced once a newer code has been issued" do
-      sign_in_as(user)
+      sign_in(user)
       get device_login_path
       token = DeviceLoginToken.find_by(user: user)
       get device_login_path
@@ -91,7 +87,7 @@ RSpec.describe "Device logins", type: :request do
 
     it "does not reveal another user's token" do
       other = DeviceLoginToken.issue!(create(:user))
-      sign_in_as(user)
+      sign_in(user)
 
       expect(status_of(other)).to eq("replaced")
     end
@@ -171,7 +167,7 @@ RSpec.describe "Device logins", type: :request do
     it "still accepts the real password" do
       DeviceLoginToken.issue!(user)
 
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
 
       expect(signed_in?).to be(true)
     end

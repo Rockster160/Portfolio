@@ -21,7 +21,7 @@ require "rails_helper"
 
 RSpec.describe Conversation, type: :model do
   describe "the model" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
 
     it "files a conversation-less message under a stable per-user default" do
       msg = user.messages.create!(body: "hi")
@@ -99,7 +99,7 @@ RSpec.describe Conversation, type: :model do
   # arrived while the app was closed was never counted at all, because counting
   # only happened in response to a live broadcast.
   describe "unread" do
-    let(:user) { User.me }
+    let(:user) { create(:user) }
     let(:convo) { user.conversations.create!(mode: :familiar, name: "Byte", last_read_at: 1.hour.ago) }
 
     def landed(at: 1.minute.ago, state: :delivered, direction: :inbound, metadata: {})

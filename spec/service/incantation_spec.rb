@@ -7,35 +7,21 @@ RSpec.describe Incantation do
   end
 
   before do
-    # These are built once in before(:context) and shared by every example, so
-    # their association caches outlive the per-example transaction that rolled
-    # the rows back. `pluck` reads a loaded relation straight from that cache,
-    # which handed later examples either rows that no longer exist or an empty
-    # set that does. Reload drops the caches so each example queries for real.
-    [@admin, @default_list, @other_list].compact.each(&:reload)
     Time.zone = User.timezone
     Timecop.freeze(Time.zone.local(2022, 6, 24, 5, 45))
+
+    @admin = User.me
+    @admin.contacts.create(JSON.parse(File.read("address_book.json"), symbolize_names: true))
+    @default_list = @admin.lists.find_or_create_by(name: "TODO")
+    @other_list = @admin.lists.find_or_create_by(name: "Home Depot")
+    @user = @admin
   end
 
   after do
     Timecop.return
-    # `Time.zone=` is a thread-local that outlives the example. Leaving it set
-    # meant every file that ran after this one in the same process built its
-    # times in Denver instead of the app default, which quietly moved dates
-    # across midnight in specs that had nothing to do with Incantation.
+    # `Time.zone=` is a thread-local that outlives the example, and would move
+    # every later file's times into Denver.
     Time.zone = Rails.application.config.time_zone
-  end
-
-  before(:context) do
-    @admin = User.me
-    @admin.contacts.create(JSON.parse(File.read("address_book.json"), symbolize_names: true))
-    contact_id = @admin.contacts.find_by(name: "Brendan").id
-    mom_id = @admin.contacts.find_by(name: "Mom").id
-    @admin.crystals.dig_set(:oauth, :venmo_api, :contact_ids, contact_id.to_s, "brendanvenmoid")
-    @admin.crystals.dig_set(:oauth, :venmo_api, :contact_ids, mom_id.to_s, "momvenmoid")
-    @default_list = @admin.lists.find_or_create_by(name: "TODO")
-    @other_list = @admin.lists.find_or_create_by(name: "Home Depot")
-    @user = @admin
   end
 
   context "as non-admin" do
@@ -117,9 +103,6 @@ RSpec.describe Incantation do
         @other_list.reload.list_items.destroy_all
       }
       expect(speak("add miter saw to my home depot list")).to eq("Home Depot:\n - miter saw")
-      # `@other_list` is built in before(:context) and outlives every example,
-      # so its association cache can still hold rows another example loaded and
-      # then rolled back. `pluck` reads that cache when the relation is loaded.
       expect(@other_list.reload.list_items.pluck(:name)).to include("miter saw")
     end
 
@@ -336,25 +319,6 @@ RSpec.describe Incantation do
       end
     end
 
-    specific_actions = {
-      "take me home"          => {
-        res:  "Navigating to home — about 1 hour away",
-        stub: [[:navigate, "4512 W Bartlett Dr, Herriman, UT 84096"]],
-      },
-      "take me to PT"         => {
-        res:  "Navigating to PT — about 1 hour away",
-        stub: [[:navigate, "12197 S Draper Gate Dr., Ste B, Draper, UT 84020"]],
-      },
-      "take me to home depot" => {
-        res:  "Navigating to home depot — about 1 hour away",
-        stub: [[:navigate, "3852 13400 S, Riverton, UT 84065"]],
-      },
-      "go to Home Depot"      => {
-        res:  "Navigating to Home Depot — about 1 hour away",
-        stub: [[:navigate, "3852 13400 S, Riverton, UT 84065"]],
-      },
-    }
-
     it "carries the direction through to the car", :aggregate_failures do
       {
         "close the trunk"                  => [:pop_boot, :close],
@@ -371,12 +335,21 @@ RSpec.describe Incantation do
       end
     end
 
-    it "navigates to named places at their stored address", :aggregate_failures do
-      specific_actions.each do |action, data|
-        control = stub_control("TeslaControl for #{action.inspect}")
-        data[:stub].each { |k, args| expect(control).to receive(k).with(args) }
-        expect(speak(action)).to eq(data[:res]), action
-      end
+    # The address book resolves the phrase (the travel time in the reply is the
+    # proof); the car is handed the phrase itself so it can show the place's name.
+    it "navigates to named places it can find", :aggregate_failures do
+      ["take me home", "take me to PT", "take me to home depot", "go to Home Depot"].each { |said|
+        place = said.sub(/\A(take me|go) (to )?/, "")
+        control = stub_control("TeslaControl for #{said.inspect}")
+        expect(control).to receive(:navigate).with(place)
+        expect(speak(said)).to eq("Navigating to #{place} — about 1 hour away"), said
+      }
+    end
+
+    it "refuses a car command it recognizes from anyone but User.me" do
+      expect { Incantation::Tesla.new(create(:user), "honk car", []).attempt }.to raise_error(
+        Incantation::Error,
+      )
     end
   end
 

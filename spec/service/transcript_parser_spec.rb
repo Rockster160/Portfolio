@@ -99,8 +99,9 @@ RSpec.describe TranscriptParser do
       a record type at a time.
     VTT
 
-    expect(described_class.call(text).first["text"])
-      .to eq("I ran the migration a record type at a time.")
+    expect(described_class.call(text).first["text"]).to(
+      eq("I ran the migration a record type at a time."),
+    )
   end
 
   it "names the speakers in the order they first talk" do

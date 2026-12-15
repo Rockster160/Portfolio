@@ -21,7 +21,7 @@ RSpec.describe "Instances", type: :request do
   }
   let!(:whisper) { Enchantments::Engine.create!(user, pet, "Whisper") }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def engine
     Enchantments::Engine.new(whisper.reload)

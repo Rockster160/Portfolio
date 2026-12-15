@@ -1,0 +1,74 @@
+require "rails_helper"
+
+# The browser's AgendaStore, run in node: what it lets a server answer change,
+# and what it finds for a recurring series the server hasn't written rows for.
+RSpec.describe "AgendaStore (JS-side)" do
+  let(:result) { JsRunner.output("spec/javascript/agenda_store_runner.js", symbolize: true) }
+
+  # A bad response must never wipe a populated offline cache, so each apply
+  # checks the envelope (server_ts, day_key) and its collections before it
+  # touches `state.items`.
+  describe "server envelopes" do
+    let(:envelopes) { result[:envelopes] }
+
+    it "rejects every malformed bootstrap, delta and page, and keeps the cached item" do
+      rejected = envelopes.keys.grep(/_rejects_/)
+
+      kinds = rejected.map { |name| name.to_s.split("_").first }.uniq
+
+      expect(kinds).to eq(%w[bootstrap delta page])
+      rejected.each do |name|
+        expect(envelopes[name]).to eq({ accepted: false, preserved_existing_item: true }), name.to_s
+      end
+    end
+
+    it "accepts a well-formed bootstrap, delta and page" do
+      %i[bootstrap_accepts_valid delta_accepts_valid page_accepts_valid].each do |name|
+        expect(envelopes[name][:accepted]).to be(true), name.to_s
+      end
+    end
+  end
+
+  # The store keeps a recurring series as a rule plus the rows the server has
+  # materialized, about a day's worth, so a yearly birthday has no row for most
+  # of the year. Search has to expand the rule as the day view does.
+  describe "schedule occurrences" do
+    let(:occurrences) { result[:occurrences] }
+
+    it "finds a yearly series that has no materialized row anywhere" do
+      dates = occurrences[:birthday_forward].pluck(:occurrence_date)
+
+      expect(dates).to eq(%w[2026-10-14 2027-10-14])
+    end
+
+    # The Birthdays calendar is read-only, and a hit that didn't say so would
+    # offer an Edit button in the details modal that can't work.
+    it "hands back occurrence-shaped rows the renderer can draw, read-only where the agenda is" do
+      expect(occurrences[:birthday_forward].first).to include(
+        id:                 "p-149-2026-10-14",
+        agenda_schedule_id: 149,
+        all_day:            true,
+        editable:           false,
+      )
+    end
+
+    it "takes the most recent occurrence from a backwards window" do
+      expect(occurrences[:birthday_back].pluck(:occurrence_date)).to eq(%w[2025-10-14])
+    end
+
+    it "skips the date a materialized row already covers" do
+      dates = occurrences[:standup_forward].pluck(:occurrence_date)
+
+      expect(dates).not_to include("2026-06-22")
+      expect(dates.first).to eq("2026-06-29")
+    end
+
+    it "walks no rules for a predicate that matches nothing" do
+      expect(occurrences[:no_match]).to be_empty
+    end
+
+    it "leaves the calendar's own range read alone" do
+      expect(occurrences[:range_today].pluck(:id)).to eq(%w[5001])
+    end
+  end
+end

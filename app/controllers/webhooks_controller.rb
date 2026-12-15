@@ -381,11 +381,13 @@ class WebhooksController < ApplicationController
       message.metadata = (message.metadata || {}).merge(incoming.stringify_keys)
     end
 
-    message.save!
-
+    # Attached before the save so they go in with it. Attaching to a saved record with nothing
+    # pending saves it again, and that second save would clear `saved_change_to_state?` below.
     if params[:files].present?
       message.files.attach(Array(params[:files]).compact_blank)
     end
+
+    message.save!
 
     # Optional re-timestamp: Claude turns that spawned action-request cards
     # (permission / plan / question) get created BEFORE those cards, so

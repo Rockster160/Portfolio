@@ -2,7 +2,7 @@ require "rails_helper"
 
 RSpec.describe FeatureRequest do
   describe "#merge!" do
-    let(:owner) { User.me }
+    let(:owner) { create(:user) }
     let(:keep) { described_class.create!(user: owner, title: "Flash game room light", body: "Purple, from a button.") }
     let(:other) { described_class.create!(user: owner, title: "Flash bathroom light", body: "Green, when the garage opens.") }
 

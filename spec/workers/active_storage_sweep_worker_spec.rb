@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe ActiveStorageSweepWorker do
-  let(:user)  { User.me }
+  let(:user)  { create(:user) }
   let(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar") }
 
   def blob(created_at: 2.days.ago)

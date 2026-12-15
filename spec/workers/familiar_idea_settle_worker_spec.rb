@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe FamiliarIdeaSettleWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let(:conversation) {
     Conversation.create!(user: user, mode: :familiar, name: "test", last_message_at: Time.current)
   }

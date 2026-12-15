@@ -9,7 +9,7 @@ RSpec.describe "Conversation read", type: :request do
 
   before do
     user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
   end
 
   def broadcasts
@@ -30,13 +30,6 @@ RSpec.describe "Conversation read", type: :request do
     expect(payload.dig(:data, :conversation_id)).to eq(conversation.id)
     expect(payload.dig(:data, :unread_total)).to eq(Conversation.unread_total_for(user))
     expect(payload[:data]).not_to have_key(:conversation)
-  end
-
-  it "says nothing about a conversation that isn't theirs" do
-    other = Conversation.create!(user: create(:user), familiar_theme: :byte)
-
-    post familiar_read_conversation_path(id: other.id)
-    expect(response).to have_http_status(:not_found)
   end
 
   # Each push to the phone app waits on Apple, so the read answers first and

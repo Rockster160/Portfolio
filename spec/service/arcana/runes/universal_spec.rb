@@ -609,4 +609,93 @@ RSpec.describe Arcana::Runes::Universal do
       end
     end
   end
+
+  describe "flow control" do
+    let(:user) { User.me }
+
+    def arcana(code) = ::Arcana.cast(user, code, {})
+
+    it "case matches a numeric value against a string When" do
+      exe = arcana(
+        <<-'ARCANA',
+          val = Numeric.new(2)::Numeric
+          result = Universal.case(val, {
+            a1 = Keyword.When("1", {
+              b1 = Universal.print("one")::String
+            })::Any
+            a2 = Keyword.When("2", {
+              b2 = Universal.print("two")::String
+            })::Any
+          })::Any
+        ARCANA
+      )
+      expect(exe.ctx.dig(:vars, :result, :value)).to eq("two")
+    end
+
+    it "loop returns the break value" do
+      exe = arcana(
+        <<-'ARCANA',
+          result = Universal.loop({
+            idx = Keyword.Index()::Numeric
+            check = Universal.if({
+              cond = Boolean.compare(idx, "==", "3")::Boolean
+            }, {
+              brk = Keyword.Break(idx)::Any
+            }, {})::Any
+          })::Any
+        ARCANA
+      )
+      expect(exe.ctx.dig(:vars, :result, :value)).to eq(3)
+    end
+
+    # `times` maps over the block, so a Numeric cast is the array's length; the
+    # count itself is cast to Numeric, so a string literal works too.
+    it "times returns the iteration count when it completes naturally" do
+      exe = arcana(
+        <<-'ARCANA',
+          count = Numeric.new(3)::Numeric
+          result = Universal.times(count, {
+            idx = Keyword.Index()::Numeric
+            val = idx.op("+", "1")::Numeric
+          })::Numeric
+          literal = Universal.times("3", {
+            idx2 = Keyword.Index()::Numeric
+          })::Numeric
+        ARCANA
+      )
+      expect(exe.ctx.dig(:vars, :result, :value)).to eq(3)
+      expect(exe.ctx.dig(:vars, :literal, :value)).to eq(3)
+    end
+
+    it "try returns the try block's value and skips the catch block on success" do
+      exe = arcana(
+        <<-'ARCANA',
+          result = Universal.try({
+            r = Numeric.new(42)::Numeric
+          }, {
+            r = Universal.print("should not print")::String
+          })::Any
+        ARCANA
+      )
+      expect(exe.ctx[:output]).to eq([])
+      expect(exe.ctx.dig(:vars, :result, :value)).to eq(42)
+    end
+
+    it "try catches errors, runs the catch block, and exposes the error" do
+      stub_request(:get, "http://not-a-real-host.invalid/").to_raise(SocketError.new("boom"))
+      exe = arcana(
+        <<-'ARCANA',
+          result = Universal.try({
+            bad = Universal.request("GET", "http://not-a-real-host.invalid", "", "")::Hash
+          }, {
+            msg = Universal.print("caught it")::String
+            err = Universal.get("error")::String
+          })::Any
+        ARCANA
+      )
+      expect(exe.ctx[:output]).to include("caught it")
+      expect(exe.ctx[:error]).to be_blank
+      expect(exe.ctx.dig(:vars, :error, :value)).to be_a(String).and(be_present)
+    end
+  end
 end

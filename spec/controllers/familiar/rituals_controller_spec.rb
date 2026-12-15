@@ -5,7 +5,7 @@ RSpec.describe Familiar::RitualsController, type: :controller do
   # validated arguments, which get written by talking to the familiar. What lives here is
   # the part conversation is bad at - seeing them all, fixing a name, muting one,
   # throwing one away.
-  describe "the controller" do
+  describe "managing them" do
     let(:user) { User.me }
 
     before { sign_in user }

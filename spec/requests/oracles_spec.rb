@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "Oracles and ciphers", type: :request do
   let(:user) { create(:user) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   it "renders the oracle list, new, and edit pages" do
     oracle = user.oracles.create!(name: "Calories", instructions: "Estimate calories.")

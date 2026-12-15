@@ -62,21 +62,7 @@ const container = {
   appendChild(child) { this.children.push(child); },
 };
 
-// Bundled rather than imported directly, the way familiar_timer_cancel_runner does
-// it and for the same reason: `processes.js` reaches for "./chip_taps" with no
-// extension, which is the house convention and what esbuild resolves for the
-// real build, and Node's ESM loader will not.
-const { build } = await import("esbuild");
-const bundled = await build({
-  entryPoints: [new URL("../../app/javascript/src/pages/familiar/processes.js", import.meta.url).pathname],
-  bundle:      true,
-  format:      "esm",
-  write:       false,
-  logLevel:    "silent",
-});
-const { initFamiliarProcesses } = await import(
-  `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`
-);
+const { initFamiliarProcesses } = await import("../../app/javascript/src/pages/familiar/processes.js");
 
 const strip = initFamiliarProcesses({ container, isFamiliarActiveFn: () => true });
 
@@ -149,7 +135,7 @@ function drag(chip) {
 }
 
 // A click with no press behind it on this element - what arrives after the
-// strip re-renders under the finger, and what used to open a tab.
+// strip re-renders under the finger.
 function staleClick(chip) {
   chip.listeners.click?.({ clientX: 0, clientY: 0, detail: 1, target: body });
 }
@@ -282,10 +268,8 @@ out.tappable_requests = [...requests];
 out.tappable_opened = [...opened];
 
 // ---- a gesture that is not a tap --------------------------------------------
-// Rocco, 17 Sep: "swiping is now getting triggered as a click ... A drag on it
-// should not be counted as a click." And the other half of the same report: the
-// × re-renders the strip, so what arrives afterwards lands on a chip that was
-// not there when the press began, and that chip opened its link.
+// A drag is not a tap, and the × re-renders the strip, so a release can land on
+// a chip that was not there when the press began; that chip must not open.
 await reset(payload());
 opened.length = 0;
 drag(container.children[0]);

@@ -1,23 +1,20 @@
 require "rails_helper"
 
+# Familiar putting things on, and moving things between, calendars.
 RSpec.describe "Familiar agenda talents" do
-  # Familiar putting things on, and moving things between, calendars.
+  let(:user) { create(:user) }
+
+  before { allow(AgendaTravelChainSyncWorker).to receive(:perform_async) }
+
+  def ctx = Familiar::TalentContext.new(user)
+
   describe "the talents" do
-    let(:user) { create(:user) }
     # User#ensure_default_agenda makes this one on save, so it is genuinely the
     # oldest — which is exactly the situation the default-calendar setting exists
     # to override, since a personal calendar always predates a shared one.
     let(:personal)  { user.agendas.order(:id).first }
     let!(:ours)     { create(:agenda, user: user, name: "Ours 💕") }
     let(:at)        { Time.current.tomorrow.change(hour: 13) }
-
-    before {
-      allow(AgendaTravelChainSyncWorker).to receive(:perform_async)
-    }
-
-    def ctx
-      Familiar::TalentContext.new(user)
-    end
 
     def run(talent_name, payload)
       talent   = Familiar::Talents[talent_name]
@@ -39,8 +36,8 @@ RSpec.describe "Familiar agenda talents" do
         item = costco_on(personal)
         talent = Familiar::Talents[:edit_agenda_item]
         confirm = talent[:confirm].call({ item: "Costco Run", calendar: "Ours" }, ctx)
-        expect(talent[:label].call({ item: "Costco Run" }.merge(confirm[:resolved]), ctx)[:sub])
-          .to include("#{personal.name} → Ours 💕")
+        row = talent[:label].call({ item: "Costco Run" }.merge(confirm[:resolved]), ctx)
+        expect(row[:sub]).to include("#{personal.name} → Ours 💕")
 
         run(:edit_agenda_item, { item: "Costco Run", calendar: "Ours" })
 
@@ -136,8 +133,8 @@ RSpec.describe "Familiar agenda talents" do
         item    = task_on(personal)
         talent  = Familiar::Talents[:edit_agenda_item]
         payload = { item: "Help Richard", kind: :event, duration: 180 }
-        expect(talent[:label].call(payload.merge(talent[:confirm].call(payload, ctx)[:resolved]), ctx)[:sub])
-          .to include("task → event")
+        resolved = payload.merge(talent[:confirm].call(payload, ctx)[:resolved])
+        expect(talent[:label].call(resolved, ctx)[:sub]).to include("task → event")
 
         run(:edit_agenda_item, payload)
 
@@ -417,6 +414,19 @@ RSpec.describe "Familiar agenda talents" do
         expect(AgendaItem.where(name: "Costco Run", status: :confirmed, agenda_schedule_id: nil).count).to eq(4)
         expect(AgendaSchedule.where(name: "Costco Run").count).to eq(1)
       end
+
+      # Familiar::AgendaDuplicate decides what counts as the same name.
+      it "treats names differing only by emoji, case or punctuation as one, and nothing else", :aggregate_failures do
+        costco_on(personal).update!(name: "Momma Lisa B Day Plans 🎂")
+        same = ->(name, when_at = at, agenda = personal) { Familiar::AgendaDuplicate.existing(agenda.id, name, when_at) }
+
+        expect(same.call("Momma Lisa B Day Plans")).to be_present
+        expect(same.call("momma lisa b-day plans!")).to be_present
+        expect(same.call("Yuletide Market")).to be_nil
+        expect(same.call("Momma Lisa B Day Plans", at + 1.hour)).to be_nil
+        expect(same.call("Momma Lisa B Day Plans", at, ours)).to be_nil
+        expect(same.call("🎂")).to be_nil
+      end
     end
 
     # `hint_date` given the date it is moving TO would narrow the lookup to a
@@ -489,8 +499,8 @@ RSpec.describe "Familiar agenda talents" do
           expect(AgendaItem.where(agenda_schedule_id: friday.id).pluck(:agenda_id)).to eq([ours.id])
           expect(made.detached_at).to be_present
           expect(made.original_start_at).to be_present
-          expect(friday.recurrence["excluded_dates"])
-            .to include(made.original_start_at.in_time_zone(user.timezone).to_date.iso8601)
+          skipped = made.original_start_at.in_time_zone(user.timezone).to_date.iso8601
+          expect(friday.recurrence["excluded_dates"]).to include(skipped)
         end
 
         it "still moves every one of them when they ask for the series" do
@@ -774,14 +784,7 @@ RSpec.describe "Familiar agenda talents" do
 
   # A task has no duration - it sits at one moment.
   describe "the shape of an item" do
-    let(:user) { create(:user) }
-    let(:at)   { Time.current.tomorrow.change(hour: 13) }
-
-    before { allow(AgendaTravelChainSyncWorker).to receive(:perform_async) }
-
-    def ctx
-      Familiar::TalentContext.new(user)
-    end
+    let(:at) { Time.current.tomorrow.change(hour: 13) }
 
     def run(talent_name, payload)
       talent  = Familiar::Talents[talent_name]
@@ -830,7 +833,7 @@ RSpec.describe "Familiar agenda talents" do
         expect(task.end_at).to be_nil
       end
 
-      # end_at doesn't move on its own, so pushing an event later used to leave it
+      # end_at doesn't move on its own, so pushing an event later would leave it
       # behind the new start and fail the end-after-start validation.
       it "carries an event's existing length along when only the start moves" do
         event = agenda.agenda_items.create!(name: "Dinner", start_at: at, end_at: at + 90.minutes, kind: :event, status: :confirmed)
@@ -846,13 +849,8 @@ RSpec.describe "Familiar agenda talents" do
   # What time an agenda item actually lands on. Time.zone is UTC app-wide, so
   # a naive ISO string must be read in the person's zone, not the server's.
   describe "times" do
-    let(:user) { create(:user) }
     let(:zone) { ActiveSupport::TimeZone["America/Denver"] }
     let(:now)  { zone.local(2026, 8, 3, 8, 47) }
-
-    before { allow(AgendaTravelChainSyncWorker).to receive(:perform_async) }
-
-    def ctx = Familiar::TalentContext.new(user)
 
     def cast(at)
       talent = Familiar::Talents[:add_agenda_item]
@@ -981,7 +979,7 @@ RSpec.describe "Familiar agenda talents" do
       end
 
       # The whole point of the talent: what comes back is enough for the very next
-      # call to set a leave time, which used to be refused outright.
+      # call to set a leave time.
       it "hands back a leave time edit_agenda_item can use" do
         orchard!(travel: { "travel_seconds" => 1860, "leave_at" => (starts - 31.minutes).to_i })
 
@@ -1092,8 +1090,7 @@ RSpec.describe "Familiar agenda talents" do
       it "refuses when there is no drive time to work back from" do
         orchard.update!(metadata: {})
 
-        expect { leave!("2026-08-03T16:00:00") }
-          .to raise_error(/drive time/)
+        expect { leave!("2026-08-03T16:00:00") }.to raise_error(/drive time/)
       end
 
       # The legacy pair — `travel_minutes` + `travel_location` — is what the Arcana
@@ -1107,8 +1104,9 @@ RSpec.describe "Familiar agenda talents" do
       end
 
       it "refuses a start and a leave time in the same call" do
-        expect { leave!("2026-08-03T16:00:00", at: cast("2026-08-03T16:00:00")[:at]) }
-          .to raise_error(/not both/)
+        expect {
+          leave!("2026-08-03T16:00:00", at: cast("2026-08-03T16:00:00")[:at])
+        }.to raise_error(/not both/)
       end
 
       it "leaves a plain `at` alone" do
@@ -1124,21 +1122,17 @@ RSpec.describe "Familiar agenda talents" do
   # `leave_at` on add, so a departure time never lands as a start or as an
   # arrive-early buffer.
   describe "a leave time on something that does not exist yet" do
-    let(:user)   { create(:user) }
     let(:zone)   { ActiveSupport::TimeZone["America/Denver"] }
     let(:now)    { zone.local(2026, 8, 3, 11, 4) }
     let(:talent) { Familiar::Talents[:add_agenda_item] }
 
     before {
-      allow(AgendaTravelChainSyncWorker).to receive(:perform_async)
       # Outside production AddressBook#traveltime_seconds answers 2700 flat, so
       # the drive is a fixed 45 minutes and the arithmetic is what is on trial.
       # Home only has to be findable; the chain has its own specs for choosing it.
-      allow_any_instance_of(AgendaTravelChain::Resolver).to receive(:home)
-        .and_return(Struct.new(:street).new("123 Home St"))
+      home = Struct.new(:street).new("123 Home St")
+      allow_any_instance_of(AgendaTravelChain::Resolver).to receive(:home).and_return(home)
     }
-
-    def ctx = Familiar::TalentContext.new(user)
 
     def leave!(payload)
       Timecop.freeze(now) {
@@ -1241,6 +1235,199 @@ RSpec.describe "Familiar agenda talents" do
         )
 
         expect(ctx.previous_stop_location(zone.local(2026, 8, 3, 16, 15))).to be_nil
+      end
+    end
+  end
+
+  # A repeat makes an AgendaSchedule (Familiar::AgendaSeries) rather than one row.
+  describe "adding a repeating series" do
+    let!(:convo)   { user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current) }
+    let(:msg)      { convo.messages.create!(user: user, direction: :inbound, state: :delivered, body: "ok") }
+    let!(:agenda)  { Agenda.create!(user: user, name: "Mine") }
+    let(:tomorrow) { 1.day.from_now.in_time_zone(user.timezone).change(hour: 8, min: 30) }
+
+    before { allow(MonitorChannel).to receive(:broadcast_to) }
+
+    def add(payload)
+      Familiar::ProposalBuilder.create(
+        user: user, message: msg,
+        markers: [{ talent_name: :add_agenda_item, payload: payload, span: [0, 0] }]
+      )
+    end
+
+    describe "adding a repeating task" do
+      # The rule hash carries the clock inside it because a FamiliarReminder has no
+      # column for one. AgendaSchedule does, and leaving `at` in the jsonb lands
+      # every occurrence at midnight. Level 2 promises a dispel, and removing the
+      # schedule takes its occurrences with it.
+      it "creates a series with the clock on the column, and dispel takes the whole series back off", :aggregate_failures do
+        result = nil
+        expect {
+          result = add(
+            title: "Check the front flower bed", at: tomorrow.iso8601, kind: :task, repeat: "daily",
+          )
+        }.to change(AgendaSchedule, :count).by(1)
+
+        schedule = AgendaSchedule.last
+        expect(schedule.name).to eq("Check the front flower bed")
+        expect(schedule.recurrence["freq"]).to eq("daily")
+        expect(schedule.kind).to eq("task")
+        expect(schedule.duration_minutes).to be_nil
+        expect(schedule.start_time.strftime("%H:%M")).to eq("08:30")
+        expect(schedule.recurrence).not_to have_key("at")
+        expect(schedule.recurrence).not_to have_key("starts_on")
+
+        btn = result[:action].buttons.first
+        expect(btn["status"]).to eq("executed")
+        expect(btn["dispellable"]).to be(true)
+
+        Familiar::ProposalExecutor.dispel!(result[:action].id, btn["id"])
+
+        expect(AgendaSchedule.count).to eq(0)
+        expect(AgendaItem.count).to eq(0)
+      end
+
+      it "takes the clock from `at` unless the spec carries its own" do
+        add(title: "Flower bed", at: tomorrow.iso8601, kind: :task, repeat: "weekly:wednesday")
+        expect(AgendaSchedule.last.start_time.strftime("%H:%M")).to eq("08:30")
+        expect(AgendaSchedule.last.recurrence["by_day"]).to eq(["wed"])
+
+        add(title: "Flower bed", at: tomorrow.iso8601, kind: :task, repeat: "daily:06:15")
+        expect(AgendaSchedule.last.start_time.strftime("%H:%M")).to eq("06:15")
+      end
+
+      # Pinned to a clock, because AgendaSchedule::MATERIALIZE_WINDOW is 30 hours
+      # and whether 08:30 tomorrow falls inside it depends on the hour of the run.
+      it "materializes real occurrences off the back of it" do
+        travel_to(Time.utc(2026, 8, 19, 15, 0)) do
+          expect {
+            add(title: "Flower bed", at: tomorrow.iso8601, kind: :task, repeat: "daily")
+          }.to change(AgendaItem, :count)
+
+          expect(AgendaItem.where(agenda_schedule_id: AgendaSchedule.last.id)).to exist
+        end
+      end
+
+      it "honours an end date and an event's duration" do
+        ends = 10.days.from_now.to_date
+        add(title: "Standup", at: tomorrow.iso8601, kind: :event, duration: 45, repeat: "weekdays", until: ends.iso8601)
+
+        expect(AgendaSchedule.last.until_on).to eq(ends)
+        expect(AgendaSchedule.last.duration_minutes).to eq(45)
+      end
+
+      it "makes nothing rather than a silent one-off when the spec is unreadable" do
+        expect {
+          add(title: "Flower bed", at: tomorrow.iso8601, kind: :task, repeat: "everyish")
+        }.not_to(change { [AgendaSchedule.count, AgendaItem.count] })
+      end
+
+      it "still makes a single row when nothing repeats" do
+        expect {
+          add(title: "Dentist", at: tomorrow.iso8601, kind: :event)
+        }.to change(AgendaItem, :count).by(1)
+
+        expect(AgendaSchedule.count).to eq(0)
+      end
+    end
+  end
+
+  # Neither person shares a calendar with the other, so every path has to derive
+  # its agenda ids from the person (`editable_agendas`, `accessible_agendas`,
+  # `Agenda.where(user_id:)`). One hand-rolled query loses that.
+  describe "two households that share nothing" do
+    let(:eve)   { create(:user) }
+    let(:rocco) { create(:user) }
+    let(:hers)  { eve.agendas.order(:id).first }
+    let(:his)   { rocco.agendas.order(:id).first }
+    let!(:work) { create(:agenda, user: rocco, name: "Rocco Work") }
+    let(:at)    { Time.current.tomorrow.change(hour: 13) }
+
+    def run(talent_name, payload, as:)
+      ctx     = Familiar::TalentContext.new(as)
+      talent  = Familiar::Talents[talent_name]
+      confirm = talent[:confirm].call(payload, ctx)
+      [talent[:execute].call(payload.merge(confirm[:resolved] || {}), ctx), confirm]
+    end
+
+    it "shares nothing in either direction to begin with" do
+      expect(AgendaShare.where(user: [eve, rocco])).to be_empty
+      expect(eve.editable_agendas.pluck(:id)).to eq([hers.id])
+      expect(eve.accessible_agendas.pluck(:id)).to eq([hers.id])
+    end
+
+    describe "writing" do
+      it "puts an unaddressed item on her own calendar" do
+        run(:add_agenda_item, { title: "Fish food", at: at.iso8601 }, as: eve)
+
+        expect(AgendaItem.find_by(name: "Fish food").agenda_id).to eq(hers.id)
+      end
+
+      # `strict:` on the resolve. A name nobody has is a question, not a silent
+      # landing on whatever calendar happened to be first.
+      it "refuses a calendar she cannot write to rather than falling back" do
+        expect {
+          run(:add_agenda_item, { title: "Fish food", at: at.iso8601, calendar: "Rocco Work" }, as: eve)
+        }.to raise_error(/no calendar named/)
+
+        expect(AgendaItem.where(name: "Fish food")).to be_empty
+      end
+
+      it "refuses in the other direction too" do
+        expect {
+          run(:add_agenda_item, { title: "Standup", at: at.iso8601, calendar: hers.name }, as: rocco)
+        }.to raise_error(/no calendar named/)
+      end
+    end
+
+    it "links only the app pages behind features she holds" do
+      eve.update!(familiar_features: %w[agenda lists])
+      pages = Familiar::AppPages.for_user(eve)
+
+      expect(pages.find { |p| p[:name] == :agenda }[:url]).to end_with("/agenda")
+      expect(pages.pluck(:name)).to include(:agenda, :lists)
+      expect(pages.pluck(:name)).not_to include(:chores, :chores_balance, :chores_history, :spells, :summons)
+    end
+
+    describe "reading and editing" do
+      let!(:his_item) { work.agenda_items.create!(name: "Payroll review", start_at: at, end_at: at + 1.hour, kind: :event, status: :confirmed) }
+      let!(:her_item) { hers.agenda_items.create!(name: "Fish food", start_at: at, end_at: at + 30.minutes, kind: :event, status: :confirmed) }
+
+      it "cannot edit an item on a calendar she has no share in" do
+        expect { run(:edit_agenda_item, { item: "Payroll review", at: (at + 1.day).iso8601 }, as: eve) }.to raise_error(/.+/)
+
+        expect(his_item.reload.start_at).to be_within(1.second).of(at)
+      end
+
+      it "cannot move one of his onto hers" do
+        expect { run(:edit_agenda_item, { item: "Payroll review", calendar: hers.name }, as: eve) }.to raise_error(/.+/)
+
+        expect(his_item.reload.agenda_id).to eq(work.id)
+      end
+
+      it "does not surface his items in her search" do
+        found = Familiar::AgendaSearch.call(user: eve, query: "payroll", direction: :any)
+
+        expect(found[:items]).to be_empty
+        expect(Familiar::AgendaSearch.call(user: eve, query: "fish", direction: :any)[:items]).to be_present
+      end
+
+      it "does not surface his items in her agenda context" do
+        ids = Familiar::Context.agenda_source_map(eve).keys
+
+        expect(ids).to eq([hers.id])
+      end
+
+      # The bridge that turns "remind me at the plunge" into coordinates reads
+      # agenda items by name, and it is the one that reads them OWN-ONLY rather
+      # than through a share.
+      it "does not resolve a place off somebody else's calendar" do
+        work.agenda_items.create!(
+          name: "Payroll review", start_at: at + 1.week, end_at: at + 1.week + 1.hour,
+          kind: :event, status: :confirmed, location: "1 Ledger Lane"
+        )
+
+        expect(Familiar::TalentContext.new(eve).send(:agenda_location_for, "Payroll review")).to be_nil
       end
     end
   end

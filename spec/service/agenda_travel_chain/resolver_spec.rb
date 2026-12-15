@@ -52,10 +52,12 @@ RSpec.describe AgendaTravelChain::Resolver do
       allow(address_book).to receive(:match_contact).with("Bob").and_return(contact)
       allow(address_book).to receive(:geocode).with("Apt B").and_return(nil)
       allow(address_book).to receive(:geocode).with("Bob").and_return(nil)
-      allow(address_book).to receive(:nearest_from_name).with("Bob", extract: :address)
-        .and_return("Bob's Burgers, 100 Foo St")
-      allow(address_book).to receive(:nearest_from_name).with("Bob", extract: :loc)
-        .and_return([40.7, -111.7])
+      allow(address_book).to receive(:nearest_from_name).with("Bob", extract: :address).and_return(
+        "Bob's Burgers, 100 Foo St",
+      )
+      allow(address_book).to receive(:nearest_from_name).with("Bob", extract: :loc).and_return(
+        [40.7, -111.7],
+      )
 
       expect(resolver.resolve_location("Bob")).to eq(
         address: "Bob's Burgers, 100 Foo St", lat: 40.7, lng: -111.7,
@@ -77,36 +79,43 @@ RSpec.describe AgendaTravelChain::Resolver do
       allow(::AddressBook).to receive(:non_travelable?).and_return(false)
       allow(address_book).to receive(:match_contact).with("Costco").and_return(nil)
       allow(address_book).to receive(:geocode).with("Costco").and_return(nil)
-      allow(address_book).to receive(:nearest_from_name).with("Costco", extract: :address)
-        .and_return("13123 S 5600 W, Herriman, UT 84096")
-      allow(address_book).to receive(:nearest_from_name).with("Costco", extract: :loc)
-        .and_return([40.51, -112.01])
+      allow(address_book).to receive(:nearest_from_name).with(
+        "Costco",
+        extract: :address,
+      ).and_return("13123 S 5600 W, Herriman, UT 84096")
+      allow(address_book).to receive(:nearest_from_name).with("Costco", extract: :loc).and_return(
+        [40.51, -112.01],
+      )
 
       expect(resolver.resolve_location("Costco")).to eq(
         address: "13123 S 5600 W, Herriman, UT 84096", lat: 40.51, lng: -112.01,
       )
     end
 
-    # Prod agenda_item 1054, 3 Sep. Chelsea's "Therapy" at 2 PM, location
-    # "Neurodiversity Clinic" — a venue name with no city — geocoded to
-    # -37.879, 145.023. That is Melbourne, Australia. `travel_minutes` and
-    # `travel_seconds` came back empty because there is no driving route across
-    # the Pacific, so `agenda-travel-prepare` and `agenda-travel-go` were never
-    # created at all and she got no leave-by and no time-to-go. The only visible
-    # symptom was a briefing that named the appointment with nothing attached.
+    # A venue name with no city can geocode to another continent, where no
+    # driving route exists, so no travel timers would ever be created.
     describe "a geocode that lands on the wrong continent" do
       before {
         allow(::AddressBook).to receive(:non_travelable?).and_return(false)
         allow(address_book).to receive(:match_contact).and_return(nil)
-        allow(address_book).to receive(:geocode).with("Neurodiversity Clinic")
-          .and_return([-37.8796922, 145.0230786])
+        allow(address_book).to receive(:geocode).with("Neurodiversity Clinic").and_return(
+          [-37.8796922, 145.0230786],
+        )
       }
 
+      def places_answer(address, loc)
+        allow(address_book).to receive(:nearest_from_name).with(
+          "Neurodiversity Clinic",
+          extract: :address,
+        ).and_return(address)
+        allow(address_book).to receive(:nearest_from_name).with(
+          "Neurodiversity Clinic",
+          extract: :loc,
+        ).and_return(loc)
+      end
+
       it "throws it away and asks Places, which knows where they are" do
-        allow(address_book).to receive(:nearest_from_name).with("Neurodiversity Clinic", extract: :address)
-          .and_return("123 Clinic Way, Sandy, UT")
-        allow(address_book).to receive(:nearest_from_name).with("Neurodiversity Clinic", extract: :loc)
-          .and_return([40.57, -111.86])
+        places_answer("123 Clinic Way, Sandy, UT", [40.57, -111.86])
 
         expect(resolver.resolve_location("Neurodiversity Clinic")).to eq(
           address: "123 Clinic Way, Sandy, UT", lat: 40.57, lng: -111.86,
@@ -117,8 +126,7 @@ RSpec.describe AgendaTravelChain::Resolver do
       # is honest; the Melbourne coords leave it with a drive that silently
       # produces nothing.
       it "gives back nothing at all when Places can't place it either" do
-        allow(address_book).to receive(:nearest_from_name).with("Neurodiversity Clinic", extract: :address)
-          .and_return(nil)
+        places_answer(nil, nil)
 
         expect(resolver.resolve_location("Neurodiversity Clinic")).to be_nil
       end
@@ -126,8 +134,9 @@ RSpec.describe AgendaTravelChain::Resolver do
       # The bound is on the far side of any drive anyone takes, not on the near
       # side of a rare one. Cross-state is a real trip and has to survive.
       it "keeps a long but real drive" do
-        allow(address_book).to receive(:geocode).with("Delton Lanes, Las Vegas")
-          .and_return([36.1699, -115.1398])
+        allow(address_book).to receive(:geocode).with("Delton Lanes, Las Vegas").and_return(
+          [36.1699, -115.1398],
+        )
         expect(address_book).not_to receive(:nearest_from_name)
 
         expect(resolver.resolve_location("Delton Lanes, Las Vegas")).to eq(
@@ -160,8 +169,10 @@ RSpec.describe AgendaTravelChain::Resolver do
       allow(::AddressBook).to receive(:non_travelable?).and_return(false)
       allow(address_book).to receive(:match_contact).with("Some Made Up Place").and_return(nil)
       allow(address_book).to receive(:geocode).with("Some Made Up Place").and_return(nil)
-      allow(address_book).to receive(:nearest_from_name).with("Some Made Up Place", extract: :address)
-        .and_return(nil)
+      allow(address_book).to receive(:nearest_from_name).with(
+        "Some Made Up Place",
+        extract: :address,
+      ).and_return(nil)
 
       expect(address_book).not_to receive(:nearest_from_name).with(anything, extract: :loc)
       expect(resolver.resolve_location("Some Made Up Place")).to be_nil

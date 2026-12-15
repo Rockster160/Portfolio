@@ -9,6 +9,7 @@
 #  created_at :datetime         not null
 #  updated_at :datetime         not null
 #
+
 require "rails_helper"
 
 RSpec.describe AgendaShare do
@@ -16,55 +17,13 @@ RSpec.describe AgendaShare do
   let(:other) { create(:user, phone: "5559876543") }
   let(:agenda) { create(:agenda, user: owner) }
 
-  describe "User#perceived_today (3am rollover for BE/FE alignment)" do
-    let(:tz_user) { create(:user) } # America/Denver by default
+  it "shares to anyone but the owner, once, as an editor unless told otherwise", :aggregate_failures do
+    expect(AgendaShare.create!(agenda: agenda, user: other).permission).to eq("editor")
 
-    it "rolls the day over at 3am local", :aggregate_failures do
-      {
-        Time.utc(2026, 5, 15, 7, 0)  => Date.new(2026, 5, 14), # 1am MDT
-        Time.utc(2026, 5, 15, 9, 0)  => Date.new(2026, 5, 15), # 3am MDT
-        Time.utc(2026, 5, 15, 10, 0) => Date.new(2026, 5, 15), # 4am MDT
-      }.each do |at, day|
-        Timecop.freeze(at) { expect(tz_user.perceived_today).to eq(day), at.to_s }
-      end
-    end
-  end
-
-  describe "default agenda on user creation" do
-    it "auto-creates one named after the user's username for new standard users" do
-      u = create(:user, username: "alice", phone: "5551112222")
-      expect(u.agendas.pluck(:name)).to include("alice")
-    end
-
-    it "skips for guest users (no username yet)" do
-      u = create(:user, role: :guest, username: nil, email: nil, phone: nil, password: nil, password_confirmation: nil)
-      expect(u.agendas).to be_empty
-    end
-
-    it "backfills if an existing user with no agendas is saved" do
-      u = create(:user, username: "bob", phone: "5552223333")
-      u.agendas.destroy_all
-      expect(u.agendas).to be_empty
-      u.update!(dark_mode: true) # any save
-      expect(u.agendas.pluck(:name)).to eq(["bob"])
-    end
-  end
-
-  it "shares to a non-owner with editor by default" do
-    share = AgendaShare.create!(agenda: agenda, user: other)
-    expect(share.permission).to eq("editor")
-  end
-
-  it "rejects sharing back to the owner" do
-    share = AgendaShare.new(agenda: agenda, user: owner)
-    expect(share).not_to be_valid
-    expect(share.errors[:user_id]).to be_present
-  end
-
-  it "prevents duplicate shares for the same user" do
-    AgendaShare.create!(agenda: agenda, user: other)
-    dup = AgendaShare.new(agenda: agenda, user: other)
-    expect(dup).not_to be_valid
+    back_to_owner = AgendaShare.new(agenda: agenda, user: owner)
+    expect(back_to_owner).not_to be_valid
+    expect(back_to_owner.errors[:user_id]).to be_present
+    expect(AgendaShare.new(agenda: agenda, user: other)).not_to be_valid
   end
 
   describe "Agenda#access_users + broadcast! multi-recipient" do

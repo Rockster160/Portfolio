@@ -79,8 +79,8 @@ RSpec.describe SimpleFin::Client do
         stub_accounts
 
         described_class.accounts(balances_only: false)
-        expect(a_request(:get, endpoint).with(query: hash_including("balances-only" => "0")))
-          .not_to have_been_made
+        full = a_request(:get, endpoint).with(query: hash_including("balances-only" => "0"))
+        expect(full).not_to have_been_made
       end
 
       # Captured before WebMock sees it. WebMock normalizes `request.uri` —

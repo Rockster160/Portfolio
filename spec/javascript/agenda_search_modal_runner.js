@@ -11,6 +11,7 @@
 // materialized row, which is the shape that used to be unfindable.
 
 const path = require("path");
+const { mock } = require("node:test");
 
 // The search reads the wall clock for "next occurrence", so the clock is held
 // at the day the store is seeded on. Without it the answer moves every year.
@@ -149,10 +150,14 @@ function textOf(row) {
   return row.children.flatMap((body) => body.children.map((c) => c.textContent));
 }
 
+// The search waits out a debounce before it runs, so its timer is mocked and
+// moved past the debounce rather than waited on.
+mock.timers.enable({ apis: ["setTimeout"] });
 function typeQuery(q) {
   input.value = q;
   input.listeners.input();
-  return new Promise((resolve) => setTimeout(resolve, 400));
+  mock.timers.tick(1000);
+  return new Promise((resolve) => setImmediate(resolve));
 }
 
 (async () => {

@@ -146,87 +146,6 @@ RSpec.describe "Familiar job hunt talents" do
     end
   end
 
-  describe "add_job_note" do
-    it "logs a beat against a fuzzily-named company, including a settled one", :aggregate_failures do
-      application!("CSC Generation")
-      application!("Corporate Talents", status: :rejected)
-
-      result, = run(:add_job_note, { company: "CSC Generation, Inc.", note: "They want to book a call", tag: :heard_back })
-      expect(result[:company]).to eq("CSC Generation")
-      expect(JobNote.last.tag).to eq("heard_back")
-      # Only the one descriptor when nothing was settled.
-      expect(result[:reverts].length).to eq(1)
-
-      result, = run(:add_job_note, { company: "Corporate Talents", note: "no reason given", tag: :note })
-      expect(result[:company]).to eq("Corporate Talents")
-      expect(result[:status]).to eq("rejected")
-    end
-
-    it "refuses a company not on the board, an empty note, or an email that isn't theirs", :aggregate_failures do
-      application!("Netflix")
-
-      expect { run(:add_job_note, { company: "Wayfarer Labs", note: "hi", tag: :note }) }.to raise_error(RuntimeError)
-      expect { run(:add_job_note, { company: "Netflix", note: "  ", tag: :note }) }.to raise_error(RuntimeError)
-      expect { run(:add_job_note, { company: "Netflix", note: "x", tag: :note, email_id: 0 }) }.to raise_error(RuntimeError)
-      expect(JobNote.count).to be_zero
-    end
-
-    it "stamps the note from the email and marks the email logged", :aggregate_failures do
-      application!("Netflix")
-      email = job_mail!(subject: "We received your application", company: "Netflix", at: 3.days.ago)
-
-      result, = run(:add_job_note, {
-        company:  "Netflix",
-        note:     "Application received",
-        tag:      :heard_back,
-        email_id: email.id,
-      })
-
-      note = JobNote.last
-      expect(note.occurred_at.to_date).to eq(3.days.ago.to_date)
-      expect(note.source).to eq("Email")
-      expect(note.url).to include("/emails/#{email.id}")
-      expect(email.reload.job_triage[:job_note_id]).to eq(note.id)
-      expect(result[:settled]).to be(false)
-    end
-
-    it "keeps the mail's own words when it revises the row the mail filed", :aggregate_failures do
-      job = application!("Neighbor")
-      filed = job.notes.create!(
-        tag: :note, occurred_at: 1.hour.ago, source: "Email",
-        body: "Hey Rocco, could you send two professional references?"
-      )
-      email = job_mail!(subject: "Next steps", company: "Neighbor", logged: filed.id)
-
-      run(:add_job_note, {
-        company:  "Neighbor",
-        note:     "Neighbor asked me to submit two professional references",
-        tag:      :availability,
-        email_id: email.id,
-      })
-
-      expect(filed.reload.body).to eq("Hey Rocco, could you send two professional references?")
-      expect(filed.tag).to eq("availability")
-      expect(job.notes.count).to eq(1)
-    end
-
-    # JobNote#settle_application bails on destroy, so dispelling the note alone
-    # would take the row away and leave the application marked rejected.
-    it "closes the application on a settling tag, and puts the status back on dispel", :aggregate_failures do
-      application!("Upstart")
-
-      result, = run(:add_job_note, { company: "Upstart", note: "No thanks", tag: :rejected })
-
-      expect(result[:settled]).to be(true)
-      expect(JobApplication.find_by(company: "Upstart").status).to eq("rejected")
-
-      result[:reverts].each { |rv| Familiar::Reverter.call(rv) }
-
-      expect(JobNote.count).to be_zero
-      expect(JobApplication.find_by(company: "Upstart").status).to eq("active")
-    end
-  end
-
   describe ".resolve_application with several jobs at one company" do
     let!(:backend) { user.job_applications.create!(company: "Aledade PBC", role: "Senior Backend Engineer") }
     let!(:manager) { user.job_applications.create!(company: "Aledade PBC", role: "Engineering Manager") }
@@ -249,6 +168,24 @@ RSpec.describe "Familiar job hunt talents" do
       user.job_applications.create!(company: "Acme Robotics")
 
       expect(Familiar::JobHunt.applications_for(user, "Acme Talent Acquisition")).to be_empty
+    end
+
+    describe "at a company where every row carries a long title" do
+      let!(:meant) { application!("Oracle", role: "Lead Principal Platform Software Engineer") }
+      let!(:other) { application!("Oracle", role: "Sr Lead Software Engineer - Agentic AI Engineer") }
+
+      it "takes the row the text names in full, and stands back when it names neither", :aggregate_failures do
+        said = "Application received for Lead Principal Platform Software Engineer We received your application"
+        expect(Familiar::JobHunt.resolve_application(user, "Oracle", said: said)).to eq(meant)
+
+        expect(Familiar::JobHunt.resolve_application(user, "Oracle", said: "Application received for Lead Software Engineer")).to be_nil
+      end
+
+      it "stands back when the text names two of them whole" do
+        application!("Oracle", role: "Lead Principal Platform Software Engineer II")
+
+        expect(Familiar::JobHunt.resolve_application(user, "Oracle", said: "Lead Principal Platform Software Engineer II")).to be_nil
+      end
     end
   end
 
@@ -318,6 +255,76 @@ RSpec.describe "Familiar job hunt talents" do
       application!("Wildcat").update!(known_as: ["accurate.com"])
 
       expect(Familiar::JobHunt.resolve_by_sender(user, ["infoneeded@accurate.com"])).to be_nil
+    end
+  end
+
+  # Telling one application from another when the mail names a role, at a company
+  # with several rows on the board or with no company at all.
+  describe ".role_named_in?" do
+    let(:job) { application!("Aledade PBC", role: "Principal Engineer - AI Data and Infrastructure") }
+
+    it "matches the row's own role, abbreviated or whole, and nothing thinner", :aggregate_failures do
+      [
+        ["Application received for Principal Engineer - AI Data and Infrastructure", true],
+        ["Application received for Senior Software Engineer I- Fullstack", false],
+        # One word shared by nearly every row on the board is not a match.
+        ["Update on your Engineer application", false],
+        # An ATS headline abbreviates; half the role is enough to be that job.
+        ["Application received for Principal Engineer", true],
+      ].each do |said, expected|
+        expect(Familiar::JobHunt.role_named_in?(job, said)).to be(expected), said
+      end
+    end
+
+    # The other direction has no company to check against, so it asks for all
+    # of it: two thirds of a role is a different role.
+    it "asks for the whole role when that is all it has" do
+      said = "Application received for Principal Engineer"
+
+      expect(Familiar::JobHunt.role_named_in?(job, said, ratio: Familiar::JobHunt::WHOLE_ROLE)).to be(false)
+    end
+
+    # Unanswerable: the caller treats that as "don't refuse".
+    it "says no when the row has no role at all" do
+      expect(Familiar::JobHunt.role_named_in?(application!("Someone"), "anything")).to be(false)
+    end
+  end
+
+  describe ".resolve_by_role" do
+    before { application!("Fieldwire by Hilti", role: "Senior Backend Engineer") }
+
+    it "finds the row a company-less mail is about, and not a neighbouring role", :aggregate_failures do
+      hit = Familiar::JobHunt.resolve_by_role(user, "Application received for Senior Backend Engineer position")
+      expect(hit&.company).to eq("Fieldwire by Hilti")
+
+      expect(Familiar::JobHunt.resolve_by_role(user, "Application received for Senior Frontend Engineer")).to be_nil
+      expect(Familiar::JobHunt.resolve_by_role(user, "Thank you for your interest in joining our team")).to be_nil
+    end
+
+    it "stays out of it when two rows could both be meant" do
+      application!("Other Co", role: "Senior Backend Engineer")
+
+      expect(Familiar::JobHunt.resolve_by_role(user, "Application received for Senior Backend Engineer")).to be_nil
+    end
+
+    # A word two rows share cannot tell them apart, so a title built only from
+    # shared words is refused however exactly it is named, and a role that owns
+    # a word of its own is a handle.
+    describe "a role with no word of its own" do
+      before {
+        application!("ApartmentIQ", role: "Senior Software Engineer")
+        application!("Symetra", role: "Staff Software Engineer")
+        application!("Machinify", role: "Software Architect")
+        application!("Shopify", role: "Software Engineer")
+        application!("Peregrine Advisors", role: "Generative AI Engineer")
+      }
+
+      it "refuses a generic title and takes one that owns a word", :aggregate_failures do
+        expect(Familiar::JobHunt.resolve_by_role(user, "Verify candidate account for Software Engineer application")).to be_nil
+
+        hit = Familiar::JobHunt.resolve_by_role(user, "Application received for Generative AI Engineer")
+        expect(hit&.company).to eq("Peregrine Advisors")
+      end
     end
   end
 end

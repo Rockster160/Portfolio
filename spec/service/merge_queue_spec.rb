@@ -1,7 +1,11 @@
 require "rails_helper"
 
 RSpec.describe MergeQueue do
-  let(:user) { User.me }
+  # The merge queue locks its owner's row, so the owner is a user of this
+  # example's own rather than the shared User.me row other processes lock too.
+  let(:user) { create(:user, role: :admin) }
+
+  before { allow(User).to receive(:me).and_return(user) }
   let!(:first)  { build_with_pr("First", 1) }
   let!(:second) { build_with_pr("Second", 2) }
   let!(:third)  { build_with_pr("Third", 3) }

@@ -4,12 +4,7 @@ RSpec.describe "Quest board", type: :request do
   let(:user) { User.me }
   let(:password) { "password123" }
 
-  def sign_in
-    user.update!(password: password, password_confirmation: password)
-    post "/login", params: { user: { username: user.username, password: password } }
-  end
-
-  before { sign_in }
+  before { sign_in(user) }
 
   describe "boards" do
     it "lists boards and makes a new one" do

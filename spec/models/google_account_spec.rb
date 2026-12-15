@@ -14,6 +14,7 @@
 #  updated_at          :datetime         not null
 #  disconnected_at     :datetime
 #
+
 require "rails_helper"
 
 RSpec.describe GoogleAccount do

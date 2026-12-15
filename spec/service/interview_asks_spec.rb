@@ -147,8 +147,9 @@ RSpec.describe InterviewAsks do
       )
       job.notes.create!(tag: :availability, occurred_at: 1.day.ago, body: availability)
 
-      expect(described_class.for(job).map { |ask| ask.said[0, 12] })
-        .to eq(["What to expe", "To make the ", "In the meant"])
+      expect(described_class.for(job).map { |ask| ask.said[0, 12] }).to(
+        eq(["What to expe", "To make the ", "In the meant"]),
+      )
     end
 
     # Which of four asks is about the hour coming up. The calendar row names the

@@ -10,6 +10,7 @@
 #  created_at     :datetime         not null
 #  updated_at     :datetime         not null
 #
+
 require "rails_helper"
 
 RSpec.describe ChoreTransfer, type: :model do
@@ -61,5 +62,18 @@ RSpec.describe ChoreTransfer, type: :model do
     fund!(sender, 50)
     expect(ChoreTransfer.new(from_user: sender, to_user: recipient, amount_pebbles: 0)).not_to be_valid
     expect(ChoreTransfer.new(from_user: sender, to_user: recipient, amount_pebbles: -1)).not_to be_valid
+  end
+
+  it "creating a transfer fires `chore_transfer` for BOTH endpoints with direction set" do
+    fund!(sender, 50)
+    expect(::Arcana).to receive(:invoke).with(
+      sender, :chore_transfer,
+      satisfy { |a| a[:action] == :created && a[:direction] == :outgoing && a[:counterparty_username] == recipient.username }
+    )
+    expect(::Arcana).to receive(:invoke).with(
+      recipient, :chore_transfer,
+      satisfy { |a| a[:action] == :created && a[:direction] == :incoming && a[:counterparty_username] == sender.username }
+    )
+    ChoreTransfer.create!(from_user: sender, to_user: recipient, amount_pebbles: 10)
   end
 end

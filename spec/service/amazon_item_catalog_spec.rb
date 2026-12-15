@@ -2,8 +2,8 @@ RSpec.describe AmazonItemCatalog do
   describe ".get / .set survives a JSON round-trip" do
     # SafeJsonSerializer parses with `symbolize_names: true`, so any hash that's
     # been persisted to crystals comes back symbol-keyed. The catalog keys
-    # are ASINs (strings) - this guards against the regression where set wrote
-    # under "B0XYZ" but get-after-reload looked up under :B0XYZ and missed.
+    # are ASINs (strings), so set and get have to agree on the key type across
+    # that round-trip.
     it "looks up an ASIN written before persistence" do
       allow(MeCrystal).to receive(:get).with(described_class::CRYSTAL_KEY).and_return({})
       allow(MeCrystal).to receive(:set)

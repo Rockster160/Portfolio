@@ -64,7 +64,7 @@ RSpec.describe "Familiar app voice notes audio", type: :request do
     send_piece(piece: "p-1")
     user.update!(password: "password123", password_confirmation: "password123")
     host! "familiar.example.com"
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
 
     get "/familiar/voice_notes/#{convo.messages.sole.id}", as: :json
 

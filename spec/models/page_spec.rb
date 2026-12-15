@@ -12,6 +12,7 @@
 #  parameterized_name :text
 #  sort_order         :integer
 #
+
 require "rails_helper"
 
 RSpec.describe Page do

@@ -9,8 +9,9 @@
 #  updated_at :datetime         not null
 #  key        :string
 #
+
 RSpec.describe Crystal, type: :model do
-  let!(:user) { User.me }
+  let!(:user) { create(:user) }
   let(:crystals) { user.crystals }
 
   it "gets, sets and dig-sets nested values that survive a reload", :aggregate_failures do

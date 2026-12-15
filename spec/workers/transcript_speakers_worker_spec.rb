@@ -4,7 +4,7 @@ require "rails_helper"
 # happening. A minute of silence with nothing on screen is indistinguishable
 # from a worker that died, so the chip is part of the job and not decoration.
 RSpec.describe TranscriptSpeakersWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let(:job) { user.job_applications.create!(company: "Bluestaq", role: "Principal Engineer") }
   let(:transcript) {
     job.transcripts.create!(

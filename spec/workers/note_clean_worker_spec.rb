@@ -7,7 +7,7 @@ require "rails_helper"
 # that question: it is what decides whether a beat gets the two sentiment
 # sliders, for the same reason.
 RSpec.describe NoteCleanWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let(:job) { user.job_applications.create!(company: "Podium", role: "Staff Engineer") }
 
   def shorthand

@@ -4,7 +4,7 @@ RSpec.describe "CustomCharts", type: :request do
   let(:user) { create(:user) }
   let(:tz)   { ActiveSupport::TimeZone["America/Denver"] }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def chart
     user.custom_charts.create!(

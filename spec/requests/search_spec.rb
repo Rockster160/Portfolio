@@ -4,10 +4,6 @@ RSpec.describe "Universal search", type: :request do
   let(:user) { create(:user) }
   let!(:list) { create(:list, name: "Zephyr groceries", user: user) }
 
-  def sign_in
-    post login_path, params: { user: { username: user.username, password: "password123" } }
-  end
-
   it "turns away a request that isn't signed in" do
     get search_path(q: "zephyr"), headers: { "Accept" => "application/json" }
 
@@ -15,7 +11,7 @@ RSpec.describe "Universal search", type: :request do
   end
 
   it "answers with the grouped results" do
-    sign_in
+    sign_in(user)
     get search_path(q: "zephyr"), headers: { "Accept" => "application/json" }
 
     expect(response).to have_http_status(:ok)
@@ -32,7 +28,7 @@ RSpec.describe "Universal search", type: :request do
   end
 
   it "renders the search page" do
-    sign_in
+    sign_in(user)
     get search_path
 
     expect(response).to have_http_status(:ok)

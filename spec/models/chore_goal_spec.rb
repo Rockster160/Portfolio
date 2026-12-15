@@ -22,6 +22,7 @@
 #  config          :jsonb            not null
 #  chore_id        :bigint
 #
+
 require "rails_helper"
 
 RSpec.describe ChoreGoal do

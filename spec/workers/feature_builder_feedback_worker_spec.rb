@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe FeatureBuilderFeedbackWorker do
-  let(:user)  { User.me }
+  let(:user)  { create(:user) }
   let(:build) { FeatureBuild.create!(user: user, title: "Dark mode", request: "dark mode") }
 
   before { allow(described_class).to receive(:perform_in) }

@@ -137,8 +137,7 @@ RSpec.describe Familiar::Talents do
     end
   end
 
-  # Prose used to ride on the call so an action turn could finish in one request.
-  # Familiar now stays quiet on the call and speaks on the round after, with the
+  # Familiar stays quiet on the call and speaks on the round after, with the
   # resolved outcome in hand, so no talent advertises a place to put words.
   describe "the retired reply field" do
     before { Rails.root.glob("app/service/familiar/talents/*.rb").each { |f| load f } }

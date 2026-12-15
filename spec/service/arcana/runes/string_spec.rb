@@ -274,4 +274,69 @@ RSpec.describe Arcana::Runes::String do
       end
     end
   end
+
+  let(:user) { FactoryBot.create(:user) }
+
+  describe ".hmac" do
+    it "is the hex HMAC-SHA256 of the string, keyed with the argument" do
+      code = <<~ARCANA
+        body = String.new("hello")::String
+        digest = body.hmac("key")::String
+        out = Universal.return(digest)::String
+      ARCANA
+
+      expect(::Arcana.cast(user, code).result).to eq(
+        OpenSSL::HMAC.hexdigest("SHA256", "key", "hello"),
+      )
+    end
+  end
+
+  describe "matching, searching and casting" do
+    def value_of(code) = ::Arcana.cast(user, code, {}).ctx.dig(:vars, :r, :value)
+
+    def expect_rows(rows)
+      rows.each { |code, expected| expect(value_of(code)).to eq(expected), code }
+    end
+
+    it "match returns the first capture, all captures, named captures, or empty, by cast" do
+      hello = "s = String.new(\"hello world\")::String\n"
+      expect_rows([
+        [hello + "r = s.match(\"hello (\\\\w+)\")::String", "world"],
+        [hello + "r = s.match(\"hello (\\\\w+)\")::Array", ["hello world", "world"]],
+        [hello + "r = s.match(\"hello (?<word>\\\\w+)\")::Hash", { "word" => "world" }],
+        [hello + "r = s.match(\"xyz\")::String", ""],
+      ])
+    end
+
+    it "contains? is a case-sensitive substring check" do
+      expect_rows([
+        ["s = String.new(\"hello world\")::String\nr = s.contains?(\"world\")::Boolean", true],
+        ["s = String.new(\"hello world\")::String\nr = s.contains?(\"xyz\")::Boolean", false],
+        ["s = String.new(\"Hello World\")::String\nr = s.contains?(\"hello\")::Boolean", false],
+      ])
+    end
+
+    it "presence returns the value when present, nil when blank" do
+      expect_rows([
+        ["a = String.new(\"hello\")::String\nr = a.presence()::Any", "hello"],
+        ["a = String.new(\"\")::String\nr = a.presence()::Any", nil],
+      ])
+    end
+
+    # A lone trailing `"` with no opening quote is part of the value.
+    it "strips quotes on a cast only when both ends are wrapped" do
+      {
+        'name:"X" notes:"Y"' => 'name:"X" notes:"Y"',
+        '"wrapped"'          => "wrapped",
+      }.each { |payload, expected|
+        exe = ::Arcana::Casting.new(
+          user,
+          "d = Universal.input_data()::Hash\ns = d.get(\"payload\")::String\n",
+          { payload: payload },
+        )
+        exe.execute_all
+        expect(exe.ctx.dig(:vars, :s, :value)).to eq(expected), payload
+      }
+    end
+  end
 end

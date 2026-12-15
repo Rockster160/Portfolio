@@ -4,13 +4,8 @@
 #
 # A separate process on purpose: SassC segfaults compiling this stylesheet
 # inside the loaded RSpec process, while the identical call is fine standalone.
-# Shelling out matches how the JS specs run their node runners, and keeps the
-# assertions on the REAL compiled cascade rather than on a regex over the
-# source, which is what let the font-scale drift happen in the first place.
-#
-# One runner for every asset spec that reads this sheet. There were three, each
-# compiling the same stylesheet for its own slice of the answer, and each `let`
-# re-ran its own on every example — fifteen compiles of one file per suite run.
+# It keeps the assertions on the REAL compiled cascade rather than on a regex
+# over the source. Read through spec/support/compiled_css.rb.
 require "sassc"
 require "json"
 

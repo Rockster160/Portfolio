@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "Games::Sync" do
   let(:user) { create(:user) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   def sync!(client_uuid, body)
     post "/games/plays/#{client_uuid}/sync", params: body, as: :json

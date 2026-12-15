@@ -3,7 +3,7 @@ require "rails_helper"
 RSpec.describe "Chores", type: :request do
   let(:user) { create(:user) }
 
-  before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+  before { sign_in(user) }
 
   it "GET /chores renders the data-free shell + serves chores via /chores/sync" do
     create(:chore, created_by_user: user, name: "Brush Teeth", reward_pebbles: 1)
@@ -16,6 +16,9 @@ RSpec.describe "Chores", type: :request do
     expect(response.body).to include('data-active-view="grid"')
     expect(response.body).to include('<meta name="chores-shell" content="ok">')
     expect(response.body).not_to include("chores-bootstrap") # no inline data
+    # The head button's mark-due is one-way: it asks first, then writes the Due
+    # Date and nothing else, from markup the page script hooks onto by name.
+    expect(response.body).to include("data-mark-due-modal", "data-mark-due-form")
 
     get "/chores/sync", headers: { "Accept" => "application/json" }
     body = JSON.parse(response.body)
@@ -213,6 +216,74 @@ RSpec.describe "Chores", type: :request do
       delete "/chores/goals/#{goal.id}"
       expect(response).to have_http_status(:no_content)
       expect(goal.reload.archived_at).to be_present
+    end
+
+    describe "POST /chores/goals/:id/reopen" do
+      it "clears achieved_at and stays open when conditions are no longer met" do
+        goal = ChoreGoal.create!(
+          user: user, name: "Saver", kind: :pebbles,
+          scope_mode: :cumulative, tracking_mode: :saved, target_value: 10,
+        )
+        create(:chore_completion, user: user, chore: chore, paid_pebbles: 12)
+        goal.refresh!
+        expect(goal.reload.achieved_at).to be_present
+
+        # User burns the balance back below target — goal would normally
+        # stay locked. Reopen should let it drop back to outstanding.
+        create(:chore_withdrawal, user: user, amount_pebbles: 50)
+
+        post "/chores/goals/#{goal.id}/reopen"
+        expect(response).to have_http_status(:ok)
+        expect(goal.reload.achieved_at).to be_nil
+        expect(response.parsed_body["achieved_at"]).to be_nil
+      end
+
+      it "re-locks immediately when the goal is still genuinely satisfied" do
+        goal = ChoreGoal.create!(
+          user: user, name: "Earner", kind: :pebbles,
+          scope_mode: :cumulative, tracking_mode: :earned, target_value: 10,
+        )
+        create(:chore_completion, user: user, chore: chore, paid_pebbles: 25)
+        goal.refresh!
+        original = goal.reload.achieved_at
+        expect(original).to be_present
+
+        post "/chores/goals/#{goal.id}/reopen"
+        expect(response).to have_http_status(:ok)
+        reloaded = goal.reload.achieved_at
+        expect(reloaded).to be_present
+        expect(reloaded).to be > original
+      end
+
+      it "is a no-op (still allowed) on an already-outstanding goal" do
+        goal = ChoreGoal.create!(
+          user: user, name: "Future", kind: :pebbles,
+          scope_mode: :cumulative, tracking_mode: :earned, target_value: 1000,
+        )
+
+        post "/chores/goals/#{goal.id}/reopen"
+        expect(response).to have_http_status(:ok)
+        expect(goal.reload.achieved_at).to be_nil
+      end
+
+      it "removes the awarded_pebbles bonus from balance when it drops back to outstanding" do
+        goal = ChoreGoal.create!(
+          user: user, name: "Bonus", kind: :pebbles,
+          scope_mode: :cumulative, tracking_mode: :saved, target_value: 10,
+          awarded_pebbles: 50,
+        )
+        create(:chore_completion, user: user, chore: chore, paid_pebbles: 12)
+        goal.refresh!
+        with_bonus = user.chore_balance
+        create(:chore_withdrawal, user: user, amount_pebbles: 100)
+
+        post "/chores/goals/#{goal.id}/reopen"
+        expect(response).to have_http_status(:ok)
+        expect(goal.reload.achieved_at).to be_nil
+        # awarded_pebbles only counts via chore_goals.achieved — so dropping
+        # the goal back to outstanding must remove its bonus from balance.
+        expect(user.chore_balance).to eq(with_bonus - 100 - 50)
+      end
     end
   end
 
@@ -1052,5 +1123,145 @@ RSpec.describe "Chores", type: :request do
     payload = sync_json["chores"].find { |c| c["id"] == chore.id }
     expect(payload).to be_present
     expect(payload["today_visible"]).to be(true)
+  end
+
+  describe "GET /chores/archived" do
+    let(:parent) {
+      create(:chore, created_by_user: user, name: "Exercise", one_off: false, reward_pebbles: 0)
+    }
+
+    # Active chores still show as options in the parent-chore dropdown, so the
+    # listing is read from the unarchive forms. A hicon ref is resolved to the
+    # data URL an <img> feeds on, never leaked into the page as text.
+    it "lists archived chores, not active ones, with their icons resolved", :aggregate_failures do
+      household = ChoreHousehold.create!(name: "H", owner_user: user).tap { |h|
+        user.update!(chore_household_id: h.id)
+      }
+      tiny_png = "data:image/png;base64," \
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg=="
+      icon = HouseholdIcon.create!(
+        chore_household:  household,
+        uploaded_by_user: user,
+        name:             "Cat",
+        keywords:         "",
+        image_data:       tiny_png,
+      )
+      archived_sub = create(
+        :chore,
+        created_by_user: user,
+        name:            "Plunge",
+        parent_chore:    parent,
+        one_off:         true,
+        reward_pebbles:  3,
+      )
+      archived_sub.update!(archived_at: Time.current)
+      feed = create(
+        :chore, created_by_user: user, name: "Feed Cat", icon: "hicon:#{icon.id}", reward_pebbles: 1
+      )
+      feed.update!(archived_at: Time.current)
+      active = create(:chore, created_by_user: user, name: "Wash Dishes", one_off: false)
+
+      get chores_archived_path
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Plunge", chore_routes_unarchive_path(archived_sub))
+      expect(response.body).not_to include(chore_routes_unarchive_path(active))
+      expect(response.body).not_to include("hicon:#{icon.id}")
+      expect(response.body).to include(tiny_png)
+    end
+
+    it "filters via the same search syntax as history (bare word + archived_at operator)" do
+      old = create(:chore, created_by_user: user, name: "Bathroom Light")
+      old.update!(archived_at: Time.zone.parse("2026-06-15 00:00:00"))
+      new_one = create(:chore, created_by_user: user, name: "Bathroom Fan")
+      new_one.update!(archived_at: Time.zone.parse("2026-07-25 00:00:00"))
+
+      get chores_archived_path, params: { q: "light archived_at<2026-07-22" }
+
+      expect(response.body).to include(chore_routes_unarchive_path(old))
+      expect(response.body).not_to include(chore_routes_unarchive_path(new_one))
+    end
+
+    it "paginates with 25 per page" do
+      Time.use_zone("America/Denver") {
+        30.times { |i|
+          create(:chore, created_by_user: user, name: "Old ##{i}").update!(archived_at: (i + 1).days.ago)
+        }
+      }
+
+      get chores_archived_path
+      expect(response.body.scan("/unarchive").size).to eq(25)
+
+      get chores_archived_path, params: { page: 2 }
+      expect(response.body.scan("/unarchive").size).to eq(5)
+    end
+
+    it "unarchives with a broadcast, and edits an archived sub-chore without unarchiving it" do
+      sub = create(
+        :chore,
+        created_by_user: user,
+        name:            "Plunge",
+        parent_chore:    parent,
+        one_off:         true,
+        reward_pebbles:  3,
+      )
+      sub.update!(archived_at: Time.current)
+
+      patch chore_routes_item_path(sub),
+        params:  {
+          chore: { name: "Plunge", one_off: "0", parent_chore_id: parent.id.to_s, reward_pebbles: "4" },
+        },
+        headers: { "Referer" => chores_archived_path }
+
+      expect(response).to redirect_to(chores_archived_path)
+      expect(sub.reload).to have_attributes(one_off: false, parent_chore_id: parent.id, reward_pebbles: 4)
+      expect(sub.archived_at).to be_present
+
+      expect(ChoreBroadcaster).to receive(:broadcast_changes!).with(user, kind_of(Chore)).at_least(:once)
+
+      post chore_routes_unarchive_path(sub)
+
+      expect(response).to redirect_to(chores_archived_path)
+      expect(sub.reload.archived_at).to be_nil
+    end
+  end
+
+  # The bulk group-mapping page: one row per chore with its groups editable in
+  # place. The page itself only lists and gates; the save it fires is the ordinary
+  # PATCH /chores/items/:id (tags_csv).
+  describe "GET /chores/groups" do
+    it "lists every active chore with its groups as toggle chips", :aggregate_failures do
+      create(:chore, created_by_user: user, name: "Vacuum", tags: ["Home", "Shared"], icon: "🧹")
+      create(:chore, created_by_user: user, name: "Feed cat", tags: ["Pets"])
+
+      get chores_groups_path
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include("Vacuum", "Feed cat", "🧹")
+      # The palette is the union of everything set, drawn on every row.
+      ["Home", "Pets", "Shared"].each do |group|
+        expect(response.body).to include("data-group=\"#{group}\"")
+      end
+      # A chore's own groups come up pressed.
+      expect(response.body).to include("aria-pressed=\"true\">Home", "aria-pressed=\"true\">Pets")
+    end
+
+    it "renders with no chores" do
+      user.update!(chore_household_id: ChoreHousehold.create!(name: "H", owner_user: user).id)
+
+      get chores_groups_path
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "turns a non-manager household member away" do
+      household = ChoreHousehold.create!(name: "H", owner_user: create(:user))
+      household.memberships.create!(user_id: user.id, role: :member)
+      user.update!(chore_household_id: household.id)
+
+      get chores_groups_path
+
+      expect(response).to have_http_status(:redirect)
+    end
   end
 end

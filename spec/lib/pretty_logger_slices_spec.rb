@@ -158,7 +158,7 @@ RSpec.describe PrettyLoggerSlices do
         user:       user,
         name:       "Report Server stats",
         attunement: "report",
-        code:       'forward = Monitor.refresh("uptime", Universal.input_data())::Hash',
+        code:       "data = Universal.input_data()::Hash\nforward = Monitor.refresh(\"uptime\", data)::Monitor",
         enabled:    true,
       )
       Spell.create!(user: user, name: "Uptime", attunement: "monitor:uptime", code: "// noop", enabled: true)

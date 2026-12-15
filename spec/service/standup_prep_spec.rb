@@ -293,16 +293,16 @@ RSpec.describe StandupPrep do
     end
 
     it "takes it off the list once the brief has landed" do
-      expect { described_class.forward!(brief(sent_prompt)) }
-        .to change { ListItem.find_by(id: item.id) }.to(nil)
+      expect { described_class.forward!(brief(sent_prompt)) }.to(
+        change { ListItem.find_by(id: item.id) }.to(nil),
+      )
     end
 
     # A run that fails never reaches the forward, and the items have to survive
     # it — a morning with no brief must not also be a morning that quietly ate
     # the only part he wrote by hand.
     it "leaves it alone when no brief was delivered" do
-      expect { described_class.forward!(brief(nil)) }
-        .not_to(change { ListItem.find_by(id: item.id) })
+      expect { described_class.forward!(brief(nil)) }.not_to(change { ListItem.find_by(id: item.id) })
     end
 
     # By the ids read when the prompt went out, not by re-reading the list:

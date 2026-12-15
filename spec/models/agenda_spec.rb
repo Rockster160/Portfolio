@@ -353,4 +353,22 @@ RSpec.describe Agenda do
       expect([one_day.size, century.size]).to eq([2, 2])
     end
   end
+
+  describe "after_destroy prunes from AgendaPreference" do
+    it "removes the agenda's id from every user's hidden_agenda_ids and broadcasts" do
+      owner    = create(:user, phone: 10.times.map { rand(0..9) }.join)
+      sharer   = create(:user, phone: 10.times.map { rand(0..9) }.join)
+      agenda   = create(:agenda, user: owner)
+      keeper   = create(:agenda, user: owner)
+
+      AgendaPreference.create!(user: owner,  hidden_agenda_ids: [agenda.id, keeper.id])
+      AgendaPreference.create!(user: sharer, hidden_agenda_ids: [agenda.id])
+
+      expect(MonitorChannel).to receive(:broadcast_to).at_least(:once)
+      agenda.destroy
+
+      expect(AgendaPreference.find_by(user: owner).hidden_agenda_ids).to eq([keeper.id])
+      expect(AgendaPreference.find_by(user: sharer).hidden_agenda_ids).to eq([])
+    end
+  end
 end

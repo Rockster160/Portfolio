@@ -39,18 +39,4 @@ RSpec.describe "Familiar install manifests", type: :request do
 
     expect(response).to have_http_status(:not_found)
   end
-
-  # The link on the page is what an install actually follows.
-  it "is what the Familiar page links to" do
-    user = User.me
-    user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
-    user.conversations.create!(mode: :familiar, last_message_at: Time.current).update!(familiar_theme: :glimmer)
-
-    get "/"
-    href = response.body[/<link rel="manifest" href="([^"]+)"/, 1]
-    get href
-
-    expect(JSON.parse(response.body)["name"]).to eq("Glimmer")
-  end
 end

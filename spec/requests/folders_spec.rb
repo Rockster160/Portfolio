@@ -2,13 +2,11 @@ require "rails_helper"
 
 RSpec.describe "Folders and pages", type: :request do
   let(:user) { create(:user) }
-  let(:password) { "password123" }
   let(:commands) { user.folders.create!(name: "Commands") }
   let(:slingshot) { user.folders.create!(name: "Slingshot", folder: commands) }
 
   before do
-    user.update!(password: password, password_confirmation: password)
-    post "/login", params: { user: { username: user.username, password: password } }
+    sign_in(user)
   end
 
   def search(query, within: nil)

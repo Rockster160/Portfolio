@@ -16,6 +16,7 @@
 #  position    :integer
 #  tags        :text             default([]), not null, is an Array
 #
+
 require "rails_helper"
 
 RSpec.describe Ritual do

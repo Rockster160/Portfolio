@@ -1,9 +1,8 @@
 require "rails_helper"
 
-# Prod 2620 and the few after it came out with raw `_glue_` and raw `- ` bullets
-# on screen: the thread's markdown-lite did `**bold**` and `*italic*` and
-# nothing else, so everything the model wrote in the other notation arrived as
-# punctuation.
+# The thread's markdown, rendered in the browser because replies stream in. It
+# has to read every notation the model writes, or the rest arrives as raw
+# punctuation on screen.
 #
 # The underscore rule is the reason this is a real test rather than a glance.
 # `_glue_` is emphasis and `game_tray-vase` is a filename, and this app is full
@@ -118,9 +117,7 @@ RSpec.describe "Familiar thread markdown" do
   end
 
   # The daily audit is a structured report delivered into a chat thread, so it
-  # writes `## Counts` and pipe tables. Both used to arrive as literal
-  # punctuation — headings and tables were an explicit non-goal here until a
-  # message shape existed that genuinely wanted them.
+  # writes `## Counts` and pipe tables.
   describe "headings" do
     it "renders a level-two heading" do
       expect(rendered["heading_h2"]).to include("<h4 class=\"familiar-md-h familiar-md-h2\">Counts</h4>")
@@ -338,12 +335,8 @@ RSpec.describe "Familiar thread markdown" do
     end
   end
 
-  # FeatureRequest 4, written 4 Sep four minutes after a "Time to go" notice
-  # read out a clinic's address in full: "addresses should be linked so that I
-  # can click to open them in maps."
-  #
-  # The agenda's details modal has done this since June, but that reads a
-  # location FIELD whose whole value is the address. Here it has to be found
+  # An address in a message links to maps. The agenda's details modal reads a
+  # location FIELD whose whole value is the address; here it has to be found
   # inside a sentence a spell composed, which is why the rule lives in the
   # renderer and why half of these examples are about what must NOT match.
   describe "addresses" do

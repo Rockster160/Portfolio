@@ -1,21 +1,21 @@
 require "rails_helper"
 
 RSpec.describe "Familiar chore talents" do
+  let(:user)       { create(:user) }
+  let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
+
+  before { user.update!(chore_household_id: household.id) }
+
+  def ctx = Familiar::TalentContext.new(user)
+
+  # Confirm then execute, the way a turn resolves a call.
+  def run(talent_name, payload)
+    talent   = Familiar::Talents[talent_name]
+    resolved = payload.merge(talent[:confirm].call(payload, ctx)[:resolved])
+    [talent[:execute].call(resolved, ctx), resolved, talent]
+  end
+
   describe "create_chore" do
-    let(:user) { create(:user) }
-    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
-
-    before { user.update!(chore_household_id: household.id) }
-
-    def run(payload)
-      talent = Familiar::Talents[:create_chore]
-      ctx = Familiar::TalentContext.new(user)
-      confirm = talent[:confirm].call(payload, ctx)
-      resolved = payload.merge(confirm[:resolved])
-      exec = Familiar::TalentContext.new(user)
-      [talent[:execute].call(resolved, exec), resolved, talent]
-    end
-
     describe Familiar::ChoreScheduleParser do
       it "parses common recurrence phrasings into the chore hash shape" do
         expect(described_class.parse("daily")).to eq("freq" => "daily")
@@ -44,7 +44,7 @@ RSpec.describe "Familiar chore talents" do
     end
 
     it "creates a scheduled chore through the proper flow with icon + reward + recurrence" do
-      result, = run({ name: "Water the ficus", schedule: "every Sunday" })
+      result, = run(:create_chore, { name: "Water the ficus", schedule: "every Sunday" })
       chore = Chore.find(result[:chore_id])
 
       expect(chore.recurrence).to eq("freq" => "weekly", "by_day" => %w[sun])
@@ -55,7 +55,7 @@ RSpec.describe "Familiar chore talents" do
     end
 
     it "honors an explicit reward and one-off (no recurrence)" do
-      result, = run({ name: "Return the ladder", reward: 5, one_off: "true" })
+      result, = run(:create_chore, { name: "Return the ladder", reward: 5, one_off: "true" })
       chore = Chore.find(result[:chore_id])
 
       expect(chore.reward_pebbles).to eq(5)
@@ -65,7 +65,7 @@ RSpec.describe "Familiar chore talents" do
 
     it "nests a chore under a parent" do
       parent = household.chores.create!(created_by_user: user, name: "Kitchen")
-      result, = run({ name: "Wipe counters", parent: "Kitchen" })
+      result, = run(:create_chore, { name: "Wipe counters", parent: "Kitchen" })
       chore = Chore.find(result[:chore_id])
 
       expect(chore.parent_chore_id).to eq(parent.id)
@@ -73,14 +73,14 @@ RSpec.describe "Familiar chore talents" do
 
     it "wires an after-chore dependency" do
       laundry = household.chores.create!(created_by_user: user, name: "Laundry")
-      _result, resolved, = run({ name: "Fold laundry", after: "Laundry" })
+      _result, resolved, = run(:create_chore, { name: "Fold laundry", after: "Laundry" })
 
       expect(resolved[:recurrence]).to include("freq" => "after_chore", "anchor_chore_id" => laundry.id)
     end
 
     it "surfaces the non-standard customizations on the row label" do
-      _result, resolved, talent = run({ name: "Water the ficus", schedule: "every Sunday", reward: 2 })
-      label = talent[:label].call(resolved, Familiar::TalentContext.new(user))
+      _result, resolved, talent = run(:create_chore, { name: "Water the ficus", schedule: "every Sunday", reward: 2 })
+      label = talent[:label].call(resolved, ctx)
 
       expect(label[:title]).to eq("Water the ficus")
       expect(label[:sub]).to include("every Sunday").and include("2p")
@@ -90,7 +90,6 @@ RSpec.describe "Familiar chore talents" do
   # A note is part of a completion's identity, so batches that differ only by
   # note must not collapse into one.
   describe "a note on a completion" do
-    let(:user)   { FactoryBot.create(:user) }
     let!(:chore) { FactoryBot.create(:chore, name: "8oz Water", created_by_user: user) }
     let!(:convo) {
       user.conversations.create!(
@@ -103,7 +102,7 @@ RSpec.describe "Familiar chore talents" do
       allow(WebPushNotifications).to receive(:send_to_familiar)
     end
 
-    def run(rounds)
+    def turn(rounds)
       inbound = convo.messages.create!(
         user: user, direction: :outbound, state: :sent,
         body: "Log 2 water as Hint Raspberry and then 3 water without a note",
@@ -111,8 +110,17 @@ RSpec.describe "Familiar chore talents" do
       Familiar::Oracle::Turn.run!(inbound, client: FakeFamiliarClient.new(rounds))
     end
 
+    it "shows the note on the row before it's confirmed, and nothing without one", :aggregate_failures do
+      label = Familiar::Talents[:complete_chore][:label]
+
+      noted = label.call({ chore: "Dishes", note: "used the good soap" }, ctx)
+      expect(noted[:title]).to eq("Dishes")
+      expect(noted[:sub]).to include("used the good soap")
+      expect(label.call({ chore: "Dishes" }, ctx)[:sub]).to be_nil
+    end
+
     it "keeps the two note-differing batches distinct: 2 noted + 3 un-noted" do
-      run([
+      turn([
         { tool_calls: [{ name: :complete_chore, arguments: { "chore" => "8oz Water", "count" => 2, "note" => "Hint Raspberry" } }] },
         { tool_calls: [{ name: :complete_chore, arguments: { "chore" => "8oz Water", "count" => 3 } }] },
         { text: "Both batches are in." },
@@ -125,7 +133,7 @@ RSpec.describe "Familiar chore talents" do
     end
 
     it "reads a time of \"now\" as no time at all" do
-      run([
+      turn([
         { tool_calls: [{ name: :complete_chore, arguments: { "chore" => "8oz Water", "at" => "now" } }] },
         { text: "Logged." },
       ])
@@ -141,7 +149,7 @@ RSpec.describe "Familiar chore talents" do
         { action: nil, auto_ran: true, forms: [] }
       }
 
-      run([
+      turn([
         {
           tool_calls: [
             { name: :complete_chore, call_id: "a", arguments: { "chore" => "8oz Water" } },
@@ -160,16 +168,11 @@ RSpec.describe "Familiar chore talents" do
   # A chore asked for now is a chore for now. `marked_due_at` is the "appears on
   # Today" stamp (ChoreSerializer#today_visible?).
   describe "a new chore due today" do
-    let(:user)       { create(:user) }
-    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
     let!(:convo)     { user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current) }
     let(:msg)        { convo.messages.create!(user: user, direction: :inbound, state: :delivered, body: "ok") }
     let(:today)      { ChoreDay.current(user) }
 
-    before do
-      allow(MonitorChannel).to receive(:broadcast_to)
-      user.update!(chore_household_id: household.id)
-    end
+    before { allow(MonitorChannel).to receive(:broadcast_to) }
 
     def create!(payload)
       Familiar::ProposalBuilder.create(
@@ -245,18 +248,6 @@ RSpec.describe "Familiar chore talents" do
   end
 
   describe "who sees it, its notes, and the day it's due" do
-    let(:user) { create(:user) }
-    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
-
-    before { user.update!(chore_household_id: household.id) }
-
-    def run(talent_name, payload)
-      talent = Familiar::Talents[talent_name]
-      confirm = talent[:confirm].call(payload, Familiar::TalentContext.new(user))
-      resolved = payload.merge(confirm[:resolved])
-      [talent[:execute].call(resolved, Familiar::TalentContext.new(user)), resolved, talent]
-    end
-
     def created(payload) = Chore.find(run(:create_chore, payload).first[:chore_id])
 
     # An assigned chore is hidden from everyone else in the household.
@@ -309,29 +300,18 @@ RSpec.describe "Familiar chore talents" do
   end
 
   describe "priority" do
-    let(:user) { create(:user) }
-    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
-
-    before { user.update!(chore_household_id: household.id) }
-
-    def run(talent_name, payload)
-      talent = Familiar::Talents[talent_name]
-      confirm = talent[:confirm].call(payload, Familiar::TalentContext.new(user))
-      resolved = payload.merge(confirm[:resolved])
-      [talent[:execute].call(resolved, Familiar::TalentContext.new(user)), resolved, talent]
-    end
-
     describe "create_chore" do
       it "sets the priority asked for (on the label too), defaults to normal, and rejects a non-level" do
         result, resolved, talent = run(:create_chore, { name: "Fix the roof leak", priority: "critical" })
         expect(Chore.find(result[:chore_id]).priority).to eq("critical")
-        expect(talent[:label].call(resolved, Familiar::TalentContext.new(user))[:sub]).to include("critical")
+        expect(talent[:label].call(resolved, ctx)[:sub]).to include("critical")
 
         result, = run(:create_chore, { name: "Water the ficus" })
         expect(Chore.find(result[:chore_id]).priority).to eq("normal")
 
-        expect { run(:create_chore, { name: "Fix the roof", priority: "urgent" }) }
-          .to raise_error(/unknown priority/)
+        expect { run(:create_chore, { name: "Fix the roof", priority: "urgent" }) }.to raise_error(
+          /unknown priority/,
+        )
       end
     end
 
@@ -347,8 +327,9 @@ RSpec.describe "Familiar chore talents" do
       end
 
       it "rejects an unknown level" do
-        expect { run(:edit_chore, { chore: "Litter Box", priority: "asap" }) }
-          .to raise_error(/unknown priority/)
+        expect { run(:edit_chore, { chore: "Litter Box", priority: "asap" }) }.to raise_error(
+          /unknown priority/,
+        )
         expect(chore.reload.priority).to eq("normal")
       end
 
@@ -367,8 +348,9 @@ RSpec.describe "Familiar chore talents" do
         run(:edit_chore, { chore: "Litter Box", bump_priority: "none" })
         expect(chore.reload.priority_bump).to be_nil
 
-        expect { run(:edit_chore, { chore: "Litter Box", bump_priority: "asap" }) }
-          .to raise_error(/unknown bump/)
+        expect { run(:edit_chore, { chore: "Litter Box", bump_priority: "asap" }) }.to raise_error(
+          /unknown bump/,
+        )
       end
 
       it "sets, half-changes and clears an escalation and a skip rule", :aggregate_failures do
@@ -392,8 +374,9 @@ RSpec.describe "Familiar chore talents" do
           skip_if_done_within_days: nil,
         )
 
-        expect { run(:edit_chore, { chore: "Litter Box", escalate_after_days: 3 }) }
-          .to raise_error(/both/)
+        expect { run(:edit_chore, { chore: "Litter Box", escalate_after_days: 3 }) }.to raise_error(
+          /both/,
+        )
       end
 
       it "takes a bump back off on a dispel" do
@@ -484,11 +467,7 @@ RSpec.describe "Familiar chore talents" do
 
   # On-demand historical daily-chore progress (a TALENT, not preloaded context).
   describe "history" do
-    let(:user) { create(:user) }
-    let!(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
-
     before do
-      user.update!(chore_household_id: household.id)
       allow(MonitorChannel).to receive(:broadcast_to)
       allow(Familiar::CompanionDelivery).to receive(:deliver_prompt)
       allow(::Arcana).to receive(:invoke)
@@ -533,11 +512,7 @@ RSpec.describe "Familiar chore talents" do
 
       before { ChoreHouseholdMembership.create!(chore_household: household, user: partner) }
 
-      def history(payload)
-        talent = Familiar::Talents[:chore_history]
-        confirm = talent[:confirm].call(payload, Familiar::TalentContext.new(user))
-        talent[:execute].call(payload.merge(confirm[:resolved]), Familiar::TalentContext.new(user))
-      end
+      def history(payload) = run(:chore_history, payload).first
 
       it "credits each completion across the household and counts them per person", :aggregate_failures do
         today = user.perceived_today
@@ -584,7 +559,6 @@ RSpec.describe "Familiar chore talents" do
 
   # Changing a completion that has already landed.
   describe "edit_chore_completion" do
-    let(:user)   { create(:user) }
     let(:chore)  { create(:chore, created_by_user: user, name: "8oz Water") }
     let(:talent) { Familiar::Talents[:edit_chore_completion] }
 
@@ -592,10 +566,6 @@ RSpec.describe "Familiar chore talents" do
       allow(ChoreBroadcaster).to receive(:broadcast_changes!)
       allow(ChoreStreak).to receive(:rebuild_for!)
     }
-
-    def ctx
-      Familiar::TalentContext.new(user)
-    end
 
     def complete!(at:, note: nil)
       ChoreCompletion.create!(
@@ -607,7 +577,7 @@ RSpec.describe "Familiar chore talents" do
       )
     end
 
-    def run(payload)
+    def edit(payload)
       confirm = talent[:confirm].call(payload, ctx)
       merged  = payload.merge(confirm[:resolved] || {})
       result  = Interaction.start(user, source: :familiar) { talent[:execute].call(merged, ctx) }
@@ -617,7 +587,7 @@ RSpec.describe "Familiar chore talents" do
     it "puts a note on the completion that just landed" do
       completion = complete!(at: 5.minutes.ago)
 
-      out = run({ chore: "water", note: "Hint Raspberry" })
+      out = edit({ chore: "water", note: "Hint Raspberry" })
 
       expect(completion.reload.note).to eq("Hint Raspberry")
       expect(out[:result][:changed]).to eq(1)
@@ -630,7 +600,7 @@ RSpec.describe "Familiar chore talents" do
       newer  = complete!(at: 5.minutes.ago)
       oldest = complete!(at: 3.hours.ago)
 
-      out = run({ chore: "water", note: "Hint Raspberry", recent: 2 })
+      out = edit({ chore: "water", note: "Hint Raspberry", recent: 2 })
 
       expect(newer.reload.note).to eq("Hint Raspberry")
       expect(older.reload.note).to eq("Hint Raspberry")
@@ -642,7 +612,7 @@ RSpec.describe "Familiar chore talents" do
       completion = complete!(at: 5.minutes.ago)
       target     = Familiar::TimeParser.parse_past("2 hours ago", user: user)
 
-      run({ chore: "water", at: "2 hours ago" })
+      edit({ chore: "water", at: "2 hours ago" })
 
       expect(completion.reload.completed_at).to be_within(1.minute).of(target)
       expect(completion.day_key).to eq(ChoreDay.current(user, at: target))
@@ -650,15 +620,16 @@ RSpec.describe "Familiar chore talents" do
     end
 
     it "refuses when there's no completion to edit" do
-      expect { talent[:confirm].call({ chore: "water", note: "x" }, ctx) }
-        .to raise_error(/no matching completion/)
+      expect { talent[:confirm].call({ chore: "water", note: "x" }, ctx) }.to raise_error(
+        /no matching completion/,
+      )
     end
 
     it "refuses a call that changes nothing, and edits fewer than requested when only one exists" do
       complete!(at: 5.minutes.ago)
 
       expect { talent[:confirm].call({ chore: "water" }, ctx) }.to raise_error(/note or a time/)
-      expect(run({ chore: "water", note: "Hint Raspberry", recent: 2 })[:result][:changed]).to eq(1)
+      expect(edit({ chore: "water", note: "Hint Raspberry", recent: 2 })[:result][:changed]).to eq(1)
     end
 
     describe "dispel" do
@@ -666,7 +637,7 @@ RSpec.describe "Familiar chore talents" do
         first  = complete!(at: 10.minutes.ago, note: "plain")
         second = complete!(at: 5.minutes.ago, note: "also plain")
 
-        run({ chore: "water", note: "Hint Raspberry", recent: 2 })
+        edit({ chore: "water", note: "Hint Raspberry", recent: 2 })
         Dispel.call(user)
 
         expect(first.reload.note).to eq("plain")
@@ -683,6 +654,325 @@ RSpec.describe "Familiar chore talents" do
 
         expect(completion.reload.note).to eq("plain")
       end
+    end
+  end
+
+  # Making a chore, and changing one, run the moment the familiar proposes them — a
+  # pre-checked row that unticks back off rather than an empty box waiting on a
+  # tap. The row is only honest if the dispel works.
+  describe "writing without a tap" do
+    let!(:convo) {
+      user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current)
+    }
+
+    before {
+      allow(MonitorChannel).to receive(:broadcast_to)
+      allow(::Arcana).to receive(:invoke).and_return(true)
+    }
+
+    def propose!(marker)
+      msg = convo.messages.create!(
+        user: user, direction: :inbound, state: :delivered, body: "ok", delivered_at: Time.current,
+      )
+      Familiar::ProposalBuilder.create(user: user, message: msg, markers: [marker])
+    end
+
+    def untick!(result)
+      action = result[:action]
+      Familiar::ProposalExecutor.dispel!(action.id, action.buttons.first["id"])
+    end
+
+    # Nothing has hung off it yet, so unticking takes it away entirely; one done
+    # since stays (Dispel::Dependents).
+    it "makes one without a tap, leaves a dispellable ticked row, and deletes it on untick" do
+      result = nil
+      expect {
+        result = propose!({ talent_name: :create_chore, payload: { name: "Dust shelves" } })
+      }.to change { household.chores.where(name: "Dust shelves").count }.by(1)
+
+      row = result[:action].buttons.first
+      expect(row["status"]).to eq("executed")
+      expect(row["dispellable"]).to be(true)
+
+      untick!(result)
+
+      expect(Chore.unscoped.where(name: "Dust shelves")).to be_empty
+    end
+
+    describe "changing one" do
+      let!(:chore) { create(:chore, name: "Vacuum", created_by_user: user) }
+
+      it "lands the change on arrival and puts the old values back when unticked" do
+        result = propose!({ talent_name: :edit_chore, payload: { chore: "Vacuum", name: "Hoover" } })
+        expect(chore.reload.name).to eq("Hoover")
+
+        untick!(result)
+
+        expect(chore.reload.name).to eq("Vacuum")
+      end
+
+      # Archiving through the edit talent is still an edit, so unticking has to
+      # un-archive rather than leaving it hidden.
+      it "brings one back that the edit archived" do
+        result = propose!({ talent_name: :edit_chore, payload: { chore: "Vacuum", disabled: "true" } })
+        expect(chore.reload).to be_archived
+
+        untick!(result)
+
+        expect(chore.reload).not_to be_archived
+      end
+    end
+
+    # Moving when a chore is next due, without touching how often it repeats.
+    #
+    # The date is the whole difficulty. A bare "2026-08-05" parsed in Time.zone
+    # (UTC app-wide) is 6pm on the 4th locally, and the chore day runs 4am to 4am
+    # — so both the zone and the rollover push a naive parse into the day before.
+    # Every example fixes the clock where those disagree.
+    describe "setting when one is next due" do
+      let(:zone)   { ActiveSupport::TimeZone["America/Denver"] }
+      let(:now)    { zone.local(2026, 8, 2, 9, 0) }
+      let!(:chore) { create(:chore, name: "Vacuum", created_by_user: user) }
+
+      def due_day_after(payload)
+        Timecop.freeze(now) { propose!({ talent_name: :edit_chore, payload: payload }) }
+        ChoreDay.current(user, at: chore.reload.marked_due_at)
+      end
+
+      it "lands on the day they named, not the evening before it, and leaves the recurrence alone" do
+        before_rec = chore.recurrence
+
+        expect(due_day_after({ chore: "Vacuum", due: "2026-08-05" })).to eq(Date.new(2026, 8, 5))
+        expect(chore.reload.recurrence).to eq(before_rec)
+      end
+
+      it "keeps the hour when one is actually given" do
+        Timecop.freeze(now) {
+          propose!({ talent_name: :edit_chore, payload: { chore: "Vacuum", due: "2026-08-05T18:30:00-06:00" } })
+        }
+
+        expect(chore.reload.marked_due_at.in_time_zone(zone).hour).to eq(18)
+      end
+
+      it "clears one on request" do
+        chore.update!(marked_due_at: now)
+
+        Timecop.freeze(now) { propose!({ talent_name: :edit_chore, payload: { chore: "Vacuum", due: "none" } }) }
+
+        expect(chore.reload.marked_due_at).to be_nil
+      end
+
+      it "puts the old due date back when unticked" do
+        chore.update!(marked_due_at: zone.local(2026, 8, 10, 4, 0))
+        result = Timecop.freeze(now) {
+          propose!({ talent_name: :edit_chore, payload: { chore: "Vacuum", due: "2026-08-05" } })
+        }
+
+        untick!(result)
+
+        expect(ChoreDay.current(user, at: chore.reload.marked_due_at)).to eq(Date.new(2026, 8, 10))
+      end
+
+      # Silently not moving it is the bad outcome: they'd be told it was done.
+      it "refuses a date it can't read rather than quietly doing nothing" do
+        unreadable = { chore: "Vacuum", due: "sometime-ish" }
+        expect { Familiar::Talents[:edit_chore][:confirm].call(unreadable, ctx) }.to raise_error(/couldn't read/i)
+      end
+    end
+
+    describe "a due date given at creation" do
+      it "lands on the day they named" do
+        zone = ActiveSupport::TimeZone["America/Denver"]
+
+        Timecop.freeze(zone.local(2026, 8, 2, 9, 0)) {
+          propose!({ talent_name: :create_chore, payload: { name: "Water plants", due: "2026-08-05" } })
+        }
+
+        chore = household.chores.find_by(name: "Water plants")
+        expect(ChoreDay.current(user, at: chore.marked_due_at)).to eq(Date.new(2026, 8, 5))
+      end
+    end
+  end
+
+  # Marking a chore done on behalf of somebody else in the house. The credit has
+  # to land on THEM - pebbles, streak, their card - while the row still records
+  # who actually pressed it, because that is what keeps the recorder's own
+  # automations firing (see ChoreCompletion#invocation_targets).
+  describe "completing it for somebody else" do
+    # The chore day turns over at 4am local, so a run before then reads
+    # "yesterday" as two days back.
+    around { |example| travel_to(Time.utc(2026, 9, 16, 18, 0)) { example.run } }
+
+    let(:user)      { create(:user, username: "rowan") }
+    let(:recorder)  { user }
+    let(:housemate) { create(:user, username: "wren") }
+    let!(:chore) { household.chores.create!(created_by_user: recorder, name: "Recycling", reward_pebbles: 2) }
+
+    before do
+      housemate.update!(chore_household_id: household.id)
+      ChoreHouseholdMembership.create!(chore_household: household, user: housemate, role: :member)
+      allow(::Arcana).to receive(:invoke)
+      allow(ChoreBroadcaster).to receive(:broadcast_changes!)
+    end
+
+    def complete(payload, user: recorder)
+      talent   = Familiar::Talents[:complete_chore]
+      confirm  = talent[:confirm].call(payload, Familiar::TalentContext.new(user))
+      resolved = payload.merge(confirm[:resolved])
+      # Familiar::Oracle::Turn asks this between resolving and running, and it is the
+      # only thing standing between a clarification and a duplicate row.
+      talent[:guard]&.call(resolved, Familiar::TalentContext.new(user))
+      result   = talent[:execute].call(resolved, Familiar::TalentContext.new(user))
+      [result, resolved, confirm, talent]
+    end
+
+    it "credits and pays the housemate, records who marked it, and tells both people's devices", :aggregate_failures do
+      result, resolved, _confirm, talent = nil
+      expect {
+        result, resolved, _confirm, talent = complete({ chore: "Recycling", credit_to: "wren" })
+      }.to change { housemate.reload.chore_completions.sum(:paid_pebbles) }.by(2)
+      completion = ChoreCompletion.find(result[:chore_completion_id])
+
+      expect(resolved[:credit_user_id]).to eq(housemate.id)
+      expect(completion.user).to eq(housemate)
+      expect(completion.recorded_by_user).to eq(recorder)
+      expect(completion.anonymous).to be(false)
+      expect(recorder.reload.chore_completions.count).to eq(0)
+      expect(talent[:label].call(resolved, Familiar::TalentContext.new(recorder))[:sub]).to include("wren")
+
+      expect(ChoreBroadcaster).to have_received(:broadcast_changes!).with(housemate, anything, anything)
+      expect(ChoreBroadcaster).to have_received(:broadcast_changes!).with(recorder, anything, anything)
+
+      # The recorder can still reach it to edit or undo.
+      expect(Familiar::TalentContext.new(recorder).resolve_chore_completion("Recycling")&.id).to eq(completion.id)
+    end
+
+    it "leaves an ordinary completion untouched" do
+      result, resolved = complete({ chore: "Recycling" })
+      completion = ChoreCompletion.find(result[:chore_completion_id])
+
+      expect(resolved).not_to have_key(:credit_user_id)
+      expect(completion.user).to eq(recorder)
+      expect(completion.recorded_by_user).to be_nil
+    end
+
+    it "treats crediting yourself as an ordinary completion" do
+      result, resolved = complete({ chore: "Recycling", credit_to: "rowan" })
+      completion = ChoreCompletion.find(result[:chore_completion_id])
+
+      expect(resolved).not_to have_key(:credit_user_id)
+      expect(completion.recorded_by_user).to be_nil
+    end
+
+    it "refuses a name nobody in the house goes by" do
+      expect { complete({ chore: "Recycling", credit_to: "Marguerite" }) }.to raise_error(
+        /nobody in the house/,
+      )
+    end
+
+    it "records against the credited person's own half of a split chore" do
+      mine = household.chores.create!(
+        created_by_user: recorder, name: "Teeth (mine)", parent_chore: chore, assigned_to_user: recorder,
+      )
+      theirs = household.chores.create!(
+        created_by_user: recorder, name: "Teeth (theirs)", parent_chore: chore, assigned_to_user: housemate,
+      )
+      result, = complete({ chore: "Recycling", credit_to: "wren" })
+
+      expect(ChoreCompletion.find(result[:chore_completion_id]).chore).to eq(theirs)
+      expect(mine.chore_completions.count).to eq(0)
+    end
+
+    describe "undoing one" do
+      before { allow(ChoreStreak).to receive(:rebuild_for!) }
+
+      it "rebuilds the credited person's streak, not the actor's" do
+        result, = complete({ chore: "Recycling", credit_to: "wren" })
+        completion = ChoreCompletion.find(result[:chore_completion_id])
+
+        ChoreCompletionUndoer.call(recorder, completion)
+
+        expect(ChoreStreak).to have_received(:rebuild_for!).with(housemate, chore)
+        expect(ChoreStreak).not_to have_received(:rebuild_for!).with(recorder, chore)
+      end
+    end
+
+    # `merge_key` settles duplicates within one card and cannot see the card
+    # above it, so the guard checks what is already recorded.
+    describe "recording the same one twice" do
+      it "refuses a second completion for the same person on the same day" do
+        complete({ chore: "Recycling", credit_to: "wren" })
+
+        expect { complete({ chore: "Recycling", credit_to: "wren" }) }.to raise_error(
+          /already marked done .* \(#{recorder.first_name} marked it for them\)/,
+        )
+        expect(chore.chore_completions.count).to eq(1)
+      end
+
+      # Two people doing the same chore is two rows, and always was - the
+      # duplicate is per PERSON.
+      it "lets a housemate do the one the recorder already did" do
+        complete({ chore: "Recycling" })
+
+        expect { complete({ chore: "Recycling", credit_to: "wren" }) }.not_to raise_error
+        expect(chore.chore_completions.count).to eq(2)
+      end
+
+      # The day the row would LAND on, not today. Yesterday is worked out in the
+      # person's zone because `ChoreDay` is (4am America/Denver boundary).
+      it "reads the backdated day rather than the clock" do
+        yesterday = recorder.timezone { (Time.current - 1.day).change(hour: 14) }.iso8601
+
+        complete({ chore: "Recycling", at: yesterday, credit_to: "wren" })
+
+        again = { chore: "Recycling", at: yesterday, credit_to: "wren" }
+        expect { complete(again) }.to raise_error(/already marked done/)
+        expect { complete({ chore: "Recycling", credit_to: "wren" }) }.not_to raise_error
+      end
+
+      # A chore meant to be done several times a day says so, and for those a
+      # second row IS the point.
+      it "leaves a chore with a daily target alone" do
+        water = household.chores.create!(created_by_user: recorder, name: "Water", target_count: 4)
+        complete({ chore: "Water" })
+
+        expect { complete({ chore: "Water" }) }.not_to raise_error
+        expect(water.chore_completions.count).to eq(2)
+      end
+    end
+  end
+
+  # An edit that changes nothing refuses rather than reporting success.
+  describe "edit_chore with no field to change" do
+    let!(:chore) {
+      create(:chore, created_by_user: user, chore_household: household, name: "Charge Villager Car")
+    }
+
+    def confirm(payload) = Familiar::Talents[:edit_chore][:confirm].call(payload, ctx)
+
+    it "refuses, naming the chore it meant, and leaves it untouched", :aggregate_failures do
+      expect {
+        expect { confirm(chore: "villager car") }.to raise_error(/Charge Villager Car/)
+      }.not_to(change { chore.reload.updated_at })
+    end
+
+    # Everything the talent can actually change has to count as a reason to run.
+    it "runs when any field it can change was given", :aggregate_failures do
+      {
+        name:     "Charge The Car",
+        schedule: "every sunday",
+        due:      "2026-09-01",
+        assignee: user.first_name,
+        priority: "high",
+        disabled: "true",
+      }.each do |field, value|
+        expect { confirm(chore: "villager car", field => value) }.not_to raise_error, field.to_s
+      end
+    end
+
+    # The guard is about an EMPTY edit, not an invalid one.
+    it "still refuses a priority it doesn't recognize on its own terms" do
+      expect { confirm(chore: "villager car", priority: "urgent") }.to raise_error(/unknown priority/)
     end
   end
 end

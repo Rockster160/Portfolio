@@ -20,7 +20,7 @@ RSpec.describe "Forms that keep autofill", type: :request do
   it "doesn't keep it on the Account page", :aggregate_failures do
     user = create(:user)
     user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
     get account_path
 
     expect(response).to have_http_status(:ok)
@@ -33,7 +33,7 @@ RSpec.describe "Forms that keep autofill", type: :request do
   it "turns it off on the spell editor and the builder pages", :aggregate_failures do
     user = create(:user)
     user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
     MealBuilder.create!(user: user, name: "Food", items: [])
 
     get new_arcana_spell_path

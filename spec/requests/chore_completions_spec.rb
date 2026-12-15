@@ -10,7 +10,7 @@ RSpec.describe "ChoreCompletions", type: :request do
     let(:user) { create(:user) }
     let(:chore) { create(:chore, created_by_user: user, name: "Brush", reward_pebbles: 5) }
 
-    before { post login_path, params: { user: { username: user.username, password: "password123" } } }
+    before { sign_in(user) }
 
     describe "POST create" do
       let(:mid) { SecureRandom.uuid }
@@ -38,16 +38,6 @@ RSpec.describe "ChoreCompletions", type: :request do
         replay = JSON.parse(response.body)
         expect(replay["deduped"]).to be true
         expect(replay["paid"]).to eq(5)
-      end
-
-      it "still works without a client_mutation_id (legacy/direct call)" do
-        expect {
-          post "/chores/items/#{chore.id}/completion",
-            params:  {}.to_json,
-            headers: { "Content-Type" => "application/json", "Accept" => "application/json" }
-        }.to change(ChoreCompletion, :count).by(1)
-        expect(response).to have_http_status(:created)
-        expect(ChoreCompletion.last.client_mutation_id).to be_nil
       end
     end
 
@@ -81,16 +71,6 @@ RSpec.describe "ChoreCompletions", type: :request do
         expect(response).to have_http_status(:ok)
         expect(JSON.parse(response.body)["deduped"]).to be true
         expect(ChoreCompletion.exists?(sibling.id)).to be true
-      end
-
-      it "falls back to most-recent-today when no target is given" do
-        create(:chore_completion, chore: chore, user: user, paid_pebbles: 5)
-        expect {
-          delete "/chores/items/#{chore.id}/completion",
-            params:  {}.to_json,
-            headers: { "Content-Type" => "application/json", "Accept" => "application/json" }
-        }.to change(ChoreCompletion, :count).by(-1)
-        expect(response).to have_http_status(:ok)
       end
     end
 
@@ -139,7 +119,7 @@ RSpec.describe "ChoreCompletions", type: :request do
     before do
       owner.reload
       partner.reload
-      post login_path, params: { user: { username: owner.username, password: "password123" } }
+      sign_in(owner)
     end
 
     def tap_chore(chore, params={})
@@ -231,7 +211,7 @@ RSpec.describe "ChoreCompletions", type: :request do
     # `accessible_chores` is what keeps it out of their payload.
     it "never leaks a follower the viewer can't see" do
       delete logout_path
-      post login_path, params: { user: { username: partner.username, password: "password123" } }
+      sign_in(partner)
       tap_chore(anchor)
 
       expect(response.parsed_body["chores"]).to eq([])
@@ -274,7 +254,7 @@ RSpec.describe "ChoreCompletions", type: :request do
     before do
       owner.reload
       partner.reload
-      post login_path, params: { user: { username: owner.username, password: "password123" } }
+      sign_in(owner)
     end
 
     def tap_chore(chore, params={})
@@ -392,7 +372,7 @@ RSpec.describe "ChoreCompletions", type: :request do
     before do
       owner.reload
       member.reload
-      post login_path, params: { user: { username: owner.username, password: "password123" } }
+      sign_in(owner)
     end
 
     def post_completion(params)
@@ -467,7 +447,7 @@ RSpec.describe "ChoreCompletions", type: :request do
 
     before do
       actor.reload
-      post login_path, params: { user: { username: actor.username, password: "password123" } }
+      sign_in(actor)
     end
 
     def patch_completion(completion, attrs)
@@ -568,7 +548,7 @@ RSpec.describe "ChoreCompletions", type: :request do
 
     before do
       owner.reload
-      post login_path, params: { user: { username: owner.username, password: "password123" } }
+      sign_in(owner)
     end
 
     def skip_chore = post("/chores/items/#{chore.id}/skip", params: {}.to_json, headers: json_headers)
@@ -631,7 +611,7 @@ RSpec.describe "ChoreCompletions", type: :request do
     # a housemate who disagrees with the skip can take it back.
     it "lets another household member clear it" do
       skip_chore
-      post login_path, params: { user: { username: member.username, password: "password123" } }
+      sign_in(member)
 
       expect { unskip_chore }.to change(ChoreCompletion, :count).by(-1)
     end

@@ -5,7 +5,7 @@ require "rails_helper"
 # apart from the other two - one chip over all of them would say the work had
 # finished while two thirds of it ran.
 RSpec.describe TranscriptDebriefWorker do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
   let(:job) { user.job_applications.create!(company: "Podium", role: "Staff Engineer") }
   let(:transcript) {
     job.transcripts.create!(

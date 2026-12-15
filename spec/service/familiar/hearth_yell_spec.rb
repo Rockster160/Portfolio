@@ -145,4 +145,21 @@ RSpec.describe Familiar::HearthYell do
       expect(described_class.wire(office.reload)).not_to be_empty
     end
   end
+
+  # Familiar::HearthSound turns what a spell hands over into notes the browser's
+  # beeps can play: [milliseconds, hertz, volume, wave].
+  describe "the notes a sound plays" do
+    it "keeps playable notes, reins in the rest, and plays nothing from a name" do
+      notes = ->(sound) { Familiar::HearthSound.notes(sound) }
+      wild  = [[60_000, 90_000, 4, "kazoo"], [-5, 440, 1, "sine"]]
+
+      expect(notes.call([[400, 392, 0.9, "Sine"], [200, 0, 0, nil]])).to eq(
+        [[400, 392.0, 0.9, "sine"], [200, 0, 0, nil]],
+      )
+      expect(notes.call(wild)).to eq([[10_000, 20_000.0, 1.0, "sine"]])
+      expect(notes.call([300, 440, 0.5, "square"])).to eq([[300, 440.0, 0.5, "square"]])
+      expect(notes.call("nap")).to eq([])
+      expect(notes.call(nil)).to eq([])
+    end
+  end
 end

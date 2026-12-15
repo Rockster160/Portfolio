@@ -8,10 +8,10 @@ RSpec.describe "Building a ritual", type: :request do
   let(:user) { User.me }
   let!(:chore) { create(:chore, created_by_user: user, name: "Load Dishes", recurrence: { "freq" => "daily" }) }
 
-  def sign_in
-    user.update!(password: "password123", password_confirmation: "password123")
+  # Familiar answers only on its own subdomain.
+  def sign_in(account=user)
     host! "familiar.example.com"
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    super(account)
   end
 
   before { sign_in }

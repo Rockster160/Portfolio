@@ -1,8 +1,9 @@
 require "rails_helper"
 
 RSpec.describe Chore, type: :model do
+  let(:user) { create(:user) }
+
   describe "visibility + relative scheduling" do
-    let(:user) { create(:user) }
     let(:today) { ChoreDay.current(user) }
 
     # `matches_day?` answers "can this be done today". `strictly_matches_day?`
@@ -196,7 +197,6 @@ RSpec.describe Chore, type: :model do
   end
 
   describe "marked_due" do
-    let(:user) { create(:user) }
     let(:chore) { create(:chore, created_by_user: user) }
 
     describe "ChoreCompletion does NOT clear the stamp synchronously" do
@@ -213,10 +213,43 @@ RSpec.describe Chore, type: :model do
         expect(chore.reload.marked_due_at).to be_present
       end
     end
+
+    it "hides a chore marked due in the future from Today, whatever its schedule", :aggregate_failures do
+      [
+        [{ one_off: true, marked_due_at: 3.days.from_now }, false],
+        [{ one_off: true, marked_due_at: Time.current }, true],
+        [{ one_off: false, recurrence: { freq: "daily" }, marked_due_at: 3.days.from_now }, false],
+        [{ one_off: false, recurrence: { freq: "daily" }, marked_due_at: nil }, true],
+      ].each do |attrs, visible|
+        chore = create(:chore, created_by_user: user, **attrs)
+        expect(ChoreSerializer.new(chore, viewer: user).as_json[:today_visible]).to eq(visible), attrs.inspect
+      end
+    end
+  end
+
+  describe "Arcana invocations" do
+    # A completion makes its own :chore_completion invocation; the mark it leaves
+    # is cleared at the next-day rollover without firing :unmarked_due.
+    it "fires `chore` with the action each lifecycle write stands for" do
+      fired = []
+      allow(::Arcana).to receive(:invoke) { |_u, scope, payload, **|
+        fired << [payload[:action], payload[:name]] if scope == :chore
+      }
+
+      chore = create(:chore, created_by_user: user, name: "V")
+      chore.update!(name: "Vacuum")
+      chore.update!(marked_due_at: Time.current)
+      create(:chore_completion, chore: chore, user: user)
+      chore.update!(marked_due_at: nil)
+      chore.update!(archived_at: Time.current)
+      chore.destroy!
+
+      expect(fired.map(&:first)).to eq(%i[created updated marked_due unmarked_due archived destroyed])
+      expect(fired.first.last).to eq("V")
+    end
   end
 
   describe "priority" do
-    let(:user) { create(:user) }
 
     it "orders by the raw column with critical first" do
       none     = create(:chore, created_by_user: user, priority: :none)
@@ -251,7 +284,6 @@ RSpec.describe Chore, type: :model do
   end
 
   describe "target_count" do
-    let(:user) { create(:user) }
 
     it "accepts 1 through 99 only", :aggregate_failures do
       { 0 => false, -1 => false, 1 => true, 99 => true, 100 => false }.each do |count, valid|
@@ -393,7 +425,6 @@ RSpec.describe Chore, type: :model do
   end
 
   describe "households and balances" do
-    let(:user) { create(:user) }
 
     it "ChoreDay returns date in user tz using 4am cutoff" do
       travel_to Time.zone.local(2026, 5, 28, 3, 30, 0) do
@@ -430,7 +461,6 @@ RSpec.describe Chore, type: :model do
   end
 
   describe "#link_url" do
-    let(:user) { create(:user) }
 
     def link_for(notes)
       build(:chore, created_by_user: user, notes: notes).link_url
@@ -444,6 +474,417 @@ RSpec.describe Chore, type: :model do
     it "is nil when the notes carry no address" do
       expect(link_for("call the plumber")).to be_nil
       expect(link_for(nil)).to be_nil
+    end
+  end
+
+  describe "priority bumps and escalation" do
+    let(:chore) { create(:chore, created_by_user: user, name: "Trim Fae Nails", priority: :normal) }
+
+    it "ranks at the bump until it's next done, and again if that's taken back", :aggregate_failures do
+      chore.bump_priority!(:high)
+      expect(chore.effective_priority).to eq("high")
+      expect(chore.priority).to eq("normal")
+
+      completion = ChoreCompleter.new(chore, user).call.completion
+      expect(chore.reload.effective_priority).to eq("normal")
+
+      completion.destroy!
+      expect(chore.reload.effective_priority).to eq("high")
+    end
+
+    it "never ranks a chore below its own priority" do
+      chore.update!(priority: :critical)
+      chore.bump_priority!(:high)
+
+      expect(chore.effective_priority).to eq("critical")
+    end
+
+    it "takes a bump off with none, and refuses a level that isn't one", :aggregate_failures do
+      chore.bump_priority!(:high)
+      chore.bump_priority!("none")
+
+      expect(chore.reload.priority_bump).to be_nil
+      expect(chore.effective_priority).to eq("normal")
+      expect { chore.bump_priority!("asap") }.to raise_error(ArgumentError)
+    end
+
+    describe "escalating after a wait" do
+      let(:tuesday) { Date.new(2026, 12, 15) }
+
+      before {
+        chore.update!(
+          recurrence:          { freq: "weekly", by_day: ["tue"] },
+          escalate_after_days: 7,
+          escalate_to:         :high,
+        )
+        create(
+          :chore_completion,
+          chore:        chore,
+          user:         user,
+          day_key:      tuesday - 14,
+          completed_at: ChoreDay.starts_at(tuesday - 14, user) + 8.hours,
+        )
+      }
+
+      def row_on(day)
+        travel_to(ChoreDay.starts_at(day, user) + 6.hours) {
+          ChoreSerializer.new(chore.reload, viewer: user, day: day).as_json
+        }
+      end
+
+      # Missed on the 8th, so on the 15th it has waited seven days, counted
+      # from the first day it was missed rather than the latest.
+      it "rises once it has waited the set days, keeping its own priority for the form", :aggregate_failures do
+        expect(row_on(tuesday - 1)).to include(priority: "normal", priority_rank: 2)
+
+        row = row_on(tuesday)
+        expect(row).to include(priority: "high", priority_rank: 3, base_priority: "normal")
+      end
+
+      it "drops back the moment it's done" do
+        travel_to(ChoreDay.starts_at(tuesday, user) + 6.hours) { ChoreCompleter.new(chore, user).call }
+
+        expect(row_on(tuesday)[:priority]).to eq("normal")
+      end
+    end
+  end
+
+  describe "letting a scheduled day go when it was just done" do
+    let(:tuesday) { Date.new(2026, 12, 15) }
+    let(:chore) {
+      create(
+        :chore,
+        created_by_user: user,
+        name:            "Go get mail",
+        recurrence:      { freq: "weekly", by_day: ["tue"] },
+      )
+    }
+
+    around { |example| travel_to(Time.zone.local(2026, 12, 15, 12)) { example.run } }
+
+    def done_on(date)
+      create(
+        :chore_completion,
+        chore:        chore,
+        user:         user,
+        day_key:      date,
+        completed_at: ChoreDay.starts_at(date, user) + 8.hours,
+      )
+    end
+
+    def row_on(day)
+      ChoreSerializer.new(chore.reload, viewer: user, day: day).as_json
+    end
+
+    it "comes due on its day anyway without the rule", :aggregate_failures do
+      done_on(tuesday - 1)
+
+      expect(chore.matches_day?(tuesday, user)).to be(true)
+      expect(row_on(tuesday)[:due_today]).to be(true)
+    end
+
+    it "lets the day go when it was done within the window before it", :aggregate_failures do
+      chore.update!(skip_if_done_within_days: 1)
+      done_on(tuesday - 1)
+
+      expect(chore.matches_day?(tuesday, user)).to be(false)
+      expect(row_on(tuesday)).to include(due_today: false, today_visible: false)
+      expect(row_on(tuesday + 1)[:today_visible]).to be(false)
+      expect(chore.matches_day?(tuesday + 7, user)).to be(true)
+    end
+
+    it "keeps a day it was done before the window opened" do
+      chore.update!(skip_if_done_within_days: 1)
+      done_on(tuesday - 2)
+
+      expect(chore.matches_day?(tuesday, user)).to be(true)
+    end
+
+    it "counts a completion on the day itself as that day's own" do
+      chore.update!(skip_if_done_within_days: 1)
+      done_on(tuesday)
+
+      expect(chore.matches_day?(tuesday, user)).to be(true)
+    end
+
+    it "lets the day go on the upcoming calendar too" do
+      chore.update!(skip_if_done_within_days: 2)
+      done_on(tuesday + 5)
+
+      expect(chore.upcoming_days(from: tuesday, days: 14, user: user)).to eq([tuesday, tuesday + 14])
+    end
+  end
+
+  # `dismissed_until` is read against the CHORE-DAY, not the clock, and that is
+  # the whole reason there is no cleanup job: a wave-off expires because the day
+  # moved on, so nothing has to go round clearing it. Which means the 4am cutoff
+  # is load-bearing here, and this is where it gets pinned down.
+  describe "dismissal" do
+    let(:chore) { build(:chore, created_by_user: user, name: "Vacuum") }
+
+    describe "#dismissed?" do
+      # Inclusive on purpose: a chore waved off "for today" carries today, and
+      # today is the day it isn't being asked about.
+      it "holds through the day it was made on and no further", :aggregate_failures do
+        expect(chore.dismissed?(user)).to be(false)
+
+        chore.dismissed_until = ChoreDay.current(user)
+        expect(chore.dismissed?(user)).to be(true)
+
+        chore.dismissed_until = ChoreDay.current(user) - 1
+        expect(chore.dismissed?(user)).to be(false)
+      end
+
+      # 3am is still yesterday to a chore, so a wave-off made at 11pm has to
+      # survive until the 4am cutoff rather than expiring at midnight. Getting
+      # this wrong puts the chore back on the hearth in the middle of the night.
+      it "survives midnight and ends at the 4am cutoff" do
+        day = Date.new(2026, 10, 10)
+        chore.dismissed_until = day
+        zone = ActiveSupport::TimeZone["America/Denver"]
+
+        expect(chore.dismissed?(user, at: zone.local(2026, 10, 10, 23, 30))).to be(true)
+        expect(chore.dismissed?(user, at: zone.local(2026, 10, 11, 3, 30))).to be(true)
+        expect(chore.dismissed?(user, at: zone.local(2026, 10, 11, 4, 30))).to be(false)
+      end
+    end
+
+    describe ".dismissed_until_for" do
+      let(:today) { ChoreDay.current(user) }
+
+      # A month is a calendar month rather than 30 days, and a string span arrives
+      # from params as readily as a symbol.
+      it "lands each span on the chore-day it reaches", :aggregate_failures do
+        expect(described_class.dismissed_until_for(:day, user)).to eq(today)
+        expect(described_class.dismissed_until_for(:week, user)).to eq(today + 7)
+        expect(described_class.dismissed_until_for(:month, user)).to eq(today + 1.month)
+        expect(described_class.dismissed_until_for("week", user)).to eq(today + 7)
+      end
+
+      it "raises on a span it doesn't know rather than picking one" do
+        expect { described_class.dismissed_until_for(:fortnight, user) }
+          .to raise_error(ArgumentError, /fortnight/)
+      end
+    end
+
+    describe ".tagged" do
+      it "matches any of a chore's groups however it was typed, and nothing for an unused one", :aggregate_failures do
+        home = create(:chore, created_by_user: user, name: "Vacuum", tags: ["Home"])
+        multi = create(:chore, created_by_user: user, name: "Dishes", tags: ["Home", "Chores"])
+        create(:chore, created_by_user: user, name: "Feed Whisper", tags: ["Pets"])
+
+        expect(described_class.tagged("  HOME ")).to contain_exactly(home, multi)
+        expect(described_class.tagged("chores")).to eq([multi])
+        expect(described_class.tagged(["Errands", "Home"])).to contain_exactly(home, multi)
+        expect(described_class.tagged("Workshop")).to eq([])
+      end
+    end
+
+    describe "tag normalization on write" do
+      it "trims, drops blanks, and de-dupes case-insensitively keeping the first" do
+        chore = create(:chore, created_by_user: user, name: "Vacuum",
+          tags: [" Home ", "home", "", "Chores"])
+
+        expect(chore.reload.tags).to eq(["Home", "Chores"])
+      end
+    end
+
+    describe ".tag_names" do
+      it "lists each group once, ordered by how it reads" do
+        create(:chore, created_by_user: user, name: "Vacuum", tags: ["home"])
+        create(:chore, created_by_user: user, name: "Dishes", tags: ["home"])
+        create(:chore, created_by_user: user, name: "Plants", tags: ["Pets"])
+        create(:chore, created_by_user: user, name: "Nothing", tags: [])
+
+        expect(described_class.tag_names).to eq(["home", "Pets"])
+      end
+    end
+  end
+
+  describe "sub-chores" do
+    let(:parent) {
+      create(:chore, created_by_user: user, name: "Projects", reward_pebbles: 5, one_off: false)
+    }
+
+    it "takes a recurring item, but never under a sub-chore, a one-off or another household", :aggregate_failures do
+      expect(build(:chore, created_by_user: user, parent_chore: parent, one_off: false)).to be_valid
+
+      first_sub = create(:chore, created_by_user: user, parent_chore: parent, one_off: true)
+      one_off_parent = create(:chore, created_by_user: user, one_off: true)
+      foreign_parent = create(:chore, created_by_user: create(:user), one_off: false)
+      [first_sub, one_off_parent, foreign_parent].each do |bad_parent|
+        sub = build(:chore, created_by_user: user, parent_chore: bad_parent, one_off: true)
+        expect(sub).not_to be_valid
+        expect(sub.errors[:parent_chore_id]).to be_present
+      end
+    end
+
+    describe "cascade archive" do
+      it "archives live sub-chores when the parent is archived" do
+        sub_a = create(:chore, created_by_user: user, parent_chore: parent, one_off: true)
+        sub_b = create(:chore, created_by_user: user, parent_chore: parent, one_off: true)
+        parent.update!(archived_at: Time.current)
+        expect(sub_a.reload.archived_at).to be_present
+        expect(sub_b.reload.archived_at).to be_present
+      end
+    end
+
+    describe ChoreCompleter, "with sub-chores" do
+      let(:sub) { create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3, icon: "🛠️") }
+
+      it "records the leaf as chore_id and denormalizes the parent" do
+        result = described_class.new(sub, user).call
+        completion = result.completion
+        expect(completion.chore_id).to eq(sub.id)
+        expect(completion.parent_chore_id).to eq(parent.id)
+        expect(completion.paid_pebbles).to eq(3) # sub's reward, not parent's
+      end
+
+      it "bubbles up the sub-chore's own hot multiplier into the parent-credited completion" do
+        create(:chore_hot_pick, chore: sub, multiplier: 3.0, day_key: ChoreDay.current(user))
+        result = described_class.new(sub, user).call
+        expect(result.completion.hot_multiplier).to eq(3.0)
+        expect(result.completion.paid_pebbles).to eq(9) # 3 * 3.0
+        expect(result.completion.metadata["hot_pick"]).to eq(true)
+      end
+
+      it "falls back to the parent's hot pick if the sub-chore isn't a hot pick" do
+        create(:chore_hot_pick, chore: parent, multiplier: 2.0, day_key: ChoreDay.current(user))
+        result = described_class.new(sub, user).call
+        expect(result.completion.hot_multiplier).to eq(2.0)
+        expect(result.completion.paid_pebbles).to eq(6) # sub.reward (3) * parent's 2.0
+      end
+
+      it "inherits the parent's threshold VALUE but keeps the timer per-leaf" do
+        parent.update!(threshold_seconds: 6 * 3600)
+        base = Time.current
+        sub_a = create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3)
+        sub_b = create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3)
+        travel_to(base) { described_class.new(sub_a, user).call }
+        travel_to(base + 3.hours) {
+          # Tapping sub_a again inside its 6h window skips — its own timer.
+          expect(described_class.new(sub_a, user).call).to be_skipped
+          # But sub_b is a different leaf — its own timer hasn't started, so it pays.
+          result = described_class.new(sub_b, user).call
+          expect(result).not_to be_skipped
+          expect(result.completion.paid_pebbles).to eq(3)
+        }
+      end
+
+      it "day-reset cooldown (parent threshold=-1) applies per leaf" do
+        parent.update!(threshold_seconds: Chore::THRESHOLD_DAY_RESET)
+        # Both taps have to land on the same CHORE day, which rolls at 4am — so
+        # "now" plus three hours is only the same day if you don't run the suite
+        # between about 1am and 4am. Pin it to the middle of a day instead.
+        base = Time.current.change(hour: 12)
+        sub_a = create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3)
+        sub_b = create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3)
+        travel_to(base) { described_class.new(sub_a, user).call }
+        travel_to(base + 3.hours) {
+          # Second sub_a tap same day → skipped by its own day-reset cooldown.
+          expect(described_class.new(sub_a, user).call).to be_skipped
+          # sub_b is untapped today — day-reset is per-leaf, so it still pays.
+          expect(described_class.new(sub_b, user).call).not_to be_skipped
+        }
+      end
+
+      it "advances the PARENT's streak, not a sub-chore-specific one" do
+        described_class.new(sub, user).call
+        expect(ChoreStreak.find_by(user: user, chore: parent)&.current_streak).to eq(1)
+        expect(ChoreStreak.find_by(user: user, chore: sub)).to be_nil
+      end
+
+      it "keeps marked_due intact on completion (cleared at next-day rollover instead)" do
+        parent.update!(marked_due_at: 1.day.ago)
+        sub.update!(marked_due_at: 1.day.ago)
+        described_class.new(sub, user).call
+        # Sync clear would break the lock-at-4am contract on Today; the
+        # ChoreDailyResetWorker handles cleanup.
+        expect(parent.reload.marked_due_at).to be_present
+        expect(sub.reload.marked_due_at).to be_present
+      end
+    end
+
+    describe ChoreSerializer, "for sub-chores" do
+      let(:sub) { create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3) }
+
+      it "each sub-chore's count is scoped to its own taps; parent rolls up across siblings" do
+        sibling = create(:chore, created_by_user: user, parent_chore: parent, one_off: true, reward_pebbles: 3)
+        ChoreCompleter.new(sibling, user).call
+
+        ctx = ChoreSerializerContext.for_user(user)
+        sub_json = ChoreSerializer.new(sub, viewer: user, ctx: ctx).as_json
+        sibling_json = ChoreSerializer.new(sibling, viewer: user, ctx: ctx).as_json
+        parent_json = ChoreSerializer.new(parent, viewer: user, ctx: ctx).as_json
+
+        expect(sub_json[:done_count_today]).to eq(0)
+        expect(sibling_json[:done_count_today]).to eq(1)
+        # Parent's done_count rolls up the sub-mediated completion.
+        expect(parent_json[:done_count_today]).to eq(1)
+      end
+
+      it "exposes the parent's threshold / sharing_mode and surfaces parent_chore_id" do
+        parent.update!(threshold_seconds: 7200, sharing_mode: :household)
+        sub.update!(threshold_seconds: nil)
+        json = ChoreSerializer.new(sub, viewer: user).as_json
+        expect(json[:threshold_seconds]).to eq(7200)
+        expect(json[:sharing_mode]).to eq("household")
+        expect(json[:parent_chore_id]).to eq(parent.id)
+      end
+
+      # The card must show the cooldown the completer will actually
+      # enforce. ChoreCompleter resolves `tapped.threshold_seconds.presence
+      # || credit.threshold_seconds`, so a sub-chore that carries its own
+      # value keeps it — inheriting the parent's here would render "no
+      # cooldown" on a sub the completer still gates.
+      it "prefers the sub-chore's OWN threshold over the parent's when set" do
+        parent.update!(threshold_seconds: nil)
+        sub.update!(threshold_seconds: 43_200)
+        json = ChoreSerializer.new(sub, viewer: user).as_json
+        expect(json[:threshold_seconds]).to eq(43_200)
+        expect(json[:cooldown_kind]).to eq(:fixed)
+      end
+
+      # The flame has to promise what the tap will pay. ChoreCompleter falls
+      # back to the parent's pick for any sub-chore tap, so a sub under a hot
+      # parent earns the multiplier whether or not it shows it — and until it
+      # showed it, the only card wearing the badge was one the person doesn't
+      # tap.
+      it "wears the parent's hot multiplier without joining the Hot strip" do
+        create(:chore_hot_pick, chore: parent, multiplier: 2.0, day_key: ChoreDay.current(user))
+
+        ctx = ChoreSerializerContext.for_user(user)
+        sub_json = ChoreSerializer.new(sub, viewer: user, ctx: ctx).as_json
+        parent_json = ChoreSerializer.new(parent, viewer: user, ctx: ctx).as_json
+
+        expect(sub_json[:hot_multiplier]).to eq(2.0)
+        expect(sub_json[:hot_pick]).to be(false)
+        expect(parent_json[:hot_multiplier]).to eq(2.0)
+        expect(parent_json[:hot_pick]).to be(true)
+      end
+
+      it "keeps its own hot multiplier when it holds a pick of its own" do
+        create(:chore_hot_pick, chore: parent, multiplier: 2.0, day_key: ChoreDay.current(user))
+        create(:chore_hot_pick, chore: sub, multiplier: 3.0, day_key: ChoreDay.current(user))
+
+        json = ChoreSerializer.new(sub, viewer: user, ctx: ChoreSerializerContext.for_user(user)).as_json
+        expect(json[:hot_multiplier]).to eq(3.0)
+        expect(json[:hot_pick]).to be(true)
+      end
+
+      it "leaves a chore with no pick anywhere in the family cold" do
+        json = ChoreSerializer.new(sub, viewer: user, ctx: ChoreSerializerContext.for_user(user)).as_json
+        expect(json[:hot_multiplier]).to be_nil
+        expect(json[:hot_pick]).to be(false)
+      end
+
+      it "falls through to the parent's day-reset sentinel when the sub has none" do
+        parent.update!(threshold_seconds: Chore::THRESHOLD_DAY_RESET)
+        sub.update!(threshold_seconds: nil)
+        json = ChoreSerializer.new(sub, viewer: user).as_json
+        expect(json[:threshold_seconds]).to eq(Chore::THRESHOLD_DAY_RESET)
+        expect(json[:cooldown_kind]).to eq(:day_reset)
+      end
     end
   end
 end

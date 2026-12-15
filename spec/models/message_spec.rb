@@ -14,10 +14,11 @@
 #  updated_at           :datetime         not null
 #  conversation_id :bigint           not null
 #
+
 require "rails_helper"
 
 RSpec.describe Message, type: :model do
-  let(:user) { User.me }
+  let(:user) { create(:user) }
 
   # A usage row is what a turn COST, and the money is a true fact about the day
   # whether or not the message it was earned on survives.

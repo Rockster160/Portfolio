@@ -9,7 +9,7 @@ RSpec.describe "Lists shell", type: :request do
 
   before do
     allow(::Arcana).to receive(:invoke)
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
   end
 
   def post_json(path, body)

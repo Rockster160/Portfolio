@@ -220,7 +220,8 @@ RSpec.describe SimpleFin::AmazonEnrichment do
       }],
     )
 
-    expect(BankTransaction.find_by(simplefin_id: "TRN-NEW").metadata.dig("amazon", "order_id"))
-      .to eq("112-6608200-0828238")
+    expect(BankTransaction.find_by(simplefin_id: "TRN-NEW").metadata.dig("amazon", "order_id")).to(
+      eq("112-6608200-0828238"),
+    )
   end
 end

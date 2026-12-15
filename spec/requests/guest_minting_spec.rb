@@ -68,7 +68,7 @@ RSpec.describe "Guest account minting", type: :request do
 
     it "serves a JSON fetch for a signed-in account" do
       user = create(:user)
-      post login_path, params: { user: { username: user.username, password: "password123" } }
+      sign_in(user)
 
       get "/agenda/sync/bootstrap", headers: {
         "Accept"         => "application/json",

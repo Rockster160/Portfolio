@@ -14,7 +14,7 @@ RSpec.describe "Omen dismissal", type: :request do
     allow(MonitorChannel).to receive(:broadcast_to)
     allow(WebPushNotifications).to receive(:send_to_familiar)
     user.update!(password: "password123", password_confirmation: "password123")
-    post login_path, params: { user: { username: user.username, password: "password123" } }
+    sign_in(user)
   end
 
   def raise_omen(key, body)

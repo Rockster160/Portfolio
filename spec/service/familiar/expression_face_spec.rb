@@ -4,8 +4,7 @@ require "chunky_png"
 RSpec.describe Familiar::ExpressionState do
   before { allow(MonitorChannel).to receive(:broadcast_to) }
 
-  # Pet state (theme + expression) now lives on the familiar-mode conversation,
-  # not the user — so every case runs against a familiar conversation.
+  # The pet's theme and expression live on the familiar conversation.
   def familiar_convo(user, theme)
     convo = user.conversations.create!(mode: :familiar)
     convo.update!(familiar_theme: theme)
@@ -46,9 +45,8 @@ RSpec.describe Familiar::ExpressionState do
     convo = familiar_convo(create(:user), "byte")
     convo.update_column(:familiar_expression, "nerd")
 
-    # Every non-turn-start event just settles: re-broadcasts the STORED mood
-    # (clearing any thinking overlay) without changing it. This is the fix for
-    # "the face changed for a second then reverted".
+    # Every event but a turn starting re-broadcasts the STORED mood, clearing
+    # any thinking overlay, so a face never flashes and then reverts.
     %i[turn_ended_clean proposals_awaiting proposals_executed proposals_cancelled talent_failed idle_long].each do |event|
       described_class.transition!(convo, event)
       expect(convo.reload.familiar_expression).to eq("nerd"), "#{event} moved the mood"
@@ -96,11 +94,10 @@ RSpec.describe Familiar::ExpressionState do
     expect(convo.reload.familiar_expression).to eq("happy")   # unchanged — rejected
   end
 
-  # Faces are driven entirely off the art on disk now: the hero paints the
-  # resolved image for the current expression (FamiliarHelper#familiar_face_paths feeds
-  # familiar/hero.js), with no per-theme list in the stylesheet to keep in step. So
-  # the invariants are about the folder and the sentiment map, not CSS — and
-  # they hold for every companion, including one added with no code touched.
+  # Faces are driven off the art on disk: the hero paints the resolved image for
+  # the current expression, with no per-theme list in the stylesheet. So the
+  # invariants are about the folder and the sentiment map, and they hold for
+  # every companion, including one added with no code touched.
   describe "the face art and the sentiment map" do
     # Every pet needs a neutral face (the resting default and resolver
     # fallback), a summary for each selectable face, and a thinking pose it has
@@ -154,52 +151,39 @@ RSpec.describe Familiar::ExpressionState do
     end
   end
 
-  # Byte used to be drawn in two layers: a faceless `body.png` slime with the
-  # eyes and mouth as a small transparent overlay on top. Every face is a
-  # COMPLETE character now — slime, expression, bubbles, puddle, the lot — which
-  # is what Moss, Suki and Glimmer always were, and the body layer is gone.
-  #
-  # Two things have to hold for a set drawn that way, and neither is visible in
-  # a filename. A face that still carries only the eyes and mouth would render
-  # as features floating on nothing; and a face placed anywhere but on the
-  # others\' footprint makes the pet jump size and position as its mood changes.
+  # Every Byte face is a complete character (slime, expression, puddle), not an
+  # eyes-and-mouth overlay on a separate body. A face that is only features
+  # renders floating on nothing, and a face off the shared footprint makes the
+  # pet jump size and position as its mood changes. Each PNG is decoded once,
+  # since decoding is the whole cost of this check.
   describe "Byte's full-character faces" do
-    faces = Rails.root.glob("app/assets/images/familiar/byte/face_*.png")
+    def opaque?(pixel) = ChunkyPNG::Color.a(pixel) > 128
 
-    def alpha_rows(image)
-      (0...image.height).select { |y|
-        (0...image.width).any? { |x| ChunkyPNG::Color.a(image[x, y]) > 128 }
+    def lowest_opaque_row(image)
+      (image.height - 1).downto(0).find { |y|
+        (0...image.width).any? { |x| opaque?(image[x, y]) }
       }
     end
 
-    it "draws a whole character in every one, not an overlay" do
-      # Measured on a downsample — the question is 3% of the frame versus 30%,
-      # and decoding half a million pixels a face to answer it is a waste. The
-      # line sits well below a standing body because a pose can lower it
-      # without making it an overlay: asleep and flattened, the whole slime
-      # covers about a fifth.
-      thin = faces.filter_map { |path|
-        small = ChunkyPNG::Image.from_file(path).resample_nearest_neighbor(180, 180)
-        cover = small.pixels.count { |px| ChunkyPNG::Color.a(px) > 128 } / (180.0 * 180)
-        next if cover >= 0.12
+    it "draws a whole character in every one, standing on the same baseline", :aggregate_failures do
+      problems = Rails.root.glob("app/assets/images/familiar/byte/face_*.png").filter_map { |path|
+        image = ChunkyPNG::Image.from_file(path)
+        # 3% of the frame against 30% is the question, so a downsample answers
+        # it. The line is well under a standing body because a pose can lower
+        # it: asleep and flattened, the slime covers about a fifth.
+        small = image.resample_nearest_neighbor(180, 180)
+        cover = small.pixels.count { |pixel| opaque?(pixel) } / (180.0 * 180)
+        # 555 on the 720 canvas; the number matters less than every face sharing it.
+        bottom = lowest_opaque_row(image)
 
-        "#{path.basename} covers #{(cover * 100).round(1)}% of its frame"
+        if cover < 0.12
+          "#{path.basename} covers #{(cover * 100).round(1)}% of its frame, like an overlay"
+        elsif !(553..559).cover?(bottom)
+          "#{path.basename} sits its puddle at y=#{bottom}, so the pet hops when the mood changes"
+        end
       }
 
-      expect(thin).to eq([]), "these look like the old eyes-and-mouth overlays:\n#{thin.join("\n")}"
-    end
-
-    it "stands every one on the same baseline" do
-      # 555 on the 720 canvas, inherited from the `body.png` the first four were
-      # aligned to. The number matters less than every face sharing it.
-      off = faces.filter_map { |path|
-        bottom = alpha_rows(ChunkyPNG::Image.from_file(path)).last
-        next if (553..559).cover?(bottom)
-
-        "#{path.basename} sits its puddle at y=#{bottom}"
-      }
-
-      expect(off).to eq([]), "these make the pet hop when the mood changes:\n#{off.join("\n")}"
+      expect(problems).to eq([])
     end
   end
 end

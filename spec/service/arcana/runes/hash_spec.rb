@@ -458,4 +458,29 @@ RSpec.describe Arcana::Runes::Hash do
       expect(ctx[:output]).to eq([])
     end
   end
+
+  describe "filter and key?" do
+    it "filters entries and checks for a key" do
+      exe = ::Arcana.cast(
+        user,
+        <<-'ARCANA',
+          h = Hash.new({
+            k1 = Keyval.new("a", "1")::Keyval
+            k2 = Keyval.new("b", "2")::Keyval
+            k3 = Keyval.new("c", "3")::Keyval
+          })::Hash
+          r = h.filter({
+            v = Keyword.Value()::Any
+            cond = Boolean.compare(v, "!=", "2")::Boolean
+          })::Hash
+          has = h.key?("a")::Boolean
+          missing = h.key?("missing")::Boolean
+        ARCANA
+        {},
+      )
+      expect(exe.ctx.dig(:vars, :r, :value)).to eq({ "a" => "1", "c" => "3" })
+      expect(exe.ctx.dig(:vars, :has, :value)).to be(true)
+      expect(exe.ctx.dig(:vars, :missing, :value)).to be(false)
+    end
+  end
 end

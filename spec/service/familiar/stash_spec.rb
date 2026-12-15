@@ -1,14 +1,15 @@
 require "rails_helper"
 
 RSpec.describe "Familiar brain-dump (stash)" do
+  let(:user)   { create(:user) }
+  let!(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current) }
+
+  before { allow(MonitorChannel).to receive(:broadcast_to) }
+
   # Brain-dump capture: arm a bucket, the next message becomes an idea; "anything"
   # is sorted by Familiar; ideas resurface in context and can be managed by talents.
   describe "the pile" do
-    let(:user) { create(:user) }
-    let!(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current) }
-
     before do
-      allow(MonitorChannel).to receive(:broadcast_to)
       allow(FamiliarDeliverWorker).to receive(:perform_async)
     end
 
@@ -47,8 +48,9 @@ RSpec.describe "Familiar brain-dump (stash)" do
           %w[Thanks! thanks ty Okay ok 👍 Cool Perfect].each { |word|
             described_class.arm!(convo, "me")
 
-            expect { described_class.capture!(user, convo, message(word), "me") }
-              .not_to change(Lore, :count)
+            expect {
+              described_class.capture!(user, convo, message(word), "me")
+            }.not_to change(Lore, :count)
             expect(described_class.armed_category(convo.reload)).to be_nil
           }
         end
@@ -56,8 +58,9 @@ RSpec.describe "Familiar brain-dump (stash)" do
         it "files it when there's anything more to it" do
           described_class.arm!(convo, "me")
 
-          expect { described_class.capture!(user, convo, message("thanks for the shelf idea"), "me") }
-            .to change(Lore, :count).by(1)
+          expect {
+            described_class.capture!(user, convo, message("thanks for the shelf idea"), "me")
+          }.to change(Lore, :count).by(1)
         end
       end
 
@@ -253,30 +256,42 @@ RSpec.describe "Familiar brain-dump (stash)" do
         it "keeps one entry with the first wording and fills in a missing label", :aggregate_failures do
           catch!({ idea: first })
 
-          expect { catch!({ idea: second, summary: "Dock/Clock/Hub for HASS" }) }
-            .not_to change { user.lore.live.count }
+          expect {
+
+            catch!({ idea: second, summary: "Dock/Clock/Hub for HASS" })
+
+          }.not_to change { user.lore.live.count }
           expect(user.lore.live.first).to have_attributes(content: first, summary: "Dock/Clock/Hub for HASS")
         end
 
         it "ignores a trailing slash and a query string" do
           catch!({ idea: "https://dock.myvobot.com/ - worth a look" })
 
-          expect { catch!({ idea: "https://dock.myvobot.com?ref=twitter - worth a look, actually" }) }
-            .not_to change { user.lore.live.count }
+          expect {
+
+            catch!({ idea: "https://dock.myvobot.com?ref=twitter - worth a look, actually" })
+
+          }.not_to change { user.lore.live.count }
         end
 
         it "still holds a DIFFERENT link" do
           catch!({ idea: first })
 
-          expect { catch!({ idea: "https://shop.pimoroni.com/ - this one instead" }) }
-            .to change { user.lore.live.count }.by(1)
+          expect {
+
+            catch!({ idea: "https://shop.pimoroni.com/ - this one instead" })
+
+          }.to change { user.lore.live.count }.by(1)
         end
 
         it "leaves two unlinked thoughts about one subject alone" do
           catch!({ idea: "a dock for HASS would be nice" })
 
-          expect { catch!({ idea: "some sort of clock hub for HASS, maybe" }) }
-            .to change { user.lore.live.count }.by(1)
+          expect {
+
+            catch!({ idea: "some sort of clock hub for HASS, maybe" })
+
+          }.to change { user.lore.live.count }.by(1)
         end
 
         it "collapses two of the same link inside one turn" do
@@ -367,13 +382,9 @@ RSpec.describe "Familiar brain-dump (stash)" do
   # Pile entries that were never thoughts: something that repeats, or that
   # names a moment, belongs on a reminder.
   describe "mis-filing" do
-    let(:user) { User.me }
-
     def held(content, summary: nil)
       Lore.create!(kind: :stash, user: user, status: :active, content: content, summary: summary)
     end
-
-    before { Lore.where(user: user).destroy_all }
 
     describe "Familiar::Stash.misfiled_kind" do
       it "classifies repeating, timed, and genuine thoughts", :aggregate_failures do
@@ -453,11 +464,6 @@ RSpec.describe "Familiar brain-dump (stash)" do
   # Refiling out of a bucket leaves a receipt chip, since recent_actions is what
   # Familiar reads to tell whether it did something; a first-time sort stays silent.
   describe "refile receipts" do
-    let(:user) { create(:user) }
-    let!(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar", last_message_at: Time.current) }
-
-    before { allow(MonitorChannel).to receive(:broadcast_to) }
-
     def chips
       convo.messages.where("metadata->>'kind' = 'familiar_activity'").order(:created_at)
     end
