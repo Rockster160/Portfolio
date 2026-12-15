@@ -54,7 +54,7 @@ class TeslaCacheStore
   TELEMETRY_SECTIONS = {
     location: %i[Location GpsHeading GpsState],
     battery:  %i[],
-    charging: %i[ChargeState],
+    charging: %i[ChargeState DetailedChargeState],
     drive:    %i[VehicleSpeed Gear],
     trip:     %i[MilesToArrival MinutesToArrival OriginLocation DestinationLocation DestinationName RouteLine],
     climate:  %i[HvacPower InsideTemp OutsideTemp],
@@ -299,7 +299,7 @@ class TeslaCacheStore
 
         location:   location,
         battery:    compose_battery(ep, sec_ts),
-        charging:   compose_charging(ep, tel, sec_ts, ep_ts),
+        charging:   compose_charging(ep, tel, sec_ts, field_ts, ep_ts),
         drive:      compose_drive(ep, tel, sec_ts, field_ts, ep_ts, prev[:drive]),
         trip:       compose_trip(ep, tel, sec_ts, field_ts, ep_ts, location),
         climate:    compose_climate(ep, tel, sec_ts),
@@ -375,7 +375,11 @@ class TeslaCacheStore
       }.compact
     end
 
-    def compose_charging(ep, tel, sec_ts, ep_ts)
+    def compose_charging(ep, tel, sec_ts, field_ts, ep_ts)
+      # DetailedChargeState is the car's own word and says whether the cable is
+      # in, so whenever it is newer than the poll there is nothing to resolve.
+      # Everything below is for a car that hasn't sent it.
+      #
       # Neither source is perfect for charging state:
       #   - Telemetry pushes live transitions but never pushes "Disconnected"
       #     on unplug (Tesla just goes quiet, leaving a stale "Idle").
@@ -387,11 +391,16 @@ class TeslaCacheStore
       ep_state  = ep.dig(:charge_state, :charging_state)
       tel_state = telemetry_charge_state(tel[:ChargeState], ep_state)
 
-      state = if tel_fresher?(sec_ts[:charging], ep_ts)
-        tel_state || ep_state
-      else
-        ep_state || tel_state
-      end
+      detailed = detailed_charge_state(tel[:DetailedChargeState])
+      state = (
+        if detailed && tel_fresher?(field_ts[:DetailedChargeState], ep_ts)
+          detailed
+        elsif tel_fresher?(sec_ts[:charging], ep_ts)
+          tel_state || ep_state
+        else
+          ep_state || tel_state
+        end
+      )
       return nil unless state
 
       cs = ep[:charge_state] || {}
@@ -404,6 +413,13 @@ class TeslaCacheStore
         eta_min:  cs[:minutes_to_full_charge],
         ts:       sec_ts[:charging] || cs[:timestamp],
       }.compact
+    end
+
+    # Telemetry sends the enum's full name ("DetailedChargeStateCharging"); the
+    # poll says the same thing as "Charging". Unknown is no answer at all.
+    def detailed_charge_state(value)
+      state = value.to_s.delete_prefix("DetailedChargeState")
+      state.presence unless state == "Unknown"
     end
 
     # Telemetry's charger step in the car's words. "Idle" is whichever resting

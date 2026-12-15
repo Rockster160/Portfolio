@@ -68,6 +68,16 @@ RSpec.describe TeslaTelemetry do
     end
   end
 
+  describe "#detect_charge_changes" do
+    it "announces a plug-in the car states only through DetailedChargeState" do
+      seed_endpoint(charge_state: { charging_state: "Disconnected" })
+      seed_car_data(charging: { state: "Disconnected" })
+      process(DetailedChargeState: "DetailedChargeStateStopped")
+
+      expect(invoked?(:tesla_charge, ->(data) { data[:state] == "Stopped" })).to be(true)
+    end
+  end
+
   describe "#detect_hvac_changes" do
     it "fires :tesla_hvac_on when HvacPower transitions to on" do
       seed_car_data(climate: { hvac_on: false })

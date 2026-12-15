@@ -139,7 +139,7 @@ class TeslaTelemetry
   end
 
   def detect_charge_changes
-    return unless field_present_in_record?(:ChargeState)
+    return unless %i[ChargeState DetailedChargeState].any? { |field| field_present_in_record?(field) }
 
     new_state = @car_data.dig(:charging, :state)
     prev_state = @prev.dig(:charging, :state)

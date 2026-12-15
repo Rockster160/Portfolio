@@ -16,7 +16,7 @@ class Arcana::CiphersController < ApplicationController
     name = params[:name].to_s.squish
     cipher = current_user.ciphers.named(name) || current_user.ciphers.new(name: name)
 
-    if cipher.update(value: params[:value].to_s.strip)
+    if cipher.update(value: params[:secret].to_s.strip)
       redirect_to :arcana_ciphers, notice: "Saved #{cipher.name}"
     else
       redirect_to :arcana_ciphers, alert: cipher.errors.full_messages.to_sentence
@@ -26,7 +26,7 @@ class Arcana::CiphersController < ApplicationController
   def update
     @cipher = current_user.ciphers.find(params[:id])
     @cipher.name = params[:name].to_s.squish
-    value = params[:value].to_s.strip
+    value = params[:secret].to_s.strip
     @cipher.value = value if value.present?
 
     if @cipher.save

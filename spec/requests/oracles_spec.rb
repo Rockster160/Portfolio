@@ -42,8 +42,8 @@ RSpec.describe "Oracles and ciphers", type: :request do
   end
 
   it "saves a cipher, replaces it by name, and never shows more than its last four characters" do
-    post arcana_ciphers_path, params: { name: "OpenAI", value: " sk-secret-abcd1234 " }
-    post arcana_ciphers_path, params: { name: "openai", value: "sk-secret-wxyz9876" }
+    post arcana_ciphers_path, params: { name: "OpenAI", secret: " sk-secret-abcd1234 " }
+    post arcana_ciphers_path, params: { name: "openai", secret: "sk-secret-wxyz9876" }
 
     expect(user.ciphers.count).to eq(1)
     expect(user.ciphers.named("OpenAI").value).to eq("sk-secret-wxyz9876")
@@ -64,11 +64,11 @@ RSpec.describe "Oracles and ciphers", type: :request do
     expect(response.body).to include("OpenAI", "…1234")
     expect(response.body).not_to include("sk-secret")
 
-    patch arcana_cipher_path(cipher), params: { name: "OpenAI Work", value: " " }
+    patch arcana_cipher_path(cipher), params: { name: "OpenAI Work", secret: " " }
     expect(cipher.reload.name).to eq("OpenAI Work")
     expect(cipher.value).to eq("sk-secret-abcd1234")
 
-    patch arcana_cipher_path(cipher), params: { name: "OpenAI Work", value: " sk-secret-wxyz9876 " }
+    patch arcana_cipher_path(cipher), params: { name: "OpenAI Work", secret: " sk-secret-wxyz9876 " }
     expect(cipher.reload.value).to eq("sk-secret-wxyz9876")
   end
 
@@ -76,7 +76,7 @@ RSpec.describe "Oracles and ciphers", type: :request do
     user.ciphers.create!(name: "OpenAI", value: "x")
     cipher = user.ciphers.create!(name: "Slack", value: "y")
 
-    patch arcana_cipher_path(cipher), params: { name: "openai", value: "" }
+    patch arcana_cipher_path(cipher), params: { name: "openai", secret: "" }
 
     expect(response).to have_http_status(:unprocessable_entity)
     expect(cipher.reload.name).to eq("Slack")
@@ -86,13 +86,25 @@ RSpec.describe "Oracles and ciphers", type: :request do
     get arcana_ciphers_path
 
     page = Nokogiri::HTML(response.body)
-    [page.at_css("input[name=name]"), page.at_css("input[name=value]")].each { |input|
+    [page.at_css("input[name=name]"), page.at_css("input[name=secret]")].each { |input|
       expect(input["data-1p-ignore"]).to eq("true")
       expect(input["autocomplete"]).to eq("off")
     }
-    expect(page.at_css("input[name=value]")["type"]).to eq("text")
-    expect(page.at_css("input[name=value]")["class"]).to eq("text-security")
+    expect(page.at_css("input[name=secret]")["type"]).to eq("text")
+    expect(page.at_css("input[name=secret]")["class"]).to eq("text-security")
     expect(page.css("input[type=password]")).to be_empty
+  end
+
+  it "keeps a cipher's value out of the request log" do
+    cipher = user.ciphers.create!(name: "OpenAI", value: "x")
+    log_filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+
+    [arcana_ciphers_path, edit_arcana_cipher_path(cipher)].each { |path|
+      get path
+      field = Nokogiri::HTML(response.body).at_css("input.text-security")["name"]
+
+      expect(log_filter.filter(field => "sk-secret-abcd1234")[field]).to eq("[FILTERED]")
+    }
   end
 
   it "only reaches the signed-in user's own records" do
@@ -106,7 +118,7 @@ RSpec.describe "Oracles and ciphers", type: :request do
     get edit_arcana_cipher_path(cipher)
     expect(response).to have_http_status(:redirect)
 
-    patch arcana_cipher_path(cipher), params: { name: "Mine", value: "y" }
+    patch arcana_cipher_path(cipher), params: { name: "Mine", secret: "y" }
     delete arcana_cipher_path(cipher)
     expect(cipher.reload.name).to eq("Theirs")
   end

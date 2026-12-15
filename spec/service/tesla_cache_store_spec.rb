@@ -499,6 +499,51 @@ RSpec.describe TeslaCacheStore do
       expect(plugged).to eq(state: "Stopped", active: false)
     end
 
+    describe "the car's DetailedChargeState" do
+      let(:before_plug_in) { { battery_level: 97, charging_state: "Disconnected" } }
+
+      it "reads a plug-in after a poll that said Disconnected as plugged in" do
+        described_class.record_endpoint(charge_state: before_plug_in)
+        travel 1.minute
+        described_class.record_telemetry(ChargeState: "Enable", DetailedChargeState: "DetailedChargeStateStarting")
+        travel 16.minutes
+        described_class.record_telemetry(ChargeState: "ClearFaults")
+        described_class.record_telemetry(ChargeState: "Idle", DetailedChargeState: "DetailedChargeStateStopped")
+
+        expect(car_data[:charging].slice(:state, :active)).to eq(state: "Stopped", active: false)
+      end
+
+      it "holds through a charger step that doesn't repeat it" do
+        described_class.record_endpoint(charge_state: before_plug_in)
+        travel 1.minute
+        described_class.record_telemetry(DetailedChargeState: "DetailedChargeStateCharging")
+        travel 1.minute
+        described_class.record_telemetry(ChargeState: "Idle")
+
+        expect(car_data[:charging].slice(:state, :active)).to eq(state: "Charging", active: true)
+      end
+
+      it "reads an unplug as Disconnected" do
+        described_class.record_telemetry(DetailedChargeState: "DetailedChargeStateCharging")
+        travel 1.minute
+        described_class.record_telemetry(ChargeState: "Idle", DetailedChargeState: "DetailedChargeStateDisconnected")
+
+        expect(car_data[:charging].slice(:state, :active)).to eq(state: "Disconnected", active: false)
+      end
+
+      it "gives way to a newer poll, and to the charger when it says Unknown" do
+        described_class.record_telemetry(DetailedChargeState: "DetailedChargeStateCharging")
+        travel 1.minute
+        described_class.record_endpoint(charge_state: { battery_level: 100, charging_state: "Complete" })
+        after_poll = car_data.dig(:charging, :state)
+
+        travel 1.minute
+        described_class.record_telemetry(ChargeState: "Enable", DetailedChargeState: "DetailedChargeStateUnknown")
+
+        expect([after_poll, car_data.dig(:charging, :state)]).to eq(%w[Complete Starting])
+      end
+    end
+
     it "fresh endpoint wins over stale telemetry (unplug: tel goes silent at Idle, endpoint later polls Disconnected)" do
       described_class.record_telemetry(ChargeState: "Idle")
       # Simulate the endpoint poll landing after the tel Idle push (typical unplug sequence).

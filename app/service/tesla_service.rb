@@ -8,6 +8,10 @@ class TeslaService
     {
       VehicleName:         1.second,
       ChargeState:         1.second,
+      # ChargeState is the charger's own step, and its resting "Idle" is the same
+      # word plugged in or not. This is the car's word for the cable, the one
+      # thing that tells a plug-in from an unplug.
+      DetailedChargeState: 1.second,
       ChargePort:          30.seconds,
       VehicleSpeed:        1.minute,
       Gear:                5.seconds,
@@ -132,7 +136,6 @@ class TeslaService
       # EnergyRemaining:                           1.minute,
       # ServiceMode:                               30.minutes,
       # DestinationName:                           1.minute,
-      # DetailedChargeState:                       30.minutes,
       # ChargePortDoorOpen:                        1.minute,
       # # ChargerVoltage:                            30.minutes,
       # # ChargingCableType:                         30.minutes,
