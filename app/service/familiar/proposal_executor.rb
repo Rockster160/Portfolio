@@ -170,6 +170,7 @@ module Familiar
       forget_term
       remove_inventory_item
       remove_list_item
+      remove_builder_item
       unlink_records
     ].to_set.freeze
 

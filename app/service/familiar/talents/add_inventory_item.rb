@@ -4,9 +4,11 @@ Familiar::Talents.register(
                "one is search_inventory; moving one is edit_inventory_item.",
   description: <<~TXT,
     File a physical thing into the inventory - the labelled boxes and bins
-    around the house. Use it when they've just put something away and want it
-    findable: "the tent's in the camping tote now", "add the drill bits to the
-    tool cubes", "I've started a box in the attic for baby clothes".
+    around the house, for things kept long-term: gear, tools, decorations,
+    spare parts, keepsakes, the odd stash of spares like batteries. Use it
+    when they've just put something away and want it findable: "the tent's in
+    the camping tote now", "add the drill bits to the tool cubes", "I've
+    started a box in the attic for baby clothes".
 
     THIS IS NOT A LIST. `add_list_item` is for something to buy or something
     to do; this is for an object that now physically lives somewhere. "Add

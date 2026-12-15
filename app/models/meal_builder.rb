@@ -168,6 +168,13 @@ class MealBuilder < ApplicationRecord
   # Toast x2") is one meal however many of each went on it, and stays whole.
   MULTIPLIER_RX = /\A(?:(?<lead>\d+)\s*[x×]\s+(?<name>.+)|(?<name>.+?)\s*[x×]\s*(?<trail>\d+))\z/i
 
+  # An emoji, not a Tabler class name or an uploaded icon - the builder draws
+  # all three, but a guess made from the name alone is best as the glyph.
+  def emoji_for(name)
+    values = ::IconPool.search(name, limit: 10).pluck(:c)
+    values.find { |value| value.present? && !value.start_with?("ti-", "data:") }.to_s
+  end
+
   private
 
   def single_serving(name, cal)
@@ -176,12 +183,5 @@ class MealBuilder < ApplicationRecord
     return [name, cal] if count < 2
 
     [match[:name].squish, (cal.to_f / count).round]
-  end
-
-  # An emoji, not a Tabler class name or an uploaded icon - the builder draws
-  # all three, but a guess made from the name alone is best as the glyph.
-  def emoji_for(name)
-    values = ::IconPool.search(name, limit: 10).pluck(:c)
-    values.find { |value| value.present? && !value.start_with?("ti-", "data:") }.to_s
   end
 end

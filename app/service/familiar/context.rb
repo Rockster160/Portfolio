@@ -82,7 +82,7 @@ module Familiar
         chores_all:             chore_buckets[:all_names],       # EVERY active chore name - the match roster for complete_chore
         pebble_balance:         user.chore_balance,              # spendable pebbles, for "how many do I have" and withdraw_pebbles
         recent_events:          recent_events(user, now),
-        lists:                  lists(user),                    # the person's lists + each one's sections, for filing items in the right place
+        lists:                  lists(user),                    # the person's lists + each one's sections, and their Stock and Meals pages by name
         active_proposals:       active_proposals(conversation),
         recent_actions:         recent_actions(conversation, now),    # what actually RAN, for "did you do that?"
         upcoming_reminders:     upcoming_reminders(conversation, now),
@@ -1175,7 +1175,11 @@ module Familiar
       def lists(user)
         return { url: nil, items: [] } unless user.respond_to?(:ordered_lists)
 
-        { url: format(LIST_URL_TEMPLATE, host: Familiar::AppPages.host), items: list_items(user) }
+        {
+          url:      format(LIST_URL_TEMPLATE, host: Familiar::AppPages.host),
+          items:    list_items(user),
+          builders: builders(user),
+        }
       end
 
       def list_items(user)
@@ -1187,6 +1191,15 @@ module Familiar
         }
       rescue StandardError => e
         Familiar::Errors.report(section: "context.lists", exception: e, user: user)
+        []
+      end
+
+      # Each Stock and Meals page by name, so a pantry or a food page is recognized when it's
+      # named. Their items are read with `show_builder`.
+      def builders(user)
+        Familiar::Builders.summary(user)
+      rescue StandardError => e
+        Familiar::Errors.report(section: "context.builders", exception: e, user: user)
         []
       end
 

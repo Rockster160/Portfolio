@@ -98,6 +98,10 @@ module Familiar
       add_list_item:           "Adding it to the list",
       edit_list_item:          "Editing the list",
       remove_list_item:        "Taking it off the list",
+      show_builder:            "Checking Stock and Meals",
+      add_builder_item:        "Adding it to the page",
+      edit_builder_item:       "Updating the page",
+      remove_builder_item:     "Taking it off the page",
 
       # People
       message_partner:         "Passing it along",

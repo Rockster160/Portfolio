@@ -75,6 +75,8 @@ module Familiar
       remove_list_item
       add_inventory_item
       remove_inventory_item
+      add_builder_item
+      remove_builder_item
     ].freeze
 
     # When one of those talents is for LATER: the delay or the clock time rides

@@ -90,6 +90,11 @@ module Familiar
       # rest describing a form it isn't in. The wake-up the engine moved is a
       # Vow, which the same walk puts back itself.
       "Instance"              => "Instance",
+      # A List Builder or Meal Builder, where each item is one entry in its `items` column. Only
+      # ever `updated`, and only the one item the change touched is put back, so stock tapped on
+      # the page since is kept.
+      "ListBuilder"           => "ListBuilder",
+      "MealBuilder"           => "MealBuilder",
     }.freeze
 
     # Models where dispelling a create HIDES the row instead of deleting it, and
@@ -298,6 +303,7 @@ module Familiar
       rec = find!(r)
       return revert_metadata(rec, before) if r[:model].to_s == "Conversation"
       return revert_hot_links(rec, before) if r[:model].to_s == "HotLinks"
+      return Familiar::Builders.put_back!(rec, before) if Familiar::Builders::MODELS.key?(r[:model].to_s)
 
       rec.update!(before)
       # AgendaItem and Chore re-broadcast via their own model callbacks; the

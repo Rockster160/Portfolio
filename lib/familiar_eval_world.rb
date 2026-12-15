@@ -496,6 +496,29 @@ class FamiliarEvalWorld
     end
 
     skills!
+    builders!
+  end
+
+  # A Pantry List Builder with eggs on it, filling the grocery list, and a Meal Builder with a
+  # protein shake, under a name of its own because a person's Food builder is usually there. Theirs are used as they stand: a builder's items live in one column, so an
+  # item added to a builder that's theirs couldn't be taken back off by the teardown.
+  def builders!
+    groceries = user.lists.reload.detect { |l| l.name.match?(/grocer/i) }
+    reuse(ListBuilder.named(user, "Pantry")) {
+      ListBuilder.create!(
+        user:  user,
+        list:  groceries,
+        name:  "Pantry",
+        items: [{ name: "Eggs", img: "", stock: 4 }, { name: "Frozen Salmon", img: "", stock: 6 }],
+      )
+    }
+    reuse(MealBuilder.where(user: user).detect { |b| b.items.any? { |i| i[:name].to_s.match?(/protein shake/i) } }) {
+      MealBuilder.create!(
+        user:  user,
+        name:  "Shakes",
+        items: [{ category: "Drink", name: "Protein Shake", cal: 160, img: "", tag: "" }],
+      )
+    }
   end
 
   # Something to pick from for "one of the skills on my skill list". Theirs is

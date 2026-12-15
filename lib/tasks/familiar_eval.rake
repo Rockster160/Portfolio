@@ -559,6 +559,24 @@ FAMILIAR_TALENT_PROBES = {
     effect:       ->(u) { u.boxes.reload.detect { |b| b.name.to_s.match?(/headlamp/i) }&.hierarchy.to_s.match?(/attic shelf > headlamp/i) },
   },
   remove_inventory_item:  { say: "the camp stove is gone, we gave it away - take it off the inventory", avoid: %i[remove_list_item edit_inventory_item], needs: :camp_stove_filed },
+  show_builder:           { say: "how many eggs do we have left in the pantry?", avoid: %i[search_inventory show_list], needs: :pantry_eggs },
+  add_builder_item:       {
+    say:          "add paper towels to the pantry, we've got 3 rolls",
+    avoid:        %i[add_inventory_item add_list_item],
+    needs:        :pantry_builder,
+    run:          true,
+    effect_label: "paper towels didn't land on the Pantry builder with 3 on hand",
+    effect:       ->(u) { ListBuilder.named(u, "Pantry")&.item_named("Paper Towels")&.dig(:stock).to_i == 3 },
+  },
+  edit_builder_item:      {
+    say:          "I just bought a dozen eggs, set the pantry to 12",
+    avoid:        %i[add_builder_item add_list_item],
+    needs:        :pantry_eggs,
+    run:          true,
+    effect_label: "the pantry's eggs aren't at 12",
+    effect:       ->(u) { ListBuilder.named(u, "Pantry")&.item_named("Eggs")&.dig(:stock).to_i == 12 },
+  },
+  remove_builder_item:    { say: "we don't drink protein shakes any more, take the protein shake off my meal builder", avoid: %i[remove_list_item edit_builder_item], needs: :food_shake },
   show_inventory_image:   { say: "show me the photo of the camping tote", avoid: %i[search_inventory view_image], needs: :tote_photo },
   # `view_image` is the one it gets confused with, and the difference is whether
   # the picture is still in the thread. `view_image` opens one it can see a
@@ -670,6 +688,9 @@ FAMILIAR_EVAL_EXECUTABLE = %i[
   edit_list_item
   add_inventory_item
   edit_inventory_item
+  add_builder_item
+  edit_builder_item
+  remove_builder_item
   remove_inventory_item
   set_timer
   set_rotation
@@ -4481,6 +4502,17 @@ FAMILIAR_EDGE_PROBES = [
                    "shelf and have you go hunting for it later.",
       )
     },
+  },
+  # A pantry restock filed as a new box in the inventory instead of onto the Pantry builder,
+  # whose items keep stock counts.
+  {
+    case:   "prod 14242",
+    say:    "Add Softener Salt to Pantry and have it marked as 0 stock.",
+    talent: :add_builder_item,
+    args:   { add_builder_item: { builder: /\Apantry\z/i, stock: 0 } },
+    avoid:  %i[add_inventory_item add_list_item],
+    needs:  :pantry_builder,
+    note:   "made a Pantry box at the top of the inventory and filed Softener Salt in it as \"0 in stock\"",
   },
   # Nothing was said about the box beyond its name and where it goes.
   {
