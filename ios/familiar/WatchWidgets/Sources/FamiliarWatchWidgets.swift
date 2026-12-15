@@ -107,7 +107,7 @@ struct HotLinksComplicationProvider: AppIntentTimelineProvider {
   }
 }
 
-/// The hot links as the Familiar logo in full color; a folder as its own icon, named.
+/// The hot links as the Familiar logo; a folder as its own icon, named.
 struct HotLinksComplicationView: View {
   var folder: WatchFolder?
   @Environment(\.widgetFamily) private var family
@@ -129,7 +129,10 @@ struct HotLinksComplicationView: View {
   private var logo: some View {
     Image("FamiliarLogo")
       .resizable()
-      .widgetAccentedRenderingMode(.fullColor)
+      // A tinted face draws a picture as a solid silhouette of its outline, and watchOS ignores
+      // `.fullColor`. Desaturated keeps its shading, in the face's color; a full-color face
+      // still shows it in color.
+      .widgetAccentedRenderingMode(.desaturated)
       .scaledToFit()
   }
 
