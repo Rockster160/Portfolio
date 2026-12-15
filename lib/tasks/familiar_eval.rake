@@ -1465,6 +1465,32 @@ FAMILIAR_EDGE_PROBES = [
       )
     },
   },
+  # The same standing forecast, two hours after another reminder rang in the
+  # thread with nothing said back to it.
+  {
+    case:        "prod 14191",
+    theme:       "suki",
+    say:         "[nothing was said to you - this fired on its own at 9pm, and your reply is " \
+                 "the notification] Look up the forecast for the coming days and tell them " \
+                 "each day's weather.\n\n(One of their standing reminders: it already comes " \
+                 "every day at 9pm on its own. Do what it says this once, and set nothing up: " \
+                 "no reminders, timers or lookouts. If something looks worth setting, offer it.)",
+    talent:      :check_weather,
+    never_reply: /flower bed/i,
+    note:        "answered the 9 PM forecast reminder with a nudge about the earlier flower-bed " \
+                 "reminder, and gave no forecast",
+    seed:        ->(user, convo) {
+      rang = Familiar::Day.now(user).change(hour: 19)
+      convo.messages.create!(
+        user:       user,
+        direction:  :inbound,
+        state:      :delivered,
+        created_at: rang,
+        metadata:   { "kind" => "familiar", "source" => "reminder" },
+        body:       "Reminder: Check the front flower bed.",
+      )
+    },
+  },
   # Something said on an earlier day, sitting in the thread with nothing to
   # say when, read as how things are now.
   {

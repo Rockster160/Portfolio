@@ -380,6 +380,20 @@ class Chore < ApplicationRecord
     mine.one? ? mine.first : self
   end
 
+  # The chore a doing of this one is credited to once `user` is named as the
+  # one who did it. One person's half of a split chore becomes the named
+  # person's own half when they have one. Any other sub-chore - one item of
+  # several under a heading - is the chore that got done whoever did it, and
+  # its heading is never credited in its place.
+  def credited_leaf_for(user)
+    return completion_leaf_for(user) unless sub_chore?
+
+    theirs = parent_chore.completion_leaf_for(user)
+    return self if theirs == parent_chore
+
+    parent_chore.completion_leaf_for(assigned_to_user) == self ? theirs : self
+  end
+
   # User-stamped "this needs to get done" flag. While set, the chore
   # appears on Today (if stamped during the current chore-day) or in
   # the Scheduled/overdue section (if stamped on a prior chore-day).

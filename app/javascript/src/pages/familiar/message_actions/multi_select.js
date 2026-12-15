@@ -350,6 +350,8 @@ export function renderMultiSelect(container, message) {
     // Everything else that's resolved stays locked.
     const dispellable = status === "executed" && (listRow || !!btn.dispellable);
     const dispelled = status === "dispelled";
+    // A row a dispel walked back ticks on again to recast it.
+    const recastable = dispelled && !listRow && !!btn.recastable;
     // A newer ask replaced this one, so it's finished with either way: locked,
     // never re-triggerable, and never dispellable — the row that replaced it owns
     // the record now, so walking this one back would delete what that one did.
@@ -377,10 +379,12 @@ export function renderMultiSelect(container, message) {
         ? btn.superseded_from === "executed"
         : resolved && status !== "failed";
     // Resolved/dispelled/superseded rows are locked; only a still-live pending row
-    // (or a dispellable executed one) stays toggleable. An expired row stays
-    // tappable — but tapping REISSUES it (see below) rather than running the
-    // stale one. One mid-flight is locked so a second tap can't double-fire it.
-    cb.disabled = awaiting || superseded || ((resolved || dispelled) && !dispellable);
+    // (or a dispellable executed one, or a recastable dispelled one) stays
+    // toggleable. An expired row stays tappable — but tapping REISSUES it (see
+    // below) rather than running the stale one. One mid-flight is locked so a
+    // second tap can't double-fire it.
+    const locked = (resolved || dispelled) && !dispellable && !recastable;
+    cb.disabled = awaiting || superseded || locked;
     if (listRow) {
       cb.addEventListener("change", () => toggleListRow(requestId, cb));
     } else if (awaiting) {
@@ -394,6 +398,10 @@ export function renderMultiSelect(container, message) {
       // Unchecking a pre-checked Level-2 row dispels it.
       cb.addEventListener("change", () => {
         if (!cb.checked) dispelRow(container, requestId, cb);
+      });
+    } else if (recastable) {
+      cb.addEventListener("change", () => {
+        if (cb.checked) recastRow(container, requestId, cb);
       });
     } else if (!resolved && !dispelled && !superseded && !confirmMode) {
       // Checking a pending row IS the confirmation — fire it immediately.
@@ -604,6 +612,24 @@ async function toggleListRow(requestId, cb) {
 // Dispel a pre-checked Level-2 row (the person unchecked it). POSTs { dispel: id };
 // the server reverses the action, marks the row "dispelled", and broadcasts the
 // re-rendered checklist. Optimistically lock the box; roll back on failure.
+async function recastRow(container, requestId, cb) {
+  const id = Number(cb.value);
+  cb.disabled = true;
+  const row = cb.closest(".familiar-msg-action-row");
+  if (row) row.dataset.status = "working";
+  try {
+    await apiCall(`/familiar/actions/${encodeURIComponent(requestId)}/respond`, "POST", {
+      recast: id,
+    });
+    // Server broadcast re-renders the row as "executed" — nothing to touch here.
+  } catch (e) {
+    cb.checked = false;
+    cb.disabled = false;
+    if (row) row.dataset.status = "dispelled";
+    console.warn("[familiar] proposal recast failed", e);
+  }
+}
+
 async function dispelRow(container, requestId, cb) {
   const id = Number(cb.value);
   cb.disabled = true;

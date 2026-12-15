@@ -1262,6 +1262,16 @@ class FamiliarController < ApplicationController
       return render json: action.reload.as_wire
     end
 
+    # Ticking a dispelled row back on recasts what it did.
+    if params[:recast].present?
+      begin
+        Familiar::ProposalExecutor.recast!(action.id, params[:recast].to_i)
+      rescue Dispel::Blocked
+        # The row now carries the reason, and stays unticked.
+      end
+      return render json: action.reload.as_wire
+    end
+
     # Tapping an EXPIRED row: reissue it as a fresh checklist so the person
     # doesn't have to re-type the request. Allowed regardless of expiry (that's
     # the whole point).

@@ -92,14 +92,16 @@ Familiar::Talents.register(
     {
       box_key:        box.param_key,
       item:           box.name,
+      url:            Familiar::AppPages.url_for("/b/#{box.param_key}"),
       moved_to:       payload[:moving_to],
       updated_fields: attrs.keys,
       revert:         { op: "updated", model: "Box", id: box.param_key, before: before, summary: "put #{prior} back" },
     }
   },
   receipt:     ->(result, _ctx) {
-    next "**#{result[:item]}** is in #{result[:moved_to]} now ✓" if result[:moved_to].present?
+    item = result[:url].present? ? "[#{result[:item]}](#{result[:url]})" : "**#{result[:item]}**"
+    next "#{item} is in #{result[:moved_to]} now ✓" if result[:moved_to].present?
 
-    "Updated **#{result[:item]}** ✓"
+    "Updated #{item} ✓"
   },
 )

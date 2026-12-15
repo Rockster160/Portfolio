@@ -223,6 +223,34 @@ module Familiar
       action
     end
 
+    # Ticking a dispelled row back on recasts it: each dispel that walked the
+    # row's calls back is itself walked back, and FamiliarSync re-ticks the row.
+    def recast!(conversation_action_id, button_id)
+      action = ConversationAction.find(conversation_action_id)
+      live = Array(action.buttons).find { |b| b["id"].to_i == button_id.to_i }
+      dispels = (recastable_dispels(live) if live && live["status"].to_s == "dispelled")
+      return action if dispels.blank?
+
+      begin
+        dispels.each { |dispel|
+          Dispel.check!(dispel, title: dispel.reverts.title, recasting: true)
+        }
+      rescue Dispel::Blocked => e
+        update_row!(action.id, button_id) { |btn| btn["error_message"] = e.message }
+        raise
+      end
+      dispels.each { |dispel| Dispel.recast!(dispel) }
+      action.reload
+    end
+
+    # The dispels still standing over this row's calls.
+    def recastable_dispels(button)
+      ids = FamiliarActivity.where(id: Array(button["activity_ids"])).where.not(interaction_id: nil)
+      dispelled = Interaction.where(id: ids.select(:interaction_id)).where.not(dispel_id: nil)
+      dispels = Interaction.not_dispelled.where(id: dispelled.select(:dispel_id))
+      dispels.where.not(reverts_id: nil).to_a
+    end
+
     # The interactions this row's calls ran in that recorded something and
     # haven't been dispelled another way.
     def dispellable_interactions(button)
@@ -272,11 +300,14 @@ module Familiar
       if dispelled
         btn["status"] = "dispelled"
         btn["dispellable"] = false
+        # Only a row a dispel interaction walked back has one to recast.
+        btn["recastable"] = true
         result["dispelled"] = true
         btn["dispel_note"] = note if note.present?
       else
         btn["status"] = "executed"
         btn["dispellable"] = true
+        btn.delete("recastable")
         result.delete("dispelled")
         btn.delete("dispel_note")
       end

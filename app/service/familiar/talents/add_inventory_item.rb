@@ -115,6 +115,7 @@ Familiar::Talents.register(
     {
       box_key: box.param_key,
       item:    box.name,
+      url:     Familiar::AppPages.url_for("/b/#{box.param_key}"),
       where:   payload[:where],
       made:    made.map(&:name),
       revert:  { op: "created", model: "Box", id: box.param_key, summary: "took #{box.name} back out of the inventory" },
@@ -123,6 +124,7 @@ Familiar::Talents.register(
   receipt:     ->(result, _ctx) {
     made = Array(result[:made] || result["made"])
     also = made.any? ? " (made #{made.join(" > ")})" : ""
-    "Filed **#{result[:item]}** in #{result[:where]} — `##{result[:box_key]}`#{also} ✓"
+    item = result[:url].present? ? "[#{result[:item]}](#{result[:url]})" : "**#{result[:item]}**"
+    "Filed #{item} in #{result[:where]} — `##{result[:box_key]}`#{also} ✓"
   },
 )

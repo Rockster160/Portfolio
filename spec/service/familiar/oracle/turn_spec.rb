@@ -1435,6 +1435,34 @@ RSpec.describe Familiar::Oracle::Turn do
         expect(reply.metadata["corrected_denial"]).to be(true)
       end
 
+      it "corrects a reply saying the work itself didn't go through" do
+        allow(Familiar::ProposalBuilder).to receive(:create)
+          .and_return(action: card("executed"), auto_ran: false)
+
+        run([
+          { tool_calls: [{ name: :edit_inventory_item, arguments: { "item" => "#FBTP", "name" => "Pizza" } }] },
+          { text: "Sorry, that didn't go through." },
+        ])
+
+        expect(reply.metadata["corrected_denial"]).to be(true)
+      end
+
+      # Something else failing earlier - a tap, a redo - is an honest thing to
+      # mention in a turn whose own work landed.
+      it "leaves a reply alone that says something other than its own work didn't take" do
+        allow(Familiar::ProposalBuilder).to receive(:create)
+          .and_return(action: card("executed"), auto_ran: false)
+        text = "Sorry about that, the redo didn't take. I've added the box to Storage again."
+
+        run([
+          { tool_calls: [{ name: :edit_inventory_item, arguments: { "item" => "#FBTP", "name" => "Pizza" } }] },
+          { text: text },
+        ])
+
+        expect(reply.body).to eq(text)
+        expect(reply.metadata["corrected_denial"]).to be_nil
+      end
+
       # The partial turn is the ordinary shape and is honest: a real miss in it
       # means the sentence is right and a correction would be the wrong fact.
       it "leaves a turn alone when one of the rows really did fail" do

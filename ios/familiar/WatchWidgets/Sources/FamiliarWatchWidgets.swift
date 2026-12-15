@@ -124,6 +124,8 @@ struct HotLinksComplicationView: View {
     .containerBackground(for: .widget) { Color.clear }
   }
 
+  /// The picture is kept at 80px: the watch face draws nothing at all for an image bigger than the
+  /// slot allows (about 89px across for a circle), so it can't be a full-size copy.
   private var logo: some View {
     Image("FamiliarLogo")
       .resizable()

@@ -120,6 +120,39 @@ RSpec.describe FamiliarController, type: :controller do
         expect(response.parsed_body["buttons"].first["status"]).to eq("pending")
         expect(list.reload.list_items.pluck(:name)).to eq(["Lock the back door"])
       end
+
+      it "puts back what an unticked row did when it is ticked on again", :aggregate_failures do
+        allow(ActionEventNotifier).to receive(:notify)
+        allow(MonitorChannel).to receive(:broadcast_to)
+        tea = {
+          "id"          => 1,
+          "label"       => "Tea",
+          "talent_name" => "log_event",
+          "payload"     => { "name" => "Tea" },
+          "status"      => "pending",
+        }
+        action = ConversationAction.create_request!(
+          user:         user,
+          conversation: familiar_convo,
+          kind:         :custom,
+          talent_name:  "familiar_proposals",
+          multi_select: true,
+          buttons:      [tea],
+        )
+        Familiar::ProposalExecutor.perform(action.id, [1])
+        logged = -> { ActionEvent.where(user: user, name: "Tea").count }
+
+        post :respond_action, params: { request_id: action.request_id, dispel: 1 }, as: :json
+        row = response.parsed_body["buttons"].first
+        expect(row).to include("status" => "dispelled", "recastable" => true)
+        expect(logged.call).to eq(0)
+
+        post :respond_action, params: { request_id: action.request_id, recast: 1 }, as: :json
+        row = response.parsed_body["buttons"].first
+        expect(row).to include("status" => "executed", "dispellable" => true)
+        expect(row).not_to have_key("recastable")
+        expect(logged.call).to eq(1)
+      end
     end
 
     # An editable form posts VALUES, not row ids, so it can't lean on the

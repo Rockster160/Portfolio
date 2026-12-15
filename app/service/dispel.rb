@@ -38,16 +38,22 @@ module Dispel
     dispel = Finder.newest_dispel(user)
     return "Nothing to recast" if dispel.nil?
 
+    recast!(dispel).reply
+  rescue Blocked => e
+    e.message
+  end
+
+  # Walks back one dispel, so what it reverted is in place again. Also what
+  # ticking a familiar's dispelled checklist row back on does.
+  def recast!(dispel)
     target = dispel.reverts
-    result = Walk.new(user, dispel, title: target.title, recasting: true).call
+    result = Walk.new(dispel.user, dispel, title: target.title, recasting: true).call
     Interaction.transaction do
       dispel.update!(dispelled_at: Time.current, dispel_id: result.interaction&.id)
       target.update!(dispelled_at: nil, dispel_id: nil)
     end
     FamiliarSync.recast(target)
-    result.reply
-  rescue Blocked => e
-    e.message
+    result
   end
 
   # Raises Blocked when walking the interaction back would reach past it.

@@ -239,8 +239,7 @@ module ChoreWhoDidIt
     ::ChoreCompletionUndoer.call(user, stand_in) if stand_in
     # A question can be about one person's half of a split chore, and naming
     # someone else means their half.
-    whole = (chore.parent_chore if chore.sub_chore?) || chore
-    leaf = whole.completion_leaf_for(who)
+    leaf = chore.credited_leaf_for(who)
     unless done_already?(leaf, at)
       ::ChoreCompleter.new(leaf, who, at: at, recorded_by: user).call
     end

@@ -67,6 +67,15 @@ RSpec.describe "Familiar inventory talents" do
       expect(user.boxes.find_by(name: "Headlamp")).to be_nil
     end
 
+    it "links the thing it filed, in what it hands back and on its receipt", :aggregate_failures do
+      result, = run(:add_inventory_item, { item: "Headlamp", inside: "camping tote" })
+      page = Familiar::AppPages.url_for("/b/#{user.boxes.find_by(name: "Headlamp").param_key}")
+
+      expect(result[:url]).to eq(page)
+      receipt = Familiar::Talents[:add_inventory_item][:receipt].call(result, ctx)
+      expect(receipt).to include("[Headlamp](#{page})")
+    end
+
     it "refuses to invent a box that doesn't exist" do
       expect { run(:add_inventory_item, { item: "Skis", inside: "Ski Locker" }) }.to raise_error(/Ski Locker/)
     end
@@ -139,6 +148,15 @@ RSpec.describe "Familiar inventory talents" do
 
       Familiar::Reverter.call(result[:revert])
       expect(stove.reload.parent_key).to eq(tote.param_key)
+    end
+
+    it "links the thing it changed, in what it hands back and on its receipt", :aggregate_failures do
+      result, = run(:edit_inventory_item, { item: "Camp Stove", into: "garage" })
+      page = Familiar::AppPages.url_for("/b/#{stove.param_key}")
+
+      expect(result[:url]).to eq(page)
+      receipt = Familiar::Talents[:edit_inventory_item][:receipt].call(result, ctx)
+      expect(receipt).to include("[Camp Stove](#{page})")
     end
 
     it "takes a whole box and everything in it, and can move it to the top level", :aggregate_failures do

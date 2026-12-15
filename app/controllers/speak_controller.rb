@@ -23,6 +23,10 @@ class SpeakController < ApplicationController
 
   private
 
+  # A /speak body is always words a person sent, even from a button panel holding an API key,
+  # so it is something a dispel can pick.
+  def interaction_source = :words
+
   def handle_message(msg)
     msg = case msg
     when Hash

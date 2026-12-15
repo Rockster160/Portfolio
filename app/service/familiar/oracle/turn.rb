@@ -5185,7 +5185,7 @@ module Familiar
         | \bnot\s+going\s+to\s+pretend\b
         | \bi\s+tripped\s+over\b
         | \bnothing\s+(?:changed|happened|went\s+through|actually\s+ran)\b
-        | \b(?:did|does)\s*n['\u2019]?t\s+(?:go\s+through|land|take|stick)\b
+        | \b(?:it|that|this)\s+(?:did|does)\s*n['\u2019]?t\s+(?:go\s+through|land|take|stick)\b
       /xi
 
       def correct_false_denial!(result)
