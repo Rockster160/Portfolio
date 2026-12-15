@@ -773,6 +773,35 @@ RSpec.describe ChartBuilder do
       end
     end
 
+    it "counts the times a yes/no turned on, on the day it turned on" do
+      running = ->(value, day, hour) {
+        reading("hass.running.litter_box", value, at: tz.local(2026, 1, day, hour))
+      }
+      running.call(true, 1, 8)
+      running.call(false, 1, 9)
+      running.call(true, 1, 23)
+      running.call(false, 2, 1)
+      running.call(true, 2, 12)
+      running.call(false, 2, 13)
+      reading("tesla.charge_state", "Starting", at: tz.local(2026, 1, 1, 8))
+      reading("tesla.charge_state", "Charging", at: tz.local(2026, 1, 1, 9))
+      reading("tesla.charge_state", "Complete", at: tz.local(2026, 1, 1, 11))
+
+      result = described_class.new(
+        chart(
+          query:   "",
+          source:  :readings,
+          queries: "Litter = hass.running.litter_box\nCharge = tesla.charge_state = Charging, Starting\n",
+          metric:  :count,
+          bucket:  :day,
+        ),
+        start_at: "2026-01-01", end_at: "2026-01-03",
+      ).call
+
+      series = result[:datasets].to_h { |dataset| [dataset[:label], dataset[:data]] }
+      expect(series).to eq("Litter" => [2, 1, 0], "Charge" => [1, 0, 0])
+    end
+
     it "shades a state while it says one of the values asked for" do
       reading("tesla.charge_state", "Starting", at: tz.local(2026, 1, 1, 8))
       reading("tesla.charge_state", "Charging", at: tz.local(2026, 1, 1, 9))

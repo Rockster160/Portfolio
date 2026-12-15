@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_15_193431) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_15_201842) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2201,6 +2201,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_15_193431) do
     t.text "description"
     t.boolean "familiar_enabled", default: false, null: false
     t.text "short_key"
+    t.text "cast_note"
     t.index ["familiar_enabled"], name: "index_spells_on_familiar_enabled", where: "familiar_enabled"
     t.index ["short_key"], name: "index_spells_on_short_key", unique: true
     t.index ["tome_id"], name: "index_spells_on_tome_id"

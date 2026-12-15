@@ -10,8 +10,9 @@ namespace :deploy do
       revision = fetch(:current_revision)
       message, last_change = within(repo_path) {
         [
-          capture(:git, "log -1 --format=%B #{revision}"),
-          capture(:git, "log -1 --no-merges --format=%s #{revision}"),
+          # The deploy runs with a pty, so git would otherwise page and color what it prints.
+          capture(:git, "--no-pager log -1 --no-color --format=%B #{revision}"),
+          capture(:git, "--no-pager log -1 --no-merges --no-color --format=%s #{revision}"),
         ]
       }
       line = DeployBanner.line(

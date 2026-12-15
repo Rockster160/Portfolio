@@ -161,6 +161,7 @@ class Arcana::SpellsController < ApplicationController
       :enabled,
       :description,
       :familiar_enabled,
+      :cast_note,
     )
   end
 end

@@ -13,6 +13,10 @@ module DeployBanner
   MIN_RULE = 2
   SEPARATOR = " · ".freeze
   ELLIPSIS = "…".freeze
+  # Terminal escapes and control characters a pager or color setting can leave in captured git
+  # output. A carriage return among them sends the cursor back to the start of the line, so the
+  # subject printed over the left half of the rule.
+  TERMINAL_NOISE = /\e\[[0-9;?]*[ -\/]*[@-~]|\e[@-Z\\-_=>]|[\x00-\x09\x0b-\x1f\x7f]/
 
   GOLD = "\e[38;2;218;165;32m".freeze
   BOLD = "\e[1;97m".freeze
@@ -37,12 +41,13 @@ module DeployBanner
   # number, a merge of master into itself by the last real commit under it,
   # and anything else by its own first line.
   def subject(message, last_change: nil)
-    first, *rest = message.to_s.strip.lines.map(&:strip)
+    first, *rest = message.to_s.gsub(TERMINAL_NOISE, "").strip.lines.map(&:strip)
     pull = first.to_s[/\AMerge pull request (#\d+)/, 1]
     title = rest.find { |line| !line.empty? }
+    last_change = last_change.to_s.gsub(TERMINAL_NOISE, "").strip
 
     return "#{pull} #{title}" if pull && title
-    return last_change.to_s.strip if first.to_s.start_with?("Merge ") && last_change.to_s.strip != ""
+    return last_change if first.to_s.start_with?("Merge ") && last_change != ""
 
     first.to_s
   end

@@ -41,6 +41,13 @@
             <%= f.text_area :description, rows: 3, class: "familiar-description", placeholder: "Sets the great room fan to off, low, mid, or high" %>
           </div>
           </br>
+          <div class="familiar-section">
+            <label class="familiar-desc-label" for="spell_cast_note">
+              Cast page note <span class="familiar-hint" title="Markdown shown under the button on this spell's button page and the page its scan link opens. A link here is tappable, like one to reorder what the spell adds to a list.">ⓘ</span>
+            </label>
+            <%= f.text_area :cast_note, rows: 2, class: "familiar-description emoji-autocomplete", placeholder: "[Order more](https://www.amazon.com/...)" %>
+          </div>
+          </br>
           <% if @spell.persisted? %>
             <div class="btns text-right">
               <%= link_to "Duplicate", duplicate_arcana_spell_path(@spell), class: :btn, method: :post %>

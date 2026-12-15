@@ -5,6 +5,7 @@
 #  id               :bigint           not null, primary key
 #  archived_at      :datetime
 #  attunement       :text
+#  cast_note        :text
 #  code             :text
 #  description      :text
 #  enabled          :boolean          default(TRUE)

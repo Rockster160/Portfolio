@@ -14,6 +14,10 @@
   </div>
 
   <div class="cast-at" aria-live="polite"></div>
+
+  <% if @spell.cast_note.present? %>
+    <div class="cast-note"><%= Markdown.new(@spell.cast_note, user: current_user).to_html %></div>
+  <% end %>
 </div>
 
 <script>

@@ -566,7 +566,9 @@ class ChartBuilder
       }
     else
       grouped = (
-        if @chart.readings?
+        if @chart.readings? && @chart.metric == :count && sdef[:events].all?(&:flag?)
+          turned_on(sdef[:events]).group_by { |point| bucket_key(point.timestamp) }
+        elsif @chart.readings?
           readings_by_bucket(sdef[:events])
         else
           sdef[:events].group_by { |evt| bucket_key(evt.timestamp) }
@@ -589,6 +591,17 @@ class ChartBuilder
         grouped[current] << point
         current = advance(current)
       end
+    }
+  end
+
+  # Counting a yes/no series counts the times it turned on, in the bucket it
+  # turned on in, rather than every row and every day a row reaches. True rows
+  # back to back (a charger starting, then charging) are one time.
+  def turned_on(points)
+    was_on = false
+    points.sort_by(&:timestamp).select { |point|
+      on = point.value.positive?
+      (on && !was_on).tap { was_on = on }
     }
   end
 

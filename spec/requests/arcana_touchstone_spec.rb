@@ -121,6 +121,22 @@ RSpec.describe "Spell short links and touchstones", type: :request do
     expect(response).to have_http_status(:no_content)
   end
 
+  it "shows the spell's note as a link on its scan page and its button page" do
+    spell.update!(cast_note: "[Order more](https://www.amazon.com/dp/B086TYJYHS)")
+    link = %(<a href="https://www.amazon.com/dp/B086TYJYHS")
+
+    get "/r/#{spell.short_key}"
+    expect(response.body).to include(link)
+    get "/s/#{spell.short_key}"
+    expect(response.body).to include(link)
+  end
+
+  it "saves the note from the spell's settings" do
+    patch "/arcana/spells/#{spell.id}", params: { spell: { cast_note: "Reorder when low" } }
+
+    expect(spell.reload.cast_note).to eq("Reorder when low")
+  end
+
   it "does not auto-run a spell that needs inputs" do
     spell.update!(attunement: "sigil(name:String)")
     get "/r/#{spell.short_key}"

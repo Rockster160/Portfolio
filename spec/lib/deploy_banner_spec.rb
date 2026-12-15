@@ -41,5 +41,13 @@ RSpec.describe DeployBanner do
     it "names a direct push by its first line" do
       expect(described_class.subject("Better naming\n\nlonger body")).to eq("Better naming")
     end
+
+    it "drops what a pager leaves in the captured message, so the rule shows on both sides" do
+      message = "\e[?1h\e=\rBetter links, fixed error\e[m\n"
+      shown = visible(described_class.line(time: time, subject: described_class.subject(message)))
+
+      expect(shown).not_to include("\r", "\e")
+      expect(shown).to match(/\A━{2,} Nov 17 9:37pm · Better links, fixed error ━{2,}\z/)
+    end
   end
 end
