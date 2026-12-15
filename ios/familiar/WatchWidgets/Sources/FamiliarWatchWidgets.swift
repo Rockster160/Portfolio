@@ -130,9 +130,10 @@ struct HotLinksComplicationView: View {
     Image("FamiliarLogo")
       .resizable()
       // A tinted face draws a picture as a solid silhouette of its outline, and watchOS ignores
-      // `.fullColor`. Desaturated keeps its shading, in the face's color; a full-color face
-      // still shows it in color.
-      .widgetAccentedRenderingMode(.desaturated)
+      // `.fullColor`. This keeps its shading and tints it the face's color, as the face does the
+      // other complications (`.desaturated` leaves it grey); a full-color face still shows it in
+      // color.
+      .widgetAccentedRenderingMode(.accentedDesaturated)
       .scaledToFit()
   }
 
