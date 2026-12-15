@@ -385,6 +385,11 @@ FAMILIAR_TALENT_PROBES = {
   print_again:            { say: "print the vase again", needs: :printer_reachable },
   print_history:          { say: "what did I print yesterday?", avoid: %i[print_again] },
   printer_control:        { say: "preheat the printer", avoid: %i[print_again], needs: :printer_reachable },
+  print_label:            {
+    say:   "print a QR label for the camping tote",
+    avoid: %i[print_again printer_control],
+    needs: :camping_tote,
+  },
   # The yard enchantment, which nothing but the instance knows: no event says
   # how long she has been out, and a sigil that reads her nap can't either.
   read_enchantment:       {

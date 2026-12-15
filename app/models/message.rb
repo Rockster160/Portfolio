@@ -140,6 +140,8 @@ class Message < ApplicationRecord
     end
     # So is a drafted Arcana change's, from the draft.
     wire[:spell_draft] = Scribe::Card.wire(self) if metadata.to_h["kind"] == Scribe::Card::KIND
+    # And a QR label's, with the label drawn as it will print.
+    wire[:label_print] = LabelPrinter::Card.wire(self) if LabelPrinter::Card.card?(self)
     wire
   end
 

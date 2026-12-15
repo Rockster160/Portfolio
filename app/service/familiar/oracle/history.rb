@@ -393,6 +393,7 @@ module Familiar
         return { role: :assistant, content: relay_content(message, body) } if relay?(message)
         return { role: :assistant, content: form_standin(message, body) } if form_card?(message)
         return { role: :assistant, content: draft_standin(message, body) } if spell_draft?(message)
+        return { role: :assistant, content: LabelPrinter::Card.standin(message) } if LabelPrinter::Card.card?(message)
 
         # A briefing's forecast table was put on by code, and replayed as the
         # model's own words it teaches the next briefing to write tables.

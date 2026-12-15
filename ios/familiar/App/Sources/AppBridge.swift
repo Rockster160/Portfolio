@@ -96,6 +96,8 @@ enum AppBridge {
     case "copy":
       UIPasteboard.general.string = args["text"] as? String ?? ""
       return nil
+    case "labelPrinter":
+      return try await labelPrinter(args)
     default:
       throw WebShell.BridgeError.unknown(name)
     }
@@ -160,6 +162,24 @@ enum AppBridge {
       images[name] = "data:image/png;base64,\(data.base64EncodedString())"
     }
     return images
+  }
+
+  /// A QR label's card asking after the label printer: whether it's there, to go and find it, or
+  /// to print a job the server built, sent as base64.
+  private static func labelPrinter(_ args: [String: Any]) async throws -> Any? {
+    switch args["action"] as? String {
+    case "status":
+      return LabelPrinter.shared.status
+    case "connect":
+      return await LabelPrinter.shared.connect()
+    case "print":
+      guard let raw = args["job"] as? String, let job = Data(base64Encoded: raw) else {
+        throw WebShell.BridgeError.missing("job")
+      }
+      return try await LabelPrinter.shared.printJob(job)
+    default:
+      throw WebShell.BridgeError.missing("action")
+    }
   }
 
   private static func id(_ args: [String: Any]) throws -> UUID {

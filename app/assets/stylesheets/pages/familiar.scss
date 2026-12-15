@@ -8676,6 +8676,40 @@ $hearth-cell-max: 200px;
   .spell-draft-error { margin-top: 6px; font-size: 0.85em; color: #EC7063; }
 }
 
+// A QR label to print (label_print_card.js): the label on white, the way the sticker looks,
+// with Print and Cancel under it.
+.ctr-familiar .familiar-app .familiar-msg-kind-label_print {
+  .familiar-msg-body { white-space: normal; }
+  .label-print-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+  .label-print-title { font-weight: bold; }
+  .label-print-status {
+    padding: 0 8px;
+    border-radius: 10px;
+    font-size: 0.85em;
+    background: rgba(88, 214, 141, 0.25);
+  }
+  // Drawn at the printer's own dots, so it's scaled in whole steps to stay crisp.
+  .label-print-preview {
+    display: block;
+    width: 160px;
+    height: auto;
+    padding: 6px;
+    border-radius: 8px;
+    background: #FFF;
+    image-rendering: pixelated;
+  }
+  .label-print-url { margin-top: 4px; font-size: 0.85em; opacity: 0.7; word-break: break-all; }
+  .label-print-actions { margin-top: 10px; }
+  .label-print-print { --familiar-btn-color: #2EA043; }
+  // Looks unavailable, as the printer is, but stays pressable to look for it again.
+  .label-print-greyed { opacity: 0.55; }
+  .label-print-note { margin-top: 6px; font-size: 0.85em; opacity: 0.8; }
+  .label-print-quiet { margin-top: 6px; font-size: 0.85em; opacity: 0.7; }
+  .label-print-error { margin-top: 6px; font-size: 0.85em; color: #EC7063; }
+  .label-print-folded > summary { cursor: pointer; font-size: 0.85em; opacity: 0.8; }
+  .label-print-folded[open] > summary { margin-bottom: 6px; }
+}
+
 .ctr-familiar .familiar-app .familiar-msg-form {
   // Sized in em off the bubble's text so the whole form follows Text size
   // (--familiar-font-scale). At 100% every em here lands on the px it replaced.

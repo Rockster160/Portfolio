@@ -73,9 +73,16 @@ class QrLabel < Qr
     "?" => "11111.11111.11111.11111.11111.11111.11111",
   }.freeze
 
-  def self.card(url, title:, dpi: 203, pad_mm: 0.8, title_scale: 3, url_scale: 2)
-    new(url.gsub(/https?:\/\//, "").gsub(":3141", "")).card(
-      url.gsub(/https?:\/\//, "").gsub(":3141", ""),
+  def self.card(url, title:, **)
+    canvas(url, title: title, **).to_blob
+  end
+
+  # The card as pixels, for anything that draws it somewhere other than a PNG: the label printer
+  # turns this into dots.
+  def self.canvas(url, title:, dpi: 203, pad_mm: 0.8, title_scale: 3, url_scale: 2)
+    url = url.gsub(/https?:\/\//, "").gsub(":3141", "")
+    new(url).canvas(
+      url,
       title:       title,
       dpi:         dpi,
       pad_mm:      pad_mm,
@@ -84,7 +91,9 @@ class QrLabel < Qr
     )
   end
 
-  def card(url, title:, dpi:, pad_mm:, title_scale:, url_scale:)
+  # Every placement uses `replace!`, which draws in place. Plain `replace` returns a copy and
+  # leaves the canvas blank, unless oily_png happens to be loaded and changes what it does.
+  def canvas(url, title:, dpi:, pad_mm:, title_scale:, url_scale:)
     w_px = (1.18 * dpi).round
     h_px = (1.57 * dpi).round
     pad  = (pad_mm * dpi / INCH_TO_MM).round
@@ -138,10 +147,10 @@ class QrLabel < Qr
     y_qr   = h_px - pad - qr_img.height
     y_text = (y_qr / 2) - (text_img.height / 2) + (pad / 2)
 
-    canvas.replace(qr_img, x_qr, y_qr)
-    canvas.replace(text_img, x_text, y_text)
+    canvas.replace!(qr_img, x_qr, y_qr)
+    canvas.replace!(text_img, x_text, y_text)
 
-    canvas.to_blob
+    canvas
   end
 
   private
@@ -155,8 +164,8 @@ class QrLabel < Qr
 
     h = title_img.height + gap + url_img.height
     out = ::ChunkyPNG::Image.new(max_width, h, ::ChunkyPNG::Color::WHITE)
-    out.replace(title_img, 0, 0)
-    out.replace(url_img, 0, title_img.height + gap)
+    out.replace!(title_img, 0, 0)
+    out.replace!(url_img, 0, title_img.height + gap)
     out
   end
 

@@ -63,6 +63,8 @@ module Familiar
       # No section either: mail is searched when a question needs it, never
       # carried in the prompt.
       email:      [],
+      # Nothing to carry: a label is asked for by name when it's wanted.
+      labels:     [],
     }.freeze
 
     # The owner's alone, and ENFORCED rather than merely withheld: `enabled_for`
@@ -81,8 +83,9 @@ module Familiar
     # User.me's and there is no per-user one, so a second holder would be
     # reading the owner's position rather than their own. ScheduleCondition
     # refuses it a second time at fire time - a location check is reachable
-    # from talents that are NOT gated on this one.
-    OWNER_ONLY = %i[mac deliveries job_search location].freeze
+    # from talents that are NOT gated on this one. `labels` prints on the
+    # owner's label printer, the same as the admin-only QR label page.
+    OWNER_ONLY = %i[mac deliveries job_search location labels].freeze
 
     # What a new account is handed.
     DEFAULT = (SECTIONS.keys - OWNER_ONLY).freeze
@@ -102,6 +105,7 @@ module Familiar
       job_search: "their job applications and the mail about them",
       location:   "where they are right now",
       email:      "their email inbox",
+      labels:     "printing QR labels on their label printer",
     }.freeze
 
     def all

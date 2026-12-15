@@ -1416,6 +1416,24 @@ class FamiliarController < ApplicationController
     render json: { ok: false, error: e.message }, status: :conflict
   end
 
+  # The whole job for a QR label's card, for the Familiar app to stream to the printer.
+  def label_print_job
+    message = LabelPrinter::Card.find!(current_user, params[:id])
+    render json: { job: Base64.strict_encode64(LabelPrinter::Card.job(message)) }
+  end
+
+  # A label printed, or the card put away. The card repaints itself from its message.
+  def label_print_press
+    message = LabelPrinter::Card.find!(current_user, params[:id])
+    case params[:verb]
+    when "printed" then LabelPrinter::Card.printed!(message)
+    when "close"   then LabelPrinter::Card.close!(message)
+    end
+    render json: { ok: true, printed: message.metadata["printed"].to_i }
+  rescue ArgumentError => e
+    render json: { ok: false, error: e.message }, status: :conflict
+  end
+
   def skip_production_script
     script = current_user.production_scripts.find(params[:id])
     ProductionScripts.skip!(script)

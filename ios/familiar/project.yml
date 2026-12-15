@@ -152,7 +152,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: Shows your calendar in your agenda, and lets your spells use it.
         NSRemindersFullAccessUsageDescription: Shows your reminders in your lists, and lets your spells use them.
         NSContactsUsageDescription: Lets Familiar and your spells know who people are.
-        NSBluetoothAlwaysUsageDescription: Shows the battery level of your headphones and other connected accessories.
+        NSBluetoothAlwaysUsageDescription: Shows the battery level of your headphones and other connected accessories, and prints to your label printer.
         NSAlarmKitUsageDescription: Timers and alarms ring full screen, even on silent, like the Clock app.
         NSCameraUsageDescription: Take a photo to send in a message.
         NSPhotoLibraryUsageDescription: Attach a photo from your library to a message.

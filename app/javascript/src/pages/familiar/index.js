@@ -58,6 +58,7 @@ import { autocompleteOpenFor } from "../../emoji_autocomplete";
 import { renderMultiSelect } from "./message_actions/multi_select";
 import { renderProductionScriptCard } from "./production_script_card";
 import { renderSpellDraftCard } from "./spell_draft_card";
+import { renderLabelPrintCard } from "./label_print_card";
 import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
@@ -766,6 +767,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       // Approve / Reject under it. Widened for the same reason as a script.
       renderSpellDraftCard(bodyEl, message);
       node.classList.add("familiar-msg-has-script");
+    } else if (kind === "label_print") {
+      // A QR label to print: the label as it will come out, Print and Cancel under it.
+      renderLabelPrintCard(bodyEl, message);
     } else if (kind === "spell_draft_note") {
       bodyEl.innerHTML = renderMarkdown(message.body || "");
     } else if (kind === "shell") {

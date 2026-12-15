@@ -123,6 +123,10 @@ Rails.application.routes.draw do
   post   "/familiar/production_scripts/:id/skip"    => "familiar#skip_production_script",    as: :familiar_skip_production_script
   post   "/familiar/spell_drafts/:id/:verb"           => "familiar#decide_spell_draft",          as: :familiar_decide_spell_draft,
     constraints: { verb: /approve|reject|dispel/ }
+  # A QR label's card: the bytes for the printer beside the device, and the count of prints.
+  get    "/familiar/label_prints/:id/job"   => "familiar#label_print_job",   as: :familiar_label_print_job
+  post   "/familiar/label_prints/:id/:verb" => "familiar#label_print_press", as: :familiar_label_print_press,
+    constraints: { verb: /printed|close/ }
   get  "/familiar/csrf" => "familiar#csrf",           as: :familiar_csrf
   post "/familiar/font_scale" => "familiar#font_scale",   as: :familiar_font_scale
   post "/familiar/pet_scale" => "familiar#pet_scale",     as: :familiar_pet_scale
