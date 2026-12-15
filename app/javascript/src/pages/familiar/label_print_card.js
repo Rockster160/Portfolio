@@ -104,7 +104,7 @@ export function renderLabelPrintCard(bodyEl, message) {
 
   const preview = `
     <img class="label-print-preview" src="${escapeAttr(card.preview)}" alt="${escapeAttr(card.title || "QR label")}">
-    <div class="label-print-url">${escapeHtml(card.url || "")}</div>
+    <a class="label-print-url" href="${escapeAttr(card.href || "")}" target="_blank" rel="noopener noreferrer">${escapeHtml(card.url || "")}</a>
   `;
 
   if (card.closed) {

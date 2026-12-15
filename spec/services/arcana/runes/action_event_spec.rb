@@ -119,6 +119,26 @@ RSpec.describe Arcana::Runes::ActionEvent do
     end
   end
 
+  describe "#create with no name" do
+    let(:code) {
+      <<-ARCANA
+        input = Universal.input_data()::Hash
+        name = input.get("name")::String
+        q9693 = ActionEvent.create({
+          jd135 = ActionEventData.name(name)::ActionEventData
+        })::ActionEvent
+      ARCANA
+    }
+
+    it "saves nothing and wakes no event spell" do
+      user.spells.create!(name: "Any Event", attunement: "event", code: "x = Universal.input_data()::Hash")
+      allow(::Arcana).to receive(:invoke).and_call_original
+
+      expect { expect_successful_arcana }.not_to change(ActionEvent, :count)
+      expect(::Arcana).not_to have_received(:invoke).with(user, :event, any_args)
+    end
+  end
+
   # A missing input casts to a negative-year Date; ActionEventData.timestamp
   # drops it, so the event lands at the current time rather than the epoch.
   describe "#create with a timestamp that was never passed in" do

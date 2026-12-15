@@ -25,13 +25,18 @@ RSpec.describe "print_label talent" do
 
     result = run({ kind: :box, name: "camping tote" })
 
-    expect(result).to include(title: "Camping Tote", url: "rdjn.me/b/#{box.param_key}")
+    expect(result).to include(title: "Camping Tote", url: "https://rdjn.me/b/#{box.param_key}")
     expect(LabelPrinter::Card.card?(card)).to be(true)
     expect(card.metadata["label"]).to include(
       "title" => "Camping Tote",
       "url"   => "rdjn.me/b/#{box.param_key}",
     )
-    expect(card.as_wire[:label_print]).to include(printed: 0, closed: false)
+    expect(card.as_wire[:label_print]).to include(
+      printed: 0,
+      closed:  false,
+      url:     "rdjn.me/b/#{box.param_key}",
+      href:    "https://rdjn.me/b/#{box.param_key}",
+    )
     expect(card.as_wire[:label_print][:preview]).to start_with("data:image/png;base64,")
   end
 
@@ -46,10 +51,10 @@ RSpec.describe "print_label talent" do
     game = GameTemplate.create!(user: user, name: "Tea Dragon Society")
     spell = create(:spell, user: user, name: "Garage Door")
 
-    expect(run({ kind: :game, name: "tea dragon" })[:url]).to eq(game.short_url)
-    expect(run({ kind: :spell, name: "garage door" })[:url]).to eq(spell.short_url)
+    expect(run({ kind: :game, name: "tea dragon" })[:url]).to eq("https://#{game.short_url}")
+    expect(run({ kind: :spell, name: "garage door" })[:url]).to eq("https://#{spell.short_url}")
     casting = run({ kind: :spell, name: "garage door", casts: true })
-    expect(casting[:url]).to eq(spell.touchstone_url)
+    expect(casting[:url]).to eq("https://#{spell.touchstone_url}")
   end
 
   it "prints a title of their own over the name" do

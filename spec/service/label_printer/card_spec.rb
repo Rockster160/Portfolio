@@ -21,13 +21,17 @@ RSpec.describe LabelPrinter::Card do
     expect { described_class.printed!(message.reload) }.to raise_error(ArgumentError, /closed/)
   end
 
+  it "links the address it shows, which is stored without its scheme" do
+    expect(message.body).to include("[rdjn.me/t/191](https://rdjn.me/t/191)")
+  end
+
   it "tells the familiar what the card was and how it went" do
     described_class.printed!(message)
     described_class.close!(message)
 
     expect(described_class.standin(message.reload)).to include(
       "Familiar Print Test",
-      "rdjn.me/t/191",
+      "https://rdjn.me/t/191",
       "closed after 1 printed",
     )
   end

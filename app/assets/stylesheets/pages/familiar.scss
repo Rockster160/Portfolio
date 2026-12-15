@@ -8698,7 +8698,7 @@ $hearth-cell-max: 200px;
     background: #FFF;
     image-rendering: pixelated;
   }
-  .label-print-url { margin-top: 4px; font-size: 0.85em; opacity: 0.7; word-break: break-all; }
+  .label-print-url { display: block; margin-top: 4px; font-size: 0.85em; opacity: 0.7; word-break: break-all; }
   .label-print-actions { margin-top: 10px; }
   .label-print-print { --familiar-btn-color: #2EA043; }
   // Looks unavailable, as the printer is, but stays pressable to look for it again.

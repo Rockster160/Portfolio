@@ -126,7 +126,11 @@ class Arcana::Runes::ActionEvent < Arcana::Runes::Base
   # Invoke `:event` + live broadcast (and, on removal, re-anchor the
   # following event's streak). Lives in ActionEventNotifier so the familiar's event
   # talents do the exact same thing — see that class.
+  # An event that never saved (a create with no name) has nothing to announce,
+  # and every spell attuned to `event` would fail serializing it without an id.
   def event_callbacks(event, action, update_streak=true)
+    return if event.id.nil?
+
     ActionEventNotifier.notify(
       @casting.user, event, action,
       update_streak: update_streak, auth: :invoke, auth_id: @casting.spell&.id

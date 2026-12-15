@@ -75,7 +75,7 @@ Familiar::Talents.register(
     )
     {
       title: label[:title],
-      url:   label[:url],
+      url:   LabelPrinter::Card.href(label[:url]),
       how:   "The label card is in the thread just above your reply, with Print. " \
              "Nothing has printed.",
     }

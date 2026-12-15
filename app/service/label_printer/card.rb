@@ -15,7 +15,7 @@ module LabelPrinter
       ::Familiar::CompanionDelivery.deliver_plain(
         user:         user,
         conversation: conversation,
-        text:         "**QR label: #{label[:title]}**\n#{label[:url]}",
+        text:         "**QR label: #{label[:title]}**\n[#{label[:url]}](#{href(label[:url])})",
         metadata:     {
           "kind"    => KIND,
           "label"   => label.stringify_keys.transform_values { |value| value&.to_s },
@@ -23,6 +23,12 @@ module LabelPrinter
         },
         push:         false,
       )
+    end
+
+    # A label's address is printed without its scheme to keep the QR small, and only an address
+    # with one is a link in the app.
+    def href(url)
+      url.to_s.match?(%r{\A\w+://}) ? url.to_s : "https://#{url}"
     end
 
     def card?(message)
@@ -100,6 +106,7 @@ module LabelPrinter
         id:         message.id,
         title:      label[:title],
         url:        label[:url],
+        href:       href(label[:url]),
         kind:       label[:kind],
         printed:    meta["printed"].to_i,
         closed:     meta["closed"] == true,
@@ -122,7 +129,7 @@ module LabelPrinter
           "open, #{printed} printed so far"
         end
       )
-      "[QR label card for #{label[:title]} (#{label[:url]}), shown to them to print - #{state}]"
+      "[QR label card for #{label[:title]} (#{href(label[:url])}), shown to them to print - #{state}]"
     end
   end
 end
