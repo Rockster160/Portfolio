@@ -111,18 +111,37 @@ async function ensureRangeLoaded(fromISO, toISO) {
   const key = `${fromISO}..${effectiveTo}`;
   if (pageInflight.has(key)) return pageInflight.get(key);
   const p = (async () => {
+    let failed = false;
     try {
       const url = `${ENDPOINTS.page}?from=${encodeURIComponent(fromISO)}&to=${encodeURIComponent(effectiveTo)}`;
       const payload = await fetchJSON(url);
       Store.applyPage(payload);
     } catch (err) {
+      failed = true;
       console.warn("[AgendaSync] page failed", err);
     } finally {
       pageInflight.delete(key);
+      announceRangeLoading({ failed });
     }
   })();
   pageInflight.set(key, p);
+  announceRangeLoading({ failed: false });
   return p;
+}
+
+function isLoadingRange() {
+  return pageInflight.size > 0;
+}
+
+// The pages draw from whatever the store holds, so dates older than it
+// render empty until their page lands. This tells them a page is on its
+// way, so the empty days read as loading rather than as nothing on.
+function announceRangeLoading({ failed }) {
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
+  if (typeof CustomEvent === "undefined") return;
+  window.dispatchEvent(new CustomEvent("agenda:range-loading", {
+    detail: { loading: isLoadingRange(), failed },
+  }));
 }
 
 function addDays(iso, n) {
@@ -191,6 +210,7 @@ const AgendaSync = {
   scheduleDelta,
   runDelta,
   ensureRangeLoaded,
+  isLoadingRange,
   subscribeMonitor,
   installResumeTriggers,
   endpoints: ENDPOINTS,

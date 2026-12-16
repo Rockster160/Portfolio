@@ -1042,7 +1042,11 @@ import { hasKeyboard } from "../support/keyboard";
   // everything after it, which is what "This and following" means here.
   async function deleteCalSelection(root) {
     const tile = selectedEditableTile(root);
-    if (!tile) return;
+    if (tile) await deleteCalTile(tile);
+  }
+
+  async function deleteCalTile(tile) {
+    if (tile.hasAttribute("data-readonly")) return;
     const data = snapshotTile(tile, null);
     const title = `Delete “${data.name || "this event"}”?`;
     let scope = "occurrence";
@@ -1250,10 +1254,15 @@ import { hasKeyboard } from "../support/keyboard";
 
   function bindMonthHandlers(root) {
     const findCell = (e) => e.target.closest(".cal-month-cell[data-date]");
+    root.addEventListener("contextmenu", (e) => openCalMenu("month", root, e));
 
     root.addEventListener("mousedown", (e) => {
       if (e.button !== 0) return;
-      if (e.target.closest(".cal-month-item, .cal-month-banner")) return;
+      const tile = e.target.closest(".cal-month-item, .cal-month-banner");
+      if (tile) {
+        if (!isMobileMonthView() && isDesktopPointer()) beginDayDrag("month", root, tile, e);
+        return;
+      }
       const cell = findCell(e);
       if (!cell || !root.querySelector(".cal-month-grid").contains(cell)) return;
       // Mobile: cell tap drills into /agenda/day. Skip the drag-create
@@ -1775,7 +1784,262 @@ import { hasKeyboard } from "../support/keyboard";
     weekDrag.ctx = { snapPx, pxPerMin: weekPxPerMin(grid), root };
   }
 
+  // ============================================================
+  // DAY DRAG: all-day chips on the week, anything on the month
+  // ============================================================
+  // These move by whole days, so the drop is a day rather than a slot.
+  // The day under the cursor when the drag started and the day under it
+  // now give the shift; the days the event would cover are lit as it
+  // goes, which also covers a chip that runs off the edge of the week.
+  // A timed event on the month keeps its time of day.
+  const dayDrag = {
+    tile: null, root: null, view: null, startX: 0, startY: 0,
+    moved: false, grabISO: null, overISO: null, startISO: null, endISO: null,
+  };
+
+  const DAY_DRAG_TARGET = { week: "is-drag-target", month: "cal-drag-target" };
+
+  // The first and last day the tile covers. An all-day end is the
+  // following midnight, so its last day is the one before.
+  function tileDaySpan(tile) {
+    const startAt = Number(tile.dataset.startAt);
+    const endAt = Number(tile.dataset.endAt) || startAt;
+    const lastMoment = endAt > startAt ? endAt - 1 : startAt;
+    return {
+      startISO: formatDateISO(new Date(startAt * 1000)),
+      endISO:   formatDateISO(new Date(lastMoment * 1000)),
+    };
+  }
+
+  function dayUnderPointer(view, root, x, y) {
+    if (view === "week") return dayAtX(root, x);
+    const cell = document.elementsFromPoint(x, y).find((node) => node.matches?.(".cal-month-cell[data-date]"));
+    return cell?.dataset.date || null;
+  }
+
+  function dayDragCells(view, root) {
+    return view === "week"
+      ? $$(".cal-week-allday-cell[data-date]", root)
+      : $$(".cal-month-cell[data-date]", root);
+  }
+
+  function beginDayDrag(view, root, tile, e) {
+    if (tile.hasAttribute("data-readonly")) {
+      eventDragBlocked.btn = tile;
+      eventDragBlocked.startX = e.clientX;
+      eventDragBlocked.startY = e.clientY;
+      eventDragBlocked.moved = false;
+      return;
+    }
+    const grabISO = dayUnderPointer(view, root, e.clientX, e.clientY);
+    if (!grabISO || !tile.dataset.itemId) return;
+    e.preventDefault();
+    Object.assign(dayDrag, {
+      tile, root, view, grabISO,
+      overISO: grabISO,
+      startX:  e.clientX,
+      startY:  e.clientY,
+      moved:   false,
+    }, tileDaySpan(tile));
+  }
+
+  function paintDayDrag() {
+    const shift = daysBetweenISO(dayDrag.grabISO, dayDrag.overISO);
+    const lo = addDaysISO(dayDrag.startISO, shift);
+    const hi = addDaysISO(dayDrag.endISO, shift);
+    const cls = DAY_DRAG_TARGET[dayDrag.view];
+    dayDragCells(dayDrag.view, dayDrag.root).forEach((cell) => {
+      const d = cell.dataset.date;
+      cell.classList.toggle(cls, d >= lo && d <= hi);
+    });
+  }
+
+  function moveDayDrag(e) {
+    if (!dayDrag.moved) {
+      if (Math.hypot(e.clientX - dayDrag.startX, e.clientY - dayDrag.startY) < EVENT_DRAG_THRESHOLD_PX) return;
+      dayDrag.moved = true;
+      document.body.classList.add("cal-event-dragging");
+      tilesForDayDrag().forEach((t) => t.classList.add("is-day-dragging-source"));
+    }
+    const over = dayUnderPointer(dayDrag.view, dayDrag.root, e.clientX, e.clientY);
+    if (over) dayDrag.overISO = over;
+    paintDayDrag();
+  }
+
+  // Every piece of the event: a chip or banner split across rows is one
+  // node per row.
+  function tilesForDayDrag() {
+    const id = CSS.escape(String(dayDrag.tile.dataset.itemId));
+    return $$(`[data-item-id="${id}"].cal-week-allday-chip, [data-item-id="${id}"].cal-month-banner, [data-item-id="${id}"].cal-month-item`, dayDrag.root);
+  }
+
+  function clearDayDrag() {
+    if (!dayDrag.tile) return;
+    const cls = DAY_DRAG_TARGET[dayDrag.view];
+    dayDragCells(dayDrag.view, dayDrag.root).forEach((cell) => cell.classList.remove(cls));
+    tilesForDayDrag().forEach((t) => t.classList.remove("is-day-dragging-source"));
+    document.body.classList.remove("cal-event-dragging");
+    Object.assign(dayDrag, { tile: null, root: null, view: null, moved: false });
+  }
+
+  function finishDayDrag() {
+    const { tile, moved } = dayDrag;
+    const shift = moved ? daysBetweenISO(dayDrag.grabISO, dayDrag.overISO) : 0;
+    clearDayDrag();
+    if (!moved) return;
+    armClickSuppressor();
+    if (shift === 0) return;
+    const startAt = Number(tile.dataset.startAt);
+    const endAt = Number(tile.dataset.endAt) || startAt;
+    sendEventMove(tile.dataset, shiftEpochByDays(startAt, shift), shiftEpochByDays(endAt, shift), { btn: tile });
+  }
+
+  // ============================================================
+  // RIGHT-CLICK MENU
+  // ============================================================
+  // What's under the pointer decides the rows: an event offers its own
+  // actions, and every spot offers a new event there - at the time
+  // clicked on the week's grid, or on the day anywhere else - even over
+  // an event, where a double click can't reach the slot underneath. The
+  // event rows are the same actions the keyboard shortcuts take.
+  const CAL_TILES = ".cal-week-event, .cal-week-allday-chip, .cal-month-item, .cal-month-banner";
+  let calMenu = null;
+
+  function closeCalMenu() {
+    calMenu?.classList.add("hidden");
+  }
+
+  function calMenuNode() {
+    if (calMenu) return calMenu;
+    calMenu = document.createElement("ul");
+    calMenu.className = "cal-context-menu hidden";
+    calMenu.setAttribute("role", "menu");
+    document.body.appendChild(calMenu);
+    calMenu.addEventListener("mousedown", (e) => e.stopPropagation());
+    calMenu.addEventListener("click", (e) => {
+      const row = e.target.closest("li[data-action]");
+      if (!row) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeCalMenu();
+      row.__run?.();
+    });
+    document.addEventListener("mousedown", closeCalMenu);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCalMenu(); });
+    window.addEventListener("resize", closeCalMenu);
+    document.addEventListener("scroll", closeCalMenu, true);
+    return calMenu;
+  }
+
+  function dayLabel(iso) {
+    return parseISODate(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  }
+
+  // The clock time under the pointer on a week column, snapped the way a
+  // double click snaps it.
+  function clockAtPointer(root, col, clientY) {
+    const grid = $(".cal-week-grid", root);
+    if (!grid) return null;
+    const rect = col.getBoundingClientRect();
+    const startPx = snapPxDown(clientY - rect.top, weekSnapPx(grid));
+    const dayStart = Number(grid.dataset.dayStartHour) || 0;
+    return (dayStart * 60 + startPx / weekPxPerMin(grid)) % (24 * 60);
+  }
+
+  function calMenuRows(view, root, e) {
+    const tile = e.target.closest(CAL_TILES);
+    const editable = tile && tile.dataset.itemId && !tile.hasAttribute("data-readonly");
+    const dateISO = dayUnderPointer(view, root, e.clientX, e.clientY);
+    const col = view === "week" ? e.target.closest(".cal-week-column[data-date]") : null;
+    const rows = [];
+
+    if (tile) {
+      if (view === "week") selectCalEvent(root, tile, e.clientX);
+      rows.push({ label: "Open", run: () => window.__openAgendaDetails?.(tile) });
+      if (editable && window.__openAgendaEdit) {
+        rows.push({ label: "Edit", hint: "E", run: () => window.__openAgendaEdit(tile) });
+      }
+      if (editable && view === "week") {
+        rows.push({ label: "Copy", hint: "⌘C", run: () => copyCalSelection(root, "copy") });
+        rows.push({ label: "Cut", hint: "⌘X", run: () => copyCalSelection(root, "cut") });
+      }
+      if (editable) rows.push({ label: "Delete", hint: "⌫", danger: true, run: () => deleteCalTile(tile) });
+      rows.push({ separator: true });
+    } else if (view === "week" && dateISO) {
+      selectCalDay(root, dateISO);
+    }
+
+    if (dateISO) {
+      if (col) {
+        const startMin = clockAtPointer(root, col, e.clientY);
+        if (startMin != null) {
+          rows.push({
+            label: `New event at ${formatLabelTime(startMin)}`,
+            run:   () => openAddModalForTime(dateISO, startMin, (startMin + 60) % (24 * 60)),
+          });
+        }
+      } else {
+        rows.push({ label: `New event on ${dayLabel(dateISO)}`, run: () => openAddModalForDate(dateISO) });
+      }
+      rows.push({
+        label: `New all-day event on ${dayLabel(dateISO)}`,
+        run:   () => openAddModalForRange(dateISO, dateISO, true),
+      });
+      if (view === "week" && calClipboard) {
+        rows.push({
+          label: `Paste “${calClipboard.name || "event"}” here`,
+          hint:  "⌘V",
+          run:   () => {
+            selectCalDay(root, dateISO);
+            pasteCalClipboard(root);
+          },
+        });
+      }
+    }
+
+    while (rows.length && rows[rows.length - 1].separator) rows.pop();
+    return rows;
+  }
+
+  function openCalMenu(view, root, e) {
+    const rows = calMenuRows(view, root, e);
+    if (rows.length === 0) return;
+    e.preventDefault();
+    const menu = calMenuNode();
+    menu.replaceChildren(...rows.map((row) => {
+      const li = document.createElement("li");
+      if (row.separator) {
+        li.className = "cal-context-menu-sep";
+        li.setAttribute("role", "separator");
+        return li;
+      }
+      li.dataset.action = "";
+      li.setAttribute("role", "menuitem");
+      if (row.danger) li.classList.add("is-danger");
+      const label = document.createElement("span");
+      label.textContent = row.label;
+      li.appendChild(label);
+      if (row.hint) {
+        const hint = document.createElement("span");
+        hint.className = "cal-context-menu-hint";
+        hint.textContent = row.hint;
+        li.appendChild(hint);
+      }
+      li.__run = row.run;
+      return li;
+    }));
+    menu.classList.remove("hidden");
+    // Opens at the pointer, turned back inside the window near an edge.
+    const { width, height } = menu.getBoundingClientRect();
+    const left = Math.min(e.clientX, window.innerWidth - width - 4);
+    const top = Math.min(e.clientY, window.innerHeight - height - 4);
+    menu.style.left = `${Math.max(4, left)}px`;
+    menu.style.top = `${Math.max(4, top)}px`;
+  }
+
   function bindWeekHandlers(root) {
+    root.addEventListener("contextmenu", (e) => openCalMenu("week", root, e));
+
     // Clicks on the left-edge gutter marks → open a modal listing every
     // hidden event whose y-range overlaps the click point. Delegated so
     // it survives the rebuild that wipes the marks each pass.
@@ -1851,7 +2115,11 @@ import { hasKeyboard } from "../support/keyboard";
         return;
       }
 
-      if (e.target.closest(".cal-week-allday-chip")) return;
+      const chip = e.target.closest(".cal-week-allday-chip");
+      if (chip) {
+        if (isDesktopPointer()) beginDayDrag("week", root, chip, e);
+        return;
+      }
 
       // ---- all-day strip drag-to-create init ----
       // Mousedown on an all-day cell starts a date-range select. The
@@ -2597,6 +2865,11 @@ import { hasKeyboard } from "../support/keyboard";
   //   3) Otherwise drop a pending cut, then the selection.
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (dayDrag.tile && dayDrag.moved) {
+      e.preventDefault();
+      clearDayDrag();
+      return;
+    }
     if (eventDrag.btn && eventDrag.moved) {
       e.preventDefault();
       cancelEventDrag();
@@ -3513,6 +3786,7 @@ import { hasKeyboard } from "../support/keyboard";
           document.body.classList.add("cal-event-drag-blocked");
         }
       }
+      if (dayDrag.tile) moveDayDrag(e);
       // ---- event-drag (move existing event) ----
       if (eventDrag.btn) {
         const dx = e.clientX - eventDrag.startX;
@@ -3674,6 +3948,7 @@ import { hasKeyboard } from "../support/keyboard";
       // mouseup-on-button → click → details-modal path still needs to
       // run for the natural click.
       if (eventDragBlocked.btn) clearBlockedDrag();
+      if (dayDrag.tile) finishDayDrag();
       // ---- event-drag finish ----
       if (eventDrag.btn) {
         const btn = eventDrag.btn;
@@ -3873,6 +4148,7 @@ import { hasKeyboard } from "../support/keyboard";
     if (document.querySelector(".modal.shown")) return true;
     if (inputBusy()) return true;
     if (eventDrag.btn) return true;     // dragging an existing event
+    if (dayDrag.tile) return true;      // dragging an event by days
     if (weekDrag.col) return true;      // drag-create on the time grid
     if (monthDrag.startCell) return true; // drag-select on month cells
     return false;

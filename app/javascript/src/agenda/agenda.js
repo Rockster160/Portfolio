@@ -297,6 +297,20 @@
   }
   window.AgendaToast = toast;
 
+  // Dates older than what's been loaded draw empty until their page
+  // arrives. A bar along the top edge says it's coming; it's fixed and
+  // takes no room, so nothing on the page moves when it shows.
+  window.addEventListener("agenda:range-loading", (e) => {
+    const loading = !!e.detail?.loading;
+    let bar = $(".agenda-range-loading");
+    if (!bar) {
+      bar = el(`<div class="agenda-range-loading" role="progressbar" aria-label="Loading earlier events"></div>`);
+      document.body.appendChild(bar);
+    }
+    bar.classList.toggle("show", loading);
+    if (e.detail?.failed) toast("Couldn't load these dates", "error");
+  });
+
   function ajax(method, url, body) {
     // Stamp every mutation with the wall-clock instant of the user's
     // action — same contract the offline queue uses. The server resolves
@@ -806,6 +820,42 @@
   // two.
   const DEFAULT_DURATION_MINUTES = 60;
 
+  // Travel by reads None while there's no location, and turns to Car as one
+  // is typed in. Once they pick a choice themselves it stays theirs; an event
+  // opened with a location keeps whatever it was saved with.
+  function bindTravelBy(form) {
+    const select = $(".add-travel-by", form);
+    const location = $(".add-location", form);
+    let chosen = false;
+
+    function follow() {
+      if (!select || chosen) return;
+      const hasLoc = !!location?.value.trim();
+      if (!hasLoc) select.value = "none";
+      else if (select.value === "none") select.value = "car";
+    }
+
+    select?.addEventListener("change", () => { chosen = true; });
+    location?.addEventListener("input", follow);
+    follow();
+
+    return {
+      // Back to following the location, from whatever the form now holds.
+      reset() { chosen = false; follow(); },
+      // An event as it was saved: one with a place keeps its choice.
+      fill(travelBy) {
+        chosen = false;
+        if (!select) return;
+        if (location?.value.trim()) {
+          select.value = travelBy || "car";
+          chosen = true;
+        } else {
+          follow();
+        }
+      },
+    };
+  }
+
   function bindStartEndFollow({ dateInput, startTimeInput, endDateInput, endTimeInput, isAllDay }) {
     const allDay = isAllDay || (() => false);
     let duration = DEFAULT_DURATION_MINUTES;
@@ -922,6 +972,7 @@
       syncNotifyField(form);
     }
     const agendaPicker = bindAgendaPicker(form, applyAgendaChange);
+    const travelBy = bindTravelBy(form);
 
     const alldayField    = $(".add-allday-field", form);
     const alldayInput    = $(".add-allday-input", form);
@@ -987,6 +1038,7 @@
       syncStartEnd({ hasEnd: true });
       syncKind();
       sched.syncFreq();
+      travelBy.reset();
     }
 
     $$(".kind-btn", form).forEach((btn) => {
@@ -1107,7 +1159,7 @@
       // appointment whose address simply wasn't typed in lost the setting.
       // The default is 5 and it stays 5 unless they change the number.
       const arriveEarlyMinutes = parseInt($(".add-arrive-early", form)?.value, 10) || 0;
-      const travelBy = $(".add-travel-by", form)?.value || "car";
+      const travelByChoice = $(".add-travel-by", form)?.value || "car";
       const notes = $(".add-notes", form)?.value || null;
 
       const agendaId = agendaPicker?.value() ? parseInt(agendaPicker.value(), 10) : null;
@@ -1134,7 +1186,7 @@
             color:              color,
             location,
             arrive_early_minutes: arriveEarlyMinutes,
-            travel_by:          travelBy,
+            travel_by:          travelByChoice,
             notes,
             invocation_expression: invocationExpression,
             notify_others:      notifyOthers,
@@ -1161,7 +1213,7 @@
           location,
           notes,
           arrive_early_minutes: arriveEarlyMinutes,
-          travel_by:           travelBy,
+          travel_by:           travelByChoice,
           agenda_id:           agendaId,
           agenda_name:         agendaMeta.name,
           agenda_color:        agendaMeta.color,
@@ -1198,7 +1250,7 @@
       schedulePayload.agenda_id = agendaId;
       schedulePayload.location = location;
       schedulePayload.arrive_early_minutes = arriveEarlyMinutes;
-      schedulePayload.travel_by = travelBy;
+      schedulePayload.travel_by = travelByChoice;
       schedulePayload.notes = notes;
       schedulePayload.notify_others = notifyOthers;
       const scheduleMid = window.AgendaMutationQueue.newMutationId();
@@ -1250,6 +1302,7 @@
       syncStartEnd({ hasEnd: activeKind === "event" });
 
       $(".add-location", form).value = d.location || "";
+      travelBy.fill(d.travelBy);
       $(".add-notes", form).value = d.notes || "";
       const invocationExprInput = $(".add-invocation-expression", form);
       if (invocationExprInput) invocationExprInput.value = d.invocationExpression || "";
@@ -1326,6 +1379,7 @@
     if (!modal) return;
     const form = $(".agenda-edit-form", modal);
     const sched = bindScheduleFields(form);
+    const travelBy = bindTravelBy(form);
     const deleteBtn = $(".add-delete", form);
     const saveBtn = $(".add-save", form);
     const restoreBtn = $(".add-restore", form);
@@ -1556,8 +1610,7 @@
 
       $(".add-location", form).value = d.location || "";
       $(".add-arrive-early", form).value = parseInt(d.arriveEarlyMinutes, 10) || 0;
-      const travelBySelect = $(".add-travel-by", form);
-      if (travelBySelect) travelBySelect.value = d.travelBy || "car";
+      travelBy.fill(d.travelBy);
       $(".add-nav-address", form).value = d.navAddress || "";
       // Location is set above (after the syncKind() at open), so reveal the
       // nav field against the freshly-prefilled location.
