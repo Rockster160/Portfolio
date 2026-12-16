@@ -26,6 +26,11 @@ module Familiar
       # wall-clock deadline still bounds a model that's genuinely spinning.
       MAX_ROUNDS = 6
 
+      # How many rounds that each put something new on the card go uncounted
+      # against MAX_ROUNDS: a list read out in one message, filed one item per
+      # round. Past it, the turn stops and says what it didn't get to.
+      MAX_STEADY_ROUNDS = 30
+
       # Wall-clock budget for the WHOLE turn, shared across rounds so a
       # round-trip can't multiply it. A normal turn is 1-3s; this only bites on
       # a pathological stream. It has to stay under TurnDispatcher's lock wait,
@@ -580,6 +585,16 @@ module Familiar
       PLACEHOLDER = "…".freeze
 
       FALLBACK_BODY = "Hmm, I don't quite follow - can you give me a little more to go on?".freeze
+
+      # The round cap stopped a turn mid-request and the closing round wrote
+      # nothing. "Here you go:" over a partial card reads as the whole job, and
+      # the person has to count the rows to find out it isn't.
+      RAN_OUT_BODY = "I got through these before running out of steps - " \
+                     "ask again for the rest.".freeze
+
+      # Said over a "Which one?" the turn put up, in place of a draft that
+      # can't stand. The question itself comes in the messages after it.
+      ASKED_BODY = "There's more than one that matches - tap the one you meant below.".freeze
 
       # What to say instead when a COMMAND went unanswered. The generic fallback
       # is wrong here: it reads as not having understood, and the request was
@@ -1163,6 +1178,10 @@ module Familiar
         proposals = []
         rounds    = 0
         loads     = 0
+        steadies  = 0
+        # Whether the round cap stopped the turn while it was still doing
+        # things. See RAN_OUT_BODY.
+        @ran_out  = false
         @failed   = Set.new
         @seen     = Set.new
         @acted    = false
@@ -1174,6 +1193,7 @@ module Familiar
         # looks exactly like a lost one - but the question IS on screen and
         # going again would post it twice. See start_over?.
         @asked_choice = false
+        @asked_ids    = Set.new
         # Set to the kind of the turn's FIRST gate (:rows / :forms) once one
         # resolves; everything asked for after that point is queued behind it
         # rather than going out with this reply.
@@ -1290,12 +1310,11 @@ module Familiar
           # again, and the model has already been told it failed, so letting it
           # count as a proposal would trip the all-discarded fallback and replace
           # a perfectly good "I couldn't find that one, which did you mean?".
-          proposals.concat(
-            acting.select { |c|
-              proposal?(c[:name]) && @failed.exclude?(c[:call_id]) &&
-                @held_ids.exclude?(c[:call_id]) && @later_ids.exclude?(c[:call_id])
-            },
-          )
+          fresh = acting.select { |c|
+            proposal?(c[:name]) && @failed.exclude?(c[:call_id]) &&
+              @held_ids.exclude?(c[:call_id]) && @later_ids.exclude?(c[:call_id])
+          }
+          proposals.concat(fresh)
 
           # A round that only opened talents gave the person nothing, so it
           # doesn't use up one of theirs.
@@ -1305,8 +1324,26 @@ module Familiar
             rounds -= 1
           end
 
+          # Nor does a round in which every call put something new on the card.
+          # That is the model working down a list, and Claude asks for one thing
+          # per round where GPT asks for them all at once, so "make all eight of
+          # these boxes" took eight rounds and the cap stopped it at the sixth.
+          # A "Which one?" it put up counts as new too. A repeat, a failure, a
+          # read or a wait doesn't, so a chain or a model going in circles still
+          # meets MAX_ROUNDS.
+          steady = acting.any? && acting.all? { |c|
+            fresh.include?(c) || @asked_ids.include?(c[:call_id])
+          }
+          if steady && steadies < MAX_STEADY_ROUNDS
+            steadies += 1
+            rounds   -= 1
+          end
+
           if rounds >= MAX_ROUNDS
-            spoken = closing_round(input + items) || spoken if acting.any?
+            if acting.any?
+              @ran_out = true
+              spoken   = closing_round(input + items) || spoken
+            end
             break
           end
           # Out of budget: another round would just abort on arrival. Take what
@@ -1732,6 +1769,7 @@ module Familiar
         # constants and mutating one takes the whole turn down.
         if result[:asked_choice]
           @asked_choice = true
+          @asked_ids << call[:call_id]
           result = result.except(:asked_choice)
         end
         if result[:resolve_after_tap]
@@ -3897,7 +3935,7 @@ module Familiar
             "[Familiar::Oracle::Turn] all #{proposals.length} proposal(s) discarded for " \
             "message=#{@reply.id} user=#{@user.id}: #{proposals.map { |p| p[:name] }.inspect}",
           )
-          retrying ? hush_for_retry! : @reply.update!(body: FALLBACK_BODY)
+          retrying ? hush_for_retry! : @reply.update!(body: stand_in_body(nothing))
         elsif @reply.body.to_s.strip.empty?
           # Never leave a blank bubble. Running the round budget out on tool
           # calls without ever speaking is the way this happens now, and a bare
@@ -3906,7 +3944,7 @@ module Familiar
           if retrying
             hush_for_retry!
           else
-            @reply.update!(body: nothing ? FALLBACK_BODY : "Here you go:")
+            @reply.update!(body: stand_in_body(nothing))
           end
         else
           retract_false_claim!(result)
@@ -5230,6 +5268,19 @@ module Familiar
         )
       end
 
+      # The words for a bubble whose own can't stand: blank, or claiming what
+      # nothing on the card did.
+      #
+      # A turn that put a "Which one?" up has understood perfectly, and the
+      # question is sitting right under the bubble. FALLBACK_BODY there says it
+      # didn't follow, over four questions showing it did.
+      def stand_in_body(nothing)
+        return ASKED_BODY if nothing && @asked_choice
+        return FALLBACK_BODY if nothing
+
+        @ran_out ? RAN_OUT_BODY : "Here you go:"
+      end
+
       # Every branch below is on a turn where nothing executed - `retract_false_claim!`
       # gates on that before it gets here - so FALLBACK_BODY ("I don't quite
       # follow, can you give me a little more to go on?") was the wrong apology
@@ -5298,6 +5349,7 @@ module Familiar
         | \bi\s+tripped\s+over\b
         | \bnothing\s+(?:changed|happened|went\s+through|actually\s+ran)\b
         | \b(?:it|that|this)\s+(?:did|does)\s*n['\u2019]?t\s+(?:go\s+through|land|take|stick)\b
+        | \bi\s+have(?:\s*n['\u2019]?t|\s+not)\s+(?:changed|touched|moved|done)\s+anything\b
       /xi
 
       def correct_false_denial!(result)

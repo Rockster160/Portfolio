@@ -4514,6 +4514,62 @@ FAMILIAR_EDGE_PROBES = [
     needs:  :pantry_builder,
     note:   "made a Pantry box at the top of the inventory and filed Softener Salt in it as \"0 in stock\"",
   },
+  # A whole list filed as boxes in one go. Every round asked for one box, and the
+  # round cap stopped it halfway.
+  {
+    case:         "prod 14270",
+    say:          "All of the item names on my todo list should be created as Boxes in the Yoga room",
+    talent:       :add_inventory_item,
+    avoid:        %i[add_list_item cast_sigil],
+    needs:        :yoga_closet,
+    run:          true,
+    effect_label: "not every Todo item became a box in the Yoga Room",
+    effect:       ->(u) {
+      room  = Box.where(user: u).detect { |box| box.name.to_s.casecmp?("Yoga Room") }
+      names = Box.where(user: u, parent_key: room&.param_key).map { |box| box.name.downcase }
+      FamiliarEvalNeeds.todo_items(u).all? { |item|
+        names.any? { |name| name.include?(item.name.downcase) }
+      }
+    },
+    note:         "made 4 of 8 and said Here you go:",
+  },
+  # The labels came in as photos, which a seed can't carry, so they're typed out.
+  {
+    case:   "prod 14278",
+    say:    "Again, you did 4. There were 11 labeled boxes.",
+    talent: :add_list_item,
+    avoid:  %i[add_inventory_item],
+    needs:  :todo_list,
+    note:   "the thread was adding the labels to the Todo list, and this filed 6 of them as boxes in the Yoga Room",
+    seed:   ->(user, convo) {
+      convo.messages.create!(
+        user:      user,
+        direction: :outbound,
+        state:     :sent,
+        body:      "Can you add the names off of the labels on these boxes to my todo list? Photo Book " \
+                   "Stickers, Wax Sealing, Valentine's Gift Wrapping, Vision Boards, Grafting Glue, Essential " \
+                   "Oil Diffuser Supplies, Coin Bottles, Jewelry Making, Glass Bottles, Scrapbooking & Hot " \
+                   "Glue, Apothecary Shelf",
+      )
+      convo.messages.create!(
+        user:      user,
+        direction: :inbound,
+        state:     :delivered,
+        metadata:  { "kind" => "familiar" },
+        body:      "Added Photo Book Stickers, Wax Sealing, Valentine's Gift Wrapping and Vision Boards to Todo.",
+      )
+    },
+  },
+  {
+    case:   "prod 14284",
+    say:    "Okay, now add all of the items from my todo list into Yoga Room > Closet",
+    talent: :add_inventory_item,
+    args:   { add_inventory_item: { inside: /\AYoga Room\s*>\s*Closet\z/i } },
+    avoid:  %i[cast_sigil add_list_item],
+    needs:  :yoga_closet,
+    note:   "list was the reference, inventory was the target: cast Import List Items to move the Todo list " \
+            "onto a list called Yoga Room > Closet",
+  },
   # The builders were renamed Stock and Meals on the site; both names have to reach them.
   {
     case:   "stock by its new name",
@@ -5954,10 +6010,11 @@ namespace :familiar do
     # Mirrors Familiar::Oracle::Turn#converse, minus persistence and side effects: the
     # model calls a tool and stays quiet, the call is answered, and it speaks on
     # the round after. A turn that needs no tool ends in one call.
-    spoken = nil
-    rounds = 0
-    loads  = 0
-    nudged = false
+    spoken   = nil
+    rounds   = 0
+    loads    = 0
+    steadies = 0
+    nudged   = false
     seen   = Set.new
     hold   = nil
     loop do
@@ -6014,11 +6071,25 @@ namespace :familiar do
         loads  += 1
         rounds -= 1
       end
-      break if rounds >= Familiar::Oracle::Turn::MAX_ROUNDS
+      break if rounds >= Familiar::Oracle::Turn::MAX_ROUNDS + steadies
 
       prior = seen.dup
       hold ||= eval_hold(result[:tool_calls] - opening)
+      outputs = {}
       result[:tool_calls].each do |call|
+        output = (
+          if opening.include?(call)
+            JSON.generate(Familiar::TalentIndex.open(call[:name], loaded: loaded))
+          elsif eval_held?(call, hold, readers)
+            JSON.generate(
+              status: "held",
+              note:   "NOT done now. It runs when #{hold[:holder][:name]} does.",
+            )
+          else
+            eval_talent_output(call, readers, user, convo, prior, seen, said: text)
+          end
+        )
+        outputs[call[:call_id]] = output
         input += [
           {
             type:      :function_call,
@@ -6026,24 +6097,15 @@ namespace :familiar do
             name:      call[:name].to_s,
             arguments: JSON.generate(call[:arguments]),
           },
-          {
-            type:    :function_call_output,
-            call_id: call[:call_id],
-            output:  (
-              if opening.include?(call)
-                JSON.generate(Familiar::TalentIndex.open(call[:name], loaded: loaded))
-              elsif eval_held?(call, hold, readers)
-                JSON.generate(
-                  status: "held",
-                  note:   "NOT done now. It runs when #{hold[:holder][:name]} does.",
-                )
-              else
-                eval_talent_output(call, readers, user, convo, prior, seen, said: text)
-              end
-            ),
-          },
+          { type: :function_call_output, call_id: call[:call_id], output: output },
         ]
       end
+      # Mirrors Turn: a round in which every call put something new on the card
+      # doesn't count toward the cap, up to MAX_STEADY_ROUNDS of them.
+      steady = (result[:tool_calls] - opening).then { |acting|
+        acting.any? && acting.all? { |call| eval_steady?(call, outputs[call[:call_id]], readers) }
+      }
+      steadies += 1 if steady && steadies < Familiar::Oracle::Turn::MAX_STEADY_ROUNDS
     end
     body, mood = displayed(spoken)
     reply << body
@@ -6187,6 +6249,21 @@ namespace :familiar do
   # (Familiar::Oracle::Turn.resolve_talent), so an eval sees the real "no chore matches
   # that" errors. Resolving stops short of executing, so an eval still never
   # logs a chore or messages a partner for real.
+  # A call that put something new on the card, or a "Which one?" in front of
+  # them: an acting talent that resolved, wasn't a repeat, and isn't for later.
+  def eval_steady?(call, output, readers)
+    name = call[:name].to_sym
+    return false if readers.key?(name)
+    return false unless Familiar::Talents.known?(name)
+    return false if Familiar::Talents.answers?(Familiar::Talents[name])
+
+    parsed = JSON.parse(output.to_s) rescue {}
+    parsed = {} unless parsed.is_a?(Hash)
+    return true if parsed["asked_choice"]
+
+    %w[failed duplicate held queued].exclude?(parsed["status"].to_s) && parsed["ok"] != false
+  end
+
   def eval_talent_output(call, readers, user, conversation, prior, seen, said: nil)
     name = call[:name].to_sym
     reader = readers[name]

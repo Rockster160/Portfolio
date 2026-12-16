@@ -44,7 +44,19 @@ class FamiliarEvalWorld
     "AAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==",
   ).freeze
 
+  # The list "my todo list" means, whatever they've called it: Todo, To-do, To Do.
+  TODO_RX = /\Ato[\s-]?do\z/i
+
   class << self
+    # The Closet inside the Yoga Room, by that path rather than by name: a house
+    # has more than one closet.
+    def yoga_closet(user)
+      room = Box.where(user: user).detect { |box| box.name.to_s.casecmp?("Yoga Room") }
+      return nil if room.nil?
+
+      Box.where(user: user, parent_key: room.param_key).detect { |box| box.name.to_s.casecmp?("Closet") }
+    end
+
     def build!(user)
       unless Rails.env.local?
         raise "the eval world writes real records - development or test only"
@@ -497,6 +509,35 @@ class FamiliarEvalWorld
 
     skills!
     builders!
+    todo!
+  end
+
+  # The names of boxes still to be filed, on their Todo list, for "file
+  # everything on my todo list into the Yoga Room closet". More than MAX_ROUNDS
+  # of them, which is what a bulk filing has to get past.
+  def todo!
+    todo = user.lists.reload.detect { |l| l.name.to_s.match?(TODO_RX) }
+    if todo.nil?
+      todo = track(List.create!(name: "Todo"))
+      track(UserList.create!(user: user, list: todo, is_owner: true))
+    else
+      @reused << todo
+    end
+
+    [
+      "Airplant Making Supplies",
+      "Scrapbooks",
+      "Birthday Wrapping",
+      "Camera Supplies",
+      "Paint Supplies",
+      "Pouch Crafting Supplies",
+      "Winter Clothes",
+      "Holiday Tree Decorations",
+    ].each { |name|
+      reuse(todo.list_items.detect { |item| item.name.casecmp?(name) }) {
+        ListItem.create!(list: todo, name: name)
+      }
+    }
   end
 
   # A Pantry List Builder with eggs on it, filling the grocery list, and a Meal Builder with a
@@ -756,6 +797,11 @@ class FamiliarEvalWorld
       reuse(filed.call(name)) {
         Box.create!(user: user, name: name, parent_key: tote.param_key, notes: note)
       }
+    }
+
+    room = reuse(filed.call("Yoga Room")) { Box.create!(user: user, name: "Yoga Room") }
+    reuse(self.class.yoga_closet(user)) {
+      Box.create!(user: user, name: "Closet", parent_key: room.param_key)
     }
 
     return if BoxImage.where(box_key: tote.param_key).any?

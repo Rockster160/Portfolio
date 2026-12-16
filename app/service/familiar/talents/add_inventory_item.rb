@@ -48,6 +48,10 @@ Familiar::Talents.register(
     from the name, the place, or a guess at what's inside.
 
     One call per thing. Several things into the same box is several calls.
+    That includes a list read off for names: "add everything on my todo list
+    to Yoga Room > Closet" or "make each of these boxes in the garage" is one
+    call per name into that place. The list only says what the things are
+    called, and stays as it is.
   TXT
   feature:     :inventory,
   args:        {

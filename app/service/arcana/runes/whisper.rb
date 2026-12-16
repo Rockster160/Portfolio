@@ -29,9 +29,11 @@ class Arcana::Runes::Whisper < Arcana::Runes::Base
     ::WebPushNotifications.send_to_whisper(payload)
   end
 
-  # Takes nothing away: see Arcana::Runes::PushNotification#dismiss. Kept so
-  # spells that call it still run.
-  def dismiss(_tag)
-    nil
+  # Takes the notification with this tag off every phone with the app. The
+  # home-screen web app keeps it: see Arcana::Runes::PushNotification#dismiss.
+  def dismiss(tag)
+    return if tag.blank?
+
+    ::WebPushNotifications.send_to_whisper({ tag: tag, dismiss: true })
   end
 end

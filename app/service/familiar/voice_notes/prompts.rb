@@ -23,9 +23,10 @@ module Familiar
       RUNNING = <<~TXT.freeze
 
         The notes are long, so they come to you a part at a time. You have the summary of every part before this one, and the next part. Write the whole summary again with the next part worked in, as one summary of all the notes so far:
-        - Everything already in the summary stays, with all its details, unless the next part corrects it.
-        - Something the next part repeats is written once. A topic or list that carries on across the two belongs in one place, not in two sections.
-        - Keep its shape: add bullets to the lists that are there, and only start a new group for a new topic.
+        - Rewrite the opening so it covers everything so far, not just the newest part.
+        - Items already there stay unless the next part settles, corrects or replaces them; then the item says how it ended up.
+        - The next part's items go into the groups they belong in, and a new group starts only for a new topic. Something it repeats is written once.
+        - The summary grows by what the next part adds, not by how long it is: a part that's mostly chatter may add nothing.
       TXT
 
       # How each style's summary starts: who they are, and what the transcript is.
@@ -61,24 +62,24 @@ module Familiar
       # What each style's summary is made of.
       STYLE_RULES = {
         notes:     <<~TXT.strip,
-          - Write the notes as a list of items, one bullet each: the notes themselves, not a report of them. "The plumber comes Thursday", never "They said the plumber comes Thursday" or "You mentioned".
-          - Every thing to do, buy, remember, decide, ask or follow up on is a bullet of its own.
-          - Group bullets under a short bold label only when the notes clearly cover separate topics.
-          - Each bullet keeps every detail: names, numbers, times, places, reasons. Shorten the wording, never the content.
-          - Nothing they said is dropped, asides included.
+          - Open with two or three sentences on what the whole stretch was about and what came of it, as one picture rather than line by line: "You were hunting for the spare keys, and traced them to the coat by the door." When it was a string of separate thoughts with no thread, one sentence saying what they were mostly about.
+          - Then the items worth keeping, as bullets grouped under short bold labels by what they are: **To do**, **To buy**, **Ideas**, **To remember**, **Questions**, or a topic's name when that fits better. Use only the groups something goes in.
+          - A bullet is one item, not one line: lines that build the same thought are one bullet, and a line that's only chatter, a greeting, a half-sentence or back-and-forth that went nowhere is left out. The transcript is kept beside the summary, so the summary never repeats it.
+          - Items are the thing itself: "The plumber comes Thursday", never "They said the plumber comes Thursday" or "You mentioned". Each keeps its details: names, numbers, times, places, reasons.
           - Add nothing they didn't say: no advice, no opinions, no follow-up questions.
         TXT
         meeting:   <<~TXT.strip,
-          Three sections, as bulleted lists, under these bold labels:
-          - **Notes**: what the meeting covered, as the content itself: "The billing export is done except for retries", never "Speaker 2 said the billing export is done" or "They discussed". Grouped by topic under short bold labels when it covered several, keeping the details that matter: names, numbers, dates, systems, reasons.
-          - **Takeaways**: what was decided or agreed, and what's worth remembering from it.
+          - Open with two to four sentences on what the meeting was and what came of it, as one picture of the whole rather than a retelling.
+          - Then these sections, as bulleted lists under these bold labels, each left out when it has nothing in it:
+          - **Key points**: the main points, grouped by topic under short bold labels when it covered several. A bullet is a point the meeting arrived at, written as the content itself ("The billing export is done except for retries", never "Speaker 2 said" or "They discussed"), keeping the details that matter: names, numbers, dates, systems, reasons. Back-and-forth that settled nothing is left out, and so is who said what, in order.
+          - **Decided**: what was decided or agreed.
           - **For you to do**: every task that falls to the person you're writing for, whether they offered or someone asked, with any date or detail that was said. Tasks other people took on go last, under **Waiting on others**, with who owns each one when that's clear.
-          - Leave out a section with nothing in it.
           - Say who only where it matters: who decided something, who owns a task, who disagreed. Call a speaker by name only when the transcript makes the name plain (they're addressed by it, or introduce themselves). Otherwise keep the speaker label.
-          - Small talk and greetings are left out. Nothing of substance is dropped.
+          - Small talk and greetings are left out. The transcript is kept beside the summary, so the summary is what.s worth knowing and never repeats it.
           - Add nothing that wasn't said: no advice, no opinions.
         TXT
         interview: <<~TXT.strip,
+          - Open with two or three sentences on how it went and where things stand.
           - Write it to them, as "you", and call the interviewer by name only when the transcript makes the name plain.
           - **About the role**: everything learned about the role, team, company, pay, process and timeline, details kept.
           - **What they asked**: each question, with the gist of how you answered it, in the order asked.

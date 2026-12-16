@@ -50,9 +50,22 @@ module WebPushNotifications
     native = native_push(user, payload, channel)
     return puts("\e[33m[WEBPUSH][#{user.username}] #{payload.inspect}\e[0m") if Rails.env.development?
 
+    # Every subscription is created with `userVisibleOnly: true`, a promise that
+    # each push puts something on screen. WebKit enforces it: a worker that
+    # takes a push and shows nothing gets its SUBSCRIPTION revoked after a few,
+    # and that install hears nothing until it is opened again. A badge-only
+    # count or a tag dismissal is exactly that kind of push, so nothing without
+    # a title or body leaves here. The count still rides along on the pushes
+    # that do show something.
+    payload = payload.deep_symbolize_keys
+    sent_natively = native.any? { |result| result&.ok? }
+    if payload[:title].blank? && payload[:body].blank?
+      return sent_natively ? "Push success" : "Failed to push - nothing to show"
+    end
+
     subs = (subscriptions || user.all_push_subs_for_channel(channel)).select(&:pushable?)
     subs = [] if AppPush.replaces_web_push?(user, channel)
-    return "Push success" if subs.empty? && native.any? { |result| result&.ok? }
+    return "Push success" if subs.empty? && sent_natively
 
     # Every caller throws this return value away, so a channel with no usable
     # subscription goes silent and NOTHING says so. An expiry disables that
@@ -72,19 +85,6 @@ module WebPushNotifications
     #   icon: "https://via.placeholder.com/100",
     #   url: "https://google.com"
     # }
-
-    payload = payload.deep_symbolize_keys
-    # Every subscription is created with `userVisibleOnly: true`, a promise that
-    # each push puts something on screen. WebKit enforces it: a worker that
-    # takes a push and shows nothing gets its SUBSCRIPTION revoked after a few,
-    # and that install hears nothing until it is opened again. A badge-only
-    # count or a tag dismissal is exactly that kind of push, so nothing without
-    # a title or body leaves here. The count still rides along on the pushes
-    # that do show something.
-    if payload[:title].blank? && payload[:body].blank?
-      Rails.logger.info("[WEBPUSH] held a silent #{channel} push for #{user.username}")
-      return "Failed to push - nothing to show"
-    end
 
     message = format_payload(user, payload, channel).to_json
     # One device failing must not cost the others their notification, so each

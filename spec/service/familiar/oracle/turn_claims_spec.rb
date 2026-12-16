@@ -637,6 +637,32 @@ RSpec.describe Familiar::Oracle::Turn do
         expect(reply.metadata["corrected_denial"]).to be(true)
       end
 
+      it "corrects a reply saying it hasn't changed anything" do
+        allow(Familiar::ProposalBuilder).to receive(:create)
+          .and_return(action: card("executed", "executed", "executed"), auto_ran: false)
+
+        run([
+          { tool_calls: [{ name: :edit_inventory_item, arguments: { "item" => "#FBTP", "name" => "Pizza" } }] },
+          { text: "That spell won't do this one.\n\nI haven't changed anything. Should I go ahead?" },
+        ])
+
+        expect(reply.body).to include("Row 1, Row 2, and Row 3")
+        expect(reply.metadata["corrected_denial"]).to be(true)
+      end
+
+      it "leaves a reply alone that says it hasn't touched one particular thing" do
+        allow(Familiar::ProposalBuilder).to receive(:create)
+          .and_return(action: card("executed"), auto_ran: false)
+        text = "I haven't touched TODO, and the box is filed."
+
+        run([
+          { tool_calls: [{ name: :edit_inventory_item, arguments: { "item" => "#FBTP", "name" => "Pizza" } }] },
+          { text: text },
+        ])
+
+        expect(reply.body).to eq(text)
+      end
+
       # Something else failing earlier - a tap, a redo - is an honest thing to
       # mention in a turn whose own work landed.
       it "leaves a reply alone that says something other than its own work didn't take" do

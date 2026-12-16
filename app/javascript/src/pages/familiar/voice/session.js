@@ -15,12 +15,20 @@
 // keeps the words, dimmed, until Familiar's reply to them arrives, so a wall
 // screen never looks as if nothing happened.
 //
-// Saying a notes phrase turns the rest of the session into notes
-// (Familiar::VoiceNotes): each pause is saved to one growing message instead of
-// going to Familiar, and stopping sends the lot off to be summarized. "Hey ‹pet›"
-// still reaches Familiar, and a clear phrase takes back the last line. The
-// session's id is kept in the browser while notes are open, so notes a reload
-// cut off are finished the next time the page opens.
+// Where notes can be kept, a session starts as notes (Familiar::VoiceNotes):
+// each pause is saved to one growing message instead of going to Familiar, and
+// stopping sends the lot off to be summarized. "Hey ‹pet›" still reaches
+// Familiar, and a clear phrase takes back the last line. The session's id is
+// kept in the browser while notes are open, so notes a reload cut off are
+// finished the next time the page opens.
+//
+// A chat phrase makes every pause a message to Familiar instead, and so does a
+// listening mode (Familiar::ListeningMode) - "put everything I say on my Todo
+// list" said to Familiar by name. Either way the notes so far are finished as
+// if listening had stopped, and a notes phrase goes back to taking them. In
+// notes, a chat, notes, meeting or interview phrase said alone only switches as
+// the first thing said; after that it takes "Hey ‹pet›" ahead of it, and is
+// otherwise just more notes.
 //
 // A meeting or interview phrase takes notes the same way, kept as that. In the
 // app it also asks the phone to tell speakers apart, and each pause is saved
@@ -198,6 +206,13 @@ export function initVoice({
   let lingerTimer = null;
   // The style notes are being taken in (NOTE_STYLES), or false.
   let notes = false;
+  // Something has been said since these notes started. A notes, meeting,
+  // interview or chat phrase said alone is then part of the notes, and only
+  // switches said to Familiar by name.
+  let begun = false;
+  // The session whose notes were last finished. Notes taken again after that
+  // are a session of their own.
+  let finishedId = null;
   let notesChain = Promise.resolve();
   // Lines are waiting on this device because the server couldn't be reached.
   let stuck = false;
@@ -269,10 +284,18 @@ export function initVoice({
       modeEl.textContent = NOTE_STYLES[notes].label;
       return;
     }
-    const mode = conversation()?.metadata?.listening_mode;
-    const applies = active && mode?.label && (!mode.session || mode.session === sessionId);
+    const mode = listeningMode();
+    const applies = active && !!mode?.label;
     modeEl.hidden = !applies;
     modeEl.textContent = applies ? mode.label : "";
+  }
+
+  // The listening mode this session is under, or null: one set from a typed
+  // message reaches every session, one set from a spoken one only its own.
+  function listeningMode() {
+    const mode = conversation()?.metadata?.listening_mode;
+    if (!mode?.instruction && !mode?.label) return null;
+    return !mode.session || mode.session === sessionId ? mode : null;
   }
 
   function flash(text) {
@@ -480,7 +503,10 @@ export function initVoice({
     cutting = true;
     Promise.resolve(source?.cut()).finally(() => { cutting = false; });
 
-    if (notes) return note(said, interpret(said, phrases, { notes: true }), runs, { line, since });
+    if (notes) {
+      const decision = interpret(said, phrases, { notes: true, settled: begun && !addressed });
+      return note(said, decision, runs, { line, since });
+    }
 
     const decision = interpret(said, phrases, {
       held,
@@ -500,6 +526,9 @@ export function initVoice({
         return;
       case "notes":
         takeNotes(decision.style);
+        return;
+      case "chat":
+        flash("Already chatting");
         return;
       case "hold":
         // A wait also holds whatever Familiar had started on.
@@ -556,6 +585,9 @@ export function initVoice({
   // Whatever was waiting to go still goes, as the message it was.
   function takeNotes(style = "notes") {
     if (pending.length) flush();
+    if (sessionId === finishedId) sessionId = uuid();
+    addressed = false;
+    begun = false;
     notes = NOTE_STYLES[style] ? style : "notes";
     keepOpen();
     record();
@@ -605,17 +637,26 @@ export function initVoice({
         });
         return;
       case "notes":
-        flash(`Already in ${NOTE_STYLES[notes].label.toLowerCase()}`);
+        addressed = false;
+        if (decision.style === notes) flash(`Already in ${NOTE_STYLES[notes].label.toLowerCase()}`);
+        else switchTo(decision.style);
+        return;
+      case "chat":
+        addressed = false;
+        switchTo("chat");
         return;
     }
     if (decision.addressed || addressed) {
       const text = decision.addressed ? decision.text : said;
       addressed = !text;
       if (text) post(text, true);
+      begun = begun || !!text;
       render();
       return;
     }
-    if (decision.text) saveLine(sessionId, said, runs, line, { since });
+    if (!decision.text) return;
+
+    saveLine(sessionId, said, runs, line, { since });
   }
 
   // A pause's words exactly as heard, with who said which part when that's
@@ -633,6 +674,7 @@ export function initVoice({
       at:              new Date(since).toISOString(),
       partial:         partial || undefined,
     });
+    if (!partial) begun = true;
     if (notes) keepOpen();
     sendKept();
   }
@@ -660,13 +702,25 @@ export function initVoice({
     const { summarizing } = NOTE_STYLES[notes];
     if (lastWords) saveLine(id, lastWords, runs, line ?? undefined, { since });
     notes = false;
+    finishedId = id;
     // Stopped on purpose: a reload before the summary is asked for still asks
     // for it, and never starts listening again.
     remember(OPEN_NOTES_KEY, JSON.stringify({ session: id, finishing: true }));
     saveNote(() => notesApi.finish(id)).then((answer) => {
-      remember(OPEN_NOTES_KEY, null);
+      // Notes taken since, in a session of their own, are still open.
+      if (openNotes(recall(OPEN_NOTES_KEY))?.session === id) remember(OPEN_NOTES_KEY, null);
       if (answer?.summarizing) flash(summarizing);
     });
+  }
+
+  // From notes to another way of listening, without stopping: the notes so
+  // far are finished as if it had, and a call keeps recording through it.
+  function switchTo(style) {
+    if (!calling) stopRecordingNotes();
+    finishNotes("", null, null, null);
+    if (style === "chat") return flash("Chatting");
+
+    takeNotes(style);
   }
 
   // ---- sending ------------------------------------------------------------
@@ -745,7 +799,9 @@ export function initVoice({
   // ---- the session --------------------------------------------------------
 
   // `resume` is notes a reload cut off: the same session, in the same style.
-  async function start(resume = null) {
+  // Otherwise it starts as notes wherever they can be kept, unless `chat` or a
+  // listening mode already on says every pause is a message.
+  async function start(resume = null, { chat = false } = {}) {
     if (active) return;
 
     linger("");
@@ -753,6 +809,7 @@ export function initVoice({
     sessionId = resume?.session || uuid();
     phrases = compilePhrases(settings, petName());
     notes = resume ? (NOTE_STYLES[resume.style] ? resume.style : "notes") : false;
+    begun = !!resume;
     heardText = "";
     consumed = 0;
     recovering = false;
@@ -769,6 +826,8 @@ export function initVoice({
       if (resume) {
         keepOpen();
         flash(`${NOTE_STYLES[notes].label}, picked up again`);
+      } else if (notesApi && !once && !chat && !listeningMode()) {
+        takeNotes("notes");
       }
     } catch (e) {
       if (resume && recover()) return;
@@ -878,7 +937,7 @@ export function initVoice({
   // Chat records the call without taking notes; the other styles take notes,
   // which records it as they always do.
   async function startCall(style) {
-    if (!active) await start();
+    if (!active) await start(null, { chat: true });
     if (!active) return;
 
     calling = true;
@@ -926,11 +985,13 @@ export function initVoice({
       last.replied = true;
       if (!active) linger("");
     },
-    // A mode set or ended, or the thread stopped being a Familiar one.
+    // A mode set or ended, or the thread stopped being a Familiar one. A mode
+    // set for this session makes every pause a message, which notes don't.
     onConversation() {
       if (!active) return;
-      if (conversation()?.mode !== "familiar") stop();
-      else renderMode();
+      if (conversation()?.mode !== "familiar") return stop();
+      if (notes && listeningMode()) switchTo("chat");
+      renderMode();
     },
   };
 }

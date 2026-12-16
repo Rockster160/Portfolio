@@ -563,7 +563,7 @@
   #reload::Boolean // Redraw every Familiar widget on the phone
 [PushNotification]
   #notify(content(PushNotificationData))
-  #dismiss(String:Tag)
+  #dismiss(String:Tag) // Takes the notification with this tag off the phone app; the web app keeps it
 *[PushNotificationData]
   #tag(String)
   #title(String)
@@ -584,7 +584,7 @@
 [Whisper]
   #notifySelf(String:"Title" String?:"Body" String?:"Tag" String?:"Icon")
   #notifyAll(String:"Title" String?:"Body" String?:"Tag" String?:"Icon")
-  #dismiss(String:"Tag")
+  #dismiss(String:"Tag") // Takes the notification with this tag off every phone app; the web app keeps it
 [Oracle]
   #connection("Cipher" TAB String) // Name of an OpenAI key saved as a cipher at /arcana/ciphers
   .ask(Text)::String

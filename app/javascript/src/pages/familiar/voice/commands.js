@@ -92,7 +92,7 @@ function soundsLike(said, want) {
   return soundOf(said) === soundOf(want) && distance(said, want) <= Math.ceil(want.length / 3);
 }
 
-const KINDS = ["wait", "send", "clear", "stop", "notes", "meeting", "interview", "address"];
+const KINDS = ["wait", "send", "clear", "stop", "notes", "meeting", "interview", "chat", "address"];
 
 // What each way of taking notes keeps them as (Familiar::VoiceNotes::STYLES).
 const NOTE_STYLES = ["notes", "meeting", "interview"];
@@ -201,16 +201,28 @@ function tidyStart(text) {
   return text.replace(/^[\s,;:.!?–—-]+/u, "").trim();
 }
 
+// The way of listening a phrase said alone asks for: notes in one of
+// NOTE_STYLES, or chat. Null for anything else.
+function listeningFor(list, phrases) {
+  const style = NOTE_STYLES.find((kind) => whole(list, phrases[kind] || []));
+  if (style) return { action: "notes", style, text: "" };
+  if (whole(list, phrases.chat || [])) return { action: "chat", text: "" };
+  return null;
+}
+
 // The decision for one utterance.
 //
 //   state.held     - a wait is holding what's been said
 //   state.pending  - something said hasn't gone yet (held, or waiting to merge)
 //   state.notes    - notes can be taken here (not on a hearth's one-shot mic)
+//   state.settled  - notes are under way, so a way-of-listening phrase only
+//                    counts said to Familiar by name: alone, it's part of them
 //
 // Returns { action, text, addressed } where action is one of:
 //   stop  - end the session
 //   notes - keep everything from here on as notes, as `style`: notes, a
 //           meeting or an interview
+//   chat  - send every pause to Familiar from here on instead
 //   clear - drop what hasn't gone (scope "pending"), or take back the last
 //           message when nothing is waiting (scope "last")
 //   hold  - add `text` and hold until a send phrase
@@ -221,8 +233,8 @@ export function interpret(utterance, phrases, state = {}) {
   if (spoken(list).every((w) => FILLER.has(w.norm))) return { action: "add", text: "", addressed: false };
 
   if (whole(list, phrases.stop)) return { action: "stop", text: "", addressed: false };
-  const style = state.notes && NOTE_STYLES.find((kind) => whole(list, phrases[kind] || []));
-  if (style) return { action: "notes", style, text: "", addressed: false };
+  const listening = state.notes && !state.settled && listeningFor(list, phrases);
+  if (listening) return { ...listening, addressed: false };
 
   if (whole(list, phrases.clear)) {
     const scope = state.held || state.pending ? "pending" : "last";
@@ -238,6 +250,8 @@ export function interpret(utterance, phrases, state = {}) {
   if (named) {
     addressed = true;
     text = named.rest;
+    const asked = state.notes && listeningFor(words(text), phrases);
+    if (asked) return { ...asked, addressed: true };
   }
 
   const waited = trailing(words(text), phrases.wait);

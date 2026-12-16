@@ -39,11 +39,13 @@ class Arcana::Runes::PushNotification < Arcana::Runes::Base
     ::WebPushNotifications.send_to(@casting.user, payload, channel: :speak)
   end
 
-  # Takes nothing away. Removing a notification from a device needs a push that
-  # shows nothing, and iOS revokes a subscription for exactly that (see
-  # WebPushNotifications.send_to). Kept so spells that call it still run.
-  def dismiss(_tag)
-    nil
+  # Takes the notification with this tag off the phone app, with a silent push.
+  # The home-screen web app keeps it: WebKit revokes the subscription of a web
+  # app sent pushes that show nothing (see WebPushNotifications.send_to).
+  def dismiss(tag)
+    return if tag.blank?
+
+    ::WebPushNotifications.send_to(@casting.user, { tag: tag, dismiss: true }, channel: :speak)
   end
 
   # [PushNotificationData]

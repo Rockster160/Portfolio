@@ -56,6 +56,16 @@ RSpec.describe Arcana::Runes::PushNotification do
     expect(pressed["button_1"]).to include(kind: :invocation, value: "garage_note")
   end
 
+  it "takes a tagged notification off the phone app with a silent push" do
+    device
+    ::Arcana.cast(user, %(gone = PushNotification.dismiss("garage")::Any))
+
+    expect(deliveries.sole).to include(
+      push_type: :background,
+      payload:   hash_including(remove_tags: ["garage"]),
+    )
+  end
+
   it "keeps the buttons out of what a browser draws" do
     sent = []
     allow(WebPushNotifications).to receive(:send_to) { |_user, payload, **| sent << payload }

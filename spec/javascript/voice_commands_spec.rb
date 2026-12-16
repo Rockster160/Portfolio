@@ -68,6 +68,29 @@ RSpec.describe "Voice session commands (JS-side)" do
       ],
     ],
     [
+      "sends every pause to Familiar on a chat phrase said alone",
+      [
+        ["Chat mode.", { notes: true }, { action: "chat" }],
+        ["Stop taking notes", { notes: true }, { action: "chat" }],
+        ["Chat mode.", {}, { action: "add" }],
+        ["we should chat more", { notes: true }, { action: "add" }],
+      ],
+    ],
+    [
+      "once notes are under way, switches only when the phrase is said to the pet by name",
+      [
+        ["Chat mode.", { notes: true, settled: true }, { action: "add", text: "Chat mode." }],
+        ["Meeting mode.", { notes: true, settled: true }, { action: "add", text: "Meeting mode." }],
+        ["Hey Byte, chat mode.", { notes: true, settled: true }, { action: "chat", addressed: true }],
+        [
+          "Hey Byte, interview mode",
+          { notes: true, settled: true },
+          { action: "notes", style: "interview", addressed: true },
+        ],
+        ["Hey Byte, chat mode.", {}, { action: "add", text: "chat mode.", addressed: true }],
+      ],
+    ],
+    [
       "starts an interview on the bare word, but not on a sentence about one",
       [
         ["Interview.", { notes: true }, { action: "notes", style: "interview" }],
@@ -136,7 +159,12 @@ RSpec.describe "Voice session commands (JS-side)" do
         const asked = #{asked.to_json};
         console.log(JSON.stringify(asked.map(([utterance, state]) => {
           const phrases = compilePhrases(#{prefs.to_json}, state.pet ?? "Byte");
-          const session = { held: !!state.held, pending: !!state.pending, notes: !!state.notes };
+          const session = {
+            held:    !!state.held,
+            pending: !!state.pending,
+            notes:   !!state.notes,
+            settled: !!state.settled,
+          };
           return interpret(utterance, phrases, session);
         })));
       JS

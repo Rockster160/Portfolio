@@ -648,6 +648,22 @@ RSpec.describe Familiar::Oracle::Turn do
       expect(ConversationAction.find_by(message_id: reply.id)).to be_nil
     end
 
+    # The question is on screen right under the bubble, so "I don't quite
+    # follow" over it says the opposite of what happened.
+    it "points at the choice it put up rather than saying it didn't follow", :request do
+      household = user.reload.chore_household || ChoreHousehold.create!(name: "Home", owner_user: user)
+      ["Light Load Dishes", "Medium~Normal Load Dishes", "Unload Dishwasher"].each { |name|
+        create(:chore, created_by_user: user, chore_household: household, name: name)
+      }
+      run([
+        { text: "", tool_calls: [{ name: :complete_chore, arguments: { "chore" => "load dishwasher" } }] },
+        { text: "" },
+      ])
+      turn_reply = convo.messages.where(direction: :inbound).where("metadata ->> 'kind' = 'familiar'").last
+
+      expect(turn_reply.body).to eq(described_class::ASKED_BODY)
+    end
+
     it "falls back to an honest body when there is no prose and nothing survived" do
       run([{ text: "", tool_calls: [{ name: :not_a_real_talent, arguments: {} }] }])
 
@@ -1364,8 +1380,11 @@ RSpec.describe Familiar::Oracle::Turn do
         { action: nil, auto_ran: true }
       }
       rooms = ["Yoga Room", "Master", "Bathroom", "Game Room", "Laundry Room", "Kitchen"]
+      # The read beside each one keeps the rounds from counting as a list being
+      # worked down, which the cap leaves alone.
+      look = { name: :get_context, arguments: { "sections" => ["chores_all"] } }
       acting = rooms.map { |room|
-        { text: "", tool_calls: [{ name: :log_event, arguments: { "name" => room } }] }
+        { text: "", tool_calls: [{ name: :log_event, arguments: { "name" => room } }, look] }
       }
       wrapped = "Added six rooms. I didn't get to the closets, so ask again for those."
       ignored = { name: :log_event, arguments: { "name" => "Closet" } }
@@ -1379,6 +1398,47 @@ RSpec.describe Familiar::Oracle::Turn do
       named = markers.map { |marker| marker[:payload].to_h.with_indifferent_access[:name] }
       expect(named).to eq(rooms)
       expect(reply.body).to eq(wrapped)
+    end
+
+    it "works down a list one call per round past the cap", :aggregate_failures do
+      markers = []
+      allow(Familiar::ProposalBuilder).to receive(:create) { |**args|
+        markers.concat(args[:markers])
+        { action: nil, auto_ran: true }
+      }
+      boxes = Array.new(described_class::MAX_ROUNDS + 2) { |i| "Box #{i + 1}" }
+      one_each = boxes.map { |box|
+        { text: "", tool_calls: [{ name: :log_event, arguments: { "name" => box } }] }
+      }
+      client = run(one_each + [{ text: "All eight are in." }])
+
+      named = markers.map { |marker| marker[:payload].to_h.with_indifferent_access[:name] }
+      expect(named).to eq(boxes)
+      expect(client.calls.length).to eq(boxes.length + 1)
+      expect(reply.body).to eq("All eight are in.")
+    end
+
+    it "still stops a list that runs past what one reply can file" do
+      allow(Familiar::ProposalBuilder).to receive(:create).and_return(action: nil, auto_ran: true)
+      limit = described_class::MAX_STEADY_ROUNDS + described_class::MAX_ROUNDS
+      one_each = Array.new(limit + 5) { |i|
+        { text: "", tool_calls: [{ name: :log_event, arguments: { "name" => "Box #{i + 1}" } }] }
+      }
+      client = run(one_each)
+
+      expect(client.calls.length).to eq(limit + 1)
+    end
+
+    it "says it ran out rather than handing over a partial card as the whole job" do
+      allow(Familiar::ProposalBuilder).to receive(:create).and_return(action: nil, auto_ran: true)
+      look = { name: :get_context, arguments: { "sections" => ["chores_all"] } }
+      acting = Array.new(described_class::MAX_ROUNDS) { |i|
+        { text: "", tool_calls: [{ name: :log_event, arguments: { "name" => "Box #{i + 1}" } }, look] }
+      }
+      ignored = { name: :log_event, arguments: { "name" => "Box 7" } }
+      run(acting + [{ text: "", tool_calls: [ignored] }])
+
+      expect(reply.body).to eq(described_class::RAN_OUT_BODY)
     end
 
     it "takes no extra round when the turn ends on its own", :request do

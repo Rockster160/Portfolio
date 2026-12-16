@@ -12,7 +12,7 @@ RSpec.describe "Voice session notes (JS-side)" do
   # `stored` is the browser's storage as the page finds it on load, and
   # `start: false` leaves starting to the page itself. `pressed` is a button on
   # the Mac's call ask waiting for the page, and `endCall()` the call ending.
-  def run(steps, stored: {}, start: true, pressed: nil)
+  def run(steps, stored: {}, start: true, pressed: nil, metadata: {})
     JsRunner.eval_module(
       <<~JS,
         // The session runs on pauses of hundreds of milliseconds, so its clock is
@@ -65,16 +65,24 @@ RSpec.describe "Voice session notes (JS-side)" do
         };
         globalThis.navigator = {};
         globalThis.pressedCall = #{pressed.to_json};
+        globalThis.threadMetadata = #{metadata.to_json};
 
         const { initVoice } = await import(#{session_module.to_json});
         const lines = [];
         const saves = [];
         const finished = [];
+        const sent = [];
         const voice = initVoice({
           composer: el(), input: el(), avatar: el(), panel: el(),
-          prefs: { interview: ["interview mode"], stop: ["stop listening"], pause_ms: 300 },
-          conversation: () => ({ familiar_name: "Byte", mode: "familiar" }),
-          send: async () => ({ id: 1 }),
+          prefs: {
+            interview: ["interview mode"],
+            chat:      ["chat mode"],
+            stop:      ["stop listening"],
+            address:   ["hey {name}"],
+            pause_ms:  300,
+          },
+          conversation: () => ({ familiar_name: "Byte", mode: "familiar", metadata: globalThis.threadMetadata }),
+          send: async (body) => { sent.push(body); return { id: 1 }; },
           withdraw: async () => ({ withdrawn: false }),
           notes: {
             add: async (entry) => {
@@ -117,7 +125,7 @@ RSpec.describe "Voice session notes (JS-side)" do
         const beforeStop = lines.slice();
         const savesBeforeStop = saves.slice();
         console.log(JSON.stringify({
-          beforeStop, saves: savesBeforeStop, calls, cuts, finished, active: voice.active,
+          beforeStop, saves: savesBeforeStop, calls, cuts, finished, sent, active: voice.active,
           cutsAtTurn: globalThis.cutsAtTurn ?? null,
         }));
       JS
@@ -220,9 +228,112 @@ RSpec.describe "Voice session notes (JS-side)" do
     )
 
     names = result[:calls].pluck(:name)
-    record = result[:calls].find { |call| call[:name] == "voiceRecord" }
+    record = result[:calls].reverse.find { |call| call[:name] == "voiceRecord" }
     expect(record).to include(style: "interview", session: be_present)
-    expect(names.index("voiceRecordStop")).to be > names.index("voiceRecord")
+    expect(names.rindex("voiceRecordStop")).to be > names.rindex("voiceRecord")
+  end
+
+  it "takes notes from the moment listening starts", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await voice.toggle();
+        say("Ask Speaker 2 where the baby soaps are");
+        await wait(400);
+      JS
+      start: false,
+    )
+
+    expect(result[:beforeStop]).to eq(["Ask Speaker 2 where the baby soaps are"])
+    expect(result[:sent]).to be_empty
+    expect(result[:calls]).to include(include(name: "voiceRecord", style: "notes"))
+  end
+
+  it "sends each pause to Familiar when a chat phrase is the first thing said", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await voice.toggle();
+        say("Chat mode");
+        await wait(400);
+        say("Turn on the office light");
+        await wait(400);
+      JS
+      start: false,
+    )
+
+    expect(result[:beforeStop]).to be_empty
+    expect(result[:sent]).to eq(["Turn on the office light"])
+  end
+
+  it "keeps a chat phrase alone mid-notes as notes, but switches when said by name", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await voice.toggle();
+        say("Pick up the soaps");
+        await wait(400);
+        say("Chat mode");
+        await wait(400);
+        say("Hey Byte, chat mode");
+        await wait(400);
+        say("Turn on the office light");
+        await wait(400);
+      JS
+      start: false,
+    )
+
+    expect(result[:beforeStop]).to eq(["Pick up the soaps", "Chat mode"])
+    expect(result[:finished].length).to eq(1)
+    expect(result[:sent]).to eq(["Turn on the office light"])
+  end
+
+  it "switches on a chat phrase said in the pause after the Familiar's name", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await voice.toggle();
+        say("Pick up the soaps");
+        await wait(400);
+        say("Hey Byte");
+        await wait(400);
+        say("Chat mode");
+        await wait(400);
+        say("Turn on the office light");
+        await wait(400);
+      JS
+      start: false,
+    )
+
+    expect(result[:beforeStop]).to eq(["Pick up the soaps"])
+    expect(result[:sent]).to eq(["Turn on the office light"])
+  end
+
+  it "sends each pause to Familiar once Familiar sets a mode for this session", :aggregate_failures do
+    result = run(
+      <<~JS,
+        await voice.toggle();
+        const session = calls.find((call) => call.name === "voiceRecord").session;
+        globalThis.threadMetadata = { listening_mode: { instruction: "Put everything on Todo", label: "Todo", session } };
+        voice.onConversation();
+        say("Bananas");
+        await wait(400);
+      JS
+      start: false,
+    )
+
+    expect(result[:sent]).to eq(["Bananas"])
+    expect(result[:finished].length).to eq(1)
+  end
+
+  it "starts as chat when a mode set from a typed message is already on" do
+    result = run(
+      <<~JS,
+        await voice.toggle();
+        say("Bananas");
+        await wait(400);
+      JS
+      start:    false,
+      metadata: { listening_mode: { instruction: "Put everything on Todo", label: "Todo" } },
+    )
+
+    expect(result[:sent]).to eq(["Bananas"])
   end
 
   it "takes a call pressed as a meeting as notes, and ends them when the call ends", :aggregate_failures do
@@ -275,7 +386,8 @@ RSpec.describe "Voice session notes (JS-side)" do
     expect(result[:active]).to be(true)
     expect(result[:calls].count { |call| call[:name] == "voiceStart" }).to eq(2)
     expect(result[:beforeStop]).to eq(["Still here"])
-    expect(result[:calls].pluck(:name)).not_to include("voiceRecordStop")
+    interview = result[:calls].index { |call| call[:name] == "voiceRecord" && call[:style] == "interview" }
+    expect(result[:calls].drop(interview).pluck(:name)).not_to include("voiceRecordStop")
   end
 
   it "picks notes a reload cut off back up, in the same session, without finishing them" do

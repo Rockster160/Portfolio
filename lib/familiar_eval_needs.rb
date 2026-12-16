@@ -93,6 +93,11 @@ module FamiliarEvalNeeds
     }
   end
 
+  def todo_items(user)
+    todo = user.lists.reload.select { |list| list.name.to_s.match?(FamiliarEvalWorld::TODO_RX) }
+    ListItem.where(list_id: todo.map(&:id))
+  end
+
   def list_item(user, rx)
     ListItem.where(list_id: user.lists.reload.map(&:id)).any? { |i| i.name.to_s.match?(rx) }
   end
@@ -161,6 +166,8 @@ module FamiliarEvalNeeds
     ours_calendar:           { label: "a second calendar to move something to", check: ->(u) { u.agendas.reload.any? { |a| a.name.to_s.match?(/ours/i) } } },
     carlos_address:          { label: "a contact named Carlos with an address", check: ->(u) { Address.joins(:contact).where(contacts: { user_id: u.id }).exists?(["contacts.name ILIKE ?", "carlos"]) } },
     camping_tote:            { label: "a camping tote in the inventory", check: ->(u) { box(u, /camping tote/i) } },
+    todo_list:               { label: "a Todo list with items on it", check: ->(u) { todo_items(u).any? } },
+    yoga_closet:             { label: "a Todo list with items and a Closet in the Yoga Room", check: ->(u) { todo_items(u).any? && FamiliarEvalWorld.yoga_closet(u).present? } },
     pantry_builder:          { label: "a Stock page called Pantry", check: ->(u) { ListBuilder.named(u, "Pantry").present? } },
     pantry_eggs:             { label: "eggs on the Pantry Stock page", check: ->(u) { ListBuilder.named(u, "Pantry")&.item_named("Eggs").present? } },
     food_shake:              { label: "a protein shake on a Meals page", check: ->(u) { MealBuilder.where(user: u).any? { |b| b.items.any? { |i| i[:name].to_s.match?(/protein shake/i) } } } },
