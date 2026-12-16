@@ -54,12 +54,46 @@ RSpec.describe Familiar::LoreWatch do
     }.to raise_error(/no chore called "Walk the Llama"/)
   end
 
-  it "is armed by the background pass" do
-    convo = user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
-    box   = Familiar::Compile::Toolbox.new(user: user, conversation: convo, messages: [])
+  describe "from the background pass" do
+    let(:convo) { user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current) }
+    let(:box)   { Familiar::Compile::Toolbox.new(user: user, conversation: convo, messages: []) }
 
-    said = box.call("watch_for", { "id" => lore.id, "when" => "chore", "target" => "Trim Fae's Nails" })
+    def watch(args) = box.call("watch_for", { "id" => lore.id }.merge(args))
 
-    expect(said).to eq("##{lore.id} watching: next time you finish Trim Fae's Nails")
+    it "is armed by it" do
+      said = watch("when" => "chore", "target" => "Trim Fae's Nails")
+
+      expect(said).to eq("##{lore.id} watching: next time you finish Trim Fae's Nails")
+    end
+
+    it "shows it every watched row and what it's watching for, check-in or not", :aggregate_failures do
+      watch("when" => "chore", "target" => "Trim Fae's Nails")
+
+      expect(Familiar::Compile.pending(user)).to include("##{lore.id} [no check-in]")
+      expect(Familiar::Compile.pending(user)).to include("(watching: next time you finish Trim Fae's Nails)")
+      expect(Familiar::Compile.existing(user)).to include("(watching: next time you finish Trim Fae's Nails)")
+      expect(box.call("search_lore", { "query" => "nails" })).to include("watching: next time you finish")
+    end
+
+    it "lets it watch for something else instead", :aggregate_failures do
+      create(:chore, created_by_user: user, name: "Groom Fae")
+      watch("when" => "chore", "target" => "Trim Fae's Nails")
+
+      watch("when" => "chore", "target" => "Groom Fae")
+      completed("Trim Fae's Nails")
+
+      expect(described_class.label(lore.reload)).to eq("next time you finish Groom Fae")
+      expect(FamiliarLoreWatchWorker).not_to have_received(:perform_async)
+    end
+
+    it "lets it stop watching", :aggregate_failures do
+      watch("when" => "chore", "target" => "Trim Fae's Nails")
+
+      expect(watch({})).to eq("##{lore.id} not watching anything")
+      completed("Trim Fae's Nails")
+
+      expect(described_class.watch_of(lore.reload)).to be_nil
+      expect(FamiliarLoreWatchWorker).not_to have_received(:perform_async)
+    end
   end
 end

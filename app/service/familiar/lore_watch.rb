@@ -67,6 +67,13 @@ module Familiar
       watch_of(lore)&.dig("human")
     end
 
+    # On the end of the line the background pass reads a row as, so a watch is
+    # something it can see, change and stop rather than a setting it can't.
+    def suffix(lore)
+      watching = label(lore)
+      watching ? " (watching: #{watching})" : ""
+    end
+
     # Called with every invocation, beside Familiar::LookoutMatcher, so it bails
     # on one cache read for any scope no watch is on.
     def dispatch(user, scope, raw_data)

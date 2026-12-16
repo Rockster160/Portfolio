@@ -141,6 +141,7 @@ html.dark-mode .recipe-field-label {
 }
 
 .kitchen-timers-body {
+  position: relative;
   padding: 0 14px 14px;
 
   .kitchen-timers-sync {
@@ -184,6 +185,49 @@ html.dark-mode .recipe-field-label {
   // Its options belong to a timer saved on a board, which these aren't.
   .timer-card-menu { display: none; }
 
+  // Any timer that's been started can be stopped early, not only one that's
+  // done. Quiet until it's done, so it doesn't compete with the countdown.
+  .timer-card:not(.is-inactive) .timer-card-close { display: inline-flex; }
+  .timer-card:not(.is-done) .timer-card-close {
+    background: transparent !important;
+    border-color: var(--kitchen-line) !important;
+    color: var(--kitchen-muted) !important;
+
+    &:hover {
+      border-color: var(--kitchen-line-hi) !important;
+      color: var(--kitchen-text) !important;
+    }
+  }
+
+  // In the corner the board's options would take, which these don't show.
+  .timer-card .kitchen-timer-adjust {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--kitchen-line);
+    border-radius: 50%;
+    background: transparent;
+    color: var(--kitchen-muted) !important;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--kitchen-line-hi);
+      color: var(--kitchen-text) !important;
+    }
+  }
+
+  .timer-card:not(.is-inactive) .kitchen-timer-adjust { display: inline-flex; }
+
   .timer-card {
     background: var(--kitchen-surface-2);
     border-color: var(--kitchen-line);
@@ -195,6 +239,85 @@ html.dark-mode .recipe-field-label {
     .ring-label { color: var(--kitchen-text); }
     .ring-sublabel { color: var(--kitchen-muted); }
     .ring-bg { stroke: var(--kitchen-track); }
+  }
+}
+
+.kitchen-timer-adjust-popover {
+  position: absolute;
+  z-index: 20;
+  width: 228px;
+  padding: 10px;
+  border: 1px solid var(--kitchen-line);
+  border-radius: 10px;
+  background: var(--kitchen-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+
+  &[hidden] { display: none; }
+
+  button {
+    margin: 0;
+    padding: 6px 0;
+    border: 1px solid var(--kitchen-line);
+    border-radius: 6px;
+    background: var(--kitchen-surface-2);
+    color: var(--kitchen-text) !important;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+
+    // Ahead of the site's own hover and press colors on every button.
+    &:hover,
+    &:active {
+      border-color: var(--kitchen-line-hi);
+      background: var(--kitchen-surface-2);
+    }
+    &:disabled { opacity: 0.35; cursor: default; }
+  }
+
+  .kitchen-timer-adjust-moves {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+
+  .kitchen-timer-adjust-custom {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+
+    label {
+      flex: none;
+      color: var(--kitchen-muted);
+      font-size: 12px;
+    }
+
+    input {
+      flex: 1;
+      min-width: 0;
+      height: 30px;
+      margin: 0;
+      padding: 0 8px;
+      border: 1px solid var(--kitchen-line);
+      border-radius: 6px;
+      background: var(--kitchen-surface-2);
+      color: var(--kitchen-text);
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+
+      &.is-invalid { border-color: $danger; }
+    }
+
+    button {
+      flex: none;
+      padding: 6px 12px;
+      border-color: $base-blue;
+      background: $base-blue;
+      color: #fff !important;
+
+      &:hover,
+      &:active { background: darken($base-blue, 10%); }
+    }
   }
 }
 

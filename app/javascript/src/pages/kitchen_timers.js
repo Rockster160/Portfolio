@@ -9,10 +9,14 @@
 // alone. With "Sync to Familiar" checked, new ones are Familiar timers instead,
 // which ring on every device and show in the chat, and the drawer lists every
 // Familiar timer that's running.
+//
+// A started timer's ± corner changes how long is left, for one started late.
+// Its length stays what it was started at, so a 15 minute timer set to 20 shows
+// a full ring until it's back under 15.
 import { renderCountdownCard, computeRemaining } from "./timers/renderers";
 import { armAudioWarmup, stopTimerSound } from "./timers/audio";
 import { autoColor } from "./timers/colors";
-import { formatRingTime, formatElapsedTime } from "./timers/duration";
+import { formatRingTime, formatElapsedTime, parseDuration } from "./timers/duration";
 import { Monitor } from "./dashboard/cells/monitor";
 
 // Chimes every ten seconds once it's done, until it's stopped.
@@ -25,12 +29,25 @@ const STORE_KEY = "kitchen-timers";
 const SYNC_KEY = "kitchen-timers-sync";
 const OPEN_KEY = "kitchen-timers-open";
 const TICK_MS = 250;
+// The longest a Familiar timer can run, and so the most time left can be set to.
+const MAX_SECONDS = 24 * 60 * 60;
+const ADJUSTMENTS = [
+  { label: "\u22125m",  seconds: -300 },
+  { label: "\u22121m",  seconds: -60 },
+  { label: "\u221230s", seconds: -30 },
+  { label: "\u221215s", seconds: -15 },
+  { label: "+15s", seconds: 15 },
+  { label: "+30s", seconds: 30 },
+  { label: "+1m",  seconds: 60 },
+  { label: "+5m",  seconds: 300 },
+];
 
 $(document).ready(function() {
   const root = document.querySelector("[data-kitchen-timers]");
   if (!root) return;
 
   const url = root.dataset.url;
+  const body = root.querySelector(".kitchen-timers-body");
   const board = root.querySelector("[data-kitchen-timers-board]");
   const preview = root.querySelector("[data-kitchen-timers-preview]");
   const count = root.querySelector("[data-kitchen-timers-count]");
@@ -67,9 +84,16 @@ $(document).ready(function() {
     return formatElapsedTime(Date.now() - firedAt);
   }
 
+  // Time left can be set past the length, which holds the bar empty until
+  // it's back under.
   function elapsedPercent(timer) {
     if (!timer.duration_ms) return 100;
-    return Math.min(100, 100 - (computeRemaining(timer) / timer.duration_ms) * 100);
+    const percent = 100 - (computeRemaining(timer) / timer.duration_ms) * 100;
+    return Math.min(100, Math.max(0, percent));
+  }
+
+  function remainingOf(timer) {
+    return isDone(timer) ? 0 : computeRemaining(timer);
   }
 
   function matches(timer, name, seconds) {
@@ -219,6 +243,24 @@ $(document).ready(function() {
     render();
   }
 
+  // A paused timer stays paused with the new time left; a running one, or one
+  // that's done, runs on from now. Whole seconds, the same the Familiar takes.
+  function setRemaining(timer, ms) {
+    const seconds = Math.min(Math.max(Math.round(ms / 1000), 1), MAX_SECONDS);
+    if (timer.source === "familiar") {
+      return request("POST", url + "/" + timer.id + "/remaining", { seconds: seconds }).then(
+        function(updated) { upsert(fromFamiliar(updated)); },
+      ).catch(hydrate);
+    }
+    const now = Date.now();
+    const local = timer.paused_at ? { paused_remaining_ms: seconds * 1000 } : {
+      started_at: timer.started_at || new Date(now).toISOString(),
+      end_at:     new Date(now + seconds * 1000).toISOString(),
+    };
+    upsert(Object.assign({}, timer, local));
+    return Promise.resolve();
+  }
+
   // The same tap a countdown card takes: start, pause, resume, or stop one
   // that's done.
   function tap(timer, name, seconds) {
@@ -238,6 +280,9 @@ $(document).ready(function() {
     resume:  function(id) { const timer = find(id); if (timer) resume(timer); },
     confirm: function(id) { const timer = find(id); if (timer) stop(timer); },
     destroy: function(id) { const timer = find(id); if (timer) stop(timer); },
+    // A recipe's own timer goes back to waiting at its full length rather than
+    // disappearing, so the card's × asks about stopping, not deleting.
+    destroyPrompt: "Stop this timer?",
   };
 
   // ---- drawing it ---------------------------------------------------------
@@ -280,6 +325,7 @@ $(document).ready(function() {
       const view = renderCountdownCard(entry.timer, actions);
       view.node.dataset.size = "s";
       view.node.classList.add("on-home");
+      view.node.appendChild(adjustButton(entry.key));
       if (card) {
         card.view.dispose();
         card.view.node.remove();
@@ -338,8 +384,11 @@ $(document).ready(function() {
       if (!time.dataset.idle) time.dataset.idle = time.textContent.trim();
       time.textContent = timer ? readout(timer) : time.dataset.idle;
       const left = timer && !isDone(timer) ? computeRemaining(timer) / timer.duration_ms : 0;
-      chip.querySelector("[data-chip-ring]").style.strokeDashoffset = String(100 - left * 100);
+      const ring = 100 - Math.min(1, left) * 100;
+      chip.querySelector("[data-chip-ring]").style.strokeDashoffset = String(ring);
     });
+
+    if (adjusting) tickAdjust();
 
     const live = running.length;
     count.textContent = live ? live + " running" : "";
@@ -352,6 +401,136 @@ $(document).ready(function() {
     drawRows();
     tick();
   }
+
+  // ---- changing the time left ---------------------------------------------
+
+  // The card the popover is open for, by its key in `cards`.
+  let adjusting = null;
+
+  const popover = document.createElement("div");
+  popover.className = "kitchen-timer-adjust-popover";
+  popover.hidden = true;
+  popover.setAttribute("role", "dialog");
+  popover.setAttribute("aria-label", "Adjust time left");
+  popover.innerHTML = "<div class='kitchen-timer-adjust-moves'></div>" +
+    "<form class='kitchen-timer-adjust-custom'>" +
+    "<label for='kitchen-timer-adjust-input'>Time left</label>" +
+    "<input type='text' id='kitchen-timer-adjust-input' autocomplete='off' placeholder='4:30'>" +
+    "<button type='submit'>Set</button>" +
+    "</form>";
+  body.appendChild(popover);
+
+  const moves = popover.querySelector(".kitchen-timer-adjust-moves");
+  const customForm = popover.querySelector("form");
+  const customInput = popover.querySelector("input");
+
+  ADJUSTMENTS.forEach(function(move) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = move.label;
+    button.dataset.seconds = move.seconds;
+    moves.appendChild(button);
+  });
+
+  function adjustButton(key) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "kitchen-timer-adjust";
+    button.setAttribute("aria-label", "Adjust time left");
+    button.textContent = "\u00b1";
+    button.addEventListener("click", function(event) {
+      event.stopPropagation();
+      if (adjusting === key) closeAdjust();
+      else openAdjust(key);
+    });
+    return button;
+  }
+
+  // A waiting recipe timer has no time left to change, so the popover closes
+  // once its timer is stopped.
+  function adjustingTimer() {
+    const card = adjusting && cards.get(adjusting);
+    return card && stateOf(card.timer) !== "idle" ? card.timer : null;
+  }
+
+  function fillAdjust() {
+    const timer = adjustingTimer();
+    if (!timer) return;
+    customInput.value = formatRingTime(remainingOf(timer));
+    customInput.classList.remove("is-invalid");
+  }
+
+  function openAdjust(key) {
+    adjusting = key;
+    popover.hidden = false;
+    fillAdjust();
+    tickAdjust();
+  }
+
+  function closeAdjust() {
+    adjusting = null;
+    popover.hidden = true;
+  }
+
+  // Follows the card's ± as the board reflows, and greys out a move that would
+  // take it past zero: stopping it is the ×.
+  function tickAdjust() {
+    const timer = adjustingTimer();
+    const card = adjusting && cards.get(adjusting);
+    if (!timer || !card) {
+      closeAdjust();
+      return;
+    }
+    const remaining = remainingOf(timer);
+    moves.querySelectorAll("button").forEach(function(button) {
+      button.disabled = remaining + parseInt(button.dataset.seconds, 10) * 1000 < 1000;
+    });
+
+    const spot = card.view.node.querySelector(".kitchen-timer-adjust").getBoundingClientRect();
+    const area = body.getBoundingClientRect();
+    const width = popover.offsetWidth;
+    const left = Math.max(0, Math.min(spot.right - area.left - width, area.width - width));
+    popover.style.left = left + "px";
+    popover.style.top = (spot.bottom - area.top + 6) + "px";
+  }
+
+  moves.addEventListener("click", function(event) {
+    const button = event.target.closest("button");
+    const timer = adjustingTimer();
+    if (!button || button.disabled || !timer) return;
+    const seconds = parseInt(button.dataset.seconds, 10);
+    setRemaining(timer, remainingOf(timer) + seconds * 1000).then(fillAdjust);
+  });
+
+  customForm.addEventListener("submit", function(event) {
+    event.preventDefault();
+    const timer = adjustingTimer();
+    const seconds = parseDuration(customInput.value);
+    if (!timer) return;
+    if (!seconds) {
+      customInput.classList.add("is-invalid");
+      return;
+    }
+    setRemaining(timer, seconds * 1000).then(closeAdjust);
+  });
+
+  customInput.addEventListener("input", function() {
+    customInput.classList.remove("is-invalid");
+  });
+
+  document.addEventListener("click", function(event) {
+    if (!adjusting || popover.contains(event.target)) return;
+    if (event.target.closest(".kitchen-timer-adjust")) return;
+    closeAdjust();
+  });
+
+  document.addEventListener("keydown", function(event) {
+    if (adjusting && event.key === "Escape") closeAdjust();
+  });
+
+  root.addEventListener("toggle", function() {
+    if (!root.open) closeAdjust();
+  });
 
   // ---- input --------------------------------------------------------------
 

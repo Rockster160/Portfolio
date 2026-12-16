@@ -154,6 +154,31 @@ class Timer < ApplicationRecord
     end
   end
 
+  # Changes how long is left without changing the timer's length, so the ring
+  # stays full until the time left drops below the length. A paused timer stays
+  # paused; a running one, or one that has already rung, runs on from now. A
+  # timer that was never started has no time left to change.
+  def change_remaining!(remaining_ms)
+    return unless countdown? && (started_at || paused_at)
+
+    remaining = [remaining_ms.to_i, 1000].max
+    transaction do
+      if paused?
+        update!(paused_remaining_ms: remaining)
+      else
+        now = Time.current
+        update!(
+          started_at:   started_at || now,
+          end_at:       now + (remaining / 1000.0).seconds,
+          fired_at:     nil,
+          confirmed_at: nil,
+        )
+        reschedule_fire!
+        reschedule_countdown_callbacks!
+      end
+    end
+  end
+
   def reset!
     transaction do
       cancel_fire!

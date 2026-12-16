@@ -191,7 +191,8 @@ module Familiar
                        "being logged, that would settle it - you get another look at the row " \
                        "when it happens, to close or update it. For a row the chore or event " \
                        "plainly answers (a vet visit and the \"Vet\" event), not one it only " \
-                       "relates to.",
+                       "relates to. Calling it again replaces the watch; with no `when`, it " \
+                       "stops watching.",
           parameters:  {
             type:       :object,
             properties: {
@@ -203,7 +204,7 @@ module Familiar
               },
               target: { type: :string, description: "The chore or event name, as they have it" },
             },
-            required:   %w[id when target],
+            required:   %w[id],
           },
         },
       ].freeze
@@ -249,6 +250,7 @@ module Familiar
         bits << lore.status unless lore.status_active?
         bits << lore.content.to_s.squish.truncate(220)
         bits << "(tags: #{lore.tag_list.join(", ")})" if lore.tag_list.any?
+        bits << Familiar::LoreWatch.suffix(lore).strip if Familiar::LoreWatch.watch_of(lore)
         bits << Familiar::Compile::REWRITTEN if Familiar::Compile.rewritten_since?(lore, @messages.first&.created_at)
         "- #{bits.join(" ")}"
       end
@@ -406,6 +408,12 @@ module Familiar
         lore = find!(args)
         open = lore.status_active? || lore.status_deferred?
         return "##{lore.id} is closed - nothing to watch for" unless open
+
+        if args["when"].blank?
+          Familiar::LoreWatch.disarm!(lore)
+          @touched << lore
+          return "##{lore.id} not watching anything"
+        end
 
         human = Familiar::LoreWatch.arm!(lore, condition: args["when"], target: args["target"])
         @touched << lore

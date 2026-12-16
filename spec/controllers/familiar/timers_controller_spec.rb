@@ -86,6 +86,24 @@ RSpec.describe Familiar::TimersController, type: :controller do
       expect(timer.reload.fired_at).to be_nil
     end
 
+    it "changes the time left, keeping the length it was started at" do
+      timer = familiar_timer(seconds: 900)
+
+      freeze_time do
+        post :remaining, params: { id: timer.id, seconds: 1200 }
+
+        expect(response).to be_successful
+        expect(response.parsed_body["duration_ms"]).to eq(900_000)
+        expect(timer.reload.end_at).to eq(Time.current + 20.minutes)
+      end
+      expect(MonitorChannel).to have_received(:broadcast_to).with(
+        user, hash_including(data: hash_including(reason: :adjusted)),
+      )
+
+      post :remaining, params: { id: timer.id, seconds: 0 }
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
     it "archives on destroy" do
       timer = familiar_timer
 

@@ -38,7 +38,8 @@ function makeCardFrame(timer, actions) {
     e.stopPropagation();
     if (!actions?.destroy) return;
     const inEditMode = card.closest(".timers-app")?.classList.contains("edit-mode");
-    if (!inEditMode && !window.confirm("Delete this timer?")) return;
+    const prompt = actions.destroyPrompt || "Delete this timer?";
+    if (!inEditMode && !window.confirm(prompt)) return;
     actions.destroy(timer.id);
   });
   card.appendChild(close);

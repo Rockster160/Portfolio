@@ -165,6 +165,7 @@ Rails.application.routes.draw do
   post   "/familiar/timers/:id/pause"  => "familiar/timers#pause",   as: :familiar_timer_pause
   post   "/familiar/timers/:id/resume" => "familiar/timers#resume",  as: :familiar_timer_resume
   post   "/familiar/timers/:id/confirm" => "familiar/timers#confirm", as: :familiar_timer_confirm
+  post   "/familiar/timers/:id/remaining" => "familiar/timers#remaining", as: :familiar_timer_remaining
   post   "/familiar/timers/:id/answer" => "familiar/timers#answer", as: :familiar_timer_answer
   delete "/familiar/timers/:id" => "familiar/timers#destroy", as: :familiar_timer
   get    "/familiar/rituals"         => "familiar/rituals#index", as: :rituals

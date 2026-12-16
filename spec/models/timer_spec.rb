@@ -84,6 +84,45 @@ RSpec.describe Timer do
     end
   end
 
+  describe "#change_remaining!" do
+    it "moves a running timer's end and its fire, leaving its length alone" do
+      timer = create(:timer, user: user, duration_ms: 900_000)
+
+      Sidekiq::Testing.fake! do
+        TimerFireWorker.clear
+        timer.start!
+        freeze_time do
+          timer.change_remaining!(1_200_000)
+          expect(timer.end_at).to eq(Time.current + 20.minutes)
+          expect(timer.duration_ms).to eq(900_000)
+          expect(timer.fire_scheduled_for).to eq(timer.end_at)
+        end
+      end
+    end
+
+    it "keeps a paused timer paused, runs a rung one on again, and leaves an idle one" do
+      paused = create(:timer, user: user, duration_ms: 60_000)
+      rung = create(:timer, user: user, duration_ms: 60_000)
+      idle = create(:timer, user: user, duration_ms: 60_000)
+
+      Sidekiq::Testing.fake! do
+        paused.start!
+        paused.pause!
+        paused.change_remaining!(30_000)
+        expect(paused).to have_attributes(paused?: true, paused_remaining_ms: 30_000)
+
+        rung.start!
+        rung.update!(fired_at: Time.current)
+        rung.change_remaining!(0)
+        expect(rung).to have_attributes(running?: true, fired_at: nil)
+        expect(rung.remaining_ms).to be_within(100).of(1000)
+
+        idle.change_remaining!(30_000)
+        expect(idle.reload).to have_attributes(started_at: nil, end_at: nil)
+      end
+    end
+  end
+
   describe "#reset!" do
     it "clears countdown state and cancels the fire" do
       timer = create(:timer, user: user, duration_ms: 60_000)

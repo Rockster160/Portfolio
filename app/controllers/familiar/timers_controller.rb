@@ -40,6 +40,17 @@ module Familiar
       render json: serialize(timer)
     end
 
+    # A new time left, from the kitchen timers' adjust popover. The length stays
+    # what it was started at.
+    def remaining
+      seconds = params[:seconds].to_i
+      return head(:unprocessable_entity) unless seconds.between?(1, Familiar::Timers::MAX_SECONDS)
+
+      timer.change_remaining!(seconds * 1000)
+      timer.broadcast(reason: :adjusted)
+      render json: serialize(timer)
+    end
+
     # The person acknowledged an alarm (tapped the fired chip / the page). Clears
     # the fired state so the chip drops out of the alarming treatment.
     def confirm

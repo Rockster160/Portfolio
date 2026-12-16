@@ -334,6 +334,11 @@ module Familiar
         says when the follow-up is currently due, so you can see when one is
         waiting on something that has since moved nearer.
 
+      A watch on a follow-up (shown as "watching: ...") is yours to change the
+      same way: `watch_for` again to watch for something else, or with no
+      `when` to stop watching, when the conversation shows it's watching for the
+      wrong thing.
+
       Moving one IN is as much a part of this as clearing it. Every other
       action here either stops a question or pushes it further away, and a
       companion that can only ever wait longer is one that turns up after it
@@ -631,7 +636,12 @@ module Familiar
       rows = rows.order(:check_in_at).limit(20).to_a
       asked = Lore.where(user: user).live.where(check_in_at: nil)
       asked = asked.where(checked_in_at: (now - ASKED_WINDOW)..now).order(:checked_in_at).limit(10).to_a
-      return "(none)" if rows.empty? && asked.empty?
+      # Waiting on a chore or an event rather than a date, so there's no
+      # check-in to list them by.
+      watching = Lore.where(user: user).live.unexpired.where(check_in_at: nil)
+      watching = watching.where("metadata ? 'watch'")
+      watching = watching.where.not(id: asked.map(&:id)).order(:id).limit(10).to_a
+      return "(none)" if rows.empty? && asked.empty? && watching.empty?
 
       zone = Familiar::Day.zone(user)
       lines = rows.map { |m| "- ##{m.id} #{pending_when(m, zone, now)} #{pending_label(m)}" }
@@ -639,6 +649,7 @@ module Familiar
         "- ##{m.id} [asked #{m.checked_in_at.in_time_zone(zone).strftime("%a %-d %b")}, " \
           "nothing armed] #{pending_label(m)}"
       }
+      lines += watching.map { |m| "- ##{m.id} [no check-in] #{pending_label(m)}" }
       lines.join("\n")
     end
 
@@ -658,7 +669,8 @@ module Familiar
     end
 
     def pending_label(lore)
-      lore.summary.presence || lore.content.to_s.truncate(90)
+      label = lore.summary.presence || lore.content.to_s.truncate(90)
+      "#{label}#{Familiar::LoreWatch.suffix(lore)}"
     end
 
     # What's already held, so the compile doesn't write a fourth copy of a fact
@@ -675,6 +687,7 @@ module Familiar
 
       rows.map { |m|
         line = "- ##{m.id} [#{m.kind}] #{m.content.to_s.squish.truncate(200)}"
+        line += Familiar::LoreWatch.suffix(m)
         rewritten_since?(m, since) ? "#{line} #{REWRITTEN}" : line
       }.join("\n")
     end
