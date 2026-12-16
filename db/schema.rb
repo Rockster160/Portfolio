@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_15_201842) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_16_070929) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2025,6 +2025,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_15_201842) do
     t.string "prep_time"
     t.string "cook_time"
     t.text "notes"
+    t.text "timers"
+    t.text "tags", default: [], null: false, array: true
     t.index ["user_id"], name: "index_recipes_on_user_id"
   end
 

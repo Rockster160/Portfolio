@@ -4,7 +4,13 @@
 <div class="sheet <%= @layout == :card ? 'cards' : 'full' %>">
   <% (0...slot_count).each do |i| %>
     <% item = @slot_items[i] %>
-    <% if item.is_a?(Page) %>
+    <% if item == RecipesController::KITCHEN_CARD %>
+      <%= render "print_kitchen_card",
+        recipes: @kitchen_recipes,
+        slot_ids: @slot_ids,
+        slot_index: i,
+        layout_name: @layout %>
+    <% elsif item.is_a?(Page) %>
       <%= render "print_page_card",
         page: item,
         slot_ids: @slot_ids,

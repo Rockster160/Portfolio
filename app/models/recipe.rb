@@ -13,6 +13,8 @@
 #  prep_time    :string
 #  public       :boolean
 #  servings     :string
+#  tags         :text             default([]), not null, is an Array
+#  timers       :text
 #  title        :string
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null
@@ -20,6 +22,25 @@
 #
 
 class Recipe < ApplicationRecord
+  # One timer per line of `timers`, like "Detroit Deep Dish: 425° 15m". The
+  # name is what the running timer is called, and the recipe's title when the
+  # line has none. The temperature is shown beside the time, nothing more.
+  Timer = Data.define(:name, :seconds, :temperature) {
+    def duration = Recipe.short_duration(seconds)
+    def reminder = [temperature, duration].compact.join("-")
+  }
+
+  DURATION_RX = /
+    (\d{1,4})\s*
+    (#{Regexp.union(Familiar::Timers::UNIT_SECONDS.keys.sort_by { |unit| -unit.length })})
+    (?![a-z])
+  /ix
+  # "425°", "425º F", "375˚F", "375℉", "400F", "200°C". A bare number is never a
+  # temperature, so "2 eggs" stays in the name.
+  TEMPERATURE_RX = /(\d{2,3})\s*(?:[°º˚]\s*([FC])?|([FC℉℃]))(?![a-z])/i
+  # What separates the parts of a line, trimmed off the ends of the name.
+  SEPARATORS_RX = /\A[\s:|,·•–—-]+|[\s:|,·•–—-]+\z/
+
   belongs_to :user, optional: true
 
   has_many :recipe_shares, dependent: :destroy
@@ -49,6 +70,34 @@ class Recipe < ApplicationRecord
     steps.map { |step| step.gsub(/\s+/, " ").strip.presence }.compact
   end
 
+  def self.short_duration(seconds)
+    hours, rest = seconds.to_i.divmod(3600)
+    minutes, secs = rest.divmod(60)
+    [
+      ("#{hours}h" if hours.positive?),
+      ("#{minutes}m" if minutes.positive?),
+      ("#{secs}s" if secs.positive?),
+    ].compact.join
+  end
+
+  # The rows "+ Recipe" adds to a kitchen card, one per timer, like "Detroit
+  # Deep Dish: 425°-15m". They're a starting point the card's text is edited from.
+  def card_lines
+    timer_list.map { |timer| "#{timer.name}: #{timer.reminder}" }
+  end
+
+  # Other words the recipe comes up for in search, like "salmon" on a side
+  # that's served with it, as the comma-separated text the form edits.
+  def tag_list = tags.join(", ")
+
+  def tag_list=(value)
+    self.tags = ::GroupTaggable.normalize(value)
+  end
+
+  def timer_list
+    timers.to_s.lines.filter_map { |line| parse_timer(line) }
+  end
+
   def ingredients_list
     ingredients.to_s.split("\n").map { |ingredient| ingredient.squish.presence }.compact
   end
@@ -63,6 +112,29 @@ class Recipe < ApplicationRecord
   end
 
   private
+
+  def parse_timer(line)
+    seconds = 0
+    text = line.squish.gsub(DURATION_RX) {
+      unit = Familiar::Timers::UNIT_SECONDS.fetch(Regexp.last_match(2).downcase)
+      seconds += Regexp.last_match(1).to_i * unit
+      " "
+    }
+    return if seconds.zero?
+
+    temperature = nil
+    text = text.sub(TEMPERATURE_RX) {
+      scale = (Regexp.last_match(2) || Regexp.last_match(3)).to_s.upcase.tr("℉℃", "FC")
+      temperature = "#{Regexp.last_match(1)}°#{scale unless scale == "F"}"
+      " "
+    }
+    name = text.squish.gsub(SEPARATORS_RX, "").presence || title
+    Timer.new(
+      name:        name,
+      seconds:     seconds.clamp(1, Familiar::Timers::MAX_SECONDS),
+      temperature: temperature,
+    )
+  end
 
   def set_friendly_url
     try_url = title.to_s.parameterize.first(50)

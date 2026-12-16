@@ -218,7 +218,9 @@ $(document).on("keyup", "input.filterable", function () {
       var option_with_category =
         $(this).find(".list-item-config .category").text() +
         " " +
-        $(this).find(".item-name").text();
+        $(this).find(".item-name").text() +
+        " " +
+        ($(this).attr("data-search-terms") || "");
       var optionText = option_with_category
         .toLowerCase()
         .replace(/^( *)|( *)$/g, "")

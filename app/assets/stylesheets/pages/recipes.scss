@@ -1,0 +1,268 @@
+// The timers drawer at the top of the recipes pages, and the small timers on
+// each recipe in the list. Inside the open drawer are the timers board's
+// countdown cards, recolored for a light page.
+
+$kitchen-line: #d5e2f5;
+$kitchen-text: #1c2a3a;
+$kitchen-muted: #7488a1;
+
+.kitchen-timers {
+  margin: 10px 3px 14px;
+  border: 1px solid $kitchen-line;
+  border-radius: 10px;
+  background: #fff;
+  color: $kitchen-text;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: normal;
+  line-height: 1.4;
+
+  &[hidden] { display: none; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+}
+
+.kitchen-timers-summary {
+  display: block;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+
+  &::-webkit-details-marker { display: none; }
+}
+
+.kitchen-timers-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+
+  &::after {
+    content: "›";
+    margin-left: auto;
+    color: $kitchen-muted;
+    font-size: 20px;
+    line-height: 1;
+    transition: transform 0.15s;
+  }
+
+  .kitchen-timers[open] &::after { transform: rotate(90deg); }
+}
+
+.kitchen-timers-count {
+  color: $kitchen-muted;
+  font-weight: normal;
+}
+
+// Closed, the running timers; open, the cards say the same thing.
+.kitchen-timers-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  &:not(:empty) { margin-top: 10px; }
+
+  .kitchen-timers[open] & { display: none; }
+}
+
+.kitchen-timer-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  row-gap: 4px;
+  align-items: baseline;
+
+  .kitchen-timer-row-name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .kitchen-timer-row-time {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // How much of the time has passed.
+  .kitchen-timer-row-bar {
+    grid-column: 1 / -1;
+    height: 4px;
+    border-radius: 2px;
+    background: #e8eef8;
+    overflow: hidden;
+
+    span {
+      display: block;
+      height: 100%;
+      background: var(--timer-color, #{$base-blue});
+      transition: width 0.25s linear;
+    }
+  }
+
+  &[data-state="paused"] {
+    opacity: 0.55;
+
+    .kitchen-timer-row-time::before { content: "⏸ "; }
+  }
+
+  &[data-state="done"] {
+    color: $danger;
+    animation: kitchen-timer-done 1.2s ease-in-out infinite;
+
+    .kitchen-timer-row-bar span { background: $danger; }
+    .kitchen-timer-row-time::after { content: " ✕"; }
+  }
+}
+
+@keyframes kitchen-timer-done {
+  50% { opacity: 0.55; }
+}
+
+.kitchen-timers-body {
+  padding: 0 14px 14px;
+
+  .kitchen-timers-sync {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+    color: $kitchen-muted;
+    font-size: 13px;
+
+    label { cursor: pointer; }
+
+    // The site checkbox, sized to sit beside a line of small text.
+    input[type="checkbox"] + label .checkbox-placeholder {
+      width: 18px;
+      height: 18px;
+      margin: 0 8px 0 0;
+
+      &::after {
+        top: -6px;
+        left: 1px;
+        font-size: 22px;
+      }
+    }
+  }
+
+  .timers-board {
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  // The same reset the timers app makes against the site-wide button look.
+  button {
+    background-image: none !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    appearance: none;
+  }
+
+  // Its options belong to a timer saved on a board, which these aren't.
+  .timer-card-menu { display: none; }
+
+  .timer-card {
+    background: #f6f9fe;
+    border-color: $kitchen-line;
+
+    &:hover { border-color: darken($kitchen-line, 12%); }
+    &.is-done { background: rgba($danger, 0.08); border-color: $danger; }
+
+    .timer-card-name,
+    .ring-label { color: $kitchen-text; }
+    .ring-sublabel { color: $kitchen-muted; }
+    .ring-bg { stroke: rgba($kitchen-text, 0.08); }
+  }
+}
+
+// ---------- the list ----------
+
+.lists-index-container .lists .recipe-list-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 10px;
+
+  .item-name {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.recipe-timer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: 62%;
+}
+
+.recipe-timer-chip {
+  --timer-color: #{$base-blue};
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 9px 2px 3px;
+  border: 1px solid $kitchen-line;
+  border-radius: 999px;
+  background: #fff;
+  color: $kitchen-text;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s;
+
+  &:hover, &:focus-visible {
+    border-color: $base-blue;
+    outline: none;
+  }
+
+  .recipe-timer-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 9em;
+    font-weight: normal;
+  }
+
+  .recipe-timer-chip-time { font-variant-numeric: tabular-nums; }
+
+  .recipe-timer-chip-ring {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    transform: rotate(-90deg);
+
+    circle {
+      fill: none;
+      stroke-width: 3;
+    }
+
+    .ring-bg { stroke: #e3eaf6; }
+
+    .ring-progress {
+      stroke: var(--timer-color);
+      stroke-dasharray: 100;
+      stroke-dashoffset: 100;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.25s linear;
+    }
+  }
+
+  &[data-state="paused"] { opacity: 0.55; }
+
+  &[data-state="done"] {
+    border-color: $danger;
+    background: rgba($danger, 0.1);
+    color: $danger;
+    animation: kitchen-timer-done 1.2s ease-in-out infinite;
+  }
+}
+
+@media (max-width: 600px) {
+  .recipe-timer-chips { max-width: 72%; }
+  .recipe-timer-chip .recipe-timer-chip-name { max-width: 7em; }
+}

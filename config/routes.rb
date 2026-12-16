@@ -160,6 +160,7 @@ Rails.application.routes.draw do
   post   "/activity/:id/dispel"     => "interactions#dispel",    as: :interaction_dispel
   post   "/familiar/activity/:id/dispel" => "familiar/activities#dispel", as: :familiar_activity_dispel
   get    "/familiar/timers"            => "familiar/timers#index",   as: :familiar_timers
+  post   "/familiar/timers"            => "familiar/timers#create"
   post   "/familiar/timers/:id/pause"  => "familiar/timers#pause",   as: :familiar_timer_pause
   post   "/familiar/timers/:id/resume" => "familiar/timers#resume",  as: :familiar_timer_resume
   post   "/familiar/timers/:id/confirm" => "familiar/timers#confirm", as: :familiar_timer_confirm

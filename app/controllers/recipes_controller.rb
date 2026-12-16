@@ -1,4 +1,8 @@
 class RecipesController < ApplicationController
+  # The print slot holding the QR code to the recipes page beside reminder rows
+  # typed on the card itself.
+  KITCHEN_CARD = :kitchen_card
+
   before_action :authorize_user_or_guest, :set_recipe
   skip_before_action :authorize_user_or_guest, only: [:print]
   before_action :authorize_user, only: [:print]
@@ -55,17 +59,19 @@ class RecipesController < ApplicationController
     raw_slots = params[:slots].to_s.split(",", slot_count).map { |s| s.strip.presence }
     raw_slots = raw_slots + Array.new(slot_count - raw_slots.length, nil)
 
-    parsed = raw_slots.map { |token| token.to_s.match(/\A(p)?(\d+)\z/) }
-    recipe_ids = parsed.filter_map { |m| m[2].to_i if m && !m[1] }
+    parsed = raw_slots.map { |token| token.to_s.match(/\A(?:(p)?(\d+)|(k))\z/) }
+    recipe_ids = parsed.filter_map { |m| m[2].to_i if m && m[2] && !m[1] }
     page_ids = parsed.filter_map { |m| m[2].to_i if m && m[1] }
     recipes = Recipe.viewable(current_user).where(id: recipe_ids).index_by(&:id)
     pages = pickable_pages.where(id: page_ids).index_by(&:id)
 
     @slot_items = parsed.map { |m|
       next unless m
+      next KITCHEN_CARD if m[3]
 
       m[1] ? pages[m[2].to_i] : recipes[m[2].to_i]
     }
+    @kitchen_recipes = kitchen_recipes if @slot_items.include?(KITCHEN_CARD)
     @slot_ids = @slot_items.map { |item| item && print_slot_token(item) }
     @primary = @slot_items.find { |item| item.is_a?(Recipe) }
     @pickable = Recipe.viewable(current_user).order(Arel.sql("LOWER(title)"))
@@ -92,7 +98,20 @@ class RecipesController < ApplicationController
     )
   end
 
+  # What the kitchen card's recipe picker offers: each recipe with timers, and
+  # the rows it adds.
+  def kitchen_recipes
+    recipes = Recipe.viewable(current_user).where.not(timers: [nil, ""])
+    recipes = recipes.order(Arel.sql("LOWER(title)"))
+    recipes.filter_map { |recipe|
+      lines = recipe.card_lines
+      { title: recipe.title, lines: lines } if lines.any?
+    }
+  end
+
   def print_slot_token(item)
+    return "k" if item == KITCHEN_CARD
+
     item.is_a?(Page) ? "p#{item.id}" : item.id
   end
 
@@ -120,6 +139,8 @@ class RecipesController < ApplicationController
       :ingredients,
       :instructions,
       :notes,
+      :timers,
+      :tag_list,
       :public,
     )
   end

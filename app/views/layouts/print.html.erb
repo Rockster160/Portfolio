@@ -232,6 +232,67 @@
     .slot.dense .md { font-size: 8pt; line-height: 1.22; }
     .slot.very-dense .md { font-size: 7pt; line-height: 1.18; }
 
+    /* ---- Kitchen card: QR to the recipes page beside the reminder rows ---- */
+    .kitchen-body {
+      display: flex;
+      gap: 14px;
+      flex: 1;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+    .kitchen-qr {
+      flex: 0 0 1.45in;
+      text-align: center;
+    }
+    .kitchen-qr svg { width: 1.45in; height: 1.45in; display: block; }
+    .kitchen-qr .section-label { margin-top: 4px; letter-spacing: 1.5px; }
+    .kitchen-rows {
+      flex: 1;
+      overflow: hidden;
+      font-family: Georgia, serif;
+      font-size: 10.5pt;
+      line-height: 1.6;
+    }
+    .kitchen-row { display: flex; align-items: baseline; break-inside: avoid; }
+    .kitchen-row-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kitchen-row-leader {
+      flex: 1;
+      min-width: 8px;
+      margin: 0 4px;
+      border-bottom: 1px dotted #999;
+    }
+    .kitchen-row-value {
+      white-space: nowrap;
+      font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      font-size: 0.9em;
+      font-variant-numeric: tabular-nums;
+    }
+    .kitchen-row-note { white-space: normal; }
+    .kitchen-rows { cursor: text; }
+    .kitchen-rows:empty::before {
+      content: "Click to type rows, like Deep Dish Pizza: 425°-15m";
+      color: #aaa;
+      font-style: italic;
+    }
+    .kitchen-editor {
+      flex: 1;
+      resize: none;
+      border: 1px solid #ccc;
+      padding: 4px 6px;
+      font: 10pt/1.5 Georgia, serif;
+    }
+    .kitchen-slot .card-title:focus { outline: 1px dashed #bbb; }
+    .slot-actions select {
+      background: #fff;
+      border: 1px solid #ccc;
+      color: #444;
+      font: 8pt -apple-system, sans-serif;
+      border-radius: 2px;
+      max-width: 130px;
+    }
+    .kitchen-slot.dense .kitchen-rows { font-size: 9pt; line-height: 1.35; }
+    .kitchen-slot.two-column .kitchen-rows { columns: 2; column-gap: 14px; font-size: 8pt; line-height: 1.3; }
+
     /* ---- Empty / picker slot ---- */
     .slot.empty {
       background:
@@ -318,6 +379,8 @@
       .slot.empty { background: none !important; }
       .slot.empty .picker { display: none; }
       .slot-actions { display: none !important; }
+      .kitchen-rows:empty::before { content: none; }
+      .kitchen-slot .card-title:focus { outline: none; }
     }
   </style>
 </head>
@@ -336,6 +399,98 @@
   <%= yield %>
 
   <script>
+    // The kitchen card is typed on the sheet and kept in this browser, so it
+    // comes back the same the next time it's printed. A row "Name: value" gets
+    // a dotted leader between the two; any other line prints as written.
+    (function() {
+      var STORE_KEY = "kitchen-card";
+      var cards = document.querySelectorAll("[data-kitchen-card]");
+      if (!cards.length) return;
+
+      function load() {
+        try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (_e) { return {}; }
+      }
+      function save(changes) {
+        localStorage.setItem(STORE_KEY, JSON.stringify(Object.assign(load(), changes)));
+      }
+      function el(tag, className, text) {
+        var node = document.createElement(tag);
+        node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+      }
+
+      function renderRows(card, text) {
+        var rows = card.querySelector("[data-kitchen-rows]");
+        var lines = text.split("\n").map(function(line) { return line.trim(); }).filter(Boolean);
+        rows.replaceChildren.apply(rows, lines.map(function(line) {
+          var row = el("div", "kitchen-row");
+          var split = line.indexOf(":");
+          if (split > 0 && split < line.length - 1) {
+            row.append(
+              el("span", "kitchen-row-name", line.slice(0, split).trim()),
+              el("span", "kitchen-row-leader"),
+              el("span", "kitchen-row-value", line.slice(split + 1).trim())
+            );
+          } else {
+            row.append(el("span", "kitchen-row-name kitchen-row-note", line));
+          }
+          return row;
+        }));
+        card.classList.toggle("dense", lines.length > 14 && lines.length <= 22);
+        card.classList.toggle("two-column", lines.length > 22);
+      }
+
+      function render() {
+        var state = load();
+        cards.forEach(function(card) {
+          card.querySelector("[data-kitchen-title]").textContent = state.title || "Kitchen";
+          card.querySelector("[data-kitchen-editor]").value = state.rows || "";
+          renderRows(card, state.rows || "");
+        });
+      }
+
+      function edit(card) {
+        var rows = card.querySelector("[data-kitchen-rows]");
+        var editor = card.querySelector("[data-kitchen-editor]");
+        rows.hidden = true;
+        editor.hidden = false;
+        editor.focus();
+      }
+
+      cards.forEach(function(card) {
+        var rows = card.querySelector("[data-kitchen-rows]");
+        var editor = card.querySelector("[data-kitchen-editor]");
+        var title = card.querySelector("[data-kitchen-title]");
+        var add = card.querySelector("[data-kitchen-add]");
+
+        rows.addEventListener("click", function() { edit(card); });
+        editor.addEventListener("blur", function() {
+          save({ rows: editor.value });
+          editor.hidden = true;
+          rows.hidden = false;
+          render();
+        });
+        title.addEventListener("input", function() { save({ title: title.textContent.trim() }); });
+        title.addEventListener("keydown", function(e) {
+          if (e.key === "Enter") { e.preventDefault(); title.blur(); }
+        });
+        if (add) {
+          add.addEventListener("change", function() {
+            if (!add.value) return;
+            var current = (load().rows || "").replace(/\s+$/, "");
+            save({ rows: (current ? current + "\n" : "") + add.value });
+            add.value = "";
+            add.blur();
+            render();
+          });
+        }
+      });
+
+      window.addEventListener("storage", function(e) { if (e.key === STORE_KEY) render(); });
+      render();
+    })();
+
     document.addEventListener("input", function(e) {
       if (!e.target.matches(".picker input[type=text]")) return;
       var q = e.target.value.trim().toLowerCase();

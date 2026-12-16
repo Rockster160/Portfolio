@@ -3,6 +3,14 @@
     <div class="picker-header">+ Add a recipe or page</div>
     <input type="text" placeholder="Search recipes and pages…" autocomplete="off">
     <div class="picker-list">
+      <%
+        kitchen_slots = slot_ids.dup
+        kitchen_slots[slot_index] = "k"
+      %>
+      <a href="<%= print_recipes_path(layout: layout_name, slots: kitchen_slots.map { |x| x || "" }.join(",")) %>"
+         data-title="kitchen card qr timers">
+        Kitchen card <span class="kind">QR</span>
+      </a>
       <% if pickable.any? || pickable_pages.any? %>
         <% pickable.each do |r| %>
           <%

@@ -18,6 +18,16 @@ module Familiar
       }
     end
 
+    # A tap on a kitchen timer button: the countdown starts at once, named for
+    # what it is timing.
+    def create
+      seconds = params[:seconds].to_i
+      return head(:unprocessable_entity) unless seconds.between?(1, Familiar::Timers::MAX_SECONDS)
+
+      started = Familiar::Timers.create!(user: current_user, seconds: seconds, label: params[:name])
+      render json: serialize(started), status: :created
+    end
+
     def pause
       timer.pause!
       timer.broadcast(reason: :paused)

@@ -47,6 +47,25 @@ RSpec.describe RecipesController, type: :controller do
         expect(response.body).not_to include("Secret")
       end
 
+      it "prints the kitchen card: a QR code to the recipes page, and recipes to add rows from" do
+        user.recipes.create!(title: "Frozen Pizza", timers: <<~TIMERS)
+          Detroit Deep Dish: 425° 15m
+          Cauliflower Veggie | 425º | 12m |
+          Pizza rest 5m
+        TIMERS
+        user.recipes.create!(title: "Pancakes")
+
+        get :print, params: { slots: "k,,," }
+
+        page = Nokogiri::HTML(response.body)
+        options = page.css("[data-kitchen-add] option").to_h { |option| [option.text, option["value"]] }
+        expect(options).to eq(
+          "+ Recipe"     => "",
+          "Frozen Pizza" => "Detroit Deep Dish: 425°-15m\nCauliflower Veggie: 425°-12m\nPizza rest: 5m",
+        )
+        expect(page.at_css("[data-kitchen-card] svg")).to be_present
+      end
+
       it "lists pages in the picker" do
         user.pages.create!(name: "Brine", content: "x")
 
@@ -54,6 +73,64 @@ RSpec.describe RecipesController, type: :controller do
 
         expect(response.body).to include("Brine")
       end
+    end
+  end
+
+  describe "timer buttons" do
+    render_views
+
+    let(:user) { create(:user, role: :standard) }
+
+    before { sign_in user }
+
+    it "puts the recipe's timers at the top of its page as cards named for what they time" do
+      recipe = user.recipes.create!(title: "Frozen Pizza", timers: "Detroit Deep Dish: 425° 15m\nRest 3m")
+
+      get :show, params: { friendly_id: recipe.to_param }
+
+      slots = JSON.parse(Nokogiri::HTML(response.body).at_css("[data-kitchen-timers]")["data-slots"])
+      expect(slots).to eq([
+        { "name" => "Detroit Deep Dish", "seconds" => 900 },
+        { "name" => "Rest", "seconds" => 180 },
+      ])
+    end
+
+    it "puts each recipe's timers beside it on the recipes page" do
+      user.recipes.create!(title: "Frozen Pizza", timers: "Detroit Deep Dish: 425° 15m")
+      user.recipes.create!(title: "Rice pilaf", timers: "15m")
+
+      get :index
+
+      chips = Nokogiri::HTML(response.body).css("[data-kitchen-timer-chip]")
+      expect(chips.map { |chip| [chip["data-name"], chip["data-seconds"], chip.text.squish] }).to eq([
+        ["Detroit Deep Dish", "900", "Detroit Deep Dish 15m"],
+        ["Rice pilaf", "900", "15m"],
+      ])
+    end
+  end
+
+  describe "tags" do
+    render_views
+
+    let(:user) { create(:user, role: :standard) }
+
+    before { sign_in user }
+
+    it "saves the tags typed into the form" do
+      recipe = user.recipes.create!(title: "Rice Pilaf")
+
+      patch :update, params: { friendly_id: recipe.to_param, recipe: { tag_list: "salmon, Side,  salmon" } }
+
+      expect(recipe.reload.tags).to eq(["salmon", "Side"])
+    end
+
+    it "gives the recipes search each recipe's tags to match" do
+      user.recipes.create!(title: "Rice Pilaf", tags: ["salmon", "side"])
+
+      get :index
+
+      row = Nokogiri::HTML(response.body).at_css(".list-item-container")
+      expect(row["data-search-terms"]).to eq("salmon side")
     end
   end
 end

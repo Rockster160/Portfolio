@@ -1,0 +1,32 @@
+<%
+  cleared_slots = slot_ids.dup
+  cleared_slots[slot_index] = nil
+  clear_href = print_recipes_path(layout: layout_name, slots: cleared_slots.map { |x| x || "" }.join(","))
+  qr_svg = Qr.to_svg(recipes_url, level: :m, module_size: 4, viewbox: true)[/<svg\b.*/m]
+%>
+<%= tag.div(class: ["slot", "kitchen-slot"], data: { kitchen_card: true }) do %>
+  <div class="slot-actions">
+    <a href="<%= clear_href %>" title="Change (clear this slot)">Change</a>
+    <% if recipes.any? %>
+      <select data-kitchen-add title="Add a recipe's timers as rows">
+        <option value="">+ Recipe</option>
+        <% recipes.each do |recipe| %>
+          <option value="<%= recipe[:lines].join("\n") %>"><%= recipe[:title] %></option>
+        <% end %>
+      </select>
+    <% end %>
+  </div>
+
+  <h1 class="card-title" contenteditable="plaintext-only" spellcheck="false" data-kitchen-title>Kitchen</h1>
+  <hr class="rule">
+
+  <div class="kitchen-body">
+    <div class="kitchen-qr">
+      <%= qr_svg.html_safe %>
+      <div class="section-label">Recipes &amp; timers</div>
+    </div>
+    <div class="kitchen-rows" data-kitchen-rows title="Click to edit"></div>
+    <textarea class="kitchen-editor" data-kitchen-editor hidden spellcheck="false"
+              placeholder="Deep Dish Pizza: 425°-15m"></textarea>
+  </div>
+<% end %>

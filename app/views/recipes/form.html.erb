@@ -48,6 +48,20 @@
       </div>
 
       <div class="form-field">
+        <%= f.label :tag_list do %>
+          Tags <span class="familiar-hint" title="Other words this recipe should come up for when searching recipes, separated by commas. A side can carry what it's served with, like salmon on a pilaf.">ⓘ</span>
+        <% end %>
+        <%= f.text_field :tag_list, placeholder: "salmon, side" %>
+      </div>
+
+      <div class="form-field">
+        <%= f.label :timers do %>
+          Timers <span class="familiar-hint" title="One per line: a name, an optional oven temperature, and how long. Each one is a timer at the top of the recipe, and a small one beside it on the recipes page. Left without a name, it's named for the recipe.">ⓘ</span>
+        <% end %>
+        <%= f.text_area :timers, rows: [@recipe.timers.to_s.split("\n").length, 2].max, placeholder: "Detroit Deep Dish: 425° 15m" %>
+      </div>
+
+      <div class="form-field">
         <%= f.label :ingredients %>
         <%= f.text_area :ingredients, rows: [@recipe.ingredients.to_s.split("\n").length, 5].max, class: "emoji-autocomplete" %>
       </div>

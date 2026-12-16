@@ -6,19 +6,43 @@
     <% if user_signed_in? %>
       <a href="<%= account_path %>" class="btn">Account</a>
       <a href="<%= new_recipe_path %>" class="btn pull-right">New Recipe +</a>
+      <a href="<%= print_recipes_path(slots: "k,,,") %>" class="btn pull-right" target="_blank">Kitchen Card</a>
     <% else %>
       <a href="<%= login_path %>" class="btn">Sign In</a>
     <% end %>
   </div>
+  <%= render "timers" %>
   <div class="lists-title">Recipes</div>
   <div class="lists">
     <div class="list-field">
       <%= text_field_tag "recipe[name]", "", class: "filterable", placeholder: "Search Recipes" %>
     </div>
     <% @recipes.each do |recipe| %>
-      <div class="list-item-container" data-list-id="<%= recipe.id %>">
-        <a href="<%= recipe_path(recipe) %>" class="list-item">
+      <div class="list-item-container" data-list-id="<%= recipe.id %>" data-search-terms="<%= recipe.tags.join(" ") %>">
+        <a href="<%= recipe_path(recipe) %>" class="list-item recipe-list-item">
           <span class="item-name"><%= recipe.title %></span>
+          <% if (timers = recipe.timer_list).any? %>
+            <span class="recipe-timer-chips">
+              <% timers.each do |timer| %>
+                <span class="recipe-timer-chip"
+                      role="button"
+                      tabindex="0"
+                      title="<%= [timer.name, timer.reminder].join(": ") %>"
+                      data-kitchen-timer-chip
+                      data-name="<%= timer.name %>"
+                      data-seconds="<%= timer.seconds %>">
+                  <svg class="recipe-timer-chip-ring" viewBox="0 0 20 20" aria-hidden="true">
+                    <circle class="ring-bg" cx="10" cy="10" r="8"></circle>
+                    <circle class="ring-progress" cx="10" cy="10" r="8" pathLength="100" data-chip-ring></circle>
+                  </svg>
+                  <% unless timer.name == recipe.title %>
+                    <span class="recipe-timer-chip-name"><%= timer.name %></span>
+                  <% end %>
+                  <span class="recipe-timer-chip-time" data-chip-time><%= timer.duration %></span>
+                </span>
+              <% end %>
+            </span>
+          <% end %>
         </a>
       </div>
     <% end %>

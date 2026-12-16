@@ -44,6 +44,27 @@ RSpec.describe Familiar::TimersController, type: :controller do
     end
   end
 
+  describe "POST #create" do
+    it "starts a named countdown at once, on the Familiar's page" do
+      post :create, params: { seconds: 900, name: "Detroit Deep Dish" }, format: :json
+
+      expect(response).to have_http_status(:created)
+      timer = Timer.find(response.parsed_body["id"])
+      expect(timer).to have_attributes(name: "Detroit Deep Dish", duration_ms: 900_000)
+      expect(timer).to be_running
+      expect(timer.timer_page).to eq(Familiar::Timers.page_for(user))
+    end
+
+    it "refuses a length that isn't a countdown, and anyone without Familiar" do
+      expect { post :create, params: { seconds: 0 }, format: :json }.not_to change(Timer, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      sign_in create(:user)
+      expect { post :create, params: { seconds: 60 }, format: :json }.not_to change(Timer, :count)
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+
   describe "lifecycle actions" do
     it "pauses and resumes" do
       timer = familiar_timer
