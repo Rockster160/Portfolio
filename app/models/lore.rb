@@ -98,6 +98,17 @@ class Lore < ApplicationRecord
   # still be recalled, searched and used — it just isn't worth interrupting for.
   CHECK_IN_FLOOR = 25
 
+  # The floor for a follow-up about something dated - an interview, an
+  # application, a plan with a friend - to be asked about once the date has
+  # been. Lower, because "how did it go?" is the question the date was kept
+  # for, and asked once; a reminder kept only for its moment sits under it and
+  # is never asked about.
+  AFTER_DATE_FLOOR = 18
+
+  # How long after its date a follow-up stays in view in conversation, for
+  # Familiar to bring up if a moment for it comes.
+  CAME_ROUND_FOR = 2.days
+
   # The mirror of the floor, and it exists for the same reason: the floor says
   # a small thing is never worth interrupting for, and this says a big one is
   # never left for months before anybody asks.
@@ -261,7 +272,21 @@ class Lore < ApplicationRecord
   # were `kind: followup` and both now read severity instead, so that a fact
   # held inline can also be one somebody gets asked about. See the note on
   # `check_in_plannable?` for why that had to stop being a kind.
-  scope :check_in_armed, -> { live.unexpired.where(severity: CHECK_IN_FLOOR..) }
+  scope :check_in_armed, -> {
+    dated = kind_followup.where.not(relevant_at: nil).where(severity: AFTER_DATE_FLOOR..)
+    live.unexpired.and(where(severity: CHECK_IN_FLOOR..).or(dated))
+  }
+
+  # Follow-ups whose date came round in the last CAME_ROUND_FOR and that
+  # nobody has asked about since: what Familiar may bring up in conversation.
+  scope :came_round, ->(now=Time.current) {
+    live.unexpired(now).kind_followup.where(
+      relevant_at: (now - CAME_ROUND_FOR)..now,
+      severity:    AFTER_DATE_FLOOR..,
+    ).where(
+      "checked_in_at IS NULL OR checked_in_at < relevant_at",
+    ).order(relevant_at: :desc)
+  }
 
   # Records with a check-in armed and due. `relevant_at` gates whether it is
   # live yet at all — a parent's surgery next week is severe now and worth
@@ -363,7 +388,15 @@ class Lore < ApplicationRecord
   # An expired row is a fact that has stopped being true, so asking about it
   # reads it out as if it still were.
   def check_in_plannable?
-    (status_active? || status_deferred?) && severity >= CHECK_IN_FLOOR && (expires_at.nil? || expires_at.future?)
+    (status_active? || status_deferred?) && worth_asking? && (expires_at.nil? || expires_at.future?)
+  end
+
+  # Heavy enough to interrupt for, or a dated follow-up worth asking how it
+  # went. The Ruby half of `check_in_armed`.
+  def worth_asking?
+    return true if severity >= CHECK_IN_FLOOR
+
+    kind_followup? && relevant_at.present? && severity >= AFTER_DATE_FLOOR
   end
 
   # Worth ASKING about right now. Everything above, plus a `relevant_at` that

@@ -98,6 +98,21 @@ module Familiar
       zone.local(day.year, day.month, day.day, hour, 0, 0)
     end
 
+    # How many days after its date a dated follow-up is asked about: not the
+    # moment it's over, and not so long after that it's old news.
+    AFTER_DATE_DAYS = (1..3)
+
+    # When to ask how something dated went: a day picked from AFTER_DATE_DAYS
+    # after it, at an hour picked from the afternoon or the evening, so these
+    # turn up the way a friend's question would rather than on a timetable.
+    # Picked once, when the row is written; placing it again keeps it.
+    def after_date(at, user:, now: Time.current, random: Random)
+      zone = ActiveSupport::TimeZone[user.timezone.presence || "America/Denver"] || Time.zone
+      day  = at.in_time_zone(zone).to_date + random.rand(AFTER_DATE_DAYS)
+      band = [BANDS[:afternoon], BANDS[:evening]].sample(random: random)
+      place(zone.local(day.year, day.month, day.day, random.rand(band), 0, 0), user: user, now: now)
+    end
+
     # Re-place every pending check-in this person has, together.
     #
     # Called after a compile writes new follow-ups, which is the moment the set
@@ -209,7 +224,10 @@ module Familiar
     #   2. No longer worth asking. Resolved, dropped, or severity fallen away
     #      since it was armed — then it closes rather than fires.
     #
-    # Returns :fired, :deferred, :duplicate, or :closed.
+    # Then one last look (Familiar::CheckInReview), which may close, move or
+    # reword it first: :reviewed when it did anything but leave it to be asked.
+    #
+    # Returns :fired, :deferred, :duplicate, :reviewed, or :closed.
     def fire!(lore, now: Time.current)
       user = lore.user
       return close!(lore) unless lore.check_in_candidate?(now)
@@ -221,6 +239,7 @@ module Familiar
         FamiliarCheckInWorker.perform_at(moved, lore.id)
         return :deferred
       end
+      return :reviewed unless Familiar::CheckInReview.ask?(lore, now: now)
 
       deliver!(lore, user, now)
     rescue StandardError => e

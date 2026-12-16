@@ -300,6 +300,16 @@ module Familiar
       Most lore has no check-in. An unprompted question about something
       they mentioned in passing is worse than silence.
 
+      WHAT A FOLLOW-UP IS
+
+      #{Familiar::CheckInReview::FRIEND_TEST}
+
+      When a follow-up is settled by a chore being marked done or an event
+      being logged - Fae's nails and the "Trim Fae's Nails" chore, the vet visit
+      and the "Vet" event - `watch_for` it, and you get another look at the row
+      when it happens, to close it or say what is still open. Watch only for the
+      thing that plainly answers it, by the name they have it under.
+
       UPDATING WHAT IS ALREADY WAITING
 
       You are shown the follow-ups already scheduled for this person. If this

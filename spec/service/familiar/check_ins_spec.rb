@@ -22,6 +22,8 @@ RSpec.describe Familiar::CheckIns do
     convo
     allow(MonitorChannel).to receive(:broadcast_to)
     allow(Familiar::CompanionRelay).to receive(:conversation_for).and_return(convo)
+    # The last look before sending has its own spec; here every check-in passes it.
+    allow(Familiar::CheckInReview).to receive(:ask?).and_return(true)
   end
 
   describe "placement in the day" do
@@ -197,6 +199,43 @@ RSpec.describe Familiar::CheckIns do
 
       expect(described_class.due(user)).to be_empty
       expect(described_class.fire!(lore)).to eq(:closed)
+    end
+
+    it "sends nothing when the last look settles it some other way" do
+      lore = followup("interview with Brightwheel", severity: 20, check_in_at: 1.hour.ago, relevant_at: 1.day.ago)
+      allow(Familiar::CheckInReview).to receive(:ask?).and_return(false)
+      allow(Familiar::CompanionDelivery).to receive(:deliver_prompt)
+
+      expect(described_class.fire!(lore)).to eq(:reviewed)
+      expect(Familiar::CompanionDelivery).not_to have_received(:deliver_prompt)
+    end
+
+    it "spreads the days after a date over afternoons and evenings", :aggregate_failures do
+      date   = Time.current + 5.days
+      placed = 40.times.map { |seed| described_class.after_date(date, user: user, random: Random.new(seed)) }
+      days   = placed.map { |at| (at.in_time_zone(user.timezone).to_date - date.in_time_zone(user.timezone).to_date).to_i }
+      hours  = placed.map { |at| at.in_time_zone(user.timezone).hour }
+      bands  = [described_class::BANDS[:afternoon], described_class::BANDS[:evening]]
+
+      expect(days.uniq.sort).to eq(described_class::AFTER_DATE_DAYS.to_a)
+      expect(hours).to all(satisfy { |hour| bands.any? { |band| band.cover?(hour) } })
+      expect(hours.uniq.length).to be > 2
+    end
+
+    it "asks how a dated follow-up went once its date has been" do
+      lore = followup("interview with Brightwheel", severity: 20, check_in_at: 1.hour.ago, relevant_at: 1.day.ago)
+
+      expect(described_class.due(user)).to eq([lore])
+    end
+
+    it "never schedules one for a dated follow-up whose date went by unarmed" do
+      followup("interview with Brightwheel", severity: 35, check_in_at: nil, relevant_at: 50.days.ago)
+      allow(FamiliarCheckInWorker).to receive(:perform_at)
+
+      described_class.replan!(user)
+
+      expect(FamiliarCheckInWorker).not_to have_received(:perform_at)
+      expect(described_class.due(user)).to be_empty
     end
 
     it "ignores a plain lore that was never a follow-up" do

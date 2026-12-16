@@ -59,6 +59,8 @@ import { renderMultiSelect } from "./message_actions/multi_select";
 import { renderProductionScriptCard } from "./production_script_card";
 import { renderSpellDraftCard } from "./spell_draft_card";
 import { renderLabelPrintCard } from "./label_print_card";
+import { isEditorCard, renderEditorCard } from "./editor_card";
+import { renderShellKeys } from "./shell_keys";
 import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
@@ -774,6 +776,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       bodyEl.innerHTML = renderMarkdown(message.body || "");
     } else if (kind === "shell") {
       bodyEl.innerHTML = message.body || "";
+      if (message.state === "streaming") renderShellKeys(bodyEl, message);
     } else if (kind === "speak") {
       // A Incantation reply is opened empty and `streaming` while the command runs,
       // because `Incantation.speak` executes the whole Arcana chain inline and a
@@ -789,6 +792,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
     } else if (kind === "action-request") {
       renderActionRequest(bodyEl, message);
+      // A file being edited is read across like code, so it gets a script's width.
+      if (isEditorCard(message)) node.classList.add("familiar-msg-has-script");
     } else if (kind === "action_chip") {
       // Small centered status pill (e.g. "Check-in: Good", "What now?")
       // marking a quick-action tap. Not a real message from either side;
@@ -1161,6 +1166,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // section per question (AskUserQuestion path). Otherwise we render the
   // flat button row (permission / plan / speak / single question).
   function renderActionRequest(container, message) {
+    if (isEditorCard(message)) return renderEditorCard(container, message, submitAction);
+
     const meta = message.metadata || {};
     const requestId = meta.action_request_id;
     const actionKind = meta.action_kind || "permission";

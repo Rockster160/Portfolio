@@ -134,6 +134,42 @@ RSpec.describe Familiar::Personality do
     end
   end
 
+  describe ".for dated things whose day has just been" do
+    let(:convo) { familiar_convo(User.me, "byte") }
+    let(:prompt) { described_class.for(User.me, conversation: convo) }
+
+    def dated(content, severity: 20, kind: :followup, **attrs)
+      Lore.create!({ user: User.me, content: content, severity: severity, kind: kind }.merge(attrs))
+    end
+
+    it "keeps one in view while it's fresh, saying when it was" do
+      dated("Sandbox: interview with Brightwheel", relevant_at: 1.day.ago)
+
+      expect(prompt).to include("(yesterday) Sandbox: interview with Brightwheel")
+    end
+
+    it "leaves out old, unreached, light, asked-about and resolved ones", :aggregate_failures do
+      dated("Sandbox: interview with Pura", relevant_at: 5.days.ago)
+      dated("Sandbox: interview with Podium", relevant_at: 1.day.from_now)
+      dated("Sandbox: feed the fish", severity: 5, relevant_at: 1.day.ago)
+      dated("Sandbox: interview with Aledade", relevant_at: 1.day.ago, checked_in_at: 1.hour.ago)
+      dated("Sandbox: interview with River", relevant_at: 1.day.ago, status: :done)
+
+      expect(prompt).not_to include("Sandbox: interview")
+      expect(prompt).not_to include("Sandbox: feed the fish")
+      expect(prompt).not_to include("## Came round lately")
+    end
+
+    it "is not shipped to the Today briefing or a hearth", :aggregate_failures do
+      dated("Sandbox: interview with Brightwheel", relevant_at: 1.day.ago)
+      briefing = described_class.for(User.me, conversation: convo, briefing: true)
+      allow(convo).to receive(:hearth?).and_return(true)
+
+      expect(briefing).not_to include("interview with Brightwheel")
+      expect(described_class.for(User.me, conversation: convo)).not_to include("interview with Brightwheel")
+    end
+  end
+
   # A preference read back in the relative words it was written in reads as
   # though the count started this morning, so each one carries its age.
   it "dates each always-loaded preference by when it was said", :aggregate_failures do

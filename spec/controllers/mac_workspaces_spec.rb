@@ -126,6 +126,35 @@ RSpec.describe "Familiar starting directory" do
       end
     end
 
+    describe "POST #shell_key" do
+      let(:convo) { rocco.conversations.create!(mode: :bash, last_message_at: Time.current) }
+
+      it "passes a key from a running shell bubble to the Mac the thread runs on" do
+        allow(MacAgent).to receive(:shell_key).and_return(true)
+
+        post :shell_key, params: { id: convo.id, key: "ctrl_c" }
+
+        expect(MacAgent).to have_received(:shell_key).with(
+          conversation_id: convo.id,
+          key:             :ctrl_c,
+          machine:         "laptop",
+        )
+        expect(response.parsed_body["ok"]).to be(true)
+      end
+
+      it "refuses a key it doesn't offer, and a thread with no Mac" do
+        allow(MacAgent).to receive(:shell_key)
+        familiar = rocco.conversations.create!(mode: :familiar, last_message_at: Time.current)
+
+        post :shell_key, params: { id: convo.id, key: "rm" }
+        expect(response).to have_http_status(:unprocessable_entity)
+
+        post :shell_key, params: { id: familiar.id, key: "enter" }
+        expect(response).to have_http_status(:not_found)
+        expect(MacAgent).not_to have_received(:shell_key)
+      end
+    end
+
     describe "/cd" do
       let(:convo) { rocco.conversations.create!(mode: :claude, name: "Work", last_message_at: Time.current) }
 
@@ -175,6 +204,43 @@ RSpec.describe "Familiar starting directory" do
     end
 
     describe "which Mac a thread runs on" do
+      # The `cn` way: a Claude thread on the laptop, in Claude Code's auto mode.
+      it "opens a Claude thread on the laptop in auto mode when the new-thread menu asks" do
+        post :create_conversation, params: {
+          name:            "Laptop",
+          mode:            "claude",
+          machine:         "laptop",
+          permission_mode: "auto",
+        }
+
+        convo = rocco.conversations.order(:id).last
+        expect(convo).to be_on_laptop
+        expect(convo.metadata["permission_mode"]).to eq("auto")
+      end
+
+      it "takes neither a machine nor auto mode on a thread that has no Mac" do
+        post :create_conversation, params: {
+          mode:            "familiar",
+          machine:         "laptop",
+          permission_mode: "auto",
+        }
+        familiar = rocco.conversations.order(:id).last
+        expect(familiar).to be_on_mini
+        expect(familiar.metadata).not_to have_key("permission_mode")
+
+        post :create_conversation, params: { mode: "bash", permission_mode: "auto" }
+        expect(rocco.conversations.order(:id).last.metadata).not_to have_key("permission_mode")
+      end
+
+      it "offers the laptop's directories for a thread opening there" do
+        MacWorkspaces.replace!(["~/code/Portfolio"], machine: :mini)
+        MacWorkspaces.replace!(["~/code/jobhunt"], machine: :laptop)
+
+        get :workspaces, params: { mode: "claude", machine: "laptop" }
+
+        expect(response.parsed_body["paths"]).to eq(["~/code/jobhunt"])
+      end
+
       it "puts a shell thread on the laptop and moves it with its mode" do
         convo = rocco.conversations.create!(mode: :bash, last_message_at: Time.current)
         expect(convo).to be_on_laptop

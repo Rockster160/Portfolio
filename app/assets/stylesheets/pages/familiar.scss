@@ -1822,6 +1822,34 @@ html.html-ctr-familiar.html-act-hearth_index body {
       color: rgba(199, 213, 238, 0.4);
     }
 
+    // Keys under a command that is still running. Sticky so they stay put
+    // while the output scrolls sideways.
+    .familiar-shell-keys {
+      position: sticky;
+      left: 0;
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+      white-space: normal;
+    }
+    button.familiar-shell-key {
+      min-width: 2.4em;
+      padding: 2px 8px !important;
+      border-radius: 6px !important;
+      border: 1px solid rgba(199, 213, 238, 0.2) !important;
+      background: rgba(199, 213, 238, 0.06) !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      color: #C7D5EE !important;
+      font-family: inherit;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      cursor: pointer;
+      &:disabled {
+        opacity: 0.5;
+      }
+    }
+
     // Red exit-code chip, appended only for non-zero exits. Successful
     // commands (exit 0) render without any exit marker — the presence
     // of this chip IS the failure signal.
@@ -4145,6 +4173,24 @@ dialog.familiar-modal .familiar-modal-form > .familiar-modal-actions {
   .familiar-pwd-sep {
     color: var(--bs-muted);
     opacity: 0.5;
+  }
+
+  // A Claude thread's status line, pushed right beside the mode chip. Faint,
+  // and the first thing to give way when the bar runs out of room.
+  .familiar-pwd-status {
+    margin-left: auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.6;
+    &[hidden] {
+      display: none;
+    }
+  }
+  .familiar-pwd-status:not([hidden]) ~ .familiar-pwd-mode {
+    margin-left: 0;
   }
 
   .familiar-pwd-watching {
@@ -9223,6 +9269,37 @@ $hearth-cell-max: 200px;
   }
 
   &[data-status="superseded"] { opacity: 0.55; }
+}
+
+// The editor a shell command opens: the file's name and path over its text in
+// a box. Monospace and unwrapped, because it is a file, not a message.
+.ctr-familiar .familiar-app .familiar-editor-card {
+  .familiar-editor-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .familiar-editor-name {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .familiar-editor-path {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85em;
+    opacity: 0.6;
+  }
+  textarea.familiar-editor-text {
+    width: 100%;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    line-height: 1.4;
+    white-space: pre;
+    overflow-x: auto;
+  }
 }
 
 // -------- Generic multi-select action rows (used by Familiar proposals) -----

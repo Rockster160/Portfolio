@@ -140,6 +140,7 @@ Rails.application.routes.draw do
   post   "/familiar/conversations"     => "familiar#create_conversation",  as: :familiar_create_conversation
   patch  "/familiar/conversations/:id" => "familiar#update_conversation",  as: :conversation
   post   "/familiar/conversations/:id/read" => "familiar#read_conversation", as: :familiar_read_conversation
+  post   "/familiar/conversations/:id/shell_key" => "familiar#shell_key", as: :familiar_shell_key
   delete "/familiar/conversations/:id" => "familiar#archive_conversation"
   get    "/familiar/claude_sessions"   => "familiar#claude_sessions",      as: :familiar_claude_sessions
   get    "/familiar/workspaces"        => "familiar#workspaces",           as: :mac_workspaces

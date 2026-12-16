@@ -163,6 +163,41 @@ RSpec.describe Familiar::Compile::Toolbox do
       end
     end
 
+    describe "a dated follow-up given no check-in of its own" do
+      def write(severity, relevant_days: 2)
+        box.call("write_lore", {
+          "kind"          => "followup",
+          "content"       => "Interview with Brightwheel on Thursday.",
+          "severity"      => severity,
+          "relevant_days" => relevant_days,
+        })
+        Lore.where(user: user).last
+      end
+
+      it "is asked about in the days after its date" do
+        lore = write(20)
+
+        expect(lore.check_in_at).to be > lore.relevant_at.in_time_zone(user.timezone).end_of_day
+        expect(lore.check_in_at).to be < lore.relevant_at + 4.days
+      end
+
+      it "isn't when it's a reminder kept only for its moment" do
+        expect(write(10).check_in_at).to be_nil
+      end
+
+      it "isn't when its date has already been" do
+        expect(write(20, relevant_days: 0).check_in_at).to be_nil
+      end
+
+      it "stays unasked once a later pass decides not to ask" do
+        lore = write(20)
+
+        box.call("set_check_in", { "id" => lore.id })
+
+        expect(lore.reload.check_in_at).to be_nil
+      end
+    end
+
     it "clears one when no days are given" do
       lore = user.lore.create!(kind: :followup, content: "Their cat is in hospital.", severity: 70, check_in_at: 2.days.from_now)
 

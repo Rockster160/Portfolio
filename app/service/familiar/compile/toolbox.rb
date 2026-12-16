@@ -183,6 +183,29 @@ module Familiar
             required:   %w[id],
           },
         },
+        {
+          type:        :function,
+          name:        "watch_for",
+          strict:      false,
+          description: "Have a follow-up watch for the chore being marked done, or the event " \
+                       "being logged, that would settle it - you get another look at the row " \
+                       "when it happens, to close or update it. For a row the chore or event " \
+                       "plainly answers (a vet visit and the \"Vet\" event), not one it only " \
+                       "relates to.",
+          parameters:  {
+            type:       :object,
+            properties: {
+              id:     { type: :integer },
+              when:   {
+                type:        :string,
+                enum:        Familiar::LoreWatch::CONDITIONS,
+                description: "chore: marked done. event: logged.",
+              },
+              target: { type: :string, description: "The chore or event name, as they have it" },
+            },
+            required:   %w[id when target],
+          },
+        },
       ].freeze
 
       def self.schemas = SCHEMAS
@@ -200,6 +223,7 @@ module Familiar
         when "revise_lore"       then revise_lore(args)
         when "close_lore"        then close_lore(args)
         when "set_check_in"      then set_check_in(args)
+        when "watch_for"         then watch_for(args)
         else "no such tool"
         end
       rescue StandardError => e
@@ -291,6 +315,7 @@ module Familiar
         )
         lore.tag_list = args["tags"] if args["tags"].present?
         arm(lore, args["check_in_days"])
+        arm_after_date(lore) if lore.check_in_at.nil?
         lore.save!
         @written << lore
 
@@ -377,6 +402,17 @@ module Familiar
 
       # rubocop:enable Naming/AccessorMethodName
 
+      def watch_for(args)
+        lore = find!(args)
+        open = lore.status_active? || lore.status_deferred?
+        return "##{lore.id} is closed - nothing to watch for" unless open
+
+        human = Familiar::LoreWatch.arm!(lore, condition: args["when"], target: args["target"])
+        @touched << lore
+
+        "##{lore.id} watching: #{human}"
+      end
+
       def find!(args)
         lore = Lore.where(user: @user).find_by(id: args["id"])
         raise "no lore ##{args["id"]}" if lore.nil?
@@ -397,12 +433,25 @@ module Familiar
         return lore.check_in_at = nil if days.blank?
 
         lore.kind = :followup if lore.kind_concept?
-        return lore.check_in_at = nil if lore.severity.to_i < Lore::CHECK_IN_FLOOR
+        return lore.check_in_at = nil unless lore.worth_asking?
 
         horizon = lore.check_in_horizon_days
         asked   = horizon ? [days.to_i, horizon].min : days
         base    = [Familiar::Compile.days_from(asked, @now), lore.relevant_at].compact.max || @now
         lore.check_in_at = Familiar::CheckIns.place(base, user: @user, now: @now)
+      end
+
+      # A follow-up about something dated ahead, with no check-in of its own,
+      # is asked about once, in the days after the date: how did it go. Armed
+      # here, as it's written, so it is placed and spaced with every other
+      # check-in rather than found later by something watching the clock. Only
+      # on writing: a `set_check_in` with no days is a decision not to ask, and
+      # stays one.
+      def arm_after_date(lore)
+        return unless lore.relevant_at && lore.relevant_at > @now
+        return unless lore.check_in_plannable?
+
+        lore.check_in_at = Familiar::CheckIns.after_date(lore.relevant_at, user: @user, now: @now)
       end
     end
   end

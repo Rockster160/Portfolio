@@ -123,6 +123,10 @@ class Arcana::Casting
     # free on the hot path.
     ::Familiar::LookoutMatcher.dispatch(user, scope, raw_data)
 
+    # Follow-ups waiting on a chore or an event, for another look once it's
+    # done. Same one-cache-read bail.
+    ::Familiar::LoreWatch.dispatch(user, scope, raw_data)
+
     # Lookouts kept from a terminal ride the same bus. Cheap: one cache
     # read, then bail unless a live terminal is attuned to this scope.
     ::TerminalLookout.dispatch(user, scope, data)

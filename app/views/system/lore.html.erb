@@ -104,8 +104,11 @@
             <% if entry.last_touched_at %>
               <span title="Last edited or noted on">· touched <%= time_ago_in_words(entry.last_touched_at) %> ago</span>
             <% end %>
-            <% if entry.relevant_at %>
+            <% if entry.relevant_at&.future? %>
               <span class="is-future" title="Held back until this date">· wakes <%= entry.relevant_at.to_date.to_fs(:short) %></span>
+            <% end %>
+            <% if (watching = Familiar::LoreWatch.label(entry)) %>
+              <span title="Takes another look at this when it happens">· watching <%= watching %></span>
             <% end %>
             <% if entry.expires_at %>
               <span class="is-expiry" title="Stops being loaded after this">· expires <%= entry.expires_at.to_date.to_fs(:short) %></span>

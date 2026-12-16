@@ -452,6 +452,10 @@
       <span class="familiar-pwd-sep" aria-hidden="true">·</span>
       <span data-familiar-pwd-session-name><%= @conversation.metadata['claude_session_name'] %></span>
     </span>
+    <%# What a Claude thread runs on, as the CLI's status line would say it: %>
+    <%# the Mac when it's the laptop, the model, context in use, plan usage. %>
+    <%# Filled by conversations.js from metadata.claude_status. %>
+    <span class="familiar-pwd-status" data-familiar-pwd-status hidden></span>
     <%# Permission mode toggle — Claude-mode only. "auto" = the Mac approves %>
     <%# tool calls without prompting (for long unattended features). %>
     <% perm_mode = @conversation.metadata['permission_mode'] == 'auto' ? 'auto' : 'ask' %>
@@ -725,6 +729,7 @@
           Mode
           <select class="familiar-modal-input" name="mode" data-familiar-new-mode>
             <option value="claude" selected>Claude — AI conversation, on the Mac Mini</option>
+            <option value="claude_laptop">Claude on the laptop — auto mode, like cn</option>
             <option value="bash">Bash — shell commands on the laptop, no prefix</option>
             <option value="speak">Incantation — automation commands</option>
             <option value="familiar">Familiar — conversational LLM chat</option>

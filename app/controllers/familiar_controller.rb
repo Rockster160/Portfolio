@@ -948,7 +948,8 @@ class FamiliarController < ApplicationController
   # one from the Mac the chosen mode runs on, since the other one's repos
   # aren't there.
   def workspaces
-    machine = Conversation.machine_for(params[:mode])
+    machine = params[:machine].to_s.presence_in(Conversation.machines.keys)&.to_sym
+    machine ||= Conversation.machine_for(params[:mode])
     limit   = (params[:limit] || 20).to_i.clamp(1, 100)
     render json: {
       paths:       MacWorkspaces.search(params[:q], machine: machine, limit: limit),
@@ -966,7 +967,8 @@ class FamiliarController < ApplicationController
       name:            name,
       mode:            mode,
       last_message_at: Time.current,
-      metadata:        starting_cwd(mode),
+      metadata:        starting_cwd(mode).merge(starting_permission(mode)),
+      **requested_machine(mode),
       **requested_theme(mode),
     )
     broadcast_convo_change(convo, :created)
@@ -1006,6 +1008,21 @@ class FamiliarController < ApplicationController
       unread_count: 0,
       unread_total: unread_total,
     }
+  end
+
+  # Keys a running shell bubble offers, as the Mac names them.
+  SHELL_KEYS = %w[enter ctrl_c ctrl_d tab].freeze
+
+  # A key tapped on a running shell bubble, passed to the Mac the thread runs on.
+  def shell_key
+    convo = current_user.conversations.find_by(id: params[:id])
+    return head(:not_found) if convo.nil? || !convo.mac?
+
+    key = params[:key].to_s.presence_in(SHELL_KEYS)
+    return head(:unprocessable_entity) if key.nil?
+
+    pressed = MacAgent.shell_key(conversation_id: convo.id, key: key.to_sym, machine: convo.machine)
+    render json: { ok: pressed }
   end
 
   def update_conversation
@@ -1866,6 +1883,23 @@ class FamiliarController < ApplicationController
   # `!cd` has to keep working and a stale value here must never yank a session
   # out from under someone mid-conversation.
   CWD_MODES = %w[claude bash].freeze
+
+  # A Mac thread can open on the other Mac than its mode would pick: a Claude
+  # thread on the laptop, the way `cn` opens one there. Same move as `/machine`,
+  # made before the thread has a session to lose.
+  def requested_machine(mode)
+    return {} if familiar_only? || CWD_MODES.exclude?(mode.to_s)
+
+    machine = params[:machine].to_s.presence_in(Conversation.machines.keys)
+    machine ? { machine: machine.to_sym } : {}
+  end
+
+  # Auto is the only mode a new thread can ask for; ask is what an unset one is.
+  def starting_permission(mode)
+    return {} unless mode.to_s == "claude" && params[:permission_mode].to_s == "auto"
+
+    { "permission_mode" => "auto" }
+  end
 
   def starting_cwd(mode)
     return {} unless CWD_MODES.include?(mode.to_s)

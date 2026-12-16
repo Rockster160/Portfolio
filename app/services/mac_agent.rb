@@ -319,6 +319,24 @@ module MacAgent
     false
   end
 
+  # Rails → Mac: a key tapped on a running shell bubble (⏎, ^C, ^D, tab).
+  # Returns whether a command was there to take it; false when the Mac is
+  # asleep too, since then nothing is running there either.
+  def shell_key(conversation_id:, key:, machine:)
+    uri = URI.join(base_url(machine), "/familiar/shell_key")
+    req = Net::HTTP::Post.new(uri, json_headers)
+    req.body = JSON.generate({ conversation_id: conversation_id.to_i, key: key.to_s })
+
+    res = Net::HTTP.start(uri.hostname, uri.port,
+      use_ssl: uri.scheme == "https", open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS,
+    ) { |http| http.request(req) }
+
+    res.is_a?(Net::HTTPSuccess) && JSON.parse(res.body)["ok"] == true
+  rescue => e
+    Rails.logger.warn("[MacAgent] shell_key failed: #{e.class}: #{e.message}")
+    false
+  end
+
   # Rails → Mac: drop a conversation's Claude session so the next turn starts
   # clean. What `/reset` does, without having to send a message to do it.
   #
@@ -511,10 +529,13 @@ module MacAgent
 
   def conversation_payload(conversation)
     {
-      id:       conversation.id,
-      mode:     conversation.mode,
-      name:     conversation.display_name,
-      metadata: conversation.metadata,
+      id:         conversation.id,
+      mode:       conversation.mode,
+      name:       conversation.display_name,
+      # The name someone typed, without the mode-name fallback, so a Claude
+      # session is named after it (`cn <name>`) only when there is one.
+      given_name: conversation.name,
+      metadata:   conversation.metadata,
     }
   end
 

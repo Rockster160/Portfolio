@@ -538,6 +538,7 @@ module Familiar
       parts << rituals_block(user)
       parts << lore_block(user)
       parts << situation_block(user) unless briefing
+      parts << came_round_block(user) unless briefing || conversation.hearth?
       parts << open_loops_block(user)
       parts << conversation_notes_block(conversation)
       parts << hearth_block(conversation) if conversation.hearth?
@@ -1002,6 +1003,42 @@ module Familiar
       TXT
     rescue StandardError => e
       Familiar::Errors.report(section: "personality.situation_block", exception: e, user: user)
+      nil
+    end
+
+    # How many dated follow-ups ride along at once. More than this in two days
+    # is a busy week, and a list that long reads as a list to go through.
+    CAME_ROUND_LIMIT = 3
+
+    # Dated things whose day has just been: the interview, the trip, the
+    # appointment. Each is also asked about on its own (Familiar::CheckIns),
+    # placed and spaced, but a conversation already going is the more natural
+    # place for "how did it go?", so it is here while it's fresh, for the pet
+    # to ask when a moment comes and to leave alone when one doesn't.
+    #
+    # Out of the briefing for the reason `situation_block` is, and off a hearth,
+    # whose screen is the household's.
+    def came_round_block(user, now: Time.current)
+      rows = Lore.where(user: user).came_round(now).limit(CAME_ROUND_LIMIT).to_a
+      return nil if rows.empty?
+
+      today = now.in_time_zone(user.timezone).to_date
+      lines = rows.map { |lore|
+        day   = lore.relevant_at.in_time_zone(user.timezone).to_date
+        label = { 0 => "today", 1 => "yesterday" }.fetch((today - day).to_i, day.strftime("%A"))
+        "- (#{label}) #{lore.content.to_s.strip}"
+      }
+      <<~TXT
+        ## Came round lately
+
+        Dated things they told you about, whose day has now been. The bracket is when.
+
+        #{lines.join("\n")}
+
+        When a moment opens for one - a hello, a lull, the conversation landing near it - ask how it went, once, in a line, the way a friend who remembered would. One at most in a reply, never as a list, and never tacked onto a reply to something they asked you to do. One they've already told you about, or that you've already asked about, is done. When no moment comes, say nothing about them: each is asked about on its own later.
+      TXT
+    rescue StandardError => e
+      Familiar::Errors.report(section: "personality.came_round_block", exception: e, user: user)
       nil
     end
 

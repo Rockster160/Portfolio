@@ -5,6 +5,8 @@
 // stream. All server calls, DOM management, and modal handling happen
 // inside — index.js doesn't need to know about drawer state.
 
+import { claudeStatusText } from "./claude_status";
+
 const CONVOS_KEY = "familiar:conversations:v1";
 const CURRENT_KEY = "familiar:current_conversation:v1";
 
@@ -37,6 +39,18 @@ function convoLabel(convo) {
 // Modes that run on the owner's Mac and therefore have a working directory.
 // Mirrors Conversation::MAC_MODES.
 const MAC_MODES = ["claude", "bash"];
+
+// Choices in the new-conversation menu that aren't a mode of their own: a
+// Claude thread opened on the laptop in auto mode, the way `cn` opens one.
+const NEW_CHOICES = {
+  claude_laptop: { mode: "claude", machine: "laptop", permissionMode: "auto" },
+};
+
+// What a menu choice creates: its mode, and the machine and permission mode it
+// asks for, when it asks for one.
+function newChoice(value) {
+  return NEW_CHOICES[value] || { mode: value, machine: null, permissionMode: null };
+}
 
 // A bell with a line through it, drawn in the row's own muted colour so it reads
 // as ambient state beside the name rather than as a warning.
@@ -288,7 +302,7 @@ export class ConversationManager {
     } catch (e) {}
   }
 
-  async createConversation({ name, mode, familiarTheme, cwd }) {
+  async createConversation({ name, mode, familiarTheme, cwd, machine = null, permissionMode = null }) {
     const created = await apiCall(this.conversationsUrl, "POST", {
       name,
       mode,
@@ -296,6 +310,8 @@ export class ConversationManager {
       // Only the Mac modes have a working directory; the server ignores it for
       // the others, and sending it anyway would just be noise on the wire.
       cwd: MAC_MODES.includes(mode) ? cwd : null,
+      machine,
+      permission_mode: permissionMode,
     });
     if (!created || !created.id) return null;
     // Upsert into local cache and switch to it.
@@ -468,6 +484,13 @@ export class ConversationManager {
         }
       }
 
+      const statusEl = document.querySelector("[data-familiar-pwd-status]");
+      if (statusEl) {
+        const status = claudeStatusText(convo);
+        statusEl.textContent = status;
+        statusEl.hidden = !status;
+      }
+
       // "watching N" chip when the Mac has active WatchStreamer streams
       // for this conversation. Silent when zero.
       let watchChip = document.querySelector("[data-familiar-pwd-watching]");
@@ -628,7 +651,7 @@ export class ConversationManager {
   // way. For anyone but the owner the mode input is a hidden `familiar`, which
   // means this leaves the pet row visible and the directory row absent.
   syncNewFamiliarRow() {
-    const mode = document.querySelector("[data-familiar-new-mode]")?.value || "claude";
+    const { mode } = newChoice(document.querySelector("[data-familiar-new-mode]")?.value || "claude");
     const familiarRow = document.querySelector("[data-familiar-new-familiar-row]");
     if (familiarRow) familiarRow.hidden = mode !== "familiar";
 
@@ -648,15 +671,18 @@ export class ConversationManager {
   // so the list is fetched for the chosen mode and again when it changes.
   async loadWorkspaces() {
     const list = document.querySelector("[data-familiar-workspace-list]");
-    const mode = document.querySelector("[data-familiar-new-mode]")?.value || "claude";
-    if (!list || !MAC_MODES.includes(mode) || list.dataset.loaded === mode) return;
+    const choice = document.querySelector("[data-familiar-new-mode]")?.value || "claude";
+    const { mode, machine } = newChoice(choice);
+    if (!list || !MAC_MODES.includes(mode) || list.dataset.loaded === choice) return;
 
+    const query = `limit=100&mode=${encodeURIComponent(mode)}` +
+      (machine ? `&machine=${encodeURIComponent(machine)}` : "");
     try {
-      const data = await apiCall(`/familiar/workspaces?limit=100&mode=${encodeURIComponent(mode)}`, "GET");
+      const data = await apiCall(`/familiar/workspaces?${query}`, "GET");
       list.innerHTML = (data?.paths || [])
         .map((p) => `<option value="${escapeAttr(p)}"></option>`)
         .join("");
-      list.dataset.loaded = mode;
+      list.dataset.loaded = choice;
     } catch (e) {}
   }
 
@@ -664,12 +690,19 @@ export class ConversationManager {
     e.preventDefault();
     const fd = new FormData(this.newForm);
     const name = (fd.get("name") || "").toString().trim();
-    const mode = (fd.get("mode") || "familiar").toString();
+    const { mode, machine, permissionMode } = newChoice((fd.get("mode") || "familiar").toString());
     const familiarTheme = (fd.get("familiar_theme") || "").toString();
     const cwd = (fd.get("cwd") || "").toString().trim();
     const adopt = mode === "claude" && fd.get("adopt") === "1";
     try {
-      const created = await this.createConversation({ name, mode, familiarTheme, cwd });
+      const created = await this.createConversation({
+        name,
+        mode,
+        familiarTheme,
+        cwd,
+        machine,
+        permissionMode,
+      });
       this.newModal?.close();
       if (adopt && created) this.handleAdoptOpen(created.id);
       else this.closeDrawer();
