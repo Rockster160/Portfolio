@@ -20,8 +20,12 @@
         <label for="kitchen-timers-sync">
           <span class="checkbox-placeholder"></span>
           Sync to Familiar
-          <span class="familiar-hint" title="Timers started here also run in the Familiar, which rings on every device and shows them in the chat. Unchecked, they only show on these pages in this browser.">ⓘ</span>
         </label>
+        <%= render(
+          "app_devices/info",
+          label: "Sync to Familiar",
+          text:  "Timers started here also run in the Familiar, which rings on every device and shows them in the chat. Unchecked, they only show on these pages in this browser.",
+        ) %>
       </div>
     <% end %>
     <div class="timers-board" data-kitchen-timers-board></div>

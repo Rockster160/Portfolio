@@ -1,17 +1,38 @@
 // The timers drawer at the top of the recipes pages, and the small timers on
 // each recipe in the list. Inside the open drawer are the timers board's
-// countdown cards, recolored for a light page.
+// countdown cards, recolored to sit on the page in light mode and dark.
 
-$kitchen-line: #d5e2f5;
-$kitchen-text: #1c2a3a;
-$kitchen-muted: #7488a1;
+.kitchen-timers,
+.recipe-timer-chip,
+.recipe-field-label {
+  --kitchen-surface:   #ffffff;
+  --kitchen-surface-2: #f6f9fe;
+  --kitchen-line:      #d5e2f5;
+  --kitchen-line-hi:   #b3c8e8;
+  --kitchen-text:      #1c2a3a;
+  --kitchen-muted:     #7488a1;
+  --kitchen-track:     rgba(28, 42, 58, 0.08);
+}
+
+// The same dark surfaces the site's panels use.
+html.dark-mode .kitchen-timers,
+html.dark-mode .recipe-timer-chip,
+html.dark-mode .recipe-field-label {
+  --kitchen-surface:   #001a40;
+  --kitchen-surface-2: #0c2550;
+  --kitchen-line:      #1f3a66;
+  --kitchen-line-hi:   #2e4f86;
+  --kitchen-text:      #{$grey-light};
+  --kitchen-muted:     #8094ad;
+  --kitchen-track:     rgba(255, 255, 255, 0.1);
+}
 
 .kitchen-timers {
   margin: 10px 3px 14px;
-  border: 1px solid $kitchen-line;
+  border: 1px solid var(--kitchen-line);
   border-radius: 10px;
-  background: #fff;
-  color: $kitchen-text;
+  background: var(--kitchen-surface);
+  color: var(--kitchen-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
   font-weight: normal;
@@ -41,7 +62,7 @@ $kitchen-muted: #7488a1;
   &::after {
     content: "›";
     margin-left: auto;
-    color: $kitchen-muted;
+    color: var(--kitchen-muted);
     font-size: 20px;
     line-height: 1;
     transition: transform 0.15s;
@@ -51,7 +72,7 @@ $kitchen-muted: #7488a1;
 }
 
 .kitchen-timers-count {
-  color: $kitchen-muted;
+  color: var(--kitchen-muted);
   font-weight: normal;
 }
 
@@ -89,7 +110,7 @@ $kitchen-muted: #7488a1;
     grid-column: 1 / -1;
     height: 4px;
     border-radius: 2px;
-    background: #e8eef8;
+    background: var(--kitchen-track);
     overflow: hidden;
 
     span {
@@ -123,10 +144,12 @@ $kitchen-muted: #7488a1;
   padding: 0 14px 14px;
 
   .kitchen-timers-sync {
+    position: relative;
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     margin-bottom: 8px;
-    color: $kitchen-muted;
+    color: var(--kitchen-muted);
     font-size: 13px;
 
     label { cursor: pointer; }
@@ -162,16 +185,74 @@ $kitchen-muted: #7488a1;
   .timer-card-menu { display: none; }
 
   .timer-card {
-    background: #f6f9fe;
-    border-color: $kitchen-line;
+    background: var(--kitchen-surface-2);
+    border-color: var(--kitchen-line);
 
-    &:hover { border-color: darken($kitchen-line, 12%); }
+    &:hover { border-color: var(--kitchen-line-hi); }
     &.is-done { background: rgba($danger, 0.08); border-color: $danger; }
 
     .timer-card-name,
-    .ring-label { color: $kitchen-text; }
-    .ring-sublabel { color: $kitchen-muted; }
-    .ring-bg { stroke: rgba($kitchen-text, 0.08); }
+    .ring-label { color: var(--kitchen-text); }
+    .ring-sublabel { color: var(--kitchen-muted); }
+    .ring-bg { stroke: var(--kitchen-track); }
+  }
+}
+
+// The panel pages' ⓘ, whose script runs on every page: a tap shows its note
+// under the row. Its look is scoped to those pages, so it's given the same one
+// here, in these pages' colors.
+.kitchen-timers-sync,
+.recipe-field-label {
+  button.panel-info {
+    all: unset;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    margin-left: 6px;
+    border: 1px solid var(--kitchen-line);
+    border-radius: 50%;
+    background: var(--kitchen-surface-2);
+    color: var(--kitchen-muted) !important;
+    font: italic 700 12px/1 Georgia, serif;
+    cursor: pointer;
+
+    &[aria-expanded="true"] {
+      border-color: $base-blue;
+      background: $base-blue;
+      color: #fff !important;
+    }
+  }
+
+  .panel-info-tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    width: 100%;
+    max-width: 320px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--kitchen-text);
+    color: var(--kitchen-surface);
+    font-size: 14px;
+    line-height: 1.4;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+
+    &[hidden] { display: none; }
+  }
+}
+
+.recipe-field-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  .panel-info-tip {
+    right: auto;
+    left: 0;
   }
 }
 
@@ -204,10 +285,10 @@ $kitchen-muted: #7488a1;
   gap: 4px;
   max-width: 100%;
   padding: 2px 9px 2px 3px;
-  border: 1px solid $kitchen-line;
+  border: 1px solid var(--kitchen-line);
   border-radius: 999px;
-  background: #fff;
-  color: $kitchen-text;
+  background: var(--kitchen-surface);
+  color: var(--kitchen-text);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   font-size: 12px;
   font-weight: 600;
@@ -241,7 +322,7 @@ $kitchen-muted: #7488a1;
       stroke-width: 3;
     }
 
-    .ring-bg { stroke: #e3eaf6; }
+    .ring-bg { stroke: var(--kitchen-track); }
 
     .ring-progress {
       stroke: var(--timer-color);
