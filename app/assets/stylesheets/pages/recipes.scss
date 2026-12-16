@@ -260,18 +260,27 @@ html.dark-mode .recipe-field-label {
     border: 1px solid var(--kitchen-line);
     border-radius: 6px;
     background: var(--kitchen-surface-2);
+    box-shadow: none;
     color: var(--kitchen-text) !important;
+    font-family: inherit;
     font-size: 13px;
     font-weight: 600;
+    text-shadow: none;
     cursor: pointer;
 
-    // Ahead of the site's own hover and press colors on every button.
+    // Ahead of the site's own hover, press and disabled looks on every button.
     &:hover,
     &:active {
       border-color: var(--kitchen-line-hi);
       background: var(--kitchen-surface-2);
+      box-shadow: none;
     }
-    &:disabled { opacity: 0.35; cursor: default; }
+    &:disabled {
+      border-color: var(--kitchen-line);
+      background: var(--kitchen-surface-2);
+      box-shadow: none;
+      opacity: 0.35;
+    }
   }
 
   .kitchen-timer-adjust-moves {
@@ -302,8 +311,12 @@ html.dark-mode .recipe-field-label {
       border-radius: 6px;
       background: var(--kitchen-surface-2);
       color: var(--kitchen-text);
+      font-family: inherit;
       font-size: 14px;
       font-variant-numeric: tabular-nums;
+      outline: none;
+
+      &:focus { border-color: var(--kitchen-line-hi); }
 
       &.is-invalid { border-color: $danger; }
     }

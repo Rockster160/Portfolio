@@ -413,9 +413,9 @@ $(document).ready(function() {
   popover.setAttribute("role", "dialog");
   popover.setAttribute("aria-label", "Adjust time left");
   popover.innerHTML = "<div class='kitchen-timer-adjust-moves'></div>" +
-    "<form class='kitchen-timer-adjust-custom'>" +
+    "<form class='kitchen-timer-adjust-custom basic'>" +
     "<label for='kitchen-timer-adjust-input'>Time left</label>" +
-    "<input type='text' id='kitchen-timer-adjust-input' autocomplete='off' placeholder='4:30'>" +
+    "<input type='text' class='basic' id='kitchen-timer-adjust-input' autocomplete='off' placeholder='4:30'>" +
     "<button type='submit'>Set</button>" +
     "</form>";
   body.appendChild(popover);
