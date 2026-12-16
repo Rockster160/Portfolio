@@ -306,17 +306,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const isKiosk = app.dataset.kiosk === "true";
 
   // The cache-buster a hard reload navigates with has done its job once the
-  // page is up. Left in the address it made every later reload of this screen
-  // skip the offline copy of the hearth (the worker only serves its shell for
-  // the bare URL), so a wall that had taken an update couldn't open offline.
+  // page is up. Left in the address, every later reload of this screen would
+  // wait on the server instead of opening from the kept copy.
   if (new URLSearchParams(location.search).has("_bust")) {
     const clean = new URL(location.href);
     clean.searchParams.delete("_bust");
     history.replaceState(history.state, "", clean.toString());
-    // The reload emptied every cache and arrived by the busted URL, which the
-    // worker doesn't keep, so this screen has no offline copy yet. Asking for
-    // the bare one through the worker stores it.
-    fetch(clean.toString(), { credentials: "same-origin" }).catch(() => {});
   }
 
   // Who's looking. Both people see the same reaction list, stamped with the
@@ -4509,17 +4504,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (updateWanted(version, mine)) reloadCountdown.start();
   }
 
-  // Rejects, leaving the page and its caches untouched, unless the server is
-  // already handing out the real shell. Emptying the caches first is what let
-  // a booting server's error page through: with no offline copy left, the
-  // worker passes on whatever the network says. Every caller retries a
-  // rejection on its own clock.
+  // Rejects, leaving the page untouched, unless the server is already handing
+  // out the real shell. Every caller retries a rejection on its own clock.
+  //
+  // The caches are left alone. The worker answers the cache-busted navigation
+  // from the server and keeps what it gets, replacing the offline copy only
+  // once the new one is complete, so a screen that reloads on a bad connection
+  // still has the build before to open offline.
   async function hardReload() {
     // (c) Cache-buster forces the navigation itself past any HTTP cache, and
-    // past the worker's cached shell, which is what lets the check below see
-    // the server rather than the copy. Uses `replace` so the buster URL
-    // doesn't clutter back-history, and the page strips it again once it's
-    // up (see the top of this file).
+    // past the worker's kept shell (familiar_worker.js#serveShell), which is
+    // what lets the check below see the server rather than the copy. Uses
+    // `replace` so the buster URL doesn't clutter back-history, and the page
+    // strips it again once it's up (see the top of this file).
     const url = new URL(location.href);
     url.searchParams.set("_bust", Date.now().toString(36));
     if (!(await pageReady(url.toString()))) throw new Error("server not ready");
@@ -4550,13 +4547,6 @@ document.addEventListener("DOMContentLoaded", async () => {
           });
           await waited;
         }
-      }
-
-      // Nuke ALL caches, not just familiar-*. Some future feature might
-      // introduce a new cache namespace we forget to whitelist here.
-      if ("caches" in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((k) => caches.delete(k)));
       }
     } catch (_) {}
 

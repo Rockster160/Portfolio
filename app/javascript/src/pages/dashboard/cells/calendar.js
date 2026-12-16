@@ -59,6 +59,39 @@ import { dash_colors } from "../vars";
     return Text.justify(azTime, utcTime, iowaTime);
   }
 
+  function startOfDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  }
+
+  function nextDay(date) {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  }
+
+  // The day an event is listed under. Anything already under way when today
+  // began (a multi-day all-day event, an overnight event) is listed under
+  // today, so the days stay in order instead of reaching back to its start.
+  function isAllDayEvent(event) {
+    return event.all_day === "true" || event.all_day === true;
+  }
+
+  function listedTime(event, todayStart) {
+    const start = isAllDayEvent(event)
+      ? new Date((event.start_date || event.start_time) * 1000)
+      : new Date(event.start_time * 1000);
+    return start < todayStart ? todayStart : start;
+  }
+
+  // Past events drop off, re-evaluated each minute by the ticker. Tasks stay
+  // until completed since they have no end to compare. All-day events end at
+  // the next midnight, so one that ended overnight drops off before a resync.
+  function stillShowing(event, now, todayStart) {
+    if (event.kind === "task") return true;
+    const start = new Date(event.start_time * 1000);
+    const end = event.end_time ? new Date(event.end_time * 1000) : start;
+    if (isAllDayEvent(event)) return !event.end_time || end > todayStart;
+    return end >= now;
+  }
+
   function renderLines() {
     let lines = [timezonesLine()];
     if (!cell.data.events) {
@@ -66,44 +99,38 @@ import { dash_colors } from "../vars";
     }
 
     const now = new Date();
-    let lastDateLine = dateLine(now);
-    lines.push(lastDateLine);
-    cell.data.events.forEach((event) => {
+    const todayStart = startOfDay(now);
+    const listed = cell.data.events
+      .filter((event) => stillShowing(event, now, todayStart))
+      .map((event) => ({ event, time: listedTime(event, todayStart) }))
+      .sort((a, b) => a.time - b.time || isAllDayEvent(b.event) - isAllDayEvent(a.event));
+
+    let lastDay = todayStart;
+    let dayHasLines = false;
+    lines.push(dateLine(lastDay));
+    listed.forEach(({ event, time }) => {
       const {
-        uid,
         name,
-        unix,
         notes,
         location,
         calendar,
         start_time,
         end_time,
-        all_day,
         kind,
       } = event;
-      const isAllDay = all_day === "true" || all_day === true;
+      const isAllDay = isAllDayEvent(event);
       const isTask = kind === "task";
-      // start_time / end_time arrive as integer epoch seconds (UTC).
-      // Display is always browser-local — the server never picks a zone.
-      const time = isAllDay
-        ? new Date((event.start_date || start_time) * 1000)
-        : new Date(start_time * 1000);
 
-      // Skip past events (re-evaluated each minute by ticker).
-      // Tasks stay visible until completed — no end time to compare.
-      if (!isAllDay && !isTask) {
-        const endRef = end_time ? new Date(end_time * 1000) : time;
-        if (endRef < now) {
-          return;
-        }
+      // Every day up to the event's gets its date line, so an empty day
+      // still shows as a single line between the days around it.
+      const eventDay = startOfDay(time);
+      while (lastDay < eventDay) {
+        lastDay = nextDay(lastDay);
+        if (dayHasLines) lines.push("");
+        lines.push(dateLine(lastDay));
+        dayHasLines = false;
       }
-      const eventDateLine = dateLine(time);
-
-      if (lastDateLine !== eventDateLine) {
-        lastDateLine = eventDateLine;
-        lines.push("");
-        lines.push(lastDateLine);
-      }
+      dayHasLines = true;
 
       // Agenda events ship their own hex via `event.color` (display_color).
       // Fall back to a default palette color when no explicit hex is provided.
@@ -118,7 +145,7 @@ import { dash_colors } from "../vars";
           Text.color(explicitHex || dash_colors["magenta"], `★ ${name}`),
         );
       } else {
-        let timeStr = timeFromDate(time);
+        let timeStr = timeFromDate(new Date(start_time * 1000));
         if (end_time && !isTask) {
           const endTime = new Date(end_time * 1000);
           timeStr = `${timeStr}-${timeFromDate(endTime)}`;

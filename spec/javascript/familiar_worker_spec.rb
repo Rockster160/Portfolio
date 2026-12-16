@@ -36,19 +36,70 @@ RSpec.describe "Familiar service worker" do
   describe "a page load" do
     # The chat keeps the open thread in its address, so a reload on a weak
     # signal opens from the phone's copy rather than waiting on the network.
-    it "answers a thread's address from the cached shell without waiting on the network" do
+    it "answers a thread's address from the kept shell without waiting on the network" do
       expect(result["thread_offline"]).to include("answered" => true)
-      expect(result["thread_offline"]["body"]).to include("cached shell")
+      expect(result["thread_offline"]["body"]).to include("the chat")
     end
 
     # A wall screen would otherwise sit on the browser's own error page until
     # somebody reloaded it.
-    it "answers a hearth with nothing cached and no server with a page that keeps trying" do
+    it "answers a hearth with nothing kept and no server with a page that keeps trying" do
       page = result["hearth_unreachable"]
 
       expect(page).to include("status" => 503)
       expect(page["type"]).to start_with("text/html")
       expect(page["body"]).to include("Can't reach the server", "location.reload()")
+    end
+
+    it "answers a connection that never responds with that page, rather than waiting forever" do
+      expect(result["hanging_unkept"]).to include("answered" => true, "status" => 503)
+      expect(result["hanging_unkept"]["body"]).to include("Can't reach the server")
+    end
+
+    # On a wall, the chat in place of the hearth looks like it's working.
+    it "never opens a hearth it hasn't kept as the chat" do
+      expect(result["unopened_hearth"]["body"]).not_to include("the chat")
+      expect(result["unopened_hearth"]["status"]).to eq(503)
+    end
+  end
+
+  describe "a deploy reload" do
+    it "opens the new build, and opens it again with the internet gone" do
+      expect(result["deploy_reload"]["body"]).to include("v2", "the kitchen hearth")
+      expect(result["deploy_then_offline"]["body"]).to include("v2", "the kitchen hearth")
+      expect(result["deploy_kept"]).to include("/assets/application-v2.js")
+    end
+
+    # The last working copy stays until a complete new one replaces it.
+    it "keeps the build before when the new one's script doesn't come through" do
+      expect(result["bad_reload"]["body"]).to include("v2")
+      expect(result["bad_reload_then_offline"]["body"]).to include("v1", "the kitchen hearth")
+      expect(result["bad_reload_kept"]).to include("/assets/application-v1.js")
+      expect(result["bad_reload_kept"]).not_to include("/assets/application-v2.js")
+    end
+
+    it "opens the kept copy rather than the proxy's error page while the app is down" do
+      expect(result["reload_server_down"]).to include("status" => 200)
+      expect(result["reload_server_down"]["body"]).to include("the kitchen hearth")
+    end
+
+    # reload_preflight.js asks whether the SERVER has the page yet; the kept
+    # copy would always say yes.
+    it "leaves the reload's preflight to the network" do
+      expect(result["preflight"]).to eq("handled" => false)
+    end
+  end
+
+  it "carries a kept hearth across a worker update made offline" do
+    expect(result["update_caches"].size).to eq(1)
+    expect(result["update_caches"]).not_to include("familiar-v1")
+    expect(result["update_then_offline"]["body"]).to include("the kitchen hearth")
+  end
+
+  describe "a page's data" do
+    it "answers with the last good copy while the app is down or the connection hangs" do
+      expect(result["data_server_down"]).to include("status" => 200, "body" => '{"timers":["pasta"]}')
+      expect(result["data_hanging"]).to include("status" => 200, "body" => '{"timers":["pasta"]}')
     end
   end
 end

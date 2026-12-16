@@ -1,17 +1,22 @@
 // Familiar service worker.
 //
 // Strategy (adapted from chores_worker.js):
-//   * App shell HTML → stale-while-revalidate. PWA boots from cache with
-//     zero reception; a background fetch quietly replaces the cached
-//     shell for next load.
-//   * Static assets (built JS/CSS, manifest, icons) → cache-first.
-//   * POST /familiar/messages → never served by SW. The page script has its
+//   * App shell HTML (the chat, the kiosk, each hearth) -> the kept copy at
+//     once while a background fetch replaces it for next load. A reload's
+//     navigation waits for the server's page instead, falling back on the kept
+//     copy. Nothing kept -> the server's page, or a page that keeps trying.
+//   * Static assets (built JS/CSS, manifest, icons) -> cache-first.
+//   * POST /familiar/messages -> never served by SW. The page script has its
 //     own localStorage outbound queue and retries on `online` / focus.
-//   * Other GETs (/familiar/messages history, etc.) → network-first with
-//     cache fallback.
+//   * Other GETs -> network-first, with the kept JSON standing in for a failed,
+//     erroring or slow network.
 //
-// Cache name is versioned: bump CACHE on shipping a new shell so old
-// clients re-pull the HTML next time they're online.
+// A kept shell is only ever replaced by a complete new one, and an update to
+// this worker carries every kept copy across, so nothing a screen does online
+// can leave it with nothing to open offline.
+//
+// Cache name is versioned, but the copies carry across when it moves (see
+// carryForwardOldCaches), so moving it isn't needed to ship a new shell.
 
 const CACHE = "familiar-v26";
 const isShellCache = (key) => key.startsWith("familiar-");
@@ -24,7 +29,7 @@ const isShellCache = (key) => key.startsWith("familiar-");
 //
 // These are the ones PREWARMED, so they have to be literal paths. A hearth is
 // reached as `/hearth/<conversation id>`, which is a family rather than a path
-// and can't be fetched ahead of time — see isShellRequest, which recognises one
+// and can't be fetched ahead of time — see shellPathFor, which recognises one
 // so it caches itself the first time it is opened. That is when a tablet is
 // being set up, which is exactly when it is online.
 //
@@ -71,14 +76,8 @@ function isPrecachableAssetURL(url) {
   return false;
 }
 
-// Parse a shell HTML body for asset URLs and warm them into the cache.
-// ATOMIC: returns true only if EVERY precachable asset succeeded. The
-// caller uses this to gate writing the shell itself — a shell is never
-// cached unless all its assets are also in cache. Without this, a deploy
-// that races with a slow CDN, an offline install, or any asset fetch that
-// 404s would cache a shell referencing dead URLs → JS fails → black page
-// on next boot.
-async function warmShellAssets(cache, shellHtml, baseUrl) {
+// Every same-origin asset a shell's markup names, as absolute URLs.
+function assetUrlsIn(shellHtml, baseUrl) {
   const urls = new Set();
   const re = /\b(?:src|href)=["']([^"']+)["']/g;
   let m;
@@ -91,14 +90,40 @@ async function warmShellAssets(cache, shellHtml, baseUrl) {
     }
     if (isPrecachableAssetURL(u)) urls.add(u.toString());
   }
+  return urls;
+}
+
+// A slow tablet on a busy network drops the odd request, and one missing asset
+// is enough to keep a shell from being kept. A few tries a moment apart cover
+// that. A 4xx won't fix itself, so it isn't retried.
+const ASSET_TRIES = 3;
+const ASSET_RETRY_MS = 1500;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchAsset(u) {
+  for (let attempt = 1; attempt <= ASSET_TRIES; attempt++) {
+    try {
+      const r = await fetch(u, { credentials: "same-origin", cache: "no-store" });
+      if (r && r.ok) return r;
+      if (r && r.status < 500) return null;
+    } catch (e) {}
+    if (attempt < ASSET_TRIES) await sleep(ASSET_RETRY_MS);
+  }
+  return null;
+}
+
+// Warms every asset a shell names into the cache. ATOMIC: true only if EVERY
+// one is there. The caller keeps a shell only when this holds, so a kept shell
+// never opens to a script that isn't there - a deploy racing a slow CDN or an
+// asset that 404s would otherwise leave a black page on the next boot.
+async function warmShellAssets(cache, shellHtml, baseUrl) {
   const results = await Promise.all(
-    Array.from(urls).map(async (u) => {
+    Array.from(assetUrlsIn(shellHtml, baseUrl)).map(async (u) => {
       try {
-        const existing = await cache.match(u);
-        if (existing) return true;
-        const r = await fetch(u, { credentials: "same-origin", cache: "no-store" });
-        if (!r || !r.ok) return false;
-        await cache.put(u, r.clone());
+        if (await cache.match(u)) return true;
+        const r = await fetchAsset(u);
+        if (!r) return false;
+        await cache.put(u, r);
         return true;
       } catch (e) {
         return false;
@@ -108,54 +133,109 @@ async function warmShellAssets(cache, shellHtml, baseUrl) {
   return results.every(Boolean);
 }
 
-// Background shell refresh — fired on install, on message-channel
-// requests from the page script, and on stale-while-revalidate fetches.
-async function refreshAllShells() {
+// Fetches one shell from the server and keeps it, with every asset it names.
+// Answers the fresh page, or null when the server didn't give the real shell.
+//
+// The kept copy is only replaced once the new one is complete. A refresh that
+// fails part way leaves the last working copy, and its assets, where they were,
+// so a screen that took a deploy on a bad connection still opens offline on the
+// build before.
+async function refreshShell(path, requestUrl = path) {
   const cache = await caches.open(CACHE);
-  await Promise.all(
-    SHELL_PATHS.map(async (p) => {
-      try {
-        // Read the current cached shell FIRST so we can tell "revalidated
-        // to the same build" (shell_synced) from "revalidated to a new
-        // deploy" (shell_updated).
-        const priorResp = await cache.match(p);
-        const priorVersion = priorResp ? extractShellVersion(await priorResp.clone().text()) : null;
+  try {
+    // The version kept before, so a new deploy (shell_updated) can be told from
+    // the same build fetched again (shell_synced). The bootstrap JSON differs on
+    // every request, so the HTML itself can't say.
+    const prior = await cache.match(path);
+    const priorVersion = prior ? extractShellVersion(await prior.text()) : null;
 
-        const r = await fetch(p, {
-          credentials: "same-origin",
-          redirect: "manual",
-          cache: "no-store",
-        });
-        if (!r || !r.ok || r.type === "opaqueredirect") {
-          await broadcastToClients({ kind: "shell_sync_failed", path: p });
-          return;
-        }
-        const clone = r.clone();
-        const html = await clone.text();
-        if (!isValidShellBody(html)) {
-          await broadcastToClients({ kind: "shell_sync_failed", path: p });
-          return;
-        }
-        const assetsOk = await warmShellAssets(cache, html, new URL(p, location.origin).toString());
-        if (!assetsOk) {
-          await broadcastToClients({ kind: "shell_sync_failed", path: p });
-          return;
-        }
-        await cache.put(p, r.clone());
-        // Compare deploy versions, not raw HTML. The bootstrap JSON in
-        // the shell changes on every request; comparing versions makes
-        // shell_updated fire ONLY when a real deploy has landed.
-        const newVersion = extractShellVersion(html);
-        if (priorVersion && newVersion && priorVersion !== newVersion) {
-          await broadcastToClients({ kind: "shell_updated", path: p, version: newVersion });
-        } else {
-          await broadcastToClients({ kind: "shell_synced", path: p });
-        }
-      } catch (e) {
-        await broadcastToClients({ kind: "shell_sync_failed", path: p });
-      }
-    }),
-  );
+    const r = await fetch(requestUrl, {
+      credentials: "same-origin",
+      redirect:    "manual",
+      cache:       "no-store",
+      headers:     { Accept: "text/html" },
+    });
+    if (!r || !r.ok || r.type === "opaqueredirect") throw new Error("not the shell");
+    const html = await r.text();
+    if (!isValidShellBody(html)) throw new Error("not the shell");
+    const page = () => new Response(html, { status: r.status, headers: r.headers });
+
+    if (!(await warmShellAssets(cache, html, new URL(path, location.origin).toString()))) {
+      await broadcastToClients({ kind: "shell_sync_failed", path });
+      return page();
+    }
+    await cache.put(path, page());
+    await pruneBundles(cache);
+
+    const newVersion = extractShellVersion(html);
+    if (priorVersion && newVersion && priorVersion !== newVersion) {
+      await broadcastToClients({ kind: "shell_updated", path, version: newVersion });
+    } else {
+      await broadcastToClients({ kind: "shell_synced", path });
+    }
+    return page();
+  } catch (e) {
+    await broadcastToClients({ kind: "shell_sync_failed", path });
+    return null;
+  }
+}
+
+function isShellPathname(pathname) {
+  return SHELL_PATHS.includes(pathname) || HEARTH_THREAD_RE.test(pathname);
+}
+
+// The shells this device keeps: the prewarmed ones plus every hearth it has
+// opened, which can only be known from the cache.
+async function keptShellPaths() {
+  const cache = await caches.open(CACHE);
+  const kept = (await cache.keys())
+    .map((req) => new URL(req.url))
+    .filter((u) => !u.search && isShellPathname(u.pathname))
+    .map((u) => u.pathname);
+  return Array.from(new Set([...SHELL_PATHS, ...kept]));
+}
+
+// Background shell refresh - fired on install and on message-channel requests
+// from the page script.
+async function refreshAllShells() {
+  await Promise.all((await keptShellPaths()).map((p) => refreshShell(p)));
+}
+
+// Built bundles carry their digest in the name, so every deploy adds new ones
+// and leaves the old behind. A JS or CSS bundle that no kept shell names is
+// gone for good. Images and fonts stay: pages load those from script and
+// styles, which a shell's markup doesn't list.
+async function pruneBundles(cache) {
+  const named = new Set();
+  const bundles = [];
+  for (const req of await cache.keys()) {
+    const u = new URL(req.url);
+    if (!u.search && isShellPathname(u.pathname)) {
+      const res = await cache.match(req);
+      if (res) assetUrlsIn(await res.text(), u.toString()).forEach((a) => named.add(a));
+    } else if (u.pathname.startsWith("/assets/") && /\.(js|css)$/.test(u.pathname)) {
+      bundles.push(req);
+    }
+  }
+  await Promise.all(bundles.filter((req) => !named.has(req.url)).map((req) => cache.delete(req)));
+}
+
+// A worker whose CACHE name moved starts with an empty cache, and activating it
+// deletes the old ones. Everything kept there - every hearth this screen has
+// opened, the data its pages fall back on - comes across first, so no update
+// leaves a screen with nothing to open offline.
+async function carryForwardOldCaches() {
+  const cache = await caches.open(CACHE);
+  for (const name of await caches.keys()) {
+    if (name === CACHE || !isShellCache(name)) continue;
+    const old = await caches.open(name);
+    for (const req of await old.keys()) {
+      if (await cache.match(req)) continue;
+      const res = await old.match(req);
+      if (res) await cache.put(req, res);
+    }
+  }
+  await pruneBundles(cache);
 }
 
 // Hard verification the current cache is complete: every shell path AND
@@ -379,7 +459,12 @@ self.addEventListener("message", (evt) => {
 // -------- Lifecycle --------
 
 self.addEventListener("install", (evt) => {
-  evt.waitUntil(refreshAllShells());
+  evt.waitUntil(
+    (async () => {
+      await carryForwardOldCaches();
+      await refreshAllShells();
+    })(),
+  );
   self.skipWaiting();
 });
 
@@ -416,14 +501,77 @@ const SHELL_PASSTHROUGH_PARAMS = new Set([
   "utm_campaign",
 ]);
 
-function isShellRequest(url) {
-  const isShellPath =
-    SHELL_PATHS.includes(url.pathname) || HEARTH_THREAD_RE.test(url.pathname);
-  if (!isShellPath) return false;
+// The reload's cache-buster (hardReload in familiar/index.js). It names the same
+// shell, but the navigation it arrives by wants the server's page.
+const RELOAD_PARAM = "_bust";
+
+// How long a page waits on the server before the worker answers without it. A
+// connection that hangs rather than failing - wifi with no internet, a server
+// that never answers - otherwise leaves the screen blank for as long as the
+// browser cares to wait.
+//   * a shell with no kept copy: then the page that keeps trying
+//   * a reload's navigation, with a kept copy to fall back on
+//   * data, with a kept answer to fall back on
+const SHELL_WAIT_MS = 10000;
+const DATA_WAIT_MS = 5000;
+
+function within(promise, ms) {
+  return Promise.race([promise, sleep(ms).then(() => null)]);
+}
+
+// The path a shell request is kept under, or null when the request isn't for
+// a shell.
+function shellPathFor(url) {
+  if (!isShellPathname(url.pathname)) return null;
   for (const k of url.searchParams.keys()) {
-    if (!SHELL_PASSTHROUGH_PARAMS.has(k)) return false;
+    if (!SHELL_PASSTHROUGH_PARAMS.has(k) && k !== RELOAD_PARAM) return null;
   }
-  return true;
+  return url.pathname;
+}
+
+// A shell opens from the kept copy at once while the server's is fetched for
+// next time. A reload waits for the server's page instead, since taking a
+// deploy is what it's for, and opens the kept copy only when that doesn't come.
+// Nothing kept: the server's page, or a page that keeps trying.
+//
+// Never another shell in place of the one asked for: a hearth that opened as
+// the chat would sit on the wall as the wrong page until somebody noticed.
+async function serveShell(evt, url, path) {
+  const cache = await caches.open(CACHE);
+  const kept = (await cache.match(path)) || (await matchFromOldCaches(path));
+  const fresh = refreshShell(path, url.toString());
+  evt.waitUntil(fresh);
+
+  if (kept && !url.searchParams.has(RELOAD_PARAM)) return kept;
+  return (await within(fresh, SHELL_WAIT_MS)) || kept || unreachablePage();
+}
+
+// Everything else: the network's answer, keeping JSON so a page opened offline
+// still has the last one. The kept answer stands in when the network fails,
+// answers with a server error (a proxy's 502 while the app is down), or takes
+// longer than DATA_WAIT_MS.
+async function serveData(evt, req) {
+  const cache = await caches.open(CACHE);
+  const network = fetch(req)
+    .then(async (res) => {
+      if (res && res.ok && req.headers.get("Accept")?.includes("application/json")) {
+        await cache.put(req, res.clone());
+      }
+      return res;
+    })
+    .catch(() => null);
+  evt.waitUntil(network);
+
+  const kept = await cache.match(req);
+  const res = kept ? await within(network, DATA_WAIT_MS) : await network;
+  if (res && res.status < 500) return res;
+  if (kept) return kept;
+  if (res) return res;
+  if (req.mode === "navigate") {
+    const anyShell = await anyCachedShell();
+    if (anyShell) return anyShell;
+  }
+  return new Response("offline", { status: 503 });
 }
 
 function isStaticAsset(url) {
@@ -441,61 +589,12 @@ self.addEventListener("fetch", (evt) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  if (isShellRequest(url)) {
-    evt.respondWith(
-      (async () => {
-        const cache = await caches.open(CACHE);
-        let cached = await cache.match(url.pathname);
-        if (!cached) cached = await matchFromOldCaches(url.pathname);
-
-        const revalidate = (async () => {
-          try {
-            // Re-read the current cache entry at the top of revalidate so
-            // we compare against whatever's already in cache (which may
-            // have been updated by a prior in-flight revalidate).
-            const currentCached = await cache.match(url.pathname);
-            const priorVersion = currentCached ? extractShellVersion(await currentCached.clone().text()) : null;
-            const fresh = await fetch(req, { cache: "no-store" });
-            if (!fresh || !fresh.ok || fresh.type === "opaqueredirect") return;
-            const clone = fresh.clone();
-            const html = await clone.text();
-            if (!isValidShellBody(html)) {
-              await broadcastToClients({ kind: "shell_sync_failed", path: url.pathname });
-              return;
-            }
-            const assetsOk = await warmShellAssets(cache, html, url.toString());
-            if (!assetsOk) {
-              await broadcastToClients({ kind: "shell_sync_failed", path: url.pathname });
-              return;
-            }
-            await cache.put(url.pathname, fresh.clone());
-            const newVersion = extractShellVersion(html);
-            if (priorVersion && newVersion && priorVersion !== newVersion) {
-              await broadcastToClients({ kind: "shell_updated", path: url.pathname, version: newVersion });
-            } else {
-              await broadcastToClients({ kind: "shell_synced", path: url.pathname });
-            }
-          } catch (e) {
-            await broadcastToClients({ kind: "shell_sync_failed", path: url.pathname });
-          }
-        })();
-        evt.waitUntil(revalidate);
-
-        if (cached) return cached;
-        await revalidate;
-        try {
-          const net = await fetch(req);
-          if (net && (net.ok || net.type === "opaque")) return net;
-        } catch (e) {}
-        const anyShell = await anyCachedShell();
-        if (anyShell) return anyShell;
-        try {
-          return await fetch(req);
-        } catch (e) {
-          return unreachablePage();
-        }
-      })(),
-    );
+  const shellPath = shellPathFor(url);
+  if (shellPath) {
+    // The reload's preflight (reload_preflight.js) asks whether the SERVER has
+    // the shell, so it must never be answered from the kept copy.
+    if (url.searchParams.has(RELOAD_PARAM) && req.mode !== "navigate") return;
+    evt.respondWith(serveShell(evt, url, shellPath));
     return;
   }
 
@@ -507,33 +606,15 @@ self.addEventListener("fetch", (evt) => {
         if (hit) return hit;
         const fallback = await matchFromOldCaches(req);
         const fresh = await fetch(req).catch(() => null);
-        if (fresh && fresh.ok) cache.put(req, fresh.clone());
-        return fresh || fallback || new Response("offline", { status: 503 });
+        if (fresh && fresh.ok) {
+          cache.put(req, fresh.clone());
+          return fresh;
+        }
+        return fallback || fresh || new Response("offline", { status: 503 });
       })(),
     );
     return;
   }
 
-  // JSON / GET fallthrough: network-first, cache fallback.
-  evt.respondWith(
-    (async () => {
-      try {
-        const res = await fetch(req);
-        if (res && res.ok && req.headers.get("Accept")?.includes("application/json")) {
-          const cache = await caches.open(CACHE);
-          cache.put(req, res.clone());
-        }
-        return res;
-      } catch (e) {
-        const cache = await caches.open(CACHE);
-        const hit = await cache.match(req);
-        if (hit) return hit;
-        if (req.mode === "navigate") {
-          const anyShell = await anyCachedShell();
-          if (anyShell) return anyShell;
-        }
-        return new Response("offline", { status: 503 });
-      }
-    })(),
-  );
+  evt.respondWith(serveData(evt, req));
 });

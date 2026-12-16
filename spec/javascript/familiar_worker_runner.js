@@ -1,98 +1,57 @@
-// Drives the real familiar service worker's `push` and `fetch` handlers and
-// prints what each did, as JSON for familiar_worker_spec.rb.
-//
-// familiar_worker.js is a classic worker script, so each case evaluates it in a
-// fresh VM with a stubbed worker global rather than importing it: the handler
-// under test is the one that ships, and no case can see another's state.
-import { readFileSync } from "node:fs";
-import { createContext, runInContext } from "node:vm";
+// Drives the real familiar service worker through pushes, page loads, deploys
+// and outages, and prints what each did, as JSON for familiar_worker_spec.rb.
+import { FakeCacheStorage, fakeNetwork, loadWorker, request } from "./worker_sandbox.js";
 
-const source = readFileSync(new URL("../../public/familiar_worker.js", import.meta.url), "utf8");
-
-// Loads the worker into its own sandbox. `clients` are the open windows,
-// `cache` answers `caches.open`, `network` stands in for `fetch`, and `acted`
-// records what it did to the app-icon badge and the OS notification.
-function loadWorker({ clients = [], cache = { match: async () => null, put: async () => {} }, network }) {
-  const listeners = {};
-  const acted = { badgeSet: null, badgeCleared: false, notified: null };
-  const sandbox = {
-    self: {
-      addEventListener: (name, fn) => {
-        listeners[name] = fn;
-      },
-      skipWaiting: () => {},
-      clients: { matchAll: async () => clients },
-      registration: {
-        showNotification: async (title, data) => {
-          acted.notified = { title, body: data?.body || null };
-        },
-        getNotifications: async () => [],
-      },
-    },
-    navigator: {
-      setAppBadge: (n) => {
-        acted.badgeSet = n;
-      },
-      clearAppBadge: () => {
-        acted.badgeCleared = true;
-      },
-    },
-    location: { origin: "https://familiar.ardesian.com" },
-    caches: { open: async () => cache, keys: async () => [] },
-    fetch: network,
-    clients: { claim: () => {} },
-    Response,
-    URL,
-    console,
-  };
-  sandbox.globalThis = sandbox;
-  createContext(sandbox);
-  runInContext(source, sandbox);
-  return { listeners, acted };
-}
-
-// One push against a given set of open windows.
-async function push({ payload, clients }) {
-  const { listeners, acted } = loadWorker({ clients, network: async () => ({ ok: false }) });
-  const waits = [];
-  listeners.push({ data: { json: () => payload }, waitUntil: (p) => waits.push(p) });
-  await Promise.all(waits);
-  return acted;
-}
-
-// One page load, giving up after `patience` ms if the worker never answers.
-async function load({ request, cache, network, patience = 500 }) {
-  const { listeners } = loadWorker({ cache, network });
-  let answered = null;
-  listeners.fetch({ request, respondWith: (p) => { answered = p; }, waitUntil: () => {} });
-  let giveUp;
-  const res = await Promise.race([
-    answered,
-    new Promise((resolve) => { giveUp = setTimeout(() => resolve(null), patience); }),
-  ]);
-  clearTimeout(giveUp);
-  if (!res) return { answered: false };
-
-  const body = await res.text();
-  return {
-    answered: true,
-    status:   res.status,
-    type:     res.headers.get("Content-Type"),
-    body,
-  };
-}
-
+const WAITS = { SHELL_WAIT_MS: 60, DATA_WAIT_MS: 60, ASSET_RETRY_MS: 1 };
 const OPEN = [{ visibilityState: "visible", focused: true }];
 const BACKGROUNDED = [{ visibilityState: "hidden", focused: false }];
-const message = { title: "Kettle's done", body: "", data: { count: 6 } };
 
-const shell = "<html><meta name=\"familiar-shell\" content=\"ok\"><body>cached shell</body></html>";
-const shellCache = {
-  match: async (key) => (key === "/" ? new Response(shell, { headers: { "Content-Type": "text/html" } }) : null),
-  put: async () => {},
+const shell = (version, title) =>
+  "<html><head><meta name=\"familiar-shell\" content=\"ok\">" +
+  `<meta name="familiar-version" content="${version}">` +
+  `<script src="/assets/application-${version}.js"></script></head><body>${title}</body></html>`;
+
+function site(version) {
+  return {
+    "/":                                shell(version, "the chat"),
+    "/kiosk":                           shell(version, "the kiosk"),
+    "/hearth/61":                       shell(version, "the kitchen hearth"),
+    [`/assets/application-${version}.js`]: "// built",
+    "/familiar/timers":                 "{\"timers\":[\"pasta\"]}",
+  };
+}
+
+function worker(caches, network, clients = OPEN) {
+  return loadWorker("familiar_worker.js", { caches, network, clients, waits: WAITS });
+}
+
+// A wall tablet that has opened its hearth once, on `version`.
+async function hearthTablet(version) {
+  const caches = new FakeCacheStorage();
+  const network = fakeNetwork(site(version));
+  const w = worker(caches, network);
+  await w.install();
+  await w.activate();
+  await w.load(request("/hearth/61", { navigate: true }));
+  return { caches, network, w };
+}
+
+const keptPaths = async (caches) => {
+  const paths = [];
+  for (const name of await caches.keys()) paths.push(...(await caches.open(name)).paths());
+  return paths;
 };
 
-console.log(JSON.stringify({
+async function push({ payload, clients }) {
+  const w = worker(new FakeCacheStorage(), fakeNetwork(), clients);
+  const waits = [];
+  w.listeners.push({ data: { json: () => payload }, waitUntil: (p) => waits.push(p) });
+  await Promise.all(waits);
+  return { badgeSet: w.acted.badgeSet, badgeCleared: w.acted.badgeCleared, notified: w.acted.notified };
+}
+
+const message = { title: "Kettle's done", body: "", data: { count: 6 } };
+const out = {
   push: {
     app_open:          await push({ payload: message, clients: OPEN }),
     app_backgrounded:  await push({ payload: message, clients: BACKGROUNDED }),
@@ -100,18 +59,105 @@ console.log(JSON.stringify({
     cleared_when_zero: await push({ payload: { title: "x", data: { count: 0 } }, clients: [] }),
     no_count:          await push({ payload: { title: "x" }, clients: [] }),
   },
-  thread_offline: await load({
-    request: {
-      method:  "GET",
-      url:     "https://familiar.ardesian.com/?conversation_id=12",
-      mode:    "navigate",
-      headers: new Headers(),
-    },
-    cache:   shellCache,
-    network: () => new Promise(() => {}),
-  }),
-  hearth_unreachable: await load({
-    request: { method: "GET", url: "https://familiar.ardesian.com/hearth/61" },
-    network: async () => { throw new TypeError("Failed to fetch"); },
-  }),
-}));
+};
+
+// The chat keeps its thread in the address; a hanging connection still opens it.
+{
+  const caches = new FakeCacheStorage();
+  const network = fakeNetwork(site("v1"));
+  const w = worker(caches, network);
+  await w.load(request("/", { navigate: true }));
+  network.mode = "hang";
+  out.thread_offline = await w.load(request("/?conversation_id=12", { navigate: true }), { patience: 30 });
+}
+
+// Nothing kept and no connection.
+{
+  const network = fakeNetwork(site("v1"));
+  network.mode = "offline";
+  out.hearth_unreachable = await worker(new FakeCacheStorage(), network).load(
+    request("/hearth/61", { navigate: true }),
+  );
+}
+
+// A deploy reload, then the internet goes.
+{
+  const { caches, network, w } = await hearthTablet("v1");
+  network.pages = site("v2");
+  out.deploy_reload = await w.load(request("/hearth/61?_bust=k1", { navigate: true }));
+  network.mode = "offline";
+  out.deploy_then_offline = await w.load(request("/hearth/61", { navigate: true }));
+  out.deploy_kept = await keptPaths(caches);
+}
+
+// A deploy reload whose new script doesn't come through.
+{
+  const { caches, network, w } = await hearthTablet("v1");
+  network.pages = { ...site("v2"), "/assets/application-v2.js": 500 };
+  out.bad_reload = await w.load(request("/hearth/61?_bust=k2", { navigate: true }));
+  network.mode = "offline";
+  out.bad_reload_then_offline = await w.load(request("/hearth/61", { navigate: true }));
+  out.bad_reload_kept = await keptPaths(caches);
+}
+
+// A deploy reload while the app is down behind the proxy.
+{
+  const { network, w } = await hearthTablet("v1");
+  network.mode = "down";
+  out.reload_server_down = await w.load(request("/hearth/61?_bust=k3", { navigate: true }));
+}
+
+// The reload's preflight asks whether the server has the page.
+{
+  const { w } = await hearthTablet("v1");
+  out.preflight = await w.load(request("/hearth/61?_bust=k4"));
+}
+
+// A worker update while the tablet is offline, with the hearth kept by the old one.
+{
+  const caches = new FakeCacheStorage();
+  const old = await caches.open("familiar-v1");
+  await old.put("/", new Response(shell("v1", "the chat")));
+  await old.put("/hearth/61", new Response(shell("v1", "the kitchen hearth")));
+  await old.put("/assets/application-v1.js", new Response("// built"));
+  const network = fakeNetwork(site("v1"));
+  network.mode = "offline";
+  const w = worker(caches, network);
+  await w.install();
+  await w.activate();
+  out.update_caches = await caches.keys();
+  out.update_then_offline = await w.load(request("/hearth/61", { navigate: true }));
+}
+
+// A hearth this screen never opened, on a screen that has opened the chat.
+{
+  const caches = new FakeCacheStorage();
+  const network = fakeNetwork(site("v1"));
+  const w = worker(caches, network);
+  await w.load(request("/", { navigate: true }));
+  network.mode = "offline";
+  out.unopened_hearth = await w.load(request("/hearth/61", { navigate: true }));
+}
+
+// Nothing kept and a connection that never answers.
+{
+  const network = fakeNetwork(site("v1"));
+  network.mode = "hang";
+  out.hanging_unkept = await worker(new FakeCacheStorage(), network).load(
+    request("/hearth/61", { navigate: true }),
+    { patience: 500 },
+  );
+}
+
+// A page's data, kept from the last good answer.
+{
+  const { network, w } = await hearthTablet("v1");
+  const timers = () => request("/familiar/timers?hearth_id=61", { json: true });
+  await w.load(timers());
+  network.mode = "down";
+  out.data_server_down = await w.load(timers());
+  network.mode = "hang";
+  out.data_hanging = await w.load(timers(), { patience: 500 });
+}
+
+console.log(JSON.stringify(out));
