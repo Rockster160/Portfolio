@@ -1,5 +1,12 @@
 <%# Read-only details modal for viewer-permission rows. %>
-<%= render_modal("agenda-item-details", "Details", "modal-flat") do %>
+<% hide_button = capture do %>
+  <button type="button" class="agenda-details-hide-recurring hidden" data-toggle-hide-recurring
+          aria-label="Hide this event">
+    <i class="fa fa-eye-slash" data-toggle-hide-recurring-icon></i>
+    <span class="agenda-details-hide-recurring-text" data-toggle-hide-recurring-label>Hide</span>
+  </button>
+<% end %>
+<%= render_modal("agenda-item-details", "Details", "modal-flat", actions: hide_button) do %>
   <div class="agenda-details">
     <div class="agenda-details-agenda">
       <span class="agenda-details-dot" data-agenda-color-target aria-hidden="true"></span>
@@ -29,13 +36,6 @@
     </div>
     <div class="agenda-details-row hidden" data-recurring-row>
       <i class="fa fa-refresh"></i> <span data-recurring-target></span>
-    </div>
-    <div class="agenda-details-row agenda-details-hide-row">
-      <button type="button" class="agenda-details-hide-recurring hidden" data-toggle-hide-recurring
-              aria-label="Hide this event">
-        <i class="fa fa-eye-slash" data-toggle-hide-recurring-icon></i>
-        <span class="agenda-details-hide-recurring-text" data-toggle-hide-recurring-label>Hide</span>
-      </button>
     </div>
     <div class="agenda-details-rsvp hidden" data-rsvp-row>
       <h4>Your response</h4>

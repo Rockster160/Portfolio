@@ -3,6 +3,9 @@
     <div class="modal-content app-card-container">
       <div class="app-card-title">
         <%= title %>
+        <% if local_assigns[:actions].present? %>
+          <span class="app-card-title-actions"><%= actions %></span>
+        <% end %>
         <a href="" class="close-btn" data-dismiss="#<%= id %>"><i class="fa fa-times-circle-o fa-2x"></i></a>
       </div>
       <div class="app-card-body">

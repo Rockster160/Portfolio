@@ -1,7 +1,8 @@
 module ApplicationHelper
-  def render_modal(id, title, additional_classes="", &block)
+  # `actions` is markup that sits in the header beside the close button.
+  def render_modal(id, title, additional_classes="", actions: nil, &block)
     render layout: "layouts/modal",
-      locals: { id: id, title: title, additional_classes: additional_classes } do
+      locals: { id: id, title: title, additional_classes: additional_classes, actions: actions } do
         block.call
       end
   end
