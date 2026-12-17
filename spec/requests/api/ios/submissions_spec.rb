@@ -482,6 +482,23 @@ RSpec.describe "Familiar app submissions", type: :request do
       expect(Arcana).to have_received(:invoke).with(user, :summons, summons, anything)
       expect(Arcana).to have_received(:invoke).with(user, :ios_notification_action, hash_including(summons_id: summons.id), anything)
     end
+
+    it "sends the rest of a prefilled form as it stood when one question is tapped" do
+      summons = user.summonses.create!(question: "Who did: Puppy Fed?", options: [
+        { type: "chips", question: "Who did it?", choices: ["Rockster160", "Alchemibluum"] },
+        { type: "datetime", question: "When?", default: "2026-12-17T08:52" },
+        { type: "text", question: "What did she eat?", default: "chicken" },
+        { type: "text", question: "How much?" },
+      ])
+
+      submit(kind: "answer", data: { summons_id: summons.id, question: "Who did it?", value: "Alchemibluum", prefilled: true })
+
+      expect(summons.reload.response).to eq(
+        "Who did it?"       => "Alchemibluum",
+        "When?"             => "2026-12-17T08:52",
+        "What did she eat?" => "chicken",
+      )
+    end
   end
 
   describe "a Familiar message" do

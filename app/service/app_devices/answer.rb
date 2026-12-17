@@ -28,6 +28,12 @@ module AppDevices
       answers = data[:answers].to_h.stringify_keys
       if answers.empty? && data[:question].present?
         answers = { data[:question].to_s => data[:value] }
+        # The rest of the form goes in as it was showing, the way submitting it
+        # after the same one tap would.
+        if data[:prefilled]
+          rest = NotificationActions.prefilled_answers(summons, except: data[:question])
+          answers = rest.merge(answers)
+        end
       end
       summons.update!(response: answers)
       completed = summons.with_arcana_attrs(status: :complete)
