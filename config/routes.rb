@@ -51,7 +51,10 @@ Rails.application.routes.draw do
     # On the Familiar host with the hearths, so the same worker keeps it offline.
     get   "/kitchen"               => "kitchen#show",          as: :kitchen
     get   "/kitchen/data"          => "kitchen#data",          as: :kitchen_data
+    get   "/kitchen/settings"      => "kitchen#manage",        as: :kitchen_manage
     patch "/kitchen/settings"      => "kitchen#settings",      as: :kitchen_settings
+    get   "/kitchen/recipes"       => "kitchen#recipe_choices", as: :kitchen_recipes
+    patch "/kitchen/recipes/:id"   => "kitchen#show_recipe",   as: :kitchen_recipe
     get   "/kitchen/hass_entities" => "kitchen#hass_entities", as: :kitchen_hass_entities
     post  "/kitchen/sent/:key/taken" => "kitchen#taken",       as: :kitchen_sent_taken
     post  "/kitchen/pad/order"     => "kitchen#order_pad",     as: :kitchen_pad_order

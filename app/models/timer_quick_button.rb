@@ -30,4 +30,14 @@ class TimerQuickButton < ApplicationRecord
   scope :ordered,       -> { order(:sort_order, :id) }
   scope :user_defaults, -> { where(timer_page_id: nil) }
   scope :for_page,      ->(page_id) { where(timer_page_id: page_id) }
+
+  after_commit :refresh_kitchen
+
+  private
+
+  # The kitchen's quick timers are its page's quick buttons, so its screens
+  # redraw whenever one changes, wherever it was changed from.
+  def refresh_kitchen
+    KitchenBoard.changed!([timer_page.user_id]) if timer_page&.slug == KitchenBoard::PAGE_SLUG
+  end
 end

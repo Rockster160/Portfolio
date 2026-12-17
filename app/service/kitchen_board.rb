@@ -79,6 +79,17 @@ class KitchenBoard
     Markdown.new(text, user: recipe.user).inner_html.to_s
   end
 
+  def self.kitchen_tagged?(tags)
+    Array(tags).any? { |tag| tag.to_s.casecmp?(RECIPE_TAG) }
+  end
+
+  # Every open kitchen screen of these people fetches its board again, so a
+  # change made on a phone shows on the tablet at once.
+  def self.changed!(user_ids)
+    message = { id: :kitchen, channel: :kitchen, data: { changed: true } }
+    User.where(id: user_ids.uniq).find_each { |owner| MonitorChannel.broadcast_to(owner, message) }
+  end
+
   attr_reader :user
 
   def initialize(user)
@@ -273,6 +284,32 @@ class KitchenBoard
     sorted.map { |recipe| self.class.serialize_recipe(recipe) }
   end
 
+  # The household's recipes the kitchen doesn't show yet, by title, each
+  # saying whose it is when it isn't the signed-in person's.
+  def recipe_choices
+    names = household.to_h { |member| [member[:id], member[:name]] }
+    choices = household_recipes.to_a.uniq(&:id).reject { |recipe|
+      self.class.kitchen_tagged?(recipe.tags)
+    }
+    choices.sort_by { |recipe| recipe.title.to_s.downcase }.map { |recipe|
+      {
+        id:    recipe.id,
+        title: recipe.title.to_s,
+        from:  recipe.user_id == user.id ? nil : names[recipe.user_id],
+      }
+    }
+  end
+
+  # Puts one of the household's recipes on the kitchen or takes it off, by its
+  # "kitchen" tag, so the recipe page and every kitchen in the household agree.
+  def show_recipe!(id, shown)
+    recipe = household_recipes.find_by(id: id)
+    raise ArgumentError, "Only the household's own recipes can go on the kitchen." if recipe.nil?
+
+    others = recipe.tags.reject { |tag| tag.casecmp?(RECIPE_TAG) }
+    recipe.update!(tags: shown ? others + [RECIPE_TAG] : others)
+  end
+
   # The entities a button can point at whose name or id holds every word of
   # `query`, best first: names starting with it, then the rest by name. Read
   # through the server's own connection, since buttons are set up rarely and
@@ -311,6 +348,10 @@ class KitchenBoard
   end
 
   private
+
+  def household_recipes
+    Recipe.viewable(user).where(user_id: user.chore_household_user_ids)
+  end
 
   def stored_buttons
     stored = page.meta.to_h["buttons"]

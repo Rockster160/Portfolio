@@ -160,6 +160,120 @@ RSpec.describe "Kitchen tablet", type: :request do
 
   end
 
+  describe "GET /kitchen/settings" do
+    before { sign_in }
+
+    it "is the kitchen's settings as a page of their own, with the same board" do
+      get "/kitchen/settings"
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('data-manage="true"')
+      expect(board.keys).to include("quick_timers", "recipes", "buttons", "settings")
+    end
+
+    it "is linked from the recipes once there's a kitchen" do
+      KitchenBoard.new(user).page
+      host! "www.example.com"
+      password = RequestAuthHelpers::PASSWORD
+      post login_path, params: { user: { username: user.username, password: password } }
+      get "/recipes"
+
+      expect(response.body).to include("familiar.example.com/kitchen/settings")
+    end
+  end
+
+  describe "the kitchen's recipes" do
+    before {
+      sign_in
+      get "/kitchen"
+    }
+
+    it "offers the household's recipes it doesn't show yet, saying whose each is" do
+      partner = join_household(create(:user, username: "chelsea"))
+      create_recipe("Pizza", tags: ["kitchen"])
+      create_recipe("Tacos", tags: ["dinner"], owner: partner)
+      create_recipe("Apples", tags: [])
+      create_recipe("A stranger's", tags: [], owner: create(:user))
+
+      get "/kitchen/recipes"
+
+      expect(response.parsed_body["recipes"].map { |choice| choice.slice("title", "from") }).to eq([
+        { "title" => "Apples", "from" => nil },
+        { "title" => "Tacos", "from" => partner.first_name },
+      ])
+    end
+
+    it "puts one on the kitchen and takes it off again by its tag, keeping its other tags" do
+      partner = join_household(create(:user, username: "chelsea"))
+      tacos = create_recipe("Tacos", tags: ["dinner"], owner: partner)
+
+      patch "/kitchen/recipes/#{tacos.id}", params: { shown: true }, as: :json
+      expect(response.parsed_body["recipes"].pluck("title")).to eq(["Tacos"])
+      expect(tacos.reload.tags).to eq(["dinner", "kitchen"])
+
+      patch "/kitchen/recipes/#{tacos.id}", params: { shown: false }, as: :json
+      expect(response.parsed_body["recipes"]).to eq([])
+      expect(tacos.reload.tags).to eq(["dinner"])
+    end
+
+    it "leaves a recipe from outside the household alone" do
+      stranger = create_recipe("Not ours", tags: [], owner: create(:user))
+      stranger.update!(public: true)
+
+      patch "/kitchen/recipes/#{stranger.id}", params: { shown: true }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(stranger.reload.tags).to eq([])
+    end
+  end
+
+  describe "every open kitchen screen" do
+    let(:redraws) { [] }
+
+    before {
+      allow(MonitorChannel).to receive(:broadcast_to) { |owner, message|
+        redraws << owner.id if message.dig(:data, :changed)
+      }
+      sign_in
+      get "/kitchen"
+      redraws.clear
+    }
+
+    it "redraws when the settings, the pad or its order change, wherever from" do
+      patch "/kitchen/settings", params: { soft_off_minutes: 0 }, as: :json
+      expect(redraws).to eq([user.id])
+
+      post "/kitchen/quick_timers", params: { name: "Rice", seconds: 900 }, as: :json
+      expect(redraws).to eq([user.id, user.id])
+
+      user.timer_pages.find_by(slug: "kitchen").quick_buttons.first.update!(label: "Toast")
+      expect(redraws.size).to eq(3)
+    end
+
+    it "redraws across the household when a recipe for the kitchen changes, and not for others" do
+      partner = join_household(create(:user, username: "chelsea"))
+      partner_kitchen = partner.timer_pages.create!(name: "Kitchen", slug: "kitchen", meta: {})
+      redraws.clear
+      soup = create_recipe("Soup", tags: [], owner: partner)
+      expect(redraws).to eq([])
+
+      soup.update!(tags: ["kitchen"])
+      expect(redraws).to contain_exactly(user.id, partner_kitchen.user_id)
+
+      redraws.clear
+      soup.update!(tags: [])
+      expect(redraws).to contain_exactly(user.id, partner_kitchen.user_id)
+    end
+
+    it "doesn't redraw for a recipe sent to it, which is handed over on its own" do
+      recipe = create_recipe("Curry", tags: [])
+      sent = KitchenSend.send!(user: user, recipe: recipe)
+      post "/kitchen/sent/#{sent[:key]}/taken"
+
+      expect(redraws).to eq([])
+    end
+  end
+
   describe "the kitchen's buttons" do
     before {
       sign_in

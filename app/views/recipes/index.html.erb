@@ -7,6 +7,9 @@
       <a href="<%= account_path %>" class="btn">Account</a>
       <a href="<%= new_recipe_path %>" class="btn pull-right">New Recipe +</a>
       <a href="<%= print_recipes_path(slots: "k,,,") %>" class="btn pull-right" target="_blank">Kitchen Card</a>
+      <% if KitchenSend.available?(current_user) %>
+        <a href="<%= kitchen_manage_url(subdomain: :familiar) %>" class="btn pull-right">Kitchen</a>
+      <% end %>
     <% else %>
       <a href="<%= login_path %>" class="btn">Sign In</a>
     <% end %>

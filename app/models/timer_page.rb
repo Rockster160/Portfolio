@@ -32,6 +32,8 @@ class TimerPage < ApplicationRecord
   validates :slug, exclusion: { in: [Familiar::Timers::PAGE_SLUG] }, unless: :familiar?
 
   scope :ordered, -> { order(:sort_order, :id) }
+
+  after_update_commit :refresh_kitchen, if: -> { slug == KitchenBoard::PAGE_SLUG }
   # The pages a person made. The familiar keeps its timers on a page of its own,
   # which never shows among them.
   scope :listed,  -> { where.not(slug: Familiar::Timers::PAGE_SLUG) }
@@ -47,5 +49,17 @@ class TimerPage < ApplicationRecord
     return self if patch.blank?
 
     update!(meta: (meta || {}).merge(patch.stringify_keys))
+  end
+
+  private
+
+  # The kitchen's settings, buttons and orders are this page's meta, so its
+  # screens redraw when they change. A recipe sent to it is handed over on its
+  # own, so holding or taking one redraws nothing.
+  def refresh_kitchen
+    before, after = saved_changes["meta"]
+    return if before.to_h.except("sent_recipes") == after.to_h.except("sent_recipes")
+
+    KitchenBoard.changed!([user_id])
   end
 end

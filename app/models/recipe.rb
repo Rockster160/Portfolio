@@ -58,6 +58,7 @@ class Recipe < ApplicationRecord
   has_many :favorited_by_users, through: :favorites, source: :favorited_by
 
   before_save :set_friendly_url
+  after_commit :refresh_kitchens
 
   # Public recipes, the person's own, ones shared with them, and everyone's in
   # their household.
@@ -199,6 +200,17 @@ class Recipe < ApplicationRecord
   end
 
   private
+
+  # A kitchen shows the household's recipes tagged for it, so a change to one
+  # that is, or was until now, redraws the household's kitchen screens.
+  def refresh_kitchens
+    return if user.nil?
+
+    was = saved_changes.key?("tags") ? saved_changes["tags"].first : tags
+    return unless KitchenBoard.kitchen_tagged?(tags) || KitchenBoard.kitchen_tagged?(was)
+
+    KitchenBoard.changed!(KitchenSend.kitchens_for(user).pluck(:user_id))
+  end
 
   # A line that names what comes after it rather than saying what to do.
   def heading_line?(line, alone:)

@@ -143,6 +143,9 @@ function boot() {
 
   const storage = durableStorage();
   const now = () => Date.now();
+  // /kitchen/settings, on a phone or a computer: the settings alone, and no
+  // part in the kitchen itself.
+  const managing = app.dataset.manage === "true";
 
   // ---- data ---------------------------------------------------------------
 
@@ -194,8 +197,17 @@ function boot() {
       settleWhose();
       renderAll();
       watchButtons();
+      repaintSettings();
       (board.sent || []).forEach(receiveSent);
     } catch (_) {}
+  }
+
+  // Each change to the kitchen, from this screen or any other, is broadcast;
+  // a burst of them is fetched once.
+  let refreshTimer = null;
+  function refreshSoon() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshBoard, 250);
   }
 
   // ---- whose timer --------------------------------------------------------
@@ -714,7 +726,7 @@ function boot() {
   // server it's here. Seen again (the server didn't hear the first answer), it
   // only answers again.
   function receiveSent(sentRecipe) {
-    if (!sentRecipe?.key) return;
+    if (managing || !sentRecipe?.key) return;
     const took = takeSent(taken, sentRecipe);
     if (took.open) {
       taken = took.taken;
@@ -868,16 +880,16 @@ function boot() {
         }, [icon(pinOf(recipe.id) ? "ti-mdi-pin_off" : "ti-mdi-pin"), pinOf(recipe.id) ? "Unpin" : "Pin"]),
       ]),
       timerButtons.length ? el("div", { class: "kb-recipe-timers" }, timerButtons) : null,
+      // Above both columns, as on the printed card.
+      recipe.notes ? el("div", { class: "kb-notes", html: recipe.notes }) : null,
       el("div", { class: "kb-recipe-body" }, [
         recipe.ingredients.length ? el("section", { class: "kb-ingredients", "data-column": "ingredients" }, [
           el("h3", { text: "Ingredients" }),
           el("ul", {}, ingredientNodes(recipe)),
         ]) : null,
-        recipe.steps.length || recipe.notes ? el("section", { class: "kb-steps", "data-column": "steps" }, [
-          recipe.steps.length ? el("h3", { text: "Steps" }) : null,
+        recipe.steps.length ? el("section", { class: "kb-steps", "data-column": "steps" }, [
+          el("h3", { text: "Steps" }),
           ...stepNodes(recipe.steps),
-          recipe.notes ? el("h3", { text: "Notes" }) : null,
-          recipe.notes ? el("div", { class: "kb-notes", html: recipe.notes }) : null,
         ]) : null,
       ]),
     ]);
@@ -1003,7 +1015,7 @@ function boot() {
     areaEl.replaceChildren(recipe ? recipeView(recipe) : el("div", { class: "kb-empty" }, [
       icon("ti-mdi-silverware"),
       el("p", { class: "kb-empty-title", text: "No recipes here yet" }),
-      el("p", { text: "Add the tag “kitchen” to a recipe and it shows up here." }),
+      el("p", { text: "Add one in the kitchen's settings, or tag a recipe “kitchen”." }),
     ]));
     if (!recipe) return;
 
@@ -1142,8 +1154,33 @@ function boot() {
   // ---- settings -----------------------------------------------------------
 
   settingsSheet.addEventListener("click", (e) => {
-    if (e.target === settingsSheet) closeSheet(settingsSheet);
+    if (e.target === settingsSheet && !managing) closeSheet(settingsSheet);
   });
+
+  // On /kitchen/settings the settings are the page, so an editor opens over
+  // them rather than in their place.
+  function hideSettings() {
+    if (!managing) closeSheet(settingsSheet);
+  }
+
+  // A change that arrives while a row is held waits for it to be let go.
+  let settingsHeld = false;
+  let settingsStale = false;
+  settingsSheet.addEventListener("pointerdown", () => {
+    settingsHeld = true;
+  });
+  ["pointerup", "pointercancel"].forEach((type) => {
+    window.addEventListener(type, () => {
+      settingsHeld = false;
+      if (settingsStale) repaintSettings();
+    }, true);
+  });
+
+  function repaintSettings() {
+    if (settingsSheet.hidden) return;
+    settingsStale = settingsHeld;
+    if (!settingsHeld) openSettings();
+  }
 
   async function saveSettings(patch) {
     const settings = await send(app.dataset.settingsUrl, { method: "PATCH", body: patch });
@@ -1271,11 +1308,19 @@ function boot() {
     ]);
   }
 
+  // Drawn again in place, where it was scrolled to, when the board changes.
   function openSettings() {
+    const scroller = () => (managing ? settingsSheet : settingsSheet.querySelector(".kb-sheet"));
+    const top = scroller()?.scrollTop || 0;
     const household = board.household || board.members || [];
     const chosen = new Set(board.settings?.member_ids ?? household.map((member) => member.id));
     settingsSheet.replaceChildren(el("div", { class: "kb-sheet kb-settings" }, [
-      sheetHead("Kitchen"),
+      sheetHead(managing ? "Kitchen settings" : "Kitchen"),
+      section(
+        "Recipes",
+        "The recipes on the kitchen's tabs, in their order. Hold the grip to move one. A recipe is on the kitchen by its “kitchen” tag.",
+        recipeRows(),
+      ),
       section(
         "Buttons",
         "Quick timers, and buttons that run something in Home Assistant straight from this tablet, in the order they sit on the pad. Hold the grip to move one.",
@@ -1296,9 +1341,136 @@ function boot() {
         "With nothing touched and no timer running, the screen goes black. Nothing stops; a tap brings it back.",
         softOffSlider(),
       ),
-      doneButton(settingsSheet),
+      managing ? null : doneButton(settingsSheet),
     ]));
     settingsSheet.hidden = false;
+    scroller().scrollTop = top;
+  }
+
+  // ---- the kitchen's recipes ------------------------------------------------
+
+  // The recipes the kitchen shows, in its tabs' order, each one taken off with
+  // its ×.
+  function recipeRows() {
+    const recipes = board.recipes || [];
+    const list = el("div", { class: "kb-rows" }, recipes.map((recipe) => {
+      const row = el("div", { class: "kb-row kb-button-row", "data-id": String(recipe.id) }, [
+        rowHandle(),
+        el("span", { class: "kb-row-text" }, [
+          el("span", { class: "kb-row-label", text: recipe.title }),
+          recipe.tags?.length ? el("span", { class: "kb-row-sub", text: recipe.tags.join(" · ") }) : null,
+        ]),
+      ]);
+      row.append(el("button", {
+        type:         "button",
+        class:        "kb-icon-btn",
+        title:        "Take off the kitchen",
+        "aria-label": `Take ${recipe.title} off the kitchen`,
+        onclick:      async (e) => {
+          const button = e.currentTarget;
+          button.disabled = true;
+          try {
+            await showOnKitchen(recipe.id, false);
+          } catch (_) {
+            row.dataset.failed = "true";
+            button.disabled = false;
+          }
+        },
+      }, icon("ti-mdi-close")));
+      return row;
+    }));
+    sortableRows(list, ".kb-button-row", (rows) => {
+      const ids = rows.map((row) => Number(row.dataset.id));
+      keepBoard({ recipes: ids.map((id) => recipes.find((recipe) => recipe.id === id)).filter(Boolean) });
+      renderRecipes();
+      saveSettings({ recipe_order: ids }).catch(() => refreshBoard());
+    });
+    return el("div", {}, [
+      list,
+      el("div", { class: "kb-add-row" }, [
+        el("button", { type: "button", class: "kb-btn kb-add", onclick: openRecipePicker }, [icon("ti-mdi-plus"), "Add a recipe"]),
+      ]),
+    ]);
+  }
+
+  async function showOnKitchen(id, shown) {
+    const saved = await send(`${app.dataset.recipesUrl}/${encodeURIComponent(id)}`, { method: "PATCH", body: { shown } });
+    keepBoard({ recipes: saved.recipes });
+    renderRecipes();
+    repaintSettings();
+  }
+
+  // Every household recipe the kitchen doesn't show yet; a tap puts it on.
+  // The search narrows a long list where there's a keyboard worth using.
+  const pickerSheet = app.querySelector("[data-kb-recipe-picker]");
+
+  function closeRecipePicker() {
+    pickerSheet.hidden = true;
+    pickerSheet.replaceChildren();
+    openSettings();
+  }
+
+  pickerSheet.addEventListener("click", (e) => {
+    if (e.target === pickerSheet) closeRecipePicker();
+  });
+
+  async function openRecipePicker() {
+    const search = el("input", {
+      type:        "search",
+      class:       "kb-input basic",
+      placeholder: "Search recipes…",
+      "data-1p-ignore": "true",
+      "data-lpignore":  "true",
+    });
+    const list = el("div", { class: "kb-rows kb-picker-list" }, el("p", { class: "kb-picker-note", text: "Loading…" }));
+    const error = el("p", { class: "kb-error", hidden: true });
+    let choices = [];
+    const paint = () => {
+      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+      const shown = choices.filter((choice) => words.every((word) => choice.title.toLowerCase().includes(word)));
+      list.replaceChildren(...(shown.length ? shown.map((choice) => el("button", {
+        type:    "button",
+        class:   "kb-row kb-picker-row",
+        onclick: async (e) => {
+          const button = e.currentTarget;
+          button.disabled = true;
+          try {
+            await showOnKitchen(choice.id, true);
+            closeRecipePicker();
+          } catch (problem) {
+            error.textContent = problem.message;
+            error.hidden = false;
+            button.disabled = false;
+          }
+        },
+      }, [
+        el("span", { class: "kb-row-text" }, [
+          el("span", { class: "kb-row-label", text: choice.title }),
+          choice.from ? el("span", { class: "kb-row-sub", text: choice.from }) : null,
+        ]),
+        icon("ti-mdi-plus"),
+      ])) : [el("p", { class: "kb-picker-note", text: choices.length ? "Nothing matches." : "Every recipe is on the kitchen already." })]));
+    };
+    search.addEventListener("input", paint);
+    pickerSheet.replaceChildren(el("div", { class: "kb-sheet kb-picker" }, [
+      sheetHead("Add a recipe"),
+      search,
+      error,
+      list,
+      el("div", { class: "kb-sheet-actions" }, [
+        el("button", { type: "button", class: "kb-btn", text: "Cancel", onclick: closeRecipePicker }),
+      ]),
+    ]));
+    hideSettings();
+    pickerSheet.hidden = false;
+    try {
+      choices = (await send(app.dataset.recipesUrl)).recipes || [];
+      paint();
+    } catch (problem) {
+      list.replaceChildren();
+      error.textContent = problem.message;
+      error.hidden = false;
+    }
   }
 
   app.querySelector("[data-kb-settings]").addEventListener("click", openSettings);
@@ -1421,7 +1593,7 @@ function boot() {
     editorDelete.hidden = !button;
     paintColors();
     paintChosen();
-    closeSheet(settingsSheet);
+    hideSettings();
     editorSheet.hidden = false;
   }
 
@@ -1489,9 +1661,9 @@ function boot() {
   });
 
   function openQuickEditor(quick) {
-    const name = el("input", { type: "text", class: "kb-input", maxlength: "40", placeholder: "Pizza 425°" });
+    const name = el("input", { type: "text", class: "kb-input basic", maxlength: "40", placeholder: "Pizza 425°" });
     name.value = quick ? quick.label || "" : "";
-    const length = el("input", { type: "text", class: "kb-input", placeholder: DURATION_PLACEHOLDER });
+    const length = el("input", { type: "text", class: "kb-input basic", placeholder: DURATION_PLACEHOLDER });
     length.value = quick ? formatDurationShort(quick.seconds) : "";
     const read = el("span", { class: "familiar-arg-read" });
     const paintRead = () => {
@@ -1549,7 +1721,7 @@ function boot() {
       }
     });
     quickSheet.replaceChildren(form);
-    closeSheet(settingsSheet);
+    hideSettings();
     quickSheet.hidden = false;
   }
 
@@ -1704,6 +1876,7 @@ function boot() {
   // ---- the clock ----------------------------------------------------------
 
   function tick() {
+    if (managing) return;
     const list = timers.all();
     if (list.length) lastTimerAt = now();
     list.forEach((timer) => {
@@ -1739,8 +1912,9 @@ function boot() {
     navigator.serviceWorker.register("/familiar_worker.js", { scope: "/" }).catch(() => {});
   }
 
-  armAudioWarmup();
+  if (!managing) armAudioWarmup();
   renderAll();
+  if (managing) openSettings();
   // Opening on a recipe whose tab is off along the strip brings the tab in.
   tabsEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
   watchButtons();
@@ -1753,7 +1927,11 @@ function boot() {
     checkDeploy();
   };
   Monitor.subscribe("kitchen", {
-    received: (message) => receiveSent(message?.data?.sent ?? message?.sent),
+    received: (message) => {
+      const data = message?.data ?? message;
+      receiveSent(data?.sent);
+      if (data?.changed) refreshSoon();
+    },
   });
   (board.sent || []).forEach(receiveSent);
   Monitor.subscribe("timers", {

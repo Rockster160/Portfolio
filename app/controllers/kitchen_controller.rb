@@ -10,6 +10,14 @@ class KitchenController < ApplicationController
     @board = KitchenBoard.new(current_user)
   end
 
+  # GET /kitchen/settings - the tablet's settings sheet as a page of its own,
+  # for a phone or a computer. Every open kitchen screen redraws as they change.
+  def manage
+    @board = KitchenBoard.new(current_user)
+    @manage = true
+    render :show
+  end
+
   # GET /kitchen/data - the same, for a page that's been open a while.
   def data
     render json: KitchenBoard.new(current_user).as_json
@@ -23,6 +31,21 @@ class KitchenController < ApplicationController
       member_ids:       params.key?(:member_ids) ? Array(params[:member_ids]) : nil,
       recipe_order:     params.key?(:recipe_order) ? Array(params[:recipe_order]) : nil,
     )
+  end
+
+  # GET /kitchen/recipes - the household's recipes the kitchen could show.
+  def recipe_choices
+    render json: { recipes: KitchenBoard.new(current_user).recipe_choices }
+  end
+
+  # PATCH /kitchen/recipes/:id - a recipe put on the kitchen or taken off it,
+  # answered with the kitchen's recipes as they now stand.
+  def show_recipe
+    board = KitchenBoard.new(current_user)
+    board.show_recipe!(params[:id], ActiveModel::Type::Boolean.new.cast(params[:shown]))
+    render json: { recipes: board.recipes }
+  rescue ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   end
 
   # GET /kitchen/hass_entities?q= - what a button can point at, matching what

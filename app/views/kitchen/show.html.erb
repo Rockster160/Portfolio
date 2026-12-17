@@ -1,4 +1,4 @@
-<%= meta_title "Kitchen", include_name: false %>
+<%= meta_title(@manage ? "Kitchen settings" : "Kitchen", include_name: false) %>
 <%= meta_description "The kitchen's timers, recipes and buttons." %>
 <%= content_for(:meta) do %>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -25,9 +25,13 @@
 
 <script type="application/json" id="kitchen-bootstrap"><%= raw json_escape(@board.as_json.to_json) %></script>
 
+<%# On /kitchen/settings only the settings show, and the page takes no part in %>
+<%# the kitchen: no ringing, no screen-off, no taking a recipe sent to the tablet. %>
 <div class="kb-app" data-kitchen
+     data-manage="<%= !!@manage %>"
      data-data-url="<%= kitchen_data_path %>"
      data-settings-url="<%= kitchen_settings_path %>"
+     data-recipes-url="<%= kitchen_recipes_path %>"
      data-entities-url="<%= kitchen_hass_entities_path %>"
      data-buttons-url="<%= kitchen_buttons_path %>"
      data-quick-timers-url="<%= kitchen_quick_timers_path %>"
@@ -87,6 +91,8 @@
   <div class="kb-sheet-backdrop" data-kb-settings-sheet hidden></div>
   <%# What's still waiting to reach the server. %>
   <div class="kb-sheet-backdrop" data-kb-queue-sheet hidden></div>
+  <%# Putting a recipe on the kitchen, drawn by the page. %>
+  <div class="kb-sheet-backdrop" data-kb-recipe-picker hidden></div>
   <%# Adding or changing a quick timer, drawn by the page. %>
   <div class="kb-sheet-backdrop" data-kb-quick-editor hidden></div>
 
@@ -99,7 +105,7 @@
       </div>
       <label class="kb-field">
         <span class="kb-field-label">Name</span>
-        <input type="text" class="kb-input" data-kb-editor-name maxlength="40" placeholder="Under-cabinet lights">
+        <input type="text" class="kb-input basic" data-kb-editor-name maxlength="40" placeholder="Under-cabinet lights">
       </label>
       <div class="kb-field kb-field-row">
         <div class="kb-field">
@@ -114,7 +120,7 @@
       <div class="kb-field">
         <span class="kb-field-label">Home Assistant</span>
         <div class="kb-entity-chosen" data-kb-editor-chosen hidden></div>
-        <input type="search" class="kb-input" data-kb-editor-search placeholder="Search lights, switches, scenes…"
+        <input type="search" class="kb-input basic" data-kb-editor-search placeholder="Search lights, switches, scenes…"
                data-1p-ignore="true" data-lpignore="true">
         <div class="kb-entity-list" data-kb-editor-results></div>
       </div>

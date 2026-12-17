@@ -96,6 +96,8 @@ html.html-ctr-kitchen.dark-mode body {
     border-radius: 0;
     background: none;
     box-shadow: none;
+    text-shadow: none;
+    transition: none;
     color: inherit !important;
     font: inherit;
     text-align: inherit;
@@ -684,13 +686,26 @@ html.html-ctr-kitchen.dark-mode body {
   color: var(--kb-ink);
 }
 
+// Above the columns, so a long note scrolls in its own box rather than
+// pushing the ingredients and steps off the screen.
 .kb-notes {
-  margin: 0;
+  flex: 0 0 auto;
+  max-height: 7.5em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 0 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--kb-paper-edge);
   font-size: 16px;
+  line-height: 1.45;
   color: var(--kb-ink-soft);
 
   p {
-    margin: 0 0 8px;
+    margin: 0 0 6px;
+  }
+
+  p:last-child {
+    margin-bottom: 0;
   }
 }
 
@@ -1308,4 +1323,59 @@ html.html-ctr-kitchen.dark-mode body {
   border: 0;
   background: none;
   color: inherit;
+}
+
+// ---- putting a recipe on the kitchen ----------------------------------------
+
+.kb-picker .kb-input {
+  margin-bottom: 12px;
+}
+
+.kb-app .kb-picker-row {
+  width: 100%;
+  padding-right: 16px;
+
+  > .ti {
+    flex: 0 0 auto;
+    color: var(--bs-muted);
+    font-size: 22px;
+  }
+}
+
+.kb-picker-note {
+  margin: 8px 0;
+  color: var(--bs-muted);
+}
+
+// ---- /kitchen/settings --------------------------------------------------------
+
+// The settings as a page of their own on a phone or a computer: the sheet
+// fills the screen and scrolls with it, in front of a kitchen that's drawn but
+// never seen. The editors still open over it.
+.kb-app[data-manage="true"] {
+  user-select: auto;
+  -webkit-user-select: auto;
+
+  [data-kb-settings-sheet] {
+    align-items: flex-start;
+    overflow-y: auto;
+    background: var(--bs-bg);
+  }
+
+  [data-kb-settings-sheet] .kb-sheet {
+    max-height: none;
+    overflow: visible;
+    margin: 24px auto;
+    border-bottom: 1px solid var(--bs-border);
+    border-radius: 22px;
+    box-shadow: 0 10px 40px var(--kb-shadow);
+
+    @media (max-width: 760px) {
+      min-height: 100%;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+  }
 }

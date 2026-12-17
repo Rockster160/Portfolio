@@ -192,6 +192,8 @@ targets:
       - path: Shared
         excludes:
           - "Views/AppOnly*"
+          # The app's own Shortcuts actions; a second copy in the extension would list them twice.
+          - "Intents/CommandIntents.swift"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).widgets
@@ -255,6 +257,7 @@ targets:
       - Shared/Core/Outbox.swift
       - Shared/Core/SharedStore.swift
       - Shared/Core/WatchContext.swift
+      - Shared/Intents/CommandIntents.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(FAMILIAR_BUNDLE_ID).watchkitapp
@@ -297,6 +300,7 @@ targets:
       - target: FamiliarWatchWidgets
       - sdk: WatchConnectivity.framework
       - sdk: UserNotifications.framework
+      - sdk: AppIntents.framework
 
   # The watch face button that opens the watch's hot links, or one of its folders. It reads the
   # folders the watch app shares in the App Group.
