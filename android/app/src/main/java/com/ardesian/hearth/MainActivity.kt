@@ -74,7 +74,7 @@ class MainActivity : Activity() {
         clock = DeviceClock(this, store)
         hass = HassClient(config, ::emit)
         updater = Updater(this) { config.origin }
-        device = TabletDevice(config, ::onDeviceCommand)
+        device = TabletDevice(config, ::onDeviceCommand) { press -> emit("hass-event", press) }
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         offline = OfflineCache(File(filesDir, "offline"), { config.origin }, { userAgent() })
 

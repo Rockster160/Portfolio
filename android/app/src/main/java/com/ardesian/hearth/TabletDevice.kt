@@ -12,6 +12,7 @@ import org.eclipse.paho.client.mqttv3.MqttConnectOptions
 import org.eclipse.paho.client.mqttv3.MqttMessage
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import org.json.JSONObject
+import java.time.Instant
 
 // The tablet as a device in Home Assistant, over the Pi's MQTT broker (see
 // TabletDiscovery for what it announces).
@@ -19,10 +20,12 @@ import org.json.JSONObject
 // Its readings are one retained JSON object, published again whenever one of
 // them changes. A retained "offline" last will makes the broker mark the tablet
 // unavailable the moment its connection drops, which the charger automation
-// counts on. Commands from Home Assistant arrive on the main thread.
+// counts on. Commands from Home Assistant, and every wall button's press
+// (TabletDiscovery.BUTTON_TOPIC), arrive on the main thread.
 class TabletDevice(
     private val config: Config,
     private val onCommand: (name: String, payload: String) -> Unit,
+    private val onButton: (event: JSONObject) -> Unit,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val readings = JSONObject()
@@ -43,7 +46,7 @@ class TabletDevice(
         }
         mqtt.setCallback(object : MqttCallbackExtended {
             // Every connection, the first and each automatic reconnect: the
-            // session is clean, so the subscription is made again with it.
+            // session is clean, so the subscriptions are made again with it.
             override fun connectComplete(reconnect: Boolean, serverURI: String) = announce(mqtt, id)
 
             override fun connectionLost(cause: Throwable?) {
@@ -51,8 +54,15 @@ class TabletDevice(
             }
 
             override fun messageArrived(topic: String, message: MqttMessage) {
-                val name = TabletDiscovery.commandOf(id, topic) ?: return
                 val payload = String(message.payload, Charsets.UTF_8)
+                if (topic == TabletDiscovery.BUTTON_TOPIC) {
+                    // A retained press would be an old one replayed on connect.
+                    if (message.isRetained) return
+                    val event = TabletDiscovery.buttonEvent(payload, Instant.now().toString()) ?: return
+                    main.post { onButton(event) }
+                    return
+                }
+                val name = TabletDiscovery.commandOf(id, topic) ?: return
                 main.post { onCommand(name, payload) }
             }
 
@@ -125,6 +135,7 @@ class TabletDevice(
             mqtt.publish(TabletDiscovery.configTopic(id), discovery.toString().toByteArray(), 1, true)
             mqtt.publish(TabletDiscovery.availabilityTopic(id), ONLINE, 1, true)
             mqtt.subscribe(TabletDiscovery.commandTopic(id, "+"), 1)
+            mqtt.subscribe(TabletDiscovery.BUTTON_TOPIC, 0)
         } catch (e: Exception) {
             Log.w(TAG, "MQTT announce failed: ${e.message}")
         }

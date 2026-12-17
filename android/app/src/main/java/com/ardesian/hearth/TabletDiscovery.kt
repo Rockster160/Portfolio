@@ -28,6 +28,30 @@ object TabletDiscovery {
     fun commandOf(id: String, topic: String): String? =
         topic.removePrefix("${base(id)}/set/").takeIf { it != topic && it in COMMANDS }
 
+    // Every wall button's press, published by Home Assistant's button relay with
+    // the payload Arcana gets for a hass-button (device_name, type, pressed_at).
+    // QoS 0 and never retained there, so a tablet that reconnects is never
+    // handed a press it missed: a press acted on late would be a second press.
+    const val BUTTON_TOPIC = "familiar/button"
+
+    // What the page hears for a press: the `hass_button` event its triggers
+    // match by device_name and type. Null when the message isn't a press.
+    fun buttonEvent(payload: String, receivedAt: String): JSONObject? {
+        val press = try {
+            JSONObject(payload)
+        } catch (_: Exception) {
+            return null
+        }
+        if (press.optString("device_name").isBlank()) return null
+        return JSONObject()
+            .put("event_type", BUTTON_EVENT)
+            .put("data", press)
+            .put("context_id", JSONObject.NULL)
+            .put("at", press.optString("pressed_at").ifBlank { receivedAt })
+    }
+
+    const val BUTTON_EVENT = "hass_button"
+
     fun config(id: String, name: String, version: String): JSONObject {
         val state = stateTopic(id)
         fun component(key: String, platform: String, label: String) = JSONObject()

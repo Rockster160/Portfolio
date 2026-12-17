@@ -188,6 +188,8 @@ cmd_setup() {
   hass_url="$(ask "Home Assistant on the home network, e.g. http://192.168.1.10:8123 (blank to skip)" "")"
   hass_token=""
   if [ -n "$hass_url" ]; then
+    # Any user's token works, and a non-admin's is enough: the app only reads
+    # states, follows their changes and calls services.
     read -r -s -p "Home Assistant long-lived token (Profile > Security, not shown): " hass_token
     say ""
     # The tablet joins Home Assistant as a device through the Pi's MQTT broker.

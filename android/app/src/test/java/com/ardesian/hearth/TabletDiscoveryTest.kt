@@ -47,4 +47,22 @@ class TabletDiscoveryTest {
         assertNull(TabletDiscovery.commandOf("ab12cd34", "familiar/tablet/other/set/message"))
         assertNull(TabletDiscovery.commandOf("ab12cd34", "familiar/tablet/ab12cd34/set/format"))
     }
+
+    @Test
+    fun `a button press reaches the page as the hass_button event, as of when it was pressed`() {
+        val payload = """{"device_name":"Whisper Nap Button","type":"single","pressed_at":"2026-12-16T18:00:01Z"}"""
+        val event = TabletDiscovery.buttonEvent(payload, "2026-12-16T18:00:09Z")!!
+        assertEquals("hass_button", event.getString("event_type"))
+        assertEquals("Whisper Nap Button", event.getJSONObject("data").getString("device_name"))
+        assertEquals("single", event.getJSONObject("data").getString("type"))
+        assertEquals("2026-12-16T18:00:01Z", event.getString("at"))
+    }
+
+    @Test
+    fun `a press with no time counts from when it arrived, and anything else is no press`() {
+        val event = TabletDiscovery.buttonEvent("""{"device_name":"Whisper Quiet Btn","type":"hold"}""", "2026-12-16T18:00:09Z")!!
+        assertEquals("2026-12-16T18:00:09Z", event.getString("at"))
+        assertNull(TabletDiscovery.buttonEvent("not json", "2026-12-16T18:00:09Z"))
+        assertNull(TabletDiscovery.buttonEvent("""{"type":"single"}""", "2026-12-16T18:00:09Z"))
+    }
 }

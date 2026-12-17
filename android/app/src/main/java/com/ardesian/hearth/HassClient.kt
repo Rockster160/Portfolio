@@ -17,9 +17,12 @@ import java.util.concurrent.atomic.AtomicInteger
 // through the site, so the lights still answer with the internet down.
 //
 // One WebSocket, authenticated with the long-lived token from setup. It hears
-// every state change and the event types a page asks for, and passes on the
-// ones the page is watching; it calls services for the page. A dropped
-// connection reconnects with a growing wait.
+// every state change and passes on the ones the page is watching; it calls
+// services for the page. A dropped connection reconnects with a growing wait.
+//
+// State changes are the only events it subscribes to, so the token can be a
+// non-admin user's: Home Assistant lets only an admin subscribe to any other
+// event. Wall button presses come over MQTT instead (TabletDevice).
 //
 // The tablet as a device in Home Assistant is TabletDevice, over MQTT.
 class HassClient(
@@ -40,7 +43,7 @@ class HassClient(
 
     // Message id -> the call id the page was given, for call_service results.
     private val pendingCalls = ConcurrentHashMap<Int, String>()
-    private val subscribedEvents = mutableSetOf<String>()
+    private var subscribed = false
 
     @Volatile private var watchedEntities: Set<String> = emptySet()
     @Volatile private var watchedEvents: Set<String> = emptySet()
@@ -123,7 +126,7 @@ class HassClient(
                 "auth_ok" -> {
                     authenticated = true
                     backoffMs = BACKOFF_FIRST_MS
-                    subscribedEvents.clear()
+                    subscribed = false
                     subscribeEvents()
                     fetchStates()
                     emit("hass-connection", JSONObject().put("connected", true))
@@ -157,17 +160,15 @@ class HassClient(
 
     private fun subscribeEvents() {
         val ws = socket ?: return
-        val wanted = setOf("state_changed") + watchedEvents
-        for (type in wanted - subscribedEvents) {
-            ws.send(
-                JSONObject()
-                    .put("id", nextId.getAndIncrement())
-                    .put("type", "subscribe_events")
-                    .put("event_type", type)
-                    .toString(),
-            )
-            subscribedEvents += type
-        }
+        if (subscribed) return
+        ws.send(
+            JSONObject()
+                .put("id", nextId.getAndIncrement())
+                .put("type", "subscribe_events")
+                .put("event_type", "state_changed")
+                .toString(),
+        )
+        subscribed = true
     }
 
     private val statesRequestId = AtomicInteger(0)

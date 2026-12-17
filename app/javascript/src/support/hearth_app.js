@@ -10,7 +10,9 @@
 // Native methods take and return strings; JSON crosses as text. Native news
 // arrives as window events named `hearth:<name>` (see onApp):
 //   hearth:hass-state      { entity_id, state, attributes, context_id, at }
-//   hearth:hass-event      { event_type, data, context_id, at }
+//   hearth:hass-event      { event_type, data, context_id, at }  a wall button's
+//                          press is event_type "hass_button", the data Arcana
+//                          gets, which arrives over MQTT, not the websocket
 //   hearth:hass-result     { id, ok, error }
 //   hearth:hass-connection { connected }
 //   hearth:battery         { level, charging }
