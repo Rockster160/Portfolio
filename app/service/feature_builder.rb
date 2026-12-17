@@ -423,7 +423,7 @@ module FeatureBuilder
         "Waiting on you"
       end
     )
-    announce!(build, build.card(step), "Waiting on you: #{build.full_title}")
+    announce!(build, waiting_card(build, step), "Waiting on you: #{build.full_title}")
   end
 
   # A `/q` turn's last message is its answer, so that is the step, word for
@@ -431,7 +431,13 @@ module FeatureBuilder
   # left waiting on an answer that isn't coming.
   def announce_answer!(build)
     step = build.question.presence || "Finished a turn, but no answer came back from it"
-    announce!(build, build.card(step), build.full_title)
+    announce!(build, waiting_card(build, step), build.full_title)
+  end
+
+  # A build that stops to ask still has its PR, and the answer often needs it
+  # open, so the card links it beside the session the same as a running card.
+  def waiting_card(build, step)
+    build.card(step, links: [build.pr_markdown, build.link_markdown], scripts: build.script_links)
   end
 
   # A production script a session sent, as a card in its thread to read and

@@ -97,6 +97,10 @@ RSpec.describe DailyAudit do
       end
     end
 
+    it "points at a person's own commands before an instruction is called invented" do
+      expect(described_class.prompt(user)).to include("`rituals`", "`household_glossary_terms`")
+    end
+
     # The app's own failures, in the same report and in a section of their own:
     # a companion getting something wrong and the app raising are only
     # sometimes the same story.

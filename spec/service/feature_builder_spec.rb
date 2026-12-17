@@ -282,6 +282,14 @@ RSpec.describe FeatureBuilder do
       expect(described_class.asking(user)).to eq([build])
     end
 
+    it "links the PR when the build already has one" do
+      build.update!(pr_number: 42, pr_url: "https://github.com/x/pull/42")
+
+      described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601, "question" => "Keep both?" })
+
+      expect(thread.messages.last.body).to include("[PR #42](https://github.com/x/pull/42)")
+    end
+
     it "goes to the session when a message about the build is replied to" do
       described_class.update_from_mini!(build, { "waiting_at" => Time.current.iso8601, "question" => "Dark by default?" })
       asked = thread.messages.last

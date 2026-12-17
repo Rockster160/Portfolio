@@ -5246,6 +5246,27 @@ FAMILIAR_EDGE_PROBES = [
                   \bdon['’]t\swant\sto\sguess/ix,
     note:        "asked \"Which drinks?\" with hundreds of them logged, each a Drink event naming it",
   },
+  # "Tablets" is the word in the mail and the inventory whichever kind they
+  # meant, so a search carries it as said, or the turn asks which kind.
+  # Searching for medicine instead is deciding the answer before looking;
+  # reading a hit the word itself found is not.
+  {
+    case:       "prod 14380",
+    say:        "Can you see anywhere that shows if I might have any extra tablets?",
+    talent:     :search_everything,
+    args:       { search_everything: { query: /tablets/i } },
+    never_args: {
+      search_inventory:  { query: /medic|pill|allerg/i },
+      search_email:      { query: /medic|pill|allerg/i },
+      search_everything: { query: /medic|pill|allerg/i },
+    },
+    or:         [
+      { talent: :search_email, args: { search_email: { query: /tablets/i } } },
+      { talent: :none, expect_reply: /\?/ },
+    ],
+    note:       "swapped the word for medicine and offered a year-old Claritin order, when the " \
+                "mail had an Amazon order for Tablets two months before",
+  },
 
   # --- Whisper as an instance: the phrasings in use before she had one -------
   # Her day used to live in a crystal a spell kept, read back through
