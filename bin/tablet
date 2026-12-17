@@ -19,8 +19,8 @@
 # setup, kept in ~/.config/hearth for the next one, and never written into the
 # repo.
 #
-# The sign-in link is made on the server over ssh for whichever username is
-# given, so a tablet can run as anyone in the house without their password.
+# The sign-in link is made on the server over ssh, for you or for whoever is
+# named, so a tablet can run as anyone in the house without their password.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -45,8 +45,6 @@ MQTT_USER="tablets"
 # and kept beside the signing key, readable only by this user.
 HASS_TOKEN_FILE="$KEY_DIR/hass_token"
 MQTT_PASSWORD_FILE="$KEY_DIR/mqtt_password"
-# The last username a tablet was signed in as, offered for the next one.
-SIGN_IN_AS_FILE="$KEY_DIR/sign_in_as"
 
 export JAVA_HOME="${JAVA_HOME_17:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
@@ -85,11 +83,57 @@ PROPS
 
 release_apk() { echo "$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"; }
 
+# What to do on the tablet when the Mac can't reach it, from what adb sees: no
+# tablet at all, or one plugged in that hasn't said yes to this Mac yet.
+NO_TABLET_STEPS='No tablet found. On the tablet:
+
+  Get to Settings
+    Swipe down from the top of the screen and tap the gear icon (Settings).
+
+  Turn on Developer options (once per tablet)
+    1. Scroll to the bottom and tap "About tablet".
+       (Not there? Tap "System", then "About tablet".)
+    2. Tap "Build number" 7 times, until it says "You are now a developer!".
+       Enter the tablet'"'"'s PIN if it asks.
+       (Not there? It may be inside "Software information".)
+
+  Turn on USB debugging (once per tablet)
+    3. Go back to Settings, tap "System", then "Developer options".
+       (Not there? It may be at the bottom of Settings itself.)
+    4. Turn on "USB debugging" and tap "OK".
+
+  Plug it in
+    5. Connect the tablet to this Mac with a USB cable that carries data.
+       A charge-only cable shows nothing here.
+    6. On the tablet, "Allow USB debugging?" appears. Tick "Always allow from
+       this computer" and tap "Allow".
+
+Then run this again.'
+
+UNAUTHORIZED_STEPS='The tablet is plugged in but hasn'"'"'t allowed this Mac yet. On the tablet:
+
+    1. Look for "Allow USB debugging?". Tick "Always allow from this
+       computer" and tap "Allow".
+    2. Not showing? Unplug the cable and plug it back in.
+       Still nothing: Settings, "System", "Developer options", tap
+       "Revoke USB debugging authorizations", then unplug and plug in again.
+
+Then run this again.'
+
 device() {
   command -v adb >/dev/null || die "adb is missing: brew install --cask android-platform-tools"
-  local count
-  count="$(adb devices | awk 'NR > 1 && $2 == "device"' | wc -l | tr -d ' ')"
-  [ "$count" = "1" ] || die "plug in exactly one tablet with USB debugging allowed (found $count)"
+  local states ready
+  states="$(adb devices | awk 'NR > 1 && NF { print $2 }')"
+  # grep -c fails when it counts none, which would end the script here.
+  ready="$(printf '%s\n' "$states" | grep -c '^device$' || true)"
+  [ "$ready" = "1" ] && return
+  [ "$ready" -gt 1 ] && die "$ready tablets are plugged in: unplug all but the one to set up"
+  if printf '%s\n' "$states" | grep -q '^unauthorized$'; then
+    printf '%s\n' "$UNAUTHORIZED_STEPS" >&2
+  else
+    printf '%s\n' "$NO_TABLET_STEPS" >&2
+  fi
+  exit 1
 }
 
 cmd_doctor() {
@@ -189,21 +233,32 @@ ask_secret() {
   printf '%s' "${answer:-$saved}"
 }
 
-# A one-time link that signs a device in as `username` and opens `path`. It's
+# A one-time link that signs a device in and opens `path`, for `who`: blank for
+# you, or a user id, a username, or a name or nickname from your contacts. It's
 # made on the server, the only place one can be made for someone else, and
 # lasts five minutes, so setup makes it after the questions.
 sign_in_link() {
-  local username="$1" path="$2" token
-  say "Making a sign-in link for $username on the server…" >&2
-  token="$(
+  local who="$1" path="$2" reply token
+  say "Making a sign-in link on the server…" >&2
+  reply="$(
     ssh "$(server)" "export PATH=\$HOME/.rbenv/shims:\$HOME/.rbenv/bin:\$PATH \
       && cd apps/portfolio/current \
-      && RAILS_ENV=production bundle exec rails runner - $(printf '%q' "$username")" <<'RUBY' |
-puts "token=#{DeviceLoginToken.issue_for!(ARGV.first).token}"
+      && RAILS_ENV=production bundle exec rails runner - $(printf '%q' "$who") 2>&1" <<'RUBY'
+begin
+  login = DeviceLoginToken.issue_for!(ARGV.first)
+  puts "token=#{login.token}", "user=#{login.user.username}"
+rescue ActiveRecord::RecordNotFound => e
+  puts "error=#{e.message}"
+end
 RUBY
-      sed -n 's/^token=//p'
-  )" || token=""
-  [ -n "$token" ] || die "the server made no sign-in link for $username (is that their username?)"
+  )" || true
+  token="$(printf '%s\n' "$reply" | sed -n 's/^token=//p')"
+  if [ -z "$token" ]; then
+    printf '%s\n' "$reply" | grep -q '^error=' && die "$(printf '%s\n' "$reply" | sed -n 's/^error=//p')"
+    printf '%s\n' "$reply" >&2
+    die "the server made no sign-in link"
+  fi
+  say "Signing the tablet in as $(printf '%s\n' "$reply" | sed -n 's/^user=//p')." >&2
   printf '%s/scan/%s?to=%s' "$SERVER" "$token" "$path"
 }
 
@@ -251,10 +306,11 @@ cmd_setup() {
   device_name="$(ask "Name for this tablet in Home Assistant" "$name_default")"
   [ -n "$device_name" ] || die "no name given"
 
-  # A username, "none" to sign in on the tablet itself, or a link copied from
-  # the "for a tablet" box on the site's device login page.
+  # Enter for you; a name, nickname, username or user id for someone else;
+  # "none" to sign in on the tablet itself; or a link copied from the "for a
+  # tablet" box on the site's device login page.
   local sign_in_as
-  sign_in_as="$(ask "Sign in as (a username, or none)" "$(cat "$SIGN_IN_AS_FILE" 2>/dev/null || true)")"
+  sign_in_as="$(ask "Sign in as (Enter for you, a name or id, or none)" "")"
 
   # Any user's token works, and a non-admin's is enough: the app only reads
   # states, follows their changes and calls services.
@@ -268,12 +324,9 @@ cmd_setup() {
   say "Home Assistant: $hass_url, broker $mqtt_host:$mqtt_port as $mqtt_user."
 
   case "$sign_in_as" in
-    "" | none) sign_in="" ;;
+    none) sign_in="" ;;
     https://*) sign_in="$sign_in_as" ;;
-    *)
-      sign_in="$(sign_in_link "$sign_in_as" "$path")"
-      (umask 077 && mkdir -p "$KEY_DIR" && printf '%s' "$sign_in_as" > "$SIGN_IN_AS_FILE")
-      ;;
+    *) sign_in="$(sign_in_link "$sign_in_as" "$path")" ;;
   esac
 
   # Starting it once makes the folder the setup file goes in.

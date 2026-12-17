@@ -39,9 +39,23 @@ class DeviceLoginToken < ApplicationRecord
   # that runs as another person in the house. Nothing on the site calls this:
   # it's reached only from a console on the server (`bin/tablet setup` runs it
   # over ssh), so making one needs access to the server itself.
-  def self.issue_for!(username)
-    issue!(User.by_username(username).first!)
+  def self.issue_for!(who=nil)
+    issue!(person!(who))
   end
+
+  # Nothing means the owner, digits are a user id, and anything else is a
+  # username or a name the owner has for someone in their contacts (name or
+  # nickname), since few people in the house know their own username.
+  def self.person!(who)
+    who = who.to_s.strip
+    return User.me if who.blank?
+    return User.find(who) if who.match?(/\A\d+\z/)
+
+    found = User.by_username(who).first
+    found ||= User.me.contacts.where.not(friend_id: nil).name_find(who)&.friend
+    found || raise(ActiveRecord::RecordNotFound, "No user goes by #{who}")
+  end
+  private_class_method :person!
 
   # The QR link. Redeeming it is what signs the scanning device in.
   def self.claim_token(token)

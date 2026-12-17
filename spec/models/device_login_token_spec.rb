@@ -30,15 +30,42 @@ RSpec.describe DeviceLoginToken do
   end
 
   describe ".issue_for!" do
-    it "mints a token for the named user, whatever the case typed" do
-      chelsea = create(:user, username: "Chelsea")
+    let(:owner) { create(:user) }
+    let!(:chelsea) { create(:user, username: "Alchemibluum") }
 
-      token = described_class.issue_for!("chelsea")
+    before { allow(User).to receive(:me).and_return(owner) }
 
-      expect(described_class.claim_token(token.token)).to eq(chelsea)
+    def signs_in(who)
+      described_class.claim_token(described_class.issue_for!(who).token)
     end
 
-    it "raises for a name nobody has" do
+    it "is for the owner when no one is named" do
+      expect(signs_in(nil)).to eq(owner)
+      expect(signs_in("")).to eq(owner)
+    end
+
+    it "takes a user id" do
+      expect(signs_in(chelsea.id.to_s)).to eq(chelsea)
+    end
+
+    it "takes a username, whatever the case typed" do
+      expect(signs_in("alchemibluum")).to eq(chelsea)
+    end
+
+    it "takes the name or a nickname the owner has for them in their contacts" do
+      Contact.create!(user: owner, name: "Chelsea", nickname: "Chels, Babe", friend: chelsea)
+
+      expect(signs_in("chelsea")).to eq(chelsea)
+      expect(signs_in("babe")).to eq(chelsea)
+    end
+
+    it "skips a contact by that name who has no account" do
+      Contact.create!(user: owner, name: "Chelsea")
+
+      expect { described_class.issue_for!("chelsea") }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+
+    it "raises for a name nobody has, minting nothing" do
       expect { described_class.issue_for!("nobody-here") }.to raise_error(ActiveRecord::RecordNotFound)
       expect(described_class.count).to eq(0)
     end
