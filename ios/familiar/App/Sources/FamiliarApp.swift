@@ -4,22 +4,30 @@ import WidgetKit
 
 @main
 struct FamiliarApp: App {
+  #if os(macOS)
+  @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  #else
   @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  #endif
   @StateObject private var model = AppModel.shared
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some Scene {
+    #if os(macOS)
+    // One window, since the whole app is one web view and a view can only be in one. The Mac's
+    // coming to the front and going behind are the app delegate's.
+    Window("Arcana Familiar", id: "main") {
+      content
+        .frame(minWidth: 360, minHeight: 480)
+        .toolbar(removing: .title)
+    }
+    .defaultSize(width: 900, height: 760)
+    .commands { reloadCommands }
+    #else
     WindowGroup {
-      RootView()
-        .environmentObject(model)
-        .onOpenURL { model.handle(url: $0) }
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-          if let url = activity.webpageURL { model.handle(url: url) }
-        }
+      content
     }
     .onChange(of: scenePhase) { _, phase in
-      // The page can't tell a Mac window behind other apps from one being read, and only a page
-      // in front marks a thread read, which takes its notifications off the other devices.
       model.shell.emit("familiar:active", detail: ["active": phase == .active])
       switch phase {
       case .active: model.didBecomeActive()
@@ -29,15 +37,28 @@ struct FamiliarApp: App {
       default: break
       }
     }
-    .commands {
-      // On the Mac, and an iPad with a keyboard. Both shortcuts do the same full reload, the way
-      // a browser's ⌘R and ⇧⌘R both reload.
-      CommandGroup(after: .toolbar) {
-        Button("Reload Page") { model.reloadShortcut() }
-          .keyboardShortcut("r")
-        Button("Reload From Server") { model.reloadShortcut() }
-          .keyboardShortcut("r", modifiers: [.command, .shift])
+    .commands { reloadCommands }
+    #endif
+  }
+
+  private var content: some View {
+    RootView()
+      .environmentObject(model)
+      .onOpenURL { model.handle(url: $0) }
+      .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+        if let url = activity.webpageURL { model.handle(url: url) }
       }
+  }
+
+  /// On the Mac, and an iPad with a keyboard. Both shortcuts do the same full reload, the way a
+  /// browser's ⌘R and ⇧⌘R both reload.
+  @CommandsBuilder
+  private var reloadCommands: some Commands {
+    CommandGroup(after: .toolbar) {
+      Button("Reload Page") { model.reloadShortcut() }
+        .keyboardShortcut("r")
+      Button("Reload From Server") { model.reloadShortcut() }
+        .keyboardShortcut("r", modifiers: [.command, .shift])
     }
   }
 }
@@ -54,6 +75,9 @@ final class AppModel: ObservableObject {
   var route: DeepLink.Route? {
     didSet { if let route { apply(route) } }
   }
+  /// Brings the window back if it was closed. The Mac app keeps running without it, and a page it's
+  /// asked to open, from a notification say, should be seen.
+  var showWindow: () -> Void = {}
 
   var isShowingFamiliar: Bool {
     shell.webView.url.map { AppPages.familiarPage($0) == "chat" } ?? false
@@ -64,7 +88,7 @@ final class AppModel: ObservableObject {
     progress = PageProgress(webView: shell.webView)
     responsiveness = Responsiveness(webView: shell.webView)
     shell.handleAppURL = { AppModel.shared.handle(url: $0) }
-    shell.openExternally = { UIApplication.shared.open($0) }
+    shell.openExternally = { AppPlatform.open($0) }
     shell.sessionExpired = { AppModel.shared.reloadPage() }
     shell.loadFailed = { AppModel.shared.pageFailed($0) }
     shell.confirmPanel = { await SiteDialog.confirm($0) }
@@ -109,7 +133,7 @@ final class AppModel: ObservableObject {
       "device[name]": DeviceKind.deviceName,
       "device[platform]": DeviceKind.current.platform,
       "device[model]": DeviceKind.model,
-      "device[os_version]": UIDevice.current.systemVersion,
+      "device[os_version]": DeviceKind.osVersion,
       "device[app_version]": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1",
       "device[timezone]": TimeZone.current.identifier,
     ])
@@ -166,7 +190,7 @@ final class AppModel: ObservableObject {
 
   func handle(url: URL) {
     guard let route = DeepLink.parse(url) else {
-      UIApplication.shared.open(url)
+      AppPlatform.open(url)
       return
     }
     self.route = route
@@ -182,6 +206,7 @@ final class AppModel: ObservableObject {
 
   private func apply(_ route: DeepLink.Route) {
     guard signedIn else { return }
+    showWindow()
     switch route {
     case .home:
       shell.load(Self.homePath())
@@ -190,7 +215,7 @@ final class AppModel: ObservableObject {
     case .web(let path):
       // Another page opens where it lives, unless this phone is set to keep pages in the app.
       if let url = URL(string: path, relativeTo: AppIdentity.serverURL)?.absoluteURL, !WebShell.opensInApp(url) {
-        UIApplication.shared.open(url)
+        AppPlatform.open(url)
       } else {
         shell.load(path)
       }

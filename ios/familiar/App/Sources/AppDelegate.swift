@@ -1,13 +1,18 @@
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 import UserNotifications
 import WidgetKit
 
-final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+#if os(iOS)
+final class AppDelegate: NSObject, UIApplicationDelegate {
   func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
     UNUserNotificationCenter.current().delegate = self
     UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.baseCategories)
     BackgroundWork.register()
-    FeatureManager.shared.resumeEnabledFeatures(launchOptions: launchOptions)
+    FeatureManager.shared.resumeEnabledFeatures()
     if Session.isSignedIn {
       PushService.shared.register()
       // Recorded notes still on the phone go up even when iOS woke the app in the background.
@@ -48,9 +53,86 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     configuration.delegateClass = SceneDelegate.self
     return configuration
   }
+}
 
-  // MARK: Notifications
+final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+  func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+    Task {
+      await QuickActions.perform(shortcutItem)
+      completionHandler(true)
+    }
+  }
+}
+#else
+final class AppDelegate: NSObject, NSApplicationDelegate {
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    UNUserNotificationCenter.current().delegate = self
+    UNUserNotificationCenter.current().setNotificationCategories(NotificationActions.baseCategories)
+    FeatureManager.shared.resumeEnabledFeatures()
+    if Session.isSignedIn {
+      PushService.shared.register()
+      Task { await VoicePieceUploads.shared.flush() }
+    }
+  }
 
+  /// The Mac app keeps running with its window closed, so a call is still noticed and a push still
+  /// lands; the Dock icon brings the window back.
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+    false
+  }
+
+  /// Clicking the Dock icon with the window closed opens it again.
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    if !hasVisibleWindows { AppModel.shared.showWindow() }
+    return true
+  }
+
+  /// What the phone does on coming to the front, and the page told whether it's being looked at:
+  /// only a page in front marks a thread read, which takes its notifications off the other devices.
+  @MainActor
+  func applicationDidBecomeActive(_ notification: Notification) {
+    AppModel.shared.shell.emit("familiar:active", detail: ["active": true])
+    AppModel.shared.didBecomeActive()
+  }
+
+  @MainActor
+  func applicationDidResignActive(_ notification: Notification) {
+    AppModel.shared.shell.emit("familiar:active", detail: ["active": false])
+  }
+
+  /// The page keeps sending its own queue while another app is in front, so its copies are only
+  /// handed over when it can't any more.
+  @MainActor
+  func applicationWillTerminate(_ notification: Notification) {
+    Outbox.releaseHeld()
+  }
+
+  @MainActor
+  func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    QuickActions.dockMenu()
+  }
+
+  // MARK: Push registration
+
+  func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+    PushService.shared.didRegister(deviceToken)
+  }
+
+  func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+    ActivityLog.add("Push registration failed: \(error.localizedDescription)")
+  }
+
+  /// Silent pushes: dismissals, badge corrections, widgets to refresh, and a nudge to send anything
+  /// still queued.
+  func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+    Task { await PushService.shared.handleBackground(userInfo) }
+  }
+}
+#endif
+
+// MARK: Notifications
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
     let info = notification.request.content.userInfo
     NotificationLedger.record(identifier: notification.request.identifier, userInfo: info)
@@ -59,7 +141,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
       return [.list]
     }
     // A Message for the conversation already on screen doesn't need a banner over it.
-    if (info["channel"] as? String) == "familiar", AppModel.shared.isShowingFamiliar {
+    // The Mac's delegate is called off the main thread, the phone's on it.
+    let showingFamiliar = await MainActor.run { AppModel.shared.isShowingFamiliar }
+    if (info["channel"] as? String) == "familiar", showingFamiliar {
       return [.list]
     }
     return [.banner, .list, .sound]
@@ -67,26 +151,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
     await NotificationResponder.handle(response)
-  }
-}
-
-final class SceneDelegate: NSObject, UIWindowSceneDelegate {
-  /// On the Mac, the window is the page edge to edge, with no title bar above it, and never so
-  /// narrow that the site's phone layout breaks.
-  func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-    #if targetEnvironment(macCatalyst)
-    guard let windowScene = scene as? UIWindowScene else { return }
-    windowScene.titlebar?.titleVisibility = .hidden
-    windowScene.titlebar?.toolbar = nil
-    windowScene.sizeRestrictions?.minimumSize = CGSize(width: 360, height: 480)
-    #endif
-  }
-
-  func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
-    Task {
-      await QuickActions.perform(shortcutItem)
-      completionHandler(true)
-    }
   }
 }
 

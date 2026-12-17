@@ -98,7 +98,7 @@ struct AgendaWidgetView: View {
     switch family {
     case .systemSmall, .systemMedium: return 8
     case .systemLarge, .systemExtraLarge: return 20
-    case .accessoryRectangular: return 2
+    case _ where family.isLockScreen(.rectangular): return 2
     default: return 1
     }
   }
@@ -107,7 +107,7 @@ struct AgendaWidgetView: View {
   private var content: some View {
     let title = entry.configuration.title ?? entry.data?.title ?? "Agenda"
     switch family {
-    case .accessoryInline:
+    case _ where family.isLockScreen(.inline):
       if let next = items.first {
         // The title goes last, so it's what gets cut short.
         if let leave = departure(next) {
@@ -118,12 +118,12 @@ struct AgendaWidgetView: View {
       } else {
         Text("Nothing scheduled")
       }
-    case .accessoryCircular:
+    case _ where family.isLockScreen(.circular):
       VStack(spacing: 0) {
         Text("\(items.count)").font(SiteFont.arial(22, bold: true))
         Text("next").font(SiteFont.arial(9))
       }
-    case .accessoryRectangular:
+    case _ where family.isLockScreen(.rectangular):
       VStack(alignment: .leading, spacing: 1) {
         ForEach(items.prefix(capacity)) { item in
           Text(item.title).font(SiteFont.arial(15, bold: true)).lineLimit(1).widgetAccentable()
@@ -278,7 +278,7 @@ struct AgendaWidget: Widget {
     }
     .configurationDisplayName("Agenda")
     .description("What's coming up, from one agenda or all of them.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+    .supportedFamilies(WidgetFamily.offered([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge], lockScreen: [.rectangular, .circular, .inline]))
     .reloadsOnPush()
   }
 }

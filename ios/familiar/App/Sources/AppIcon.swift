@@ -1,4 +1,7 @@
+import Foundation
+#if os(iOS)
 import UIKit
+#endif
 
 /// The home-screen icon wears a pet: the one in the chat or hearth this device opens to, otherwise
 /// the person's own Familiar (the server works out which). Byte is the app's own icon; every other
@@ -9,7 +12,7 @@ import UIKit
 @MainActor
 enum AppIcon {
   static func wear(_ theme: String?) {
-    #if !targetEnvironment(macCatalyst)
+    #if os(iOS)
     let app = UIApplication.shared
     guard let theme, app.supportsAlternateIcons, app.applicationState == .active else { return }
     let name = available.contains("AppIcon-\(theme)") ? "AppIcon-\(theme)" : nil
@@ -20,6 +23,7 @@ enum AppIcon {
     #endif
   }
 
+  #if os(iOS)
   /// The alternate icons built into this copy of the app.
   private static var available: Set<String> {
     let keys = ["CFBundleIcons", "CFBundleIcons~ipad"]
@@ -30,4 +34,5 @@ enum AppIcon {
     }
     return Set(names)
   }
+  #endif
 }

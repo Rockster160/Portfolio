@@ -1,10 +1,14 @@
+#if os(iOS)
 import ActivityKit
 import BackgroundTasks
+import UIKit
+#else
+import AppKit
+#endif
 import Contacts
 import CoreBluetooth
 import CoreLocation
 import EventKit
-import UIKit
 import UserNotifications
 import WidgetKit
 
@@ -86,7 +90,7 @@ final class FeatureManager {
     case .push, .actionableNotifications:
       return await PushService.shared.enable()
     case .liveActivities:
-      #if targetEnvironment(macCatalyst)
+      #if os(macOS)
       return false
       #else
       return ActivityAuthorizationInfo().areActivitiesEnabled
@@ -94,8 +98,7 @@ final class FeatureManager {
     case .alarms:
       return await AlarmBridge.requestAuthorization()
     case .location:
-      let status = await LocationService.shared.requestAlways()
-      return status == .authorizedAlways || status == .authorizedWhenInUse
+      return LocationService.allowed(await LocationService.shared.requestAlways())
     case .health:
       return await HealthService.shared.requestAuthorization()
     case .calendar:
@@ -144,9 +147,9 @@ final class FeatureManager {
   private func stop(_ feature: Feature) {
     switch feature {
     case .push:
-      UIApplication.shared.unregisterForRemoteNotifications()
+      AppPlatform.unregisterForPush()
     case .liveActivities:
-      #if !targetEnvironment(macCatalyst)
+      #if !os(macOS)
       Task {
         for activity in Activity<TimerActivityAttributes>.activities { await activity.end(nil, dismissalPolicy: .immediate) }
       }
@@ -154,7 +157,7 @@ final class FeatureManager {
     case .alarms:
       Task { await AlarmBridge.cancelMissing(keeping: []) }
     case .hotLinks:
-      UIApplication.shared.shortcutItems = []
+      QuickActions.refresh()
     case .battery:
       BatteryMonitor.shared.stop()
     case .bluetoothBattery:
@@ -178,7 +181,7 @@ final class FeatureManager {
 
   /// Everything that was on last time starts again at launch — including a relaunch by iOS for a
   /// location event or a background upload, when there's no UI at all.
-  nonisolated func resumeEnabledFeatures(launchOptions: [UIApplication.LaunchOptionsKey: Any]?) {
+  nonisolated func resumeEnabledFeatures() {
     Task { @MainActor in
       TimerSync.observeTokens()
       for feature in enabled { start(feature) }
@@ -227,11 +230,9 @@ enum Permissions {
     case .alarms:
       return AlarmBridge.authorizationState
     case .location:
-      switch LocationService.shared.manager.authorizationStatus {
-      case .authorizedAlways, .authorizedWhenInUse: return .granted
-      case .denied, .restricted: return .denied
-      default: return .undetermined
-      }
+      let status = LocationService.shared.manager.authorizationStatus
+      if LocationService.allowed(status) { return .granted }
+      return [.denied, .restricted].contains(status) ? .denied : .undetermined
     case .health:
       return await HealthService.shared.authorizationState()
     case .calendar:
@@ -289,11 +290,14 @@ enum Permissions {
 
 /// Background refresh: the system wakes the app now and then to send anything queued and catch up
 /// the syncs. A backstop behind the pushes and change notifications, never the main mechanism.
+///
+/// Only the phone's: the Mac app keeps running with its window closed, so it's never woken.
 enum BackgroundWork {
   static let refreshId = "com.ardesian.arcana-familiar.refresh"
   static let flushId = "com.ardesian.arcana-familiar.flush"
 
   static func register() {
+    #if os(iOS)
     BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshId, using: nil) { task in
       schedule()
       let work = Task { @MainActor in
@@ -309,9 +313,11 @@ enum BackgroundWork {
       }
       task.expirationHandler = { work.cancel() }
     }
+    #endif
   }
 
   static func schedule() {
+    #if os(iOS)
     let refresh = BGAppRefreshTaskRequest(identifier: refreshId)
     refresh.earliestBeginDate = Date().addingTimeInterval(30 * 60)
     try? BGTaskScheduler.shared.submit(refresh)
@@ -320,20 +326,26 @@ enum BackgroundWork {
       flush.requiresNetworkConnectivity = true
       try? BGTaskScheduler.shared.submit(flush)
     }
+    #endif
   }
 }
 
-/// Home Screen quick actions: the hot links picked for the app icon's menu.
+/// The hot links picked for the app icon's menu: the Home Screen's quick actions on the phone, the
+/// Dock icon's menu on the Mac.
 enum QuickActions {
+  #if os(iOS)
   static var pending: UIApplicationShortcutItem?
+  #endif
+
+  @MainActor
+  static var links: [HotLink] {
+    Feature.hotLinks.isEnabled ? HotLink.links(HotLink.places.phoneMenu) : []
+  }
 
   @MainActor
   static func refresh() {
-    guard Feature.hotLinks.isEnabled else {
-      UIApplication.shared.shortcutItems = []
-      return
-    }
-    UIApplication.shared.shortcutItems = HotLink.links(HotLink.places.phoneMenu).map { link in
+    #if os(iOS)
+    UIApplication.shared.shortcutItems = links.map { link in
       UIApplicationShortcutItem(
         type: "hot-link",
         localizedTitle: link.title,
@@ -342,18 +354,59 @@ enum QuickActions {
         userInfo: ["id": link.id as NSString],
       )
     }
+    #endif
   }
 
   @MainActor
-  static func perform(_ item: UIApplicationShortcutItem) async {
-    guard let id = item.userInfo?["id"] as? String, let link = HotLink.all.first(where: { $0.id == id }) else { return }
+  static func perform(id: String) async {
+    guard let link = HotLink.all.first(where: { $0.id == id }) else { return }
     await AppModel.shared.run(link.pressed, title: link.title, source: "hot_link")
   }
 
+  #if os(iOS)
+  @MainActor
+  static func perform(_ item: UIApplicationShortcutItem) async {
+    guard let id = item.userInfo?["id"] as? String else { return }
+    await perform(id: id)
+  }
+  #endif
+
   @MainActor
   static func performPending() async {
+    #if os(iOS)
     guard let item = pending else { return }
     pending = nil
     await perform(item)
+    #endif
+  }
+
+  #if os(macOS)
+  /// Read each time the Dock icon's menu opens, so it's never behind the settings.
+  @MainActor
+  static func dockMenu() -> NSMenu? {
+    let links = links
+    guard !links.isEmpty else { return nil }
+    let menu = NSMenu()
+    for link in links {
+      let item = NSMenuItem(title: link.title, action: #selector(DockMenuTarget.pressed(_:)), keyEquivalent: "")
+      item.target = DockMenuTarget.shared
+      item.representedObject = link.id
+      item.image = PlatformImage.symbol(link.icon)
+      menu.addItem(item)
+    }
+    return menu
+  }
+  #endif
+}
+
+#if os(macOS)
+/// What a Dock menu item calls, since a menu item needs an object to send its action to.
+final class DockMenuTarget: NSObject {
+  static let shared = DockMenuTarget()
+
+  @objc func pressed(_ item: NSMenuItem) {
+    guard let id = item.representedObject as? String else { return }
+    Task { @MainActor in await QuickActions.perform(id: id) }
   }
 }
+#endif

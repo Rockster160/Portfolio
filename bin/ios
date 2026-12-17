@@ -91,12 +91,13 @@ if [[ "${2:-}" == "check" ]]; then
   status=0
   compile "Simulator" -project "$app/$check.xcodeproj" -scheme "$project" \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$derived" || status=1
-  if grep -q "SUPPORTS_MACCATALYST: YES" "$app/project.yml"; then
+  if grep -q "supportedDestinations: \[.*macOS" "$app/project.yml"; then
     compile "Mac" -project "$app/$check.xcodeproj" -scheme "$project" \
-      -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$derived" \
+      -destination 'generic/platform=macOS' -derivedDataPath "$derived" \
       CODE_SIGNING_ALLOWED=NO IOS_CHECK=1 || status=1
     lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-    for built in "$derived"/Build/Products/*-maccatalyst/*.app; do
+    # A macOS build's products sit in a folder named for the configuration alone.
+    for built in "$derived"/Build/Products/{Debug,Release}/*.app; do
       [[ -e "$built" ]] || continue
       "$lsregister" -u "$built" 2>/dev/null || true
       rm -rf "$built"

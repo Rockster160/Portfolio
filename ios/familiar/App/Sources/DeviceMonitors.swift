@@ -1,5 +1,4 @@
 import CoreLocation
-import UIKit
 
 /// Location from iOS itself: significant moves, visits (arrived / left), and your saved places as
 /// monitored regions. Each invokes `ios_location`, timestamped when iOS saw it.
@@ -14,8 +13,20 @@ final class LocationService: NSObject, CLLocationManagerDelegate, @unchecked Sen
   override init() {
     super.init()
     manager.delegate = self
+    #if os(iOS)
     manager.pausesLocationUpdatesAutomatically = true
     manager.activityType = .other
+    #endif
+  }
+
+  /// Whether location may be read at all. A Mac's one answer is Always; the phone's While Using is
+  /// enough to start, with Always asked for next.
+  static func allowed(_ status: CLAuthorizationStatus) -> Bool {
+    #if os(iOS)
+    return status == .authorizedAlways || status == .authorizedWhenInUse
+    #else
+    return status == .authorizedAlways
+    #endif
   }
 
   /// iOS's first prompt never offers Always Allow. Asking for Always straight after "While Using"
@@ -26,9 +37,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate, @unchecked Sen
     if manager.authorizationStatus == .notDetermined {
       _ = await awaitAuthorization { self.manager.requestWhenInUseAuthorization() }
     }
+    #if os(iOS)
     if manager.authorizationStatus == .authorizedWhenInUse {
       _ = await awaitAuthorization(timeout: 15) { self.manager.requestAlwaysAuthorization() }
     }
+    #endif
     return manager.authorizationStatus
   }
 
@@ -47,8 +60,10 @@ final class LocationService: NSObject, CLLocationManagerDelegate, @unchecked Sen
 
   func start() {
     let preferences = Preferences.current
+    #if os(iOS)
     manager.allowsBackgroundLocationUpdates = manager.authorizationStatus == .authorizedAlways
     manager.showsBackgroundLocationIndicator = false
+    #endif
     manager.startMonitoringSignificantLocationChanges()
     switch preferences.locationMode {
     case .significant:

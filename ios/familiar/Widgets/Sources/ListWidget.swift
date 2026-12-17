@@ -83,7 +83,7 @@ struct ListWidgetView: View {
     case .systemSmall: return 7
     case .systemMedium: return 7 - buttons
     case .systemLarge, .systemExtraLarge: return 19 - buttons
-    case .accessoryRectangular: return 3
+    case _ where family.isLockScreen(.rectangular): return 3
     default: return 4
     }
   }
@@ -95,18 +95,18 @@ struct ListWidgetView: View {
   @ViewBuilder
   private func content(_ data: ListWidgetData) -> some View {
     let open = items(data)
-    if family == .accessoryRectangular {
+    if family.isLockScreen(.rectangular) {
       VStack(alignment: .leading, spacing: 1) {
         Text(data.name).font(SiteFont.arial(15, bold: true)).widgetAccentable()
         ForEach(open.prefix(capacity)) { Text("• \($0.name)").font(SiteFont.arial(12)).lineLimit(1) }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
-    } else if family == .accessoryCircular {
+    } else if family.isLockScreen(.circular) {
       VStack(spacing: 0) {
         Text("\(open.count)").font(SiteFont.arial(22, bold: true))
         Text(data.name).font(SiteFont.arial(9)).lineLimit(1)
       }
-    } else if family == .accessoryInline {
+    } else if family.isLockScreen(.inline) {
       Text("\(data.name): \(open.count)")
     } else {
       VStack(alignment: .leading, spacing: 3) {
@@ -183,7 +183,7 @@ struct ListWidget: Widget {
     }
     .configurationDisplayName("List")
     .description("A list, checkable in place, with its buttons.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline])
+    .supportedFamilies(WidgetFamily.offered([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge], lockScreen: [.rectangular, .circular, .inline]))
     .reloadsOnPush()
   }
 }

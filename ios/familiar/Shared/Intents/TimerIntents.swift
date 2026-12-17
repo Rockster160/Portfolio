@@ -1,5 +1,5 @@
 // The buttons on a timer's Live Activity, which the Mac doesn't have.
-#if !targetEnvironment(macCatalyst)
+#if !os(macOS)
 import ActivityKit
 import AppIntents
 import Foundation

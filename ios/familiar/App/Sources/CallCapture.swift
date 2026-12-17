@@ -1,5 +1,5 @@
 import AVFoundation
-#if targetEnvironment(macCatalyst)
+#if os(macOS)
 import ScreenCaptureKit
 #endif
 
@@ -20,7 +20,7 @@ final class CallCapture: NSObject, @unchecked Sendable {
     var errorDescription: String? {
       switch self {
       case .noDisplay: return "There's no display to hear the call through."
-      case .unavailable: return "Hearing a call needs macOS 15.2 or later."
+      case .unavailable: return "Hearing a call needs a Mac."
       }
     }
   }
@@ -42,8 +42,7 @@ final class CallCapture: NSObject, @unchecked Sendable {
   /// helper process with the browser's id at the front of its own). With none, everything the Mac
   /// plays but Familiar: a call listened to by hand that no app was noticed for.
   func start(bundle: String?) async throws {
-    #if targetEnvironment(macCatalyst)
-    guard #available(macCatalyst 18.2, *) else { throw CaptureError.unavailable }
+    #if os(macOS)
     if capturing { return }
     let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
     guard let display = content.displays.first else { throw CaptureError.noDisplay }
@@ -80,8 +79,8 @@ final class CallCapture: NSObject, @unchecked Sendable {
       return current
     }
     mix.clear()
-    #if targetEnvironment(macCatalyst)
-    if #available(macCatalyst 18.2, *), let stream = stream as? SCStream {
+    #if os(macOS)
+    if let stream = stream as? SCStream {
       Task { try? await stream.stopCapture() }
     }
     #endif
@@ -94,8 +93,7 @@ final class CallCapture: NSObject, @unchecked Sendable {
   }
 }
 
-#if targetEnvironment(macCatalyst)
-@available(macCatalyst 18.2, *)
+#if os(macOS)
 extension CallCapture: SCStreamOutput, SCStreamDelegate {
   func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
     guard type == .audio, sampleBuffer.isValid,

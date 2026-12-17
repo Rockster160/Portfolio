@@ -30,12 +30,13 @@ Widgets and Live Activities can't be web pages, so they draw with the site's pal
 
 ## iPhone, iPad and Mac
 
-One app runs on all three: universal for iPhone and iPad, and on the Mac through Mac Catalyst,
-laid out at the Mac's own size. Each signs in as its own device with its own settings page, filed
-under `platform` (`ios`, `ipados`, `macos`), and tells the server what it can't run at all
-(`unavailable`), which its page then leaves out: the Mac has no Live Activities, AlarmKit or
-Health, so a timer reaches it as a notification. Code for the iPhone and iPad alone sits behind
-`#if !targetEnvironment(macCatalyst)`.
+One set of targets builds for all three: universal for iPhone and iPad, and a native macOS app
+(`supportedDestinations: [iOS, macOS]`), laid out at the Mac's own size. Each signs in as its own
+device with its own settings page, filed under `platform` (`ios`, `ipados`, `macos`), and tells
+the server what it can't run at all (`unavailable`), which its page then leaves out: the Mac has
+no Live Activities, AlarmKit or Health, so a timer reaches it as a notification. Code for the Mac
+alone sits behind `#if os(macOS)`, and the system calls that differ are said once in
+`Shared/Core/Platform.swift` and `App/Sources/AppPlatform.swift`.
 
 Each device opens to what its page sets under **Opens to**: Familiar, another chat, or a hearth
 (`AppModel.homePath`).
