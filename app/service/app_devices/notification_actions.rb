@@ -40,7 +40,9 @@ module AppDevices
     def for_summons(summons)
       options = Array.wrap(summons.options).map { |option| option.to_h.stringify_keys }
       questions = options.reject { |option| %w[hidden hint].include?(option["type"].to_s) }
-      return shortcuts_for(summons, options) unless questions.one?
+      unless questions.one?
+        return shortcuts_for(summons, options).presence || prefilled_for(summons, questions)
+      end
 
       question = questions.first
       answer = { kind: :summons, summons_id: summons.id, question: question["question"].to_s }
@@ -88,6 +90,48 @@ module AppDevices
 
       answer = { kind: :summons, summons_id: summons.id, question: question["question"].to_s }
       { actions: actions, answer: answer }
+    end
+
+    # A form whose other questions already hold their answers ("Who did it?"
+    # beside a time that's already right) is one tap from done, so the one
+    # question a tap settles gets buttons, and a tap sends the rest as they
+    # stand (see prefilled_answers).
+    def prefilled_for(summons, questions)
+      tappable = questions.select { |question| tappable?(question) }
+      return {} unless tappable.one?
+
+      question = tappable.first
+      {
+        actions: choices_for(question).map { |choice|
+          { id: "choice-#{choice}", title: title_for(choice), value: choice.to_s }
+        },
+        answer:  {
+          kind:       :summons,
+          summons_id: summons.id,
+          question:   question["question"].to_s,
+          prefilled:  true,
+        },
+      }
+    end
+
+    # What the form would send untouched for every question but `except`: each
+    # default, the ticked boxes of a row of them, and nothing for one left
+    # empty.
+    def prefilled_answers(summons, except:)
+      Array.wrap(summons.options).each_with_object({}) { |option, answers|
+        option = option.to_h.stringify_keys
+        question = option["question"].to_s
+        next if question.empty? || question == except.to_s || option["type"].to_s == "hint"
+
+        value = option["default"].presence || Array(option["selected"]).presence
+        answers[question] = value unless value.nil?
+      }
+    end
+
+    def tappable?(question)
+      return false unless SINGLE_TAP_SUMMONS_TYPES.include?(question["type"].to_s)
+
+      choices_for(question).length.between?(1, MAX)
     end
 
     # A checkbox's answers are true and false, which read as Yes and No.

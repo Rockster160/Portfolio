@@ -50,6 +50,7 @@ RSpec.describe Familiar::SummonsDelivery do
         title: "Who did: Puppy Down?",
         tag:   "familiar-#{message.id}",
         users: [user],
+        data:  hash_including(answer: hash_including(summons_id: summons.id, question: "Who did it?")),
       )
     end
 
