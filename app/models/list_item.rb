@@ -34,6 +34,9 @@ class ListItem < ApplicationRecord
 
   belongs_to :list
   belongs_to :section, optional: true
+  # The change ledger outlives a hard-deleted item: its uuid still has to answer
+  # a replayed change as a duplicate, it just no longer has an item to name.
+  has_many :list_changes, dependent: :nullify
 
   before_save :set_sort_order, :normalize_values, :stamp_checked_at
   after_commit :broadcast_commit

@@ -366,8 +366,8 @@ GEM
     pry-byebug (3.10.1)
       byebug (~> 11.0)
       pry (>= 0.13, < 0.15)
-    pry-rails (0.3.9)
-      pry (>= 0.10.4)
+    pry-rails (0.3.11)
+      pry (>= 0.13.0)
     psych (5.5.0)
       date
       stringio
@@ -666,7 +666,7 @@ DEPENDENCIES
   prawn (~> 2.5)
   pretty_logger (= 1.4.6)
   pry-byebug (= 3.10.1)
-  pry-rails (= 0.3.9)
+  pry-rails (= 0.3.11)
   puma (= 5.6.4)
   rack-attack
   rails (= 8.0.5.2)

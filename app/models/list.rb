@@ -21,6 +21,8 @@ class List < ApplicationRecord
 
   attr_accessor :do_not_broadcast, :response
 
+  # Ahead of the items, so their nullify has nothing left to touch.
+  has_many :list_changes, dependent: :delete_all
   has_many :list_items, -> { ordered }, dependent: :destroy
   has_many :deleted_list_items, -> { ordered.with_deleted }, class_name: "ListItem", dependent: :destroy
   has_many :sections, -> { order(sort_order: :desc) }, dependent: :destroy
@@ -363,7 +365,9 @@ class List < ApplicationRecord
   # `changed: false` is a page asking for the list as it stands (a page that
   # just connected), which moves no version and wakes no widget.
   def broadcast!(changed: true)
-    return if do_not_broadcast
+    # A list being destroyed takes its items with it, and each of those commits
+    # tries to announce the list it came from, which is frozen by then.
+    return if do_not_broadcast || destroyed?
 
     reset_snapshot_associations
     bump_version! if changed

@@ -95,4 +95,18 @@ RSpec.describe ListChanges do
       apply(kind: "add", name: "Jam")
     }.to(change { list.reload.version })
   end
+
+  it "lets an item that came in through a change be deleted for good, and still knows the change", :aggregate_failures do
+    add = list_change(kind: "add", name: "Eggs")
+    item = ListItem.find(described_class.apply!(user, add)[:item_id])
+
+    expect { item.destroy! }.not_to raise_error
+    expect(described_class.apply!(user, add)).to include(duplicate: true, item_id: nil)
+  end
+
+  it "lets a list with changes be deleted" do
+    apply(kind: "add", name: "Flour")
+
+    expect { list.destroy! }.not_to raise_error
+  end
 end
