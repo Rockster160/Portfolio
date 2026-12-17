@@ -58,3 +58,15 @@ gitignore*
 # Xcode build output records the shell environment, secrets included, for every app folder.
 ios/**/build/
 ios/**/DerivedData/
+
+# Android build output and the machine's own SDK path. The release signing key
+# lives outside the repo, in ~/.config/hearth (see bin/tablet).
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+android/local.properties
+# The released tablet app and its version.json: `bin/tablet publish` copies them
+# to a Capistrano linked dir on the server, so a 5 MB binary per release never
+# enters git history.
+public/hearth_app/

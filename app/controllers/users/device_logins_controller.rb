@@ -5,7 +5,11 @@ class Users::DeviceLoginsController < ApplicationController
   # "New code" link is just this page again.
   def show
     @device_login = DeviceLoginToken.issue!(current_user)
-    @claim_url    = device_login_claim_url(@device_login.token)
+    # Where the signed-in device goes next: a page on this site only. Set when
+    # the link is for a wall tablet (`bin/tablet setup`), which takes the link as
+    # text, so the page shows it to copy.
+    @destination  = url_from(params[:to])
+    @claim_url    = device_login_claim_url(@device_login.token, to: @destination)
     # A standalone SVG leads with an XML prologue, which is not valid inline in
     # an HTML document — the <svg> element on its own is. Keep from <svg on.
     @qr_svg = Qr.to_svg(@claim_url, level: :m, module_size: 8)[/<svg\b.*/m]
@@ -31,6 +35,6 @@ class Users::DeviceLoginsController < ApplicationController
     end
 
     sign_in user
-    redirect_to root_path, notice: "Signed in as #{user.username}."
+    redirect_to url_from(params[:to]) || root_path, notice: "Signed in as #{user.username}."
   end
 end

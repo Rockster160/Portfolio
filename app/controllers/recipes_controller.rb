@@ -80,6 +80,25 @@ class RecipesController < ApplicationController
     render layout: "print"
   end
 
+  # POST /recipes/:id/send_to_kitchen - opens this recipe on the household's
+  # kitchen tablet, marked for the kitchen or not.
+  def send_to_kitchen
+    unless user_signed_in?
+      return redirect_to(@recipe, alert: "Sign in to send a recipe to the kitchen.")
+    end
+
+    KitchenSend.send!(user: current_user, recipe: @recipe)
+    respond_to do |format|
+      format.html { redirect_to @recipe, notice: "Sent to the kitchen." }
+      format.json { head :no_content }
+    end
+  rescue KitchenSend::Refused => e
+    respond_to do |format|
+      format.html { redirect_to @recipe, alert: "Couldn't send it: #{e.message}." }
+      format.json { render json: { error: e.message }, status: :unprocessable_entity }
+    end
+  end
+
   def export_to_list
     list = List.find(params[:list_id])
 

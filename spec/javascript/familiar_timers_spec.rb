@@ -5,9 +5,9 @@ require "rails_helper"
 RSpec.describe "Familiar timer chips" do
   let(:result) { JsRunner.output("spec/javascript/familiar_timers_runner.js") }
 
-  # A cancel is a request, and the chip only goes when the server says so: a
-  # chip removed on the gesture alone leaves a live timer nobody is expecting,
-  # which the next load puts back and which rings anyway.
+  # A cancel shows at once and waits in a queue that survives a reload, so a
+  # wall screen with no connection still cancels: the chip only comes back when
+  # the server turns the cancel down.
   describe "cancelling" do
     it "puts an × on every live chip, saying which timer it cancels" do
       expect(result["after_flash_clears"].first["closes"]).to be(true)
@@ -15,10 +15,24 @@ RSpec.describe "Familiar timer chips" do
       expect(result["close_aria"]).to eq("Cancel Quiet time")
     end
 
-    # There is no toast in Familiar, so the chip staying, flashed, IS the message.
-    it "keeps the timer on screen, flashed, when the DELETE never lands", :aggregate_failures do
-      expect(result["failed_requests"]).to eq(["DELETE /familiar/timers/94"])
-      expect(result["after_failed_cancel"].sole).to include("id" => 94, "pending" => "cancel-failed")
+    it "takes the chip off at once with no connection, and keeps it off across a reload",
+      :aggregate_failures do
+      expect(result["offline_requests"]).to eq(["DELETE /familiar/timers/94"])
+      expect(result["after_offline_cancel"]).to be_empty
+      expect(result["after_offline_reload"]).to be_empty
+    end
+
+    it "sends the waiting cancel once the connection is back, saying when it was made",
+      :aggregate_failures do
+      expect(result["back_online_requests"].first).to eq("DELETE /familiar/timers/94")
+      expect(result["back_online_body"]).to include("client_mutation_id", "client_pressed_at", "client_sent_clock")
+      expect(result["after_back_online"]).to be_empty
+    end
+
+    # There is no toast in Familiar, so the chip coming back, flashed, IS the message.
+    it "brings the timer back, flashed, when the server turns the cancel down", :aggregate_failures do
+      expect(result["refused_requests"]).to eq(["DELETE /familiar/timers/94"])
+      expect(result["after_refused_cancel"].sole).to include("id" => 94, "pending" => "cancel-failed")
     end
 
     it "settles back to an ordinary live chip once the flash is done" do
@@ -30,14 +44,8 @@ RSpec.describe "Familiar timer chips" do
       expect(result["after_ok_cancel"]).to be_empty
     end
 
-    # A second × would send a second DELETE and a tap would pause a timer on its
-    # way out, so a chip mid-cancel takes no taps at all.
-    it "marks the chip as going while the request is out, and takes no further taps", :aggregate_failures do
-      expect(result["in_flight"].sole).to include(
-        "pending" => "cancel",
-        "wired"   => false,
-        "closes"  => false,
-      )
+    it "leaves nothing to cancel twice while the request is out", :aggregate_failures do
+      expect(result["in_flight"]).to be_empty
       expect(result["second_cancel"]).to be(false)
       expect(result["second_cancel_requests"]).to be_empty
       expect(result["after_release"]).to be_empty
@@ -47,6 +55,28 @@ RSpec.describe "Familiar timer chips" do
     # goes through it, so that has to clear the chip exactly as the × does.
     it "drops a chip the server says is archived" do
       expect(result["after_archived_broadcast"]).to be_empty
+    end
+  end
+
+  describe "a pause with no connection" do
+    it "shows paused at once and goes out with when it was tapped", :aggregate_failures do
+      expect(result["offline_pause"]).to eq(["paused"])
+      expect(result["offline_pause_body"]).to include("client_pressed_at", "client_mutation_id")
+    end
+  end
+
+  # The screen that started a timer acts for it at zero, connection or not: the
+  # end is reported keyed by its end time, a chained timer shows counting, and a
+  # timer another screen started only rings.
+  describe "a timer this screen started reaching zero" do
+    it "reports the end once, for its own timer only", :aggregate_failures do
+      expect(result["ended_queued"]).to eq(["/familiar/timers/96/ended"])
+      expect(result["ended_body_end_at"]).to be(true)
+    end
+
+    it "starts the chained timer on the spot", :aggregate_failures do
+      expect(result["chained_before"]).to eq("1:00")
+      expect(result["chained_after"]).to match(/\A0:5\d\z/)
     end
   end
 

@@ -141,7 +141,11 @@ module Familiar
       conversation = runnable_conversation
       return render(json: { error: "conversation not found" }, status: :not_found) if conversation.nil?
 
-      Familiar::Rituals.run!(run_ritual, conversation: conversation)
+      # A hearth's press can arrive twice when its answer was lost; the repeat
+      # answers the same and runs nothing.
+      if HearthSync.first_press?(params[:client_mutation_id], kind: :ritual)
+        Familiar::Rituals.run!(run_ritual, conversation: conversation)
+      end
       render json: run_ritual.serialize_for_client
     end
 

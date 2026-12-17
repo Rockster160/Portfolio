@@ -124,10 +124,19 @@ class ChoreCompletionsController < ApplicationController
     # Pressed on a hearth in a shared room: whoever's signed in there isn't
     # necessarily who did it, so it's done by nobody yet and the hearth's owner
     # is asked. The tapped chore, not this person's half of it - nobody is named.
-    if (hearth = asking_hearth) && (summons = ChoreWhoDidIt.ask!(hearth.user, tapped, at: completed_at))
-      stand_in = ChoreCompletion.find(summons.params["completion_id"])
-      render json: response_payload(tapped, stand_in).merge(anonymous: true), status: :created
-      return
+    # A replay of the same press answers with the stand-in it already made, so
+    # the household isn't asked twice.
+    mutation_id = params[:client_mutation_id].presence
+    if (hearth = asking_hearth)
+      asked = mutation_id && hearth.user.chore_completions.find_by(client_mutation_id: mutation_id)
+      return render(json: response_payload(tapped, asked).merge(anonymous: true, deduped: true)) if asked
+
+      if (summons = ChoreWhoDidIt.ask!(hearth.user, tapped, at: completed_at))
+        stand_in = ChoreCompletion.find(summons.params["completion_id"])
+        stand_in.update_column(:client_mutation_id, mutation_id) if mutation_id
+        render json: response_payload(tapped, stand_in).merge(anonymous: true), status: :created
+        return
+      end
     end
 
     # Queue-first replays POST the same body twice if the response of
@@ -135,7 +144,6 @@ class ChoreCompletionsController < ApplicationController
     # if we already have a completion for this user with that id, return
     # the same shape the original POST returned. No new row, no double
     # payout, no double invocation.
-    mutation_id = params[:client_mutation_id].presence
     if mutation_id && (existing = doer.chore_completions.find_by(client_mutation_id: mutation_id))
       render json: response_payload(existing.chore, existing).merge(
         skipped:        existing.payout_skipped,
@@ -443,18 +451,12 @@ class ChoreCompletionsController < ApplicationController
   # when it finally syncs at 3pm — or 3 weeks later, if that's how long
   # the queue had to wait for connectivity / re-auth.
   #
-  # Only sanity check: reject obvious future timestamps (clock skew >5m).
-  # We do NOT cap historical depth — the offline queue must never lose
-  # an event, even if syncing weeks late.
+  # A wall tablet's press also says how far its clock can be trusted, and an
+  # untrusted one is corrected from the server's (HearthSync.pressed_at). We do
+  # NOT cap historical depth — the offline queue must never lose an event, even
+  # if syncing weeks late.
   def parse_client_time(raw)
-    return nil if raw.blank?
-
-    t = Time.iso8601(raw.to_s)
-    return nil if t > 5.minutes.from_now
-
-    t
-  rescue ArgumentError
-    nil
+    HearthSync.pressed_at(params, legacy: raw)
   end
 
   # Streak rebuild after a destroy now lives on ChoreStreak.rebuild_for! so the

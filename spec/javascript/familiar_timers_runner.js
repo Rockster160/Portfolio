@@ -7,16 +7,24 @@
 // synthetic click on the chip's ×, and `fetch` is a script set per step so a
 // DELETE can be made to fail on demand.
 
-// The module warns on a failed cancel, which this file causes on purpose.
 console.warn = () => {};
 
 const requests = [];
+const bodies = [];
 let fetchPlan = () => ({ ok: true, json: async () => ({}) });
+
+// A response the way fetch gives one: the module reads `json()` for its own
+// GETs and `text()` for the taps it queues.
+function answered(res) {
+  if (res instanceof Error || res.text) return res;
+  return { status: 200, ...res, text: async () => JSON.stringify((await res.json?.()) ?? null) };
+}
 
 globalThis.fetch = async (url, opts = {}) => {
   const method = opts.method || "GET";
   requests.push(`${method} ${url}`);
-  const res = fetchPlan(url, method);
+  if (opts.body) bodies.push({ url, method, body: JSON.parse(opts.body) });
+  const res = answered(fetchPlan(url, method));
   if (res instanceof Error) throw res;
   return res;
 };
@@ -25,6 +33,7 @@ globalThis.localStorage = {
   store: {},
   getItem(k) { return this.store[k] ?? null; },
   setItem(k, v) { this.store[k] = String(v); },
+  removeItem(k) { delete this.store[k]; },
 };
 
 // Timers the module schedules. Held rather than run, so the runner decides when
@@ -40,6 +49,7 @@ globalThis.window = {
   },
   addEventListener: () => {},
   removeEventListener: () => {},
+  localStorage: globalThis.localStorage,
   innerWidth:  400,
   innerHeight: 800,
 };
@@ -189,12 +199,45 @@ await reset();
 out.close_label = closeButton(container.children[0])?.textContent ?? null;
 out.close_aria = closeButton(container.children[0])?.["aria-label"] ?? null;
 
-// ---- the DELETE never lands ----------------------------------------------
+// ---- no connection --------------------------------------------------------
+// The × takes the chip off at once, and the DELETE waits in the queue: still
+// gone after a reload that finds the server listing it, and sent once the
+// connection is back.
 fetchPlan = () => new Error("offline");
 dismiss(container.children[0]);
 await new Promise((r) => setTimeout(r, 0));
-out.failed_requests = [...requests];
-out.after_failed_cancel = view();
+out.offline_requests = [...requests];
+out.after_offline_cancel = view();
+fetchPlan = (url) => (
+  url === "/familiar/timers"
+    ? { ok: true, json: async () => ({ page_id: 2, timers: [timerPayload()] }) }
+    : new Error("offline")
+);
+await stack.hydrate();
+out.after_offline_reload = view();
+requests.length = 0;
+bodies.length = 0;
+fetchPlan = (url) => ({
+  ok:   true,
+  json: async () => (url === "/familiar/timers" ? { page_id: 2, timers: [] } : {}),
+});
+await stack.hydrate();
+out.back_online_requests = [...requests];
+out.back_online_body = bodies.find((b) => b.method === "DELETE")?.body ?? null;
+out.after_back_online = view();
+
+// ---- the server turns it down ---------------------------------------------
+await reset();
+fetchPlan = (url, method) => (
+  method === "DELETE"
+    ? { ok: false, status: 404, text: async () => "" }
+    : { ok: true, json: async () => (url === "/familiar/timers" ? { page_id: 2, timers: [timerPayload()] } : {}) }
+);
+dismiss(container.children[0]);
+await new Promise((r) => setTimeout(r, 0));
+await new Promise((r) => setTimeout(r, 0));
+out.refused_requests = requests.filter((r) => r.startsWith("DELETE"));
+out.after_refused_cancel = view();
 // The flash is temporary; the chip underneath is not.
 pendingTimeouts.forEach((fn) => fn());
 out.after_flash_clears = view();
@@ -212,19 +255,30 @@ await reset();
 let release = null;
 fetchPlan = () => ({
   ok:   true,
-  json: () => new Promise((r) => { release = () => r({}); }),
+  text: () => new Promise((r) => { release = () => r(""); }),
 });
 dismiss(container.children[0]);
 await new Promise((r) => setTimeout(r, 0));
 out.in_flight = view();
-// The × comes off a chip that is already going, so there is nothing to press a
-// second time and no second DELETE to send.
+// The chip went with the tap, so there is nothing to press a second time and
+// no second DELETE to send.
 requests.length = 0;
-out.second_cancel = dismiss(container.children[0]);
+out.second_cancel = dismiss(container.children[0] || { children: [] });
 out.second_cancel_requests = [...requests];
 release?.();
 await new Promise((r) => setTimeout(r, 0));
 out.after_release = view();
+
+// ---- a pause with no connection --------------------------------------------
+await reset();
+fetchPlan = () => new Error("offline");
+tap(container.children[0]);
+await new Promise((r) => setTimeout(r, 0));
+out.offline_pause = container.children.map((c) => c.dataset.state);
+fetchPlan = () => ({ ok: true, json: async () => timerPayload({ paused_at: new Date().toISOString() }) });
+bodies.length = 0;
+await stack.hydrate().catch(() => {});
+out.offline_pause_body = bodies.find((b) => b.url.endsWith("/pause"))?.body ?? null;
 
 // ---- a drag is not a tap ---------------------------------------------------
 await reset();
@@ -398,4 +452,40 @@ stack.applyBroadcast({ data: { timer: plainPayload(overdue) } });
 out.mixed_ack_after_plain = Object.keys(docListeners);
 out.mixed = waitView();
 
+// ---- a timer this screen started reaches zero -----------------------------
+// The screen acts for it: the end goes to the server keyed by its end time, a
+// chained timer shows starting at once, and it's done once however often the
+// clock ticks past it. A timer another screen started only rings here.
+await reset([]);
+bodies.length = 0;
+fetchPlan = () => new Error("offline");
+const deviceId = globalThis.localStorage.getItem("hearth.device_id");
+const endedAt = new Date(Date.now() - 2_000).toISOString();
+const chained = plainPayload({ id: 95, name: "Rest", started_at: null, end_at: null, paused_at: null, duration_ms: 60_000 });
+stack.applyBroadcast({ data: { timer: chained } });
+const readoutOf = (id) => container.children.find((c) => String(c.dataset.timerId) === String(id))?.children[1]?.textContent ?? null;
+out.chained_before = readoutOf(95);
+stack.applyBroadcast({
+  data: {
+    timer: plainPayload({
+      id:            96,
+      name:          "Steak",
+      end_at:        endedAt,
+      acting_device: deviceId,
+      end_actions:   [{ type: "chain", target_timer_id: 95, op: "start" }],
+    }),
+  },
+});
+stack.applyBroadcast({
+  data: { timer: plainPayload({ id: 97, name: "Elsewhere", end_at: endedAt, acting_device: "other-tablet" }) },
+});
+await stack.hydrate();
+await stack.hydrate();
+const kept = JSON.parse(globalThis.localStorage.getItem("familiar.timers.queue.chat") || "[]");
+out.ended_queued = kept.filter((e) => e.kind === "ended").map((e) => e.requests[0].url);
+out.ended_body_end_at = kept.find((e) => e.kind === "ended")?.requests[0].body.end_at === endedAt;
+out.chained_after = readoutOf(95);
+
 process.stdout.write(JSON.stringify(out));
+// Nothing left for the queue's own retries to send once the answers are in.
+process.exit(0);

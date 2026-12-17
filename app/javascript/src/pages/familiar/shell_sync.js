@@ -3,10 +3,15 @@
 // messages, and exposes verify_ready / refresh_shells requests via
 // postMessage + MessageChannel.
 
+import { inHearthApp } from "../../support/hearth_app";
+
 const WORKER_URL = "/familiar_worker.js";
 
+// Inside the Hearth app the app keeps the offline copy itself
+// (android/.../OfflineCache.kt); a worker as well would be two copies that
+// disagree about which build is current.
 export async function registerServiceWorker() {
-  if (!("serviceWorker" in navigator)) return null;
+  if (!("serviceWorker" in navigator) || inHearthApp()) return null;
   try {
     const existing = await navigator.serviceWorker.getRegistration("/");
     if (existing) return existing;

@@ -6,8 +6,15 @@
 //   * ticks every 250ms to update the remaining-time readout off end_at
 //   * tap a chip → pause/resume, or cancel if it's the one ringing; a
 //     rotation that is still counting opens its answers instead (see
-//     openRotationMenu). Its × → cancel. Either way the SERVER decides when
-//     it goes.
+//     openRotationMenu). Its × → cancel.
+//   * every tap is written to a durable queue (hearth_queue.js) before it is
+//     sent, shown at once, and sent with the moment it happened - so a wall
+//     screen with no connection still pauses, resumes and cancels, and the
+//     server applies each tap as of when it was made.
+//   * the list is kept on the device, so a screen opened offline still counts.
+//   * the screen that started a timer acts for it when it ends: its Home
+//     Assistant calls, a chained timer shown on the spot, and the end reported
+//     to the server, which runs what only it can, once (TimersController#ended).
 //
 //     The × replaced a SWIPE, which depended on pointer capture: when that
 //     did not take, the chip was left sitting wherever it had been dragged
@@ -21,6 +28,59 @@
 
 import { startAlarm, stopAlarm, alarmRunning, isFamiliarMuted } from "./alarm";
 import { onChipTap } from "./chip_taps";
+import { createHearthQueue } from "./hearth_queue";
+import { appInfo, durableStorage, hassCall } from "../../support/hearth_app";
+
+// The end of a timer this screen acts for is only acted on while it's fresh: a
+// screen switched on an hour after a timer ended doesn't turn the lights off.
+const ACT_ON_ENDS_WITHIN_MS = 10 * 60 * 1000;
+// Ends already acted on, by `<id>:<end ms>`; the newest this many are kept.
+const ENDED_KEPT = 50;
+
+// Which screen this is: the Hearth app's device name, or an id this browser
+// keeps. A timer started here carries it (`acting_device`), and this screen
+// acts for it when it ends.
+export function screenDeviceId() {
+  const named = appInfo()?.device_name;
+  if (named) return named;
+  try {
+    let id = window.localStorage.getItem("hearth.device_id");
+    if (!id) {
+      id = `browser-${Math.random().toString(36).slice(2, 12)}`;
+      window.localStorage.setItem("hearth.device_id", id);
+    }
+    return id;
+  } catch (_) {
+    return null;
+  }
+}
+
+// What a tap still waiting to be sent does to its timer, so the screen shows
+// it at once and keeps showing it across a reload. Null means the timer goes.
+const PREDICT = {
+  pause: (t, at) => {
+    if (t.paused_at || !t.end_at) return t;
+    return {
+      ...t,
+      paused_at:           at,
+      paused_remaining_ms: Math.max(0, Date.parse(t.end_at) - Date.parse(at)),
+      started_at:          null,
+      end_at:              null,
+    };
+  },
+  resume: (t, at) => {
+    if (!t.paused_at) return t;
+    return {
+      ...t,
+      paused_at:           null,
+      started_at:          at,
+      end_at:              new Date(Date.parse(at) + (t.paused_remaining_ms || 0)).toISOString(),
+      paused_remaining_ms: null,
+    };
+  },
+  cancel: () => null,
+  confirm: (t) => (t.fired_at || (t.end_at && Date.parse(t.end_at) <= Date.now()) ? null : t),
+};
 
 async function apiCall(url, method, body = null) {
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
@@ -147,6 +207,163 @@ export function initFamiliarTimers({
 
   const isFamiliarActive = () => (isFamiliarActiveFn ? isFamiliarActiveFn() : true);
 
+  // ---- kept on the device -------------------------------------------------
+
+  const scope = hearthId == null ? "chat" : `hearth.${hearthId}`;
+  const store = durableStorage();
+  const KEPT_KEY = `familiar.timers.kept.${scope}`;
+  const SILENCED_KEY = `familiar.timers.silenced.${scope}`;
+  const ENDED_KEY = `familiar.timers.ended.${scope}`;
+  const device = screenDeviceId();
+
+  function readJson(key, fallback) {
+    try {
+      const value = JSON.parse(store.getItem(key) || "null");
+      return value ?? fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function writeJson(key, value) {
+    try {
+      store.setItem(key, JSON.stringify(value));
+    } catch (_) {}
+  }
+
+  const endedKeys = readJson(ENDED_KEY, []);
+  readJson(SILENCED_KEY, []).forEach((id) => silenced.add(id));
+
+  function keep() {
+    writeJson(KEPT_KEY, Array.from(timers.values()));
+    writeJson(SILENCED_KEY, Array.from(silenced));
+  }
+
+  // ---- taps, queued ---------------------------------------------------------
+
+  const tapQueue = createHearthQueue({
+    key: `familiar.timers.queue.${scope}`,
+    send: sendTap,
+    onDone: (entry, data, ok) => {
+      if (ok && data?.id != null) upsert(data);
+      if (ok) return;
+      // Turned down (the timer already gone, say): the server's list is the
+      // truth, and a refused tap has nothing left to show.
+      tapQueue.remove(entry.qid);
+      if (entry.timer_id != null) flashFailed(entry.timer_id);
+      api?.hydrate();
+    },
+    onChange: () => {},
+  });
+
+  async function sendTap(entry) {
+    let data = null;
+    for (const req of entry.requests) {
+      const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+      const res = await fetch(req.url, {
+        method:      req.method,
+        credentials: "same-origin",
+        redirect:    "manual",
+        headers:     { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body:        req.body ? JSON.stringify(req.body) : undefined,
+      });
+      if (res.ok) {
+        const text = await res.text();
+        data = text ? JSON.parse(text) : null;
+        continue;
+      }
+      const later =
+        res.type === "opaqueredirect" || res.status === 0 || res.status === 401 ||
+        res.status === 403 || res.status === 429 || res.status >= 500;
+      return { ok: false, retry: later, reason: later ? null : `Turned down (${res.status})` };
+    }
+    return { ok: true, data };
+  }
+
+  // A tap, shown now and sent when it can be. Resolves once it has been tried.
+  function tap(kind, id, url, method, body = {}) {
+    const at = new Date().toISOString();
+    const current = timers.get(id);
+    if (current && PREDICT[kind]) {
+      const shown = PREDICT[kind](current, at);
+      if (shown) timers.set(id, shown);
+      else timers.delete(id);
+      render();
+      syncAlarm();
+    }
+    return tapQueue.enqueue({ kind, timer_id: id, at, requests: [{ url, method, body }] });
+  }
+
+  // A timer as the server last described it, with every tap still waiting to
+  // be sent laid over it in order. Null when one of them takes it away.
+  function withWaiting(t) {
+    let shown = t;
+    tapQueue.entries().forEach((entry) => {
+      if (!shown || entry.timer_id !== t.id || !PREDICT[entry.kind]) return;
+      shown = PREDICT[entry.kind](shown, entry.at);
+    });
+    return shown;
+  }
+
+  function flashFailed(id) {
+    cancelFailed.add(id);
+    render();
+    window.setTimeout(() => {
+      if (!cancelFailed.delete(id)) return;
+
+      render();
+    }, 2000);
+  }
+
+  // ---- acting for a timer this screen started ------------------------------
+
+  // When a timer this screen started reaches zero, this screen does its part
+  // there and then, connection or not: the Home Assistant calls it ends with,
+  // and any timer it chains to shown starting. The end goes to the server too,
+  // which runs the rest - a push, a spell, the chain itself - unless its own
+  // fire got there first (TimersController#ended). Each end is acted on once.
+  function actOnEnds() {
+    timers.forEach((t) => {
+      if (!device || t.acting_device !== device || !t.end_at || t.paused_at) return;
+      const endMs = Date.parse(t.end_at);
+      if (endMs > Date.now() || Date.now() - endMs > ACT_ON_ENDS_WITHIN_MS) return;
+      const key = `${t.id}:${endMs}`;
+      if (endedKeys.includes(key)) return;
+
+      endedKeys.push(key);
+      writeJson(ENDED_KEY, endedKeys.slice(-ENDED_KEPT));
+      (t.end_actions || []).forEach((action) => {
+        if (action.type === "hass") hassCall(action.domain, action.service, action.data || {});
+        if (action.type === "chain" && (action.op || "start") === "start") startChained(action, t);
+      });
+      tapQueue.enqueue({
+        kind:     "ended",
+        timer_id: t.id,
+        at:       t.end_at,
+        requests: [{ url: `/familiar/timers/${t.id}/ended`, method: "POST", body: { end_at: t.end_at } }],
+      });
+    });
+  }
+
+  // The timer a chain starts, shown counting from the moment the first ended.
+  // The server starts it for real when the end reaches it.
+  function startChained(action, ended) {
+    const target = Array.from(timers.values()).find((t) =>
+      (action.target_timer_id != null && String(t.id) === String(action.target_timer_id)) ||
+      (action.target_timer_name && String(t.name).toLowerCase() === String(action.target_timer_name).toLowerCase()));
+    if (!target || !target.duration_ms) return;
+
+    timers.set(target.id, {
+      ...target,
+      started_at:   ended.end_at,
+      end_at:       new Date(Date.parse(ended.end_at) + target.duration_ms).toISOString(),
+      paused_at:    null,
+      fired_at:     null,
+      confirmed_at: null,
+    });
+    render();
+  }
+
   // ---- rendering ----------------------------------------------------------
 
   function ordered() {
@@ -231,6 +448,7 @@ export function initFamiliarTimers({
     // suspenders so a re-render can never leave a running timer frozen because
     // a prior tick self-cleared the interval.
     ensureTicking();
+    keep();
   }
 
   // ---- hearth banner -------------------------------------------------------
@@ -425,6 +643,7 @@ export function initFamiliarTimers({
     if (due !== dueCount) {
       render();
       syncAlarm();
+      actOnEnds();
     }
     if (!anyRunning && tickHandle) {
       clearInterval(tickHandle);
@@ -582,57 +801,20 @@ export function initFamiliarTimers({
     }
   }
 
-  async function toggleTimer(t) {
+  function toggleTimer(t) {
     const id = t.id;
-    const url = isPaused(t) ? `/familiar/timers/${id}/resume` : `/familiar/timers/${id}/pause`;
-    try {
-      const updated = await apiCall(url, "POST");
-      upsert(updated);
-    } catch (e) {
-      console.warn("[familiar] timer toggle failed", e);
-    }
+    const kind = isPaused(t) ? "resume" : "pause";
+    tap(kind, id, `/familiar/timers/${id}/${kind}`, "POST");
   }
 
-  // A tap on the × is a REQUEST to cancel. It is not the cancellation.
-  //
-  // This used to delete the timer from the local store and re-render on the
-  // spot, then fire the DELETE into a `catch` that only wrote to the console.
-  // When the request didn't land there was nothing left to say so: the chip was
-  // already gone, the row was still live on the server, and the next hydrate or
-  // broadcast put it back — usually unnoticed, because by then nobody is
-  // looking at the corner of the screen - a timer dismissed here can vanish
-  // and still ring an hour later, with no DELETE reaching Rails at all and
-  // every part of the UI saying one had.
-  //
-  // So the chip stays, visibly pending, until the server agrees. Removal comes
-  // from the response or from the `archived` broadcast, both of which are
-  // truth; a failure puts the chip back with a flash, because the one thing
-  // that must not happen is the person walking away believing it's cancelled.
-  async function cancelTimer(id) {
-    if (cancelling.has(id)) return;
-
-    cancelFailed.delete(id);
-    cancelling.add(id);
-    render();
-    try {
-      await apiCall(`/familiar/timers/${id}`, "DELETE");
-      cancelling.delete(id);
-      timers.delete(id);
-      render();
-      syncAlarm();
-    } catch (e) {
-      console.warn("[familiar] timer cancel failed", e);
-      cancelling.delete(id);
-      cancelFailed.add(id);
-      render();
-      // The flash is the whole message — there is no toast in Familiar — so it
-      // clears itself rather than staying on as permanent decoration.
-      window.setTimeout(() => {
-        if (!cancelFailed.delete(id)) return;
-
-        render();
-      }, 2000);
-    }
+  // A tap on the × cancels, now: the chip goes and the alarm with it, and the
+  // DELETE waits in the queue until the server can take it. The queue is the
+  // record that it was asked for, kept through reloads and power cuts, so a
+  // cancel made offline still reaches the server. One the server turns down
+  // brings the chip back with a flash (see tapQueue's onDone).
+  function cancelTimer(id) {
+    silenced.delete(id);
+    tap("cancel", id, `/familiar/timers/${id}`, "DELETE");
   }
 
   // ---- alarm orchestration ------------------------------------------------
@@ -709,25 +891,22 @@ export function initFamiliarTimers({
       if (isFired(t)) confirmTimer(t.id);
       else silenced.add(t.id);
     });
+    keep();
   }
 
   // Silent ack (no alarm) — used for timers found already-fired on open.
-  async function confirmTimer(id) {
-    try {
-      const updated = await apiCall(`/familiar/timers/${id}/confirm`, "POST");
-      upsert(updated); // confirmed → drops out of fired state (and often clears)
-    } catch (e) {
-      console.warn("[familiar] timer confirm failed", e);
-    }
+  function confirmTimer(id) {
+    tap("confirm", id, `/familiar/timers/${id}/confirm`, "POST");
   }
 
   // ---- store mutations ----------------------------------------------------
 
-  function upsert(t) {
-    if (!t || t.id == null) return;
+  function upsert(served) {
+    if (!served || served.id == null) return;
+    const t = withWaiting(served);
     // Confirmed/archived countdowns are done — drop them from the stack.
-    if (t.archived_at || (t.confirmed_at && !t.started_at && !t.fired_at)) {
-      timers.delete(t.id);
+    if (!t || t.archived_at || (t.confirmed_at && !t.started_at && !t.fired_at)) {
+      timers.delete(served.id);
     } else {
       timers.set(t.id, t);
     }
@@ -738,7 +917,10 @@ export function initFamiliarTimers({
 
   // ---- public surface -----------------------------------------------------
 
-  return {
+  // The connection is back: taps made without it go out now.
+  window.addEventListener("online", () => tapQueue.flush());
+
+  const api = {
     // Initial + reconnect hydrate. A timer that went off and nobody has
     // acknowledged rings, however it was found: only a tap acknowledges one, and
     // a page opening or reconnecting by itself (a window coming back to the
@@ -746,19 +928,27 @@ export function initFamiliarTimers({
     // reload still counts (`silenced` outlives it).
     async hydrate() {
       if (!active) return;
+      // Taps made while the server was out of reach land first, so the list
+      // that comes back already has them in.
+      await tapQueue.flush();
       try {
         const url = hearthId == null ? "/familiar/timers" : `/familiar/timers?hearth_id=${encodeURIComponent(hearthId)}`;
         const data = await apiCall(url, "GET");
         pageId = data.page_id;
         timers.clear();
-        (data.timers || []).forEach((t) => timers.set(t.id, t));
-
-        render();
-        ensureTicking();
-        syncAlarm();
+        (data.timers || []).forEach((served) => {
+          const t = withWaiting(served);
+          if (t) timers.set(t.id, t);
+        });
       } catch (e) {
-        console.warn("[familiar] timer hydrate failed", e);
+        // No server: the list this screen kept, still counting from its own
+        // end times, with its waiting taps already in it.
+        if (!timers.size) readJson(KEPT_KEY, []).forEach((t) => t?.id != null && timers.set(t.id, t));
       }
+      render();
+      ensureTicking();
+      syncAlarm();
+      actOnEnds();
     },
 
     // A :timers MonitorChannel broadcast. Ignores timers that aren't Familiar's
@@ -825,4 +1015,5 @@ export function initFamiliarTimers({
 
     muted: isFamiliarMuted,
   };
+  return api;
 }

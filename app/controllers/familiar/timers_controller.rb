@@ -20,22 +20,44 @@ module Familiar
 
     # A tap on a kitchen timer button: the countdown starts at once, named for
     # what it is timing.
+    #
+    # A wall screen queues its taps and may send one late, or twice when the
+    # answer was lost, so it says when it was pressed (`started_at`) and gives
+    # the tap an id (`client_id`): a repeat answers the timer the first made.
+    # `for_user_id` starts it for a household member, `hearth_id` puts it on the
+    # Hearth it was started from, and `device` is the screen that acts for it
+    # when it ends.
     def create
       seconds = params[:seconds].to_i
       return head(:unprocessable_entity) unless seconds.between?(1, Familiar::Timers::MAX_SECONDS)
 
-      started = Familiar::Timers.create!(user: current_user, seconds: seconds, label: params[:name])
+      for_user = User.find_by(id: params[:for_user_id]) if params[:for_user_id].present?
+      return head(:forbidden) if params[:for_user_id].present? && for_user.nil?
+
+      started = Familiar::Timers.start_from_screen!(
+        current_user,
+        seconds:     seconds,
+        label:       params[:name],
+        for_user:    for_user,
+        started_at:  HearthSync.pressed_at(params, legacy: params[:started_at]),
+        client_id:   params[:client_id],
+        hearth_id:   params[:hearth_id],
+        device:      params[:device],
+        temperature: params[:temperature],
+      )
+      return head(:forbidden) if started.nil?
+
       render json: serialize(started), status: :created
     end
 
     def pause
-      timer.pause!
+      timer.pause!(at: tapped_at) if first_tap?
       timer.broadcast(reason: :paused)
       render json: serialize(timer)
     end
 
     def resume
-      timer.resume!
+      timer.resume!(at: tapped_at) if first_tap?
       timer.broadcast(reason: :resumed)
       render json: serialize(timer)
     end
@@ -46,9 +68,23 @@ module Familiar
       seconds = params[:seconds].to_i
       return head(:unprocessable_entity) unless seconds.between?(1, Familiar::Timers::MAX_SECONDS)
 
-      timer.change_remaining!(seconds * 1000)
+      timer.change_remaining!(seconds * 1000, at: tapped_at) if first_tap?
       timer.broadcast(reason: :adjusted)
       render json: serialize(timer)
+    end
+
+    # The screen that started a timer saw it end while it couldn't reach the
+    # server, and did its own part: the sound, Home Assistant, a chained timer
+    # shown on the spot. What only the server can do - a push, a spell, the
+    # chain itself - runs here, once: the timer's own fire claims the same end
+    # (Timer#end_key), so whichever arrives second does nothing. An end the
+    # timer has since moved past (paused, restarted, cancelled) is not this one.
+    def ended
+      ended_at = Time.zone.parse(params[:end_at].to_s) if params[:end_at].present?
+      current = timer.end_at && ended_at && timer.end_at.to_i == ended_at.to_i
+      ran = current && timer.fired_at.nil? && timer.fire_and_maybe_repeat!(at: ended_at)
+      Familiar::Timers.on_fired(timer) if ran
+      render json: serialize(timer).merge(ran: !!ran)
     end
 
     # The person acknowledged an alarm (tapped the fired chip / the page). Clears
@@ -65,7 +101,7 @@ module Familiar
     # noise gets stopped, and taking the question away with it answered "did
     # you rotate it" with Skip three seconds after it was asked.
     def destroy
-      Familiar::Timers.stop!(timer, keep_question: true)
+      Familiar::Timers.stop!(timer, keep_question: true) if timer.archived_at.nil?
       head :no_content
     end
 
@@ -89,6 +125,20 @@ module Familiar
     # screen showing it can pause, cancel or acknowledge it.
     def timer
       @timer ||= Familiar::Timers.reachable(current_user, params[:id]) || raise(ActiveRecord::RecordNotFound)
+    end
+
+    # When a queued tap happened (see HearthSync.pressed_at), or now.
+    def tapped_at
+      HearthSync.pressed_at(params, legacy: params[:at]) || Time.current
+    end
+
+    # A queued tap sent twice, its answer lost the first time, changes nothing
+    # the second.
+    def first_tap?
+      tap_id = params[:client_mutation_id].presence
+      return true if tap_id.nil?
+
+      OnceKey.claim("timer-tap:#{tap_id}")
     end
 
     def serialize(timer)

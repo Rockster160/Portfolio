@@ -46,6 +46,15 @@ module Familiar
     HEARTH = "hearth_id".freeze
     GROUPS = "hearth_groups".freeze
 
+    # Kept on a timer started from a wall screen (see start_from_screen!): the
+    # press's own id, so a press sent twice makes one timer; the device that
+    # started it, which acts for it when it ends; and a temperature to show.
+    CLIENT_ID = "client_id".freeze
+    ACTING = "acting_device".freeze
+    TEMPERATURE = "temperature".freeze
+    # Who started a timer for someone else, so they can still pause or cancel it.
+    STARTED_BY = "started_by".freeze
+
     # ---- the fast path -------------------------------------------------------
     #
     # "5m" and "5m pasta" are unambiguous enough to serve from Rails without
@@ -275,6 +284,49 @@ module Familiar
       timer
     end
 
+    # A timer started by a tap on a wall screen - a Kitchen tile, a Hearth -
+    # which may have been queued there while it had no connection.
+    #   for_user   a household member it's for; nil is the presser
+    #   started_at when the tap happened, so a late one ends when it would have
+    #   client_id  the tap's own id: sent again, it answers the timer it made
+    #   hearth_id  the Hearth it was started on, which shows it
+    #   device     the screen that started it, which acts for it when it ends
+    # Returns nil when `for_user` isn't in the presser's household.
+    def start_from_screen!(
+      presser,
+      seconds:,
+      label: nil,
+      for_user: nil,
+      started_at: nil,
+      client_id: nil,
+      hearth_id: nil,
+      device: nil,
+      temperature: nil)
+      owner = for_user || presser
+      return nil unless owner == presser || presser.chore_household_user_ids.include?(owner.id)
+
+      if client_id.present?
+        made = owner.timers.find_by("timers.metadata->>? = ?", CLIENT_ID, client_id.to_s)
+        return made if made
+      end
+
+      hearth = Conversation.accessible_hearths_for(presser).find_by(id: hearth_id) if hearth_id.present?
+      meta = {
+        CLIENT_ID   => client_id.presence,
+        ACTING      => device.presence,
+        TEMPERATURE => temperature.to_s.strip.first(16).presence,
+        STARTED_BY  => (presser.id unless owner == presser),
+      }.compact
+      create!(
+        user:     owner,
+        seconds:  seconds,
+        label:    label,
+        metadata: meta,
+        anchor:   started_at && started_at <= Time.current ? started_at : :now,
+        place:    (placement(nil, hearth_id: hearth.id) if hearth),
+      )
+    end
+
     # Put a timer on the clock to START at `starts_at`. Returns the wait chip
     # holding it; `start_scheduled!` swaps it for the real timer when it fires.
     def schedule!(user:, starts_at:, seconds:, label: nil, conversation: nil, place: nil)
@@ -392,6 +444,7 @@ module Familiar
       timer = Timer.unscope(where: :archived_at).find_by(id: id, user_id: user.chore_household_user_ids)
       return nil if timer.nil? || !familiar_timer?(timer.user, timer)
       return timer if timer.user_id == user.id
+      return timer if timer.metadata.to_h[STARTED_BY].to_i == user.id
 
       timer if on_household_screens?(timer)
     end

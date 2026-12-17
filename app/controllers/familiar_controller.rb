@@ -357,11 +357,20 @@ class FamiliarController < ApplicationController
     # it keeps that account's reach), while auth_id records the person who
     # actually tapped — the same split the whole hearth uses. `hearth_id` is the
     # hearth it was pressed on, so a timer the spell starts shows there.
+    #
+    # A queued press can arrive twice when its answer was lost, and casting twice
+    # is its own surprise, so a repeat of the same press does nothing. One sent
+    # late runs late, and says when it was pressed (`pressed_at`).
+    return head(:ok) unless HearthSync.first_press?(params[:client_mutation_id], kind: :spell)
+
     hearth = Conversation.accessible_hearths_for(current_user).find_by(id: params[:conversation_id])
-    ::Arcana::Casting.async_call(
-      spell.user, spell.code, { "execute" => true, "hearth_id" => hearth&.id }.compact,
-      spell: spell, auth: :cast, auth_id: current_user.id
-    )
+    pressed = hearth_press_time(nil) if params[:client_pressed_at].present?
+    input = {
+      "execute"    => true,
+      "hearth_id"  => hearth&.id,
+      "pressed_at" => pressed&.iso8601,
+    }.compact
+    ::Arcana::Casting.async_call(spell.user, spell.code, input, spell: spell, auth: :cast, auth_id: current_user.id)
     head :ok
   end
 
@@ -1695,15 +1704,11 @@ class FamiliarController < ApplicationController
     ChoreCreditButton.where(chore_household_id: user.chore_household_id)
   end
 
-  # When a hearth press happened, as the hearth says: never in the future, and
-  # the server's clock when it didn't say.
+  # When a hearth press happened, as the hearth says (see HearthSync.pressed_at):
+  # never in the future, and the server's clock when it didn't say.
   def hearth_press_time(raw)
-    return Time.current if raw.blank?
-
-    at = Time.iso8601(raw.to_s)
+    at = HearthSync.pressed_at(params, legacy: raw) || Time.current
     [at, Time.current].min
-  rescue ArgumentError
-    Time.current
   end
 
   # Spell buttons a press may cast: your own, plus a household member's, so a
@@ -1788,12 +1793,10 @@ class FamiliarController < ApplicationController
     [convo, list.list_items.with_deleted.where(permanent: false).find_by(id: params[:id])]
   end
 
-  # When a press made offline happened: the time it carries, if it's a sane one.
+  # When a press made offline happened: the time it carries, however long the
+  # queue held it, never in the future.
   def hearth_pressed_at(value)
-    at = Time.zone.parse(value.to_s) if value.present?
-    at && at <= Time.current && at > 1.day.ago ? at : Time.current
-  rescue ArgumentError
-    Time.current
+    hearth_press_time(value)
   end
 
   def announce_hearth_change

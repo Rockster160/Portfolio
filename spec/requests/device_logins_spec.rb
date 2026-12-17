@@ -38,6 +38,24 @@ RSpec.describe "Device logins", type: :request do
       expect(response.body).not_to include(token.token)
     end
 
+    # A wall tablet is set up from the Mac's terminal (bin/tablet setup), which
+    # can't scan, so a link made for one is shown as text to paste.
+    it "shows the link to copy when it's for a tablet, carrying where to go" do
+      sign_in(user)
+      get device_login_path(to: "/hearth/61")
+
+      token = DeviceLoginToken.find_by(user: user)
+      expect(response.body).to include(device_login_claim_url(token.token, to: "/hearth/61"))
+    end
+
+    it "carries no destination on another site" do
+      sign_in(user)
+      get device_login_path(to: "https://evil.example/phish")
+
+      token = DeviceLoginToken.find_by(user: user)
+      expect(response.body).not_to include(token.token)
+    end
+
     it "replaces the previous token on reload" do
       sign_in(user)
       get device_login_path
@@ -110,6 +128,23 @@ RSpec.describe "Device logins", type: :request do
       expect(response).to redirect_to(root_path)
       expect(token.reload).to be_used
       expect(session_user).to eq(user)
+    end
+
+    it "opens the page the link was made for" do
+      token = DeviceLoginToken.issue!(user)
+
+      get device_login_claim_path(token.token, to: "/hearth/61")
+
+      expect(response).to redirect_to("/hearth/61")
+      expect(session_user).to eq(user)
+    end
+
+    it "goes home rather than to another site" do
+      token = DeviceLoginToken.issue!(user)
+
+      get device_login_claim_path(token.token, to: "//evil.example/phish")
+
+      expect(response).to redirect_to(root_path)
     end
 
     it "rejects a reused token and leaves the visitor signed out" do

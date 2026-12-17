@@ -137,6 +137,7 @@ import {
 } from "./unread";
 import { ownAppBadge, repaintAppBadge } from "../../support/app_badge";
 import { initExternalLinks } from "./external_links";
+import { checkForUpdate, reportIdleAfter } from "../../support/hearth_app";
 
 document.addEventListener("DOMContentLoaded", async () => {
   const app = document.querySelector(".familiar-app");
@@ -304,6 +305,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   // it takes the server's, not this browser's last-viewed one, which on a
   // device that also opens the chat would be whatever was read there last.
   const isKiosk = app.dataset.kiosk === "true";
+  // The Hearth app installs its own updates only while nobody is at the screen.
+  if (isKiosk) reportIdleAfter(60_000);
 
   // The cache-buster a hard reload navigates with has done its job once the
   // page is up. Left in the address, every later reload of this screen would
@@ -4501,6 +4504,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   // hasn't already run (see reload_countdown.js#updateWanted).
   function takeUpdate(version) {
     const mine = document.querySelector('meta[name="familiar-version"]')?.content;
+    // A deploy is when a new Hearth app is published too; the app checks for
+    // one and installs it once the screen is idle.
+    if (version && version !== mine) checkForUpdate();
     if (updateWanted(version, mine)) reloadCountdown.start();
   }
 

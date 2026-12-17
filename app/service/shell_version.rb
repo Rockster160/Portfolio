@@ -31,13 +31,15 @@ module ShellVersion
   ASSETS = ["application.js", "application.css"].freeze
 
   # The shell's own markup. `familiar/*` is the page (show plus the favicon and
-  # kiosk partials it renders); then the layout wrapped around it, and every
-  # layout PARTIAL — an allowlist by shape, since a partial could be rendered
-  # into the shell but another top-level layout (arcana, print, quick_actions)
-  # never can. Over-including a partial costs a spurious prompt; missing one
-  # leaves stale code running with no prompt at all, so the rule leans wide.
+  # kiosk partials it renders) and `kitchen/*` the kitchen tablet's; then the
+  # layout wrapped around them, and every layout PARTIAL - an allowlist by
+  # shape, since a partial could be rendered into the shell but another
+  # top-level layout (arcana, print, quick_actions) never can. Over-including a
+  # partial costs a spurious prompt; missing one leaves stale code running with
+  # no prompt at all, so the rule leans wide.
   TEMPLATES = [
     "app/views/familiar/*.erb",
+    "app/views/kitchen/*.erb",
     "app/views/layouts/application.html.erb",
     "app/views/layouts/_*.erb",
   ].freeze

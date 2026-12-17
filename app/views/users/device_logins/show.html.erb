@@ -12,6 +12,17 @@
     </div>
     <p class="device-login-hint">Scan this with the other device's camera to sign in there.</p>
 
+    <% if @destination %>
+      <%# A wall tablet is set up from the Mac's terminal, which can't scan. %>
+      <div class="device-login-divider"><span>for a tablet</span></div>
+      <p class="device-login-hint">
+        Paste this into <code>bin/tablet setup</code>. The tablet opens
+        <strong><%= @destination %></strong> once it's signed in.
+      </p>
+      <input type="text" class="device-login-link" readonly value="<%= @claim_url %>"
+             onfocus="this.select()" aria-label="Sign-in link">
+    <% end %>
+
     <div class="device-login-divider"><span>or</span></div>
 
     <p class="device-login-hint">

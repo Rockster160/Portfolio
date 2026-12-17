@@ -193,6 +193,15 @@ RSpec.describe "Chore hearth presses" do
       expect(result.dig("tile_icon", "img")).to start_with("data:image/svg+xml")
       expect(result.dig("tile_icon", "title")).to eq("Garage door")
     end
+
+    it "takes a tile from the owner of the spell it runs, and from no one else" do
+      expect(result["shared_tile"]).to eq(
+        "from_spell_owner"            => "Lights on",
+        "from_hearth_owner"           => "Lights off",
+        "from_stranger"               => "Lights off",
+        "other_tile_from_spell_owner" => "",
+      )
+    end
   end
 
   describe "an item from the hearth's list" do

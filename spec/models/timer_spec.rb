@@ -84,6 +84,26 @@ RSpec.describe Timer do
     end
   end
 
+  # A tap a wall screen queued while it had no connection applies as of when it
+  # was made.
+  describe "#pause! and #resume! at a tap's time" do
+    it "stops with what was left at the tap, and runs on from the resume's tap", :aggregate_failures do
+      timer = create(:timer, user: user, duration_ms: 60_000)
+
+      Sidekiq::Testing.fake! do
+        freeze_time do
+          timer.start!
+          travel(30.seconds)
+          timer.pause!(at: 20.seconds.ago)
+          expect(timer.paused_remaining_ms).to eq(50_000)
+
+          timer.resume!(at: 5.seconds.ago)
+          expect(timer.end_at).to eq(Time.current + 45.seconds)
+        end
+      end
+    end
+  end
+
   describe "#change_remaining!" do
     it "moves a running timer's end and its fire, leaving its length alone" do
       timer = create(:timer, user: user, duration_ms: 900_000)
@@ -309,6 +329,29 @@ RSpec.describe Timer do
       )
     end
 
+    it "starts a chained timer from when the first one ended" do
+      target = create(:timer, user: user, duration_ms: 60_000)
+      allow(MonitorChannel).to receive(:broadcast_to)
+      ended = 10.seconds.ago.change(usec: 0)
+
+      Sidekiq::Testing.fake! do
+        timer.dispatch_then({ type: :chain, target_timer_id: target.id, op: :start }, at: ended)
+      end
+
+      expect(target.reload.end_at).to eq(ended + 60.seconds)
+    end
+
+    it "calls Home Assistant on the owner's home network" do
+      allow(Dispel::Devices::Hass).to receive(:connection).with(user).and_return(["http://hass", { auth: 1 }])
+      allow(RestClient).to receive(:post)
+
+      timer.dispatch_then(type: :hass, domain: "light", service: "turn_off", data: { entity_id: "light.kitchen" })
+
+      expect(RestClient).to have_received(:post).with(
+        "http://hass/api/services/light/turn_off", { entity_id: "light.kitchen" }.to_json, { auth: 1 },
+      )
+    end
+
     it "chain :goto parks a dial target at the named section" do
       target = create(:timer,
         user:        user,
@@ -364,11 +407,13 @@ RSpec.describe Timer do
       allow(WebPushNotifications).to receive(:send_to) { push_called = true }
       allow(MonitorChannel).to receive(:broadcast_to)
 
-      timer = create(:timer,
+      timer = create(
+        :timer,
         user:        user,
         repeat:      true,
         duration_ms: 60_000,
-        callbacks:   [{ id: "p", when: { type: "complete" }, then: { type: "push" } }])
+        callbacks:   [{ id: "p", when: { type: "complete" }, then: { type: "push" } }],
+      )
       Sidekiq::Testing.fake! do
         timer.fire_and_maybe_repeat!
       end
@@ -376,6 +421,45 @@ RSpec.describe Timer do
       expect(push_called).to be(true)
       expect(timer.reload.fired_at).to be_present
       expect(timer.reload.started_at).to be_nil
+    end
+
+    # The screen that rang it and the server's own fire both reach for the same
+    # end; only the first runs what it ends with.
+    it "runs what a timer ends with once per end, and again for its next end", :aggregate_failures do
+      allow(WebPushNotifications).to receive(:send_to)
+      allow(MonitorChannel).to receive(:broadcast_to)
+      timer = create(
+        :timer,
+        user:        user,
+        duration_ms: 60_000,
+        callbacks:   [{ id: "p", when: { type: "complete" }, then: { type: "push" } }],
+      )
+
+      Sidekiq::Testing.fake! do
+        timer.start!
+        expect(timer.fire_and_maybe_repeat!).to be(true)
+        expect(timer.fire_and_maybe_repeat!).to be(false)
+        travel(5.minutes) { timer.start! }
+        expect(timer.fire_and_maybe_repeat!).to be(true)
+      end
+
+      expect(WebPushNotifications).to have_received(:send_to).twice
+    end
+
+    it "leaves Home Assistant to the screen that started it" do
+      allow(MonitorChannel).to receive(:broadcast_to)
+      allow(Dispel::Devices::Hass).to receive(:connection)
+      timer = create(
+        :timer,
+        user:        user,
+        duration_ms: 60_000,
+        metadata:    { "acting_device" => "kitchen-tablet" },
+        callbacks:   [{ id: "h", when: { type: "complete" }, then: { type: "hass", domain: "light", service: "turn_on" } }],
+      )
+
+      Sidekiq::Testing.fake! { timer.fire_and_maybe_repeat! }
+
+      expect(Dispel::Devices::Hass).not_to have_received(:connection)
     end
 
     it "clears the fire job when it runs, and confirm! returns to a neutral starting state" do

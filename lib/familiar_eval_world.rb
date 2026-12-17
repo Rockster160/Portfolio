@@ -262,6 +262,7 @@ class FamiliarEvalWorld
     job_hunt!
     mail!
     contacts!
+    kitchen!
     self
   end
 
@@ -401,6 +402,23 @@ class FamiliarEvalWorld
         subject:            "Re: Pickles' bloodwork",
         blurb:              "Hi! Pickles' bloodwork came back and everything looks normal.",
       )
+    }
+  end
+
+  # A recipe and a kitchen to send it to, for "send the lasagna recipe to the
+  # kitchen". Without a kitchen page the talent rightly refuses, which would
+  # read as a miss.
+  def kitchen!
+    reuse(Recipe.where(user: user).detect { |recipe| recipe.title.to_s.match?(/lasagna/i) }) {
+      Recipe.create!(
+        user:         user,
+        title:        "Lasagna",
+        ingredients:  "Noodles\nRicotta\nMarinara",
+        instructions: "Layer, then bake.",
+      )
+    }
+    reuse(TimerPage.where(user: user, slug: KitchenBoard::PAGE_SLUG).first) {
+      KitchenBoard.new(user).page
     }
   end
 
