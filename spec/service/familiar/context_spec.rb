@@ -690,6 +690,17 @@ RSpec.describe Familiar::Context do
       expect(upcoming["Dentist"]).not_to have_key(:with)
     end
 
+    it "carries their guest list on an event, with where each person stands" do
+      party = item(name: "Game night", start_at: 2.days.from_now)
+      party.set_guests!([user.contacts.create!(name: "Carlos")], status: :confirmed)
+      item(name: "Dentist", start_at: 2.days.from_now)
+
+      upcoming = built[:upcoming_agenda].index_by { |i| i[:title] }
+
+      expect(upcoming["Game night"][:guests]).to eq("Carlos (confirmed)")
+      expect(upcoming["Dentist"]).not_to have_key(:guests)
+    end
+
     # An all-day event is stored at the LOCAL midnight of its date, so a today
     # window of `now .. now+24h` would pull tomorrow's into today. A cancelled
     # ritual is a heads-up; a cancelled one-off is noise.

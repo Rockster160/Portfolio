@@ -154,7 +154,7 @@ class AgendaSyncController < ApplicationController
     range_end = to_date && zone.local(to_date.year, to_date.month, to_date.day).end_of_day
 
     scope = current_user.accessible_agenda_items.not_cancelled
-      .includes(:agenda, :agenda_schedule)
+      .includes(:agenda, :agenda_schedule, guests: :contact)
     scope = scope.where("COALESCE(end_at, start_at) >= ?", range_start)
     scope = scope.where("start_at <= ?", range_end) if range_end
     scope.order(:start_at).map { |i|
@@ -168,7 +168,7 @@ class AgendaSyncController < ApplicationController
   # signal. Same eager-load contract as serialized_items above.
   def serialized_items_since(since)
     current_user.accessible_agenda_items
-      .includes(:agenda, :agenda_schedule)
+      .includes(:agenda, :agenda_schedule, guests: :contact)
       .where("agenda_items.updated_at >= ?", since)
       .order(:updated_at)
       .map { |i| i.serialize.merge(editable: editable_agenda_ids.include?(i.agenda_id)) }

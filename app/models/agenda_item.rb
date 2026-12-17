@@ -82,6 +82,8 @@ class AgendaItem < ApplicationRecord
     foreign_key: :source_item_id,
     dependent: :destroy,
     inverse_of: :source_item
+  # Their contacts on this event, for their own reference. See AgendaGuest.
+  has_many :guests, class_name: "AgendaGuest", dependent: :destroy, inverse_of: :agenda_item
 
   validates :name, presence: true
   validates :start_at, presence: true
@@ -482,6 +484,34 @@ class AgendaItem < ApplicationRecord
     attendees.any?
   end
 
+  # Puts each contact on the guest list with `status`, or moves them to it when
+  # they're already there. A phantom is written down first, since guests hang
+  # off a real row. Returns the row they're on.
+  def set_guests!(contacts, status:)
+    item = phantom? ? materialize! : self
+    transaction {
+      contacts.each { |contact| item.guests.find_or_initialize_by(contact: contact).update!(status: status) }
+    }
+    item.guests.reset
+    item
+  end
+
+  def remove_guests!(contacts)
+    return self if phantom?
+
+    guests.where(contact: contacts).destroy_all
+    guests.reset
+    self
+  end
+
+  # The guest list as the calendar page and the familiar read it. A phantom has
+  # no row for guests to hang off, so it has none.
+  def guest_list
+    return [] if new_record?
+
+    AgendaGuest.in_list_order(guests.to_a).map(&:serialize)
+  end
+
   # The application this booking is about, for a row that is an interview.
   #
   # In `metadata` rather than in `notes`, because on a synced invite `notes` is
@@ -686,6 +716,7 @@ class AgendaItem < ApplicationRecord
       updated_at:            updated_at&.to_i,
       schedule:              agenda_schedule&.serialize_for_edit,
       attendees:             attendees,
+      guests:                guest_list,
       organizer:             organizer,
       self_response:         self_response,
       needs_response:        needs_response?,
@@ -771,6 +802,7 @@ class AgendaItem < ApplicationRecord
       "invocation-expression" => invocation_expression,
       "schedule"              => agenda_schedule&.serialize_for_edit&.to_json,
       "attendees"             => attendees.to_json,
+      "guests"                => guest_list.to_json,
       "organizer"             => organizer.to_json,
       "self-response"         => self_response,
       "mail-invite"           => mail_invite?,

@@ -421,8 +421,8 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
       first_row.push(Text.grey(" [ico ti ti-fa-bank]?"));
     }
 
-    // Bins location (the `Bins` enchantment's settled form, fed by a HASS
-    // sensor): at the curb (out) vs. back by the house. Same line as the
+    // Bins location (the `Bins` enchantment's place, fed by the HASS driveway
+    // camera check): at the curb (out) vs. back by the house. Same line as the
     // bank/cameras.
     let bins = cell.data.bins?.location;
     if (bins === "curb") {

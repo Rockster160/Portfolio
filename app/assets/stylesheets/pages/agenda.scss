@@ -1474,6 +1474,115 @@ body.ctr-agendas {
       }
     }
   }
+
+  // Their own guest list: a contact, a status picker, and a remove button.
+  .agenda-details-guests {
+    margin-top: 10px;
+    h4 {
+      font-size: 11px;
+      text-transform: uppercase;
+      opacity: 0.5;
+      margin: 0 0 4px;
+    }
+    .agenda-details-guest-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .agenda-details-guest {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 0;
+      font-size: 13px;
+      .agenda-details-guest-label {
+        flex: 1 1 auto;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      &.guest-declined .agenda-details-guest-label {
+        text-decoration: line-through;
+        opacity: 0.6;
+      }
+    }
+    .agenda-details-guest-status {
+      flex: 0 0 auto;
+      width: auto;
+      margin: 0;
+      padding: 2px 6px;
+      font-size: 12px;
+      color: inherit;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 6px;
+    }
+    .guest-confirmed .agenda-details-guest-status {
+      border-color: #4CAF50;
+    }
+    .guest-tentative .agenda-details-guest-status {
+      border-color: #FFB74D;
+    }
+    .guest-declined .agenda-details-guest-status {
+      border-color: #E57373;
+    }
+    .agenda-details-guest-remove,
+    .agenda-details-guest-open {
+      padding: 1px 6px !important;
+      font-size: 11px !important;
+      font-weight: 400 !important;
+      line-height: 1.5 !important;
+      background: transparent !important;
+      border: 1px solid transparent !important;
+      color: inherit !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      opacity: 0.5;
+      cursor: pointer;
+      &:hover {
+        opacity: 1;
+      }
+    }
+    .agenda-details-guest-open {
+      border-color: rgba(255, 255, 255, 0.14) !important;
+      border-radius: 999px !important;
+      i {
+        margin-right: 4px;
+        font-size: 10px;
+      }
+    }
+    // Bangs over the site-wide form and input styles, which are light and glow.
+    .agenda-details-guest-add {
+      margin: 0 !important;
+      padding: 0 !important;
+      background: none !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+    .agenda-details-guest-add input {
+      box-sizing: border-box;
+      width: 100% !important;
+      margin: 6px 0 0 !important;
+      padding: 5px 8px !important;
+      font-size: 13px !important;
+      color: inherit !important;
+      background: rgba(255, 255, 255, 0.06) !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      border-radius: 6px !important;
+      box-shadow: none !important;
+      outline: none;
+      &:focus {
+        border-color: rgba(255, 255, 255, 0.35) !important;
+      }
+    }
+    .agenda-details-guest-feedback {
+      margin: 6px 0 0;
+      font-size: 12px;
+      opacity: 0.7;
+    }
+  }
 }
 
 // Viewer rows: same chrome minus the edit affordances.

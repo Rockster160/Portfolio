@@ -830,6 +830,7 @@ Rails.application.routes.draw do
       post :restore
       post :respond
     end
+    resources :guests, only: [:create, :update, :destroy], controller: :agenda_guests
   end
   resources :agenda_schedules, only: [:create, :update, :destroy]
 
@@ -936,6 +937,7 @@ Rails.application.routes.draw do
     resources :addresses, except: :show
     collection do
       get :lookup
+      get :names
     end
   end
   resources :folders do

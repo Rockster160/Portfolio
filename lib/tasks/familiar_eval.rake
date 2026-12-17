@@ -463,6 +463,7 @@ FAMILIAR_TALENT_PROBES = {
   contact_address:        { say: "what's Carlos' address?", avoid: %i[search_agenda], needs: :carlos_address },
   add_contact:            { say: "add Marisol as a contact, her address is 4410 S 900 E, Millcreek", avoid: %i[contact_address add_list_item] },
   contact_notes:          { say: "Carlos and Priya are coming for dinner, any allergies I should know about?", avoid: %i[search_lore contact_address], needs: :priya_notes },
+  edit_agenda_guests:     { say: "Priya said she's coming to the family party", avoid: %i[edit_agenda_item contact_notes add_contact], needs: :family_party_guests },
 
   # --- deliveries ---
   track_delivery:         "I ordered a bookshelf, should be here Friday",

@@ -364,7 +364,7 @@ module Familiar
         scope = AgendaItem.where(agenda_id: sources.keys)
           .where("status != ? OR agenda_schedule_id IS NOT NULL", AgendaItem.statuses[:cancelled])
           .where(start_at: day_start.utc...day_end.utc)
-          .includes(:agenda, :agenda_schedule)
+          .includes(:agenda, :agenda_schedule, guests: :contact)
           .order(:start_at, :id)
         items = visible_only(scope, user).limit(20).to_a
         items    = fold_duplicate_all_days(items, sources)
@@ -384,6 +384,7 @@ module Familiar
               all_day:        (true if i.all_day),
               title:          i.name,
               with:           invite_with(i),
+              guests:         guest_line(i),
               # The BASIC form, which is what gets said: "Horsetail Falls",
               # not "Horsetail Falls, Alpine, UT". The full address is a
               # deliberate question and goes through `search_agenda`.
@@ -436,7 +437,7 @@ module Familiar
         scope = AgendaItem.where(agenda_id: sources.keys)
           .where(start_at: (day_start + 1.day).utc...(day_start + UPCOMING_WEEK_WINDOW).utc)
           .where("status != ? OR agenda_schedule_id IS NOT NULL", cancelled)
-          .includes(:agenda, :agenda_schedule)
+          .includes(:agenda, :agenda_schedule, guests: :contact)
           .order(:start_at, :id)
         items = visible_only(scope, user).limit(25).to_a
         items             = fold_duplicate_all_days(items, sources)
@@ -451,6 +452,7 @@ module Familiar
               time:          (i.all_day ? "all day" : Familiar::Clock.at(local)),
               title:         i.name,
               with:          invite_with(i),
+              guests:        guest_line(i),
               # Often the difference between a mention that means something
               # and one that doesn't: "a pickup Saturday" was `Pickup B and
               # Saya`, 4pm, at the airport.
@@ -517,6 +519,12 @@ module Familiar
         people = [item.organizer, *item.attendees].compact.reject { |person| person["self"] }
         names = people.filter_map { |person| person["display_name"].to_s.strip.presence }
         names.reject { |name| name.include?("@") }.uniq.first(3).to_sentence.presence
+      end
+
+      # Their own guest list on it, each person with where they stand.
+      def guest_line(item)
+        guests = item.guest_list
+        guests.map { |guest| "#{guest[:name]} (#{guest[:status]})" }.join(", ") if guests.any?
       end
 
       def schedule_cadence(item)

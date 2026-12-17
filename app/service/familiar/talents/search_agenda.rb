@@ -11,7 +11,9 @@ Familiar::Talents.register(
 
     Use it for "when is my next 1-1 with Eric", "when's the dentist again",
     "do I have anything with Andrew coming up", "when did I last do a plunge",
-    "is that thing still on the calendar". Use it too before telling anyone a
+    "is that thing still on the calendar", "who's coming to game night". An
+    entry with a guest list names each person on it and where they stand.
+    Use it too before telling anyone a
     thing ISN'T scheduled - not seeing it in your eight-day window is not
     evidence it doesn't exist.
 

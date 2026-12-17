@@ -169,6 +169,8 @@ module Familiar
       parts << "on #{item.agenda&.name}" if item.agenda&.name.present?
       parts << "#{source[:owner]}'s, not theirs" if source && source[:mine] == false
       parts << "repeats" if item.agenda_schedule_id.present?
+      guests = item.guest_list
+      parts << "guest list: #{guests.map { |guest| "#{guest[:name]} (#{guest[:status]})" }.join(", ")}" if guests.any?
       parts.compact.join(" · ")
     end
 

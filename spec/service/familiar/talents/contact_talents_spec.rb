@@ -174,6 +174,105 @@ RSpec.describe "Familiar contact talents" do
     it "needs names or an event" do
       expect { read }.to raise_error(/no names or event/)
     end
+
+    it "reads everyone on an event's guest list, with where each one stands" do
+      item = create(:agenda_item, agenda: create(:agenda, user: user), kind: :event, name: "Game night", end_at: 2.hours.from_now)
+      carlos, whit = user.contacts.where(name: %w[Carlos Whit]).order(:name).to_a
+      item.set_guests!([carlos], status: :confirmed)
+      item.set_guests!([whit], status: :declined)
+
+      expect(read(event: "game night")).to eq(
+        event:  "Game night",
+        people: [
+          { name: "Carlos", status: "confirmed", notes: "allergic to peanuts" },
+          { name: "Whit", status: "declined", notes: "nothing saved" },
+        ],
+      )
+    end
+
+    it "names someone else's contact on a shared event without their notes" do
+      partner = create(:user)
+      item = create(:agenda_item, agenda: create(:agenda, user: user), kind: :event, name: "Game night", end_at: 2.hours.from_now)
+      item.set_guests!([partner.contacts.create!(name: "Mia", notes: "no dairy")], status: :tentative)
+
+      result = read(event: "game night")
+
+      expect(result).to eq(event: "Game night", people: [], other_guests: ["Mia (tentative)"])
+      expect(result.to_s).not_to include("dairy")
+    end
+  end
+
+  describe "edit_agenda_guests" do
+    let(:talent) { Familiar::Talents[:edit_agenda_guests] }
+    let(:agenda) { create(:agenda, user: user) }
+    let!(:item) { create(:agenda_item, agenda: agenda, kind: :event, name: "Game night", start_at: 1.day.from_now, end_at: 1.day.from_now + 2.hours) }
+
+    def confirm(**payload)
+      talent[:confirm].call(payload, ctx)
+    end
+
+    def edit(**payload)
+      talent[:execute].call(payload.merge(confirm(**payload)[:resolved]), ctx)
+    end
+
+    before do
+      user.contacts.create!(name: "Carlos")
+      user.contacts.create!(name: "Dana", nickname: "Dee")
+    end
+
+    it "puts contacts on the list as invited when no answer was given" do
+      result = edit(item: "game night", names: "Carlos and Dee")
+
+      expect(result).to include(event: "Game night", guests: ["Carlos (invited)", "Dana (invited)"])
+    end
+
+    it "marks where someone stands, moving them if they're already on it" do
+      edit(item: "game night", names: "Carlos")
+      result = edit(item: "game night", names: "Carlos", status: "confirmed")
+
+      expect(result[:guests]).to eq(["Carlos (confirmed)"])
+      expect(item.guests.count).to eq(1)
+    end
+
+    it "takes someone off the list" do
+      edit(item: "game night", names: "Carlos, Dana")
+      result = edit(item: "game night", names: "Dana", status: "remove")
+
+      expect(result[:guests]).to eq(["Carlos (invited)"])
+    end
+
+    it "says who isn't a contact and adds nobody in their place" do
+      result = edit(item: "game night", names: "Carlos, Priya", status: "confirmed")
+
+      expect(result).to include(guests: ["Carlos (confirmed)"], not_contacts: ["Priya"])
+      expect(user.contacts.where(name: "Priya")).to be_empty
+    end
+
+    it "refuses when nobody named is a contact" do
+      expect { confirm(item: "game night", names: "Priya") }.to raise_error(/Priya isn't in their contacts/)
+    end
+
+    it "asks in words that say nobody is told" do
+      expect(confirm(item: "game night", names: "Carlos", status: "confirmed")[:summary]).to eq(
+        "Mark Carlos confirmed for Game night?",
+      )
+    end
+
+    it "never puts someone else's contact on the list" do
+      create(:user).contacts.create!(name: "Priya")
+
+      expect { confirm(item: "game night", names: "Priya") }.to raise_error(/isn't in their contacts/)
+    end
+
+    it "is put back by a dispel" do
+      payload = { item: "game night", names: "Carlos", status: "confirmed" }
+      Familiar::Talents.dispatch(talent, payload.merge(confirm(**payload)[:resolved]), ctx)
+      expect(item.guests.count).to eq(1)
+
+      Dispel.call(user)
+
+      expect(item.guests.reload).to be_empty
+    end
   end
 
   describe "contact_address" do

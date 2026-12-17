@@ -17,6 +17,14 @@ class ContactsController < ApplicationController
     render json: payload
   end
 
+  # Every contact's name, for the guest picker on the calendar page.
+  def names
+    contacts = current_user.contacts.order(Arel.sql("LOWER(name)")).pluck(:id, :name, :last_name)
+    render json: contacts.map { |id, name, last_name|
+      { id: id, name: [name, last_name].compact_blank.join(" ") }
+    }.select { |contact| contact[:name].present? }
+  end
+
   def show
   end
 

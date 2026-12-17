@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_17_005728) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_17_173810) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -70,6 +70,16 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_005728) do
     t.datetime "updated_at", null: false
     t.index ["contact_id"], name: "index_addresses_on_contact_id"
     t.index ["user_id"], name: "index_addresses_on_user_id"
+  end
+
+  create_table "agenda_guests", force: :cascade do |t|
+    t.bigint "agenda_item_id", null: false
+    t.bigint "contact_id", null: false
+    t.integer "status", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["agenda_item_id", "contact_id"], name: "index_agenda_guests_on_agenda_item_id_and_contact_id", unique: true
+    t.index ["contact_id"], name: "index_agenda_guests_on_contact_id"
   end
 
   create_table "agenda_items", force: :cascade do |t|
@@ -2559,6 +2569,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_005728) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "agenda_guests", "agenda_items", on_delete: :cascade
+  add_foreign_key "agenda_guests", "contacts", on_delete: :cascade
   add_foreign_key "agenda_items", "agenda_schedules"
   add_foreign_key "agenda_items", "agendas"
   add_foreign_key "agenda_notification_settings", "agendas"

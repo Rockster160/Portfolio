@@ -90,6 +90,17 @@ RSpec.describe Familiar::AgendaSearch do
   end
 
   describe ".rows" do
+    it "carries the guest list with where each person stands" do
+      party = item!("Game night", at: 3.days.from_now)
+      party.set_guests!([user.contacts.create!(name: "Carlos")], status: :confirmed)
+      party.set_guests!([user.contacts.create!(name: "Dana")], status: :tentative)
+
+      rows = described_class.rows([party.reload, item!("Dentist", at: 4.days.from_now)], user)
+
+      expect(rows.first).to end_with("guest list: Carlos (confirmed), Dana (tentative)")
+      expect(rows.last).not_to include("guest list")
+    end
+
     it "leads with the id and carries the full date, since the year is the point" do
       item = item!("1:1 Rocco <> Eric", at: 40.days.from_now)
 

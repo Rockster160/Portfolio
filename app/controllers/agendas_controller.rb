@@ -278,6 +278,10 @@ class AgendasController < ApplicationController
       items.map { |i| i.serialize.merge(editable: editable_ids.include?(i.agenda_id)) }
     }
     range_items = current_user.agenda_items_for_range(date, date + lookahead.days)
+    ActiveRecord::Associations::Preloader.new(
+      records:      range_items.reject(&:new_record?),
+      associations: { guests: :contact },
+    ).call
     zone = current_user.timezone
     grouped = range_items.group_by { |i| i.start_at.in_time_zone(zone).to_date }
     days = (0..lookahead).map { |offset|

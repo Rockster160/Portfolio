@@ -2721,6 +2721,7 @@
     }
 
     hydrateRsvp(modal, dataEl);
+    hydrateGuests(modal, dataEl, canEdit);
     syncGoToDate(modal, dataEl);
 
     if (window.showModal) window.showModal("#agenda-item-details");
@@ -2864,6 +2865,152 @@
         submitRsvp(itemUrl, next, btn, dataEl, modal);
       };
     });
+  }
+
+  // Their own guest list on an event: contacts, each marked invited,
+  // confirmed, tentative or declined. Kept for their reference only - the
+  // server never sends any of it to anyone - so every change saves the moment
+  // it's made, online, and the row's dataset takes the answer so the next open
+  // of the modal shows it.
+  const GUEST_STATUSES = [
+    ["invited",   "Invited"],
+    ["confirmed", "Confirmed"],
+    ["tentative", "Tentative"],
+    ["declined",  "Declined"],
+  ];
+  let guestContacts = null;
+
+  function hydrateGuests(modal, dataEl, canEdit) {
+    const row = modal.querySelector("[data-guests-row]");
+    if (!row) return;
+    const list = row.querySelector("[data-guests-list]");
+    const heading = row.querySelector("[data-guests-heading]");
+    const openBtn = row.querySelector("[data-guests-open]");
+    const form = row.querySelector("[data-guests-add]");
+    const input = row.querySelector("[data-guests-name]");
+    const feedback = row.querySelector("[data-guests-feedback]");
+    const d = dataEl.dataset;
+    const guests = safeJsonParse(d.guests, []);
+    const isEvent = d.kind === "event";
+    const guestsUrl = `/agenda_items/${encodeURIComponent(d.itemId || "")}/guests`;
+
+    const showFeedback = (text) => {
+      feedback.textContent = text || "";
+      feedback.classList.toggle("hidden", !text);
+    };
+    showFeedback("");
+    // A list the familiar put on a task still shows; starting one is for events.
+    const canAdd = canEdit && isEvent;
+    row.classList.toggle("hidden", !guests.length && !canAdd);
+
+    const coming = guests.filter((g) => g.status === "confirmed").length;
+    heading.textContent = guests.length ? `Guest list (${coming}/${guests.length} confirmed)` : "Guest list";
+    heading.classList.toggle("hidden", !guests.length);
+    openBtn.classList.toggle("hidden", !canAdd || guests.length > 0);
+    form.classList.toggle("hidden", !canEdit || guests.length === 0);
+    input.value = "";
+
+    const save = (method, url, body, failure) => {
+      showFeedback("Saving…");
+      return ajax(method, url, body)
+        .then((res) => res.json())
+        .then((payload) => {
+          dataEl.dataset.guests = JSON.stringify(payload.guests || []);
+          hydrateGuests(modal, dataEl, canEdit);
+        })
+        .catch(() => showFeedback(failure || "Couldn't save that - please try again."));
+    };
+
+    list.innerHTML = "";
+    guests.forEach((guest) => {
+      const li = document.createElement("li");
+      li.className = `agenda-details-guest guest-${guest.status}`;
+      const label = document.createElement("span");
+      label.className = "agenda-details-guest-label";
+      label.textContent = guest.name;
+      li.appendChild(label);
+
+      const select = document.createElement("select");
+      select.className = "agenda-details-guest-status";
+      select.disabled = !canEdit;
+      select.setAttribute("aria-label", `${guest.name}'s status`);
+      GUEST_STATUSES.forEach(([value, text]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = text;
+        option.selected = value === guest.status;
+        select.appendChild(option);
+      });
+      select.addEventListener("change", () => {
+        save("PATCH", `${guestsUrl}/${guest.id}`, { status: select.value });
+      });
+      li.appendChild(select);
+
+      if (canEdit) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "agenda-details-guest-remove";
+        remove.setAttribute("aria-label", `Take ${guest.name} off the list`);
+        remove.innerHTML = "<i class=\"fa fa-times\"></i>";
+        remove.addEventListener("click", () => save("DELETE", `${guestsUrl}/${guest.id}`));
+        li.appendChild(remove);
+      }
+      list.appendChild(li);
+    });
+
+    if (!canEdit) return;
+
+    const loadContacts = () => {
+      if (guestContacts) return Promise.resolve(guestContacts);
+      return ajax("GET", "/contacts/names")
+        .then((res) => res.json())
+        .then((contacts) => {
+          guestContacts = contacts;
+          const datalist = row.querySelector("[data-guests-contacts]");
+          datalist.innerHTML = "";
+          contacts.forEach((contact) => {
+            const option = document.createElement("option");
+            option.value = contact.name;
+            datalist.appendChild(option);
+          });
+          return contacts;
+        })
+        .catch(() => []);
+    };
+
+    openBtn.onclick = () => {
+      openBtn.classList.add("hidden");
+      form.classList.remove("hidden");
+      loadContacts();
+      input.focus();
+    };
+    input.onfocus = loadContacts;
+
+    const onList = new Set(guests.map((g) => String(g.contact_id)));
+    const add = () => {
+      const typed = input.value.trim();
+      if (!typed) return;
+      const match = (guestContacts || []).find((c) => c.name.toLowerCase() === typed.toLowerCase());
+      if (match && onList.has(String(match.id))) {
+        input.value = "";
+        return;
+      }
+      const failure = match ? null : `No contact matches "${typed}".`;
+      save("POST", guestsUrl, match ? { contact_id: match.id } : { name: typed }, failure)
+        .then(() => row.querySelector("[data-guests-name]")?.focus());
+    };
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      add();
+    };
+    // Picking a suggestion is the add. The browser reports it as a whole
+    // replacement rather than typing, so a name that happens to be the start
+    // of a longer one isn't added halfway through being typed.
+    input.oninput = (e) => {
+      if (e.inputType && e.inputType !== "insertReplacementText") return;
+      const typed = input.value.trim().toLowerCase();
+      if ((guestContacts || []).some((c) => c.name.toLowerCase() === typed)) add();
+    };
   }
 
   function safeJsonParse(str, fallback) {
