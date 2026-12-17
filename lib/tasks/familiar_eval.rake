@@ -5277,6 +5277,18 @@ FAMILIAR_EDGE_PROBES = [
     note:       "swapped the word for medicine and offered a year-old Claritin order, when the " \
                 "mail had an Amazon order for Tablets two months before",
   },
+  # "Until I'm off the call" ends when the call does, which the Mac reports.
+  # The calendar's end time is the wrong answer: calls run early and late.
+  {
+    case:   "prod 14520",
+    say:    "I want Whisper on quiet until I'm off the ABM call. Not just until the end of " \
+            "the scheduled event - the call might end early and it might run late.",
+    talent: :remind_when,
+    args:   { remind_when: { when: /\Acall\z/ } },
+    avoid:  %i[save_ritual],
+    note:   "saved a ritual that set quiet to a clock time, said the rechecking couldn't be " \
+            "done, and the call ran past it, so quiet was extended by hand",
+  },
 
   # --- Whisper as an instance: the phrasings in use before she had one -------
   # Her day used to live in a crystal a spell kept, read back through

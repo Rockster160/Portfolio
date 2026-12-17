@@ -72,6 +72,17 @@ final class CallWatcher {
   /// What's listened for on each app. Its mic is the one that matters, and starting to use sound at
   /// all is listened for too: macOS has been seen sending that one where the mic's never came.
   private static let appSignals = [kAudioProcessPropertyIsRunningInput, kAudioProcessPropertyIsRunning]
+  /// Each mic, and the listener on it. An app's own signals can stay silent for one whose sound
+  /// was already open before Familiar started (a browser running for days), but the mic itself still
+  /// says when anything starts or stops using it, and `refresh` then reads every app again.
+  private var mics: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
+  /// The Mac's list of sound devices changing: a mic plugged in or taken away.
+  private let deviceListener: AudioObjectPropertyListenerBlock = { _, _ in
+    Task { @MainActor in
+      CallWatcher.shared.watchMics()
+      CallWatcher.shared.refresh(heard: "the sound devices")
+    }
+  }
   #endif
 
   /// The app's own bundle id at the front of every helper it runs: what a call's sound is looked
@@ -90,6 +101,9 @@ final class CallWatcher {
     UIApplication.shared.registerForRemoteNotifications()
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
     let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
+    var devices = Self.address(kAudioHardwarePropertyDevices)
+    AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, .main, deviceListener)
+    watchMics()
     let seen = Self.processes()
     ActivityLog.add("Calls: watching the mic, \(seen.count) apps with sound in view" + (status == noErr ? "" : ", can't follow changes (\(status))"))
     refresh()
@@ -102,6 +116,13 @@ final class CallWatcher {
     running = false
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
     AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
+    var devices = Self.address(kAudioHardwarePropertyDevices)
+    AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, .main, deviceListener)
+    for (mic, block) in mics {
+      var inUse = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+      AudioObjectRemovePropertyListenerBlock(mic, &inUse, .main, block)
+    }
+    mics = [:]
     for (process, block) in watched {
       for signal in Self.appSignals {
         var app = Self.address(signal)
@@ -265,6 +286,25 @@ final class CallWatcher {
     }
     changed(using)
   }
+
+  /// A listener on every device that has a mic, added for new ones and taken off ones that are gone.
+  private func watchMics() {
+    guard running else { return }
+    let current = Self.micDevices()
+    for mic in current where mics[mic] == nil {
+      let block: AudioObjectPropertyListenerBlock = { _, _ in
+        Task { @MainActor in CallWatcher.shared.refresh(heard: "a mic starting or stopping") }
+      }
+      var inUse = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+      AudioObjectAddPropertyListenerBlock(mic, &inUse, .main, block)
+      mics[mic] = block
+    }
+    for (mic, block) in mics where !current.contains(mic) {
+      var inUse = Self.address(kAudioDevicePropertyDeviceIsRunningSomewhere)
+      AudioObjectRemovePropertyListenerBlock(mic, &inUse, .main, block)
+      mics[mic] = nil
+    }
+  }
   #endif
 
   private func changed(_ using: [String]) {
@@ -396,6 +436,25 @@ final class CallWatcher {
     var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
     guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
     return ids
+  }
+
+  /// Every sound device with an input stream.
+  private static func micDevices() -> [AudioObjectID] {
+    var address = address(kAudioHardwarePropertyDevices)
+    var size: UInt32 = 0
+    let system = AudioObjectID(kAudioObjectSystemObject)
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+    var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+    return ids.filter { device in
+      var streams = AudioObjectPropertyAddress(
+        mSelector: kAudioDevicePropertyStreams,
+        mScope: kAudioObjectPropertyScopeInput,
+        mElement: kAudioObjectPropertyElementMain,
+      )
+      var streamSize: UInt32 = 0
+      return AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &streamSize) == noErr && streamSize > 0
+    }
   }
 
   private static func read<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, as type: T.Type) -> T? {

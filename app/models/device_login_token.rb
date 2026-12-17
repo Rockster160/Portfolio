@@ -35,6 +35,14 @@ class DeviceLoginToken < ApplicationRecord
     create!(user: user)
   end
 
+  # A credential for someone other than whoever is asking, such as a wall tablet
+  # that runs as another person in the house. Nothing on the site calls this:
+  # it's reached only from a console on the server (`bin/tablet setup` runs it
+  # over ssh), so making one needs access to the server itself.
+  def self.issue_for!(username)
+    issue!(User.by_username(username).first!)
+  end
+
   # The QR link. Redeeming it is what signs the scanning device in.
   def self.claim_token(token)
     return if token.blank?

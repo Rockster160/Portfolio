@@ -2,13 +2,14 @@
 # the familiar asks in the thread how to listen (Familiar::CallAsk), the call ending
 # settles a question nobody answered, and listening started by hand on the Mac
 # says so on the question.
+#
+# Both ends of the call are also a `call` invocation, so a lookout or a spell
+# can hang off "when I'm off the call".
 class Api::Ios::CallsController < Api::Ios::BaseController
   def create
-    message = Familiar::CallAsk.ask!(
-      device: current_device,
-      app:    params[:app].to_s.strip.truncate(60),
-      call:   params.require(:call).to_s,
-    )
+    app = params[:app].to_s.strip.truncate(60)
+    message = Familiar::CallAsk.ask!(device: current_device, app: app, call: params.require(:call).to_s)
+    invoke_scope(:call, { action: :started, app: app, device: current_device.name })
     render json: { message_id: message.id }, status: :created
   end
 
@@ -25,7 +26,11 @@ class Api::Ios::CallsController < Api::Ios::BaseController
   end
 
   def ended
+    # The Mac sends only the call; which app it was is on the row about to close.
+    open = ::Omen.open_for(current_user, Familiar::CallAsk.omen_key(current_device))
+    app  = open&.metadata.to_h.dig("call", "app").presence
     Familiar::CallAsk.ended!(device: current_device, call: params.require(:call).to_s)
+    invoke_scope(:call, { action: :ended, app: app, device: current_device.name })
     head :no_content
   end
 end

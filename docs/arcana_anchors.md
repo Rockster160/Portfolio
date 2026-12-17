@@ -234,6 +234,7 @@ agenda:start          every upcoming item, by its id
 agenda:end            the same items' end times
 agenda:leave          the travel-derived leave-by, where a drive is known
 agenda:<any word>     items whose name — or whose calendar's name — contains that word
+agenda:meeting        the same, plus every timed event with other people on it (invite attendees or guests)
 chore:<any word>      the days a chore comes round, by its name, short name or an alias
 vow:start             one-off vows the person made by hand
 ```

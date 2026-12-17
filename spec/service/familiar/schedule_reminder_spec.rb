@@ -197,6 +197,15 @@ RSpec.describe "schedule_reminder talent" do
       expect(reminder.fire_at).to be_nil
     end
 
+    it "tells the reply a parked rule is set for nothing yet" do
+      parked = create!(text: "Meeting soon", anchor: "agenda:interview-2m")
+      expect(parked[:waiting]).to include("NOTHING MATCHES")
+
+      interview!
+      AnchorFeeder.call(user)
+      expect(create!(text: "Interview soon", anchor: "agenda:interview-5m")).not_to have_key(:waiting)
+    end
+
     it "sets nothing when a pinned one names an occurrence that isn't there" do
       expect {
         schedule(text: "Read up on them", anchor: "agenda:interview[404]-30m")

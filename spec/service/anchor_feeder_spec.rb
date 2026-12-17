@@ -90,6 +90,33 @@ RSpec.describe AnchorFeeder do
     end
   end
 
+  describe "agenda:meeting" do
+    let(:invite) {
+      {
+        "attendees"     => [{ "email" => "pat@example.com" }],
+        "self_response" => "needsAction",
+      }
+    }
+
+    it "takes in every timed event with other people on it, whatever it is called" do
+      regroup = item!("ABM & Broker Website Regroup", metadata: invite)
+      dinner = item!("Dinner", start_at: noon + 1.day)
+      dinner.guests.create!(contact: user.contacts.create!(name: "Carlos"))
+      titled = item!("Team meeting", start_at: noon + 2.days)
+      item!("Focus", start_at: noon + 3.days)
+      item!("Declined", start_at: noon + 4.days, metadata: invite.merge("self_response" => "declined"))
+      anchor = key!("agenda:meeting")
+
+      described_class.call(user)
+
+      expect(anchor.occurrences.pluck(:identifier)).to contain_exactly(
+        regroup.id.to_s,
+        dinner.id.to_s,
+        titled.id.to_s,
+      )
+    end
+  end
+
   # A repeat is on the calendar whether or not anybody has touched it yet.
   describe "a recurring occurrence that is still a phantom" do
     def shower!

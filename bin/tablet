@@ -17,6 +17,9 @@
 # sign-in link and Home Assistant. The Home Assistant token and the MQTT
 # password are typed without echo on the first setup, kept in ~/.config/hearth
 # for the next one, and never written into the repo.
+#
+# The sign-in link is made on the server over ssh for whichever username is
+# given, so a tablet can run as anyone in the house without their password.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,6 +44,8 @@ MQTT_USER="tablets"
 # and kept beside the signing key, readable only by this user.
 HASS_TOKEN_FILE="$KEY_DIR/hass_token"
 MQTT_PASSWORD_FILE="$KEY_DIR/mqtt_password"
+# The last username a tablet was signed in as, offered for the next one.
+SIGN_IN_AS_FILE="$KEY_DIR/sign_in_as"
 
 export JAVA_HOME="${JAVA_HOME_17:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
@@ -183,6 +188,24 @@ ask_secret() {
   printf '%s' "${answer:-$saved}"
 }
 
+# A one-time link that signs a device in as `username` and opens `path`. It's
+# made on the server, the only place one can be made for someone else, and
+# lasts five minutes, so setup makes it after the questions.
+sign_in_link() {
+  local username="$1" path="$2" token
+  say "Making a sign-in link for $username on the server…" >&2
+  token="$(
+    ssh "$(server)" "export PATH=\$HOME/.rbenv/shims:\$HOME/.rbenv/bin:\$PATH \
+      && cd apps/portfolio/current \
+      && RAILS_ENV=production bundle exec rails runner - $(printf '%q' "$username")" <<'RUBY' |
+puts "token=#{DeviceLoginToken.issue_for!(ARGV.first).token}"
+RUBY
+      sed -n 's/^token=//p'
+  )" || token=""
+  [ -n "$token" ] || die "the server made no sign-in link for $username (is that their username?)"
+  printf '%s/scan/%s?to=%s' "$SERVER" "$token" "$path"
+}
+
 cmd_setup() {
   device
   local apk
@@ -220,12 +243,10 @@ cmd_setup() {
   device_name="$(ask "Name for this tablet in Home Assistant" "$name_default")"
   [ -n "$device_name" ] || die "no name given"
 
-  # The sign-in page for this tablet's page opens in the Mac's browser, which is
-  # already signed in, so its link needs no keyboard on the tablet.
-  local login_url="$SERVER/account/device_login?to=$path"
-  open "$login_url"
-  say "Opened $login_url: copy the link under \"for a tablet\"."
-  sign_in="$(ask "Sign-in link (Enter to sign in on the tablet instead)" "")"
+  # A username, "none" to sign in on the tablet itself, or a link copied from
+  # the "for a tablet" box on the site's device login page.
+  local sign_in_as
+  sign_in_as="$(ask "Sign in as (a username, or none)" "$(cat "$SIGN_IN_AS_FILE" 2>/dev/null || true)")"
 
   # Any user's token works, and a non-admin's is enough: the app only reads
   # states, follows their changes and calls services.
@@ -237,6 +258,15 @@ cmd_setup() {
   local hass_url="$HASS_URL" mqtt_host="" mqtt_port="$MQTT_PORT" mqtt_user="$MQTT_USER"
   mqtt_host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname)' "$hass_url")"
   say "Home Assistant: $hass_url, broker $mqtt_host:$mqtt_port as $mqtt_user."
+
+  case "$sign_in_as" in
+    "" | none) sign_in="" ;;
+    https://*) sign_in="$sign_in_as" ;;
+    *)
+      sign_in="$(sign_in_link "$sign_in_as" "$path")"
+      (umask 077 && mkdir -p "$KEY_DIR" && printf '%s' "$sign_in_as" > "$SIGN_IN_AS_FILE")
+      ;;
+  esac
 
   # Starting it once makes the folder the setup file goes in.
   adb shell am start -n "$ACTIVITY" >/dev/null

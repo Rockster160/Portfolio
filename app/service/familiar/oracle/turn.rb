@@ -1947,7 +1947,8 @@ module Familiar
         earlier call in the thread doesn't count for this one. If it genuinely
         isn't doable, say plainly that it didn't happen.
 
-        Do not repeat the claim.
+        Do not repeat the claim without the call. Once the call comes back done,
+        the claim is true: say it as done, and never offer to do it again.
       TXT
 
       # Added under a reply that is otherwise true, because something else in

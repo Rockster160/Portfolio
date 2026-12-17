@@ -107,7 +107,7 @@ RSpec.describe Familiar::Talents do
 
     it "maps registry types onto JSON Schema types" do
       remind = schema_for(:remind_when)[:parameters][:properties]
-      expect(remind[:when]).to include(type: :string, enum: %i[arrive depart travel chore event agenda whisper deploy custom])
+      expect(remind[:when]).to include(type: :string, enum: %i[arrive depart travel chore event agenda whisper deploy call custom])
       expect(remind[:repeat][:type]).to eq([:boolean, :null])
 
       agenda = schema_for(:add_agenda_item)[:parameters][:properties]

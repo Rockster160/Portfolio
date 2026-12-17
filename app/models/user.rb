@@ -737,7 +737,7 @@ class User < ApplicationRecord
     if invited?
       message += Rails.application.routes.url_helpers.register_url(invitation_token: invitation_token)
     else
-      message += Rails.application.routes.url_helpers.list_url(list.name.parameterize)
+      message += Rails.application.routes.url_helpers.list_url(list)
     end
     # Is the other user required to opt-in first?
     SmsWorker.perform_async(phone, message)

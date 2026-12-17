@@ -217,8 +217,10 @@ Familiar::Talents.register(
     `leave` (the leave-by, which only exists where a drive is known). ANY OTHER
     WORD is matched against the names of their items and calendars, so
     `agenda:interview` is interviews and `agenda:dentist` is dentist
-    appointments. You do not have to ask whether a key exists; writing one
-    creates it.
+    appointments. `agenda:meeting` is any meeting: every timed event with
+    other people on it (an invite's attendees or a guest list), as well as
+    anything named one. You do not have to ask whether a key exists; writing
+    one creates it.
 
     **THE DOMAIN IS THE ONE THEY NAMED.** One thing can be both a chore and an
     item they put on the calendar by hand on the days it matters, and those are
@@ -645,6 +647,14 @@ Familiar::Talents.register(
       # itself - and is simply absent when there is nothing on it yet.
       fire_at:         reminder.fire_at&.iso8601,
       anchor:          payload[:anchor].presence,
+      # Said outright, because a rule with nothing on it is easily described as
+      # if it were already set for whatever is next on the calendar.
+      waiting:         (
+        if payload[:anchor].present? && reminder.fire_at.nil?
+          "NOTHING MATCHES THIS YET, so it is not set for any item or time. Say it " \
+            "is waiting for the first one; never name an item or a time it will fire for."
+        end
+      ),
       recurrence:      payload[:recurrence],
       recipient_name:  payload[:recipient_name],
       stop_lookout_id: stopper&.id,

@@ -34,6 +34,7 @@ class Arcana
       agenda_sync
       bank_balance
       bowling
+      call
       chore
       chore_completion
       chore_transfer

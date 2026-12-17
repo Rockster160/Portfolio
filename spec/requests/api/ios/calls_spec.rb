@@ -76,6 +76,26 @@ RSpec.describe "Familiar app calls", type: :request do
     expect(outcome).to eq("The call in Discord ended")
   end
 
+  it "tells Arcana when a call starts and ends, naming the app", :aggregate_failures do
+    allow(Arcana).to receive(:invoke).and_call_original
+
+    ask
+    post "/api/ios/calls/c-1/ended", headers: headers
+
+    expect(Arcana).to have_received(:invoke).with(
+      user,
+      :call,
+      { action: :started, app: "Discord", device: "Mac" },
+      anything,
+    )
+    expect(Arcana).to have_received(:invoke).with(
+      user,
+      :call,
+      { action: :ended, app: "Discord", device: "Mac" },
+      anything,
+    )
+  end
+
   it "says when listening ran and for how long once the call ends" do
     travel_to(Time.zone.parse("2026-12-09 21:14:00 UTC")) {
       ask

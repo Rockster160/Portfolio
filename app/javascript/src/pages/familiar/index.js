@@ -3558,6 +3558,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   // real character (no ctrl/meta/alt, not Enter/arrows/etc.), route it into the
   // composer and focus — so keystrokes land where they expect instead of
   // vanishing. Ignored while another field/editable is focused.
+  //
+  // Not in the Mac app. There the composer can refuse a focus from script, so
+  // every letter came through here while Space, Delete and the word and line
+  // deletes went nowhere: typing that half works. With nothing focused, nothing
+  // types, which says plainly to click into the box.
   const isEditableTarget = (el) =>
     el &&
     (el.tagName === "INPUT" ||
@@ -3565,6 +3570,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       el.tagName === "SELECT" ||
       el.isContentEditable);
   document.addEventListener("keydown", (e) => {
+    if (inMacApp()) return;
     if (e.defaultPrevented) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key == null || e.key.length !== 1) return; // printable single chars only
@@ -3574,33 +3580,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     input.value += e.key;
     input.focus();
     autosize();
-  });
-
-  // A space typed into a field on a Mac goes in by hand. In the Mac app a field
-  // focused from script (Reply, or typing before clicking into it) is focused
-  // as far as the page knows but not as far as the web view does: letters
-  // still land, and Space is kept back to scroll the page. Only where there is
-  // no touch screen, since a phone's keyboard autocorrects on Space. A Mac app
-  // that focuses those fields fully (`scriptFocusTypes`) types its own spaces:
-  // one put in by hand there sends the cursor back to the start of the field.
-  const macKeyboard =
-    (navigator.maxTouchPoints === 0 || window.FamiliarNative?.mac === true) &&
-    window.FamiliarNative?.scriptFocusTypes !== true;
-  document.addEventListener("keydown", (e) => {
-    if (!macKeyboard || e.key !== " " || e.defaultPrevented || e.isComposing) return;
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const field = e.target;
-    const typed =
-      field instanceof HTMLTextAreaElement ||
-      (field instanceof HTMLInputElement && /^(text|search|url|email)$/.test(field.type));
-    if (!typed || field.readOnly || field.disabled) return;
-    e.preventDefault();
-    // execCommand keeps the space on the field's undo stack; setRangeText is
-    // the fallback where it isn't supported.
-    if (!document.execCommand("insertText", false, " ")) {
-      field.setRangeText(" ", field.selectionStart, field.selectionEnd, "end");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    }
   });
 
   // Click-to-focus (mouse only — a mobile TAP shouldn't pop the keyboard

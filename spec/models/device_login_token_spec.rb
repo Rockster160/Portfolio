@@ -29,6 +29,21 @@ RSpec.describe DeviceLoginToken do
     end
   end
 
+  describe ".issue_for!" do
+    it "mints a token for the named user, whatever the case typed" do
+      chelsea = create(:user, username: "Chelsea")
+
+      token = described_class.issue_for!("chelsea")
+
+      expect(described_class.claim_token(token.token)).to eq(chelsea)
+    end
+
+    it "raises for a name nobody has" do
+      expect { described_class.issue_for!("nobody-here") }.to raise_error(ActiveRecord::RecordNotFound)
+      expect(described_class.count).to eq(0)
+    end
+  end
+
   describe ".claim_token" do
     it "returns the user and burns the token" do
       token = described_class.issue!(user)

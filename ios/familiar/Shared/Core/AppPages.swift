@@ -11,8 +11,6 @@ enum AppPages {
     [
       "platform": "ios",
       "mac": ProcessInfo.processInfo.isMacCatalystApp,
-      // A field the page focuses takes typing as fully as one clicked into (`FocusPolicy`).
-      "scriptFocusTypes": ProcessInfo.processInfo.isMacCatalystApp,
       "deviceId": Session.current?.deviceId ?? NSNull(),
       "features": Feature.enabled.map(\.rawValue).sorted(),
     ]

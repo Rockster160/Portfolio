@@ -23,7 +23,7 @@ module Familiar
       keyword_init: true
     )
 
-    CONDITIONS = %i[arrive depart travel chore event agenda whisper deploy custom].freeze
+    CONDITIONS = %i[arrive depart travel chore event agenda whisper deploy call custom].freeze
 
     # Which conditions reach into a feature. A lookout for an arrival or a deploy
     # is everyone's; a chore lookout would tell someone without chores when the
@@ -88,6 +88,7 @@ module Familiar
       when "travel"  then travel(ctx, target)
       when "whisper" then whisper(ctx, target)
       when "deploy"  then deploy(ctx)
+      when "call"    then call(ctx)
       when "custom"  then custom(ctx, payload)
       else raise "unknown condition #{condition.inspect}"
       end
@@ -346,6 +347,14 @@ module Familiar
       Resolved.new(
         scope: "deploy", attunement: "deploy", human: "when a deploy finishes",
         past: "A deploy finished", owner: ctx.user
+      )
+    end
+
+    # The Mac telling us the app on a call has let go of the mic.
+    def call(ctx)
+      Resolved.new(
+        scope: "call", attunement: "call:action::ended", human: "when your call ends",
+        past: "Your call ended", owner: ctx.user
       )
     end
 

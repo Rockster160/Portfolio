@@ -64,6 +64,15 @@ RSpec.describe "remind_when talent" do
     expect(w.expires_at).to be_nil
   end
 
+  it "builds a lookout that trips when a call on the Mac ends, and not when one starts", :aggregate_failures do
+    run(text: "you're off the call", when: "call")
+    w = Lookout.last
+
+    expect(w.invoked_scope).to eq("call")
+    expect(w.matches?(action: "ended", app: "Chrome")).to be(true)
+    expect(w.matches?(action: "started", app: "Chrome")).to be(false)
+  end
+
   it "surfaces active lookouts in Familiar::Context", :aggregate_failures do
     run(text: "floss", when: "chore", target: "Brush Teeth")
     ctx = Familiar::Context.build(user, convo)

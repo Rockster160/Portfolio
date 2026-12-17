@@ -51,4 +51,21 @@ RSpec.describe User do
       expect(guest.agendas).to be_empty
     end
   end
+
+  describe "#invite!" do
+    it "links the text to the list itself, so renaming the list doesn't break it" do
+      list = create(:list, name: "Groceries")
+      friend = create(:user, phone: "8015550100")
+      allow(Rails.env).to receive(:production?).and_return(true)
+      allow(SmsWorker).to receive(:perform_async)
+
+      friend.invite!(list)
+      list.update!(name: "Weekly Shop")
+
+      expect(SmsWorker).to have_received(:perform_async).with(
+        friend.phone,
+        a_string_ending_with("/lists/#{list.id}"),
+      )
+    end
+  end
 end

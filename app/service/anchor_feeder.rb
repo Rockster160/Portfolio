@@ -12,7 +12,8 @@
 #
 # Under `agenda:`, three event names are an item's own edges - `start`, `end`
 # and `leave` - and any other word is matched against item and calendar NAMES,
-# which is what makes a class key self-serve. `vow:start` asks the same
+# which is what makes a class key self-serve. `meeting` also takes in every
+# timed event with other people on it, whatever it is called. `vow:start` asks the same
 # question of a one-off the person scheduled by hand, and `chore:<name>` the
 # days a chore comes round.
 #
@@ -54,6 +55,10 @@ class AnchorFeeder
   AGENDA_EDGES = { "start" => :start_at, "end" => :end_at, "leave" => :leave_at }.freeze
 
   FED_DOMAINS = %w[agenda chore vow].freeze
+
+  # Name words that also take in every event with other people on it (see
+  # meeting_match?).
+  MEETING_WORDS = %w[meeting meetings].freeze
 
   def self.call(user) = new(user).call
 
@@ -108,7 +113,7 @@ class AnchorFeeder
   def agenda_times(event)
     column = AGENDA_EDGES[event]
     items  = agenda_items
-    items  = items.select { |item| named?(item, event) } if column.nil?
+    items  = items.select { |item| named?(item, event) || meeting_match?(item, event) } if column.nil?
 
     found = items.filter_map { |item|
       at = item.public_send(column || :start_at)
@@ -151,6 +156,25 @@ class AnchorFeeder
     return false if term.blank?
 
     "#{item.name} #{item.agenda&.name}".downcase.include?(term.downcase)
+  end
+
+  # "Before any meeting" means anything with other people on it, and those are
+  # almost never titled "meeting". So a meeting is also a timed event with
+  # someone else on it: the attendees an invite brought, or a guest list. One
+  # they declined isn't happening for them.
+  def meeting_match?(item, event)
+    return false unless MEETING_WORDS.include?(event)
+    return false if !item.event? || item.all_day? || item.declined?
+
+    item.invite? || items_with_guests.include?(item.id)
+  end
+
+  # One query for the whole pass. A phantom has no row, so no guests.
+  def items_with_guests
+    @items_with_guests ||= (
+      scope = ::AgendaGuest.where(agenda_item_id: agenda_items.filter_map(&:id))
+      scope.distinct.pluck(:agenda_item_id).to_set
+    )
   end
 
   def chore_times(event)

@@ -191,6 +191,7 @@ These fire per user, carrying that user's own data.
 | `chore_withdrawal` | pebbles are withdrawn | `action`, `amount_pebbles`, `note` |
 | `chore_transfer` | pebbles move between people | `action`, `amount_pebbles` |
 | `event` | an ActionEvent is logged, edited, or deleted | `action`, `name` |
+| `call` | the Mac notices an app take the mic for a call, and again when it lets go | `action` (`started`/`ended`), `app`, `device` |
 | `deploy` | a deploy finishes, success or failure (Familiar reads it off the deploy's monitor broadcast) | varies by emitter; `sha`, `message`, `author` once the commit is known |
 | `delivery` | a package is added, changed, arrives, or slips | `action` (`created`/`updated`/`delivered`/`delayed`), `name`, `carrier` (`amazon`/`ups`/`usps`/`fedex`/`manual`), `tracking_number`, `delivery_date`, `previous_date` (on `delayed` only), `delivered`, `amount`, `order_id`, `item_id`, `url` |
 | `agenda_item` | a calendar item is created or changed | `action` (`created`/`updated`), `agenda_id`, `name` |

@@ -12,7 +12,7 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
     render json: {
       id:      list.id,
       name:    list.name,
-      url:     absolute("/lists/#{list.parameterized_name}"),
+      url:     absolute("/lists/#{list.id}"),
       count:   list.list_items.count,
       items:   items.map { |list_item|
         {
