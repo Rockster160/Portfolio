@@ -45,6 +45,7 @@ import {
 const BOARD_KEY = "kitchen.board";
 const WHOSE_KEY = "kitchen.whose";
 const TABS_KEY = "kitchen.recipe_tabs";
+const PLACES_KEY = "kitchen.recipe_places";
 const SENT_KEY = "kitchen.sent";
 const TAKEN_KEY = "kitchen.sent_taken";
 const HOLD_MS = 550;
@@ -78,6 +79,7 @@ function el(tag, attrs = {}, children = []) {
   Object.entries(attrs).forEach(([key, value]) => {
     if (value == null || value === false) return;
     if (key === "text") node.textContent = value;
+    else if (key === "html") node.innerHTML = value;
     else if (key === "class") node.className = value;
     else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
     else node.setAttribute(key, value === true ? "" : value);
@@ -515,7 +517,6 @@ function boot() {
   let pins = (Array.isArray(savedTabs.pins) ? savedTabs.pins : []).filter((pinned) => pinned?.id != null);
   let current = savedTabs.current ?? null;
   let shownKey = null;
-  const struck = new Set();
 
   // Recipes sent from a phone (KitchenSend), marked for the kitchen or not.
   // Kept in this page's session: they stay through reloads and deploys, and go
@@ -532,6 +533,34 @@ function boot() {
   // opened after a restart can still carry a send that was taken and closed
   // before it, and that one must not open again.
   let taken = readJson(storage, TAKEN_KEY, []);
+
+  // Where each recipe was left: how far down each column is scrolled, the
+  // step or table row marked as the one being worked on, and the ingredients
+  // ticked off. Kept through switching recipes and reloads, cleared when the
+  // screen goes to sleep.
+  let places = session ? readJson(session, PLACES_KEY, {}) : {};
+  let placesTimer = null;
+
+  function placeOf(id) {
+    places[id] ||= { ingredients: 0, steps: 0, mark: null, struck: [] };
+    return places[id];
+  }
+
+  function savePlaces() {
+    clearTimeout(placesTimer);
+    placesTimer = setTimeout(() => {
+      try {
+        session?.setItem(PLACES_KEY, JSON.stringify(places));
+      } catch (_) {}
+    }, 200);
+  }
+
+  function forgetPlaces() {
+    places = {};
+    savePlaces();
+    shownKey = null;
+    showRecipe();
+  }
 
   function saveSent() {
     try {
@@ -616,22 +645,60 @@ function boot() {
     return el("div", { class: className }, list.map((fact) => el("span", { class: "kb-fact" }, [icon(fact.icon), fact.text])));
   }
 
-  // Numbered steps with their tips under them; a heading starts the count
-  // again, and a tip before any step stands on its own.
+  // Numbered steps with their tips under them, and tables as tables; a
+  // heading starts the count again, and a tip before any step stands on its
+  // own. Each step and table row carries the mark a tap puts on it. The words
+  // come rendered from the server, the way the recipe page shows them.
   function stepNodes(blocks) {
     let number = 0;
-    return blocks.map((block) => {
+    return blocks.map((block, index) => {
       if (block.heading) {
         number = 0;
-        return el("h4", { class: "kb-step-heading", text: block.heading });
+        return el("h4", { class: "kb-step-heading", html: block.heading });
       }
-      const tips = (block.tips || []).map((tip) => el("p", { class: "kb-tip", text: tip }));
+      if (block.lines) return el("ul", { class: "kb-step-list" }, block.lines.map((line) => el("li", { html: line })));
+      if (block.rows) {
+        const [first, ...rest] = block.rows;
+        const cells = (row, tag) => row.map((cell) => el(tag, { html: cell }));
+        const body = block.header ? rest : block.rows;
+        return el("div", { class: "kb-step-table" }, el("table", {}, [
+          block.header ? el("thead", {}, el("tr", {}, cells(first, "th"))) : null,
+          el("tbody", {}, body.map((row, rowIndex) => el("tr", { "data-mark": `${index}:${rowIndex}` }, cells(row, "td")))),
+        ]));
+      }
+      const tips = (block.tips || []).map((tip) => el("p", { class: "kb-tip", html: tip }));
       if (!block.step) return el("div", { class: "kb-step kb-step-tips" }, tips);
       number += 1;
-      return el("div", { class: "kb-step" }, [
+      return el("div", { class: "kb-step", "data-mark": String(index) }, [
         el("span", { class: "kb-step-number", text: String(number) }),
-        el("div", { class: "kb-step-text" }, [el("p", { text: block.step }), ...tips]),
+        el("div", { class: "kb-step-text" }, [el("p", { html: block.step }), ...tips]),
       ]);
+    });
+  }
+
+  function paintMarks(section, place) {
+    section.querySelectorAll("[data-mark]").forEach((node) => {
+      node.dataset.marked = String(node.dataset.mark === place.mark);
+    });
+  }
+
+  function ingredientNodes(recipe) {
+    const place = placeOf(recipe.id);
+    return recipe.ingredients.map((given, index) => {
+      // A recipe sent before ingredients came as blocks is a list of lines.
+      const block = typeof given === "string" ? { item: given } : given;
+      if (block.heading) return el("li", { class: "kb-ingredient-heading", html: block.heading });
+      const item = el("li", { "data-struck": String(place.struck.includes(index)) }, [
+        el("span", { class: "kb-check", "aria-hidden": "true" }),
+        el("span", { class: "kb-ingredient-text", html: block.item }),
+      ]);
+      item.addEventListener("click", (e) => {
+        if (e.target.closest("a")) return;
+        place.struck = place.struck.includes(index) ? place.struck.filter((other) => other !== index) : place.struck.concat([index]);
+        item.dataset.struck = String(place.struck.includes(index));
+        savePlaces();
+      });
+      return item;
     });
   }
 
@@ -660,24 +727,15 @@ function boot() {
       ]),
       timerButtons.length ? el("div", { class: "kb-recipe-timers" }, timerButtons) : null,
       el("div", { class: "kb-recipe-body" }, [
-        recipe.ingredients.length ? el("section", { class: "kb-ingredients" }, [
+        recipe.ingredients.length ? el("section", { class: "kb-ingredients", "data-column": "ingredients" }, [
           el("h3", { text: "Ingredients" }),
-          el("ul", {}, recipe.ingredients.map((line, index) => {
-            const id = `${recipe.id}-${index}`;
-            const item = el("li", { "data-struck": String(struck.has(id)) }, [el("span", { class: "kb-check", "aria-hidden": "true" }), line]);
-            item.addEventListener("click", () => {
-              if (struck.has(id)) struck.delete(id);
-              else struck.add(id);
-              item.dataset.struck = String(struck.has(id));
-            });
-            return item;
-          })),
+          el("ul", {}, ingredientNodes(recipe)),
         ]) : null,
-        recipe.steps.length || recipe.notes ? el("section", { class: "kb-steps" }, [
+        recipe.steps.length || recipe.notes ? el("section", { class: "kb-steps", "data-column": "steps" }, [
           recipe.steps.length ? el("h3", { text: "Steps" }) : null,
           ...stepNodes(recipe.steps),
           recipe.notes ? el("h3", { text: "Notes" }) : null,
-          recipe.notes ? el("p", { class: "kb-notes", text: recipe.notes }) : null,
+          recipe.notes ? el("div", { class: "kb-notes", html: recipe.notes }) : null,
         ]) : null,
       ]),
     ]);
@@ -799,15 +857,44 @@ function boot() {
     const recipe = current == null ? null : recipeById(current);
     const key = recipe ? JSON.stringify([recipe, pinOf(recipe.id)]) : "empty";
     if (key === shownKey) return;
-    const sameRecipe = shownKey && recipe && JSON.parse(shownKey)[0]?.id === recipe.id;
     shownKey = key;
     areaEl.replaceChildren(recipe ? recipeView(recipe) : el("div", { class: "kb-empty" }, [
       icon("ti-mdi-silverware"),
       el("p", { class: "kb-empty-title", text: "No recipes here yet" }),
       el("p", { text: "Add the tag “kitchen” to a recipe and it shows up here." }),
     ]));
-    if (!sameRecipe) areaEl.scrollTop = 0;
+    if (!recipe) return;
+
+    const place = placeOf(recipe.id);
+    areaEl.querySelectorAll("[data-column]").forEach((column) => {
+      column.scrollTop = place[column.dataset.column] || 0;
+      column.addEventListener("scroll", () => {
+        place[column.dataset.column] = column.scrollTop;
+        savePlaces();
+      }, { passive: true });
+    });
+    const steps = areaEl.querySelector(".kb-steps");
+    if (!steps) return;
+    paintMarks(steps, place);
+    // A tap marks the step being worked on; the same tap again clears it.
+    steps.addEventListener("click", (e) => {
+      if (e.target.closest("a")) return;
+      const target = e.target.closest("[data-mark]");
+      if (!target) return;
+      place.mark = place.mark === target.dataset.mark ? null : target.dataset.mark;
+      paintMarks(steps, place);
+      savePlaces();
+    });
   }
+
+  // A link in a recipe opens in a new tab in a browser; inside the app, with
+  // nowhere to come back from, it stays text.
+  areaEl.addEventListener("click", (e) => {
+    const link = e.target.closest("a[href]");
+    if (!link) return;
+    e.preventDefault();
+    if (!inHearthApp()) window.open(link.href, "_blank", "noopener");
+  });
 
   function renderRecipes({ reveal = false } = {}) {
     saveTabs();
@@ -1299,6 +1386,7 @@ function boot() {
     cover.hidden = false;
     cover.dataset.waking = "false";
     setSoftOff(true);
+    forgetPlaces();
   }
 
   // Back on at once. The cover stays a moment, see-through, so the tap that
@@ -1419,6 +1507,8 @@ function boot() {
 
   armAudioWarmup();
   renderAll();
+  // Opening on a recipe whose tab is off along the strip brings the tab in.
+  tabsEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" });
   watchButtons();
   setInterval(tick, TICK_MS);
 

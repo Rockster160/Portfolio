@@ -39,7 +39,8 @@ RSpec.describe Recipe do
     def blocks(text) = described_class.new(instructions: text).instruction_blocks
 
     it "makes each line a step, with or without a bullet or number" do
-      expect(blocks("Preheat oven to 350 degrees\r\n* Combine the chicken\r\n2. Fill tortillas")).to eq([
+      text = "Preheat oven to 350 degrees\r\n* Combine the chicken\r\n2. Fill tortillas"
+      expect(blocks(text)).to eq([
         { step: "Preheat oven to 350 degrees", tips: [] },
         { step: "Combine the chicken", tips: [] },
         { step: "Fill tortillas", tips: [] },
@@ -54,11 +55,90 @@ RSpec.describe Recipe do
     end
 
     it "takes a # line, or a short line alone between blank lines, as a heading" do
-      expect(blocks("Cupcake Batter\n\nPreheat the oven.\n\n## Frosting\nBeat the cream cheese.")).to eq([
+      text = "Cupcake Batter\n\nPreheat the oven.\n\n## Frosting\nBeat the cream cheese."
+      expect(blocks(text)).to eq([
         { heading: "Cupcake Batter" },
         { step: "Preheat the oven.", tips: [] },
         { heading: "Frosting" },
         { step: "Beat the cream cheese.", tips: [] },
+      ])
+    end
+
+    it "keeps `| a | b |` lines together as a table, titled by the line above it" do
+      text = "Tenderloin: Temps and Times\r\n| Doneness | Temperature |\r\n|---|---|\r\n" \
+        "| Rare | 120°F |\r\n| Medium | 135°F |\r\n\r\nSear hard."
+      expect(blocks(text)).to eq([
+        { heading: "Tenderloin: Temps and Times" },
+        {
+          rows:   [["Doneness", "Temperature"], ["Rare", "120°F"], ["Medium", "135°F"]],
+          header: true,
+        },
+        { step: "Sear hard.", tips: [] },
+      ])
+    end
+
+    it "makes a table with no `|---|` line all rows, and a blank line starts another" do
+      text = "| Deep Dish | 425º | 15m |\n| Veggie | 425º | 12m |\n\n| Rolls | 350º | 9m |"
+      expect(blocks(text)).to eq([
+        { rows: [["Deep Dish", "425º", "15m"], ["Veggie", "425º", "12m"]], header: false },
+        { rows: [["Rolls", "350º", "9m"]], header: false },
+      ])
+    end
+
+    it "reads tab-separated lines as a table, its only all-words row as the header" do
+      text = "Texture\tTemperature\nTender\t150°F (66°C)\nVery soft\t140°F (60°C)"
+      expect(blocks(text)).to eq([
+        {
+          rows:   [
+            ["Texture", "Temperature"],
+            ["Tender", "150°F (66°C)"],
+            ["Very soft", "140°F (60°C)"],
+          ],
+          header: true,
+        },
+      ])
+    end
+
+    it "runs a numbered step on to the next number, its bullets becoming tips" do
+      text = "(Start the rice first)\n1)\nHeat the oil.\n\n2) Whisk the sauce.\n" \
+        "* If it hasn't thickened, add cornstarch.\nIf too thick, add water.\n3. Serve."
+      expect(blocks(text)).to eq([
+        { step: nil, tips: ["(Start the rice first)"] },
+        { step: "Heat the oil.", tips: [] },
+        {
+          step: "Whisk the sauce.",
+          tips: ["If it hasn't thickened, add cornstarch. If too thick, add water."],
+        },
+        { step: "Serve.", tips: [] },
+      ])
+    end
+
+    it "takes `=== x ===` and capitals as headings, with short lines under one as a list" do
+      text = "===== Brownies =====\nMash the bananas.\nStir well\nFOR NAVAJO TACOS\n" \
+        "Top with chili.\n\nNutrition Facts\n364 cal\n15g fat\n44g carbs"
+      expect(blocks(text)).to eq([
+        { heading: "Brownies" },
+        { step: "Mash the bananas.", tips: [] },
+        { step: "Stir well", tips: [] },
+        { heading: "FOR NAVAJO TACOS" },
+        { step: "Top with chili.", tips: [] },
+        { heading: "Nutrition Facts" },
+        { lines: ["364 cal", "15g fat", "44g carbs"] },
+      ])
+    end
+  end
+
+  describe "#ingredient_blocks" do
+    it "groups the items under `#` lines and short lines ending in a colon" do
+      recipe = described_class.new(
+        ingredients: "### Marinade\n1/4 cup olive oil\n\nGlaze:\n* 2 tbsp honey\n•1 tbsp butter",
+      )
+      expect(recipe.ingredient_blocks).to eq([
+        { heading: "Marinade" },
+        { item: "1/4 cup olive oil" },
+        { heading: "Glaze" },
+        { item: "2 tbsp honey" },
+        { item: "1 tbsp butter" },
       ])
     end
   end

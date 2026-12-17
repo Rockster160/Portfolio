@@ -70,6 +70,23 @@ RSpec.describe "Kitchen tablet", type: :request do
       )
     end
 
+    it "sends each recipe's words rendered as the recipe page renders them" do
+      create_recipe(
+        "Porridge",
+        tags:         ["kitchen"],
+        ingredients:  "Glaze:\n* 2 tbsp honey",
+        instructions: "> Thaw the ice cream\n* *Prep* a bowl\nhttps://example.com/oats",
+      )
+
+      get "/kitchen"
+
+      recipe = board["recipes"].first
+      expect(recipe["ingredients"]).to eq([{ "heading" => "Glaze" }, { "item" => "2 tbsp honey" }])
+      expect(recipe["steps"].first).to eq("step" => nil, "tips" => ["Thaw the ice cream"])
+      expect(recipe["steps"].second["step"]).to eq("<strong>Prep</strong> a bowl")
+      expect(recipe["steps"].third["step"]).to include('href="https://example.com/oats"')
+    end
+
     it "lists the household, the signed-in person first" do
       partner = join_household(create(:user, username: "chelsea"))
 
@@ -264,8 +281,8 @@ RSpec.describe "Kitchen tablet", type: :request do
     member
   end
 
-  def create_recipe(title, tags:, timers: nil, owner: user)
-    Recipe.create!(user: owner, title: title, tags: tags, timers: timers, public: false)
+  def create_recipe(title, tags:, timers: nil, owner: user, **text)
+    Recipe.create!(user: owner, title: title, tags: tags, timers: timers, public: false, **text)
   end
 
   describe "a recipe sent from a phone" do

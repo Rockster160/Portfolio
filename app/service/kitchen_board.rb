@@ -51,10 +51,32 @@ class KitchenBoard
       timers:      recipe.timer_list.map { |timer|
         { name: timer.name, seconds: timer.seconds, temperature: timer.temperature }
       },
-      ingredients: recipe.ingredients_list,
-      steps:       recipe.instruction_blocks,
-      notes:       recipe.notes.to_s.strip.presence,
+      ingredients: recipe.ingredient_blocks.map { |block| rendered_block(block, recipe) },
+      steps:       recipe.instruction_blocks.map { |block| rendered_block(block, recipe) },
+      notes:       inline_html(recipe.notes.to_s.strip, recipe),
     }
+  end
+
+  # A recipe block with its words rendered the way the recipe page renders
+  # them (bold, links, icons, emoji), as HTML the tablet puts in place.
+  def self.rendered_block(block, recipe)
+    block.to_h { |key, value|
+      rendered = (
+        case key
+        when :rows then value.map { |row| row.map { |cell| inline_html(cell, recipe) } }
+        when :tips, :lines then value.map { |line| inline_html(line, recipe) }
+        when :heading, :step, :item then inline_html(value, recipe)
+        else value
+        end
+      )
+      [key, rendered]
+    }
+  end
+
+  def self.inline_html(text, recipe)
+    return nil if text.blank?
+
+    Markdown.new(text, user: recipe.user).inner_html.to_s
   end
 
   attr_reader :user

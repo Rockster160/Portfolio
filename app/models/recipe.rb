@@ -38,6 +38,14 @@ class Recipe < ApplicationRecord
   # "425°", "425º F", "375˚F", "375℉", "400F", "200°C". A bare number is never a
   # temperature, so "2 eggs" stays in the name.
   TEMPERATURE_RX = /(\d{2,3})\s*(?:[°º˚]\s*([FC])?|([FC℉℃]))(?![a-z])/i
+  # A markdown table row, `| a | b |`, and the `|---|` line under a header.
+  TABLE_ROW_RX = /\A\|(.*)\|\z/
+  TABLE_RULE_RX = /\A\|[\s\-:|]+\|\z/
+  # A row pasted from a spreadsheet: cells with tabs between them.
+  TAB_ROW_RX = /\S\t+\S/
+  BULLET_RX = /\A[*•-]\s*(?=\S)/
+  # "1. Mash", "2) Stir", or a "3." on a line of its own with the step below.
+  NUMBER_RX = /\A\d+[.)](?:\s+|\z)/
   # What separates the parts of a line, trimmed off the ends of the name.
   SEPARATORS_RX = /\A[\s:|,·•–—-]+|[\s:|,·•–—-]+\z/
 
@@ -61,27 +69,74 @@ class Recipe < ApplicationRecord
       .where(scopes.join(" OR "), user_id: current_user.try(:id))
   }
 
-  # The instructions as the kitchen tablet shows them: headings, and numbered
-  # steps each with any tips written under it. Each line is a step, with or
-  # without a bullet or number in front; a `>` line is a tip on the step above
-  # it. A `#` line is a heading, and so is a short line with no full stop that
-  # stands alone between blank lines, like "Frosting".
+  # The instructions as the kitchen tablet shows them: headings, tables, and
+  # steps each with any tips under it.
+  #
+  # Each line is a step, with or without a bullet in front, and a `>` line or
+  # one wholly in parentheses is a tip on the step above it. Written as
+  # numbered steps, a step runs on until the next number, so the lines and
+  # bullets under "2." are its own. Lines written `| a | b |`, or with tabs
+  # between cells, make a table; its first row is the header under a `|---|`
+  # line, or when it's the only row without a number in it. A `#` line is a
+  # heading, and so is the line right above a table, `===== Brownies =====`,
+  # a short line in capitals, up to three capitalized words like "Nutrition
+  # Facts", or a short line standing alone between blank lines, like "Frosting".
+  # Three or more short lines right under a heading are a plain list, like
+  # the numbers under "Nutrition Facts".
   def instruction_blocks
     lines = instructions.to_s.gsub("\r", "").strip.split("\n").map(&:strip)
-    lines.each_with_index.with_object([]) { |(line, index), blocks|
+    numbered = lines.any? { |line| line.match?(NUMBER_RX) }
+    listing = false
+    blocks = lines.each_with_index.with_object([]) { |(line, index), list|
+      if line.empty?
+        listing = false
+        next
+      end
+
+      before = index.positive? ? lines[index - 1] : ""
+      after = lines[index + 1].to_s
+      if listing
+        list.last[:lines] << line
+      elsif table_row?(line)
+        add_table_row(list, line, continues: table_row?(before))
+      elsif (heading = line[/\A#+\s*(.+)/, 1] || line[/\A[=-]{3,}\s*(.+?)\s*[=-]{3,}\z/, 1])
+        list << { heading: heading.strip }
+        listing = start_list(list, lines, index)
+      elsif heading_line?(line, alone: before.empty? && after.empty? && index < lines.length - 1)
+        list << { heading: line }
+        listing = start_list(list, lines, index)
+      elsif (tip = line[/\A>\s*(.*)/, 1] || line[/\A(\(.+\))\z/, 1])
+        add_tip(list, tip.strip)
+      elsif table_row?(after) && !line.match?(BULLET_RX) && !line.match?(NUMBER_RX)
+        list << { heading: line.delete_suffix(":") }
+      elsif numbered && line.match?(NUMBER_RX)
+        list << { step: line.sub(NUMBER_RX, "").presence, tips: [], open: true }
+      elsif numbered && list.last&.dig(:open) && line.match?(BULLET_RX)
+        add_tip(list, line.sub(BULLET_RX, ""))
+      elsif numbered && list.last&.dig(:open) && list.last[:tips].any?
+        list.last[:tips][-1] = "#{list.last[:tips].last} #{line}"
+      elsif numbered && list.last&.dig(:open)
+        list.last[:step] = [list.last[:step], line].compact.join(" ")
+      else
+        list << { step: line.sub(BULLET_RX, ""), tips: [] }
+      end
+    }
+    blocks.each { |block|
+      block.delete(:open)
+      label_table(block) if block.key?(:rows)
+    }
+  end
+
+  # The ingredients as the kitchen tablet shows them: the items, and the
+  # headings that group them, written `### Sauce` or as a short line ending in
+  # a colon, like "Glaze:".
+  def ingredient_blocks
+    ingredients.to_s.gsub("\r", "").split("\n").filter_map { |raw|
+      line = raw.strip
       next if line.empty?
 
-      alone = (index.zero? || lines[index - 1].empty?) && lines[index + 1].to_s.empty?
-      if (heading = line[/\A#+\s*(.+)/, 1])
-        blocks << { heading: heading.strip }
-      elsif (tip = line[/\A>\s*(.*)/, 1])
-        blocks << { step: nil, tips: [] } unless blocks.last&.key?(:tips)
-        blocks.last[:tips] << tip.strip if tip.present?
-      elsif alone && index < lines.length - 1 && line.length <= 40 && !line.match?(/[.!?:)]\z/)
-        blocks << { heading: line }
-      else
-        blocks << { step: line.sub(/\A(?:[*-]|\d+[.)])\s+/, ""), tips: [] }
-      end
+      heading = line[/\A#+\s*(.+)/, 1] || (line.length <= 40 && line[/\A(.+):\z/, 1])
+      heading ? { heading: heading.strip } : { item: line.sub(BULLET_RX, "") }
     }
   end
 
@@ -139,6 +194,62 @@ class Recipe < ApplicationRecord
   end
 
   private
+
+  # A line that names what comes after it rather than saying what to do.
+  def heading_line?(line, alone:)
+    return false if line.length > 40 || line.match?(/[.!?:)]\z/) || line.match?(NUMBER_RX)
+    return false if line.match?(BULLET_RX) || line.match?(%r{\A[>|(#]|://})
+    return true if alone
+    return true if line.match?(/[A-Z]{2}/) && line == line.upcase
+
+    words = line.split
+    words.length <= 3 && !line.match?(/\d/) && words.all? { |word| word.match?(/\A[A-Z]/) }
+  end
+
+  # After a heading, three or more short lines up to the next blank line, none
+  # of them a sentence, are a plain list; true when one was started.
+  def start_list(blocks, lines, index)
+    run = lines[(index + 1)..].take_while(&:present?)
+    return false if run.length < 3
+    return false unless run.all? { |line| line.length <= 25 && !line.match?(/[.!?]\z/) }
+
+    blocks << { lines: [] }
+    true
+  end
+
+  def table_row?(line)
+    line.match?(TABLE_ROW_RX) || line.match?(TAB_ROW_RX)
+  end
+
+  # Adds a table line to the table it continues, or starts one. A `|---|` line
+  # under the first row makes that row the header.
+  def add_table_row(blocks, line, continues:)
+    table = blocks.last if continues && blocks.last&.key?(:rows)
+    blocks << (table = { rows: [], header: nil }) if table.nil?
+    if line.match?(TABLE_RULE_RX)
+      table[:header] = true if table[:rows].length == 1
+      return
+    end
+
+    cells = (row = line[TABLE_ROW_RX, 1]) ? row.split("|") : line.split(/\t+/)
+    table[:rows] << cells.map(&:strip)
+  end
+
+  # A table with no `|---|` line still has a header when its first row is the
+  # only one without a number: "Doneness | Temperature" over rows of degrees.
+  def label_table(table)
+    return unless table[:header].nil?
+
+    first, *rest = table[:rows]
+    numberless = ->(row) { row.none? { |cell| cell.match?(/\d/) } }
+    table[:header] = rest.any? && numberless.call(first) && rest.none?(&numberless)
+  end
+
+  # A tip goes under the step above it, or stands alone before any step.
+  def add_tip(blocks, tip)
+    blocks << { step: nil, tips: [] } unless blocks.last&.key?(:tips)
+    blocks.last[:tips] << tip if tip.present?
+  end
 
   def parse_timer(line)
     seconds = 0

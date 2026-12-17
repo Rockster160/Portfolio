@@ -329,12 +329,14 @@ html.html-ctr-kitchen.dark-mode body {
   background: var(--pin);
 }
 
+// The shown recipe fills what's left above the pad; its ingredients and its
+// steps each scroll on their own inside it.
 .kb-recipe-area {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .kb-recipe-facts {
@@ -385,8 +387,12 @@ html.html-ctr-kitchen.dark-mode body {
 
 // The shown recipe: one big card under its tab.
 .kb-recipe {
-  margin: 0 14px 14px;
-  padding: 18px 20px 24px;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0 14px 12px;
+  padding: 16px 20px 0;
   border-radius: 0 0 12px 12px;
   background: var(--kb-paper);
   color: var(--kb-ink);
@@ -476,18 +482,36 @@ html.html-ctr-kitchen.dark-mode body {
 }
 
 .kb-recipe-body {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
   gap: 24px;
-  margin-top: 18px;
+  margin-top: 14px;
 
   &:has(> :only-child) {
     grid-template-columns: 1fr;
   }
 
+  > section {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    // Room inside the scroll edge for a marked step's tint, which reaches
+    // past the words, while the words stay lined up with the header.
+    margin: 0 -10px;
+    padding: 0 10px 20px;
+  }
+
+  // Each column's heading stays put while its list scrolls under it.
   h3 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     margin: 0 0 8px;
     padding-bottom: 4px;
+    background: var(--kb-paper);
     border-bottom: 2px solid var(--kb-paper-edge);
     color: var(--kb-rule);
     font-size: 14px;
@@ -542,13 +566,42 @@ html.html-ctr-kitchen.dark-mode body {
 .kb-step {
   display: flex;
   gap: 12px;
-  padding-bottom: 14px;
+  margin: 0 -8px 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
 
   p {
     margin: 0;
     font-size: 18px;
     line-height: 1.45;
   }
+}
+
+// Short lines under a heading, like the numbers under "Nutrition Facts".
+.kb-step-list {
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  columns: 2;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--kb-ink-soft);
+}
+
+// The step, or table row, being worked on: a tap marks it, another clears it.
+// The row's selector outranks the striping on every other row.
+.kb-step[data-marked="true"],
+.kb-step-table tbody tr[data-mark][data-marked="true"] td {
+  background: color-mix(in srgb, var(--kb-timer) 24%, transparent);
+}
+
+.kb-step[data-marked="true"],
+.kb-step-table tbody tr[data-mark][data-marked="true"] td:first-child {
+  box-shadow: inset 4px 0 0 var(--kb-timer);
+}
+
+.kb-step-table tr[data-mark] {
+  cursor: pointer;
 }
 
 .kb-step-number {
@@ -585,6 +638,44 @@ html.html-ctr-kitchen.dark-mode body {
   display: block;
 }
 
+// A table written into the steps, like oven times for each kind of pizza.
+.kb-step-table {
+  margin: 0 0 16px;
+  overflow-x: auto;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 16px;
+    line-height: 1.3;
+  }
+
+  th,
+  td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--kb-paper-edge);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--kb-ink-soft);
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border-bottom-width: 2px;
+  }
+
+  td:first-child {
+    font-weight: 700;
+  }
+
+  tbody tr:nth-child(even) td {
+    background: color-mix(in srgb, var(--kb-paper-edge) 35%, transparent);
+  }
+}
+
 .kb-step-heading {
   margin: 6px 0 10px;
   font-family: Georgia, "Times New Roman", serif;
@@ -596,8 +687,41 @@ html.html-ctr-kitchen.dark-mode body {
 .kb-notes {
   margin: 0;
   font-size: 16px;
-  font-style: italic;
   color: var(--kb-ink-soft);
+
+  p {
+    margin: 0 0 8px;
+  }
+}
+
+// Words rendered from the recipe's markdown: links read as text on the wall,
+// and inline icons sit at the size of the words around them.
+.kb-recipe {
+  a {
+    color: inherit;
+    text-decoration: underline dotted;
+  }
+
+  img.hicon {
+    width: 1.2em;
+    height: 1.2em;
+    vertical-align: -0.2em;
+  }
+}
+
+// A group of ingredients, like "Glaze".
+.kb-ingredients li.kb-ingredient-heading {
+  display: block;
+  padding: 14px 0 4px;
+  border-bottom: none;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: default;
+
+  &:first-child {
+    padding-top: 0;
+  }
 }
 
 // ---- timers and buttons (the bottom half) ---------------------------------------
@@ -606,11 +730,17 @@ html.html-ctr-kitchen.dark-mode body {
 // what's in it, up to just under half the screen, and scrolls past that.
 
 .kb-app .kb-pad {
-  flex: 0 1 auto;
-  max-height: 46%;
+  // Half the screen whatever is in it, so a run of timers has room, with the
+  // circles small enough for seven across.
+  --hearth-circle-scale: 0.72;
+  flex: 0 0 48%;
+  max-height: none;
+  // auto-fill keeps the columns, so three circles stay the size of seven.
+  grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+  gap: 8px 12px;
   border-top: 1px solid var(--bs-border);
   background: var(--kb-pad-bg);
-  padding-top: 18px;
+  padding-top: 16px;
 
   &[data-empty="true"] {
     display: none;
@@ -619,12 +749,12 @@ html.html-ctr-kitchen.dark-mode body {
 
 .kb-cell .familiar-hearth-title {
   min-height: 0;
-  font-size: 15px;
+  font-size: 13px;
 }
 
 .kb-cell-note {
-  min-height: 17px;
-  font-size: 13px;
+  min-height: 15px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--bs-muted);
 }
@@ -635,11 +765,11 @@ html.html-ctr-kitchen.dark-mode body {
   top: -4px;
   left: -4px;
   z-index: 3;
-  padding: 2px 8px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: var(--actor-color);
   color: #0B1428;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 800;
   pointer-events: none;
   box-shadow: 0 2px 6px var(--kb-shadow);
@@ -655,12 +785,12 @@ html.html-ctr-kitchen.dark-mode body {
 }
 
 .kb-cell .familiar-hearth-face-text[data-words="true"] {
-  font-size: 24px;
+  font-size: 19px;
   font-variant-numeric: tabular-nums;
 }
 
 .kb-cell .kb-face-time {
-  font-size: 26px;
+  font-size: 20px;
 }
 
 .kb-cell[data-kind="button"] .familiar-hearth-icon {
