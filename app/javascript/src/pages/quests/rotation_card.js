@@ -22,7 +22,7 @@ function el(tag, className, text) {
 }
 
 // An option with no icon shows its initials, so every one has a face.
-function optionMark(option, className) {
+export function optionMark(option, className) {
   const mark = el("span", `qr-mark ${className || ""}`.trim());
   mark.title = option.name || "";
   renderIconValue(mark, option.icon || "");

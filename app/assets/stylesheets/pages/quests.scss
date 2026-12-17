@@ -379,6 +379,79 @@ html.html-ctr-quests {
     border-radius: 12px;
     background: #0F1B33;
   }
+  // A quest that fills in a rotation: its options to pick from on a tap,
+  // each with its name under its mark.
+  .quests-fill-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 8px;
+    max-height: 60vh;
+    overflow-y: auto;
+    margin: 4px 0 12px;
+  }
+  .quests-fill-option {
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 4px !important;
+  }
+  .quests-fill-name {
+    color: var(--chores-text);
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  // The ⓘ beside an editor label (components/panel_info.js), in the board's
+  // colors, its note under the label.
+  .quests-info-anchor {
+    position: relative;
+    display: flex;
+    align-items: center;
+
+    label { margin: 0; }
+  }
+  button.panel-info {
+    all: unset;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-left: 6px;
+    border: 1px solid var(--chores-card-border);
+    border-radius: 50%;
+    color: var(--chores-muted);
+    font: italic 700 11px/1 Georgia, serif;
+    text-transform: none;
+    cursor: pointer;
+
+    &[aria-expanded="true"] {
+      border-color: var(--chores-accent);
+      background: var(--chores-accent);
+      color: #fff;
+    }
+  }
+  .panel-info-tip {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--chores-text);
+    color: var(--chores-card-bg);
+    font-size: 14px;
+    font-weight: 450;
+    text-transform: none;
+    letter-spacing: 0;
+    line-height: 1.4;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+
+    &[hidden] { display: none; }
+  }
   .qr-option {
     position: relative;
     display: flex;

@@ -20,6 +20,7 @@ import QuestMonitor, { createMonitorCard } from "./monitor_card";
 import { setupMonitorModal } from "./monitor_modal";
 import QuestAsk from "./ask";
 import { setupAskModal } from "./ask_modal";
+import { setupFillModal } from "./fill_modal";
 import { renderIconValue, loadIconPool, onIconPoolChanged } from "../../icon_picker";
 import { IconPool } from "../../icon_pool";
 import { bindIconStack, suggestIconFromName } from "../../icon_stack";
@@ -336,18 +337,30 @@ function bootQuests(root) {
     if (node) replay(node, "quests-bump");
   }
 
-  // A quest that asks opens its question first and counts once it's
-  // answered; Cancel leaves it as it was. One already done just bumps, the
-  // same as a quest that doesn't ask.
-  function complete(item, times = 1, answers = null) {
+  // A quest that fills in a rotation opens that rotation's options first, and
+  // one that asks then opens its question; it counts once both are answered,
+  // and Cancel on either leaves it as it was. One already done just bumps, the
+  // same as a quest that does neither.
+  function complete(item, times = 1, answers = null, fill = null) {
     if (QuestRules.isLocked(item)) { refuseLocked(item); return; }
-    if (!answers && QuestAsk.asks(item)) {
+    const rotation = QuestRules.fillsRotation(board(), item);
+    const wantsFill = rotation && !fill;
+    const wantsAsk = !answers && QuestAsk.asks(item);
+    if (wantsFill || wantsAsk) {
       const target = QuestRules.resolveTarget(board(), item, today());
       if (target != null && QuestRules.countOf(board(), item, today()) >= target) { bump(item); return; }
-      askModal.open(item, QuestRules.displayName(item, target), given => complete(item, times, given));
+      const name = QuestRules.displayName(item, target);
+      if (wantsFill) {
+        fillModal.open({
+          name, board: board(), rotation, date: today(),
+          onPick: picked => complete(item, times, answers, picked),
+        });
+      } else {
+        askModal.open(item, name, given => complete(item, times, given, fill));
+      }
       return;
     }
-    const entry = QuestRules.tap(board(), item, new Date(), times, answers);
+    const entry = QuestRules.tap(board(), item, new Date(), times, answers, fill);
     const held = QuestRules.factorFor(board(), item.id, today()) === 0 && !QuestRules.isDone(board(), item, today());
     if (!entry && held) {
       bump(item);
@@ -636,6 +649,7 @@ function bootQuests(root) {
   });
 
   const askModal = setupAskModal(root.querySelector("[data-ask-modal]"));
+  const fillModal = setupFillModal(root.querySelector("[data-fill-modal]"));
 
   // ×N: the next tap asks how many.
   const multiModal = root.querySelector("[data-multi-modal]");

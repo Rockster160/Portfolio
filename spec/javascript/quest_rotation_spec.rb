@@ -106,4 +106,52 @@ RSpec.describe "the quest board rotation (JS-side)" do
       expect(fortune[:dropped]).to eq([])
     end
   end
+
+  describe "a quest that fills in a rotation, like Fortune filling in the day's fortune" do
+    let(:fill) { cases[:fill] }
+
+    it "counts the quest and records the option as today's pick, whose rules take effect" do
+      expect(fill[:picked]).to eq(main: "good", extras: [])
+      expect(fill[:done]).to be(true)
+      expect(fill[:held]).to eq(0)
+    end
+
+    it "reads the option as an answer named for the rotation, which a blank event hook logs" do
+      expect(fill[:entry][:answers]).to eq("Daily Fortune": "Belongings: good luck")
+      expect(fill[:entry][:hook]).to eq("Belongings: good luck")
+      expect(fill[:answer_effect]).to eq(1)
+    end
+
+    it "takes the pick back with the tap" do
+      expect(fill[:undone]).to eq(picked: { main: nil, extras: [] }, done: false)
+    end
+
+    it "replaces an earlier pick, and puts it back on undo" do
+      expect(fill[:replaced]).to eq(picked: { main: "good", extras: [] }, before: "bad", shovel: 0)
+      expect(fill[:restored]).to eq(main: "bad", extras: [])
+    end
+
+    it "leaves a pick changed on the card since alone" do
+      expect(fill[:changed_on_card]).to eq(main: "bad", extras: [])
+    end
+
+    it "adds an extra beside the pick without a second one taking it away, keeping what was asked" do
+      expect(fill[:extra][:picked]).to eq(main: "bad", extras: ["lucky"])
+      expect(fill[:extra][:answers]).to eq(Mood: "fine", "Daily Fortune": "Lucky charm")
+      expect(fill[:extra][:logged]).to eq("fine")
+      expect(fill[:extra][:again][:added]).to be(false)
+      expect(fill[:extra_after_one_undo]).to eq(main: "bad", extras: ["lucky"])
+      expect(fill[:extra_after_both]).to eq(main: "bad", extras: [])
+    end
+
+    it "does nothing for a quest that fills in nothing, or a rotation since deleted" do
+      expect(fill[:plain_fill]).to be_nil
+      expect(fill[:gone]).to eq(fills: nil, tap: nil)
+    end
+
+    it "offers the editor every rotation, and saves Nothing as no setting" do
+      expect(fill[:choices]).to eq([["", "Nothing"], ["fortunes", "(unnamed rotation)"]])
+      expect(fill[:read]).to eq([nil, "fortunes"])
+    end
+  end
 end
