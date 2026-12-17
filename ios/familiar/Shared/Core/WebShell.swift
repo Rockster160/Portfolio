@@ -54,6 +54,7 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
   }
   private var retriedFromCache: Set<URL> = []
   private let focusPolicy = FocusPolicy()
+  private let clickWatcher = ClickWatcher()
 
   init(bridge: @escaping Bridge) {
     self.bridge = bridge
@@ -88,6 +89,12 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     #if !targetEnvironment(macCatalyst)
     webView.scrollView.refreshControl = UIRefreshControl()
     webView.scrollView.refreshControl?.addTarget(self, action: #selector(refresh(_:)), for: .valueChanged)
+    #else
+    let click = UITapGestureRecognizer(target: self, action: #selector(clicked))
+    click.cancelsTouchesInView = false
+    click.delaysTouchesEnded = false
+    click.delegate = clickWatcher
+    webView.addGestureRecognizer(click)
     #endif
   }
 
@@ -183,6 +190,14 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
   @objc private func refresh(_ control: UIRefreshControl) {
     webView.reload()
     control.endRefreshing()
+  }
+
+  /// On a Mac, the window's keys go to whatever view was last made first responder, and a click on
+  /// the page doesn't make that the web view. A field the page then focuses is focused only as far
+  /// as the page knows, and typing goes elsewhere. So any click makes the web view first responder,
+  /// before the page has heard of the click.
+  @objc private func clicked() {
+    webView.becomeFirstResponder()
   }
 
   // MARK: Bridge
@@ -318,6 +333,14 @@ private final class FocusPolicy: NSObject {
   @objc(_webView:decidePolicyForFocusedElement:)
   func decidePolicy(_ webView: WKWebView, focusedElement: AnyObject) -> Int {
     Self.allowsEveryFocus || webView.url.map(AppPages.opensKeyboard) == true ? 1 : 0
+  }
+}
+
+/// Lets the web view's click watcher see every click alongside the web view's own gestures, never
+/// in place of them.
+private final class ClickWatcher: NSObject, UIGestureRecognizerDelegate {
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+    true
   }
 }
 

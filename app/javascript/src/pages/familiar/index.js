@@ -54,6 +54,7 @@ import { initVoiceSettings } from "./voice/settings";
 import { answerCall } from "./voice/sources";
 import { initImageViewer } from "./image_viewer";
 import { setupSlashAutocomplete } from "./slash_commands";
+import { TAP_SLOP_PX } from "./chip_taps";
 import { autocompleteOpenFor } from "../../emoji_autocomplete";
 import { renderMultiSelect } from "./message_actions/multi_select";
 import { renderProductionScriptCard } from "./production_script_card";
@@ -3583,33 +3584,46 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   // Click-to-focus (mouse only — a mobile TAP shouldn't pop the keyboard
-  // unexpectedly). Clicking empty space in the thread focuses the composer;
-  // messages, interactive elements and active text selections are left alone.
+  // unexpectedly). A plain click anywhere in the thread, on a message or
+  // between them, puts the cursor in the composer. What isn't a plain click is
+  // left alone: a drag or a hold (selecting, scrolling), a double-click or a
+  // Shift-click (selecting words), and a click on anything that does something
+  // of its own.
+  //
+  // `select` is among those for the same reason every other control is: the
+  // composer taking focus closed its popup in the frame it opened, so a "Who did
+  // it?" could be opened and never picked from.
+  //
+  // Pictures are among them because a click opens the viewer.
+  const ACTS_ON_CLICK =
+    "a, button, input, select, textarea, label, summary, img, video, audio, " +
+    "[role='button'], [contenteditable], [tabindex]";
+  // How long a press can last and still be a click.
+  const CLICK_HOLD_MS = 500;
+  let press = null;
+  thread.addEventListener("pointerdown", (e) => {
+    press = { x: e.clientX, y: e.clientY, at: performance.now() };
+  });
+  const plainClick = (e) => {
+    if (!press || e.detail > 1) return false;
+    if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return false;
+    const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+    return moved <= TAP_SLOP_PX && performance.now() - press.at <= CLICK_HOLD_MS;
+  };
   thread.addEventListener("click", (e) => {
     // By what made the click where the browser says: an iPad with a trackpad
     // matches `pointer: fine`, and a finger on its screen is still a tap.
     if (!(inMacApp() || (e.pointerType ? e.pointerType === "mouse" : hasKeyboard()))) return;
-    // `select` belongs here for the same reason every other control does, and
-    // its absence was invisible until forms in the thread started carrying
-    // dropdowns. On desktop the click bubbled up, the composer took focus, and
-    // the native popup closed in the same frame it opened — so a "Who did it?"
-    // could be opened and never picked from. isEditableTarget above has always
-    // counted SELECT; this list simply didn't.
-    // A message is never empty space. A click there is the first half of a
-    // double-click, the anchor of a shift-click or a drag that ended where it
-    // began, and moving focus to the composer takes the selection with it.
-    if (
-      e.target.closest(
-        ".familiar-msg, button, a, input, select, textarea, label, [role='button']",
-      )
-    )
-      return;
+    if (e.defaultPrevented || !plainClick(e) || e.target.closest(ACTS_ON_CLICK)) return;
+    // Something the click opened has a field of its own.
+    const holder = document.activeElement;
+    if (![document.body, input].includes(holder) || document.querySelector("dialog[open]")) return;
     const sel = window.getSelection && window.getSelection();
     if (sel && sel.toString().length > 0) return; // don't steal focus mid-selection
     // Focus as a convenience, not because they asked to type. Marked BEFORE the
     // call, since the focus handler and the hero's resize both read it.
     focusedIncidentally = true;
-    input.focus();
+    input.focus({ preventScroll: true });
   });
 
   // Reaching for the composer itself — or leaving it — settles the question.

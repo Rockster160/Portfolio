@@ -12,11 +12,12 @@
 #
 # Setup needs USB debugging on (Settings > Developer Options) and "Always allow
 # from this computer" tapped on the tablet. It installs the app as the home
-# screen, keeps the screen on, lets the app update itself, turns Fully Kiosk off
-# (not uninstalled, so it can come back), and hands the app its page, a
-# sign-in link and Home Assistant. The Home Assistant token and the MQTT
-# password are typed without echo on the first setup, kept in ~/.config/hearth
-# for the next one, and never written into the repo.
+# screen, keeps the screen on, silences the plug in and out sound, lets the app
+# update itself, turns Fully Kiosk off (not uninstalled, so it can come back),
+# and hands the app its page, a sign-in link and Home Assistant. The Home
+# Assistant token and the MQTT password are typed without echo on the first
+# setup, kept in ~/.config/hearth for the next one, and never written into the
+# repo.
 #
 # The sign-in link is made on the server over ssh for whichever username is
 # given, so a tablet can run as anyone in the house without their password.
@@ -215,13 +216,20 @@ cmd_setup() {
   say "Installing Hearth…"
   adb install -r "$apk" >/dev/null
 
-  say "Making it the home screen and keeping the screen on…"
+  say "Making it the home screen, keeping the screen on and charging quietly…"
   adb shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
   adb shell appops set "$PACKAGE" WRITE_SETTINGS allow
   adb shell dumpsys deviceidle whitelist "+$PACKAGE" >/dev/null
   adb shell cmd package set-home-activity "$ACTIVITY" >/dev/null
   adb shell settings put global stay_on_while_plugged_in 7
   adb shell settings put system screen_off_timeout 2147483647
+  # Power is switched on and off to look after the battery, and each switch
+  # would chime. Older Android keeps the setting in global under either name,
+  # Android 10 and later in secure; whichever this one doesn't read is ignored.
+  adb shell settings put global power_sounds_enabled 0
+  adb shell settings put global charging_sounds_enabled 0
+  adb shell settings put secure charging_sounds_enabled 0
+  adb shell settings put secure charging_vibration_enabled 0
 
   if adb shell pm list packages "$FULLY" | grep -q "$FULLY"; then
     adb shell pm disable-user --user 0 "$FULLY" >/dev/null
