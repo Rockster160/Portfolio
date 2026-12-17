@@ -38,6 +38,14 @@ RSpec.describe Scribe do
       expect(described_class.call(user, code: "this is not arcana at all")[:errors]).to include(/could be read/)
       expect(described_class.call(user, code: code, prophecy: "every so often")[:errors]).to include(/\AProphecy:/)
     end
+
+    it "knows the person's own archetypes as classes, and nobody else's", :aggregate_failures do
+      user.archetypes.create!(name: "Printer")
+      found = "printer = Printer.find(\"Printer\")::Printer\nwarm = printer.warming?()::Boolean\n"
+
+      expect(described_class.call(user, code: found)[:errors]).to be_empty
+      expect(described_class.call(create(:user), code: found)[:errors]).to include(/Unknown class 'Printer'/)
+    end
   end
 
   describe Scribe::Diff do

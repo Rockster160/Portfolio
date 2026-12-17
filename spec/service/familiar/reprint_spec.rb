@@ -183,7 +183,7 @@ RSpec.describe Familiar::Reprint do
     let(:ctx)    { Familiar::TalentContext.new(user, conversation: convo) }
 
     it "runs the action without choosing a file and reports what the printer said", :aggregate_failures do
-      expect(PrinterCommand).to receive(:command).with("preheat").and_return("Pre-heating your printer")
+      expect(PrinterCommand).to receive(:command).with(user, "preheat").and_return("Pre-heating your printer")
 
       result = Familiar::Talents.dispatch(talent, { action: :preheat }, ctx)
 
