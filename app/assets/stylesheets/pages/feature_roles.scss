@@ -1,0 +1,36 @@
+.panel-app .feature-roles-page {
+  .feature-roles-title {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    .panel-chip { text-transform: none; letter-spacing: 0; font-size: 14px; min-height: 30px; }
+  }
+
+  .feature-role {
+    gap: 0;
+
+    summary {
+      list-style: none; cursor: pointer; display: flex; align-items: center;
+      &::-webkit-details-marker { display: none; }
+      &::after { content: "›"; margin-left: 12px; font-size: 22px; color: var(--panel-text-3); transition: transform 0.15s; }
+    }
+    &[open] summary::after { transform: rotate(90deg); }
+  }
+
+  .feature-role-editor {
+    display: flex; flex-direction: column; gap: 16px; padding-top: 14px;
+    label { display: block; }
+    input[type="text"] { width: 100%; }
+    .panel-setting { display: flex; padding: 6px 0; }
+    > .panel-btn { align-self: flex-start; }
+  }
+
+  .feature-role-holders {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    &:not(:empty) { margin-bottom: 8px; }
+    .panel-chip { padding-right: 4px; }
+  }
+
+  .feature-role-holder-remove {
+    width: 26px; height: 26px; border-radius: 50%; font-size: 17px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; --btn-fg: var(--panel-text-3);
+  }
+}

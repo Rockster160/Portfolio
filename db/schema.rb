@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_17_173810) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_17_192159) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1208,6 +1208,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_173810) do
     t.index ["message_id"], name: "index_feature_requests_on_message_id"
     t.index ["status", "created_at"], name: "index_feature_requests_on_status_and_created_at"
     t.index ["user_id"], name: "index_feature_requests_on_user_id"
+  end
+
+  create_table "feature_roles", force: :cascade do |t|
+    t.string "name", null: false
+    t.jsonb "flags", default: [], null: false
+    t.integer "given_to", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
   end
 
   create_table "flash_cards", id: :serial, force: :cascade do |t|
@@ -2451,6 +2459,15 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_173810) do
     t.index ["user_id"], name: "index_user_dashboards_on_user_id"
   end
 
+  create_table "user_feature_roles", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "feature_role_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["feature_role_id"], name: "index_user_feature_roles_on_feature_role_id"
+    t.index ["user_id", "feature_role_id"], name: "index_user_feature_roles_on_user_id_and_feature_role_id", unique: true
+  end
+
   create_table "user_lists", id: :serial, force: :cascade do |t|
     t.integer "user_id"
     t.integer "list_id"
@@ -2520,6 +2537,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_173810) do
     t.jsonb "hot_link_places", default: {}, null: false
     t.jsonb "hot_link_pages", default: [], null: false
     t.jsonb "app_installs", default: [], null: false
+    t.jsonb "feature_flags", default: [], null: false
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 
@@ -2751,6 +2769,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_173810) do
   add_foreign_key "timers", "users"
   add_foreign_key "tomes", "tomes", column: "parent_id"
   add_foreign_key "tomes", "users"
+  add_foreign_key "user_feature_roles", "feature_roles", on_delete: :cascade
+  add_foreign_key "user_feature_roles", "users", on_delete: :cascade
   add_foreign_key "users", "chore_households"
   add_foreign_key "voice_note_audios", "conversations", on_delete: :nullify
   add_foreign_key "voice_note_audios", "users"

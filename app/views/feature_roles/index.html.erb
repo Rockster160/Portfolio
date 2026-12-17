@@ -1,0 +1,29 @@
+<% content_for :title, "Feature Roles" %>
+<div class="panel-app">
+  <div class="panel-page feature-roles-page" data-feature-roles data-create-url="<%= system_feature_roles_path %>">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= system_path %>" aria-label="System">‹</a>
+      <h1>Feature Roles</h1>
+    </header>
+
+    <h2 class="panel-section-title feature-roles-title">
+      <span>Roles<%= render "app_devices/info", label: "Roles", text: "Each role hands out a set of flags, and a person holds every flag of every role they hold. The admin holds every flag." %></span>
+      <button type="button" class="panel-chip" data-feature-role-new>+ Role</button>
+    </h2>
+
+    <div data-feature-role-list>
+      <% @roles.each do |role| %>
+        <%= render "feature_roles/role", role: role, holders: @holders.fetch(role.id, []) %>
+      <% end %>
+    </div>
+    <div class="panel-settings" data-feature-roles-empty <%= "hidden" if @roles.any? %>>
+      <div class="panel-empty">No roles yet</div>
+    </div>
+
+    <datalist id="feature-role-usernames">
+      <% @usernames.each do |username| %>
+        <option value="<%= username %>"></option>
+      <% end %>
+    </datalist>
+  </div>
+</div>

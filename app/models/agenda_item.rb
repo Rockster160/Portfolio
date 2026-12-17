@@ -65,6 +65,12 @@ class AgendaItem < ApplicationRecord
   attr_accessor :phantom
 
   enum :kind, { task: 0, event: 1, invocation: 2 }
+
+  # A kind as it arrives in params: the name, or the number a JSON body may send.
+  def self.invocation_kind?(kind)
+    kind.to_s == kinds[:invocation].to_s || kind.to_s.to_sym == :invocation
+  end
+
   # Mirrors Google's event status vocabulary. `confirmed` is the default
   # everywhere; `tentative` surfaces visually + filters; `cancelled` hides
   # the row from item queries (kept as a soft-delete tombstone so a sync

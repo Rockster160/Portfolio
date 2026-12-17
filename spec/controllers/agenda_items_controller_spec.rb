@@ -1167,7 +1167,7 @@ duration_minutes: 1440,
       end
 
       it "refuses to change an event's kind" do
-        patch :update, params: { id: item.id, agenda_item: { kind: "invocation", name: "Synced" } }, format: :json
+        patch :update, params: { id: item.id, agenda_item: { kind: "task", name: "Synced" } }, format: :json
 
         expect(response).to have_http_status(:unprocessable_entity)
         expect(item.reload.kind).to eq("event")

@@ -9,6 +9,7 @@
 #  email              :string
 #  familiar_features  :jsonb            not null
 #  familiar_prefs     :jsonb            not null
+#  feature_flags      :jsonb            not null
 #  hot_link_pages     :jsonb            not null
 #  hot_link_places    :jsonb            not null
 #  hot_links          :jsonb            not null
@@ -149,6 +150,8 @@ class User < ApplicationRecord
   # nobody has considered yet, not about a new person — they get the default
   # set and get narrowed deliberately (see Familiar::Features).
   before_create { self.familiar_features = Familiar::Features::DEFAULT if familiar_features.blank? }
+  before_create { self.feature_flags = ::FeatureFlag.guest_flags if guest? }
+  after_save :settle_feature_flags
   validates :phone, uniqueness: { allow_nil: true }
   validate :proper_fields_present?
 
@@ -378,6 +381,38 @@ class User < ApplicationRecord
 
   def familiar_feature?(feature)
     Familiar::Features.enabled?(self, feature)
+  end
+
+  # Whether this person holds a flag through any of their feature roles (see
+  # FeatureFlag). The admin holds every flag. A name that isn't a flag raises:
+  # answering "no" to a typo hides it exactly where nobody looks.
+  def feature?(flag)
+    raise ArgumentError, "Unknown feature flag: #{flag}" unless ::FeatureFlag.valid?(flag)
+
+    admin? || Array(feature_flags).include?(flag.to_s)
+  end
+
+  # Not a has_many: `merge_account` moves every has_many from a guest onto the
+  # account it merges into, and a role belongs to the person, not their data.
+  def feature_roles
+    ::FeatureRole.where(id: ::UserFeatureRole.where(user_id: id).select(:feature_role_id))
+  end
+
+  def refresh_feature_flags!
+    flags = ::FeatureFlag.flags_for(self)
+    update_column(:feature_flags, flags) unless flags == feature_flags
+  end
+
+  # Registration is complete once a person is neither a guest nor holding an
+  # unanswered invitation, however they got there.
+  def just_registered?
+    return false if guest? || invited?
+
+    (
+      previously_new_record? ||
+      saved_change_to_role?(from: "guest") ||
+      saved_change_to_invitation_token?(to: nil)
+    )
   end
 
   # Trusted household members who should never be IP-banned. They share the
@@ -733,6 +768,25 @@ class User < ApplicationRecord
   end
 
   private
+
+  # Joining hands over every role given to sign-ups; any change of role (a guest
+  # registering, someone made admin) means a different set of flags.
+  def settle_feature_flags
+    registered = just_registered?
+    return unless registered || saved_change_to_role?
+
+    give_sign_up_feature_roles if registered
+    refresh_feature_flags!
+  end
+
+  def give_sign_up_feature_roles
+    rows = ::FeatureRole.given_to_sign_ups.ids.map { |role_id|
+      { user_id: id, feature_role_id: role_id }
+    }
+    return if rows.empty?
+
+    ::UserFeatureRole.insert_all(rows, unique_by: [:user_id, :feature_role_id])
+  end
 
   def confirm_guest
     return unless guest?

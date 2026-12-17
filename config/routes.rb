@@ -1023,6 +1023,15 @@ Rails.application.routes.draw do
     # drawn entirely from Familiar::Faces + Familiar::Themes so it is never out of
     # step with what the pets can actually do.
     get "/system/expressions" => "system#expressions", as: :system_expressions
+    resources(
+      :feature_roles,
+      path: "/system/feature_roles",
+      as:   :system_feature_roles,
+      only: [:index, :create, :update, :destroy],
+    ) do
+      post :holders, action: :add_holder, on: :member, as: :holders
+      delete "holders/:user_id", action: :remove_holder, on: :member, as: :holder
+    end
   end
   # Everybody the constraint above turns away gets the About page instead of
   # a 404.

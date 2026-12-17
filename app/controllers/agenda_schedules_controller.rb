@@ -6,6 +6,9 @@ class AgendaSchedulesController < ApplicationController
   before_action :set_schedule, only: [:update, :destroy]
   before_action :authorize_schedule_edit!, only: [:update, :destroy]
   before_action -> { refuse_external_write!(@schedule&.agenda) }, only: [:update, :destroy]
+  before_action -> { require_feature!(:invoke) }, only: [:create, :update], if: -> {
+    ::AgendaItem.invocation_kind?(params.dig(:agenda_schedule, :kind)) && !@schedule&.invocation?
+  }
 
   # Match AgendaItemsController's deferral so a shared-agenda briefing stays
   # off the request thread (schedules carry no travel metadata of their own).

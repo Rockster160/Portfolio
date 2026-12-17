@@ -9,6 +9,7 @@
 #  email              :string
 #  familiar_features  :jsonb            not null
 #  familiar_prefs     :jsonb            not null
+#  feature_flags      :jsonb            not null
 #  hot_link_pages     :jsonb            not null
 #  hot_link_places    :jsonb            not null
 #  hot_links          :jsonb            not null

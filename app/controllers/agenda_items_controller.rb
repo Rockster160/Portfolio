@@ -11,6 +11,11 @@ class AgendaItemsController < ApplicationController
   before_action :set_item, only: [:update, :destroy]
   before_action :authorize_item_edit!, only: [:update, :destroy]
   before_action :reject_stale_client_mutation!, only: [:update, :destroy]
+  # Leaving an invocation an invocation is fine: a shared agenda can hold one
+  # somebody else made.
+  before_action -> { require_feature!(:invoke) }, only: [:create, :update], if: -> {
+    ::AgendaItem.invocation_kind?(params.dig(:agenda_item, :kind)) && !@item&.invocation?
+  }
 
   rescue_from GoogleSyncFailed, with: :render_google_sync_failed
   rescue_from ::Emails::InviteReply::Undeliverable, with: :render_invite_reply_failed

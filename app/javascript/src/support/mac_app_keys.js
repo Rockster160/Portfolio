@@ -1,3 +1,4 @@
+import { reportClientError } from "../../error_reporter.js";
 import { inMacApp } from "./keyboard.js";
 
 // Two gaps in the web view of an app built from the iPhone's and run on a Mac,
@@ -80,21 +81,96 @@ const refocus = (field, start, end) => {
   });
 };
 
+// What a stalled Space looked like, sent to the error log so the cause can be
+// read off the cases that happen rather than guessed: how late the key reached
+// the page, whether the real space turned up after all, what scrolled instead,
+// and whether the last refocus mended anything (spaces that typed since).
+const REPORT_LIMIT = 4;
+const REPORT_AFTER_MS = 3000;
+const stalls = { count: 0, at: 0, typedSince: 0, awaiting: null };
+const seen = { windowFocus: 0, fieldFocus: 0 };
+
+const describe = (el) => {
+  if (!el || el === document || el === document.documentElement) return "page";
+
+  const id = el.id ? `#${el.id}` : "";
+  const name = el.getAttribute?.("name")
+    ? `[name=${el.getAttribute("name")}]`
+    : "";
+  return `${el.tagName?.toLowerCase() || "?"}${id}${name}`;
+};
+
+const reportStall = (field, keyLag, startedAt, scrolled) => {
+  stalls.count += 1;
+  const number = stalls.count;
+  const since = stalls.at ? Math.round(startedAt - stalls.at) : null;
+  const detail = {
+    keyLagMs: keyLag,
+    lateSpaceMs: null,
+    scrolled: [],
+    windowFocused: document.hasFocus(),
+    visible: document.visibilityState,
+    msSinceWindowFocus: seen.windowFocus
+      ? Math.round(startedAt - seen.windowFocus)
+      : null,
+    msSinceFieldFocus: seen.fieldFocus
+      ? Math.round(startedAt - seen.fieldFocus)
+      : null,
+    msSincePreviousStall: since,
+    spacesTypedSincePreviousStall: number > 1 ? stalls.typedSince : null,
+    field: describe(field),
+  };
+  stalls.at = startedAt;
+  stalls.typedSince = 0;
+  // Only until the next Space is pressed, which would otherwise be read as
+  // this one turning up late.
+  stalls.awaiting = detail;
+  const late = (e) => {
+    if (stalls.awaiting === detail && e.isTrusted && e.data === " ")
+      detail.lateSpaceMs = Math.round(performance.now() - startedAt);
+  };
+  field.addEventListener("input", late);
+  setTimeout(() => {
+    field.removeEventListener("input", late);
+    detail.scrolled = Array.from(scrolled);
+    if (number > REPORT_LIMIT) return;
+
+    reportClientError({
+      kind: "diagnostic",
+      name: "MacSpaceStalled",
+      message: `Space ${number} in the Mac app never typed`,
+      stack: JSON.stringify(detail, null, 1),
+      source: "",
+    });
+  }, REPORT_AFTER_MS);
+};
+
 // Waits for the Space to arrive as typing, and stands in for it when it
 // doesn't.
-const watchSpace = (field) => {
+const watchSpace = (field, keyLag) => {
+  stalls.awaiting = null;
+  const startedAt = performance.now();
   const value = field.value;
   const start = field.selectionStart;
   const end = field.selectionEnd;
   let typed = false;
+  const scrolled = new Set();
   const heard = () => {
     typed = true;
   };
+  const scroll = (e) => scrolled.add(describe(e.target));
   field.addEventListener("input", heard, { once: true });
+  document.addEventListener("scroll", scroll, true);
+  setTimeout(() => document.removeEventListener("scroll", scroll, true), 1000);
   setTimeout(() => {
     field.removeEventListener("input", heard);
-    if (typed || document.activeElement !== field) return;
+    if (typed) {
+      stalls.typedSince += 1;
+      return;
+    }
+    if (document.activeElement !== field) return;
 
+    reportStall(field, keyLag, startedAt, scrolled);
     // Anything else changed the field in the meantime, so where the space
     // belonged is no longer known: the session is still mended, and only the
     // space is left out.
@@ -128,6 +204,13 @@ if (inMacApp()) {
     const field = e.target;
     if (!isTextField(field, CURSOR_TYPES) || field.readOnly || field.disabled)
       return;
-    watchSpace(field);
+    watchSpace(field, Math.round(performance.now() - e.timeStamp));
+  });
+
+  window.addEventListener("focus", () => {
+    seen.windowFocus = performance.now();
+  });
+  document.addEventListener("focusin", (e) => {
+    if (isTextField(e.target)) seen.fieldFocus = performance.now();
   });
 }

@@ -1,0 +1,74 @@
+<%
+  given_to_labels = { hand_picked: "Chosen", guests: "Guests", sign_ups: "Sign-ups" }
+  flag_labels = role.flags.map { |flag| ::FeatureFlag.label(flag) }
+%>
+<details class="panel-settings feature-role" data-feature-role="<%= system_feature_role_path(role) %>" <%= "open" if local_assigns[:open] %>>
+  <summary>
+    <span class="panel-setting-text">
+      <span class="panel-setting-title" data-feature-role-title><%= role.name %></span>
+      <span class="panel-setting-sub" data-feature-role-summary
+        data-given-to="<%= given_to_labels[role.given_to.to_sym] %>"><%=
+        [
+          (given_to_labels[role.given_to.to_sym] unless role.given_to_hand_picked?),
+          (pluralize(holders.size, "person") if holders.any?),
+          flag_labels.join(", ").presence || "No flags",
+        ].compact.join(" · ")
+      %></span>
+    </span>
+  </summary>
+
+  <div class="feature-role-editor">
+    <label>
+      <span class="panel-setting-label">Name</span>
+      <input type="text" name="name" value="<%= role.name %>" placeholder="Testers" data-feature-role-name>
+    </label>
+
+    <div>
+      <span class="panel-setting-label">
+        Given to<%= render "app_devices/info", label: "Given to", text: "Chosen: only the people added below. Guests: every guest account, for as long as it stays a guest. Sign-ups: added to each person as their registration completes, and removable like any other." %>
+      </span>
+      <div class="panel-segmented">
+        <% given_to_labels.each do |value, label| %>
+          <label>
+            <input type="radio" name="given_to_<%= role.id %>" value="<%= value %>" data-feature-role-given-to
+              data-label="<%= label %>" <%= "checked" if role.given_to.to_sym == value %>>
+            <span><%= label %></span>
+          </label>
+        <% end %>
+      </div>
+    </div>
+
+    <div>
+      <span class="panel-setting-label">Flags</span>
+      <% ::FeatureFlag::FLAGS.each do |flag, details| %>
+        <label class="panel-setting">
+          <span class="panel-setting-text">
+            <span class="panel-setting-title"><%= details[:label] %><%= render "app_devices/info", label: details[:label], text: details[:info] %></span>
+          </span>
+          <input type="checkbox" class="panel-switch" value="<%= flag %>" data-label="<%= details[:label] %>"
+            data-feature-role-flag <%= "checked" if role.flag?(flag) %>>
+        </label>
+      <% end %>
+    </div>
+
+    <div>
+      <span class="panel-setting-label">
+        People<%= render "app_devices/info", label: "People", text: "Everyone holding this role. Guests are never listed: a role given to guests reaches all of them." %>
+      </span>
+      <div class="feature-role-holders" data-feature-role-holders>
+        <% holders.each do |id, username| %>
+          <span class="panel-chip" data-feature-role-holder="<%= holder_system_feature_role_path(role, user_id: id) %>">
+            <%= username %>
+            <button type="button" class="feature-role-holder-remove" data-feature-role-holder-remove aria-label="Remove <%= username %>">×</button>
+          </span>
+        <% end %>
+      </div>
+      <input type="text" list="feature-role-usernames" placeholder="Username" autocomplete="off"
+        autocapitalize="none" spellcheck="false" aria-label="Add a person"
+        data-feature-role-add="<%= holders_system_feature_role_path(role) %>">
+    </div>
+
+    <button type="button" class="panel-btn panel-btn-danger" data-feature-role-delete
+      data-message="Delete <%= role.name %>? Everyone holding it loses its flags.">Delete</button>
+  </div>
+</details>

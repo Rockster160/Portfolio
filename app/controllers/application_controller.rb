@@ -6,7 +6,8 @@ class ApplicationController < ActionController::Base
   protect_from_forgery with: :exception, if: -> {
     !current_user&.perma_safe?
   } # Hack- skip CSRF for trusted household members (User::PERMA_SAFE_IDS)
-  helper_method :current_user, :user_signed_in?, :guest_account?, :impersonating?, :impersonator
+  helper_method :current_user, :user_signed_in?, :guest_account?, :impersonating?, :impersonator,
+    :feature?
 
   # skip_before_action :pretty_logit # Defined by gem
   # before_action :pretty_logit, if: -> { user_signed_in? } # Only log for signed in users
@@ -35,6 +36,22 @@ class ApplicationController < ActionController::Base
   end
 
   private
+
+  # A signed-out visitor holds what guests hold.
+  def feature?(flag)
+    return current_user.feature?(flag) if current_user
+
+    raise ArgumentError, "Unknown feature flag: #{flag}" unless ::FeatureFlag.valid?(flag)
+
+    ::FeatureFlag.guest_flags.include?(flag.to_s)
+  end
+
+  # Refuses the request outright, for an action that only exists behind a flag.
+  def require_feature!(flag)
+    return if feature?(flag)
+
+    render json: { errors: ["Not available"] }, status: :forbidden
+  end
 
   def invoke_scope(scope, data={})
     Arcana.invoke(current_user, scope, data, auth: arcana_auth_type, auth_id: arcana_auth_id)
