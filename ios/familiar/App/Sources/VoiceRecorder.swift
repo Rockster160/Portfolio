@@ -2,7 +2,6 @@ import Accelerate
 import AVFoundation
 import CoreAudio
 @preconcurrency import Speech
-import UIKit
 
 /// The sound of notes taken out loud (`voice/session.js`), recorded beside the live transcript so
 /// what was said is never only as good as what the recognizer made of it. It hears the same tap as
@@ -361,7 +360,7 @@ actor VoicePieceUploads {
   }
 
   @MainActor private static func active() -> Bool {
-    UIApplication.shared.applicationState == .active
+    AppPlatform.isActive
   }
 
   /// What the phone's recognizer makes of a piece, on the phone. Nil when it couldn't run, and an

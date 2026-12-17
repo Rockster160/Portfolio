@@ -1,15 +1,43 @@
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 import UniformTypeIdentifiers
 
 /// The share sheet is the site's share page (/app/share). Whatever comes in (photos, a place from
 /// Maps, a link, text, a contact card) is read here and offered to the page, and the destination
 /// picked there is sent through the outbox, so sharing with no signal still lands later. With no
 /// connection and no saved copy of the page, it goes to Familiar, which takes anything.
+#if os(macOS)
+final class ShareViewController: NSViewController {
+  private var shell: WebShell?
+
+  /// The Mac's share sheet is a panel the extension sizes itself; a phone's fills the screen.
+  override func loadView() {
+    view = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 600))
+    preferredContentSize = view.frame.size
+  }
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    show(in: view)
+  }
+}
+#else
 final class ShareViewController: UIViewController {
   private var shell: WebShell?
 
   override func viewDidLoad() {
     super.viewDidLoad()
+    show(in: view)
+  }
+}
+#endif
+
+extension ShareViewController {
+  /// The share page, filling the sheet.
+  fileprivate func show(in container: PlatformView) {
     let model = ShareModel(context: extensionContext)
     let shell = WebShell { name, args in try await model.handle(name, args) }
     shell.openExternally = { _ in }
@@ -17,9 +45,13 @@ final class ShareViewController: UIViewController {
     shell.sessionExpired = { [weak shell] in shell?.load("/app/share") }
     model.shell = shell
     self.shell = shell
-    shell.webView.frame = view.bounds
+    shell.webView.frame = container.bounds
+    #if os(macOS)
+    shell.webView.autoresizingMask = [.width, .height]
+    #else
     shell.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    view.addSubview(shell.webView)
+    #endif
+    container.addSubview(shell.webView)
     Task {
       await model.load()
       if Session.isSignedIn {
@@ -47,7 +79,7 @@ struct SharedPlace: Equatable {
 
 @MainActor
 final class ShareModel {
-  var images: [UIImage] = []
+  var images: [PlatformImage] = []
   var urls: [URL] = []
   var text = ""
   var place: SharedPlace?
@@ -114,9 +146,7 @@ final class ShareModel {
   /// What's being shared, for the page to show: small JPEG previews, the place, links and text.
   private func items() -> [[String: Any]] {
     var items: [[String: Any]] = images.compactMap { image in
-      let size = CGSize(width: 600, height: 600 * image.size.height / max(image.size.width, 1))
-      let preview = UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
-      guard let data = preview.jpegData(compressionQuality: 0.7) else { return nil }
+      guard let data = image.scaled(toWidth: 600).jpeg(quality: 0.7) else { return nil }
       return ["image": "data:image/jpeg;base64,\(data.base64EncodedString())"]
     }
     if let place {
@@ -147,11 +177,11 @@ final class ShareModel {
     place = merged
   }
 
-  private func loadImage(_ provider: NSItemProvider) async -> UIImage? {
+  private func loadImage(_ provider: NSItemProvider) async -> PlatformImage? {
     let item = try? await provider.loadItem(forTypeIdentifier: UTType.image.identifier)
-    if let image = item as? UIImage { return image }
-    if let data = item as? Data { return UIImage(data: data) }
-    if let url = item as? URL, let data = try? Data(contentsOf: url) { return UIImage(data: data) }
+    if let image = item as? PlatformImage { return image }
+    if let data = item as? Data { return PlatformImage(data: data) }
+    if let url = item as? URL, let data = try? Data(contentsOf: url) { return PlatformImage(data: data) }
     return nil
   }
 
@@ -170,7 +200,7 @@ final class ShareModel {
 
   func sendToFamiliar() {
     send("Sent to Familiar") {
-      let files = self.images.compactMap { $0.jpegData(compressionQuality: 0.85) }.map { Outbox.stash(imageData: $0) }
+      let files = self.images.compactMap { $0.jpeg(quality: 0.85) }.map { Outbox.stash(imageData: $0) }
       var data: [String: JSONValue] = ["source_kind": .string("share")]
       if !files.isEmpty { data["local_files"] = .array(files.map(JSONValue.string)) }
       let body = self.messageText.isEmpty ? "📷" : self.messageText
@@ -210,7 +240,7 @@ final class ShareModel {
 
   func sendToArcana() {
     send("Sent to Arcana") {
-      let files = self.images.compactMap { $0.jpegData(compressionQuality: 0.85) }.map { Outbox.stash(imageData: $0) }
+      let files = self.images.compactMap { $0.jpeg(quality: 0.85) }.map { Outbox.stash(imageData: $0) }
       let kind = !self.images.isEmpty ? "image" : self.place != nil ? "location" : self.contactCard != nil ? "contact" : !self.urls.isEmpty ? "url" : "text"
       var data: [String: JSONValue] = [
         "kind": .string(kind),

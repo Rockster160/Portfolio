@@ -65,7 +65,7 @@ import { renderShellKeys } from "./shell_keys";
 import { renderForm } from "./message_actions/form";
 import { renderCycleButton } from "./message_actions/cycle_button";
 import { renderMessageButtons } from "./message_actions/message_buttons";
-import { hasKeyboard, inMacApp } from "../../support/keyboard";
+import { hasKeyboard } from "../../support/keyboard";
 
 // The Raw notes button, with how long the notes ran when that's known:
 // "Raw notes · 33 min".
@@ -3559,11 +3559,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   // real character (no ctrl/meta/alt, not Enter/arrows/etc.), route it into the
   // composer and focus — so keystrokes land where they expect instead of
   // vanishing. Ignored while another field/editable is focused.
-  //
-  // Not in the Mac app. There the composer can refuse a focus from script, so
-  // every letter came through here while Space, Delete and the word and line
-  // deletes went nowhere: typing that half works. With nothing focused, nothing
-  // types, which says plainly to click into the box.
   const isEditableTarget = (el) =>
     el &&
     (el.tagName === "INPUT" ||
@@ -3571,7 +3566,6 @@ document.addEventListener("DOMContentLoaded", async () => {
       el.tagName === "SELECT" ||
       el.isContentEditable);
   document.addEventListener("keydown", (e) => {
-    if (inMacApp()) return;
     if (e.defaultPrevented) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key == null || e.key.length !== 1) return; // printable single chars only
@@ -3613,7 +3607,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   thread.addEventListener("click", (e) => {
     // By what made the click where the browser says: an iPad with a trackpad
     // matches `pointer: fine`, and a finger on its screen is still a tap.
-    if (!(inMacApp() || (e.pointerType ? e.pointerType === "mouse" : hasKeyboard()))) return;
+    if (!(e.pointerType ? e.pointerType === "mouse" : hasKeyboard())) return;
     if (e.defaultPrevented || !plainClick(e) || e.target.closest(ACTS_ON_CLICK)) return;
     // Something the click opened has a field of its own.
     const holder = document.activeElement;

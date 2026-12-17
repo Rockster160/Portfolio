@@ -1,4 +1,6 @@
+#if os(iOS)
 import UIKit
+#endif
 import WebKit
 
 /// The site in a web view, which is every screen the app and the share sheet have. Pages reach the
@@ -53,8 +55,9 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     return bundle.hasSuffix(".share") ? "\(SharedStore.Key.webSession).share" : SharedStore.Key.webSession
   }
   private var retriedFromCache: Set<URL> = []
+  #if os(iOS)
   private let focusPolicy = FocusPolicy()
-  private let clickWatcher = ClickWatcher()
+  #endif
 
   init(bridge: @escaping Bridge) {
     self.bridge = bridge
@@ -65,7 +68,9 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     // switches that on, so it's only done when the server is one of them; a dev server on a bare
     // IP still loads, without the offline copy.
     configuration.limitsNavigationsToAppBoundDomains = Self.isAppBound(AppIdentity.serverURL.host)
+    #if os(iOS)
     configuration.allowsInlineMediaPlayback = true
+    #endif
     configuration.applicationNameForUserAgent = AppIdentity.userAgent
     webView = WKWebView(frame: .zero, configuration: configuration)
     super.init()
@@ -78,6 +83,7 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     webView.navigationDelegate = self
     webView.uiDelegate = self
     webView.allowsBackForwardNavigationGestures = true
+    #if os(iOS)
     let setInputDelegate = NSSelectorFromString("_setInputDelegate:")
     if webView.responds(to: setInputDelegate) { webView.perform(setInputDelegate, with: focusPolicy) }
     webView.isOpaque = false
@@ -85,16 +91,12 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     // can win over the field being typed in: dropped spaces and a cursor that won't move. The page
     // scrolls itself with those keys anyway when nothing is being typed.
     webView.scrollView.allowsKeyboardScrolling = false
-    // Pull to refresh throws on the Mac, where there's no pulling a page down.
-    #if !targetEnvironment(macCatalyst)
     webView.scrollView.refreshControl = UIRefreshControl()
     webView.scrollView.refreshControl?.addTarget(self, action: #selector(refresh(_:)), for: .valueChanged)
     #else
-    let click = UITapGestureRecognizer(target: self, action: #selector(clicked))
-    click.cancelsTouchesInView = false
-    click.delaysTouchesEnded = false
-    click.delegate = clickWatcher
-    webView.addGestureRecognizer(click)
+    // Clear until the page draws, so the window shows the page's own color rather than a white
+    // flash. The Mac's web view has no public switch for it.
+    webView.setValue(false, forKey: "drawsBackground")
     #endif
   }
 
@@ -106,10 +108,8 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     let controller = webView.configuration.userContentController
     controller.removeAllUserScripts()
     // The class is set before the page draws, so what a page shows only outside the app never
-    // flashes up inside it. It says the page is in one of the apps, whichever app that is, and
-    // `familiar-mac` that it's on a Mac, which the web view's own coarse pointer doesn't say.
-    let mac = ProcessInfo.processInfo.isMacCatalystApp ? " document.documentElement.classList.add('familiar-mac');" : ""
-    let source = "window.\(AppPages.nativeGlobal) = \(json); document.documentElement.classList.add('familiar-native');\(mac)"
+    // flashes up inside it. It says the page is in one of the apps, whichever app that is.
+    let source = "window.\(AppPages.nativeGlobal) = \(json); document.documentElement.classList.add('familiar-native');"
     controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
   }
 
@@ -187,18 +187,12 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
   }
 
 
+  #if os(iOS)
   @objc private func refresh(_ control: UIRefreshControl) {
     webView.reload()
     control.endRefreshing()
   }
-
-  /// On a Mac, the window's keys go to whatever view was last made first responder, and a click on
-  /// the page doesn't make that the web view. A field the page then focuses is focused only as far
-  /// as the page knows, and typing goes elsewhere. So any click makes the web view first responder,
-  /// before the page has heard of the click.
-  @objc private func clicked() {
-    webView.becomeFirstResponder()
-  }
+  #endif
 
   // MARK: Bridge
 
@@ -315,34 +309,39 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     }
     return nil
   }
+
+  #if os(macOS)
+  /// A page's file field. The Mac's web view leaves choosing the file to the app, so without this
+  /// the field opens nothing.
+  func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+    let panel = NSOpenPanel()
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+    panel.canChooseDirectories = parameters.allowsDirectories
+    panel.canChooseFiles = true
+    let response = if let window = webView.window {
+      await panel.beginSheetModal(for: window)
+    } else {
+      panel.runModal()
+    }
+    return response == .OK ? panel.urls : nil
+  }
+  #endif
 }
 
+#if os(iOS)
 /// Lets a field bring the keyboard up as its page opens, on the pages each app names
 /// (`AppPages.opensKeyboard`). WebKit only shows the keyboard for a field that was tapped, unless
 /// the web view's input delegate (`_WKInputDelegate`, which isn't public) allows a focus from the
 /// page's own script.
-///
-/// On a Mac every focus is allowed: there's no keyboard to bring up, and a field focused from
-/// script without it is focused only as far as the page knows. Letters still land there, but Space
-/// and the cursor go astray.
 @MainActor
 private final class FocusPolicy: NSObject {
-  static let allowsEveryFocus = ProcessInfo.processInfo.isMacCatalystApp
-
   /// Answers with a `_WKFocusStartsInputSessionPolicy`: 0 decides as usual, 1 allows.
   @objc(_webView:decidePolicyForFocusedElement:)
   func decidePolicy(_ webView: WKWebView, focusedElement: AnyObject) -> Int {
-    Self.allowsEveryFocus || webView.url.map(AppPages.opensKeyboard) == true ? 1 : 0
+    webView.url.map(AppPages.opensKeyboard) == true ? 1 : 0
   }
 }
-
-/// Lets the web view's click watcher see every click alongside the web view's own gestures, never
-/// in place of them.
-private final class ClickWatcher: NSObject, UIGestureRecognizerDelegate {
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-    true
-  }
-}
+#endif
 
 /// The content controller holds its handlers strongly; this keeps that from holding the shell.
 private final class WeakHandler: NSObject, WKScriptMessageHandlerWithReply {

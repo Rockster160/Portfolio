@@ -1,33 +1,45 @@
 import SwiftUI
-import UIKit
 
 /// A page's own confirm(), drawn as the site's modal (`.modal-content.app-card-container`) over
-/// the page, since a script waiting on confirm() can't draw anything itself.
-enum SiteDialog {
-  @MainActor
+/// the page, since a script waiting on confirm() can't draw anything itself. The root view shows
+/// it whenever one is waiting (`SiteDialogLayer`).
+@MainActor
+final class SiteDialog: ObservableObject {
+  static let shared = SiteDialog()
+
+  @Published private(set) var message: String?
+  private var waiting: CheckedContinuation<Bool, Never>?
+
   static func confirm(_ message: String) async -> Bool {
-    guard let top = topController() else { return false }
-    return await withCheckedContinuation { continuation in
-      var host: UIViewController?
-      let card = ConfirmCard(message: message) { answer in
-        host?.dismiss(animated: true)
-        continuation.resume(returning: answer)
-      }
-      let controller = UIHostingController(rootView: card)
-      controller.modalPresentationStyle = .overFullScreen
-      controller.modalTransitionStyle = .crossDissolve
-      controller.view.backgroundColor = .clear
-      host = controller
-      top.present(controller, animated: true)
-    }
+    await shared.ask(message)
   }
 
-  @MainActor
-  private static func topController() -> UIViewController? {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    var top = scenes.compactMap { $0.keyWindow?.rootViewController }.first
-    while let presented = top?.presentedViewController { top = presented }
-    return top
+  /// One at a time: a second question while the first is up answers the first no.
+  private func ask(_ message: String) async -> Bool {
+    answer(false)
+    self.message = message
+    return await withCheckedContinuation { waiting = $0 }
+  }
+
+  func answer(_ yes: Bool) {
+    message = nil
+    waiting?.resume(returning: yes)
+    waiting = nil
+  }
+}
+
+/// The question over the whole window, when there is one.
+struct SiteDialogLayer: View {
+  @ObservedObject var dialog: SiteDialog
+
+  var body: some View {
+    Group {
+      if let message = dialog.message {
+        ConfirmCard(message: message) { dialog.answer($0) }
+          .transition(.opacity)
+      }
+    }
+    .animation(.easeOut(duration: 0.2), value: dialog.message)
   }
 }
 

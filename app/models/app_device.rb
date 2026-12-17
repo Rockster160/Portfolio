@@ -42,7 +42,6 @@ class AppDevice < ApplicationRecord
     lists:    { name: "Lists", user_agent: "ListsiOS" },
   }.freeze
   # What each kind of device calls itself, by the `platform` it signs in with.
-  # The Mac runs the same app through Mac Catalyst.
   PLATFORMS = {
     ios:    { name: "iOS", battery: :phone },
     ipados: { name: "iPadOS", battery: :ipad },

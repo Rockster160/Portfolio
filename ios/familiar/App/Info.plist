@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>ATSApplicationFontsPath</key>
+	<string>.</string>
 	<key>AppBackgroundSessionPrefix</key>
 	<string>$(APP_BACKGROUND_SESSION_PREFIX)</string>
 	<key>AppBridgeName</key>
@@ -63,6 +65,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Timers and alarms ring full screen, even on silent, like the Clock app.</string>
 	<key>NSAppTransportSecurity</key>
@@ -84,6 +88,8 @@
 	<string>Arcana Familiar doesn't save anything to Health.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>With Always, arriving and leaving places works even when the app is closed.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Lets your spells act on where you are, like when you get home.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lets your spells act on where you are, like when you get home.</string>
 	<key>NSMicrophoneUsageDescription</key>

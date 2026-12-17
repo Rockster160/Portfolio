@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreAudio
-import UIKit
 import UserNotifications
 
 /// A call on the Mac: another app using the mic. Familiar asks in the thread, as a message with a button
@@ -62,7 +61,7 @@ final class CallWatcher {
   /// What was last said about the mic in the activity log, so it's said again only when it changes.
   private var lastSaid: [String]?
 
-  #if targetEnvironment(macCatalyst)
+  #if os(macOS)
   /// Each app with sound, and the listener on it, kept so each can be taken off again.
   private var watched: [AudioObjectID: AudioObjectPropertyListenerBlock] = [:]
   /// The list of apps with sound changing.
@@ -94,11 +93,11 @@ final class CallWatcher {
   }
 
   func start() {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     guard !running else { return }
     running = true
     // Answers to Familiar's question come back as silent pushes, which need the Mac registered for them.
-    UIApplication.shared.registerForRemoteNotifications()
+    AppPlatform.registerForPush()
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
     let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listListener)
     var devices = Self.address(kAudioHardwarePropertyDevices)
@@ -111,7 +110,7 @@ final class CallWatcher {
   }
 
   func stop() {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     guard running else { return }
     running = false
     var address = Self.address(kAudioHardwarePropertyProcessObjectList)
@@ -216,7 +215,7 @@ final class CallWatcher {
   /// Notifications, which is how Familiar asks; the mic; and screen and audio recording, which is
   /// what lets one app hear another's sound.
   static func accessState() async -> PermissionState {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
     case .denied: return .denied
     case .authorized, .provisional: break
@@ -236,7 +235,7 @@ final class CallWatcher {
   /// in macOS's own settings, and the app has to open again before it counts, so the first answer
   /// is usually not yet.
   static func requestAccess() async -> Bool {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     let center = UNUserNotificationCenter.current()
     guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true else { return false }
     guard await AVAudioApplication.requestRecordPermission() else { return false }
@@ -253,7 +252,7 @@ final class CallWatcher {
 
   // MARK: Following the mic
 
-  #if targetEnvironment(macCatalyst)
+  #if os(macOS)
   /// Every app using an input right now, less Familiar and the Mac's own listening.
   private func refresh(heard: String = "starting") {
     guard running else { return }
@@ -423,7 +422,7 @@ final class CallWatcher {
 
   // MARK: Core Audio
 
-  #if targetEnvironment(macCatalyst)
+  #if os(macOS)
   private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
   }

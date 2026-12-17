@@ -12,7 +12,7 @@ struct FamiliarWidgetBundle: WidgetBundle {
     ButtonsWidget()
     HearthWidget()
     PanelWidget()
-    #if !targetEnvironment(macCatalyst)
+    #if !os(macOS)
     TimerLiveActivity()
     #endif
     // Control Center buttons came with iOS 18, and opening a page from one with 18.2.

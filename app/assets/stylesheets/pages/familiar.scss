@@ -24,12 +24,10 @@ html.html-ctr-familiar body {
 // (TextSizeCss), and setting it on the field itself outranks what it inherits.
 // Spelled with `all and`: libsass drops a bare `not (...)`, which flips the
 // query to fine pointers only.
-// The Mac app reports a coarse pointer, so `familiar-mac` (set by the app before
-// the page draws) marks it as the desktop it is, here and below.
 @media not all and (pointer: fine) {
-  html:not(.familiar-mac) .ctr-familiar input,
-  html:not(.familiar-mac) .ctr-familiar textarea,
-  html:not(.familiar-mac) .ctr-familiar select {
+  .ctr-familiar input,
+  .ctr-familiar textarea,
+  .ctr-familiar select {
     --familiar-font-scale: 1;
   }
 }
@@ -2985,10 +2983,6 @@ html.html-ctr-familiar.html-act-hearth_index body {
     // Only a touch screen zooms, so with a mouse or trackpad the field
     // follows Text size like the thread does.
     @media (pointer: fine) {
-      font-size: calc(16px * var(--familiar-font-scale, 1));
-      min-height: calc(42px * var(--familiar-font-scale, 1));
-    }
-    html.familiar-mac & {
       font-size: calc(16px * var(--familiar-font-scale, 1));
       min-height: calc(42px * var(--familiar-font-scale, 1));
     }
@@ -5960,7 +5954,7 @@ dialog.familiar-modal .familiar-modal-form > .familiar-modal-actions {
 // focuses incidentally, focus no longer collapses the hero. Genuinely short
 // windows are already covered below, by height.
 @media (pointer: coarse) {
-  html:not(.familiar-mac) .familiar-app:not([data-kiosk="true"]):has([data-familiar-input]:focus)
+  .familiar-app:not([data-kiosk="true"]):has([data-familiar-input]:focus)
     .familiar-hero {
     @include familiar-hero-compact;
   }
@@ -8942,12 +8936,10 @@ $hearth-cell-max: 200px;
     // selects: iOS Safari zooms the whole layout viewport when a focused field
     // is smaller. A mouse has no such zoom, so there they follow Text size down.
     @media (pointer: coarse) {
-      html:not(.familiar-mac) & {
-        --familiar-form-floor-font: max(16px, 1.143em);
-        font-size: var(--familiar-form-floor-font);
-        --familiar-form-floor-height: max(44px, 2.75em);
-        min-height: var(--familiar-form-floor-height);
-      }
+      --familiar-form-floor-font: max(16px, 1.143em);
+      font-size: var(--familiar-form-floor-font);
+      --familiar-form-floor-height: max(44px, 2.75em);
+      min-height: var(--familiar-form-floor-height);
     }
   }
 

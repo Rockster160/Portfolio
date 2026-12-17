@@ -67,9 +67,9 @@ struct HearthWidgetView: View {
   @ViewBuilder
   private func content(_ data: HearthWidgetData) -> some View {
     switch family {
-    case .accessoryCircular:
+    case _ where family.isLockScreen(.circular):
       face(data.pets[0])
-    case .accessoryRectangular:
+    case _ where family.isLockScreen(.rectangular):
       HStack(spacing: 6) {
         face(data.pets[0]).frame(width: 44)
         VStack(alignment: .leading) {
@@ -77,7 +77,7 @@ struct HearthWidgetView: View {
           if let thinking = data.pets[0].thinking { Text(thinking).font(SiteFont.arial(12)).lineLimit(2) }
         }
       }
-    case .accessoryInline:
+    case _ where family.isLockScreen(.inline):
       Text("\(data.pets[0].name): \(data.pets[0].thinking ?? data.pets[0].mood ?? "")")
     case .systemSmall:
       VStack(spacing: 0) {
@@ -114,8 +114,8 @@ struct HearthWidgetView: View {
   private func face(_ pet: HearthWidgetData.Pet) -> some View {
     if let url = pet.imageUrl {
       RemoteImage(urlString: url)
-    } else if let preview = UIImage(named: "pet-preview") {
-      Image(uiImage: preview).resizable().scaledToFit()
+    } else if let preview = PlatformImage(named: "pet-preview") {
+      Image(platformImage: preview).resizable().scaledToFit()
     }
   }
 }
@@ -184,7 +184,7 @@ struct HearthWidget: Widget {
     }
     .configurationDisplayName("Hearth Pet")
     .description("The pet on a hearth, its face, and what it's thinking about.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .supportedFamilies(WidgetFamily.offered([.systemSmall, .systemMedium, .systemLarge], lockScreen: [.circular, .rectangular, .inline]))
     .reloadsOnPush()
   }
 }

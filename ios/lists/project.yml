@@ -46,6 +46,7 @@ targets:
           - Keychain.swift
           - Models.swift
           - Outbox.swift
+          - Platform.swift
           - SharedStore.swift
           - WebShell.swift
       - path: ../familiar/Shared/Views
@@ -142,6 +143,7 @@ targets:
           - Keychain.swift
           - Models.swift
           - Outbox.swift
+          - Platform.swift
           - SharedStore.swift
       - path: ../familiar/Shared/Views
         name: FamiliarViews

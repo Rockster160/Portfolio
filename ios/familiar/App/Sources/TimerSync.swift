@@ -1,4 +1,4 @@
-#if !targetEnvironment(macCatalyst)
+#if !os(macOS)
 import ActivityKit
 import AlarmKit
 import AppIntents

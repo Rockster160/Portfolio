@@ -96,9 +96,9 @@ struct PanelWidgetView: View {
   private func content(_ data: PanelData) -> some View {
     let accent = Color(css: data.color) ?? theme.accent
     switch family {
-    case .accessoryInline:
+    case _ where family.isLockScreen(.inline):
       Text([data.title, data.value ?? data.text].compactMap { $0 }.joined(separator: ": "))
-    case .accessoryCircular:
+    case _ where family.isLockScreen(.circular):
       if let chart = data.chart, chart.kind == .gauge || chart.kind == .ring, let value = chart.lastValue {
         Gauge(value: value, in: (chart.min ?? 0)...(chart.max ?? 100)) {
           FamiliarIcon(name: data.icon, size: 10)
@@ -112,7 +112,7 @@ struct PanelWidgetView: View {
           Text(data.value ?? data.text ?? "").font(SiteFont.arial(15, bold: true)).minimumScaleFactor(0.5)
         }
       }
-    case .accessoryRectangular:
+    case _ where family.isLockScreen(.rectangular):
       VStack(alignment: .leading, spacing: 1) {
         Text(data.title ?? "").font(SiteFont.arial(15, bold: true)).widgetAccentable()
         if let value = data.value { Text(value).font(SiteFont.arial(20, bold: true)) }
@@ -416,7 +416,7 @@ struct PanelWidget: Widget {
     }
     .configurationDisplayName("Panel")
     .description("Anything a spell puts in a panel: values, rows, charts, images, buttons.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    .supportedFamilies(WidgetFamily.offered([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge], lockScreen: [.circular, .rectangular, .inline]))
     .reloadsOnPush()
   }
 }

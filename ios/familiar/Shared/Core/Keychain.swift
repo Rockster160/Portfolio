@@ -36,6 +36,12 @@ enum Keychain {
     if !AppIdentity.keychainGroup.isEmpty {
       query[kSecAttrAccessGroup as String] = AppIdentity.keychainGroup
     }
+    #if os(macOS)
+    // The keychain the phone has, with its access groups, rather than the Mac's older one, which
+    // ignores them: the app and its extensions share the token, and a Mac Familiar from before
+    // kept it here too.
+    query[kSecUseDataProtectionKeychain as String] = true
+    #endif
     return query
   }
 }

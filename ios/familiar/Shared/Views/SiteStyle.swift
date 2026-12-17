@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
 import UIKit
+#endif
 
 /// The site's palette (config/_variables.scss and components/forms.scss) for what can't be a web
 /// page: widgets, Live Activities and controls. Every screen in the app itself is the site.
@@ -37,7 +41,7 @@ struct SitePalette {
     text: hex(0x3C4F63),
     inputBackground: .white,
     inputBorder: hex(0x6481A1).opacity(0.5),
-    placeholder: Color(uiColor: .placeholderText),
+    placeholder: placeholderText,
     button: hex(0x0160FF),
     buttonPressed: hex(0x003A9A),
     buttonEdge: hex(0x4E90FF),
@@ -65,6 +69,13 @@ struct SitePalette {
     disabled: hex(0x3C4F63),
     danger: hex(0xF6433D),
   )
+
+  /// The system's own placeholder grey, which follows light and dark by itself.
+  #if os(macOS)
+  private static let placeholderText = Color(nsColor: .placeholderTextColor)
+  #else
+  private static let placeholderText = Color(uiColor: .placeholderText)
+  #endif
 
   private static func hex(_ value: UInt32) -> Color {
     Color(
