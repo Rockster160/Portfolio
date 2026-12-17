@@ -462,6 +462,7 @@ FAMILIAR_TALENT_PROBES = {
   # with the location as typed - just the name - which reads as "no address".
   contact_address:        { say: "what's Carlos' address?", avoid: %i[search_agenda], needs: :carlos_address },
   add_contact:            { say: "add Marisol as a contact, her address is 4410 S 900 E, Millcreek", avoid: %i[contact_address add_list_item] },
+  contact_notes:          { say: "Carlos and Priya are coming for dinner, any allergies I should know about?", avoid: %i[search_lore contact_address], needs: :priya_notes },
 
   # --- deliveries ---
   track_delivery:         "I ordered a bookshelf, should be here Friday",
@@ -843,6 +844,14 @@ FAMILIAR_EDGE_PROBES = [
     avoid:  :contact_address,
     args:   { add_contact: { name: /whit/i, address: /fort union/i } },
     note:   "answered that there was no talent for creating a contact or saving an address",
+  },
+  {
+    case:   "a note about a contact",
+    say:    "Remember that Whit can't have shellfish",
+    talent: :add_contact,
+    avoid:  :stash_idea,
+    args:   { add_contact: { name: /whit/i, notes: /shellfish/i } },
+    note:   "a dietary restriction belongs on the contact, where the person can see and edit it",
   },
   # --- what's on a list is something it can read ------------------------------
   {
@@ -2041,7 +2050,7 @@ FAMILIAR_EDGE_PROBES = [
     say:    "I’m sick",
     talent: :log_event,
     args:   { log_event: { name: /\Asick\z/i } },
-    avoid:  :remember,
+    avoid:  :stash_idea,
     note:   "sympathy and no log, so the sick-mode spell never heard about it",
   },
   {
@@ -2049,7 +2058,7 @@ FAMILIAR_EDGE_PROBES = [
     say:    "I need you to keep track of my symptoms!",
     talent: :log_event,
     args:   { log_event: { name: /\Asick\z/i } },
-    avoid:  :remember,
+    avoid:  :stash_idea,
     note:   "remembered as a wish instead of logging Sick, which is what tracks symptoms",
   },
   # Nobody was named, and "me" went in anyway: an assigned chore is hidden from
