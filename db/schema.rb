@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_16_223313) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_17_005728) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1327,6 +1327,24 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_16_223313) do
     t.index ["user_id"], name: "index_google_accounts_on_user_id"
   end
 
+  create_table "handoffs", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "feature_build_id"
+    t.string "name", null: false
+    t.string "title", null: false
+    t.string "sha", null: false
+    t.string "host"
+    t.jsonb "paths", default: [], null: false
+    t.datetime "taken_at"
+    t.datetime "shipped_at"
+    t.text "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["feature_build_id"], name: "index_handoffs_on_feature_build_id"
+    t.index ["name"], name: "index_handoffs_on_name", unique: true
+    t.index ["user_id"], name: "index_handoffs_on_user_id"
+  end
+
   create_table "hearth_spell_buttons", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "spell_id", null: false
@@ -2633,6 +2651,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_16_223313) do
   add_foreign_key "game_score_entries", "game_plays"
   add_foreign_key "game_templates", "users"
   add_foreign_key "google_accounts", "users"
+  add_foreign_key "handoffs", "feature_builds"
+  add_foreign_key "handoffs", "users"
   add_foreign_key "hearth_spell_buttons", "spells"
   add_foreign_key "hearth_spell_buttons", "users"
   add_foreign_key "household_icons", "chore_households", on_delete: :cascade

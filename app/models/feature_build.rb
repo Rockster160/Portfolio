@@ -66,6 +66,8 @@ class FeatureBuild < ApplicationRecord
   belongs_to :parent, class_name: "FeatureBuild", optional: true
   has_many :children, class_name: "FeatureBuild", foreign_key: :parent_id, inverse_of: :parent, dependent: :nullify
   has_many :production_scripts, dependent: :nullify
+  # Work `bin/handoff` gave it (Handoff), whose chips follow it to the deploy.
+  has_many :handoffs, dependent: :nullify
 
   # Screenshots and photos it was started with. The Mini downloads them into
   # the build's worktree and points the session at them.
@@ -104,6 +106,9 @@ class FeatureBuild < ApplicationRecord
   after_commit :repaint_card, on: :update
   # NeedsYou reads builds: the Mini's dashboard fetches it again.
   after_commit -> { MiniDashboardChannel.changed(user) }
+  # A handoff's stage is read off its build, and off any session carrying the
+  # build on, so a change anywhere up the line moves its chip.
+  after_commit :refresh_handoffs, on: :update
 
   scope :newest,     -> { order(created_at: :desc) }
   scope :unfinished, -> { where(status: [:starting, :running, :stopped]) }
@@ -217,6 +222,14 @@ class FeatureBuild < ApplicationRecord
   def repaint_card
     FeatureBuilder.repaint!(self)
     FeatureBuilder.repaint!(parent) if parent && parent.message_id != message_id
+  end
+
+  def refresh_handoffs
+    build = self
+    while build
+      build.handoffs.each(&:refresh!)
+      build = build.parent
+    end
   end
 
   def latest_child

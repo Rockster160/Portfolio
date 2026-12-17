@@ -613,6 +613,8 @@ class WebhooksController < ApplicationController
       title:        params[:title],
       parent:       quick,
     )
+    # In the same request, so no build can exist that its handoff doesn't know.
+    Handoff.find_by(name: params[:handoff].to_s)&.update!(feature_build: build)
     render json: {
       ok:     true,
       id:     build.id,
@@ -632,6 +634,56 @@ class WebhooksController < ApplicationController
 
     FeatureBuilder.update_from_mini!(build, params.permit(*FeatureBuilder::MINI_FIELDS).to_h)
     render json: { ok: true, status: build.status }
+  end
+
+  # `bin/handoff` recording a handoff before it sends anything, so the work is
+  # tracked even if the sending fails partway. Sending the same name again
+  # updates it rather than making a second.
+  def familiar_create_handoff
+    return head :unauthorized unless familiar_authorized?
+
+    handoff = Handoff.find_or_initialize_by(name: params[:name].to_s)
+    handoff.assign_attributes(
+      user:  handoff.user || User.me,
+      title: params[:title].presence || params[:name],
+      sha:   params[:sha],
+      host:  params[:host],
+      paths: Array(params[:paths]),
+    )
+    return render json: { error: handoff.errors.full_messages }, status: :bad_request unless handoff.save
+
+    render json: { ok: true, id: handoff.id, name: handoff.name }
+  end
+
+  # Where a handoff got to, from whoever knows: `bin/handoff` naming the open
+  # build it gave the work to (`build_id`), the Mini saying a message carrying
+  # it never arrived (`error`), or the builder saying it has merged it into its
+  # branch (`taken`, from `builder-pr took`).
+  def familiar_update_handoff
+    return head :unauthorized unless familiar_authorized?
+
+    handoff = Handoff.find_by(name: params[:name])
+    return head :not_found if handoff.nil?
+
+    build = FeatureBuild.find_by(id: params[:build_id]) if params[:build_id].present?
+    # The session taking it can be a later one carrying the build on, so it
+    # fills in a missing build without replacing the one it was given to.
+    handoff.feature_build = build if build && (params[:taken].blank? || handoff.feature_build.nil?)
+    handoff.error = params[:error].presence if params.key?(:error)
+    handoff.taken_at ||= Time.current if params[:taken].present?
+    handoff.save!
+    render json: { ok: true, **handoff.summary }
+  end
+
+  # The handoffs `names` lists, or every one not yet shipped: what
+  # `bin/handoff --list` prints, and how it knows a laptop branch can go.
+  def familiar_handoffs
+    return head :unauthorized unless familiar_authorized?
+
+    handoffs = Handoff.where(user: User.me).order(:created_at)
+    names = Array(params[:names]).compact_blank
+    handoffs = names.any? ? handoffs.where(name: names) : handoffs.where(shipped_at: nil)
+    render json: { handoffs: handoffs.map(&:summary) }
   end
 
   # A Claude session on the Mini handing a spell change to the scribe

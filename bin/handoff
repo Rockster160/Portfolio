@@ -8,21 +8,29 @@
 #
 #   bin/handoff --title "Short name" --file tmp/handoff_brief.md
 #
+#   bin/handoff --list                # what this checkout handed off, and where it is
+#   bin/handoff --restore <name>      # put a handoff's work back, uncommitted
+#
 # 1. Snapshots the working tree (tracked, untracked, and any local commits
-#    master doesn't have) into a commit object no branch points at, and puts it
-#    on the Mini's checkout as refs/handoff/<name>, which every builder worktree
+#    master doesn't have) into a commit, and records it with Rails (Handoff),
+#    whose chip on Familiar's hero follows it from here until it's live. The
+#    snapshot stays here as a branch of the same name until then, and goes on
+#    the Mini's checkout as refs/handoff/<name>, which every builder worktree
 #    there shares. Beside it, in tmp/handoff/<name>/, go the brief, the
 #    conversation the work came out of, and each production script in
 #    lib/scripts/ that hasn't run and that the brief or conversation names.
 # 2. Starts a build for it, or, while the last one handed off from this checkout
 #    is still open, gives it to that build and its PR. Each worktree keeps its
-#    own, so two handing off at once get a build each.
+#    own, so two handing off at once get a build each. The builder says when it
+#    has the work committed on its branch (`builder-pr took`).
 # 3. Clears it here. On master, master goes back to where it left
 #    origin/master; on any other branch, the branch keeps its commits. Each
 #    file still as it was in the snapshot goes back to that commit's copy, and
 #    each production script sent is deleted. A file changed after the snapshot
-#    is left as it is, so nothing written meanwhile is lost. The snapshot
-#    itself stays in git's objects for two weeks either way.
+#    is left as it is, so nothing written meanwhile is lost.
+#
+# Each run first deletes the branches of handoffs Rails says have shipped:
+# taken by their builder, merged, and live. No other branch is ever deleted.
 
 require "digest"
 require "fileutils"
@@ -77,21 +85,111 @@ def on_mini?
   Dir.home == MINI_HOME
 end
 
+UNREACHABLE = [
+  SystemCallError,
+  IOError,
+  Timeout::Error,
+  OpenSSL::SSL::SSLError,
+  SocketError,
+].freeze
+
 def post(url, body)
+  call(Net::HTTP::Post, url, body)
+end
+
+def call(verb, url, body=nil)
   uri = URI(url)
   http = Net::HTTP.new(uri.host, uri.port)
   http.use_ssl = uri.scheme == "https"
   http.open_timeout = 5
   http.read_timeout = 30
-  request = Net::HTTP::Post.new(
+  request = verb.new(
     uri,
     "Content-Type"       => "application/json",
     "X-Mac-Agent-Secret" => ENV["MAC_AGENT_SECRET"].to_s,
   )
-  request.body = JSON.generate(body)
+  request.body = JSON.generate(body) if body
   http.request(request)
-rescue SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError, SocketError => e
+rescue *UNREACHABLE => e
   fail!("couldn't reach #{url}: #{e.class}: #{e.message}")
+end
+
+def rails_url(path)
+  URI.join(RAILS_URL, path).to_s
+end
+
+# ---- keeping track ----
+
+# Recorded before anything is sent, so a handoff that fails on the way is
+# still one Rails knows about and shows.
+def record!(name, title, sha, paths)
+  response = post(
+    rails_url("/webhooks/familiar/handoffs"),
+    { name: name, title: title, sha: sha, host: `hostname -s`.strip, paths: paths },
+  )
+  return if response.is_a?(Net::HTTPSuccess)
+
+  fail!("Rails wouldn't record the handoff (#{response.code}), so nothing was sent: " \
+        "#{response.body.to_s[0, 300]}")
+end
+
+# After the work is sent, a failure to say so mustn't stop the clear: the
+# build has it, and the branch here keeps it whatever Rails heard.
+def tell_rails(name, fields)
+  response = call(Net::HTTP::Patch, rails_url("/webhooks/familiar/handoffs/#{name}"), fields)
+  return if response.is_a?(Net::HTTPSuccess)
+
+  warn("handoff: Rails didn't take #{fields.keys.join(", ")} for #{name} (#{response.code})")
+end
+
+def handoff_branches
+  git("for-each-ref", "--format=%(refname:short)", "refs/heads/handoff-*").lines.map(&:strip)
+end
+
+def summaries(names)
+  return [] if names.empty?
+
+  query = URI.encode_www_form(names.map { |name| ["names[]", name] })
+  response = call(Net::HTTP::Get, rails_url("/webhooks/familiar/handoffs?#{query}"))
+  return nil unless response.is_a?(Net::HTTPSuccess)
+
+  JSON.parse(response.body)["handoffs"]
+end
+
+# A branch goes only once Rails says its handoff shipped. One Rails doesn't
+# know, or can't be asked about, stays.
+def prune_shipped!
+  known = summaries(handoff_branches) || []
+  known.select { |handoff| handoff["shipped"] }.each { |handoff|
+    git("branch", "--quiet", "-D", handoff["name"])
+    puts("Deleted branch #{handoff["name"]}: #{handoff["title"]} is live.")
+  }
+end
+
+def list!
+  prune_shipped!
+  names = handoff_branches
+  return puts("Nothing handed off from here is still on its way.") if names.empty?
+
+  known = (summaries(names) || []).to_h { |handoff| [handoff["name"], handoff] }
+  names.each { |name|
+    handoff = known[name]
+    next puts("#{name}  (Rails doesn't know it)") if handoff.nil?
+
+    where = handoff["pr_url"] || (handoff["build_id"] && "build ##{handoff["build_id"]}")
+    puts("#{name}  #{handoff["stage"]}  #{handoff["title"]}  #{where}".rstrip)
+    puts("  #{handoff["reason"]}") if handoff["reason"]
+  }
+end
+
+# Back into the working tree, uncommitted, the way the builder takes it.
+def restore!(name)
+  unless git_ok?("rev-parse", "--verify", "--quiet", "refs/heads/#{name}")
+    fail!("no handoff branch #{name}: `bin/handoff --list` shows them")
+  end
+  git("merge", "--squash", name)
+  git("reset", "--quiet")
+  puts("#{name} is back in this checkout, uncommitted. Its branch stays until it ships.")
 end
 
 # ---- what goes ----
@@ -207,6 +305,15 @@ def mark_build!(folder, build_id)
   end
 end
 
+def took_step(name)
+  <<~STEP.strip
+    Once it's committed and pushed, run `builder-pr took #{name}`. That is what
+    tells the laptop and Familiar the work is safe with you: until then its chip
+    says it was only sent, and a merge without it is flagged as shipped without
+    the work.
+  STEP
+end
+
 def scripts_step(folder, scripts)
   return "" if scripts.empty?
 
@@ -234,7 +341,7 @@ def context_line(folder, talked)
   end
 end
 
-def first_request(brief, ref, folder, scripts, talked)
+def first_request(brief, name, ref, folder, scripts, talked)
   <<~REQUEST
     For Portfolio: work already done in a Claude session on the laptop, handed to you to
     commit, open as a PR, and see through.
@@ -259,6 +366,8 @@ def first_request(brief, ref, folder, scripts, talked)
        in on purpose: each goes in its own commit, and none is left out.
     5. Push, take screenshots where anything visible changed, and open the PR with
        `builder-pr open`.
+
+    #{took_step(name)}
     #{scripts_step(folder, scripts)}
     ## Context
 
@@ -269,7 +378,7 @@ def first_request(brief, ref, folder, scripts, talked)
   REQUEST
 end
 
-def more_request(brief, ref, folder, scripts, talked)
+def more_request(brief, name, ref, folder, scripts, talked)
   <<~REQUEST
     More work handed off from the laptop for this build. `#{ref}` in your checkout is a
     snapshot of what changed there since the last one, and the laptop no longer has it.
@@ -282,6 +391,8 @@ def more_request(brief, ref, folder, scripts, talked)
        commit all of it in small, logical commits.
     3. Push, update the PR body with `builder-pr open` so it covers everything, and say in
        this session what came in.
+
+    #{took_step(name)}
     #{scripts_step(folder, scripts)}
     #{context_line(folder, talked)}
   REQUEST
@@ -289,13 +400,15 @@ end
 
 # The open build the last handoff from here went to, or nil when it has finished
 # (the Mini no longer knows it) and a new one should start.
-def give_to_open_build(text)
+def give_to_open_build(name, text)
   build_id = File.file?(build_file) ? File.read(build_file).strip : ""
   return nil if build_id.empty?
 
+  # `handoff` lets the Mini tell Rails if the message never reaches the
+  # session, which happens after it has already answered.
   response = post(
     "#{MINI_URL}/familiar/builder",
-    { action: :message, build_id: build_id.to_i, text: text },
+    { action: :message, build_id: build_id.to_i, text: text, handoff: name },
   )
   return build_id if response.is_a?(Net::HTTPSuccess)
   return nil if response.code == "404"
@@ -303,11 +416,8 @@ def give_to_open_build(text)
   fail!("the Mini answered #{response.code}: #{response.body.to_s[0, 300]}")
 end
 
-def start_build(title, text)
-  response = post(
-    URI.join(RAILS_URL, "/webhooks/familiar/builds").to_s,
-    { title: title, request: text },
-  )
+def start_build(title, text, name)
+  response = post(rails_url("/webhooks/familiar/builds"), { title: title, request: text, handoff: name })
   unless response.is_a?(Net::HTTPSuccess)
     fail!("Rails answered #{response.code}: #{response.body.to_s[0, 300]}")
   end
@@ -385,6 +495,7 @@ def handoff!(title:, brief_path:)
   end
 
   git("fetch", "--quiet", "origin", BASE)
+  prune_shipped!
   name = "handoff-#{Time.now.utc.strftime("%Y%m%d-%H%M%S")}"
   ref = "refs/handoff/#{name}"
   sha = snapshot!(name)
@@ -392,6 +503,10 @@ def handoff!(title:, brief_path:)
   fail!("nothing to hand off: the tree matches origin/#{BASE}") if paths.empty?
   secrets = paths.grep(SECRET_RX)
   fail!("these look like secrets, so nothing was sent:\n  #{secrets.join("\n  ")}") if secrets.any?
+
+  title ||= brief.lines.first.to_s.sub(/\A#+\s*/, "").strip[0, 60]
+  record!(name, title, sha, paths)
+  git("branch", name, sha)
 
   talked = conversation
   # rubocop:disable Rails/IndexWith -- runs as plain Ruby, without ActiveSupport
@@ -410,11 +525,12 @@ def handoff!(title:, brief_path:)
     send_to_mini!(sha, ref, dir, folder)
   }
 
-  build_id = give_to_open_build(more_request(brief, ref, folder, scripts.keys, talked))
+  build_id = give_to_open_build(name, more_request(brief, name, ref, folder, scripts.keys, talked))
   if build_id
+    tell_rails(name, build_id: build_id)
     said = "Gave it to build ##{build_id}, which is still open: it adds this to its PR."
   else
-    build = start_build(title, first_request(brief, ref, folder, scripts.keys, talked))
+    build = start_build(title, first_request(brief, name, ref, folder, scripts.keys, talked), name)
     build_id = build["id"].to_s
     File.write(build_file, build_id)
     said = "Started build ##{build_id}: #{build["title"]}. Its link, questions and PR arrive " \
@@ -430,6 +546,8 @@ def handoff!(title:, brief_path:)
   }
 
   puts(said)
+  puts("Its chip on Familiar's hero follows it until it's live. Until then the branch #{name} " \
+       "keeps it here too (`bin/handoff --restore #{name}` puts it back).")
   puts("Handed off #{paths.length} files as #{ref}#{" with the conversation" if talked}:")
   paths.each { |path| puts("  #{path}") }
   scripts.each_key { |path| puts("  production script: #{path}") }
@@ -448,10 +566,18 @@ Dir.chdir(git("rev-parse", "--show-toplevel"))
 title = nil
 brief_path = nil
 OptionParser.new { |opts|
-  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF"
+  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --restore NAME"
   opts.on("--title TITLE", "The build's name in Familiar and on its PR") { |value| title = value }
   opts.on("--file PATH", "The brief: what was done, why, and what was decided") { |value|
     brief_path = value
+  }
+  opts.on("--list", "What was handed off from here and hasn't shipped") {
+    list!
+    exit
+  }
+  opts.on("--restore NAME", "Put a handoff's work back here, uncommitted") { |value|
+    restore!(value)
+    exit
   }
 }.parse!
 handoff!(title: title, brief_path: brief_path)

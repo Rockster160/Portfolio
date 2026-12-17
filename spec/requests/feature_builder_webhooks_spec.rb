@@ -96,6 +96,80 @@ RSpec.describe "Feature Builder webhooks", type: :request do
     end
   end
 
+  describe "handoffs" do
+    let!(:primary) { user.conversations.create!(mode: :familiar, last_message_at: Time.current) }
+    let(:secret) { { "X-Mac-Agent-Secret" => "shh" } }
+
+    before {
+      allow(MacAgent).to receive(:valid_secret?).and_return(false)
+      allow(MacAgent).to receive(:valid_secret?).with("shh").and_return(true)
+      allow(FeatureBuildStartWorker).to receive(:perform_async)
+    }
+
+    def record(name="handoff-20261217-003447")
+      post "/webhooks/familiar/handoffs", as: :json, headers: secret, params: {
+        name:  name,
+        title: "Hearth tablets",
+        sha:   "abc123",
+        host:  "laptop",
+        paths: ["a.rb"],
+      }
+    end
+
+    it "records the handoff, and a build started for it has it from the same request" do
+      record
+      post "/webhooks/familiar/builds", as: :json, headers: secret, params: {
+        title:   "Hearth tablets",
+        request: "Commit it.",
+        handoff: "handoff-20261217-003447",
+      }
+
+      handoff = Handoff.find_by!(name: "handoff-20261217-003447")
+      expect(handoff).to have_attributes(paths: ["a.rb"], feature_build_id: response.parsed_body["id"])
+    end
+
+    it "takes the open build it went to, then the builder taking it" do
+      record
+      build = FeatureBuild.create!(user: user, title: "Earlier", request: "x", status: :running)
+
+      patch "/webhooks/familiar/handoffs/handoff-20261217-003447", as: :json, headers: secret,
+        params: { build_id: build.id }
+      patch "/webhooks/familiar/handoffs/handoff-20261217-003447", as: :json, headers: secret,
+        params: { taken: true, build_id: build.id }
+
+      expect(Handoff.last).to have_attributes(feature_build: build, taken_at: be_present)
+      expect(response.parsed_body["stage"]).to eq("building")
+    end
+
+    it "strands it when the Mini says the message carrying it never arrived" do
+      record
+
+      patch "/webhooks/familiar/handoffs/handoff-20261217-003447", as: :json, headers: secret,
+        params: { error: "its worktree is gone" }
+
+      expect(response.parsed_body).to include("stage" => "stranded", "reason" => "its worktree is gone")
+    end
+
+    it "lists the ones asked for by name, shipped or not" do
+      record
+      record("handoff-20261217-010000")
+      Handoff.last.update!(shipped_at: Time.current)
+
+      get "/webhooks/familiar/handoffs", headers: secret,
+        params: { names: ["handoff-20261217-010000", "handoff-unknown"] }
+
+      expect(response.parsed_body["handoffs"]).to contain_exactly(
+        include("name" => "handoff-20261217-010000", "shipped" => true),
+      )
+    end
+
+    it "is turned away without the Mac's secret" do
+      expect {
+        post "/webhooks/familiar/handoffs", as: :json, params: { name: "handoff-x", title: "x", sha: "y" }
+      }.not_to change(Handoff, :count)
+    end
+  end
+
   describe "PATCH /webhooks/familiar/builds/:id" do
     let(:build) { FeatureBuild.create!(user: user, title: "Dark mode", request: "dark mode") }
 

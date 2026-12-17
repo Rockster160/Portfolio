@@ -27,6 +27,20 @@ Once the Mini has it, `bin/handoff` clears it from this checkout:
 - **Edits made during the handoff:** a file changed after the snapshot was
   taken stays as it is. Nothing is lost.
 
+Nothing is given up on trust:
+
+- **Tracked from the start:** Rails records the handoff before anything is
+  sent. Its chip on Byte's hero shows where it is (not sent, sent, building,
+  in review, deploying) until the build that has it is live, and turns red
+  ("stranded") if a message never reached the build, the build ends
+  unmerged, or it merges without the builder confirming it took the work.
+- **The original stays here:** the snapshot is a local branch named after
+  the handoff (`handoff-<stamp>`) until Rails says it shipped; the next
+  `bin/handoff` deletes it then, and no sooner.
+  `bin/handoff --restore <name>` puts it back, uncommitted.
+- **`bin/handoff --list`** shows every handoff from here still on its way,
+  and why any is stranded.
+
 When the PR merges, a normal pull brings it in. If the builder finishes
 after opening a PR, the Mini deletes its copies.
 
@@ -139,5 +153,6 @@ Two lines:
 
 - The build it started, or the open build it added to, and that its link,
   questions and PR arrive in the primary Familiar thread.
-- That this checkout no longer has the work. Name any file it left because
-  it changed after the snapshot.
+- That this checkout no longer has the work, but its branch (named) keeps
+  it until it ships. Name any file it left because it changed after the
+  snapshot.
