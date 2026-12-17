@@ -337,9 +337,25 @@ RSpec.describe AgendaItem do
         expect(event.starts_car?).to be(true)
       end
 
-      it "has no travel to schedule anything around when it is none" do
+      it "has no travel to schedule anything around when it is none or a call" do
         expect(event(travel_by: "none")).not_to be_travelable
+        expect(event(travel_by: "call")).not_to be_travelable
+        expect(event(travel_by: "call", notes: "nonav").travel_mode).to eq(:call)
         expect(event(travel_by: "walk")).to be_travelable
+      end
+
+      it "comes in as a call when it is plainly one with nowhere to go", :aggregate_failures do
+        expect(event(name: "Interview with Clio", location: nil)).to be_by_call
+        expect(event(name: "Regroup", location: "https://zoom.us/j/123")).to be_by_call
+        joined = event(name: "Regroup", location: "", travel_by: "none", notes: "Join: https://meet.google.com/abc")
+        expect(joined).to be_by_call
+        invited = event(name: "Regroup", location: nil, metadata: { "attendees" => [{ "email" => "p@x.com" }] })
+        expect(invited).not_to be_by_call
+        expect(event(name: "Call with September", location: "Office")).not_to be_by_call
+        expect(event(name: "Dinner", location: nil)).not_to be_by_call
+        expect(event(name: "Interview", location: nil, travel_by: "walk")).not_to be_by_call
+        expect(event(name: "Interview", location: nil, all_day: true)).not_to be_by_call
+        expect(event(name: "Interview prep", location: nil, kind: "task")).not_to be_by_call
       end
 
       it "re-runs the travel chain and refires the item when it alone changes" do

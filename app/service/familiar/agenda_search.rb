@@ -165,7 +165,7 @@ module Familiar
       # question, and a search is how it gets asked. Rows carried no place at
       # all before this, so "where is the plunge" had nothing to answer from.
       parts << "at #{item.location.to_s.strip}" if item.location.to_s.strip.present?
-      parts << Familiar::AgendaTravelBy.phrase(item.travel_mode) if item.location.to_s.strip.present?
+      parts << Familiar::AgendaTravelBy.phrase(item.travel_mode) if item.location.to_s.strip.present? || item.by_call?
       parts << "on #{item.agenda&.name}" if item.agenda&.name.present?
       parts << "#{source[:owner]}'s, not theirs" if source && source[:mine] == false
       parts << "repeats" if item.agenda_schedule_id.present?

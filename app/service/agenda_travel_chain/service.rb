@@ -108,7 +108,7 @@ module AgendaTravelChain
         .includes(:agenda)
         .order(:start_at, :id)
       scope.to_a.reject { |evt|
-        travel_mode_for(evt) == :none ||
+        ::TravelBy::NO_TRIP.include?(travel_mode_for(evt)) ||
           excluded_agenda?(evt) ||
           ::AddressBook.non_travelable?(evt.location)
       }

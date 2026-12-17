@@ -177,12 +177,12 @@ function fillCheckbox(node, item, attrs, ctx) {
 // this is only what gets SHOWN.
 //
 // "Somewhere to go" is the same test the location chrome uses, so a Zoom link
-// is not a place here either, and neither is one they travel to by `none`.
+// is not a place here either, and neither is one they travel to by `none` or `call`.
 function travelBand(attrs) {
   const travelMin     = Number(attrs["travel-minutes"]) || 0;
   const location      = String(attrs.location || "").trim();
   const somewhereToGo = location !== "" && !locationLooksLikeUrl(location) &&
-    attrs["travel-by"] !== "none";
+    !["none", "call"].includes(attrs["travel-by"]);
   const arriveMin     = somewhereToGo ? (Number(attrs["arrive-early-minutes"]) || 0) : 0;
   return { travelMin, arriveMin, visible: travelMin > 0 || arriveMin > 0 };
 }

@@ -822,7 +822,7 @@
 
   // Travel by reads None while there's no location, and turns to Car as one
   // is typed in. Once they pick a choice themselves it stays theirs; an event
-  // opened with a location keeps whatever it was saved with.
+  // opened with a location, or saved as a Call, keeps whatever it was saved with.
   function bindTravelBy(form) {
     const select = $(".add-travel-by", form);
     const location = $(".add-location", form);
@@ -846,7 +846,7 @@
       fill(travelBy) {
         chosen = false;
         if (!select) return;
-        if (location?.value.trim()) {
+        if (location?.value.trim() || travelBy === "call") {
           select.value = travelBy || "car";
           chosen = true;
         } else {

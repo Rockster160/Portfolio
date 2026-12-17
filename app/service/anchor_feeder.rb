@@ -158,15 +158,15 @@ class AnchorFeeder
     "#{item.name} #{item.agenda&.name}".downcase.include?(term.downcase)
   end
 
-  # "Before any meeting" means anything with other people on it, and those are
-  # almost never titled "meeting". So a meeting is also a timed event with
-  # someone else on it: the attendees an invite brought, or a guest list. One
-  # they declined isn't happening for them.
+  # "Before any meeting" means calls and anything with other people on it, and
+  # those are almost never titled "meeting". So a meeting is also a timed event
+  # travelled to by `call`, or with someone else on it: the attendees an invite
+  # brought, or a guest list. One they declined isn't happening for them.
   def meeting_match?(item, event)
     return false unless MEETING_WORDS.include?(event)
     return false if !item.event? || item.all_day? || item.declined?
 
-    item.invite? || items_with_guests.include?(item.id)
+    item.by_call? || item.invite? || items_with_guests.include?(item.id)
   end
 
   # One query for the whole pass. A phantom has no row, so no guests.

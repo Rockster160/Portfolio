@@ -120,6 +120,16 @@ class AddressBook
   NON_TRAVELABLE_PLACEHOLDER = /\A(tbd|tba|online|virtual|zoom|remote|n\/?a)\z/i
   NON_TRAVELABLE_PHONE = /\A[\d\s\-+().]+\z/
 
+  # The same video-call hosts, found anywhere in a block of text - the join
+  # link an invite or a person pastes into the notes.
+  MEETING_LINK = %r{
+    \b(?:meet\.google\.com|(?:[\w-]+\.)?zoom\.us|teams\.(?:microsoft|live)\.com|(?:[\w-]+\.)?webex\.com)/
+  }xi
+
+  def self.meeting_link?(text)
+    text.to_s.match?(MEETING_LINK)
+  end
+
   def self.non_travelable?(str)
     s = str.to_s.strip
     return true if s.empty?

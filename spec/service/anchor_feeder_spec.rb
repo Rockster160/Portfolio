@@ -98,11 +98,12 @@ RSpec.describe AnchorFeeder do
       }
     }
 
-    it "takes in every timed event with other people on it, whatever it is called" do
+    it "takes in every call and every timed event with other people on it, whatever it is called" do
       regroup = item!("ABM & Broker Website Regroup", metadata: invite)
       dinner = item!("Dinner", start_at: noon + 1.day)
       dinner.guests.create!(contact: user.contacts.create!(name: "Carlos"))
       titled = item!("Team meeting", start_at: noon + 2.days)
+      phoned = item!("Catch up with Niko", start_at: noon + 5.days, travel_by: "call")
       item!("Focus", start_at: noon + 3.days)
       item!("Declined", start_at: noon + 4.days, metadata: invite.merge("self_response" => "declined"))
       anchor = key!("agenda:meeting")
@@ -113,6 +114,7 @@ RSpec.describe AnchorFeeder do
         regroup.id.to_s,
         dinner.id.to_s,
         titled.id.to_s,
+        phoned.id.to_s,
       )
     end
   end

@@ -67,7 +67,11 @@ Familiar::Talents.register(
     it is the car: the only choice that starts the car ahead of time and again
     before the drive home. A bike is a motorcycle, timed on the road with the
     same heads-ups before leaving and no car started; a walk is timed on foot
-    with the same heads-ups; `none` means no travel at all.
+    with the same heads-ups; `none` means no travel at all. `call` is for
+    anything they take from wherever they are - an interview, a meeting, a
+    phone or video call: no travel, and it counts as a meeting. One whose
+    place is a link, or with no place and a join link in its notes or a name
+    like an interview or a call, is made a `call` without being asked.
 
     `calendar`: which calendar to add to, by the name they used for it.
     Matches the person's own + shared-editable LOCAL calendars. Omit for
@@ -158,7 +162,7 @@ Familiar::Talents.register(
       raise "give me either a start (`at`) or a leave time (`leave_at`), not both" if payload[:at].present?
       raise "a leave time needs somewhere to drive to - pass `location` too, or ask whether they meant the start" if payload[:location].blank?
 
-      if payload[:travel_by].to_s == "none"
+      if payload[:travel_by].to_s.in?(%w[none call])
         raise "it's set to no travel, so there's no leave time to work back from - ask whether " \
               "they meant the start"
       end

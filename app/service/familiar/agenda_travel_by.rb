@@ -8,6 +8,7 @@ module Familiar
       bike: "by bike",
       walk: "walking",
       none: "no travel",
+      call: "a call",
     }.freeze
 
     def phrase(value)

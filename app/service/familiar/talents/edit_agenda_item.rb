@@ -59,8 +59,10 @@ Familiar::Talents.register(
     only choice that starts the car ahead of time and again before the drive
     home. A bike is a motorcycle, timed on the road with the same heads-ups
     before leaving and no car started; a walk is timed on foot with the same
-    heads-ups; `none` takes the travel off it entirely. Changing it re-times and
-    replaces everything that goes with the trip.
+    heads-ups; `none` takes the travel off it entirely, and `call` does too
+    while marking it as a call they take from wherever they are ("that
+    interview's over Zoom"), which counts it as a meeting. Changing it re-times
+    and replaces everything that goes with the trip.
 
     **"Once she's back from X" is a LEAVE time you can work out.** Items carry
     `home_by` - the clock time that thing puts them back through their own front
@@ -195,7 +197,7 @@ Familiar::Talents.register(
       # wrong trip, so the new one is measured instead.
       new_travel = payload[:travel_by].to_s
       if new_travel.present? && new_travel != item.travel_mode.to_s
-        if new_travel == "none"
+        if new_travel.in?(%w[none call])
           raise "that takes the travel off #{item.name}, so there's no leave time to work back " \
                 "from - ask whether they meant the start"
         end

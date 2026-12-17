@@ -389,8 +389,8 @@ module Familiar
               # not "Horsetail Falls, Alpine, UT". The full address is a
               # deliberate question and goes through `search_agenda`.
               where:          Familiar::Place.short(i.location),
-              # Only a choice somebody made: by bike, walking or no travel.
-              travel_by:      (Familiar::AgendaTravelBy.phrase(i.travel_mode) if i.location.present?),
+              # Only a choice somebody made: by bike, walking, no travel, or a call.
+              travel_by:      (Familiar::AgendaTravelBy.phrase(i.travel_mode) if i.location.present? || i.by_call?),
               cancelled:      (true if i.cancelled?),
               cal:            i.agenda&.name,
               kind:           i.kind,
@@ -457,7 +457,7 @@ module Familiar
               # and one that doesn't: "a pickup Saturday" was `Pickup B and
               # Saya`, 4pm, at the airport.
               where:         Familiar::Place.short(i.location),
-              travel_by:     (Familiar::AgendaTravelBy.phrase(i.travel_mode) if i.location.present?),
+              travel_by:     (Familiar::AgendaTravelBy.phrase(i.travel_mode) if i.location.present? || i.by_call?),
               cadence:       schedule_cadence(i),  # nil = one-off
               cancelled:     i.cancelled?,
               cal:           i.agenda&.name,

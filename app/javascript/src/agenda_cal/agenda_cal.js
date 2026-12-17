@@ -2369,7 +2369,7 @@ import { hasKeyboard } from "../support/keyboard";
     // Clamped so the band can't push the tile above the column origin.
     const travelMinRaw = parseInt(d.travelMinutes, 10) || 0;
     // No travel means nothing to arrive early for, so the buffer draws no band.
-    const arriveEarlyMinRaw = d.travelBy === "none" ? 0 : (parseInt(d.arriveEarlyMinutes, 10) || 0);
+    const arriveEarlyMinRaw = ["none", "call"].includes(d.travelBy) ? 0 : (parseInt(d.arriveEarlyMinutes, 10) || 0);
     // Chained events fill the visual GAP between the predecessor's end and
     // this event's start — even when the actual drive time is shorter.
     // For solo / chain-head events, the band is just arrive_early + travel

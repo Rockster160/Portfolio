@@ -559,11 +559,11 @@ class AgendaItem < ApplicationRecord
   end
 
   # Somewhere they travel to: not blank, not a meeting link, phone number or
-  # "online" placeholder, and not set to travel by `none`. The travel chain
+  # "online" placeholder, and not set to travel by `none` or `call`. The travel chain
   # skips the same rows, so anything scheduling travel automation should ask
   # this first.
   def travelable?
-    return false if travel_mode == :none
+    return false unless travels?
 
     !::AddressBook.non_travelable?(location)
   end

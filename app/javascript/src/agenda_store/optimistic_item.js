@@ -18,7 +18,7 @@
 //     start_at, end_at,  // epoch seconds
 //     all_day,           // boolean
 //     arrive_early_minutes,
-//     travel_by,           // "car" | "bike" | "walk" | "none"
+//     travel_by,           // "car" | "bike" | "walk" | "none" | "call"
 //     agenda_id, agenda_name, agenda_color, agenda_source,
 //   }
 

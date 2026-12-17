@@ -58,8 +58,9 @@ Familiar::Talents.register(
             "ask where it is, or say plainly that it doesn't have a place yet"
     end
 
-    if item.travel_mode == :none
-      raise "#{item.name} is set to no travel, so there's nothing to measure - say so plainly"
+    unless item.travels?
+      what = item.by_call? ? "a call" : "set to no travel"
+      raise "#{item.name} is #{what}, so there's nothing to measure - say so plainly"
     end
 
     verb = payload[:remeasure] ? "Remeasure" : "Check"

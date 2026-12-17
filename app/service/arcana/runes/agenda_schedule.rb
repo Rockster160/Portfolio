@@ -163,6 +163,6 @@ end
 #   #notes(String)
 #   #location(String)
 #   #arrive_early_minutes(Numeric)
-#   #travel_by(["car" "bike" "walk" "none"])
+#   #travel_by(["car" "bike" "walk" "none" "call"])
 #   #color(String)
 #   #metadata(Hash)
