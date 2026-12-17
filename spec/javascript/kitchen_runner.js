@@ -1,5 +1,5 @@
 // The kitchen tablet's decisions and its timer store, as JSON for
-// kitchen_spec.rb: recipe grouping, soft-off timing, the pinned-recipe halves,
+// kitchen_spec.rb: recipe tabs and pins, soft-off timing,
 // and what a timer tap sends, online and off.
 
 // The store keeps its timers and queue in localStorage outside the app.
@@ -14,48 +14,38 @@ globalThis.document = { querySelector: () => null };
 const logic = await import("../../app/javascript/src/pages/kitchen/logic.js");
 const { createKitchenTimers } = await import("../../app/javascript/src/pages/kitchen/timers.js");
 
-const recipe = (id, title, tags = []) => ({ id, title, tags: ["kitchen", ...tags] });
-const many = [
-  recipe(1, "Deep Dish", ["Pizza", "Dinner"]),
-  recipe(2, "Waffles", ["Breakfast"]),
-  recipe(3, "Tacos", ["Dinner"]),
-  recipe(4, "Pancakes", ["breakfast"]),
-  recipe(5, "Lemonade"),
-  recipe(6, "Brownies", ["Dessert"]),
-  recipe(7, "Chili", ["dinner"]),
-];
-const names = (groups) => groups.map((g) => [g.tag, g.recipes.map((r) => r.title)]);
+const recipe = (id, title) => ({ id, title });
+const recipes = [recipe(1, "Waffles"), recipe(2, "brownies"), recipe(3, "Chili"), recipe(4, "Tacos")];
+const titles = (list) => list.map((r) => r.title);
 
 const MIN = 60000;
 const out = {
-  grouping: {
-    few:  names(logic.groupRecipes(many.slice(0, 3))),
-    many: names(logic.groupRecipes(many)),
-  },
   soft_off: {
     touched_recently:   logic.softOffDue({ now: 31 * MIN, lastTouchAt: 2 * MIN, minutes: 30 }),
     quiet_long_enough:  logic.softOffDue({ now: 31 * MIN, lastTouchAt: 0, minutes: 30 }),
     timer_just_cleared: logic.softOffDue({ now: 31 * MIN, lastTouchAt: 0, lastTimerAt: 30 * MIN, minutes: 30 }),
     never:              logic.softOffDue({ now: 999 * MIN, lastTouchAt: 0, minutes: 0 }),
   },
-  pins: (() => {
-    let state = { pins: [], view: { left: null, right: null } };
-    const steps = {};
-    state = logic.pin(state.pins, state.view, 1);
-    steps.first = state.view;
-    state = logic.pin(state.pins, state.view, 2);
-    steps.second = state.view;
-    state = logic.pin(state.pins, state.view, 3);
-    steps.third = state.view;
-    steps.tab_on_left = logic.show(state.view, 1, logic.nearerHalf(100, 0, 1000));
-    steps.tab_showing = logic.show(state.view, 3, "left");
-    state = logic.pin(state.pins, state.view, 4);
-    state = logic.pin(state.pins, state.view, 5);
-    steps.fifth_pins = state.pins;
-    steps.fifth_view = state.view;
-    state = logic.unpin(state.pins, state.view, state.view.left);
-    steps.after_unpin = state.view;
-    return steps;
+  tabs: (() => {
+    const colors = ["red", "blue"];
+    let pins = logic.togglePin([], 4, colors);
+    pins = logic.togglePin(pins, 1, colors);
+    const pinned = titles(logic.tabOrder(recipes, pins));
+    const freed = logic.togglePin(pins, 4, colors);
+    const refilled = logic.togglePin(freed, 3, colors);
+    const tabs = logic.tabOrder(recipes, pins);
+    return {
+      none:       titles(logic.tabOrder(recipes, [])),
+      pinned:     pinned,
+      colors:     pins.map((p) => p.color),
+      unpinned:   titles(logic.tabOrder(recipes, freed)),
+      refilled:   refilled.map((p) => [p.id, p.color]),
+      shown_kept: logic.shownRecipe(tabs, 3),
+      shown_gone: logic.shownRecipe(tabs, 99),
+      shown_none: logic.shownRecipe([], 3),
+      reordered:  logic.reorder([1, 2, 3, 4, 5], [4, 1, 5]),
+      newcomer:   logic.reorder([1, 2, 3], [3, 1, 9]),
+    };
   })(),
 };
 

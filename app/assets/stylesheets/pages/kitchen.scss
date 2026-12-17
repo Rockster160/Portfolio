@@ -1,46 +1,110 @@
-// The kitchen wall tablet (/kitchen). Dark, big targets, nothing that needs a
-// keyboard. Timers down the left, recipes on the right with their tabs along
-// the bottom, the lights and controls along the top.
+// The kitchen wall tablet (/kitchen), a portrait screen: the switch and
+// controls along the top, the recipes as paper cards in the top half, and the
+// timers and buttons below as the Hearths' circles (familiar.scss draws those;
+// this only gives them the Familiar's colors and the kitchen's own states).
 
+// Light by default and dark under the account's `html.dark-mode`, like the
+// rest of the site: every color below is one of these, never a raw hex.
 html.html-ctr-kitchen,
-body.ctr-kitchen {
+html.html-ctr-kitchen body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  background: #0b1220;
+  background: #F3F7FF;
+}
+
+html.html-ctr-kitchen.dark-mode,
+html.html-ctr-kitchen.dark-mode body {
+  background: #0E1930;
 }
 
 .kb-app {
-  --kb-bg:        #0b1220;
-  --kb-surface:   #131d31;
-  --kb-surface-2: #1b2842;
-  --kb-line:      #263655;
-  --kb-text:      #e6edf7;
-  --kb-muted:     #8a9bb6;
-  --kb-accent:    #5aa9ff;
-  --kb-ring:      #ff9f43;
-  --kb-stop:      #ff6b6b;
+  // The names the Hearth circles (familiar.scss) are drawn in.
+  --bs-bg: #F3F7FF;
+  --bs-panel: #FFFFFF;
+  --bs-panel-soft: #E4ECF8;
+  --bs-border: #D3DEEF;
+  --bs-text: #1C2A3A;
+  --bs-muted: #5F7391;
+  --bs-accent: #2F7FE0;
+  --bs-accent-grad: linear-gradient(135deg, #2563EB 0%, #3FA0FF 100%);
+  --bs-them-bg: #DCE6F5;
+  --bs-danger: #DC2626;
+  // A recipe is a card from the tin: cream paper, a red rule, dark ink.
+  --kb-paper: #FFF9EC;
+  --kb-paper-edge: #E9DFC6;
+  --kb-ink: #2E241A;
+  --kb-ink-soft: #75664F;
+  --kb-ink-faint: #B3A68E;
+  --kb-rule: #D9534F;
+  --kb-pill-accent: #F6D7B0;
+  --kb-timer: #F28A1E;
+  // The pad under the recipes, what a circle's tint is mixed into, the dim
+  // behind a sheet, and the shadow under anything raised.
+  --kb-pad-bg: #E6EDF8;
+  --kb-circle-base: #FFFFFF;
+  --kb-scrim: rgba(20, 32, 56, 0.35);
+  --kb-shadow: rgba(30, 50, 90, 0.18);
+
+  html.dark-mode & {
+    color-scheme: dark;
+    --bs-bg: #0E1930;
+    --bs-panel: #16233F;
+    --bs-panel-soft: #1F3053;
+    --bs-border: #24345B;
+    --bs-text: #E8ECF6;
+    --bs-muted: #8FA3C8;
+    --bs-accent: #3FA0FF;
+    --bs-them-bg: #2A3B5F;
+    --bs-danger: #F87171;
+    // The recipe card in the dark: the same card, without the glare.
+    --kb-paper: #1B2A4A;
+    --kb-paper-edge: #2C3E64;
+    --kb-ink: #E8ECF6;
+    --kb-ink-soft: #9FB0D0;
+    --kb-ink-faint: #5E6E8F;
+    --kb-rule: #F2706C;
+    --kb-pill-accent: #B4581A;
+    --kb-timer: #FF9F43;
+    --kb-pad-bg: #0B1428;
+    --kb-circle-base: #0F1B33;
+    --kb-scrim: rgba(3, 8, 20, 0.6);
+    --kb-shadow: rgba(0, 0, 0, 0.4);
+  }
 
   position: fixed;
   inset: 0;
-  display: grid;
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
-  background: var(--kb-bg);
-  color: var(--kb-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 18px;
+  background: var(--bs-bg);
+  color: var(--bs-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+  font-size: 17px;
   line-height: 1.35;
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
 
+  // The site's buttons are blue and bold everywhere else (forms.scss); here a
+  // button is only what its own class draws.
   button {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit !important;
     font: inherit;
-    color: inherit;
+    text-align: inherit;
     cursor: pointer;
     touch-action: manipulation;
+
+    &:active {
+      translate: none;
+    }
   }
 
   [hidden] {
@@ -51,493 +115,994 @@ body.ctr-kitchen {
 // ---- top bar ----------------------------------------------------------------
 
 .kb-bar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--kb-line);
+  gap: 12px;
+  padding: 12px 14px;
 }
 
+// A switch with a thumb that slides to the chosen side.
 .kb-whose {
+  position: relative;
   display: inline-flex;
-  padding: 3px;
+  padding: 4px;
   border-radius: 999px;
-  background: var(--kb-surface);
-  border: 1px solid var(--kb-line);
+  background: var(--bs-panel);
+  border: 1px solid var(--bs-border);
 }
 
-.kb-whose-choice {
-  min-height: 44px;
-  padding: 0 18px;
-  border: 0;
+.kb-whose-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
   border-radius: 999px;
-  background: none;
-  color: var(--kb-muted);
+  background: var(--bs-accent-grad);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.45);
+  transition:
+    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.kb-app .kb-whose-choice {
+  position: relative;
+  z-index: 1;
+  min-height: 48px;
+  padding: 0 22px;
+  border-radius: 999px;
+  color: var(--bs-muted) !important;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.2s ease;
 
   &[aria-checked="true"] {
-    background: var(--kb-surface-2);
-    color: var(--kb-text);
-    box-shadow: inset 0 0 0 1px var(--kb-accent);
-  }
-}
-
-.kb-lights {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-}
-
-.kb-light {
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 12px;
-  border: 1px solid var(--kb-line);
-  background: var(--kb-surface);
-  color: var(--kb-muted);
-  text-transform: capitalize;
-  white-space: nowrap;
-
-  &[aria-pressed="true"] {
-    color: #1b1300;
-    background: #ffd36b;
-    border-color: #ffd36b;
+    color: #FFF !important;
   }
 }
 
 .kb-bar-end {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
 }
 
-.kb-icon-btn {
+.kb-app .kb-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 48px;
-  min-height: 48px;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--kb-muted);
-  font-size: 26px;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--bs-muted) !important;
+  font-size: 32px;
 
   &:active {
-    background: var(--kb-surface-2);
+    background: var(--bs-panel-soft);
   }
 }
 
-.kb-faint {
-  opacity: 0.55;
-}
-
-.kb-queue {
-  min-width: 34px;
-  height: 30px;
-  padding: 0 10px;
+.kb-app .kb-queue {
+  min-width: 36px;
+  height: 32px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--kb-line);
-  background: var(--kb-surface);
-  color: var(--kb-muted);
-  font-size: 14px;
+  border: 1px solid var(--bs-border);
+  background: var(--bs-panel);
+  color: var(--bs-muted) !important;
+  font-size: 15px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
 
   &[data-loud="true"] {
-    color: var(--kb-ring);
-    border-color: var(--kb-ring);
+    color: var(--kb-timer) !important;
+    border-color: var(--kb-timer);
   }
 }
 
-// ---- layout -----------------------------------------------------------------
-
-.kb-main {
-  display: grid;
-  grid-template-columns: minmax(260px, 34%) 1fr;
-  min-height: 0;
-}
-
-.kb-timers {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 14px;
-  overflow-y: auto;
-  border-right: 1px solid var(--kb-line);
-}
-
-.kb-running,
-.kb-quick {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px;
-}
-
-.kb-running {
-  grid-template-columns: 1fr;
-}
-
-// ---- tiles ------------------------------------------------------------------
-
-.kb-tile {
-  --kb-tile-accent: var(--kb-accent);
-
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  min-height: 96px;
-  padding: 12px 14px;
-  overflow: hidden;
-  border: 1px solid var(--kb-line);
-  border-radius: 16px;
-  background: var(--kb-surface);
-  text-align: left;
-
-  &:active {
-    background: var(--kb-surface-2);
-  }
-}
-
-.kb-tile-name {
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.kb-tile-meta {
-  min-height: 1.2em;
-  color: var(--kb-muted);
-  font-size: 15px;
-}
-
-.kb-tile-time {
-  margin-top: auto;
-  font-size: 22px;
-  font-variant-numeric: tabular-nums;
-  color: var(--kb-tile-accent);
-}
-
-.kb-small {
-  min-height: 76px;
-
-  .kb-tile-name { font-size: 17px; }
-  .kb-tile-time { font-size: 18px; }
-}
-
-.kb-run {
-  min-height: 110px;
-
-  .kb-tile-time {
-    font-size: 40px;
-    font-weight: 300;
-  }
-
-  &[data-state="paused"] .kb-tile-time {
-    color: var(--kb-muted);
-  }
-
-  &[data-state="ringing"] {
-    border-color: var(--kb-ring);
-    animation: kb-ring 1s ease-in-out infinite;
-
-    .kb-tile-time { color: var(--kb-ring); }
-  }
-}
-
-.kb-tile-bar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.06);
-
-  span {
-    display: block;
-    height: 100%;
-    background: var(--kb-tile-accent);
-    transition: width 0.5s linear;
-  }
-}
-
-@keyframes kb-ring {
-  0%, 100% { background: var(--kb-surface); }
-  50% { background: #3a2410; }
-}
-
-// ---- recipes ----------------------------------------------------------------
+// ---- recipes (the top half) ---------------------------------------------------
 
 .kb-recipes {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  min-width: 0;
+  flex: 1 1 auto;
   min-height: 0;
-}
-
-.kb-panes {
-  display: grid;
-  grid-template-columns: 1fr;
-  min-height: 0;
-
-  &[data-count="2"] {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.kb-pane {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  min-height: 0;
-  padding: 14px 18px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-
-  & + & {
-    border-left: 1px solid var(--kb-line);
-  }
-
-  h3 {
-    margin: 14px 0 6px;
-    color: var(--kb-muted);
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
 }
 
-.kb-pane-head {
+// Every recipe as a folder tab: the pinned ones holding still on the left,
+// the rest scrolling beside them. The shown tab is paper and runs into the
+// recipe card under it.
+.kb-tabs {
+  flex: 0 0 auto;
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: flex-end;
+  padding: 0 14px;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
-.kb-pane-title {
-  flex: 1;
-  margin: 0;
-  font-size: 26px;
+.kb-tabs-strip {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+  // Room above the tabs for one lifted to move.
+  padding-top: 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+// Pinned tabs narrow to fit beside the rest, and only past that scroll
+// among themselves.
+.kb-tabs-pinned {
+  flex: 0 1 auto;
+  max-width: 62%;
+
+  .kb-app & .kb-tab {
+    flex: 0 1 auto;
+    min-width: 120px;
+    max-width: 200px;
+  }
+
+  + .kb-tabs-rest {
+    margin-left: 8px;
+    padding-left: 8px;
+    border-left: 2px solid var(--bs-border);
+  }
+}
+
+.kb-tabs-rest {
+  flex: 1 1 0;
+  min-width: 160px;
+  // A fade at the right edge says there's more to scroll to.
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+
+.kb-app .kb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  max-width: 230px;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 1px solid var(--bs-border);
+  border-top: 4px solid transparent;
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  background: var(--bs-panel);
+  color: var(--bs-muted) !important;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.12s ease;
+
+  .ti {
+    font-size: 18px;
+  }
+
+  &[data-pinned="true"] {
+    border-top-color: var(--pin);
+    background: color-mix(in srgb, var(--pin) 16%, var(--bs-panel));
+    color: var(--bs-text) !important;
+  }
+
+  &[aria-pressed="true"] {
+    min-height: 58px;
+    background: var(--kb-paper);
+    border-color: var(--kb-paper);
+    border-top-color: var(--pin, var(--kb-rule));
+    color: var(--kb-ink) !important;
+    font-weight: 700;
+  }
+}
+
+// A tab picked up to move.
+.kb-app .kb-tab.kb-tab-lifted {
+  position: relative;
+  z-index: 2;
+  transform: translateY(-6px) scale(1.05);
+  box-shadow: 0 8px 18px var(--kb-shadow);
+  transition: transform 0.12s ease;
+}
+
+.kb-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kb-tab-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pin);
+}
+
+.kb-recipe-area {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.kb-recipe-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--kb-ink-soft);
+  font-size: 14px;
   font-weight: 600;
 }
 
-.kb-pane-facts {
-  color: var(--kb-muted);
-  font-size: 15px;
-}
+.kb-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 
-.kb-pane-timers {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 8px;
-}
-
-.kb-ingredients {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  li {
-    padding: 8px 0;
-    border-bottom: 1px solid var(--kb-line);
-
-    &[data-struck="true"] {
-      color: var(--kb-muted);
-      text-decoration: line-through;
-    }
-  }
-}
-
-.kb-steps {
-  margin: 0;
-  padding-left: 1.4em;
-
-  li {
-    padding: 6px 0;
+  .ti {
     font-size: 20px;
   }
 }
 
-.kb-tabs {
+.kb-empty {
   display: flex;
-  gap: 8px;
-  padding: 8px 14px 12px;
-  overflow-x: auto;
-  border-top: 1px solid var(--kb-line);
-}
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: 24px 40px;
+  text-align: center;
+  color: var(--bs-muted);
 
-.kb-tab {
-  max-width: 260px;
-  min-height: 48px;
-  padding: 0 18px;
-  overflow: hidden;
-  border: 1px solid var(--kb-line);
-  border-radius: 12px;
-  background: var(--kb-surface);
-  color: var(--kb-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  .ti {
+    font-size: 56px;
+    opacity: 0.6;
+  }
 
-  &[aria-pressed="true"] {
-    color: var(--kb-text);
-    border-color: var(--kb-accent);
+  p {
+    margin: 8px 0 0;
+    max-width: 380px;
+  }
+
+  .kb-empty-title {
+    color: var(--bs-text);
+    font-size: 20px;
+    font-weight: 700;
   }
 }
 
-.kb-browse {
-  padding: 14px 18px;
-  overflow-y: auto;
+// The shown recipe: one big card under its tab.
+.kb-recipe {
+  margin: 0 14px 14px;
+  padding: 18px 20px 24px;
+  border-radius: 0 0 12px 12px;
+  background: var(--kb-paper);
+  color: var(--kb-ink);
+  box-shadow: 0 6px 18px var(--kb-shadow);
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.kb-browse-head {
+.kb-recipe-head {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.kb-browse-title {
-  flex: 1;
-  font-size: 24px;
-  font-weight: 600;
-}
-
-.kb-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px;
-}
-
-.kb-group-tile .kb-tile-meta {
-  margin-top: auto;
-}
-
-.kb-empty,
-.kb-muted {
-  color: var(--kb-muted);
-}
-
-// ---- sheets -----------------------------------------------------------------
-
-.kb-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
-}
-
-.kb-sheet {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 92vw;
-  max-width: 620px;
-  max-height: 86vh;
-  padding: 18px;
-  overflow-y: auto;
-  border: 1px solid var(--kb-line);
-  border-radius: 18px;
-  background: var(--kb-surface);
-}
-
-.kb-sheet-head {
-  display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 12px;
 }
 
-.kb-sheet-title {
-  flex: 1;
-  font-size: 22px;
-  font-weight: 600;
+.kb-app .kb-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  min-height: 44px;
+  margin: -4px -6px 0 0;
+  padding: 0 16px;
+  border: 2px solid var(--kb-paper-edge);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kb-ink-soft) !important;
+  font-size: 15px;
+  font-weight: 700;
+
+  .ti {
+    font-size: 20px;
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--pin);
+    background: var(--pin);
+    color: #fff !important;
+  }
 }
 
-.kb-sheet-time {
-  font-size: 30px;
-  font-variant-numeric: tabular-nums;
+.kb-recipe-heading {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
-.kb-sheet-row {
+.kb-recipe-title {
+  margin: 0 0 6px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--kb-ink);
+}
+
+.kb-recipe-timers {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 14px;
 }
 
-.kb-field-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
-  color: var(--kb-muted);
-  font-size: 15px;
-}
-
-.kb-info {
-  cursor: help;
-  opacity: 0.7;
-}
-
-.kb-chip {
+.kb-app .kb-recipe-timer {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   min-height: 48px;
-  padding: 0 18px;
-  border: 1px solid var(--kb-line);
-  border-radius: 12px;
-  background: var(--kb-surface-2);
-  color: var(--kb-text);
-  text-decoration: none;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--kb-ink);
+  color: var(--kb-paper) !important;
+  font-size: 16px;
+  font-weight: 700;
 
-  &[aria-pressed="true"] {
-    border-color: var(--kb-accent);
-    box-shadow: inset 0 0 0 1px var(--kb-accent);
+  .ti {
+    color: var(--kb-timer);
+    font-size: 20px;
   }
 
-  &[aria-busy="true"] {
-    opacity: 0.5;
-  }
-
-  &[data-failed="true"] {
-    border-color: var(--kb-stop);
+  &:active {
+    transform: scale(0.97);
   }
 }
 
-.kb-chip-stop {
-  color: var(--kb-stop);
-}
-
-.kb-sheet-done {
-  align-self: flex-end;
-  min-height: 48px;
-  padding: 0 24px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--kb-accent);
-  color: #04101f !important;
+.kb-recipe-timer-len {
+  color: var(--kb-pill-accent);
   font-weight: 600;
 }
 
-.kb-queue-list {
+.kb-recipe-body {
+  display: grid;
+  grid-template-columns: minmax(0, 38fr) minmax(0, 62fr);
+  gap: 24px;
+  margin-top: 18px;
+
+  &:has(> :only-child) {
+    grid-template-columns: 1fr;
+  }
+
+  h3 {
+    margin: 0 0 8px;
+    padding-bottom: 4px;
+    border-bottom: 2px solid var(--kb-paper-edge);
+    color: var(--kb-rule);
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  section + h3,
+  ol + h3 {
+    margin-top: 18px;
+  }
+}
+
+.kb-ingredients ul {
   margin: 0;
   padding: 0;
   list-style: none;
 
   li {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--kb-line);
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--kb-paper-edge);
+    font-size: 17px;
+    line-height: 1.3;
+    cursor: pointer;
+    user-select: none;
 
-    span:first-child { flex: 1; }
+    &[data-struck="true"] {
+      color: var(--kb-ink-faint);
+      text-decoration: line-through;
+
+      .kb-check {
+        background: var(--kb-ink-soft);
+        border-color: var(--kb-ink-soft);
+      }
+    }
   }
 }
 
-// ---- soft-off ---------------------------------------------------------------
+// Tapping an ingredient crosses it off.
+.kb-check {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid var(--kb-ink-soft);
+}
+
+.kb-step {
+  display: flex;
+  gap: 12px;
+  padding-bottom: 14px;
+
+  p {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.45;
+  }
+}
+
+.kb-step-number {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--kb-ink);
+  color: var(--kb-paper);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 26px;
+  text-align: center;
+}
+
+.kb-step-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+// A tip under its step, like a note in the margin.
+.kb-app .kb-tip {
+  margin-top: 4px;
+  padding-left: 10px;
+  border-left: 3px solid var(--kb-paper-edge);
+  color: var(--kb-ink-soft);
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.35;
+}
+
+.kb-step-tips {
+  display: block;
+}
+
+.kb-step-heading {
+  margin: 6px 0 10px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--kb-ink);
+}
+
+.kb-notes {
+  margin: 0;
+  font-size: 16px;
+  font-style: italic;
+  color: var(--kb-ink-soft);
+}
+
+// ---- timers and buttons (the bottom half) ---------------------------------------
+//
+// The Hearth's pad and cells, sized for the bottom half: the pad is as tall as
+// what's in it, up to just under half the screen, and scrolls past that.
+
+.kb-app .kb-pad {
+  flex: 0 1 auto;
+  max-height: 46%;
+  border-top: 1px solid var(--bs-border);
+  background: var(--kb-pad-bg);
+  padding-top: 18px;
+
+  &[data-empty="true"] {
+    display: none;
+  }
+}
+
+.kb-cell .familiar-hearth-title {
+  min-height: 0;
+  font-size: 15px;
+}
+
+.kb-cell-note {
+  min-height: 17px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bs-muted);
+}
+
+// A temperature, on the disc's corner where a Hearth puts its pills.
+.kb-cell-badge {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  z-index: 3;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--actor-color);
+  color: #0B1428;
+  font-size: 13px;
+  font-weight: 800;
+  pointer-events: none;
+  box-shadow: 0 2px 6px var(--kb-shadow);
+}
+
+.kb-cell[data-kind="quick"],
+.kb-cell[data-kind="button"],
+.kb-cell[data-kind="timer"] {
+  .familiar-hearth-circle {
+    background: color-mix(in srgb, var(--actor-color) 16%, var(--kb-circle-base));
+    border-color: color-mix(in srgb, var(--actor-color) 55%, transparent);
+  }
+}
+
+.kb-cell .familiar-hearth-face-text[data-words="true"] {
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-cell .kb-face-time {
+  font-size: 26px;
+}
+
+.kb-cell[data-kind="button"] .familiar-hearth-icon {
+  color: var(--actor-color);
+}
+
+// On: the circle lights up in the button's color.
+.kb-cell[data-kind="button"][data-on="true"] {
+  .familiar-hearth-circle {
+    background: color-mix(in srgb, var(--actor-color) 78%, var(--kb-circle-base));
+    border-color: var(--actor-color);
+    box-shadow: 0 0 26px color-mix(in srgb, var(--actor-color) 55%, transparent);
+  }
+
+  .familiar-hearth-icon {
+    color: #0B1428;
+  }
+}
+
+.kb-cell[data-unavailable="true"] .familiar-hearth-circle {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.kb-cell[data-kind="timer"][data-state="paused"] .familiar-hearth-ring circle {
+  stroke-dasharray: 4 4;
+}
+
+.kb-cell[data-kind="timer"][data-state="ringing"] .familiar-hearth-circle {
+  background: var(--actor-color);
+  border-color: var(--actor-color);
+  color: #0B1428 !important;
+  animation: kb-ring-pulse 1s ease-in-out infinite;
+}
+
+@keyframes kb-ring-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--kb-timer) 70%, transparent); }
+  50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--kb-timer) 0%, transparent); }
+}
+
+// ---- sheets ---------------------------------------------------------------
+
+.kb-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: var(--kb-scrim);
+}
+
+.kb-sheet {
+  width: 100%;
+  max-width: 720px;
+  max-height: 88%;
+  overflow-y: auto;
+  padding: 20px 20px calc(env(safe-area-inset-bottom) + 20px);
+  border-radius: 22px 22px 0 0;
+  background: var(--bs-panel);
+  border: 1px solid var(--bs-border);
+  border-bottom: 0;
+  box-shadow: 0 -10px 40px var(--kb-shadow);
+}
+
+.kb-sheet-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.kb-sheet-title {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.kb-sheet-time {
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-timer);
+}
+
+.kb-adjust {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.kb-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+
+  .kb-btn {
+    flex: 1 1 0;
+  }
+}
+
+.kb-app .kb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1px solid var(--bs-border);
+  background: var(--bs-panel-soft);
+  color: var(--bs-text) !important;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+
+  .ti {
+    font-size: 20px;
+  }
+
+  &:active {
+    filter: brightness(1.15);
+  }
+
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+.kb-app .kb-btn-primary {
+  border-color: transparent;
+  background: var(--bs-accent-grad);
+  color: #FFF !important;
+}
+
+.kb-app .kb-btn-danger {
+  border-color: color-mix(in srgb, var(--bs-danger) 50%, transparent);
+  background: color-mix(in srgb, var(--bs-danger) 14%, transparent);
+  color: var(--bs-danger) !important;
+}
+
+.kb-app .kb-sheet-done {
+  width: 100%;
+  margin-top: 18px;
+}
+
+.kb-app .kb-add {
+  width: 100%;
+  margin-top: 8px;
+  border-style: dashed;
+  background: none;
+}
+
+.kb-settings-section + .kb-settings-section {
+  margin-top: 22px;
+}
+
+.kb-settings-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  color: var(--bs-muted);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kb-info {
+  display: inline-flex;
+  font-size: 20px;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+
+.kb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kb-app .kb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 14px;
+  background: var(--bs-panel-soft);
+  color: var(--bs-text) !important;
+
+  &[data-failed="true"] .kb-row-label {
+    color: var(--bs-danger);
+  }
+}
+
+.kb-row-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.kb-row-label {
+  flex: 1 1 auto;
+  font-size: 17px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-row-sub {
+  color: var(--bs-muted);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-row-swatch {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--swatch) 22%, var(--kb-circle-base));
+  border: 2px solid var(--swatch);
+  color: var(--swatch);
+  font-size: 20px;
+
+  .familiar-hearth-icon {
+    width: 70%;
+    font-size: 20px;
+  }
+}
+
+.kb-button-row .familiar-hearth-row-handle {
+  color: var(--bs-muted);
+  font-size: 18px;
+  letter-spacing: -3px;
+  padding: 8px 4px;
+  cursor: grab;
+}
+
+// A switch for each choice that's on or off.
+.kb-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 32px;
+  margin-right: 6px;
+}
+
+.kb-switch-input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.kb-switch-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--bs-border);
+  transition: background 0.2s ease;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #FFF;
+    box-shadow: 0 1px 4px var(--kb-shadow);
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+.kb-switch-input:checked + .kb-switch-track {
+  background: var(--bs-accent);
+
+  &::after {
+    transform: translateX(24px);
+  }
+}
+
+.kb-switch-input:disabled + .kb-switch-track {
+  opacity: 0.5;
+}
+
+.kb-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--bs-panel-soft);
+}
+
+.kb-slider {
+  flex: 1 1 auto;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--bs-accent);
+  background: none;
+}
+
+.kb-slider-value {
+  min-width: 64px;
+  text-align: right;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---- a button's editor ------------------------------------------------------
+
+.kb-editor {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.kb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.kb-field-row {
+  flex-direction: row;
+  gap: 20px;
+
+  .kb-field {
+    margin-bottom: 0;
+  }
+}
+
+.kb-field-grow {
+  flex: 1 1 auto;
+}
+
+.kb-field-label {
+  color: var(--bs-muted);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.kb-app .kb-input {
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--bs-border);
+  background: var(--bs-bg);
+  color: var(--bs-text) !important;
+  -webkit-text-fill-color: var(--bs-text);
+  font: inherit;
+  font-size: 17px;
+  box-shadow: none;
+
+  &:focus {
+    outline: none;
+    border-color: var(--bs-accent);
+  }
+}
+
+.kb-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.kb-app .kb-swatch {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.25);
+
+  &[aria-checked="true"] {
+    box-shadow: 0 0 0 3px var(--bs-panel), 0 0 0 6px var(--swatch);
+  }
+}
+
+.kb-entity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.kb-app .kb-entity {
+  width: 100%;
+  text-align: left;
+}
+
+.kb-entity-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--bs-accent);
+  background: var(--bs-panel-soft);
+}
+
+.kb-entity-state {
+  color: var(--bs-muted);
+  font-size: 14px;
+  text-transform: capitalize;
+}
+
+.kb-muted {
+  margin: 4px 2px;
+  color: var(--bs-muted);
+  font-size: 15px;
+}
+
+.kb-error {
+  margin: 0 0 12px;
+  color: var(--bs-danger);
+  font-weight: 600;
+}
+
+// ---- soft-off and the rest ------------------------------------------------------
 
 .kb-cover {
   position: fixed;

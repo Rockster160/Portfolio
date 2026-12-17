@@ -25,7 +25,7 @@ RSpec.describe "Kitchen tablet", type: :request do
       expect(response).to have_http_status(:ok)
       expect(response.body).to include('<meta name="familiar-shell" content="ok">')
       expect(response.body).to include('<meta name="familiar-version"')
-      expect(board.keys).to include("quick_timers", "recipes", "members", "settings", "saved_at")
+      expect(board.keys).to include("quick_timers", "recipes", "members", "buttons", "settings", "saved_at")
     end
 
     it "makes the kitchen timer page once, with named timers to start from" do
@@ -35,7 +35,8 @@ RSpec.describe "Kitchen tablet", type: :request do
       expect(board["quick_timers"]).to include(
         a_hash_including("name" => "Nuggets", "temperature" => "400°", "seconds" => 720),
       )
-      expect(board["settings"]).to include("soft_off_minutes" => 30, "lights" => [])
+      expect(board["settings"]).to include("soft_off_minutes" => 30)
+      expect(board["buttons"]).to eq([])
     end
 
     it "uses a kitchen timer page the person already has" do
@@ -70,15 +71,37 @@ RSpec.describe "Kitchen tablet", type: :request do
     end
 
     it "lists the household, the signed-in person first" do
-      household_id = ChoreHouseholdMembership.find_by(user_id: user.id)&.chore_household_id ||
-        create(:chore_household, owner_user: user).id
-      partner = create(:user, username: "chelsea")
-      user.update!(chore_household_id: household_id)
-      partner.update!(chore_household_id: household_id)
+      partner = join_household(create(:user, username: "chelsea"))
 
       get "/kitchen"
 
       expect(board["members"].pluck("id")).to eq([user.id, partner.id])
+    end
+
+    it "offers a timer only to the members the settings chose" do
+      partner = join_household(create(:user, username: "chelsea"))
+      child = join_household(create(:user, username: "kiddo"))
+      get "/kitchen"
+
+      patch "/kitchen/settings", params: { member_ids: [user.id, partner.id, 999_999] }, as: :json
+      get "/kitchen"
+
+      expect(board["members"].pluck("id")).to eq([user.id, partner.id])
+      expect(board["household"].pluck("id")).to eq([user.id, partner.id, child.id])
+    end
+
+    it "turns the lights a kitchen chose before buttons into buttons" do
+      user.timer_pages.create!(
+        name: "Kitchen",
+        slug: "kitchen",
+        meta: { lights: ["light.lily_of_the_valley_lamp"] },
+      )
+
+      get "/kitchen"
+
+      expect(board["buttons"]).to contain_exactly(
+        a_hash_including("name" => "Lily Of The Valley Lamp", "service" => ["homeassistant", "toggle"]),
+      )
     end
   end
 
@@ -101,42 +124,144 @@ RSpec.describe "Kitchen tablet", type: :request do
       response.parsed_body
     end
 
+    it "serves the recipes in the order they were dragged into, newer ones after by title" do
+      pizza = create_recipe("Pizza", tags: ["kitchen"])
+      apples = create_recipe("Apples", tags: ["kitchen"])
+      tacos = create_recipe("Tacos", tags: ["kitchen"])
+
+      settings!(recipe_order: [tacos.id, pizza.id])
+      get "/kitchen"
+
+      expect(board["recipes"].pluck("title")).to eq(["Tacos", "Pizza", "Apples"])
+    end
+
     it "saves a soft-off choice from the list and ignores one that isn't" do
       expect(settings!(soft_off_minutes: 0)["soft_off_minutes"]).to eq(0)
       expect(settings!(soft_off_minutes: 7)["soft_off_minutes"]).to eq(0)
     end
 
-    it "keeps only light-like entity ids" do
-      saved = settings!(lights: ["light.kitchen_main", "switch.under_cabinet", "lock.front", "nonsense"])
+  end
 
-      expect(saved["lights"]).to eq(["light.kitchen_main", "switch.under_cabinet"])
+  describe "the kitchen's buttons" do
+    before {
+      sign_in
+      get "/kitchen"
+    }
+
+    def save!(id=nil, **button)
+      if id
+        patch "/kitchen/buttons/#{id}", params: { button: button }, as: :json
+      else
+        post "/kitchen/buttons", params: { button: button }, as: :json
+      end
+      response.parsed_body
+    end
+
+    it "adds one pointed at Home Assistant, saying what a press does to it" do
+      saved = save!(name: "Pendants", entity_id: "light.kitchen_pendants", color: "#5AA9FF", icon: "💡")
+
+      expect(saved["buttons"]).to contain_exactly(a_hash_including(
+        "name"      => "Pendants",
+        "entity_id" => "light.kitchen_pendants",
+        "service"   => ["homeassistant", "toggle"],
+        "toggles"   => true,
+        "color"     => "#5AA9FF",
+        "icon"      => "💡",
+      ))
+    end
+
+    it "runs a scene rather than toggling it" do
+      saved = save!(entity_id: "scene.dinner")
+
+      expect(saved["buttons"].first).to include(
+        "name"    => "Dinner",
+        "service" => ["scene", "turn_on"],
+        "toggles" => false,
+      )
+    end
+
+    it "refuses one that isn't pointed at something a button can run" do
+      saved = save!(name: "Front door", entity_id: "lock.front")
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(saved["error"]).to eq("Pick something in Home Assistant for this button.")
+    end
+
+    it "changes, reorders and removes them" do
+      first = save!(name: "One", entity_id: "light.one")["buttons"].last["id"]
+      second = save!(name: "Two", entity_id: "light.two")["buttons"].last["id"]
+
+      save!(first, name: "Uno", entity_id: "light.one")
+      post "/kitchen/buttons/order", params: { ids: [second, first] }, as: :json
+      expect(response.parsed_body["buttons"].pluck("name")).to eq(["Two", "Uno"])
+
+      delete "/kitchen/buttons/#{second}"
+      expect(response.parsed_body["buttons"].pluck("name")).to eq(["Uno"])
+    end
+
+    it "presses one through the server's own Home Assistant when the tablet can't" do
+      id = save!(entity_id: "light.kitchen_pendants")["buttons"].first["id"]
+      allow(Dispel::Devices::Hass).to receive(:connection).and_return(["http://hass.local:8123", {}])
+      allow(RestClient::Request).to receive(:execute)
+
+      post "/kitchen/buttons/#{id}/press"
+
+      expect(response).to have_http_status(:no_content)
+      expect(RestClient::Request).to have_received(:execute).with(a_hash_including(
+        method:  :post,
+        url:     "http://hass.local:8123/api/services/homeassistant/toggle",
+        payload: { entity_id: "light.kitchen_pendants" }.to_json,
+      ))
     end
   end
 
   describe "GET /kitchen/hass_entities" do
     before { sign_in }
 
-    it "offers the lights Home Assistant has, by name" do
+    it "offers what a button can point at, matching every word typed" do
       allow(Dispel::Devices::Hass).to receive(:connection).and_return(["http://hass.local:8123", {}])
       states = [
-        { entity_id: "light.kitchen", attributes: { friendly_name: "Kitchen" } },
-        { entity_id: "sensor.oven", attributes: { friendly_name: "Oven" } },
+        { entity_id: "light.kitchen", state: "on", attributes: { friendly_name: "Kitchen" } },
+        { entity_id: "light.porch", state: "off", attributes: { friendly_name: "Porch" } },
+        { entity_id: "sensor.kitchen_temp", state: "70", attributes: { friendly_name: "Kitchen Temp" } },
+        { entity_id: "scene.kitchen_dinner", state: "scening", attributes: { friendly_name: "Dinner" } },
       ]
-      allow(RestClient::Request).to receive(:execute).and_return(instance_double(RestClient::Response, body: states.to_json))
+      answer = instance_double(RestClient::Response, body: states.to_json)
+      allow(RestClient::Request).to receive(:execute).and_return(answer)
+
+      get "/kitchen/hass_entities", params: { q: "kitchen" }
+
+      expect(response.parsed_body["entities"]).to eq([
+        { "entity_id" => "light.kitchen", "name" => "Kitchen", "state" => "on" },
+        { "entity_id" => "scene.kitchen_dinner", "name" => "Dinner", "state" => "scening" },
+      ])
+    end
+
+    it "offers nothing until something is typed" do
+      allow(RestClient::Request).to receive(:execute)
 
       get "/kitchen/hass_entities"
 
-      expect(response.parsed_body["entities"]).to eq([{ "entity_id" => "light.kitchen", "name" => "Kitchen" }])
+      expect(response.parsed_body["entities"]).to eq([])
+      expect(RestClient::Request).not_to have_received(:execute)
     end
 
     it "offers nothing when Home Assistant can't be reached" do
       allow(Dispel::Devices::Hass).to receive(:connection).and_return(["http://hass.local:8123", {}])
       allow(RestClient::Request).to receive(:execute).and_raise(Errno::ECONNREFUSED)
 
-      get "/kitchen/hass_entities"
+      get "/kitchen/hass_entities", params: { q: "kitchen" }
 
       expect(response.parsed_body["entities"]).to eq([])
     end
+  end
+
+  def join_household(member)
+    household_id = ChoreHouseholdMembership.find_by(user_id: user.id)&.chore_household_id ||
+      user.chore_household_id || create(:chore_household, owner_user: user).id
+    user.update!(chore_household_id: household_id)
+    member.update!(chore_household_id: household_id)
+    member
   end
 
   def create_recipe(title, tags:, timers: nil, owner: user)

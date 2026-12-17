@@ -1,5 +1,6 @@
 # What the kitchen tablet shows: its quick timers, the recipes marked for the
-# kitchen, whose Familiar a timer can go to, and the page's own settings.
+# kitchen, its Home Assistant buttons, whose Familiar a timer can go to, and the
+# page's own settings.
 #
 # The quick timers and the settings live on the person's "kitchen" timer page,
 # so the quick buttons are edited where every other page's are
@@ -12,9 +13,22 @@ class KitchenBoard
   SOFT_OFF_MINUTES = 30
   # Choices the settings sheet offers, so it needs no keyboard. 0 is never.
   SOFT_OFF_CHOICES = [0, 5, 10, 15, 30, 45, 60, 120].freeze
-  # The entity kinds offered as kitchen lights.
-  LIGHT_DOMAINS = ["light", "switch", "fan"].freeze
-  LIGHT_RX = /\A(#{LIGHT_DOMAINS.join("|")})\.[a-z0-9_]+\z/
+  # What a button does to each kind of Home Assistant entity it can point at.
+  # The toggling kinds show whether they're on; a scene or script just runs.
+  BUTTON_SERVICES = {
+    light:         [:homeassistant, :toggle],
+    switch:        [:homeassistant, :toggle],
+    fan:           [:homeassistant, :toggle],
+    input_boolean: [:homeassistant, :toggle],
+    cover:         [:cover, :toggle],
+    scene:         [:scene, :turn_on],
+    script:        [:script, :turn_on],
+  }.freeze
+  ENTITY_RX = /\A(#{BUTTON_SERVICES.keys.join("|")})\.[a-z0-9_]+\z/
+  # A search answers this many, best first, so picking an entity never means
+  # scrolling through everything Home Assistant has.
+  SEARCH_LIMIT = 12
+  BUTTON_COLOR = "#F5B83D".freeze
   HASS_TIMEOUT = 5
 
   # A page made on first visit gets a few named timers to start from.
@@ -38,7 +52,7 @@ class KitchenBoard
         { name: timer.name, seconds: timer.seconds, temperature: timer.temperature }
       },
       ingredients: recipe.ingredients_list,
-      steps:       recipe.steps_list,
+      steps:       recipe.instruction_blocks,
       notes:       recipe.notes.to_s.strip.presence,
     }
   end
@@ -59,7 +73,9 @@ class KitchenBoard
       version:      ShellVersion.current,
       me:           user.id,
       members:      members,
+      household:    household,
       quick_timers: quick_timers,
+      buttons:      buttons,
       recipes:      recipes,
       sent:         KitchenSend.pending(page),
       settings:     settings,
@@ -73,29 +89,106 @@ class KitchenBoard
     {
       soft_off_minutes: minutes,
       soft_off_choices: SOFT_OFF_CHOICES,
-      lights:           Array(meta["lights"]).map(&:to_s).compact_blank,
+      member_ids:       member_ids,
     }
   end
 
-  # Takes only what the sheet edits: a soft-off choice from the list, and light
-  # entity ids that look like one.
-  def update_settings!(soft_off_minutes: nil, lights: nil)
+  # Takes only what the page edits: a soft-off choice from the list, who
+  # timers can go to, from the household, and the order of the recipe tabs.
+  def update_settings!(soft_off_minutes: nil, member_ids: nil, recipe_order: nil)
     patch = {}
     if !soft_off_minutes.nil? && SOFT_OFF_CHOICES.include?(soft_off_minutes.to_i)
       patch[:soft_off_minutes] = soft_off_minutes.to_i
     end
-    unless lights.nil?
-      entities = Array(lights).map { |entity| entity.to_s.strip.downcase }
-      patch[:lights] = entities.grep(LIGHT_RX).uniq
+    unless member_ids.nil?
+      allowed = household.pluck(:id)
+      patch[:member_ids] = Array(member_ids).map(&:to_i).select { |id| allowed.include?(id) }.uniq
+    end
+    unless recipe_order.nil?
+      patch[:recipe_order] = Array(recipe_order).map(&:to_i).select(&:positive?).uniq
     end
     page.merge_meta!(patch)
     settings
   end
 
-  # The household, the signed-in person first. A timer can go to any of them.
+  # The household, the signed-in person first.
+  def household
+    @household ||= (
+      others = User.where(id: user.chore_household_user_ids).where.not(id: user.id).order(:id)
+      [user, *others].map { |member| { id: member.id, name: member.first_name } }
+    )
+  end
+
+  # Who a timer started here can go to: the household, or the ones the
+  # settings chose from it.
   def members
-    others = User.where(id: user.chore_household_user_ids).where.not(id: user.id).order(:id)
-    [user, *others].map { |member| { id: member.id, name: member.first_name } }
+    chosen = page.meta.to_h["member_ids"]
+    return household if chosen.nil?
+
+    household.select { |member| chosen.include?(member[:id]) }
+  end
+
+  def member_ids
+    members.pluck(:id)
+  end
+
+  # The kitchen's own buttons, each pointed at a Home Assistant entity.
+  # Kitchens set up while these were a list of lights get one button each.
+  def buttons
+    stored = page.meta.to_h["buttons"]
+    stored = Array(page.meta.to_h["lights"]).map { |entity| { "entity_id" => entity } } if stored.nil?
+    stored.filter_map { |button| serialize_button(button) }
+  end
+
+  def save_button!(attrs, id: nil)
+    entity = attrs[:entity_id].to_s.strip.downcase
+    raise ArgumentError, "Pick something in Home Assistant for this button." unless entity.match?(ENTITY_RX)
+
+    list = stored_buttons
+    current = id && list.find { |button| button["id"] == id }
+    raise ActiveRecord::RecordNotFound if id && current.nil?
+
+    saved = {
+      "id"        => current&.dig("id") || SecureRandom.hex(4),
+      "name"      => attrs[:name].to_s.strip.first(40).presence,
+      "icon"      => attrs[:icon].to_s.strip.presence,
+      "color"     => attrs[:color].to_s.match?(/\A#\h{6}\z/) ? attrs[:color].to_s : nil,
+      "entity_id" => entity,
+    }
+    list = current ? list.map { |button| button["id"] == id ? saved : button } : list + [saved]
+    page.merge_meta!(buttons: list)
+    serialize_button(saved)
+  end
+
+  def remove_button!(id)
+    page.merge_meta!(buttons: stored_buttons.reject { |button| button["id"] == id })
+  end
+
+  def order_buttons!(ids)
+    list = stored_buttons
+    ordered = ids.map(&:to_s).filter_map { |id| list.find { |button| button["id"] == id } }
+    page.merge_meta!(buttons: ordered + (list - ordered))
+  end
+
+  # Runs a button through the server's own Home Assistant connection, for a
+  # screen whose app can't reach Home Assistant itself (or a plain browser).
+  def press_button!(id)
+    button = buttons.find { |candidate| candidate[:id] == id }
+    raise ActiveRecord::RecordNotFound if button.nil?
+
+    base, headers = hass_connection
+    raise ArgumentError, "Home Assistant isn't set up for this household." if base.nil?
+
+    domain, service = button[:service]
+    ::RestClient::Request.execute(
+      method:       :post,
+      url:          "#{base}/api/services/#{domain}/#{service}",
+      payload:      { entity_id: button[:entity_id] }.to_json,
+      headers:      headers,
+      open_timeout: HASS_TIMEOUT,
+      timeout:      HASS_TIMEOUT,
+    )
+    button
   end
 
   def quick_timers
@@ -117,16 +210,24 @@ class KitchenBoard
       "EXISTS (SELECT 1 FROM unnest(recipes.tags) AS tag WHERE LOWER(tag) = ?)",
       RECIPE_TAG,
     )
-    scope.to_a.uniq(&:id).sort_by { |recipe| recipe.title.to_s.downcase }.map { |recipe|
-      self.class.serialize_recipe(recipe)
+    order = Array(page.meta.to_h["recipe_order"])
+    # In the order they were dragged into, and any recipe tagged since after
+    # them by title.
+    sorted = scope.to_a.uniq(&:id).sort_by { |recipe|
+      [order.index(recipe.id) || order.length, recipe.title.to_s.downcase]
     }
+    sorted.map { |recipe| self.class.serialize_recipe(recipe) }
   end
 
-  # The light-like entities Home Assistant has, for the settings sheet to offer.
-  # Read through the server's own connection, since the sheet is set up rarely
-  # and the tablet's app only knows the entities it's already watching. Empty
-  # when Home Assistant can't be reached.
-  def hass_entities
+  # The entities a button can point at whose name or id holds every word of
+  # `query`, best first: names starting with it, then the rest by name. Read
+  # through the server's own connection, since buttons are set up rarely and
+  # the tablet's app only knows the entities it's already watching. Nothing for
+  # a blank query, and nothing when Home Assistant can't be reached.
+  def hass_entities(query)
+    words = query.to_s.downcase.split
+    return [] if words.empty?
+
     base, headers = hass_connection
     return [] if base.nil?
 
@@ -137,12 +238,19 @@ class KitchenBoard
       open_timeout: HASS_TIMEOUT,
       timeout:      HASS_TIMEOUT,
     )
-    ::JSON.parse(res.body).filter_map { |state|
+    found = ::JSON.parse(res.body).filter_map { |state|
       entity = state["entity_id"].to_s
-      next unless LIGHT_DOMAINS.include?(entity.split(".").first)
+      next unless entity.match?(ENTITY_RX)
 
-      { entity_id: entity, name: state.dig("attributes", "friendly_name").presence || entity }
-    }.sort_by { |entity| entity[:name].downcase }
+      name = state.dig("attributes", "friendly_name").presence || entity
+      haystack = "#{name} #{entity}".downcase
+      next unless words.all? { |word| haystack.include?(word) }
+
+      { entity_id: entity, name: name, state: state["state"] }
+    }
+    found.sort_by { |entity|
+      [entity[:name].downcase.start_with?(words.first) ? 0 : 1, entity[:name].downcase]
+    }.first(SEARCH_LIMIT)
   rescue StandardError => e
     Rails.logger.info("[KitchenBoard] couldn't list Home Assistant entities: #{e.class}: #{e.message}")
     []
@@ -150,11 +258,39 @@ class KitchenBoard
 
   private
 
+  def stored_buttons
+    stored = page.meta.to_h["buttons"]
+    return stored.map(&:dup) unless stored.nil?
+
+    buttons.map { |button| { "id" => button[:id], "entity_id" => button[:entity_id] } }
+  end
+
+  # What the tablet draws a button from. One kept from the old list of lights
+  # has no id of its own yet, so it takes one from its entity until it's saved.
+  def serialize_button(button)
+    entity = button["entity_id"].to_s
+    return unless entity.match?(ENTITY_RX)
+
+    domain = entity.split(".").first.to_sym
+    name = button["name"].presence || entity.split(".").last.tr("_", " ").titleize
+    {
+      id:         button["id"].presence || entity,
+      name:       name,
+      short_name: name,
+      entity_id:  entity,
+      service:    BUTTON_SERVICES.fetch(domain),
+      toggles:    BUTTON_SERVICES.fetch(domain).last == :toggle,
+      color:      button["color"].presence || BUTTON_COLOR,
+      icon_ref:   button["icon"].presence,
+      **Familiar::HearthIcon.fields(button["icon"]),
+    }
+  end
+
   def create_page!
     created = user.timer_pages.create!(
       name: "Kitchen",
       slug: PAGE_SLUG,
-      meta: { quicks_seeded: true, soft_off_minutes: SOFT_OFF_MINUTES, lights: [] },
+      meta: { quicks_seeded: true, soft_off_minutes: SOFT_OFF_MINUTES, buttons: [] },
     )
     STARTERS.each_with_index { |starter, index|
       created.quick_buttons.create!(

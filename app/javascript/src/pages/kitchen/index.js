@@ -1,15 +1,18 @@
-// The kitchen wall tablet (/kitchen): quick timers, the recipes marked for the
-// kitchen, the lights, and a screen that looks off when nobody's cooking.
+// The kitchen wall tablet (/kitchen), a portrait screen in two halves: the
+// recipes on top, as cards with the pinned ones on tabs, and below them the
+// running timers, the quick timers and the kitchen's own Home Assistant
+// buttons, drawn as the Hearths draw theirs.
 //
-// Everything is a tap: browsing recipes is tags then titles, a recipe opens
-// pinned to a tab, and the settings are lists of choices. It opens from the
-// kept copy with no connection, drawing from the newer of the page's own data
-// and the last data saved on the device, and its timers never need the server
-// (see ./timers.js).
+// It opens from the kept copy with no connection, drawing from the newer of
+// the page's own data and the last data saved on the device, and its timers
+// never need the server (see ./timers.js). A button calls Home Assistant
+// straight from the tablet's app; only without that does it go through the
+// server.
 import {
   appInfo,
   durableStorage,
   hassCall,
+  hassConnected,
   hassStates,
   hassWatch,
   inHearthApp,
@@ -21,30 +24,33 @@ import { startTimerSound, stopTimerSound, armAudioWarmup } from "../timers/audio
 import { Monitor } from "../dashboard/cells/monitor";
 import { initReloadCountdown, updateWanted } from "../familiar/reload_countdown";
 import { pageReady } from "../familiar/reload_preflight";
+import { iconNode } from "../familiar/chore_hearth";
+import { rowHandle, sortableRows } from "../familiar/hearth_spell_buttons";
+import { bindIconStack, IconPool } from "../../icon_stack";
 import { createKitchenTimers } from "./timers";
 import {
   clock,
-  groupRecipes,
   isIdle,
   lengthLabel,
-  nearerHalf,
-  pin,
   remainingMs,
-  settle,
-  show,
+  reorder,
+  shownRecipe,
   softOffDue,
+  tabOrder,
   takeSent,
   timerState,
-  unpin,
+  togglePin,
 } from "./logic";
 
 const BOARD_KEY = "kitchen.board";
 const WHOSE_KEY = "kitchen.whose";
-const PINS_KEY = "kitchen.pins";
+const TABS_KEY = "kitchen.recipe_tabs";
 const SENT_KEY = "kitchen.sent";
 const TAKEN_KEY = "kitchen.sent_taken";
 const HOLD_MS = 550;
 const TICK_MS = 500;
+// How long a button waits on Home Assistant before it's marked as not done.
+const PRESS_TIMEOUT_MS = 6000;
 const ADJUSTMENTS = [
   { label: "−5m", seconds: -300 },
   { label: "−1m", seconds: -60 },
@@ -53,6 +59,19 @@ const ADJUSTMENTS = [
   { label: "+1m", seconds: 60 },
   { label: "+5m", seconds: 300 },
 ];
+const TIMER_COLOR = "#FF9F43";
+const QUICK_COLOR = "#5AA9FF";
+const BUTTON_COLORS = ["#F5B83D", "#FF8A5B", "#F25F7A", "#B27CF2", "#5AA9FF", "#2EC4B6", "#7BD389", "#94A3B8"];
+// A button with no icon of its own wears its kind's.
+const DOMAIN_ICONS = {
+  light:         "ti-mdi-lightbulb",
+  switch:        "ti-mdi-power_plug",
+  fan:           "ti-mdi-fan",
+  input_boolean: "ti-mdi-toggle_switch",
+  cover:         "ti-mdi-blinds",
+  scene:         "ti-mdi-palette",
+  script:        "ti-mdi-play",
+};
 
 function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
@@ -70,6 +89,10 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 
+function icon(name) {
+  return el("i", { class: `ti ${name}`, "aria-hidden": "true" });
+}
+
 function readJson(storage, key, fallback) {
   try {
     const value = JSON.parse(storage.getItem(key) || "null");
@@ -77,6 +100,26 @@ function readJson(storage, key, fallback) {
   } catch (_) {
     return fallback;
   }
+}
+
+function csrfToken() {
+  return document.querySelector("meta[name='csrf-token']")?.content || "";
+}
+
+async function send(url, { method = "GET", body = null } = {}) {
+  const res = await fetch(url, {
+    method,
+    credentials: "same-origin",
+    headers:     {
+      "Accept":       "application/json",
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken(),
+    },
+    body:        body ? JSON.stringify(body) : null,
+  });
+  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `The server said ${res.status}.`);
+  return data;
 }
 
 function boot() {
@@ -103,6 +146,11 @@ function boot() {
   let board = startingBoard();
   storage.setItem(BOARD_KEY, JSON.stringify(board));
 
+  function keepBoard(changes) {
+    board = { ...board, ...changes, saved_at: new Date().toISOString() };
+    storage.setItem(BOARD_KEY, JSON.stringify(board));
+  }
+
   async function refreshBoard() {
     try {
       const res = await fetch(app.dataset.dataUrl, {
@@ -114,11 +162,14 @@ function boot() {
       storage.setItem(BOARD_KEY, JSON.stringify(board));
       settleWhose();
       renderAll();
+      watchButtons();
       (board.sent || []).forEach(receiveSent);
     } catch (_) {}
   }
 
   // ---- whose timer --------------------------------------------------------
+  //
+  // A sliding switch: the thumb sits under the choice and slides to the next.
 
   let whose = readJson(storage, WHOSE_KEY, "device");
 
@@ -134,7 +185,8 @@ function boot() {
 
   function renderWhose() {
     const choices = [{ id: "device", name: "This tablet" }].concat(board.members || []);
-    whoseEl.replaceChildren(...choices.map((choice) => el("button", {
+    const thumb = el("span", { class: "kb-whose-thumb", "aria-hidden": "true" });
+    whoseEl.replaceChildren(thumb, ...choices.map((choice) => el("button", {
       type:           "button",
       class:          "kb-whose-choice",
       role:           "radio",
@@ -146,44 +198,64 @@ function boot() {
       onclick:        () => {
         whose = choice.id;
         storage.setItem(WHOSE_KEY, JSON.stringify(whose));
-        renderWhose();
+        whoseEl.querySelectorAll(".kb-whose-choice").forEach((node, index) => {
+          node.setAttribute("aria-checked", String(String(choices[index].id) === String(whose)));
+        });
+        placeThumb();
       },
     })));
+    whoseEl.hidden = choices.length < 2;
+    requestAnimationFrame(() => placeThumb(false));
   }
 
-  // ---- timers -------------------------------------------------------------
+  function placeThumb(animate = true) {
+    const thumb = whoseEl.querySelector(".kb-whose-thumb");
+    const chosen = whoseEl.querySelector('[aria-checked="true"]');
+    if (!thumb || !chosen) return;
+    thumb.style.transition = animate ? "" : "none";
+    thumb.style.width = `${chosen.offsetWidth}px`;
+    thumb.style.transform = `translateX(${chosen.offsetLeft - 4}px)`;
+  }
+  window.addEventListener("resize", () => placeThumb(false));
+
+  // ---- the pad: timers and buttons ------------------------------------------
+  //
+  // One grid of Hearth circles: running timers first, soonest done first, then
+  // the quick timers, then the buttons. Each cell is kept and repainted in
+  // place, so a tap is never lost to a redraw under the finger.
 
   const timers = createKitchenTimers({
     timersUrl: app.dataset.timersUrl,
     me:        board.me,
     onChange:  () => {
-      renderTimers();
+      renderPad();
       renderQueue();
     },
   });
 
-  const runningEl = app.querySelector("[data-kb-running]");
-  const quickEl = app.querySelector("[data-kb-quick]");
-  const tiles = new Map();
+  const padEl = app.querySelector("[data-kb-pad]");
+  const cells = new Map();
   const ringing = new Set();
 
   function ownerName(owner) {
     if (owner === "device") return null;
-    return (board.members || []).find((member) => String(member.id) === String(owner))?.name;
+    return (board.household || board.members || []).find((member) => String(member.id) === String(owner))?.name;
   }
 
   function startTimer({ name, seconds, temperature }) {
     timers.start({ name, seconds, temperature, owner: whose });
   }
 
-  // A tap and a hold on the same tile mean different things, and a scroll that
-  // starts on one means neither.
+  // A tap and a hold on the same circle mean different things, and a scroll
+  // that starts on one means neither.
   function pressable(node, { onTap, onHold }) {
     let timer = null;
     let held = false;
+    let startX = 0;
     let startY = 0;
     node.addEventListener("pointerdown", (e) => {
       held = false;
+      startX = e.clientX;
       startY = e.clientY;
       clearTimeout(timer);
       if (onHold) {
@@ -194,7 +266,7 @@ function boot() {
       }
     });
     node.addEventListener("pointermove", (e) => {
-      if (Math.abs(e.clientY - startY) > 12) clearTimeout(timer);
+      if (Math.hypot(e.clientX - startX, e.clientY - startY) > 12) clearTimeout(timer);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach((type) => {
       node.addEventListener(type, () => clearTimeout(timer));
@@ -207,14 +279,51 @@ function boot() {
     node.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
-  function timerTile(timer) {
-    const node = el("button", { type: "button", class: "kb-tile kb-run" }, [
-      el("span", { class: "kb-tile-name", text: timer.name }),
-      el("span", { class: "kb-tile-meta" }),
-      el("span", { class: "kb-tile-time" }),
-      el("span", { class: "kb-tile-bar" }, el("span")),
+  // The Hearth's cell: a disc with the circle in it, and the title under.
+  function cell({ kind, title, color, face, badge = null }) {
+    const circle = el("button", { type: "button", class: "familiar-hearth-circle", "aria-label": title }, face);
+    const node = el("div", { class: "familiar-hearth-cell kb-cell", role: "listitem", "data-kind": kind }, [
+      el("div", { class: "familiar-hearth-disc" }, [
+        circle,
+        badge ? el("span", { class: "kb-cell-badge", text: badge }) : null,
+      ]),
+      el("span", { class: "familiar-hearth-title", text: title }),
+      el("span", { class: "kb-cell-note" }),
     ]);
-    pressable(node, {
+    node.style.setProperty("--actor-color", color);
+    return { node, circle };
+  }
+
+  function words(text, className = "") {
+    return el("span", {
+      class:        `familiar-hearth-icon familiar-hearth-face-text ${className}`.trim(),
+      "data-words": "true",
+      text,
+    });
+  }
+
+  function ring() {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "familiar-hearth-ring");
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("aria-hidden", "true");
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("cx", "50");
+    circle.setAttribute("cy", "50");
+    circle.setAttribute("r", "48");
+    circle.setAttribute("pathLength", "100");
+    svg.appendChild(circle);
+    return svg;
+  }
+
+  function runningCell(timer) {
+    const built = cell({
+      kind:  "timer",
+      title: timer.name,
+      color: TIMER_COLOR,
+      face:  [ring(), words("", "kb-face-time")],
+    });
+    pressable(built.circle, {
       onTap:  () => {
         const current = timers.all().find((other) => other.key === timer.key);
         if (current && timerState(current, now()) === "ringing") timers.stop(timer.key);
@@ -222,39 +331,97 @@ function boot() {
       },
       onHold: () => openTimerSheet(timer.key),
     });
-    return node;
+    return built.node;
   }
 
-  function paintTile(node, timer) {
+  function paintRunning(node, timer) {
     const state = timerState(timer, now());
     const left = remainingMs(timer, now());
     node.dataset.state = state;
-    const owner = ownerName(timer.owner);
-    node.querySelector(".kb-tile-meta").textContent =
-      [timer.temperature, owner].filter(Boolean).join(" · ");
-    node.querySelector(".kb-tile-time").textContent = clock(left);
+    node.querySelector(".kb-face-time").textContent = state === "ringing" ? "Stop" : clock(left);
+    node.querySelector(".kb-cell-note").textContent = [
+      state === "paused" ? "Paused" : null,
+      timer.temperature,
+      ownerName(timer.owner),
+    ].filter(Boolean).join(" · ");
     const done = timer.duration_ms ? 100 - (Math.max(0, left) / timer.duration_ms) * 100 : 100;
-    node.querySelector(".kb-tile-bar span").style.width = `${Math.min(100, Math.max(0, done))}%`;
+    const arc = node.querySelector(".familiar-hearth-ring circle");
+    arc.style.opacity = "1";
+    arc.style.strokeDashoffset = String(100 - Math.min(100, Math.max(0, done)));
   }
 
-  function renderTimers() {
+  function quickCell(quick) {
+    const built = cell({
+      kind:  "quick",
+      title: quick.name,
+      color: quick.color || QUICK_COLOR,
+      face:  words(lengthLabel(quick.seconds), "kb-face-length"),
+      badge: quick.temperature || null,
+    });
+    pressable(built.circle, { onTap: () => startTimer(quick) });
+    return built.node;
+  }
+
+  function buttonCell(button) {
+    const face = button.icon
+      ? iconNode(button)
+      : el("span", { class: "familiar-hearth-icon" }, icon(DOMAIN_ICONS[button.entity_id.split(".")[0]] || "ti-mdi-flash"));
+    const built = cell({ kind: "button", title: button.name, color: button.color, face });
+    pressable(built.circle, { onTap: () => pressButton(button.id) });
+    return built.node;
+  }
+
+  function paintButton(node, button) {
+    const state = shownState(button);
+    node.dataset.on = String(button.toggles && state === "on");
+    node.dataset.unavailable = String(state === "unavailable");
+    node.dataset.sending = String(pressing.has(button.id));
+    node.dataset.syncPending = String(failed.has(button.id));
+    node.querySelector(".kb-cell-note").textContent = failed.has(button.id) ? "Didn't go through" : "";
+  }
+
+  // Each kind's cell is built once per thing it shows and rebuilt only when
+  // what it's built from changes.
+  function keep(key, built, make) {
+    const existing = cells.get(key);
+    if (existing && existing.built === built) return existing.node;
+    const node = make();
+    node.dataset.key = key;
+    existing?.node.remove();
+    cells.set(key, { node, built });
+    return node;
+  }
+
+  function renderPad() {
     const list = timers.all().sort((a, b) => remainingMs(a, now()) - remainingMs(b, now()));
-    const keys = new Set(list.map((timer) => timer.key));
-    tiles.forEach((node, key) => {
-      if (keys.has(key)) return;
-      node.remove();
-      tiles.delete(key);
-    });
+    const wanted = [];
     list.forEach((timer) => {
-      let node = tiles.get(timer.key);
-      if (!node) {
-        node = timerTile(timer);
-        tiles.set(timer.key, node);
-      }
-      paintTile(node, timer);
-      runningEl.appendChild(node);
+      const node = keep(`timer:${timer.key}`, `${timer.name}`, () => runningCell(timer));
+      paintRunning(node, timer);
+      wanted.push(node);
     });
-    runningEl.hidden = !list.length;
+    (board.quick_timers || []).forEach((quick) => {
+      wanted.push(keep(`quick:${quick.id}`, JSON.stringify(quick), () => quickCell(quick)));
+    });
+    (board.buttons || []).forEach((button) => {
+      const node = keep(`button:${button.id}`, JSON.stringify(button), () => buttonCell(button));
+      paintButton(node, button);
+      wanted.push(node);
+    });
+
+    const keys = new Set(wanted.map((node) => node.dataset.key));
+    cells.forEach((entry, key) => {
+      if (keys.has(key)) return;
+      entry.node.remove();
+      cells.delete(key);
+    });
+    // Only moved when the order really changed: a node moved under a finger
+    // loses the tap.
+    const current = Array.from(padEl.children);
+    if (current.length !== wanted.length || current.some((node, index) => node !== wanted[index])) {
+      padEl.replaceChildren(...wanted);
+    }
+    padEl.dataset.empty = String(!wanted.length);
     ringAsNeeded(list);
   }
 
@@ -275,37 +442,28 @@ function boot() {
     });
   }
 
-  function quickTile(quick) {
-    const node = el("button", { type: "button", class: "kb-tile kb-quick-tile" }, [
-      el("span", { class: "kb-tile-name", text: quick.name }),
-      el("span", { class: "kb-tile-meta", text: quick.temperature || "" }),
-      el("span", { class: "kb-tile-time", text: lengthLabel(quick.seconds) }),
-    ]);
-    if (quick.color) node.style.setProperty("--kb-tile-accent", quick.color);
-    pressable(node, { onTap: () => startTimer(quick) });
-    return node;
-  }
-
-  function renderQuick() {
-    quickEl.replaceChildren(...(board.quick_timers || []).map(quickTile));
-  }
-
-  // ---- a running timer's settings ------------------------------------------
+  // ---- sheets ---------------------------------------------------------------
 
   const timerSheet = app.querySelector("[data-kb-timer-sheet]");
+  const settingsSheet = app.querySelector("[data-kb-settings-sheet]");
+  const queueSheet = app.querySelector("[data-kb-queue-sheet]");
   let sheetKey = null;
 
   function closeSheet(sheet) {
     sheet.hidden = true;
-    sheet.replaceChildren();
     if (sheet === timerSheet) sheetKey = null;
+    if (sheet !== editorSheet) sheet.replaceChildren();
   }
 
-  [timerSheet].forEach((sheet) => {
-    sheet.addEventListener("click", (e) => {
-      if (e.target === sheet) closeSheet(sheet);
-    });
-  });
+  function sheetHead(title, extra = null) {
+    return el("div", { class: "kb-sheet-head" }, [el("span", { class: "kb-sheet-title", text: title }), extra]);
+  }
+
+  function doneButton(sheet) {
+    return el("button", { type: "button", class: "kb-btn kb-btn-primary kb-sheet-done", text: "Done", onclick: () => closeSheet(sheet) });
+  }
+
+  // ---- a running timer's settings ------------------------------------------
 
   function openTimerSheet(key) {
     const timer = timers.all().find((other) => other.key === key);
@@ -317,29 +475,25 @@ function boot() {
       if (current) timers.setRemaining(key, Math.max(0, remainingMs(current, now())) + seconds * 1000);
     };
     timerSheet.replaceChildren(el("div", { class: "kb-sheet" }, [
-      el("div", { class: "kb-sheet-head" }, [
-        el("span", { class: "kb-sheet-title", text: timer.name }),
-        el("span", { class: "kb-sheet-time", "data-kb-sheet-time": true }),
-      ]),
-      el("div", { class: "kb-sheet-row" }, ADJUSTMENTS.map((step) =>
-        el("button", { type: "button", class: "kb-chip", text: step.label, onclick: adjust(step.seconds) }),
+      sheetHead(timer.name, el("span", { class: "kb-sheet-time", "data-kb-sheet-time": true })),
+      el("div", { class: "kb-adjust" }, ADJUSTMENTS.map((step) =>
+        el("button", { type: "button", class: "kb-btn", text: step.label, onclick: adjust(step.seconds) }),
       )),
-      el("div", { class: "kb-sheet-row" }, [
+      el("div", { class: "kb-sheet-actions" }, [
         state === "paused"
-          ? el("button", { type: "button", class: "kb-chip", text: "Resume", onclick: () => timers.resume(key) })
-          : el("button", { type: "button", class: "kb-chip", text: "Pause", onclick: () => timers.pause(key) }),
-        el("button", { type: "button", class: "kb-chip", text: "Restart", onclick: () => timers.restart(key) }),
+          ? el("button", { type: "button", class: "kb-btn", onclick: () => timers.resume(key) }, [icon("ti-mdi-play"), "Resume"])
+          : el("button", { type: "button", class: "kb-btn", onclick: () => timers.pause(key) }, [icon("ti-mdi-pause"), "Pause"]),
+        el("button", { type: "button", class: "kb-btn", onclick: () => timers.restart(key) }, [icon("ti-mdi-restart"), "Restart"]),
         el("button", {
           type:    "button",
-          class:   "kb-chip kb-chip-stop",
-          text:    "Cancel timer",
+          class:   "kb-btn kb-btn-danger",
           onclick: () => {
             timers.stop(key);
             closeSheet(timerSheet);
           },
-        }),
+        }, [icon("ti-mdi-close"), "Cancel timer"]),
       ]),
-      el("button", { type: "button", class: "kb-sheet-done", text: "Done", onclick: () => closeSheet(timerSheet) }),
+      doneButton(timerSheet),
     ]));
     timerSheet.hidden = false;
     paintSheet();
@@ -355,17 +509,17 @@ function boot() {
 
   // ---- recipes ------------------------------------------------------------
 
-  const panesEl = app.querySelector("[data-kb-panes]");
   const tabsEl = app.querySelector("[data-kb-tabs]");
-  const saved = readJson(storage, PINS_KEY, { pins: [], view: { left: null, right: null } });
-  let pins = saved.pins || [];
-  let view = saved.view || { left: null, right: null };
-  let browsing = { open: false, group: null };
+  const areaEl = app.querySelector("[data-kb-recipe-area]");
+  const savedTabs = readJson(storage, TABS_KEY, { pins: [], current: null });
+  let pins = (Array.isArray(savedTabs.pins) ? savedTabs.pins : []).filter((pinned) => pinned?.id != null);
+  let current = savedTabs.current ?? null;
+  let shownKey = null;
   const struck = new Set();
 
   // Recipes sent from a phone (KitchenSend), marked for the kitchen or not.
   // Kept in this page's session: they stay through reloads and deploys, and go
-  // with a restart, a page that lost its memory, or the × on the recipe.
+  // with a restart, a page that lost its memory, or unpinning.
   const session = (() => {
     try {
       return window.sessionStorage;
@@ -385,150 +539,132 @@ function boot() {
     } catch (_) {}
   }
 
-  function recipeById(id) {
-    return (board.recipes || []).find((recipe) => recipe.id === id) || sentRecipes[id] || null;
+  // The kitchen's recipes, and any sent one that isn't among them.
+  function allRecipes() {
+    const listed = board.recipes || [];
+    const sent = Object.values(sentRecipes).filter((recipe) => !listed.some((other) => other.id === recipe.id));
+    return listed.concat(sent);
   }
+
+  function recipeById(id) {
+    return allRecipes().find((recipe) => recipe.id === id) || null;
+  }
+
+  const pinOf = (id) => pins.find((pinned) => pinned.id === id) || null;
 
   // Opens a sent recipe the first time this tablet sees it, then tells the
   // server it's here. Seen again (the server didn't hear the first answer), it
   // only answers again.
-  function receiveSent(sent) {
-    if (!sent?.key) return;
-    const took = takeSent(taken, sent);
+  function receiveSent(sentRecipe) {
+    if (!sentRecipe?.key) return;
+    const took = takeSent(taken, sentRecipe);
     if (took.open) {
       taken = took.taken;
       storage.setItem(TAKEN_KEY, JSON.stringify(taken));
       sentRecipes[took.open.id] = took.open;
       saveSent();
       wake();
-      openRecipe(took.open.id);
+      if (!pinOf(took.open.id)) pins = togglePin(pins, took.open.id);
+      current = took.open.id;
+      renderRecipes({ reveal: true });
     }
-    fetch(`/kitchen/sent/${encodeURIComponent(sent.key)}/taken`, {
+    fetch(`/kitchen/sent/${encodeURIComponent(sentRecipe.key)}/taken`, {
       method:      "POST",
       credentials: "same-origin",
       headers:     { Accept: "application/json", "X-CSRF-Token": csrfToken() },
     }).catch(() => {});
   }
 
-  // A sent recipe lives only as long as its pin: closed with its ×, or pushed
-  // out by newer pins, it's gone from the tablet.
-  function savePins() {
-    storage.setItem(PINS_KEY, JSON.stringify({ pins, view }));
-    const unpinned = Object.keys(sentRecipes).filter((id) => !pins.includes(Number(id)));
+  // A sent recipe that isn't one of the kitchen's lives only as long as its
+  // pin: unpinned, it's gone from the tablet.
+  function saveTabs() {
+    storage.setItem(TABS_KEY, JSON.stringify({ pins, current }));
+    const unpinned = Object.keys(sentRecipes).filter((id) => !pinOf(Number(id)));
     if (!unpinned.length) return;
     unpinned.forEach((id) => delete sentRecipes[id]);
     saveSent();
   }
 
-  // Recipes un-marked since they were pinned drop off their tabs.
-  function settlePins() {
-    pins = pins.filter((id) => recipeById(id));
-    view = settle(pins, view);
-    savePins();
+  function selectRecipe(id) {
+    if (id === current) return;
+    current = id;
+    saveTabs();
+    tabsEl.querySelectorAll(".kb-tab").forEach((tab) => {
+      tab.setAttribute("aria-pressed", String(Number(tab.dataset.id) === id));
+    });
+    showRecipe();
   }
 
-  function openRecipe(id) {
-    ({ pins, view } = pin(pins, view, id));
-    browsing = { open: false, group: null };
-    savePins();
-    renderRecipes();
+  function flipPin(id) {
+    pins = togglePin(pins, id);
+    renderRecipes({ reveal: true });
   }
 
-  function closeRecipe(id) {
-    ({ pins, view } = unpin(pins, view, id));
-    savePins();
-    renderRecipes();
-  }
-
-  function browser() {
-    const groups = groupRecipes(board.recipes || []);
-    const flat = groups.length === 1 && groups[0].tag === null;
-    const open = flat ? groups[0] : groups.find((group) => group.tag === browsing.group);
-    const head = el("div", { class: "kb-browse-head" }, [
-      el("span", { class: "kb-browse-title", text: open?.tag || "Recipes" }),
-      !flat && open ? el("button", {
-        type:    "button",
-        class:   "kb-chip",
-        text:    "All groups",
-        onclick: () => {
-          browsing.group = null;
-          renderRecipes();
-        },
-      }) : null,
-      pins.length ? el("button", {
-        type:    "button",
-        class:   "kb-chip",
-        text:    "Close",
-        onclick: () => {
-          browsing = { open: false, group: null };
-          renderRecipes();
-        },
-      }) : null,
-    ]);
-    if (!(board.recipes || []).length) {
-      return el("div", { class: "kb-browse" }, [
-        head,
-        el("p", { class: "kb-empty", text: "Tag a recipe “kitchen” to have it here." }),
-      ]);
-    }
-    const grid = open
-      ? open.recipes.map((recipe) => el("button", {
-        type:    "button",
-        class:   "kb-tile kb-recipe-tile",
-        onclick: () => openRecipe(recipe.id),
-      }, [
-        el("span", { class: "kb-tile-name", text: recipe.title }),
-        el("span", { class: "kb-tile-meta", text: [recipe.cook_time, recipe.servings].filter(Boolean).join(" · ") }),
-      ]))
-      : groups.map((group) => el("button", {
-        type:    "button",
-        class:   "kb-tile kb-group-tile",
-        onclick: () => {
-          browsing.group = group.tag;
-          renderRecipes();
-        },
-      }, [
-        el("span", { class: "kb-tile-name", text: group.tag }),
-        el("span", { class: "kb-tile-meta", text: `${group.recipes.length}` }),
-      ]));
-    return el("div", { class: "kb-browse" }, [head, el("div", { class: "kb-grid" }, grid)]);
-  }
-
-  function recipePane(recipe) {
-    const facts = [
-      recipe.sent_from && `Sent by ${recipe.sent_from}`,
-      recipe.servings && `Serves ${recipe.servings}`,
-      recipe.prep_time && `Prep ${recipe.prep_time}`,
-      recipe.cook_time && `Cook ${recipe.cook_time}`,
+  function facts(recipe) {
+    return [
+      recipe.sent_from && { icon: "ti-mdi-send", text: `From ${recipe.sent_from}` },
+      recipe.servings && { icon: "ti-mdi-account_multiple", text: `Serves ${recipe.servings}` },
+      recipe.prep_time && { icon: "ti-mdi-pot_mix", text: `Prep ${recipe.prep_time}` },
+      recipe.cook_time && { icon: "ti-mdi-fire", text: `Cook ${recipe.cook_time}` },
+      recipe.timers?.length && { icon: "ti-mdi-alarm", text: recipe.timers.length === 1 ? "1 timer" : `${recipe.timers.length} timers` },
     ].filter(Boolean);
-    return el("article", { class: "kb-pane" }, [
-      el("header", { class: "kb-pane-head" }, [
-        el("h2", { class: "kb-pane-title", text: recipe.title }),
+  }
+
+  function factRow(recipe, className) {
+    const list = facts(recipe);
+    if (!list.length) return null;
+    return el("div", { class: className }, list.map((fact) => el("span", { class: "kb-fact" }, [icon(fact.icon), fact.text])));
+  }
+
+  // Numbered steps with their tips under them; a heading starts the count
+  // again, and a tip before any step stands on its own.
+  function stepNodes(blocks) {
+    let number = 0;
+    return blocks.map((block) => {
+      if (block.heading) {
+        number = 0;
+        return el("h4", { class: "kb-step-heading", text: block.heading });
+      }
+      const tips = (block.tips || []).map((tip) => el("p", { class: "kb-tip", text: tip }));
+      if (!block.step) return el("div", { class: "kb-step kb-step-tips" }, tips);
+      number += 1;
+      return el("div", { class: "kb-step" }, [
+        el("span", { class: "kb-step-number", text: String(number) }),
+        el("div", { class: "kb-step-text" }, [el("p", { text: block.step }), ...tips]),
+      ]);
+    });
+  }
+
+  function recipeView(recipe) {
+    const timerButtons = (recipe.timers || []).map((timer) => el("button", {
+      type:    "button",
+      class:   "kb-recipe-timer",
+      onclick: () => startTimer(timer),
+    }, [
+      icon("ti-mdi-alarm"),
+      el("span", { class: "kb-recipe-timer-name", text: timer.name }),
+      el("span", { class: "kb-recipe-timer-len", text: [timer.temperature, lengthLabel(timer.seconds)].filter(Boolean).join(" · ") }),
+    ]));
+    return el("article", { class: "kb-recipe", style: `--pin: ${pinOf(recipe.id)?.color || "var(--kb-rule)"}` }, [
+      el("header", { class: "kb-recipe-head" }, [
+        el("div", { class: "kb-recipe-heading" }, [
+          el("h2", { class: "kb-recipe-title", text: recipe.title }),
+          factRow(recipe, "kb-recipe-facts"),
+        ]),
         el("button", {
-          type:         "button",
-          class:        "kb-icon-btn kb-faint",
-          title:        "Unpin",
-          "aria-label": `Unpin ${recipe.title}`,
-          text:         "×",
-          onclick:      () => closeRecipe(recipe.id),
-        }),
+          type:           "button",
+          class:          "kb-pin",
+          "aria-pressed": String(Boolean(pinOf(recipe.id))),
+          onclick:        () => flipPin(recipe.id),
+        }, [icon(pinOf(recipe.id) ? "ti-mdi-pin_off" : "ti-mdi-pin"), pinOf(recipe.id) ? "Unpin" : "Pin"]),
       ]),
-      facts.length ? el("div", { class: "kb-pane-facts", text: facts.join(" · ") }) : null,
-      recipe.timers.length ? el("div", { class: "kb-pane-timers" }, recipe.timers.map((timer) => {
-        const node = el("button", { type: "button", class: "kb-tile kb-quick-tile kb-small" }, [
-          el("span", { class: "kb-tile-name", text: timer.name }),
-          el("span", { class: "kb-tile-meta", text: timer.temperature || "" }),
-          el("span", { class: "kb-tile-time", text: lengthLabel(timer.seconds) }),
-        ]);
-        pressable(node, { onTap: () => startTimer(timer) });
-        return node;
-      })) : null,
-      el("div", { class: "kb-pane-body" }, [
-        recipe.ingredients.length ? el("section", {}, [
+      timerButtons.length ? el("div", { class: "kb-recipe-timers" }, timerButtons) : null,
+      el("div", { class: "kb-recipe-body" }, [
+        recipe.ingredients.length ? el("section", { class: "kb-ingredients" }, [
           el("h3", { text: "Ingredients" }),
-          el("ul", { class: "kb-ingredients" }, recipe.ingredients.map((line, index) => {
+          el("ul", {}, recipe.ingredients.map((line, index) => {
             const id = `${recipe.id}-${index}`;
-            const item = el("li", { text: line, "data-struck": String(struck.has(id)) });
+            const item = el("li", { "data-struck": String(struck.has(id)) }, [el("span", { class: "kb-check", "aria-hidden": "true" }), line]);
             item.addEventListener("click", () => {
               if (struck.has(id)) struck.delete(id);
               else struck.add(id);
@@ -537,210 +673,573 @@ function boot() {
             return item;
           })),
         ]) : null,
-        recipe.steps.length ? el("section", {}, [
-          el("h3", { text: "Steps" }),
-          el("ol", { class: "kb-steps" }, recipe.steps.map((step) => el("li", { text: step }))),
+        recipe.steps.length || recipe.notes ? el("section", { class: "kb-steps" }, [
+          recipe.steps.length ? el("h3", { text: "Steps" }) : null,
+          ...stepNodes(recipe.steps),
+          recipe.notes ? el("h3", { text: "Notes" }) : null,
+          recipe.notes ? el("p", { class: "kb-notes", text: recipe.notes }) : null,
         ]) : null,
-        recipe.notes ? el("section", {}, [el("h3", { text: "Notes" }), el("p", { text: recipe.notes })]) : null,
       ]),
     ]);
   }
 
-  function renderRecipes() {
-    settlePins();
-    const showing = [view.left, view.right].filter(Boolean).map(recipeById).filter(Boolean);
-    if (browsing.open || !showing.length) {
-      panesEl.replaceChildren(browser());
-      panesEl.dataset.count = "browse";
-    } else {
-      panesEl.replaceChildren(...showing.map(recipePane));
-      panesEl.dataset.count = String(showing.length);
-    }
-
-    tabsEl.replaceChildren(...pins.map((id) => {
-      const recipe = recipeById(id);
-      const tab = el("button", {
-        type:           "button",
-        class:          "kb-tab",
-        "aria-pressed": String(!browsing.open && (view.left === id || view.right === id)),
-        text:           recipe.title,
-      });
-      tab.addEventListener("click", () => {
-        const area = panesEl.getBoundingClientRect();
-        const box = tab.getBoundingClientRect();
-        view = show(view, id, nearerHalf(box.left + box.width / 2, area.left, area.width));
-        browsing = { open: false, group: null };
-        savePins();
-        renderRecipes();
-      });
-      return tab;
-    }));
-    tabsEl.hidden = !pins.length;
+  function tabNode(recipe) {
+    const pinned = pinOf(recipe.id);
+    const tab = el("button", {
+      type:           "button",
+      class:          "kb-tab",
+      "data-id":      String(recipe.id),
+      "data-pinned":  String(Boolean(pinned)),
+      "aria-pressed": String(recipe.id === current),
+      style:          pinned ? `--pin: ${pinned.color}` : null,
+    }, [
+      pinned ? el("span", { class: "kb-tab-dot", "aria-hidden": "true" }) : null,
+      recipe.sent_from && !pinned ? icon("ti-mdi-send") : null,
+      el("span", { class: "kb-tab-title", text: recipe.title }),
+    ]);
+    draggableTab(tab, recipe.id);
+    return tab;
   }
 
-  app.querySelector("[data-kb-browse]").addEventListener("click", () => {
-    browsing = { open: !browsing.open || !pins.length, group: null };
-    renderRecipes();
-  });
-
-  // ---- lights -------------------------------------------------------------
-
-  const lightsEl = app.querySelector("[data-kb-lights]");
-  let lightStates = {};
-
-  function hasHass() {
-    return inHearthApp() && !!appInfo()?.hass;
+  // A tap shows the recipe. A hold lifts the tab, and sliding it moves it
+  // among the tabs beside it; letting go saves where it landed. A swipe that
+  // starts on a tab before the hold just scrolls.
+  function draggableTab(tab, id) {
+    let holdTimer = null;
+    let dropped = false;
+    let startX = 0;
+    let startY = 0;
+    let pointerId = null;
+    // Moving the tab in the strip loses its hold on the finger, so once it's
+    // lifted the page follows the finger instead.
+    const follow = (e) => {
+      if (e.pointerId === pointerId) slideTab(tab, e.clientX);
+    };
+    const end = (e) => {
+      if (e && e.pointerId !== pointerId) return;
+      document.removeEventListener("pointermove", follow, true);
+      document.removeEventListener("pointerup", end, true);
+      document.removeEventListener("pointercancel", end, true);
+      pointerId = null;
+      dropped = true;
+      tab.classList.remove("kb-tab-lifted");
+      dropTabs(tab.parentElement);
+    };
+    tab.addEventListener("pointerdown", (e) => {
+      startX = e.clientX;
+      startY = e.clientY;
+      dropped = false;
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        pointerId = e.pointerId;
+        tab.classList.add("kb-tab-lifted");
+        navigator.vibrate?.(15);
+        document.addEventListener("pointermove", follow, true);
+        document.addEventListener("pointerup", end, true);
+        document.addEventListener("pointercancel", end, true);
+      }, HOLD_MS);
+    });
+    tab.addEventListener("pointermove", (e) => {
+      if (pointerId == null && Math.hypot(e.clientX - startX, e.clientY - startY) > 12) clearTimeout(holdTimer);
+    });
+    ["pointerup", "pointercancel"].forEach((type) => {
+      tab.addEventListener(type, () => {
+        if (pointerId == null) clearTimeout(holdTimer);
+      });
+    });
+    // Once lifted, a drag moves the tab instead of scrolling the strip.
+    tab.addEventListener("touchmove", (e) => {
+      if (pointerId != null) e.preventDefault();
+    }, { passive: false });
+    tab.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (dropped) {
+        dropped = false;
+        return;
+      }
+      selectRecipe(id);
+    });
+    tab.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
-  function renderLights() {
-    const lights = board.settings?.lights || [];
-    if (!hasHass() || !lights.length) {
-      lightsEl.hidden = true;
+  // Puts the lifted tab before the first tab whose middle is past the finger,
+  // scrolling the strip along when the finger nears an edge.
+  function slideTab(tab, x) {
+    const strip = tab.parentElement;
+    const box = strip.getBoundingClientRect();
+    if (x > box.right - 48) strip.scrollLeft += 14;
+    if (x < box.left + 48) strip.scrollLeft -= 14;
+    const after = Array.from(strip.children).find((other) => {
+      if (other === tab) return false;
+      const rect = other.getBoundingClientRect();
+      return x < rect.left + rect.width / 2;
+    });
+    if (after && after !== tab.nextSibling) strip.insertBefore(tab, after);
+    if (!after && strip.lastElementChild !== tab) strip.appendChild(tab);
+  }
+
+  // Pinned tabs keep their order on this tablet; the rest is the kitchen's
+  // order, saved for every tablet.
+  function dropTabs(strip) {
+    const ids = Array.from(strip.querySelectorAll(".kb-tab")).map((tab) => Number(tab.dataset.id));
+    if (strip.classList.contains("kb-tabs-pinned")) {
+      pins = ids.map(pinOf).filter(Boolean);
+      saveTabs();
       return;
     }
-    lightsEl.hidden = false;
-    lightsEl.replaceChildren(...lights.map((entity) => {
-      const state = lightStates[entity];
-      return el("button", {
-        type:           "button",
-        class:          "kb-light",
-        "aria-pressed": String(state?.state === "on"),
-        "data-state":   state?.state || "unknown",
-        title:          entity,
-        text:           state?.attributes?.friendly_name || entity.split(".")[1].replace(/_/g, " "),
-        onclick:        () => hassCall("homeassistant", "toggle", { entity_id: entity }),
-      });
-    }));
+    const listed = board.recipes || [];
+    const order = reorder(listed.map((recipe) => recipe.id), ids.filter((id) => listed.some((recipe) => recipe.id === id)));
+    keepBoard({ recipes: order.map((id) => listed.find((recipe) => recipe.id === id)).filter(Boolean) });
+    saveSettings({ recipe_order: order }).catch(() => {});
   }
 
-  function watchLights() {
-    if (!hasHass()) return;
-    hassWatch({ entities: board.settings?.lights || [] });
-    lightStates = { ...hassStates() };
-    renderLights();
+  // The shown recipe, drawn again only when it changed, so a board refresh
+  // keeps the place in a long recipe.
+  function showRecipe() {
+    const recipe = current == null ? null : recipeById(current);
+    const key = recipe ? JSON.stringify([recipe, pinOf(recipe.id)]) : "empty";
+    if (key === shownKey) return;
+    const sameRecipe = shownKey && recipe && JSON.parse(shownKey)[0]?.id === recipe.id;
+    shownKey = key;
+    areaEl.replaceChildren(recipe ? recipeView(recipe) : el("div", { class: "kb-empty" }, [
+      icon("ti-mdi-silverware"),
+      el("p", { class: "kb-empty-title", text: "No recipes here yet" }),
+      el("p", { text: "Add the tag “kitchen” to a recipe and it shows up here." }),
+    ]));
+    if (!sameRecipe) areaEl.scrollTop = 0;
   }
+
+  function renderRecipes({ reveal = false } = {}) {
+    saveTabs();
+    const tabs = tabOrder(allRecipes(), pins);
+    pins = pins.filter((pinned) => tabs.some((recipe) => recipe.id === pinned.id));
+    current = shownRecipe(tabs, current);
+    saveTabs();
+
+    // Pinned tabs hold still on the left; the rest scroll beside them.
+    const strips = tabsEl.querySelectorAll(".kb-tabs-strip");
+    const lefts = Array.from(strips).map((strip) => strip.scrollLeft);
+    const pinned = tabs.filter((recipe) => pinOf(recipe.id));
+    const rest = tabs.filter((recipe) => !pinOf(recipe.id));
+    tabsEl.replaceChildren(
+      pinned.length ? el("div", { class: "kb-tabs-strip kb-tabs-pinned" }, pinned.map(tabNode)) : "",
+      rest.length ? el("div", { class: "kb-tabs-strip kb-tabs-rest" }, rest.map(tabNode)) : "",
+    );
+    tabsEl.querySelectorAll(".kb-tabs-strip").forEach((strip, index) => {
+      strip.scrollLeft = strips.length === tabsEl.children.length ? lefts[index] || 0 : 0;
+    });
+    tabsEl.hidden = !tabs.length;
+    if (reveal) {
+      tabsEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
+    }
+    showRecipe();
+  }
+
+  // ---- buttons ------------------------------------------------------------
+
+  // Each button's last state from Home Assistant, the state a press expects
+  // until Home Assistant says so, which are in flight, and which failed.
+  let states = {};
+  const expected = new Map();
+  const pressing = new Map();
+  const failed = new Set();
+
+  function shownState(button) {
+    return expected.get(button.entity_id) ?? states[button.entity_id]?.state ?? null;
+  }
+
+  // Straight to Home Assistant from the tablet's app when it's connected.
+  function appHass() {
+    return inHearthApp() && !!appInfo()?.hass && hassConnected();
+  }
+
+  function watchButtons() {
+    if (!inHearthApp()) return;
+    hassWatch({ entities: (board.buttons || []).map((button) => button.entity_id) });
+    states = { ...states, ...hassStates() };
+    renderPad();
+  }
+
+  function settlePress(buttonId, ok) {
+    const press = pressing.get(buttonId);
+    if (!press) return;
+    clearTimeout(press.timeout);
+    pressing.delete(buttonId);
+    if (ok) {
+      failed.delete(buttonId);
+    } else {
+      expected.delete(press.entity);
+      failed.add(buttonId);
+    }
+    renderPad();
+  }
+
+  function pressButton(id) {
+    const button = (board.buttons || []).find((candidate) => candidate.id === id);
+    if (!button || pressing.has(id)) return;
+    const [domain, service] = button.service;
+    if (button.toggles) expected.set(button.entity_id, shownState(button) === "on" ? "off" : "on");
+    failed.delete(id);
+    const press = {
+      entity:  button.entity_id,
+      callId:  null,
+      timeout: setTimeout(() => settlePress(id, false), PRESS_TIMEOUT_MS),
+    };
+    pressing.set(id, press);
+    press.callId = appHass() ? hassCall(domain, service, { entity_id: button.entity_id }) : null;
+    if (!press.callId) {
+      send(`${app.dataset.buttonsUrl}/${encodeURIComponent(id)}/press`, { method: "POST" })
+        .then(() => settlePress(id, true))
+        .catch(() => settlePress(id, false));
+    }
+    renderPad();
+  }
+
+  onApp("hass-result", (detail) => {
+    pressing.forEach((press, buttonId) => {
+      if (press.callId === detail.id) settlePress(buttonId, !!detail.ok);
+    });
+  });
 
   onApp("hass-state", (detail) => {
     if (!detail.entity_id) return;
-    lightStates = { ...lightStates, [detail.entity_id]: detail };
-    renderLights();
+    states = { ...states, [detail.entity_id]: detail };
+    expected.delete(detail.entity_id);
+    renderPad();
   });
-  onApp("hass-connection", () => watchLights());
+  onApp("hass-connection", () => watchButtons());
 
   // ---- settings -----------------------------------------------------------
 
-  const settingsSheet = app.querySelector("[data-kb-settings-sheet]");
   settingsSheet.addEventListener("click", (e) => {
     if (e.target === settingsSheet) closeSheet(settingsSheet);
   });
 
-  function csrfToken() {
-    return document.querySelector("meta[name='csrf-token']")?.content || "";
-  }
-
-  async function saveSettings(patch, control) {
-    control?.setAttribute("aria-busy", "true");
-    try {
-      const res = await fetch(app.dataset.settingsUrl, {
-        method:      "PATCH",
-        credentials: "same-origin",
-        headers:     {
-          "Accept":       "application/json",
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrfToken(),
-        },
-        body: JSON.stringify(patch),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      board = { ...board, settings: await res.json(), saved_at: new Date().toISOString() };
-      storage.setItem(BOARD_KEY, JSON.stringify(board));
-      renderLights();
-      watchLights();
-      openSettings();
-    } catch (_) {
-      control?.setAttribute("data-failed", "true");
-    } finally {
-      control?.removeAttribute("aria-busy");
-    }
+  async function saveSettings(patch) {
+    const settings = await send(app.dataset.settingsUrl, { method: "PATCH", body: patch });
+    const household = board.household || board.members || [];
+    keepBoard({
+      settings,
+      members: household.filter((member) => (settings.member_ids || []).includes(member.id)),
+    });
+    settleWhose();
+    renderWhose();
   }
 
   function info(text) {
-    return el("span", { class: "kb-info", title: text, "aria-label": text, text: "ⓘ" });
+    return el("span", { class: "kb-info", title: text, "aria-label": text, tabindex: "0" }, icon("ti-mdi-information_outline"));
   }
 
-  async function openSettings() {
-    const settings = board.settings || {};
-    const minutes = settings.soft_off_minutes ?? 30;
-    const choices = settings.soft_off_choices || [0, 5, 10, 15, 30, 45, 60, 120];
-    const lights = new Set(settings.lights || []);
-    const lightList = el("div", { class: "kb-sheet-row kb-sheet-wrap" }, [
-      el("span", { class: "kb-muted", text: "Looking for lights…" }),
+  function section(title, note, body) {
+    return el("section", { class: "kb-settings-section" }, [
+      el("h3", { class: "kb-settings-label" }, [title, note ? info(note) : null]),
+      body,
     ]);
+  }
 
-    settingsSheet.replaceChildren(el("div", { class: "kb-sheet" }, [
-      el("div", { class: "kb-sheet-head" }, [el("span", { class: "kb-sheet-title", text: "Kitchen" })]),
-      el("div", { class: "kb-field-label" }, [
+  // A switch row that saves the moment it's flipped, greyed until the server
+  // has it.
+  function switchRow(label, on, onFlip) {
+    const input = el("input", { type: "checkbox", class: "kb-switch-input", role: "switch" });
+    input.checked = on;
+    input.addEventListener("change", async () => {
+      input.disabled = true;
+      try {
+        await onFlip(input.checked);
+      } catch (_) {
+        input.checked = !input.checked;
+      } finally {
+        input.disabled = false;
+      }
+    });
+    return el("label", { class: "kb-row" }, [
+      el("span", { class: "kb-row-label", text: label }),
+      el("span", { class: "kb-switch" }, [input, el("span", { class: "kb-switch-track", "aria-hidden": "true" })]),
+    ]);
+  }
+
+  function softOffSlider() {
+    const settings = board.settings || {};
+    const choices = settings.soft_off_choices || [0, 5, 10, 15, 30, 45, 60, 120];
+    // Never sits at the far end, after the longest wait, where "longer" leads.
+    const ordered = choices.filter(Boolean).concat(choices.includes(0) ? [0] : []);
+    const label = (minutes) => (minutes ? lengthLabel(minutes * 60) : "Never");
+    const index = Math.max(0, ordered.indexOf(settings.soft_off_minutes ?? 30));
+    const value = el("span", { class: "kb-slider-value", text: label(ordered[index]) });
+    const input = el("input", {
+      type:  "range",
+      class: "kb-slider",
+      min:   "0",
+      max:   String(ordered.length - 1),
+      step:  "1",
+      value: String(index),
+      "aria-label": "Screen off after",
+    });
+    input.addEventListener("input", () => {
+      value.textContent = label(ordered[Number(input.value)]);
+    });
+    input.addEventListener("change", async () => {
+      input.disabled = true;
+      try {
+        await saveSettings({ soft_off_minutes: ordered[Number(input.value)] });
+      } catch (_) {
+        input.value = String(Math.max(0, ordered.indexOf(board.settings?.soft_off_minutes ?? 30)));
+        value.textContent = label(ordered[Number(input.value)]);
+      } finally {
+        input.disabled = false;
+      }
+    });
+    return el("div", { class: "kb-slider-row" }, [input, value]);
+  }
+
+  function buttonRows() {
+    const list = el("div", { class: "kb-rows", "data-kb-button-rows": true }, (board.buttons || []).map((button) => {
+      const row = el("div", { class: "kb-row kb-button-row", "data-id": button.id }, [
+        rowHandle(),
+        el("span", { class: "kb-row-swatch", style: `--swatch:${button.color}` }, button.icon
+          ? iconNode(button)
+          : icon(DOMAIN_ICONS[button.entity_id.split(".")[0]] || "ti-mdi-flash")),
+        el("span", { class: "kb-row-text" }, [
+          el("span", { class: "kb-row-label", text: button.name }),
+          el("span", { class: "kb-row-sub", text: button.entity_id }),
+        ]),
+        el("button", { type: "button", class: "kb-icon-btn", title: "Edit", "aria-label": `Edit ${button.name}`, onclick: () => openEditor(button) }, icon("ti-mdi-pencil")),
+      ]);
+      return row;
+    }));
+    sortableRows(list, ".kb-button-row", async (rows) => {
+      const ids = rows.map((row) => row.dataset.id);
+      try {
+        const saved = await send(`${app.dataset.buttonsUrl}/order`, { method: "POST", body: { ids } });
+        keepBoard({ buttons: saved.buttons });
+        renderPad();
+      } catch (_) {
+        openSettings();
+      }
+    });
+    return el("div", {}, [
+      list,
+      el("button", { type: "button", class: "kb-btn kb-add", onclick: () => openEditor(null) }, [icon("ti-mdi-plus"), "Add a button"]),
+    ]);
+  }
+
+  function openSettings() {
+    const household = board.household || board.members || [];
+    const chosen = new Set(board.settings?.member_ids ?? household.map((member) => member.id));
+    settingsSheet.replaceChildren(el("div", { class: "kb-sheet kb-settings" }, [
+      sheetHead("Kitchen"),
+      section(
+        "Buttons",
+        "Each one runs something in Home Assistant, straight from this tablet. Hold the grip to move one.",
+        buttonRows(),
+      ),
+      household.length > 1 ? section(
+        "Timers can go to",
+        "Who shows on the switch along the top. A timer started for someone is also theirs, in their Familiar.",
+        el("div", { class: "kb-rows" }, household.map((member) => switchRow(member.name, chosen.has(member.id), (on) => {
+          const next = new Set(board.settings?.member_ids ?? household.map((other) => other.id));
+          if (on) next.add(member.id);
+          else next.delete(member.id);
+          return saveSettings({ member_ids: household.map((other) => other.id).filter((other) => next.has(other)) });
+        }))),
+      ) : null,
+      section(
         "Screen off after",
-        info("With nothing touched and no timer running, the screen goes black. Nothing stops; a tap brings it back."),
-      ]),
-      el("div", { class: "kb-sheet-row kb-sheet-wrap" }, choices.map((choice) => el("button", {
-        type:           "button",
-        class:          "kb-chip",
-        "aria-pressed": String(choice === minutes),
-        text:           choice ? lengthLabel(choice * 60) : "Never",
-        onclick:        (e) => saveSettings({ soft_off_minutes: choice }, e.currentTarget),
-      }))),
-      el("div", { class: "kb-field-label" }, [
-        "Lights",
-        info("Shown along the top while this tablet's app is connected to Home Assistant."),
-      ]),
-      lightList,
-      el("div", { class: "kb-field-label" }, [
+        "With nothing touched and no timer running, the screen goes black. Nothing stops; a tap brings it back.",
+        softOffSlider(),
+      ),
+      section(
         "Quick timers",
-        info("Edited on the Kitchen timer page. A temperature in the name, like “Pizza 425°”, shows on the tile."),
-      ]),
-      el("div", { class: "kb-sheet-row" }, [
-        el("a", { class: "kb-chip", href: board.edit_url || "/timers", text: "Edit quick timers" }),
-      ]),
-      el("button", { type: "button", class: "kb-sheet-done", text: "Done", onclick: () => closeSheet(settingsSheet) }),
+        "A temperature in the name, like “Pizza 425°”, shows on the circle.",
+        el("a", { class: "kb-btn", href: board.edit_url || "/timers" }, [icon("ti-mdi-pencil"), "Edit quick timers"]),
+      ),
+      doneButton(settingsSheet),
     ]));
     settingsSheet.hidden = false;
-
-    let entities = [];
-    try {
-      const res = await fetch(app.dataset.entitiesUrl, {
-        credentials: "same-origin",
-        headers:     { Accept: "application/json" },
-      });
-      if (res.ok) entities = (await res.json()).entities || [];
-    } catch (_) {}
-    // Chosen lights stay listed even when Home Assistant can't say what's there.
-    lights.forEach((entity) => {
-      if (!entities.some((other) => other.entity_id === entity)) entities.unshift({ entity_id: entity, name: entity });
-    });
-    lightList.replaceChildren(...(entities.length ? entities.map((entity) => el("button", {
-      type:           "button",
-      class:          "kb-chip",
-      "aria-pressed": String(lights.has(entity.entity_id)),
-      text:           entity.name,
-      title:          entity.entity_id,
-      onclick:        (e) => {
-        const next = new Set(lights);
-        if (next.has(entity.entity_id)) next.delete(entity.entity_id);
-        else next.add(entity.entity_id);
-        saveSettings({ lights: Array.from(next) }, e.currentTarget);
-      },
-    })) : [el("span", { class: "kb-muted", text: "Home Assistant can't be reached right now." })]));
   }
 
   app.querySelector("[data-kb-settings]").addEventListener("click", openSettings);
 
+  // ---- a button's editor --------------------------------------------------
+
+  const editorSheet = app.querySelector("[data-kb-editor]");
+  const editorForm = editorSheet.querySelector("[data-kb-editor-form]");
+  const editorName = editorSheet.querySelector("[data-kb-editor-name]");
+  const editorStack = editorSheet.querySelector("[data-icon-stack]");
+  const editorIcon = editorStack.querySelector("[data-icon-hidden]");
+  const editorColors = editorSheet.querySelector("[data-kb-editor-colors]");
+  const editorSearch = editorSheet.querySelector("[data-kb-editor-search]");
+  const editorResults = editorSheet.querySelector("[data-kb-editor-results]");
+  const editorChosen = editorSheet.querySelector("[data-kb-editor-chosen]");
+  const editorError = editorSheet.querySelector("[data-kb-editor-error]");
+  const editorDelete = editorSheet.querySelector("[data-kb-editor-delete]");
+  bindIconStack(editorStack);
+  IconPool.load?.();
+  let editing = null;
+  let entity = null;
+  let color = BUTTON_COLORS[0];
+  let searchToken = 0;
+  let searchTimer = null;
+
+  function paintColors() {
+    editorColors.replaceChildren(...BUTTON_COLORS.map((swatch) => el("button", {
+      type:           "button",
+      class:          "kb-swatch",
+      role:           "radio",
+      "aria-checked": String(swatch === color),
+      "aria-label":   swatch,
+      style:          `--swatch:${swatch}`,
+      onclick:        () => {
+        color = swatch;
+        paintColors();
+      },
+    })));
+  }
+
+  function paintChosen() {
+    editorChosen.hidden = !entity;
+    editorSearch.hidden = !!entity;
+    editorResults.hidden = !!entity;
+    if (!entity) return;
+    editorChosen.replaceChildren(
+      el("span", { class: "kb-row-text" }, [
+        el("span", { class: "kb-row-label", text: entity.name }),
+        el("span", { class: "kb-row-sub", text: entity.entity_id }),
+      ]),
+      el("button", {
+        type:    "button",
+        class:   "kb-btn",
+        text:    "Change",
+        onclick: () => {
+          entity = null;
+          paintChosen();
+          editorSearch.focus();
+        },
+      }),
+    );
+  }
+
+  async function search() {
+    const query = editorSearch.value.trim();
+    const token = ++searchToken;
+    if (!query) {
+      editorResults.replaceChildren();
+      return;
+    }
+    editorResults.replaceChildren(el("p", { class: "kb-muted", text: "Looking…" }));
+    let found = [];
+    let failedSearch = false;
+    try {
+      found = (await send(`${app.dataset.entitiesUrl}?q=${encodeURIComponent(query)}`)).entities || [];
+    } catch (_) {
+      failedSearch = true;
+    }
+    if (token !== searchToken) return;
+    if (!found.length) {
+      editorResults.replaceChildren(el("p", {
+        class: "kb-muted",
+        text:  failedSearch ? "Home Assistant can't be reached right now." : "Nothing in Home Assistant matches that.",
+      }));
+      return;
+    }
+    editorResults.replaceChildren(...found.map((match) => el("button", {
+      type:    "button",
+      class:   "kb-row kb-entity",
+      onclick: () => {
+        entity = match;
+        if (!editorName.value.trim()) editorName.value = match.name;
+        paintChosen();
+      },
+    }, [
+      el("span", { class: "kb-row-text" }, [
+        el("span", { class: "kb-row-label", text: match.name }),
+        el("span", { class: "kb-row-sub", text: match.entity_id }),
+      ]),
+      match.state ? el("span", { class: "kb-entity-state", text: match.state }) : null,
+    ])));
+  }
+
+  editorSearch.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(search, 250);
+  });
+
+  function openEditor(button) {
+    editing = button;
+    entity = button ? { entity_id: button.entity_id, name: button.name } : null;
+    color = button?.color || BUTTON_COLORS[0];
+    editorSheet.querySelector("[data-kb-editor-title]").textContent = button ? "Edit button" : "New button";
+    editorName.value = button?.name || "";
+    editorStack.__setIconValue?.(button?.icon_ref || "", { silent: true });
+    if (!editorStack.__setIconValue) editorIcon.value = "";
+    editorSearch.value = "";
+    editorResults.replaceChildren();
+    editorError.hidden = true;
+    editorDelete.hidden = !button;
+    paintColors();
+    paintChosen();
+    closeSheet(settingsSheet);
+    editorSheet.hidden = false;
+  }
+
+  function closeEditor() {
+    editorSheet.hidden = true;
+    openSettings();
+  }
+
+  editorSheet.querySelector("[data-kb-editor-cancel]").addEventListener("click", closeEditor);
+  editorSheet.addEventListener("click", (e) => {
+    if (e.target === editorSheet) closeEditor();
+  });
+
+  editorForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!entity) {
+      editorError.textContent = "Pick something in Home Assistant for this button.";
+      editorError.hidden = false;
+      return;
+    }
+    const save = editorSheet.querySelector("[data-kb-editor-save]");
+    save.disabled = true;
+    try {
+      const url = editing ? `${app.dataset.buttonsUrl}/${encodeURIComponent(editing.id)}` : app.dataset.buttonsUrl;
+      const saved = await send(url, {
+        method: editing ? "PATCH" : "POST",
+        body:   { button: { name: editorName.value.trim(), icon: editorIcon.value, color, entity_id: entity.entity_id } },
+      });
+      keepBoard({ buttons: saved.buttons });
+      watchButtons();
+      renderPad();
+      closeEditor();
+    } catch (error) {
+      editorError.textContent = error.message;
+      editorError.hidden = false;
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  editorDelete.addEventListener("click", async () => {
+    if (!editing) return;
+    try {
+      const saved = await send(`${app.dataset.buttonsUrl}/${encodeURIComponent(editing.id)}`, { method: "DELETE" });
+      keepBoard({ buttons: saved.buttons });
+      renderPad();
+      closeEditor();
+    } catch (error) {
+      editorError.textContent = error.message;
+      editorError.hidden = false;
+    }
+  });
+
   // ---- the queue ----------------------------------------------------------
 
   const queueBadge = app.querySelector("[data-kb-queue]");
-  const queueSheet = app.querySelector("[data-kb-queue-sheet]");
   queueSheet.addEventListener("click", (e) => {
     if (e.target === queueSheet) closeSheet(queueSheet);
+  });
+  timerSheet.addEventListener("click", (e) => {
+    if (e.target === timerSheet) closeSheet(timerSheet);
   });
 
   function renderQueue() {
@@ -757,18 +1256,21 @@ function boot() {
     const entries = timers.waiting();
     if (!entries.length) return closeSheet(queueSheet);
     queueSheet.replaceChildren(el("div", { class: "kb-sheet" }, [
-      el("div", { class: "kb-sheet-head" }, [el("span", { class: "kb-sheet-title", text: "Waiting to send" })]),
-      el("ul", { class: "kb-queue-list" }, entries.map((entry) => el("li", {
+      sheetHead("Waiting to send"),
+      el("div", { class: "kb-rows" }, entries.map((entry) => el("div", {
+        class:         "kb-row",
         "data-failed": String(!!entry.failed),
       }, [
-        el("span", { text: entry.failed ? `${entry.label || entry.kind}: ${entry.reason || "refused"}` : entry.label || entry.kind }),
-        el("span", {
-          class: "kb-muted",
-          text:  new Date(entry.queued_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
-        }),
+        el("span", { class: "kb-row-text" }, [
+          el("span", { class: "kb-row-label", text: entry.failed ? `${entry.label || entry.kind}: ${entry.reason || "refused"}` : entry.label || entry.kind }),
+          el("span", {
+            class: "kb-row-sub",
+            text:  new Date(entry.queued_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+          }),
+        ]),
         el("button", {
           type:    "button",
-          class:   "kb-chip",
+          class:   "kb-btn",
           text:    "Remove",
           onclick: () => {
             timers.forget(entry.qid);
@@ -776,7 +1278,7 @@ function boot() {
           },
         }),
       ]))),
-      el("button", { type: "button", class: "kb-sheet-done", text: "Done", onclick: () => closeSheet(queueSheet) }),
+      doneButton(queueSheet),
     ]));
     queueSheet.hidden = false;
   }
@@ -882,9 +1384,9 @@ function boot() {
   function tick() {
     const list = timers.all();
     if (list.length) lastTimerAt = now();
-    tiles.forEach((node, key) => {
-      const timer = list.find((other) => other.key === key);
-      if (timer) paintTile(node, timer);
+    list.forEach((timer) => {
+      const entry = cells.get(`timer:${timer.key}`);
+      if (entry) paintRunning(entry.node, timer);
     });
     ringAsNeeded(list);
     paintSheet();
@@ -904,10 +1406,8 @@ function boot() {
 
   function renderAll() {
     renderWhose();
-    renderQuick();
-    renderTimers();
+    renderPad();
     renderRecipes();
-    renderLights();
     renderQueue();
   }
 
@@ -919,7 +1419,7 @@ function boot() {
 
   armAudioWarmup();
   renderAll();
-  watchLights();
+  watchButtons();
   setInterval(tick, TICK_MS);
 
   const reconnect = () => {

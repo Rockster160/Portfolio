@@ -14,8 +14,9 @@
 # from this computer" tapped on the tablet. It installs the app as the home
 # screen, keeps the screen on, lets the app update itself, turns Fully Kiosk off
 # (not uninstalled, so it can come back), and hands the app its page, a
-# sign-in link and Home Assistant. The token is typed without echo, sent
-# straight to the tablet, and never written into the repo.
+# sign-in link and Home Assistant. The Home Assistant token and the MQTT
+# password are typed without echo on the first setup, kept in ~/.config/hearth
+# for the next one, and never written into the repo.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,7 +31,16 @@ RELEASE_DIR="$ROOT/public/hearth_app"
 # On the server, public/hearth_app is a Capistrano linked dir (config/deploy.rb),
 # so a published app outlives every deploy without the app ever being in git.
 REMOTE_DIR="apps/portfolio/shared/public/hearth_app"
-DEFAULT_SERVER="https://ardesian.com"
+SERVER="https://familiar.ardesian.com"
+# Home Assistant's own mDNS name, which the tablets resolve on the home Wi-Fi,
+# so it follows the Pi if its address changes. Its broker is on the same host.
+HASS_URL="http://homeassistant.local:8123"
+MQTT_PORT="1883"
+MQTT_USER="tablets"
+# Every tablet takes the same token and broker password, so each is typed once
+# and kept beside the signing key, readable only by this user.
+HASS_TOKEN_FILE="$KEY_DIR/hass_token"
+MQTT_PASSWORD_FILE="$KEY_DIR/mqtt_password"
 
 export JAVA_HOME="${JAVA_HOME_17:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
@@ -154,6 +164,25 @@ ask() {
   fi
 }
 
+# Asks for a secret without echoing it. Enter keeps the one saved in `file`;
+# anything typed replaces it. The answer is printed to stdout, the prompt and
+# its newline go to the terminal.
+ask_secret() {
+  local prompt="$1" file="$2" saved="" answer
+  [ -f "$file" ] && saved="$(cat "$file")"
+  if [ -n "$saved" ]; then
+    read -r -s -p "$prompt [saved, Enter keeps it]: " answer
+  else
+    read -r -s -p "$prompt (not shown): " answer
+  fi
+  printf '\n' >&2
+  if [ -n "$answer" ] && [ "$answer" != "$saved" ]; then
+    mkdir -p "$KEY_DIR"
+    (umask 077 && printf '%s' "$answer" > "$file")
+  fi
+  printf '%s' "${answer:-$saved}"
+}
+
 cmd_setup() {
   device
   local apk
@@ -177,33 +206,37 @@ cmd_setup() {
   fi
 
   say ""
-  say "The page this tablet shows, e.g. $DEFAULT_SERVER/hearth/61 or $DEFAULT_SERVER/kitchen"
-  local start_url device_name sign_in hass_url hass_token brightness
-  local mqtt_host="" mqtt_port="" mqtt_user="" mqtt_password=""
-  start_url="$(ask "Start page" "$DEFAULT_SERVER/hearth")"
-  device_name="$(ask "Name for this tablet" "$(adb shell getprop ro.product.model | tr -d '\r')")"
-  say "A sign-in link: on the Mac, open $DEFAULT_SERVER/hearth, pick \"Set up a tablet\" for this"
-  say "page, and paste the link it shows (blank to sign in on the tablet instead)."
-  sign_in="$(ask "Sign-in link" "")"
-  hass_url="$(ask "Home Assistant on the home network, e.g. http://192.168.1.10:8123 (blank to skip)" "")"
-  hass_token=""
-  if [ -n "$hass_url" ]; then
-    # Any user's token works, and a non-admin's is enough: the app only reads
-    # states, follows their changes and calls services.
-    read -r -s -p "Home Assistant long-lived token (Profile > Security, not shown): " hass_token
-    say ""
-    # The tablet joins Home Assistant as a device through the Pi's MQTT broker.
-    local hass_host
-    hass_host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname or "")' "$hass_url")"
-    mqtt_host="$(ask "MQTT broker (blank to skip)" "$hass_host")"
-    if [ -n "$mqtt_host" ]; then
-      mqtt_port="$(ask "MQTT port" "1883")"
-      mqtt_user="$(ask "MQTT login for wall tablets" "wall_tablet")"
-      read -r -s -p "MQTT password (not shown): " mqtt_password
-      say ""
-    fi
-  fi
+  local page="" path start_url name_default device_name sign_in hass_token mqtt_password brightness
+  # "kitchen" or a Hearth's number, the one in its address on the Hearth list.
+  page="$(ask "This tablet shows: kitchen, or a Hearth's number (/hearth/61 is 61)" "")"
+  case "$page" in
+    "") die "no page given" ;;
+    kitchen) path="/kitchen"; name_default="Kitchen Tablet" ;;
+    *[!0-9]*) die "expected kitchen or a number, got $page" ;;
+    *) path="/hearth/$page"; name_default="" ;;
+  esac
+  start_url="$SERVER$path"
+
+  device_name="$(ask "Name for this tablet in Home Assistant" "$name_default")"
+  [ -n "$device_name" ] || die "no name given"
+
+  # The sign-in page for this tablet's page opens in the Mac's browser, which is
+  # already signed in, so its link needs no keyboard on the tablet.
+  local login_url="$SERVER/account/device_login?to=$path"
+  open "$login_url"
+  say "Opened $login_url: copy the link under \"for a tablet\"."
+  sign_in="$(ask "Sign-in link (Enter to sign in on the tablet instead)" "")"
+
+  # Any user's token works, and a non-admin's is enough: the app only reads
+  # states, follows their changes and calls services.
+  hass_token="$(ask_secret "Home Assistant token (the Wall tablets user's)" "$HASS_TOKEN_FILE")"
+  mqtt_password="$(ask_secret "MQTT password for $MQTT_USER" "$MQTT_PASSWORD_FILE")"
   brightness="$(ask "Brightness, 0-255" "102")"
+
+  # The tablet joins Home Assistant as a device through its MQTT broker.
+  local hass_url="$HASS_URL" mqtt_host="" mqtt_port="$MQTT_PORT" mqtt_user="$MQTT_USER"
+  mqtt_host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname)' "$hass_url")"
+  say "Home Assistant: $hass_url, broker $mqtt_host:$mqtt_port as $mqtt_user."
 
   # Starting it once makes the folder the setup file goes in.
   adb shell am start -n "$ACTIVITY" >/dev/null

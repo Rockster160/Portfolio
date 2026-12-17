@@ -7328,8 +7328,10 @@ $hearth-cell-max: 200px;
 }
 
 // (0,3,0), matching the kiosk button's shape, because `.ctr-familiar .familiar-app
-// button` is (0,2,1) and would otherwise take back every field here.
-.ctr-familiar .familiar-app .familiar-hearth-circle {
+// button` is (0,2,1) and would otherwise take back every field here. The kitchen
+// tablet draws the same circles.
+.ctr-familiar .familiar-app .familiar-hearth-circle,
+.kb-app .kb-pad .familiar-hearth-circle {
   position: relative;
   width: 100%;
   height: 100%;
@@ -7646,7 +7648,8 @@ $hearth-cell-max: 200px;
 // Words wrap where they naturally would, and whatever runs past the curve is
 // cut off by the disc's own rounded edge. The ring sits inside that edge, so
 // the clip leaves it whole.
-.ctr-familiar .familiar-app .familiar-hearth-circle:has(.familiar-hearth-face-text[data-words="true"]) {
+.ctr-familiar .familiar-app .familiar-hearth-circle:has(.familiar-hearth-face-text[data-words="true"]),
+.kb-app .kb-pad .familiar-hearth-circle:has(.familiar-hearth-face-text[data-words="true"]) {
   overflow: hidden;
 }
 
@@ -8280,9 +8283,11 @@ $hearth-cell-max: 200px;
   }
 }
 
-// The chores form's icon square (shared/_icon_stack), in this app's colours.
-// (0,4,0) and `!important` where the modal's own button reset is.
-.ctr-familiar .familiar-modal .icon-cell {
+// The chores form's icon square (shared/_icon_stack), in this app's colours,
+// here and in the kitchen tablet's button editor. (0,4,0) and `!important`
+// where the modal's own button reset is.
+.ctr-familiar .familiar-modal .icon-cell,
+.kb-app .kb-editor .icon-cell {
   position: relative;
   width: 72px;
 

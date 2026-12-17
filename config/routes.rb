@@ -47,13 +47,22 @@ Rails.application.routes.draw do
     # extra path segment keeps them distinct, but the specific one leads.
     get  "/hearth/:conversation_id/manifest.webmanifest" => "familiar#hearth_manifest", as: :familiar_hearth_manifest
     get  "/hearth/:conversation_id" => "familiar#hearth", as: :familiar_hearth_thread
-    # The kitchen wall tablet: quick timers, keyboard-free recipes, the lights.
+    # The kitchen wall tablet: quick timers, keyboard-free recipes, its buttons.
     # On the Familiar host with the hearths, so the same worker keeps it offline.
     get   "/kitchen"               => "kitchen#show",          as: :kitchen
     get   "/kitchen/data"          => "kitchen#data",          as: :kitchen_data
     patch "/kitchen/settings"      => "kitchen#settings",      as: :kitchen_settings
     get   "/kitchen/hass_entities" => "kitchen#hass_entities", as: :kitchen_hass_entities
     post  "/kitchen/sent/:key/taken" => "kitchen#taken",       as: :kitchen_sent_taken
+    # A button kept from the old list of lights is keyed by its entity id, dot
+    # and all, until it's next saved.
+    scope constraints: { id: %r{[^/]+} } do
+      post   "/kitchen/buttons"           => "kitchen#save_button",    as: :kitchen_buttons
+      post   "/kitchen/buttons/order"     => "kitchen#order_buttons",  as: :kitchen_buttons_order
+      patch  "/kitchen/buttons/:id"       => "kitchen#save_button",    as: :kitchen_button
+      delete "/kitchen/buttons/:id"       => "kitchen#destroy_button"
+      post   "/kitchen/buttons/:id/press" => "kitchen#press_button",   as: :kitchen_button_press
+    end
   end
 
   post "tesla/api/1/vehicles/:vin/command/:command" => "vehicles#command"

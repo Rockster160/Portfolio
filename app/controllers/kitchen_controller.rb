@@ -1,5 +1,5 @@
 # The kitchen wall tablet: quick timers, the recipes marked for the kitchen,
-# and the kitchen lights, all usable without a keyboard. See KitchenBoard for
+# and its Home Assistant buttons, all usable without a keyboard. See KitchenBoard for
 # what it holds and app/javascript/src/pages/kitchen for how it's drawn.
 class KitchenController < ApplicationController
   before_action :authorize_user
@@ -20,13 +20,48 @@ class KitchenController < ApplicationController
     board = KitchenBoard.new(current_user)
     render json: board.update_settings!(
       soft_off_minutes: params[:soft_off_minutes],
-      lights:           params.key?(:lights) ? Array(params[:lights]) : nil,
+      member_ids:       params.key?(:member_ids) ? Array(params[:member_ids]) : nil,
+      recipe_order:     params.key?(:recipe_order) ? Array(params[:recipe_order]) : nil,
     )
   end
 
-  # GET /kitchen/hass_entities - the lights the settings sheet can offer.
+  # GET /kitchen/hass_entities?q= - what a button can point at, matching what
+  # was typed.
   def hass_entities
-    render json: { entities: KitchenBoard.new(current_user).hass_entities }
+    render json: { entities: KitchenBoard.new(current_user).hass_entities(params[:q]) }
+  end
+
+  # POST /kitchen/buttons and PATCH /kitchen/buttons/:id - a button, answered
+  # with every button so the page redraws from the saved order.
+  def save_button
+    board = KitchenBoard.new(current_user)
+    board.save_button!(button_params, id: params[:id])
+    render json: { buttons: board.buttons }
+  rescue ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def destroy_button
+    board = KitchenBoard.new(current_user)
+    board.remove_button!(params[:id].to_s)
+    render json: { buttons: board.buttons }
+  end
+
+  def order_buttons
+    board = KitchenBoard.new(current_user)
+    board.order_buttons!(Array(params[:ids]))
+    render json: { buttons: board.buttons }
+  end
+
+  # POST /kitchen/buttons/:id/press - a button pressed where the app can't
+  # reach Home Assistant itself, run through the server's connection instead.
+  def press_button
+    KitchenBoard.new(current_user).press_button!(params[:id].to_s)
+    head :no_content
+  rescue ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  rescue RestClient::Exception, SocketError, SystemCallError => e
+    render json: { error: "Home Assistant didn't answer (#{e.class.name.demodulize})." }, status: :bad_gateway
   end
 
   # POST /kitchen/sent/:key/taken - a recipe sent from a phone is on the
@@ -34,5 +69,11 @@ class KitchenController < ApplicationController
   def taken
     KitchenSend.taken!(KitchenBoard.new(current_user).page, params[:key].to_s)
     head :no_content
+  end
+
+  private
+
+  def button_params
+    params.require(:button).permit(:name, :icon, :color, :entity_id).to_h.symbolize_keys
   end
 end

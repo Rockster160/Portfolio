@@ -1,24 +1,32 @@
 require "rails_helper"
 
-# The kitchen tablet's choices, made in the page: which recipes share a button,
-# when the screen goes dark, which half a pinned recipe lands in, and what a
-# timer tap sends with the connection down and back.
+# The kitchen tablet's choices, made in the page: the order of the recipe tabs
+# and their pins, when the screen goes dark, and what a timer tap sends with
+# the connection down and back.
 RSpec.describe "Kitchen tablet page" do
   let(:result) { JsRunner.output("spec/javascript/kitchen_runner.js") }
 
-  describe "browsing recipes" do
-    it "lists a handful straight off, by title" do
-      expect(result["grouping"]["few"]).to eq([[nil, ["Deep Dish", "Tacos", "Waffles"]]])
+  describe "recipe tabs" do
+    let(:tabs) { result["tabs"] }
+
+    it "keeps the kitchen's order, pinned ones first in the order they were pinned" do
+      expect(tabs["none"]).to eq(["Waffles", "brownies", "Chili", "Tacos"])
+      expect(tabs["pinned"]).to eq(["Tacos", "Waffles", "brownies", "Chili"])
+      expect(tabs["unpinned"]).to eq(["Waffles", "brownies", "Chili", "Tacos"])
     end
 
-    it "puts more behind their tags, a recipe under each of its tags, untagged ones last" do
-      expect(result["grouping"]["many"]).to eq([
-        ["breakfast", ["Pancakes", "Waffles"]],
-        ["Dessert", ["Brownies"]],
-        ["dinner", ["Chili", "Deep Dish", "Tacos"]],
-        ["Pizza", ["Deep Dish"]],
-        ["Everything else", ["Lemonade"]],
-      ])
+    it "puts dragged tabs in their new order in the places they held, leaving the rest put" do
+      expect(tabs["reordered"]).to eq([4, 2, 3, 1, 5])
+      expect(tabs["newcomer"]).to eq([3, 2, 1, 9])
+    end
+
+    it "gives each pin a color no other pin has, reusing one an unpin freed" do
+      expect(tabs["colors"]).to eq(["red", "blue"])
+      expect(tabs["refilled"]).to eq([[1, "blue"], [3, "red"]])
+    end
+
+    it "shows the picked recipe while it's a tab, else the first tab" do
+      expect(tabs.values_at("shown_kept", "shown_gone", "shown_none")).to eq([3, 4, nil])
     end
   end
 
@@ -32,30 +40,6 @@ RSpec.describe "Kitchen tablet page" do
         "timer_just_cleared" => false,
         "never"              => false,
       )
-    end
-  end
-
-  describe "pinned recipes" do
-    let(:pins) { result["pins"] }
-
-    it "fills the left half, then the right, then replaces the right" do
-      expect(pins["first"]).to eq("left" => 1, "right" => nil)
-      expect(pins["second"]).to eq("left" => 1, "right" => 2)
-      expect(pins["third"]).to eq("left" => 1, "right" => 3)
-    end
-
-    it "leaves a tab that's already showing where it is" do
-      expect(pins["tab_on_left"]).to eq("left" => 1, "right" => 3)
-      expect(pins["tab_showing"]).to eq("left" => 1, "right" => 3)
-    end
-
-    it "keeps four, dropping the oldest one not on screen" do
-      expect(pins["fifth_pins"]).to eq([1, 3, 4, 5])
-      expect(pins["fifth_view"]).to eq("left" => 1, "right" => 5)
-    end
-
-    it "moves the other half over when one is unpinned and fills the gap from the tabs" do
-      expect(pins["after_unpin"]).to eq("left" => 5, "right" => 3)
     end
   end
 

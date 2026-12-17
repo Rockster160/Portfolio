@@ -61,13 +61,28 @@ class Recipe < ApplicationRecord
       .where(scopes.join(" OR "), user_id: current_user.try(:id))
   }
 
-  def steps_list
-    text = instructions.to_s.gsub("\r", "").strip
-    return [] if text.empty?
+  # The instructions as the kitchen tablet shows them: headings, and numbered
+  # steps each with any tips written under it. Each line is a step, with or
+  # without a bullet or number in front; a `>` line is a tip on the step above
+  # it. A `#` line is a heading, and so is a short line with no full stop that
+  # stands alone between blank lines, like "Frosting".
+  def instruction_blocks
+    lines = instructions.to_s.gsub("\r", "").strip.split("\n").map(&:strip)
+    lines.each_with_index.with_object([]) { |(line, index), blocks|
+      next if line.empty?
 
-    numbered = text.scan(/^\s*\d+\.\s*(.*?)(?=^\s*\d+\.|\z)/m).flatten
-    steps = numbered.presence || text.split(/\n{2,}/)
-    steps.map { |step| step.gsub(/\s+/, " ").strip.presence }.compact
+      alone = (index.zero? || lines[index - 1].empty?) && lines[index + 1].to_s.empty?
+      if (heading = line[/\A#+\s*(.+)/, 1])
+        blocks << { heading: heading.strip }
+      elsif (tip = line[/\A>\s*(.*)/, 1])
+        blocks << { step: nil, tips: [] } unless blocks.last&.key?(:tips)
+        blocks.last[:tips] << tip.strip if tip.present?
+      elsif alone && index < lines.length - 1 && line.length <= 40 && !line.match?(/[.!?:)]\z/)
+        blocks << { heading: line }
+      else
+        blocks << { step: line.sub(/\A(?:[*-]|\d+[.)])\s+/, ""), tips: [] }
+      end
+    }
   end
 
   # A label's temperature taken out of it: "Nuggets 400°" is ["Nuggets", "400°"].

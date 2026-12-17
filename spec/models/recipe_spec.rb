@@ -35,6 +35,34 @@ RSpec.describe Recipe do
     end
   end
 
+  describe "#instruction_blocks" do
+    def blocks(text) = described_class.new(instructions: text).instruction_blocks
+
+    it "makes each line a step, with or without a bullet or number" do
+      expect(blocks("Preheat oven to 350 degrees\r\n* Combine the chicken\r\n2. Fill tortillas")).to eq([
+        { step: "Preheat oven to 350 degrees", tips: [] },
+        { step: "Combine the chicken", tips: [] },
+        { step: "Fill tortillas", tips: [] },
+      ])
+    end
+
+    it "hangs a quoted line under the step above it, or on its own before any step" do
+      expect(blocks("> Large flat pan with lid\n* Add butter.\n> Coat the rice.")).to eq([
+        { step: nil, tips: ["Large flat pan with lid"] },
+        { step: "Add butter.", tips: ["Coat the rice."] },
+      ])
+    end
+
+    it "takes a # line, or a short line alone between blank lines, as a heading" do
+      expect(blocks("Cupcake Batter\n\nPreheat the oven.\n\n## Frosting\nBeat the cream cheese.")).to eq([
+        { heading: "Cupcake Batter" },
+        { step: "Preheat the oven.", tips: [] },
+        { heading: "Frosting" },
+        { step: "Beat the cream cheese.", tips: [] },
+      ])
+    end
+  end
+
   describe "#card_lines" do
     it "gives the kitchen card a row for every timer" do
       pizza = described_class.new(title: "Frozen Pizza", timers: "Deep Dish: 425° 15m\nRest 5m")

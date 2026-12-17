@@ -1,39 +1,9 @@
-// The kitchen page's decisions, apart from the page: how recipes are grouped
-// for browsing, when the screen goes soft-off, which pinned recipes show where,
-// and what state a timer is in. No DOM here, so kitchen_logic_runner.js can
-// check each one.
+// The kitchen page's decisions, apart from the page: the order of the recipe
+// tabs and their pins, when the screen goes soft-off, and what state a timer
+// is in. No DOM here, so kitchen_runner.js can check each one.
 
-export const RECIPE_TAG = "kitchen";
-// Below this many recipes, browsing is one list of titles: grouping a handful
-// only adds a tap.
-export const GROUP_BELOW = 7;
-export const MAX_PINS = 4;
-export const REST_GROUP = "Everything else";
-
-const byTitle = (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
-
-// The groups the recipe browser offers, one per tag, each recipe under every
-// tag it has. Recipes with no other tag land in REST_GROUP, last. A short
-// collection comes back as one group with no tag.
-export function groupRecipes(recipes, { groupBelow = GROUP_BELOW } = {}) {
-  const sorted = (recipes || []).slice().sort(byTitle);
-  if (sorted.length < groupBelow) return [{ tag: null, recipes: sorted }];
-
-  const groups = new Map();
-  const rest = [];
-  sorted.forEach((recipe) => {
-    const tags = (recipe.tags || []).filter((tag) => tag.toLowerCase() !== RECIPE_TAG);
-    if (!tags.length) rest.push(recipe);
-    tags.forEach((tag) => {
-      const key = tag.toLowerCase();
-      if (!groups.has(key)) groups.set(key, { tag, recipes: [] });
-      groups.get(key).recipes.push(recipe);
-    });
-  });
-  const list = Array.from(groups.values()).sort((a, b) => a.tag.localeCompare(b.tag));
-  if (rest.length) list.push({ tag: REST_GROUP, recipes: rest });
-  return list;
-}
+// A pinned tab's color, the first one no other pin has.
+export const PIN_COLORS = ["#FF9F43", "#5AA9FF", "#2ECC9A", "#B07CF0", "#F25C7A", "#F5B83D"];
 
 // Whether the screen should go soft-off. The quiet time counts from whichever
 // is later: the last touch, or the last moment a timer was running - so it
@@ -51,54 +21,39 @@ export function isIdle({ now, lastTouchAt, lastTimerAt = 0, softOff, quietMs = 2
   return now - Math.max(lastTouchAt || 0, lastTimerAt || 0) >= quietMs;
 }
 
-// ---- pinned recipes -------------------------------------------------------
+// ---- recipe tabs ----------------------------------------------------------
 //
-// `pins` is the recipe ids on tabs, oldest first; `view` is which show,
-// `{ left, right }`, either possibly null.
+// `pins` is `{ id, color }` for each pinned recipe, in the order pinned.
 
-// Pins a recipe and shows it, in an empty half or else the right one. Past
-// MAX_PINS the oldest pin that isn't showing makes room.
-export function pin(pins, view, id) {
-  let next = pins.includes(id) ? pins.slice() : pins.concat([id]);
-  while (next.length > MAX_PINS) {
-    const drop = next.find((other) => other !== id && other !== view.left && other !== view.right);
-    next = next.filter((other) => other !== (drop ?? next[0]));
-  }
-  return { pins: next, view: show(view, id, "right") };
+// The tabs left to right: the pinned recipes in the order they were pinned,
+// then every other recipe in the order it came in (the kitchen's own order).
+export function tabOrder(recipes, pins) {
+  const byId = new Map((recipes || []).map((recipe) => [recipe.id, recipe]));
+  const pinned = pins.map((pinned) => byId.get(pinned.id)).filter(Boolean);
+  return pinned.concat((recipes || []).filter((recipe) => !pins.some((pinned) => pinned.id === recipe.id)));
 }
 
-export function unpin(pins, view, id) {
-  const next = pins.filter((other) => other !== id);
-  return { pins: next, view: settle(next, view) };
+// The whole order after some of it was dragged around: the dragged ids fill
+// the places they held before, in their new order, so the ones that weren't
+// showing (pinned) keep theirs. An id the order didn't have goes on the end.
+export function reorder(order, moved) {
+  const movedSet = new Set(moved);
+  const queue = moved.filter((id) => order.includes(id));
+  const placed = order.map((id) => (movedSet.has(id) ? queue.shift() : id));
+  return placed.concat(moved.filter((id) => !order.includes(id)));
 }
 
-// Shows `id`. One already showing stays where it is; otherwise it fills an
-// empty half, or replaces the half nearer the tab that was tapped.
-export function show(view, id, nearer) {
-  if (view.left === id || view.right === id) return view;
-  if (!view.left) return { left: id, right: view.right ?? null };
-  if (!view.right) return { left: view.left, right: id };
-  return nearer === "left" ? { left: id, right: view.right } : { left: view.left, right: id };
+// Pins a recipe in the first color no other pin has, or unpins it.
+export function togglePin(pins, id, colors = PIN_COLORS) {
+  if (pins.some((pinned) => pinned.id === id)) return pins.filter((pinned) => pinned.id !== id);
+  const used = pins.map((pinned) => pinned.color);
+  const color = colors.find((choice) => !used.includes(choice)) || colors[pins.length % colors.length];
+  return pins.concat([{ id, color }]);
 }
 
-// Which half a tab is nearer, from its middle across the recipe area.
-export function nearerHalf(tabMiddle, areaLeft, areaWidth) {
-  return tabMiddle - areaLeft < areaWidth / 2 ? "left" : "right";
-}
-
-// The view with anything no longer pinned taken out and its half filled from
-// the other pins, so a half is only empty when there's nothing left to show.
-export function settle(pins, view) {
-  let left = pins.includes(view.left) ? view.left : null;
-  let right = pins.includes(view.right) ? view.right : null;
-  if (!left && right) {
-    left = right;
-    right = null;
-  }
-  const spare = pins.filter((id) => id !== left && id !== right);
-  if (!left) left = spare.shift() ?? null;
-  if (!right) right = spare.shift() ?? null;
-  return { left, right };
+// The recipe to show: the one picked while it's still a tab, else the first.
+export function shownRecipe(tabs, current) {
+  return (tabs.find((recipe) => recipe.id === current) || tabs[0])?.id ?? null;
 }
 
 // A recipe sent from a phone opens the first time this tablet sees its key,
