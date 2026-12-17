@@ -23,7 +23,7 @@ module Familiar
       list_items: %i[edit_list_item remove_list_item],
       boxes:      %i[search_inventory edit_inventory_item remove_inventory_item show_inventory_image],
       agenda:     %i[search_agenda edit_agenda_item],
-      contacts:   %i[contact_address],
+      contacts:   %i[contact_address contact_notes add_contact],
       emails:     %i[search_email],
       stash:      %i[search_ideas read_idea],
       lore:       %i[search_lore],

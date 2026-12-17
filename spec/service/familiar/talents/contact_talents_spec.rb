@@ -117,6 +117,65 @@ RSpec.describe "Familiar contact talents" do
     end
   end
 
+  describe "contact_notes" do
+    let(:talent) { Familiar::Talents[:contact_notes] }
+
+    def read(**payload)
+      talent[:execute].call(payload.merge(talent[:confirm].call(payload, ctx)[:resolved]), ctx)
+    end
+
+    before do
+      user.contacts.create!(name: "Carlos", notes: "allergic to peanuts")
+      user.contacts.create!(name: "Dana", nickname: "Dee", notes: "vegetarian")
+      user.contacts.create!(name: "Whit")
+    end
+
+    it "reads the notes for each person named" do
+      expect(read(names: "Carlos, Dana and Whit")).to eq(
+        people: [
+          { name: "Carlos", notes: "allergic to peanuts" },
+          { name: "Dana", notes: "vegetarian" },
+          { name: "Whit", notes: "nothing saved" },
+        ],
+      )
+    end
+
+    it "says who isn't in their contacts" do
+      expect(read(names: "Carlos, Priya")).to eq(
+        people:       [{ name: "Carlos", notes: "allergic to peanuts" }],
+        not_contacts: ["Priya"],
+      )
+    end
+
+    it "reads the people named on an event's title and notes" do
+      create(:agenda_item, agenda: create(:agenda, user: user), name: "Carlos' birthday party", notes: "Dee is bringing dessert")
+
+      expect(read(event: "birthday party")).to eq(
+        event:  "Carlos' birthday party",
+        people: [
+          { name: "Carlos", notes: "allergic to peanuts" },
+          { name: "Dana", notes: "vegetarian" },
+        ],
+      )
+    end
+
+    it "says when an event names nobody in their contacts" do
+      create(:agenda_item, agenda: create(:agenda, user: user), name: "Book club")
+
+      expect(read(event: "book club")).to eq(event: "Book club", people: [], event_had_none: true)
+    end
+
+    it "never reads someone else's contacts" do
+      create(:user).contacts.create!(name: "Priya", notes: "no shellfish")
+
+      expect(read(names: "Priya")).to eq(people: [], not_contacts: ["Priya"])
+    end
+
+    it "needs names or an event" do
+      expect { read }.to raise_error(/no names or event/)
+    end
+  end
+
   describe "contact_address" do
     let(:talent) { Familiar::Talents[:contact_address] }
 

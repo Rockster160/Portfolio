@@ -422,13 +422,17 @@ class FamiliarEvalWorld
     }
   end
 
-  # A person with an address saved on them, for "what's Carlos' address?".
+  # A person with an address saved on them, for "what's Carlos' address?", and
+  # one with notes, for "any allergies I should know about?".
   def contacts!
     contact = reuse(Contact.where(user: user).where("name ILIKE ?", "carlos").first) {
       Contact.create!(user: user, name: "Carlos")
     }
     reuse(Address.where(contact: contact).first) {
       Address.create!(user: user, contact: contact, street: "2848 W 7500 S, West Jordan, UT", primary: true)
+    }
+    reuse(Contact.where(user: user).where("name ILIKE ?", "priya").first) {
+      Contact.create!(user: user, name: "Priya", notes: "Allergic to shellfish")
     }
   end
 
