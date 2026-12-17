@@ -7,6 +7,9 @@
       <a href="<%= recipes_path %>" class="btn">All Recipes</a>
       <a href="<%= print_recipes_path(slots: "#{@recipe.id},,,") %>" class="btn pull-right" target="_blank">Print</a>
       <a href="<%= edit_recipe_path(@recipe) %>" class="btn pull-right">Edit</a>
+      <% if user_signed_in? && KitchenSend.available?(current_user) %>
+        <%= link_to "Send to kitchen", send_to_kitchen_recipe_path(@recipe), method: :post, class: "btn pull-right" %>
+      <% end %>
     <% else %>
       <a href="<%= recipes_path %>" class="btn">All Recipes</a>
       <a href="<%= print_recipes_path(slots: "#{@recipe.id},,,") %>" class="btn pull-right" target="_blank">Print</a>
