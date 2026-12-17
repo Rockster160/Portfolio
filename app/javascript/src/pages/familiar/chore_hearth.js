@@ -449,10 +449,20 @@ export function initChoreHearth({
   // On top of those a tile may send `icon` (an emoji, a `ti-` name, an image
   // URL or SVG markup), which is drawn in place of the text, `textColor`, and
   // `label` for the name under the disc, which is otherwise the button's own.
-  // Only the hearth owner's broadcasts count.
+  // Only the hearth owner's broadcasts count, and those of the spell a button
+  // on this tile runs, which may be one shared with the owner.
   const tileFaces = new Map();
   const tileMonitors = new Map();
   const ownerId = hearthOwnerId(app);
+
+  function tileOwnerMatches(channel, feedOwner) {
+    if (feedOwnerMatches(feedOwner, ownerId)) return true;
+
+    return items.some((item) => (
+      isSpellButton(item) && item.monitor === channel &&
+        item.spell_owner_id != null && Number(item.spell_owner_id) === Number(feedOwner)
+    ));
+  }
 
   // One listener per tile however many buttons wear it, all on the page's one
   // Monitor socket, and dropped once no button on the hearth answers there.
@@ -473,7 +483,7 @@ export function initChoreHearth({
         },
         received(data) {
           const face = data?.data;
-          if (!face || !feedOwnerMatches(data.owner_id, ownerId)) return;
+          if (!face || !tileOwnerMatches(channel, data.owner_id)) return;
           const { icon, text, label, color, fontSize, textColor } = face;
           if ([icon, text, label, color, fontSize, textColor].every((v) => v == null)) return;
 
