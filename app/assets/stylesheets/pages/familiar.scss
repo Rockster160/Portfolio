@@ -10133,6 +10133,21 @@ $hearth-cell-max: 200px;
   width: 100%;
   box-sizing: border-box;
 }
+// Faint, in the card's corner: setting up a wall tablet is rare.
+.familiar-hearth-card-tablet {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  color: var(--bs-muted);
+  opacity: 0.45;
+  font-size: 15px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
 // The card that was tapped, while its hearth loads: held in the accent with the
 // pet hopping and a line saying so, the rest stepped back, so the press is
 // visibly taken however long the hearth takes to arrive.
