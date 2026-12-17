@@ -40,8 +40,8 @@ Familiar::Talents.register(
   # A ritual step on purpose: "turn the printer on, wait a minute, then preheat
   # it" is the worked example the wait machinery was built for.
   ritual_step: true,
-  execute:     ->(payload, _ctx) {
-    said = PrinterCommand.command(payload[:action].to_s)
+  execute:     ->(payload, ctx) {
+    said = PrinterCommand.command(ctx.user, payload[:action].to_s)
     { action: payload[:action], printer_said: said }
   },
   receipt:     ->(result, _ctx) { result[:printer_said].presence || "Printer: #{result[:action]}" },

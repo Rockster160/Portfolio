@@ -81,7 +81,6 @@ Rails.application.routes.draw do
   post "/talk" => "index#talk"
   post "/speak" => "speak#create", as: :speak
   post "proxy" => "proxy#proxy"
-  post "/printer_control" => "printers#control"
   get "map" => "index#map"
   get "json-lens" => "index#json_lens", as: :json_lens
   get "playground" => "index#playground"
