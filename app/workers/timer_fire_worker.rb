@@ -15,7 +15,9 @@ class TimerFireWorker
       return
     end
 
-    timer.fire_and_maybe_repeat!
+    # False when the tablet that rang it already reported its end
+    # (Familiar::TimersController#ended): what it ends with has been done.
+    return unless timer.fire_and_maybe_repeat!
 
     # Let the familiar speak up when one of ITS timers fires (no-op for every other
     # timer). Kept out of the model so the generic Timer stack stays

@@ -70,6 +70,18 @@ class Recipe < ApplicationRecord
     steps.map { |step| step.gsub(/\s+/, " ").strip.presence }.compact
   end
 
+  # A label's temperature taken out of it: "Nuggets 400°" is ["Nuggets", "400°"].
+  # Fahrenheit goes unmarked, Celsius keeps its C. Nil when there's none.
+  def self.split_temperature(text)
+    temperature = nil
+    rest = text.to_s.sub(TEMPERATURE_RX) {
+      scale = (Regexp.last_match(2) || Regexp.last_match(3)).to_s.upcase.tr("℉℃", "FC")
+      temperature = "#{Regexp.last_match(1)}°#{scale unless scale == "F"}"
+      " "
+    }
+    [rest.squish.gsub(SEPARATORS_RX, ""), temperature]
+  end
+
   def self.short_duration(seconds)
     hours, rest = seconds.to_i.divmod(3600)
     minutes, secs = rest.divmod(60)
@@ -122,13 +134,8 @@ class Recipe < ApplicationRecord
     }
     return if seconds.zero?
 
-    temperature = nil
-    text = text.sub(TEMPERATURE_RX) {
-      scale = (Regexp.last_match(2) || Regexp.last_match(3)).to_s.upcase.tr("℉℃", "FC")
-      temperature = "#{Regexp.last_match(1)}°#{scale unless scale == "F"}"
-      " "
-    }
-    name = text.squish.gsub(SEPARATORS_RX, "").presence || title
+    text, temperature = self.class.split_temperature(text)
+    name = text.presence || title
     Timer.new(
       name:        name,
       seconds:     seconds.clamp(1, Familiar::Timers::MAX_SECONDS),

@@ -16,6 +16,7 @@ function site(version) {
     "/":                                shell(version, "the chat"),
     "/kiosk":                           shell(version, "the kiosk"),
     "/hearth/61":                       shell(version, "the kitchen hearth"),
+    "/kitchen":                         shell(version, "the kitchen tablet"),
     [`/assets/application-${version}.js`]: "// built",
     "/familiar/timers":                 "{\"timers\":[\"pasta\"]}",
   };
@@ -158,6 +159,19 @@ const out = {
   out.data_server_down = await w.load(timers());
   network.mode = "hang";
   out.data_hanging = await w.load(timers(), { patience: 500 });
+}
+
+// The kitchen tablet, opened once and then with the internet gone.
+{
+  const caches = new FakeCacheStorage();
+  const network = fakeNetwork(site("v1"));
+  const w = worker(caches, network);
+  await w.install();
+  await w.activate();
+  out.kitchen_prewarmed = (await caches.open((await caches.keys())[0])).paths().includes("/kitchen");
+  await w.load(request("/kitchen", { navigate: true }));
+  network.mode = "offline";
+  out.kitchen_offline = await w.load(request("/kitchen", { navigate: true }));
 }
 
 console.log(JSON.stringify(out));

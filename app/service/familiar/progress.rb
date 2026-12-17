@@ -86,6 +86,7 @@ module Familiar
       # Time
       set_timer:               "Starting the timer",
       cancel_timer:            "Stopping the timer",
+      send_recipe_to_kitchen:  "Sending the recipe to the kitchen",
       schedule_reminder:       "Setting the reminder",
       move_reminder:           "Moving the reminder",
       cancel_reminder:         "Cancelling the reminder",

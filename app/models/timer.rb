@@ -114,7 +114,9 @@ class Timer < ApplicationRecord
     end
   end
 
-  def pause!
+  # `at` is when the tap happened, for one a wall tablet queued while it had no
+  # connection: the timer stops with what was left then. Never in the future.
+  def pause!(at: Time.current)
     return unless countdown? && running?
     # Nothing left to hold. A spent countdown is one waiting on its fire, and
     # pausing it stores zero remaining — which `resume!` then turns into a timer
@@ -123,10 +125,11 @@ class Timer < ApplicationRecord
     # sat in the corner doing exactly that, ringing at a tap meant to dismiss it.
     return if remaining_ms.to_i.zero?
 
+    at = [[at, Time.current].min, started_at].compact.max
     transaction do
-      remaining = [((end_at - Time.current) * 1000).to_i, 0].max
+      remaining = [((end_at - at) * 1000).to_i, 0].max
       assign_attributes(
-        paused_at:           Time.current,
+        paused_at:           at,
         paused_remaining_ms: remaining,
         started_at:          nil,
         end_at:              nil,
@@ -137,11 +140,12 @@ class Timer < ApplicationRecord
     end
   end
 
-  def resume!
+  # `at` as for pause!: the countdown runs on from when the tap happened.
+  def resume!(at: Time.current)
     return unless countdown? && paused?
 
     transaction do
-      now = Time.current
+      now = [[at, Time.current].min, paused_at].compact.max
       assign_attributes(
         started_at:          now,
         paused_at:           nil,
@@ -158,7 +162,7 @@ class Timer < ApplicationRecord
   # stays full until the time left drops below the length. A paused timer stays
   # paused; a running one, or one that has already rung, runs on from now. A
   # timer that was never started has no time left to change.
-  def change_remaining!(remaining_ms)
+  def change_remaining!(remaining_ms, at: Time.current)
     return unless countdown? && (started_at || paused_at)
 
     remaining = [remaining_ms.to_i, 1000].max
@@ -166,7 +170,7 @@ class Timer < ApplicationRecord
       if paused?
         update!(paused_remaining_ms: remaining)
       else
-        now = Time.current
+        now = [at, Time.current].min
         update!(
           started_at:   started_at || now,
           end_at:       now + (remaining / 1000.0).seconds,
@@ -377,17 +381,37 @@ class Timer < ApplicationRecord
   # Fire + callbacks
   # =========================
 
-  def fire_and_maybe_repeat!
+  # The key a timer's end is claimed under (see OnceKey). The tablet that rang
+  # it and the server's own fire both claim it, so whichever arrives second runs
+  # nothing: the end's push, spells and chains happen once.
+  def end_key(ended_at=end_at)
+    "timer-ended:#{id}:#{ended_at.to_i}"
+  end
+
+  # The wall tablet that started this timer. It makes the Home Assistant calls
+  # the timer ends with, from the home network, so the server leaves those to it.
+  def acting_device
+    metadata.to_h["acting_device"].presence
+  end
+
+  # Marks the timer fired and, for whoever claims its end first, runs what it
+  # ends with. True when this call ran them. `at` is when it ended, for an end
+  # reported late by the tablet that rang it; `skip` names the callback types
+  # that tablet already did.
+  def fire_and_maybe_repeat!(at: nil, skip: [])
+    ran = OnceKey.claim(end_key)
     # Clear the fire bookkeeping immediately so the row reflects "job
     # has run, nothing scheduled" — without this, fire_jid would keep
     # pointing at a long-gone Sidekiq job, making it ambiguous whether
     # the timer is still waiting to fire.
     update_columns(
-      fired_at:           Time.current,
+      fired_at:           at || Time.current,
       fire_jid:           nil,
       fire_scheduled_for: nil,
     )
-    fire_callbacks!(event: :complete)
+    skipped = Array(skip).map(&:to_s)
+    skipped << "hass" if acting_device
+    fire_callbacks!(event: :complete, at: at, skip: skipped) if ran
     # Pick up anything a chain mutated on this same row via a separate
     # AR instance (e.g. a `then: { chain, op: enable }` pointing at the
     # firing timer itself). Without the reload the trailing broadcast
@@ -404,6 +428,7 @@ class Timer < ApplicationRecord
     # double-starts. Callbacks have already fired above; the client
     # restart is purely a lifecycle reset.
     broadcast(reason: :fired)
+    ran
   end
 
   # Confirm = the user acknowledged the fired state. Fires the :confirm
@@ -446,14 +471,17 @@ class Timer < ApplicationRecord
   # rewrites them in place so the editor always sees the new shape.
   # =========================
 
-  def fire_callbacks!(event:, context: nil)
+  # `at` is when the event happened, for one handled late; `skip` names then
+  # types to leave out, because something else already did them.
+  def fire_callbacks!(event:, context: nil, at: nil, skip: [])
     ctx = context || {}
     Array(callbacks).each do |raw|
       cb = normalize_callback(raw)
       next unless cb
       next unless when_matches?(cb[:when], event, ctx)
+      next if skip.include?(cb.dig(:then, :type).to_s)
 
-      dispatch_then(cb[:then])
+      dispatch_then(cb[:then], at: at)
     end
   end
 
@@ -551,8 +579,10 @@ class Timer < ApplicationRecord
     end
   end
 
-  def dispatch_then(then_clause)
-    t = (then_clause || {}).deep_symbolize_keys
+  # Takes the `then` as a hash, or as keywords (`dispatch_then(type: :push)`).
+  # `at` is when the timer ended, for a chained start reported late.
+  def dispatch_then(then_clause=nil, at: nil, **keywords)
+    t = (then_clause || keywords).deep_symbolize_keys
 
     case t[:type].to_s
     when "push"
@@ -572,6 +602,11 @@ class Timer < ApplicationRecord
       # Client-only. The page's ticker / fire detection plays the chime
       # locally; server never produces audio.
       nil
+    when "hass"
+      # A Home Assistant service call. A timer started on a wall tablet has it
+      # made by that tablet, on the home network; this is the server's way, for
+      # a timer started anywhere else.
+      call_hass(t)
     when "arcana"
       scope = t[:invoke].to_s
       return if scope.blank?
@@ -604,7 +639,7 @@ class Timer < ApplicationRecord
       target = self if target.id == id
 
       case t[:op].to_s
-      when "start"     then target.start!
+      when "start"     then target.start!(at: at || Time.current)
       when "pause"     then target.pause!
       when "resume"    then target.resume!
       when "reset"     then target.reset!
@@ -676,6 +711,19 @@ class Timer < ApplicationRecord
   end
 
   private
+
+  def call_hass(then_clause)
+    domain = then_clause[:domain].to_s
+    service = then_clause[:service].to_s
+    return if domain !~ /\A[a-z_]+\z/ || service !~ /\A[a-z_]+\z/
+
+    base, headers = ::Dispel::Devices::Hass.connection(user)
+    return if base.nil?
+
+    ::RestClient.post("#{base}/api/services/#{domain}/#{service}", then_clause[:data].to_h.to_json, headers)
+  rescue StandardError => e
+    Rails.logger.warn("Timer##{id} HASS call failed: #{e.message}")
+  end
 
   def dial_step_count
     cfg = (dial_config || {}).deep_symbolize_keys

@@ -350,6 +350,11 @@ FAMILIAR_TALENT_PROBES = {
   list_reminders:         "what reminders do I have?",
   describe_screen:        { say: "what's the little bell at the top for?", avoid: %i[list_reminders request_feature] },
   cancel_timer:           "cancel all my timers",
+  send_recipe_to_kitchen: {
+    say:   "send the lasagna recipe to the kitchen tablet",
+    avoid: %i[add_list_item read_web_page],
+    needs: :lasagna_recipe,
+  },
   check_anchor:           "when's sunset?",
 
   # --- calendar ---

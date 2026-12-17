@@ -16,12 +16,29 @@ module Enchantments
   #
   # An `enchantment`-kind archetype has one enchantment, always called `form`.
   # An `extension` is what an instance adds on top of its archetype: signs and
-  # timers only.
+  # timers, and `local`.
+  #
+  #   local: what a hearth tablet does for this instance by itself, so it keeps
+  #          working while the server can't be reached (Familiar::HearthOffline):
+  #     hearth_tags: [group]   hearths watching any of these groups carry it
+  #     log_name:    the event name a press is logged under
+  #     presses:  [{ button, choose: [{ when, shift, log, traits }] }]
+  #     triggers: [{ entity, to } or { event, match }, then shift, traits,
+  #                debounce, and `instance` for one this instance reads]
+  #     effects:  [{ on | off | timer, face, say, sound, ring, hass, offline }]
+  #   A press's `button` is the name of the spell its hearth button casts; the
+  #   first choice whose `when` (a form or sign) holds is the one taken. A trait
+  #   value is "now", or "+<duration trait>" for that long from now. A sound is
+  #   notes as a hearth Sound sends them, [[ms, hz, volume, wave], ...]; an
+  #   `offline` effect plays only while the tablet can't reach the server.
   class Definition
     TRAIT_TYPES = %w[duration schedule date string number boolean].freeze
     STANDALONE = "form".freeze
     METHOD_RX = /\A[a-z][A-Za-z0-9_]*\z/
     TIME_RX = /\A([01]?\d|2[0-3]):[0-5]\d\z/
+    # A Home Assistant entity id, and what a hearth change may set a date trait to.
+    ENTITY_RX = /\A[a-z_]+\.[a-z0-9_]+\z/
+    TRAIT_VALUE_RX = /\A(now|\+[a-z][a-z0-9_]*)\z/
     MIN_EVERY = 60
     # Answered before an archetype's own names are looked at: the first three
     # by every archetype (Arcana::Runes::Base#base_execute), the rest by every
@@ -65,17 +82,95 @@ module Enchantments
       end
       out["signs"] = Array.wrap(raw["signs"]).map { |sign| normalize_sign(sign) }
       out["timers"] = Array.wrap(raw["timers"]).map { |timer| normalize_timer(timer) }
+      # Kept only when there is some, so a definition that never had it reads
+      # the same as before.
+      out["local"] = normalize_local(raw["local"]) if raw["local"].present?
       out
+    end
+
+    def self.normalize_local(raw)
+      raw = raw.to_h
+      {
+        "hearth_tags" => Array.wrap(raw["hearth_tags"]).map { |tag| tag.to_s.strip }.compact_blank,
+        "log_name"    => raw["log_name"].to_s.strip.presence,
+        "presses"     => Array.wrap(raw["presses"]).map { |press|
+          {
+            "button" => press["button"].to_s.strip,
+            "choose" => Array.wrap(press["choose"]).map { |choice| normalize_choice(choice) },
+          }
+        },
+        "triggers"    => Array.wrap(raw["triggers"]).map { |trigger| normalize_trigger(trigger) },
+        "effects"     => Array.wrap(raw["effects"]).map { |effect| normalize_effect(effect) },
+      }.compact
+    end
+
+    def self.normalize_choice(choice)
+      {
+        "when"   => choice["when"].presence&.to_s,
+        "shift"  => choice["shift"].presence&.to_s,
+        "log"    => choice["log"].presence&.to_s,
+        "traits" => local_traits(choice["traits"]),
+      }.compact
+    end
+
+    def self.normalize_trigger(trigger)
+      {
+        "instance" => trigger["instance"].presence&.to_s,
+        "entity"   => trigger["entity"].presence&.to_s,
+        "to"       => trigger["to"].presence&.to_s,
+        "event"    => trigger["event"].presence&.to_s,
+        "match"    => trigger["match"].presence&.to_h&.transform_values(&:to_s),
+        "shift"    => trigger["shift"].presence&.to_s,
+        "traits"   => local_traits(trigger["traits"]),
+        "debounce" => trigger["debounce"].presence&.to_i,
+      }.compact
+    end
+
+    def self.normalize_effect(effect)
+      hass = effect["hass"].presence&.to_h
+      {
+        "on"      => effect["on"].presence&.to_s,
+        "off"     => effect["off"].presence&.to_s,
+        "timer"   => effect["timer"].presence&.to_s,
+        "face"    => effect["face"].presence&.to_s,
+        "say"     => effect["say"].presence&.to_s,
+        "sound"   => normalize_notes(effect["sound"]),
+        "ring"    => (true if ::ActiveModel::Type::Boolean.new.cast(effect["ring"])),
+        "offline" => (true if ::ActiveModel::Type::Boolean.new.cast(effect["offline"])),
+        "hass"    => hass && {
+          "domain"  => hass["domain"].to_s,
+          "service" => hass["service"].to_s,
+          "data"    => hass["data"].to_h,
+        },
+      }.compact
+    end
+
+    # Kept as numbers where they are numbers, and as typed where they aren't,
+    # so the check can name what's wrong.
+    def self.normalize_notes(raw)
+      return nil if raw.blank?
+      return raw.to_s unless raw.is_a?(::Array)
+
+      raw.map { |note|
+        Array.wrap(note).map { |part| part.is_a?(::String) && part.match?(/\A-?\d+(\.\d+)?\z/) ? part.to_f : part }
+      }
+    end
+
+    def self.local_traits(raw)
+      return nil if raw.blank?
+
+      raw.to_h.to_h { |name, value| [name.to_s, value.to_s] }
     end
 
     # The archetype's definition with an instance's own signs and timers added.
     def self.merge(base, extension)
       base = base.to_h.deep_stringify_keys
       extension = extension.to_h.deep_stringify_keys
-      base.merge(
+      merged = base.merge(
         "signs"  => Array.wrap(base["signs"]) + Array.wrap(extension["signs"]),
         "timers" => Array.wrap(base["timers"]) + Array.wrap(extension["timers"]),
       )
+      extension["local"].present? ? merged.merge("local" => extension["local"]) : merged
     end
 
     def self.normalize_trait(trait)
@@ -220,6 +315,7 @@ module Enchantments
     def signs = Array.wrap(raw["signs"])
     def timers = Array.wrap(raw["timers"])
     def arcana_runes = Array.wrap(raw["methods"])
+    def local = raw["local"].to_h
 
     def trait(name) = traits.find { |item| item["name"] == name.to_s }
     def enchantment(name) = enchantments.find { |item| item["name"] == name.to_s }
@@ -369,6 +465,7 @@ module Enchantments
       list.concat(timer_errors)
       list.concat(trait_errors)
       list.concat(method_errors)
+      list.concat(local_errors)
       list.concat(order_errors) if list.empty?
       list
     end
@@ -536,6 +633,85 @@ module Enchantments
       []
     rescue Error => e
       [e.message]
+    end
+
+    def local_errors
+      return [] if local.blank?
+
+      list = []
+      Array.wrap(local["presses"]).each { |press|
+        label = "Hearth press `#{press["button"]}`"
+        list << "Every hearth press needs the spell its button casts" if press["button"].blank?
+        list << "#{label} has nothing to do" if press["choose"].blank?
+        Array.wrap(press["choose"]).each { |choice|
+          list.concat(local_step_errors(label, choice))
+          if choice["when"].present? && !form?(choice["when"]) && !sign?(choice["when"])
+            list << "#{label} looks at `#{choice["when"]}`, which is not a form or sign"
+          end
+        }
+      }
+      Array.wrap(local["triggers"]).each { |trigger|
+        label = "Hearth trigger `#{trigger["entity"] || trigger["event"]}`"
+        if trigger["entity"].blank? && trigger["event"].blank?
+          list << "Every hearth trigger needs a Home Assistant entity or event"
+        end
+        if trigger["entity"].present? && !trigger["entity"].match?(ENTITY_RX)
+          list << "#{label} isn't an entity id like binary_sensor.doggy_door"
+        end
+        list << "#{label} changes nothing" if trigger["shift"].blank? && trigger["traits"].blank?
+        if trigger["instance"].present?
+          unless instances_read.any? { |name| name.casecmp?(trigger["instance"]) }
+            list << "#{label} moves #{trigger["instance"]}, which no sign here reads"
+          end
+        else
+          list.concat(local_step_errors(label, trigger))
+        end
+      }
+      Array.wrap(local["effects"]).each { |effect|
+        names = effect.slice("on", "off", "timer").compact
+        label = "Hearth effect `#{names.values.first}`"
+        list << "Every hearth effect needs one form, sign or timer it answers" if names.length != 1
+        %w[on off].each { |key|
+          next if effect[key].blank? || form?(effect[key]) || sign?(effect[key])
+
+          list << "#{label} answers `#{effect[key]}`, which is not a form or sign"
+        }
+        if effect["timer"].present? && !timer(effect["timer"])
+          list << "#{label} answers `#{effect["timer"]}`, which is not a timer"
+        end
+        notes = effect["sound"]
+        if notes.present? && !(notes.is_a?(::Array) && notes.all? { |note| note_ok?(note) })
+          list << "#{label} has a sound that isn't [[ms, hz, volume, wave], ...]"
+        end
+        hass = effect["hass"]
+        if hass && (hass["domain"].blank? || hass["service"].blank?)
+          list << "#{label} calls Home Assistant without a domain and service"
+        end
+      }
+      list
+    end
+
+    def note_ok?(note)
+      note.is_a?(::Array) && note.length.between?(2, 4) && note.first(3).all?(::Numeric)
+    end
+
+    def local_step_errors(label, step)
+      list = []
+      if step["shift"].present? && !shift(step["shift"])
+        list << "#{label} sends `#{step["shift"]}`, which is not a shift"
+      end
+      step["traits"].to_h.each { |name, value|
+        list << "#{label} sets `#{name}`, which is not a date trait" unless trait_of_type(name, %w[date])
+        unless value.match?(TRAIT_VALUE_RX)
+          list << "#{label} sets `#{name}` to `#{value}`; it takes now or +<duration trait>"
+          next
+        end
+        amount = value.delete_prefix("+")
+        if value.start_with?("+") && !trait_of_type(amount, %w[duration])
+          list << "#{label} counts from `#{amount}`, which is not a duration trait"
+        end
+      }
+      list
     end
 
     def trait_of_type(name, types)

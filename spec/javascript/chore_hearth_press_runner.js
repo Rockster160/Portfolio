@@ -182,6 +182,7 @@ root.append(pad, empty);
 
 const app = fakeEl("div");
 app.dataset.hearthTags = JSON.stringify(["Home"]);
+app.dataset.hearthOwnerId = "7";
 app.dataset.hearthItemsUrl = "/familiar/hearth/items";
 app.dataset.choreCheerUrl = "/familiar/chore_cheer";
 app.dataset.hearthItems = JSON.stringify([
@@ -600,6 +601,20 @@ tile({ text: "[stack 🔔💤]" });
 out.tile_stack = { ...face(), stacked: cellFor(10).querySelector(".familiar-hearth-icon").children[0]?.className };
 tile({ text: "Opening...", icon: "<svg viewBox='0 0 10 10'></svg>", label: "Garage door" });
 out.tile_icon = face();
+
+// A tile only dresses a button when it comes from the hearth's owner or from
+// the owner of the spell that button runs (one shared with the hearth's owner).
+world.push({ id: 13, kind: "spell", name: "Yoga Lights", short_name: "Yoga Lights", icon: null, icon_kind: "empty", monitor: "yoga", spell_owner_id: 1 });
+await hearth.resync();
+const yogaText = () => cellFor(13).querySelector(".familiar-hearth-icon").textContent;
+globalThis.__socket.received({ id: "yoga", owner_id: 1, data: { text: "Lights on" } });
+out.shared_tile = { from_spell_owner: yogaText() };
+globalThis.__socket.received({ id: "yoga", owner_id: 7, data: { text: "Lights off" } });
+out.shared_tile.from_hearth_owner = yogaText();
+globalThis.__socket.received({ id: "yoga", owner_id: 99, data: { text: "Someone else" } });
+out.shared_tile.from_stranger = yogaText();
+globalThis.__socket.received({ id: "garage", owner_id: 1, data: { text: "Not your garage" } });
+out.shared_tile.other_tile_from_spell_owner = face().text;
 
 // ---- a connected list's items ----
 //

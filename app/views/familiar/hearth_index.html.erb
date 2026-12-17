@@ -65,6 +65,14 @@
             <% end %>
             <span class="familiar-hearth-card-opening" aria-hidden="true">Opening…</span>
           <% end %>
+          <%# A sign-in link that opens this hearth, for bin/tablet setup. %>
+          <% if b.user_id == current_user.id %>
+            <%= link_to device_login_path(to: familiar_hearth_thread_path(b)),
+                        class: "familiar-hearth-card-tablet",
+                        title: "Set up a tablet for this hearth" do %>
+              <i class="ti ti-fa-tablet" aria-hidden="true"></i>
+            <% end %>
+          <% end %>
         </div>
       <% end %>
     </div>

@@ -47,6 +47,13 @@ Rails.application.routes.draw do
     # extra path segment keeps them distinct, but the specific one leads.
     get  "/hearth/:conversation_id/manifest.webmanifest" => "familiar#hearth_manifest", as: :familiar_hearth_manifest
     get  "/hearth/:conversation_id" => "familiar#hearth", as: :familiar_hearth_thread
+    # The kitchen wall tablet: quick timers, keyboard-free recipes, the lights.
+    # On the Familiar host with the hearths, so the same worker keeps it offline.
+    get   "/kitchen"               => "kitchen#show",          as: :kitchen
+    get   "/kitchen/data"          => "kitchen#data",          as: :kitchen_data
+    patch "/kitchen/settings"      => "kitchen#settings",      as: :kitchen_settings
+    get   "/kitchen/hass_entities" => "kitchen#hass_entities", as: :kitchen_hass_entities
+    post  "/kitchen/sent/:key/taken" => "kitchen#taken",       as: :kitchen_sent_taken
   end
 
   post "tesla/api/1/vehicles/:vin/command/:command" => "vehicles#command"
@@ -102,6 +109,13 @@ Rails.application.routes.draw do
   post   "/familiar/hearth/spells/:id/press" => "familiar#press_hearth_spell", as: :familiar_press_hearth_spell
   # Managing them, from the hearth's settings: a button is a spell attached to it,
   # plus how it looks until the spell's own tile says otherwise.
+  # A hearth's enchantments, for running offline: what the tablet keeps a copy
+  # of, and the presses it already acted on, sent once it can reach the server.
+  # See Familiar::HearthOffline.
+  get    "/familiar/hearth/:conversation_id/enchantments" => "familiar/hearth_enchantments#show",
+    as: :familiar_hearth_enchantments
+  post   "/familiar/hearth/:conversation_id/enchantments/presses" => "familiar/hearth_enchantments#press",
+    as: :familiar_hearth_enchantment_presses
   get    "/familiar/hearth/spell_buttons"     => "familiar#hearth_spell_buttons", as: :familiar_hearth_spell_buttons
   post   "/familiar/hearth/spell_buttons"     => "familiar#create_hearth_spell_button"
   post   "/familiar/hearth/spell_buttons/order" => "familiar#order_hearth_spell_buttons", as: :familiar_hearth_spell_buttons_order
@@ -167,6 +181,9 @@ Rails.application.routes.draw do
   post   "/familiar/timers/:id/confirm" => "familiar/timers#confirm", as: :familiar_timer_confirm
   post   "/familiar/timers/:id/remaining" => "familiar/timers#remaining", as: :familiar_timer_remaining
   post   "/familiar/timers/:id/answer" => "familiar/timers#answer", as: :familiar_timer_answer
+  # The wall screen that started a timer reporting its end, made while it had no
+  # connection; the server runs what only it can, once.
+  post   "/familiar/timers/:id/ended" => "familiar/timers#ended", as: :familiar_timer_ended
   delete "/familiar/timers/:id" => "familiar/timers#destroy", as: :familiar_timer
   get    "/familiar/rituals"         => "familiar/rituals#index", as: :rituals
   post   "/familiar/rituals"         => "familiar/rituals#create"
@@ -913,6 +930,7 @@ Rails.application.routes.draw do
   get "p/:key" => "pages#short_link", as: :page_short_link
   resources :recipes, param: :friendly_id do
     post :export_to_list, on: :member
+    post :send_to_kitchen, on: :member
     get :print, on: :collection
   end
 

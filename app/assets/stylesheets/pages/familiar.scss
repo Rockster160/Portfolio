@@ -10133,6 +10133,21 @@ $hearth-cell-max: 200px;
   width: 100%;
   box-sizing: border-box;
 }
+// Faint, in the card's corner: setting up a wall tablet is rare.
+.familiar-hearth-card-tablet {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  color: var(--bs-muted);
+  opacity: 0.45;
+  font-size: 15px;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+}
 // The card that was tapped, while its hearth loads: held in the accent with the
 // pet hopping and a line saying so, the rest stepped back, so the press is
 // visibly taken however long the hearth takes to arrive.
@@ -10266,4 +10281,71 @@ $hearth-cell-max: 200px;
   to {
     width: 94%;
   }
+}
+
+// The hearth's queue badge (chore_hearth.js#paintQueueBadge): presses waiting to
+// be sent, faint beside the sound toggle, amber once one was turned down.
+.ctr-familiar .familiar-app .familiar-hearth-queue-badge {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 18px);
+  right: calc(env(safe-area-inset-right) + 140px);
+  z-index: 6;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.25);
+  color: rgba(255, 255, 255, 0.45) !important;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  cursor: pointer;
+
+  &[data-failed="true"] {
+    border-color: rgba(245, 158, 11, 0.6);
+    color: rgba(245, 158, 11, 0.85) !important;
+  }
+}
+
+.ctr-familiar .familiar-modal.familiar-hearth-queue {
+  width: 90vw;
+  max-width: 420px;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.familiar-hearth-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.familiar-hearth-queue-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+
+  &[data-failed="true"] {
+    background: rgba(245, 158, 11, 0.12);
+  }
+}
+
+.familiar-hearth-queue-when {
+  font-size: 12px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.familiar-hearth-queue-why {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: rgb(245, 158, 11);
 }

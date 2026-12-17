@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_16_070929) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_16_223313) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1870,6 +1870,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_16_070929) do
     t.index ["user_id", "key"], name: "index_omens_on_one_open_per_key", unique: true, where: "(status = 0)"
     t.index ["user_id", "status", "last_raised_at"], name: "index_omens_on_user_id_and_status_and_last_raised_at"
     t.index ["user_id"], name: "index_omens_on_user_id"
+  end
+
+  create_table "once_keys", force: :cascade do |t|
+    t.text "key", null: false
+    t.datetime "created_at", null: false
+    t.index ["key"], name: "index_once_keys_on_key", unique: true
   end
 
   create_table "oracles", force: :cascade do |t|

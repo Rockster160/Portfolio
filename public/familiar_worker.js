@@ -42,6 +42,10 @@ const SHELL_PATHS = ["/", "/kiosk"];
 // hearth, and neither is `/hearth/4/anything`.
 const HEARTH_THREAD_RE = /^\/hearth\/\d+$/;
 
+// Other wall screens kept the same way as a hearth: once opened, never
+// prewarmed, since only the tablet that shows one needs it.
+const OPENED_SHELL_PATHS = ["/kitchen"];
+
 // Cheap structural validation: the real Familiar shell always carries
 // `<meta name="familiar-shell" content="ok">` (rendered from show.html.erb).
 // A 200 OK that isn't actually our shell — a wrong-controller render,
@@ -181,7 +185,11 @@ async function refreshShell(path, requestUrl = path) {
 }
 
 function isShellPathname(pathname) {
-  return SHELL_PATHS.includes(pathname) || HEARTH_THREAD_RE.test(pathname);
+  return (
+    SHELL_PATHS.includes(pathname) ||
+    OPENED_SHELL_PATHS.includes(pathname) ||
+    HEARTH_THREAD_RE.test(pathname)
+  );
 }
 
 // The shells this device keeps: the prewarmed ones plus every hearth it has

@@ -690,6 +690,31 @@ RSpec.describe "Familiar chore hearth", type: :request do
       expect(item).to include("name" => "Fed", "icon" => "🍖", "icon_kind" => "emoji", "monitor" => "whisper-btn-fed")
     end
 
+    # A queued press can land days late and arrive twice; it casts once, saying
+    # when it was pressed.
+    it "casts once for a press sent twice, with when it was pressed", :aggregate_failures do
+      allow(Arcana::Casting).to receive(:async_call)
+      pressed = 3.hours.ago.change(usec: 0)
+      stamp = { at: pressed.iso8601, elapsed_ms: 5, boot_id: "b", trusted: true }
+
+      2.times {
+        post "/familiar/hearth/spells/#{button.id}/press",
+          params: { client_mutation_id: "spell-1", client_pressed_at: stamp }, as: :json
+      }
+
+      expect(response).to have_http_status(:ok)
+      expect(Arcana::Casting).to have_received(:async_call).once.with(
+        user, spell.code, { "execute" => true, "pressed_at" => pressed.iso8601 }, anything,
+      )
+    end
+
+    it "names the owner of a spell shared with the hearth's owner, whose tile it wears" do
+      housemate = create(:user)
+      spell.update!(user: housemate)
+
+      expect(button.reload.hearth_item[:spell_owner_id]).to eq(housemate.id)
+    end
+
     it "has no tile when its spell isn't a monitor" do
       spell.update!(attunement: "incant:fed")
 
@@ -1041,6 +1066,20 @@ RSpec.describe "Familiar chore hearth", type: :request do
       summons = summonses.sole
       expect(summons.params).to include("chore_id" => chore.id, "completion_id" => stand_in.id)
       expect(Familiar::SummonsDelivery).to have_received(:post!).with(user, summons)
+    end
+
+    # The hearth's queue sends a press again when its answer was lost.
+    it "asks once for a press sent twice, answering the repeat with the first stand-in" do
+      ask_who!
+      2.times {
+        post "/chores/items/#{chore.id}/completion", params: {
+          client_completed_at: pressed_at.iso8601, hearth_id: thread.id, client_mutation_id: "press-1",
+        }
+      }
+
+      expect(response.parsed_body["deduped"]).to be(true)
+      expect(chore.chore_completions.count).to eq(1)
+      expect(summonses.count).to eq(1)
     end
 
     it "offers the chore's assignee first" do

@@ -1,0 +1,561 @@
+// The kitchen wall tablet (/kitchen). Dark, big targets, nothing that needs a
+// keyboard. Timers down the left, recipes on the right with their tabs along
+// the bottom, the lights and controls along the top.
+
+html.html-ctr-kitchen,
+body.ctr-kitchen {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #0b1220;
+}
+
+.kb-app {
+  --kb-bg:        #0b1220;
+  --kb-surface:   #131d31;
+  --kb-surface-2: #1b2842;
+  --kb-line:      #263655;
+  --kb-text:      #e6edf7;
+  --kb-muted:     #8a9bb6;
+  --kb-accent:    #5aa9ff;
+  --kb-ring:      #ff9f43;
+  --kb-stop:      #ff6b6b;
+
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  background: var(--kb-bg);
+  color: var(--kb-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.35;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+}
+
+// ---- top bar ----------------------------------------------------------------
+
+.kb-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--kb-line);
+}
+
+.kb-whose {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-line);
+}
+
+.kb-whose-choice {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--kb-muted);
+
+  &[aria-checked="true"] {
+    background: var(--kb-surface-2);
+    color: var(--kb-text);
+    box-shadow: inset 0 0 0 1px var(--kb-accent);
+  }
+}
+
+.kb-lights {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.kb-light {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 1px solid var(--kb-line);
+  background: var(--kb-surface);
+  color: var(--kb-muted);
+  text-transform: capitalize;
+  white-space: nowrap;
+
+  &[aria-pressed="true"] {
+    color: #1b1300;
+    background: #ffd36b;
+    border-color: #ffd36b;
+  }
+}
+
+.kb-bar-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.kb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--kb-muted);
+  font-size: 26px;
+
+  &:active {
+    background: var(--kb-surface-2);
+  }
+}
+
+.kb-faint {
+  opacity: 0.55;
+}
+
+.kb-queue {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-line);
+  background: var(--kb-surface);
+  color: var(--kb-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+
+  &[data-loud="true"] {
+    color: var(--kb-ring);
+    border-color: var(--kb-ring);
+  }
+}
+
+// ---- layout -----------------------------------------------------------------
+
+.kb-main {
+  display: grid;
+  grid-template-columns: minmax(260px, 34%) 1fr;
+  min-height: 0;
+}
+
+.kb-timers {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  overflow-y: auto;
+  border-right: 1px solid var(--kb-line);
+}
+
+.kb-running,
+.kb-quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.kb-running {
+  grid-template-columns: 1fr;
+}
+
+// ---- tiles ------------------------------------------------------------------
+
+.kb-tile {
+  --kb-tile-accent: var(--kb-accent);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 96px;
+  padding: 12px 14px;
+  overflow: hidden;
+  border: 1px solid var(--kb-line);
+  border-radius: 16px;
+  background: var(--kb-surface);
+  text-align: left;
+
+  &:active {
+    background: var(--kb-surface-2);
+  }
+}
+
+.kb-tile-name {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.kb-tile-meta {
+  min-height: 1.2em;
+  color: var(--kb-muted);
+  font-size: 15px;
+}
+
+.kb-tile-time {
+  margin-top: auto;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-tile-accent);
+}
+
+.kb-small {
+  min-height: 76px;
+
+  .kb-tile-name { font-size: 17px; }
+  .kb-tile-time { font-size: 18px; }
+}
+
+.kb-run {
+  min-height: 110px;
+
+  .kb-tile-time {
+    font-size: 40px;
+    font-weight: 300;
+  }
+
+  &[data-state="paused"] .kb-tile-time {
+    color: var(--kb-muted);
+  }
+
+  &[data-state="ringing"] {
+    border-color: var(--kb-ring);
+    animation: kb-ring 1s ease-in-out infinite;
+
+    .kb-tile-time { color: var(--kb-ring); }
+  }
+}
+
+.kb-tile-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.06);
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--kb-tile-accent);
+    transition: width 0.5s linear;
+  }
+}
+
+@keyframes kb-ring {
+  0%, 100% { background: var(--kb-surface); }
+  50% { background: #3a2410; }
+}
+
+// ---- recipes ----------------------------------------------------------------
+
+.kb-recipes {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.kb-panes {
+  display: grid;
+  grid-template-columns: 1fr;
+  min-height: 0;
+
+  &[data-count="2"] {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.kb-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  & + & {
+    border-left: 1px solid var(--kb-line);
+  }
+
+  h3 {
+    margin: 14px 0 6px;
+    color: var(--kb-muted);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+}
+
+.kb-pane-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.kb-pane-title {
+  flex: 1;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.kb-pane-facts {
+  color: var(--kb-muted);
+  font-size: 15px;
+}
+
+.kb-pane-timers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+
+.kb-ingredients {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--kb-line);
+
+    &[data-struck="true"] {
+      color: var(--kb-muted);
+      text-decoration: line-through;
+    }
+  }
+}
+
+.kb-steps {
+  margin: 0;
+  padding-left: 1.4em;
+
+  li {
+    padding: 6px 0;
+    font-size: 20px;
+  }
+}
+
+.kb-tabs {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px 12px;
+  overflow-x: auto;
+  border-top: 1px solid var(--kb-line);
+}
+
+.kb-tab {
+  max-width: 260px;
+  min-height: 48px;
+  padding: 0 18px;
+  overflow: hidden;
+  border: 1px solid var(--kb-line);
+  border-radius: 12px;
+  background: var(--kb-surface);
+  color: var(--kb-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &[aria-pressed="true"] {
+    color: var(--kb-text);
+    border-color: var(--kb-accent);
+  }
+}
+
+.kb-browse {
+  padding: 14px 18px;
+  overflow-y: auto;
+}
+
+.kb-browse-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.kb-browse-title {
+  flex: 1;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.kb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.kb-group-tile .kb-tile-meta {
+  margin-top: auto;
+}
+
+.kb-empty,
+.kb-muted {
+  color: var(--kb-muted);
+}
+
+// ---- sheets -----------------------------------------------------------------
+
+.kb-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.kb-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 92vw;
+  max-width: 620px;
+  max-height: 86vh;
+  padding: 18px;
+  overflow-y: auto;
+  border: 1px solid var(--kb-line);
+  border-radius: 18px;
+  background: var(--kb-surface);
+}
+
+.kb-sheet-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.kb-sheet-title {
+  flex: 1;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.kb-sheet-time {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-sheet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.kb-field-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--kb-muted);
+  font-size: 15px;
+}
+
+.kb-info {
+  cursor: help;
+  opacity: 0.7;
+}
+
+.kb-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--kb-line);
+  border-radius: 12px;
+  background: var(--kb-surface-2);
+  color: var(--kb-text);
+  text-decoration: none;
+
+  &[aria-pressed="true"] {
+    border-color: var(--kb-accent);
+    box-shadow: inset 0 0 0 1px var(--kb-accent);
+  }
+
+  &[aria-busy="true"] {
+    opacity: 0.5;
+  }
+
+  &[data-failed="true"] {
+    border-color: var(--kb-stop);
+  }
+}
+
+.kb-chip-stop {
+  color: var(--kb-stop);
+}
+
+.kb-sheet-done {
+  align-self: flex-end;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--kb-accent);
+  color: #04101f !important;
+  font-weight: 600;
+}
+
+.kb-queue-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--kb-line);
+
+    span:first-child { flex: 1; }
+  }
+}
+
+// ---- soft-off ---------------------------------------------------------------
+
+.kb-cover {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+  cursor: none;
+
+  // The tap that woke it is still landing: see-through, still catching it.
+  &[data-waking="true"] {
+    background: transparent;
+  }
+}
+
+.ctr-kitchen .familiar-reload-countdown-btn {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+}

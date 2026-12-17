@@ -51,14 +51,17 @@ class HearthSpellButton < ApplicationRecord
   # is the tile its spell answers on, when it has one: the hearth listens there
   # and wears the `icon` and `label` the spell says it has right now (a toggle
   # showing what pressing it will do), the way the PWA's tile does.
+  # `spell_owner_id` lets that tile's broadcasts through when the spell is one
+  # shared with the hearth's owner rather than theirs.
   def hearth_item
     {
-      kind:       :spell,
-      id:         id,
-      name:       label,
-      short_name: label,
-      color:      color.presence,
-      monitor:    monitor_channel,
+      kind:           :spell,
+      id:             id,
+      name:           label,
+      short_name:     label,
+      color:          color.presence,
+      monitor:        monitor_channel,
+      spell_owner_id: spell&.user_id,
     }.merge(Familiar::HearthIcon.fields(icon))
   end
 
