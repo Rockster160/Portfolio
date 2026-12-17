@@ -5,8 +5,8 @@
 # Carlos as a contact" both land on the one Carlos.
 Familiar::Talents.register(
   name:        :add_contact,
-  summary:     "Save a NEW person or place to their contacts, with its address, phone or email - " \
-               "or a new address onto a contact they already have.",
+  summary:     "Save a NEW person or place to their contacts, with its address, phone, email or " \
+               "notes - or add an address or a note to a contact they already have.",
   description: <<~TXT,
     Save someone or somewhere to their contacts: "add Whit as a contact,
     1234 E Main St, Sandy", "save the Riverton DMV's address, it's 12830 S
@@ -18,6 +18,12 @@ Familiar::Talents.register(
     several ("work", "Riverton"); leave it off otherwise. `phone` and `email`
     only when they gave them.
 
+    `notes` is anything worth remembering about them in their own words -
+    "no shellfish", "allergic to peanuts", "hates being called Bob". A note
+    on its own is enough: "remember Dana is vegetarian" saves just the note.
+    It's added to whatever notes the contact already has, never in place of
+    them.
+
     A name that's already in their contacts gets the address added to that
     contact - there is never a second contact with the same name.
   TXT
@@ -27,20 +33,22 @@ Familiar::Talents.register(
     label:   { type: :string, required: false, description: "Which address this is, when it needs telling apart" },
     phone:   { type: :string, required: false, description: "Phone number, only when given" },
     email:   { type: :string, required: false, description: "Email address, only when given" },
+    notes:   { type: :string, required: false, description: "Something to remember about them, like a dietary restriction" },
   },
   confirm:     ->(payload, ctx) {
     name   = payload[:name].to_s.strip
     lines  = payload[:address].to_s.split("\n").map { |line| line.squish.delete_suffix(",") }
     street = lines.compact_blank.join(", ").presence
+    note   = payload[:notes].to_s.strip.presence
     raise "no name to save the contact under" if name.blank?
-    raise "nothing to save for #{name}" if [street, payload[:phone], payload[:email]].all?(&:blank?)
+    raise "nothing to save for #{name}" if [street, payload[:phone], payload[:email], note].all?(&:blank?)
 
     existing = ctx.user.contacts.name_find(name)
     if existing && street && existing.addresses.exists?(["street ILIKE ?", street])
       raise "#{existing.name} already has #{street} saved"
     end
 
-    detail = [street, payload[:phone].presence, payload[:email].presence].compact.join(" · ")
+    detail = [street, payload[:phone].presence, payload[:email].presence, note].compact.join(" · ")
     summary = (
       if existing
         "Add #{detail} to #{existing.name}?"
@@ -49,10 +57,11 @@ Familiar::Talents.register(
       end
     )
 
-    { summary: summary, resolved: { name: existing&.name || name, address: street, contact_id: existing&.id } }
+    resolved = { name: existing&.name || name, address: street, notes: note, contact_id: existing&.id }
+    { summary: summary, resolved: resolved }
   },
   label:       ->(payload, _ctx) {
-    sub = [payload[:address], payload[:phone], payload[:email]].compact_blank.join("\n")
+    sub = [payload[:address], payload[:phone], payload[:email], payload[:notes]].compact_blank.join("\n")
     { title: "👤 #{payload[:name]}", sub: sub.presence || "contact" }
   },
   merge_key:   ->(payload) { "add_contact:#{payload[:name].to_s.downcase.strip}" },
@@ -65,6 +74,10 @@ Familiar::Talents.register(
     contact ||= ctx.user.contacts.create!(name: payload[:name])
 
     updates = { phone: payload[:phone].presence, email: payload[:email].presence }.compact
+    note = payload[:notes].to_s.strip.presence
+    if note && contact.notes.to_s.downcase.exclude?(note.downcase)
+      updates[:notes] = [contact.notes.presence, note].compact.join("\n")
+    end
     contact.update!(updates) if updates.any?
 
     if payload[:address].present?

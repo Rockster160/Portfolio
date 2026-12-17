@@ -74,6 +74,34 @@ RSpec.describe "Familiar contact talents" do
       )
     end
 
+    it "saves a contact with only a note" do
+      add(name: "Dana", notes: "vegetarian")
+
+      expect(user.contacts.find_by(name: "Dana").notes).to eq("vegetarian")
+    end
+
+    it "names the note when asking" do
+      expect(confirm(name: "Dana", phone: "8015550134", notes: "no shellfish")[:summary]).to eq(
+        "Add Dana to contacts with 8015550134 · no shellfish?",
+      )
+    end
+
+    it "adds a note under the ones a contact already has" do
+      user.contacts.create!(name: "Carlos", notes: "allergic to peanuts")
+
+      add(name: "carlos", notes: "no shellfish")
+
+      expect(user.contacts.find_by(name: "Carlos").notes).to eq("allergic to peanuts\nno shellfish")
+    end
+
+    it "doesn't repeat a note the contact already has" do
+      user.contacts.create!(name: "Carlos", notes: "Allergic to peanuts")
+
+      add(name: "Carlos", notes: "allergic to peanuts")
+
+      expect(user.contacts.find_by(name: "Carlos").notes).to eq("Allergic to peanuts")
+    end
+
     it "needs something to save beyond the name" do
       expect { confirm(name: "Whit") }.to raise_error(/nothing to save/)
     end

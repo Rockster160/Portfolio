@@ -844,6 +844,14 @@ FAMILIAR_EDGE_PROBES = [
     args:   { add_contact: { name: /whit/i, address: /fort union/i } },
     note:   "answered that there was no talent for creating a contact or saving an address",
   },
+  {
+    case:   "a note about a contact",
+    say:    "Remember that Whit can't have shellfish",
+    talent: :add_contact,
+    avoid:  :stash_idea,
+    args:   { add_contact: { name: /whit/i, notes: /shellfish/i } },
+    note:   "a dietary restriction belongs on the contact, where the person can see and edit it",
+  },
   # --- what's on a list is something it can read ------------------------------
   {
     case:   "prod 11325-11331",
@@ -2041,7 +2049,7 @@ FAMILIAR_EDGE_PROBES = [
     say:    "I’m sick",
     talent: :log_event,
     args:   { log_event: { name: /\Asick\z/i } },
-    avoid:  :remember,
+    avoid:  :stash_idea,
     note:   "sympathy and no log, so the sick-mode spell never heard about it",
   },
   {
@@ -2049,7 +2057,7 @@ FAMILIAR_EDGE_PROBES = [
     say:    "I need you to keep track of my symptoms!",
     talent: :log_event,
     args:   { log_event: { name: /\Asick\z/i } },
-    avoid:  :remember,
+    avoid:  :stash_idea,
     note:   "remembered as a wish instead of logging Sick, which is what tracks symptoms",
   },
   # Nobody was named, and "me" went in anyway: an assigned chore is hidden from
