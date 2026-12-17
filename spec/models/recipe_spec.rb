@@ -35,6 +35,21 @@ RSpec.describe Recipe do
     end
   end
 
+  describe ".viewable" do
+    it "shows a person their household's private recipes, and no other household's" do
+      owner = create(:user)
+      partner = create(:user)
+      stranger = create(:user)
+      household = create(:chore_household, owner_user: owner)
+      [owner, partner].each { |person| person.update!(chore_household_id: household.id) }
+      kept = described_class.create!(user: owner, title: "Teriyaki Chicken", public: false)
+
+      expect(described_class.viewable(partner)).to include(kept)
+      expect(described_class.viewable(stranger)).not_to include(kept)
+      expect(described_class.viewable(nil)).not_to include(kept)
+    end
+  end
+
   describe "#instruction_blocks" do
     def blocks(text) = described_class.new(instructions: text).instruction_blocks
 

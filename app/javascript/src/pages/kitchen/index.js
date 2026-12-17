@@ -28,6 +28,8 @@ import { iconNode } from "../familiar/chore_hearth";
 import { rowHandle, sortableRows } from "../familiar/hearth_spell_buttons";
 import { bindIconStack, IconPool } from "../../icon_stack";
 import { createKitchenTimers } from "./timers";
+import { parseDuration, formatDurationShort } from "../timers/duration";
+import { DURATION_PLACEHOLDER, durationRead } from "../familiar/ritual_step";
 import {
   clock,
   isIdle,
@@ -60,6 +62,17 @@ const ADJUSTMENTS = [
   { label: "+1m", seconds: 60 },
   { label: "+5m", seconds: 300 },
 ];
+// What the new-timer sheet's buttons add or take away, no keyboard needed.
+const CUSTOM_STEPS = [
+  { label: "1m", seconds: 60 },
+  { label: "5m", seconds: 300 },
+  { label: "30m", seconds: 1800 },
+  { label: "1h", seconds: 3600 },
+];
+const CUSTOM_MOST = 24 * 3600;
+// A held step button repeats: first after this long, then this often.
+const REPEAT_AFTER_MS = 450;
+const REPEAT_EVERY_MS = 140;
 const TIMER_COLOR = "#FF9F43";
 const QUICK_COLOR = "#5AA9FF";
 const BUTTON_COLORS = ["#F5B83D", "#FF8A5B", "#F25F7A", "#B27CF2", "#5AA9FF", "#2EC4B6", "#7BD389", "#94A3B8"];
@@ -153,6 +166,22 @@ function boot() {
     storage.setItem(BOARD_KEY, JSON.stringify(board));
   }
 
+  // The server answers every change to the pad with the whole of it.
+  function keepPad(saved) {
+    keepBoard({ quick_timers: saved.quick_timers, buttons: saved.buttons, pad_order: saved.pad_order });
+  }
+
+  // Quick timers and buttons in the one order they were dragged into; a copy
+  // of the board from before there was one has the timers first.
+  function padItems() {
+    const order = board.pad_order || [];
+    const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
+    return [
+      ...(board.quick_timers || []).map((quick) => ({ key: `quick:${quick.id}`, quick })),
+      ...(board.buttons || []).map((button) => ({ key: `button:${button.id}`, button })),
+    ].sort((a, b) => rank(a.key) - rank(b.key));
+  }
+
   async function refreshBoard() {
     try {
       const res = await fetch(app.dataset.dataUrl, {
@@ -222,9 +251,11 @@ function boot() {
 
   // ---- the pad: timers and buttons ------------------------------------------
   //
-  // One grid of Hearth circles: running timers first, soonest done first, then
-  // the quick timers, then the buttons. Each cell is kept and repainted in
-  // place, so a tap is never lost to a redraw under the finger.
+  // One grid of Hearth circles: the + for a timer of any length, running
+  // timers soonest done first, the pinned recipes' timers, then the quick
+  // timers and buttons in the order they were arranged in. Each cell is kept
+  // and repainted in place, so a tap is never lost to a redraw under the
+  // finger.
 
   const timers = createKitchenTimers({
     timersUrl: app.dataset.timersUrl,
@@ -364,6 +395,31 @@ function boot() {
     return built.node;
   }
 
+  function addCell() {
+    const built = cell({
+      kind:  "add",
+      title: "Timer",
+      color: TIMER_COLOR,
+      face:  el("span", { class: "familiar-hearth-icon" }, icon("ti-mdi-plus")),
+    });
+    pressable(built.circle, { onTap: openCustomSheet });
+    return built.node;
+  }
+
+  // A pinned recipe's timer, in its pin's color, there only while it's pinned.
+  function pinnedCell({ timer, color, recipe }) {
+    const built = cell({
+      kind:  "quick",
+      title: timer.name,
+      color,
+      face:  words(lengthLabel(timer.seconds), "kb-face-length"),
+      badge: timer.temperature || null,
+    });
+    built.node.querySelector(".kb-cell-note").textContent = recipe;
+    pressable(built.circle, { onTap: () => startTimer(timer) });
+    return built.node;
+  }
+
   function buttonCell(button) {
     const face = button.icon
       ? iconNode(button)
@@ -396,17 +452,21 @@ function boot() {
 
   function renderPad() {
     const list = timers.all().sort((a, b) => remainingMs(a, now()) - remainingMs(b, now()));
-    const wanted = [];
+    const wanted = [keep("add", "add", addCell)];
     list.forEach((timer) => {
       const node = keep(`timer:${timer.key}`, `${timer.name}`, () => runningCell(timer));
       paintRunning(node, timer);
       wanted.push(node);
     });
-    (board.quick_timers || []).forEach((quick) => {
-      wanted.push(keep(`quick:${quick.id}`, JSON.stringify(quick), () => quickCell(quick)));
+    pinnedTimers().forEach((pinned) => {
+      wanted.push(keep(pinned.key, JSON.stringify(pinned), () => pinnedCell(pinned)));
     });
-    (board.buttons || []).forEach((button) => {
-      const node = keep(`button:${button.id}`, JSON.stringify(button), () => buttonCell(button));
+    padItems().forEach(({ key, quick, button }) => {
+      if (quick) {
+        wanted.push(keep(key, JSON.stringify(quick), () => quickCell(quick)));
+        return;
+      }
+      const node = keep(key, JSON.stringify(button), () => buttonCell(button));
       paintButton(node, button);
       wanted.push(node);
     });
@@ -478,9 +538,7 @@ function boot() {
     };
     timerSheet.replaceChildren(el("div", { class: "kb-sheet" }, [
       sheetHead(timer.name, el("span", { class: "kb-sheet-time", "data-kb-sheet-time": true })),
-      el("div", { class: "kb-adjust" }, ADJUSTMENTS.map((step) =>
-        el("button", { type: "button", class: "kb-btn", text: step.label, onclick: adjust(step.seconds) }),
-      )),
+      el("div", { class: "kb-adjust" }, ADJUSTMENTS.map((step) => repeatButton(step.label, adjust(step.seconds)))),
       el("div", { class: "kb-sheet-actions" }, [
         state === "paused"
           ? el("button", { type: "button", class: "kb-btn", onclick: () => timers.resume(key) }, [icon("ti-mdi-play"), "Resume"])
@@ -499,6 +557,77 @@ function boot() {
     ]));
     timerSheet.hidden = false;
     paintSheet();
+  }
+
+  // A step button that goes again and again while it's held, so a long
+  // timer is a few seconds' hold rather than dozens of taps.
+  function repeatButton(label, onStep) {
+    const node = el("button", { type: "button", class: "kb-btn kb-repeat", text: label });
+    let wait = null;
+    let again = null;
+    let pressed = false;
+    const stop = () => {
+      clearTimeout(wait);
+      clearInterval(again);
+    };
+    node.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      stop();
+      pressed = true;
+      onStep();
+      wait = setTimeout(() => {
+        again = setInterval(onStep, REPEAT_EVERY_MS);
+      }, REPEAT_AFTER_MS);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((type) => node.addEventListener(type, stop));
+    // The click after a press has already stepped; one without a press (a
+    // keyboard, a switch) steps once.
+    node.addEventListener("click", () => {
+      if (!pressed) onStep();
+      pressed = false;
+    });
+    node.addEventListener("contextmenu", (e) => e.preventDefault());
+    return node;
+  }
+
+  // ---- a timer of any length ----------------------------------------------
+
+  function openCustomSheet() {
+    let seconds = 0;
+    const readout = el("span", { class: "kb-custom-time" });
+    const start = el("button", {
+      type:    "button",
+      class:   "kb-btn kb-btn-primary",
+      onclick: () => {
+        if (!seconds) return;
+        startTimer({ name: lengthLabel(seconds), seconds });
+        closeSheet(timerSheet);
+      },
+    }, [icon("ti-mdi-play"), "Start"]);
+    const paint = () => {
+      readout.textContent = clock(seconds * 1000);
+      start.disabled = !seconds;
+    };
+    const change = (delta) => () => {
+      seconds = Math.min(CUSTOM_MOST, Math.max(0, seconds + delta));
+      paint();
+    };
+    const row = (sign) => el("div", { class: "kb-custom-steps" }, CUSTOM_STEPS.map((step) =>
+      repeatButton(`${sign > 0 ? "+" : "−"}${step.label}`, change(sign * step.seconds)),
+    ));
+    sheetKey = null;
+    timerSheet.replaceChildren(el("div", { class: "kb-sheet kb-custom" }, [
+      sheetHead("New timer"),
+      readout,
+      row(1),
+      row(-1),
+      el("div", { class: "kb-sheet-actions" }, [
+        el("button", { type: "button", class: "kb-btn", text: "Cancel", onclick: () => closeSheet(timerSheet) }),
+        start,
+      ]),
+    ]));
+    paint();
+    timerSheet.hidden = false;
   }
 
   function paintSheet() {
@@ -622,6 +751,19 @@ function boot() {
       tab.setAttribute("aria-pressed", String(Number(tab.dataset.id) === id));
     });
     showRecipe();
+  }
+
+  // Every timer of every pinned recipe, keyed so each is its own cell.
+  function pinnedTimers() {
+    return pins.flatMap((pinned) => {
+      const recipe = recipeById(pinned.id);
+      return (recipe?.timers || []).map((timer, index) => ({
+        key:    `pinned:${pinned.id}:${index}`,
+        timer,
+        color:  pinned.color,
+        recipe: recipe.title,
+      }));
+    });
   }
 
   function flipPin(id) {
@@ -920,6 +1062,7 @@ function boot() {
       tabsEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
     }
     showRecipe();
+    renderPad();
   }
 
   // ---- buttons ------------------------------------------------------------
@@ -1079,9 +1222,26 @@ function boot() {
     return el("div", { class: "kb-slider-row" }, [input, value]);
   }
 
-  function buttonRows() {
-    const list = el("div", { class: "kb-rows", "data-kb-button-rows": true }, (board.buttons || []).map((button) => {
-      const row = el("div", { class: "kb-row kb-button-row", "data-id": button.id }, [
+  function editButton(name, onclick) {
+    return el("button", { type: "button", class: "kb-icon-btn", title: "Edit", "aria-label": `Edit ${name}`, onclick }, icon("ti-mdi-pencil"));
+  }
+
+  // The quick timers and the buttons as one list, in the pad's order, either
+  // kind dragged anywhere in it.
+  function padRows() {
+    const list = el("div", { class: "kb-rows" }, padItems().map(({ key, quick, button }) => {
+      if (quick) {
+        return el("div", { class: "kb-row kb-button-row", "data-key": key }, [
+          rowHandle(),
+          el("span", { class: "kb-row-swatch", style: `--swatch:${quick.color || QUICK_COLOR}` }, icon("ti-mdi-timer")),
+          el("span", { class: "kb-row-text" }, [
+            el("span", { class: "kb-row-label", text: quick.name }),
+            el("span", { class: "kb-row-sub", text: [quick.temperature, lengthLabel(quick.seconds)].filter(Boolean).join(" · ") }),
+          ]),
+          editButton(quick.name, () => openQuickEditor(quick)),
+        ]);
+      }
+      return el("div", { class: "kb-row kb-button-row", "data-key": key }, [
         rowHandle(),
         el("span", { class: "kb-row-swatch", style: `--swatch:${button.color}` }, button.icon
           ? iconNode(button)
@@ -1090,15 +1250,13 @@ function boot() {
           el("span", { class: "kb-row-label", text: button.name }),
           el("span", { class: "kb-row-sub", text: button.entity_id }),
         ]),
-        el("button", { type: "button", class: "kb-icon-btn", title: "Edit", "aria-label": `Edit ${button.name}`, onclick: () => openEditor(button) }, icon("ti-mdi-pencil")),
+        editButton(button.name, () => openEditor(button)),
       ]);
-      return row;
     }));
     sortableRows(list, ".kb-button-row", async (rows) => {
-      const ids = rows.map((row) => row.dataset.id);
+      const keys = rows.map((row) => row.dataset.key);
       try {
-        const saved = await send(`${app.dataset.buttonsUrl}/order`, { method: "POST", body: { ids } });
-        keepBoard({ buttons: saved.buttons });
+        keepPad(await send(app.dataset.padOrderUrl, { method: "POST", body: { keys } }));
         renderPad();
       } catch (_) {
         openSettings();
@@ -1106,7 +1264,10 @@ function boot() {
     });
     return el("div", {}, [
       list,
-      el("button", { type: "button", class: "kb-btn kb-add", onclick: () => openEditor(null) }, [icon("ti-mdi-plus"), "Add a button"]),
+      el("div", { class: "kb-add-row" }, [
+        el("button", { type: "button", class: "kb-btn kb-add", onclick: () => openQuickEditor(null) }, [icon("ti-mdi-timer"), "Add a timer"]),
+        el("button", { type: "button", class: "kb-btn kb-add", onclick: () => openEditor(null) }, [icon("ti-mdi-plus"), "Add a button"]),
+      ]),
     ]);
   }
 
@@ -1117,8 +1278,8 @@ function boot() {
       sheetHead("Kitchen"),
       section(
         "Buttons",
-        "Each one runs something in Home Assistant, straight from this tablet. Hold the grip to move one.",
-        buttonRows(),
+        "Quick timers, and buttons that run something in Home Assistant straight from this tablet, in the order they sit on the pad. Hold the grip to move one.",
+        padRows(),
       ),
       household.length > 1 ? section(
         "Timers can go to",
@@ -1134,11 +1295,6 @@ function boot() {
         "Screen off after",
         "With nothing touched and no timer running, the screen goes black. Nothing stops; a tap brings it back.",
         softOffSlider(),
-      ),
-      section(
-        "Quick timers",
-        "A temperature in the name, like “Pizza 425°”, shows on the circle.",
-        el("a", { class: "kb-btn", href: board.edit_url || "/timers" }, [icon("ti-mdi-pencil"), "Edit quick timers"]),
       ),
       doneButton(settingsSheet),
     ]));
@@ -1294,7 +1450,7 @@ function boot() {
         method: editing ? "PATCH" : "POST",
         body:   { button: { name: editorName.value.trim(), icon: editorIcon.value, color, entity_id: entity.entity_id } },
       });
-      keepBoard({ buttons: saved.buttons });
+      keepPad(saved);
       watchButtons();
       renderPad();
       closeEditor();
@@ -1310,7 +1466,7 @@ function boot() {
     if (!editing) return;
     try {
       const saved = await send(`${app.dataset.buttonsUrl}/${encodeURIComponent(editing.id)}`, { method: "DELETE" });
-      keepBoard({ buttons: saved.buttons });
+      keepPad(saved);
       renderPad();
       closeEditor();
     } catch (error) {
@@ -1318,6 +1474,84 @@ function boot() {
       editorError.hidden = false;
     }
   });
+
+  // ---- a quick timer's editor ---------------------------------------------
+
+  const quickSheet = app.querySelector("[data-kb-quick-editor]");
+
+  function closeQuickEditor() {
+    quickSheet.hidden = true;
+    openSettings();
+  }
+
+  quickSheet.addEventListener("click", (e) => {
+    if (e.target === quickSheet) closeQuickEditor();
+  });
+
+  function openQuickEditor(quick) {
+    const name = el("input", { type: "text", class: "kb-input", maxlength: "40", placeholder: "Pizza 425°" });
+    name.value = quick ? quick.label || "" : "";
+    const length = el("input", { type: "text", class: "kb-input", placeholder: DURATION_PLACEHOLDER });
+    length.value = quick ? formatDurationShort(quick.seconds) : "";
+    const read = el("span", { class: "familiar-arg-read" });
+    const paintRead = () => {
+      read.textContent = durationRead(length.value);
+      read.dataset.unreadable = String(!!length.value.trim() && parseDuration(length.value.trim()) == null);
+    };
+    length.addEventListener("input", paintRead);
+    paintRead();
+    const error = el("p", { class: "kb-error", hidden: true });
+    const save = el("button", { type: "submit", class: "kb-btn kb-btn-primary", text: "Save" });
+    const fail = (message) => {
+      error.textContent = message;
+      error.hidden = false;
+    };
+    const remove = async () => {
+      try {
+        keepPad(await send(`${app.dataset.quickTimersUrl}/${encodeURIComponent(quick.id)}`, { method: "DELETE" }));
+        renderPad();
+        closeQuickEditor();
+      } catch (problem) {
+        fail(problem.message);
+      }
+    };
+    const form = el("form", { class: "kb-sheet kb-editor basic", autocomplete: "off" }, [
+      el("div", { class: "kb-sheet-head" }, el("span", { class: "kb-sheet-title", text: quick ? "Edit timer" : "New timer" })),
+      el("label", { class: "kb-field" }, [
+        el("span", { class: "kb-field-label" }, ["Name", info("A temperature in the name, like “Pizza 425°”, shows on the circle.")]),
+        name,
+      ]),
+      el("label", { class: "kb-field" }, [el("span", { class: "kb-field-label", text: "Length" }), length, read]),
+      error,
+      el("div", { class: "kb-sheet-actions" }, [
+        quick ? el("button", { type: "button", class: "kb-btn kb-btn-danger", text: "Delete", onclick: remove }) : null,
+        el("button", { type: "button", class: "kb-btn", text: "Cancel", onclick: closeQuickEditor }),
+        save,
+      ]),
+    ]);
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const seconds = parseDuration(length.value.trim());
+      if (!seconds) {
+        fail("Give the timer a length, like 12m.");
+        return;
+      }
+      save.disabled = true;
+      try {
+        const url = quick ? `${app.dataset.quickTimersUrl}/${encodeURIComponent(quick.id)}` : app.dataset.quickTimersUrl;
+        keepPad(await send(url, { method: quick ? "PATCH" : "POST", body: { name: name.value.trim(), seconds } }));
+        renderPad();
+        closeQuickEditor();
+      } catch (problem) {
+        fail(problem.message);
+      } finally {
+        save.disabled = false;
+      }
+    });
+    quickSheet.replaceChildren(form);
+    closeSheet(settingsSheet);
+    quickSheet.hidden = false;
+  }
 
   // ---- the queue ----------------------------------------------------------
 

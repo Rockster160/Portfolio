@@ -726,14 +726,14 @@ html.html-ctr-kitchen.dark-mode body {
 
 // ---- timers and buttons (the bottom half) ---------------------------------------
 //
-// The Hearth's pad and cells, sized for the bottom half: the pad is as tall as
-// what's in it, up to just under half the screen, and scrolls past that.
+// The Hearth's pad and cells, along the bottom of the screen, scrolling when
+// there are more than fit.
 
 .kb-app .kb-pad {
-  // Half the screen whatever is in it, so a run of timers has room, with the
-  // circles small enough for seven across.
+  // The bottom 30% of the screen whatever is in it, leaving the recipe the
+  // rest, with the circles small enough for seven across.
   --hearth-circle-scale: 0.72;
-  flex: 0 0 48%;
+  flex: 0 0 30%;
   max-height: none;
   // auto-fill keeps the columns, so three circles stay the size of seven.
   grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
@@ -795,6 +795,19 @@ html.html-ctr-kitchen.dark-mode body {
 
 .kb-cell[data-kind="button"] .familiar-hearth-icon {
   color: var(--actor-color);
+}
+
+// The + for a timer of any length: an outline to fill, not a thing to run.
+.kb-cell[data-kind="add"] {
+  .familiar-hearth-circle {
+    background: none;
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--actor-color) 70%, transparent);
+  }
+
+  .familiar-hearth-icon {
+    color: var(--actor-color);
+  }
 }
 
 // On: the circle lights up in the button's color.
@@ -883,6 +896,37 @@ html.html-ctr-kitchen.dark-mode body {
   margin-bottom: 12px;
 }
 
+// The new-timer sheet: the length so far, and rows of steps to change it.
+.kb-custom-time {
+  display: block;
+  margin: 4px 0 14px;
+  text-align: center;
+  font-size: 56px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--kb-timer);
+}
+
+.kb-custom-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+
+  .kb-btn {
+    min-height: 64px;
+    font-size: 20px;
+  }
+}
+
+// Held, not long-pressed: no menu, no text selection, no scroll taking over.
+.kb-repeat {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .kb-sheet-actions {
   display: flex;
   flex-wrap: wrap;
@@ -940,7 +984,13 @@ html.html-ctr-kitchen.dark-mode body {
   margin-top: 18px;
 }
 
+.kb-add-row {
+  display: flex;
+  gap: 8px;
+}
+
 .kb-app .kb-add {
+  flex: 1 1 0;
   width: 100%;
   margin-top: 8px;
   border-style: dashed;
@@ -968,6 +1018,11 @@ html.html-ctr-kitchen.dark-mode body {
   font-size: 20px;
   letter-spacing: 0;
   opacity: 0.8;
+}
+
+.kb-field-label .kb-info {
+  margin-left: 6px;
+  vertical-align: -0.2em;
 }
 
 .kb-rows {

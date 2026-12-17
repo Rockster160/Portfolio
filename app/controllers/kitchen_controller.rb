@@ -31,12 +31,13 @@ class KitchenController < ApplicationController
     render json: { entities: KitchenBoard.new(current_user).hass_entities(params[:q]) }
   end
 
-  # POST /kitchen/buttons and PATCH /kitchen/buttons/:id - a button, answered
-  # with every button so the page redraws from the saved order.
+  # POST /kitchen/buttons and PATCH /kitchen/buttons/:id - a button. Every
+  # change to the pad is answered with the whole pad, so the page redraws
+  # from the saved order.
   def save_button
     board = KitchenBoard.new(current_user)
     board.save_button!(button_params, id: params[:id])
-    render json: { buttons: board.buttons }
+    render json: board.pad
   rescue ArgumentError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -44,13 +45,29 @@ class KitchenController < ApplicationController
   def destroy_button
     board = KitchenBoard.new(current_user)
     board.remove_button!(params[:id].to_s)
-    render json: { buttons: board.buttons }
+    render json: board.pad
   end
 
-  def order_buttons
+  # POST /kitchen/quick_timers and PATCH /kitchen/quick_timers/:id
+  def save_quick_timer
     board = KitchenBoard.new(current_user)
-    board.order_buttons!(Array(params[:ids]))
-    render json: { buttons: board.buttons }
+    board.save_quick_timer!(name: params[:name], seconds: params[:seconds], id: params[:id])
+    render json: board.pad
+  rescue ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def destroy_quick_timer
+    board = KitchenBoard.new(current_user)
+    board.remove_quick_timer!(params[:id])
+    render json: board.pad
+  end
+
+  # POST /kitchen/pad/order - quick timers and buttons, dragged into one order.
+  def order_pad
+    board = KitchenBoard.new(current_user)
+    board.order_pad!(Array(params[:keys]))
+    render json: board.pad
   end
 
   # POST /kitchen/buttons/:id/press - a button pressed where the app can't

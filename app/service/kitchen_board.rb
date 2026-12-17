@@ -2,9 +2,9 @@
 # kitchen, its Home Assistant buttons, whose Familiar a timer can go to, and the
 # page's own settings.
 #
-# The quick timers and the settings live on the person's "kitchen" timer page,
-# so the quick buttons are edited where every other page's are
-# (/timers/page/kitchen), and the settings sit in its `meta`.
+# The quick timers and the settings live on the person's "kitchen" timer page:
+# the quick timers as its quick buttons, the settings, the Home Assistant
+# buttons and the order the pad shows them all in as its `meta`.
 class KitchenBoard
   PAGE_SLUG = "kitchen".freeze
   # Recipes carrying this tag are the ones the kitchen offers. The rest of a
@@ -96,13 +96,50 @@ class KitchenBoard
       me:           user.id,
       members:      members,
       household:    household,
-      quick_timers: quick_timers,
-      buttons:      buttons,
+      **pad,
       recipes:      recipes,
       sent:         KitchenSend.pending(page),
       settings:     settings,
-      edit_url:     Rails.application.routes.url_helpers.timer_page_path(page.slug),
     }
+  end
+
+  # The pad's quick timers and buttons, and the one order they're arranged in.
+  def pad
+    { quick_timers: quick_timers, buttons: buttons, pad_order: pad_order }
+  end
+
+  # Keys like "quick:12" and "button:a1b2" in the order they were dragged
+  # into; anything added since goes after them.
+  def pad_order
+    known = quick_timers.map { |quick| "quick:#{quick[:id]}" }
+    known += buttons.map { |button| "button:#{button[:id]}" }
+    placed = Array(page.meta.to_h["pad_order"]).map(&:to_s) & known
+    placed + (known - placed)
+  end
+
+  def order_pad!(keys)
+    known = pad_order
+    placed = Array(keys).map(&:to_s) & known
+    page.merge_meta!(pad_order: placed + (known - placed))
+  end
+
+  # A quick timer on the kitchen's page: a name, which may carry a
+  # temperature for the circle ("Pizza 425°"), and a length.
+  def save_quick_timer!(name:, seconds:, id: nil)
+    seconds = seconds.to_i
+    raise ArgumentError, "Give the timer a length." unless seconds.positive?
+
+    quick = id ? page.quick_buttons.find(id) : page.quick_buttons.new(user: user, pinned: true)
+    quick.sort_order = page.quick_buttons.maximum(:sort_order).to_i + 1 if quick.new_record?
+    quick.update!(
+      label:            name.to_s.strip.first(40).presence,
+      duration_seconds: seconds,
+      template:         { kind: :countdown, duration_ms: seconds * 1000 },
+    )
+  end
+
+  def remove_quick_timer!(id)
+    page.quick_buttons.find(id).destroy!
   end
 
   def settings
@@ -186,12 +223,6 @@ class KitchenBoard
     page.merge_meta!(buttons: stored_buttons.reject { |button| button["id"] == id })
   end
 
-  def order_buttons!(ids)
-    list = stored_buttons
-    ordered = ids.map(&:to_s).filter_map { |id| list.find { |button| button["id"] == id } }
-    page.merge_meta!(buttons: ordered + (list - ordered))
-  end
-
   # Runs a button through the server's own Home Assistant connection, for a
   # screen whose app can't reach Home Assistant itself (or a plain browser).
   def press_button!(id)
@@ -219,6 +250,7 @@ class KitchenBoard
       name, temperature = Recipe.split_temperature(button.label)
       {
         id:          button.id,
+        label:       button.label,
         name:        name.presence || Recipe.short_duration(button.duration_seconds),
         temperature: temperature,
         seconds:     button.duration_seconds,

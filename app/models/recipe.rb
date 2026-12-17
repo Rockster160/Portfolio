@@ -59,14 +59,19 @@ class Recipe < ApplicationRecord
 
   before_save :set_friendly_url
 
+  # Public recipes, the person's own, ones shared with them, and everyone's in
+  # their household.
   scope :viewable, lambda { |current_user=nil|
     scopes = [
       "(recipes.public IS true)",
       "(recipes.user_id = :user_id)",
       "(recipe_shares.shared_to_id = :user_id)",
     ]
-    includes(:recipe_shares).references(:recipe_shares)
-      .where(scopes.join(" OR "), user_id: current_user.try(:id))
+    household_id = current_user.try(:chore_household_id)
+    household = "SELECT id FROM users WHERE chore_household_id = :household_id"
+    scopes << "(recipes.user_id IN (#{household}))" if household_id
+    scope = includes(:recipe_shares).references(:recipe_shares)
+    scope.where(scopes.join(" OR "), user_id: current_user.try(:id), household_id: household_id)
   }
 
   # The instructions as the kitchen tablet shows them: headings, tables, and

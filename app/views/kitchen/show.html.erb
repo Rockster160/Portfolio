@@ -30,6 +30,8 @@
      data-settings-url="<%= kitchen_settings_path %>"
      data-entities-url="<%= kitchen_hass_entities_path %>"
      data-buttons-url="<%= kitchen_buttons_path %>"
+     data-quick-timers-url="<%= kitchen_quick_timers_path %>"
+     data-pad-order-url="<%= kitchen_pad_order_path %>"
      data-version-url="<%= familiar_version_path %>"
      data-timers-url="<%= familiar_timers_path %>">
   <header class="kb-bar">
@@ -85,6 +87,8 @@
   <div class="kb-sheet-backdrop" data-kb-settings-sheet hidden></div>
   <%# What's still waiting to reach the server. %>
   <div class="kb-sheet-backdrop" data-kb-queue-sheet hidden></div>
+  <%# Adding or changing a quick timer, drawn by the page. %>
+  <div class="kb-sheet-backdrop" data-kb-quick-editor hidden></div>
 
   <%# Adding or changing a button. Kept in the page, rather than drawn, for the %>
   <%# shared icon square, which is rendered here. %>

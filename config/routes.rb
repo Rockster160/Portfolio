@@ -54,11 +54,14 @@ Rails.application.routes.draw do
     patch "/kitchen/settings"      => "kitchen#settings",      as: :kitchen_settings
     get   "/kitchen/hass_entities" => "kitchen#hass_entities", as: :kitchen_hass_entities
     post  "/kitchen/sent/:key/taken" => "kitchen#taken",       as: :kitchen_sent_taken
+    post  "/kitchen/pad/order"     => "kitchen#order_pad",     as: :kitchen_pad_order
+    post   "/kitchen/quick_timers"     => "kitchen#save_quick_timer",    as: :kitchen_quick_timers
+    patch  "/kitchen/quick_timers/:id" => "kitchen#save_quick_timer",    as: :kitchen_quick_timer
+    delete "/kitchen/quick_timers/:id" => "kitchen#destroy_quick_timer"
     # A button kept from the old list of lights is keyed by its entity id, dot
     # and all, until it's next saved.
     scope constraints: { id: %r{[^/]+} } do
       post   "/kitchen/buttons"           => "kitchen#save_button",    as: :kitchen_buttons
-      post   "/kitchen/buttons/order"     => "kitchen#order_buttons",  as: :kitchen_buttons_order
       patch  "/kitchen/buttons/:id"       => "kitchen#save_button",    as: :kitchen_button
       delete "/kitchen/buttons/:id"       => "kitchen#destroy_button"
       post   "/kitchen/buttons/:id/press" => "kitchen#press_button",   as: :kitchen_button_press

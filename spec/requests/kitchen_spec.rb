@@ -48,6 +48,7 @@ RSpec.describe "Kitchen tablet", type: :request do
       expect(board["quick_timers"]).to eq([
         {
           "id"          => page.quick_buttons.first.id,
+          "label"       => "Pizza: 425°",
           "name"        => "Pizza",
           "temperature" => "425°",
           "seconds"     => 900,
@@ -204,16 +205,43 @@ RSpec.describe "Kitchen tablet", type: :request do
       expect(saved["error"]).to eq("Pick something in Home Assistant for this button.")
     end
 
-    it "changes, reorders and removes them" do
+    it "changes and removes them" do
       first = save!(name: "One", entity_id: "light.one")["buttons"].last["id"]
       second = save!(name: "Two", entity_id: "light.two")["buttons"].last["id"]
 
-      save!(first, name: "Uno", entity_id: "light.one")
-      post "/kitchen/buttons/order", params: { ids: [second, first] }, as: :json
-      expect(response.parsed_body["buttons"].pluck("name")).to eq(["Two", "Uno"])
+      renamed = save!(first, name: "Uno", entity_id: "light.one")
+      expect(renamed["buttons"].pluck("name")).to eq(["Uno", "Two"])
 
       delete "/kitchen/buttons/#{second}"
       expect(response.parsed_body["buttons"].pluck("name")).to eq(["Uno"])
+    end
+
+    it "adds, changes and removes quick timers, a temperature in the name going on the circle" do
+      post "/kitchen/quick_timers", params: { name: "Pizza 425°", seconds: 900 }, as: :json
+      pizza = response.parsed_body["quick_timers"].last
+      expect(pizza).to include("name" => "Pizza", "temperature" => "425°", "seconds" => 900)
+
+      rename = { name: "Rolls", seconds: 540 }
+      patch "/kitchen/quick_timers/#{pizza["id"]}", params: rename, as: :json
+      rolls = response.parsed_body["quick_timers"].last
+      expect(rolls).to include("name" => "Rolls", "seconds" => 540)
+
+      post "/kitchen/quick_timers", params: { name: "Never", seconds: 0 }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      delete "/kitchen/quick_timers/#{pizza["id"]}"
+      expect(response.parsed_body["quick_timers"].pluck("name")).not_to include("Rolls")
+    end
+
+    it "keeps quick timers and buttons in one order, newer ones after it" do
+      eggs = board["quick_timers"].first["id"]
+      lamp = save!(name: "Lamp", entity_id: "light.lamp")["buttons"].last["id"]
+
+      post "/kitchen/pad/order", params: { keys: ["button:#{lamp}", "quick:#{eggs}"] }, as: :json
+      expect(response.parsed_body["pad_order"].first(2)).to eq(["button:#{lamp}", "quick:#{eggs}"])
+
+      fan = save!(name: "Fan", entity_id: "fan.kitchen")["buttons"].last["id"]
+      expect(response.parsed_body["pad_order"].last).to eq("button:#{fan}")
     end
 
     it "presses one through the server's own Home Assistant when the tablet can't" do
