@@ -287,6 +287,14 @@
           </div>
 
           <div class="form-section">
+            <span class="field-label quests-info-anchor">
+              <label for="quest-fills">Fills in</label>
+              <button type="button" class="panel-info" data-panel-info aria-expanded="false" aria-label="About Fills in">i</button><span class="panel-info-tip" role="tooltip" hidden>A tap asks which of this rotation's options came today and records it as the day's pick, the same as picking it on the card. Undoing the tap takes the pick back.</span>
+            </span>
+            <select id="quest-fills" data-field="fills"></select>
+          </div>
+
+          <div class="form-section">
             <label class="field-label">Hooks</label>
             <div class="quests-rows" data-rows="hooks"></div>
             <button type="button" class="quests-add-row" data-add-row="hooks">+ Hook</button>
@@ -448,6 +456,20 @@
           <button type="submit" class="primary">Save</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <%# ---------- A quest that fills in a rotation: which option came, before the tap counts ---------- %>
+  <div class="chores-modal-backdrop hidden" data-fill-modal>
+    <div class="chores-modal confirm-modal">
+      <div class="modal-head">
+        <h3 data-fill-title>Quest</h3>
+        <button type="button" class="modal-close" data-action="cancel" aria-label="Close">×</button>
+      </div>
+      <div class="quests-fill-options" data-fill-options></div>
+      <div class="form-actions">
+        <button type="button" class="ghost" data-action="cancel">Cancel</button>
+      </div>
     </div>
   </div>
 
