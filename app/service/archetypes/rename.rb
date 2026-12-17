@@ -59,11 +59,17 @@ module Archetypes
         swap(timer, "while")
         swap(timer, "only_when")
       }
+      hearth_choices.each { |choice| swap(choice, "when") }
+      hearth("effects").each { |effect|
+        swap(effect, "on")
+        swap(effect, "off")
+      }
     end
 
     def rename_shift
       list("shifts").each { |shift| swap(shift, "name") }
       list("timers").each { |timer| swap(timer, "send") }
+      hearth_steps.each { |step| swap(step, "shift") }
     end
 
     def rename_trait
@@ -76,6 +82,14 @@ module Archetypes
         swap(at["fallback"], "amount")
         swap(timer, "every")
       }
+      hearth_steps.each { |step|
+        traits = step["traits"]
+        next unless traits.is_a?(::Hash)
+
+        step["traits"] = traits.to_h { |name, value|
+          [name == @from ? @to : name, value == "+#{@from}" ? "+#{@to}" : value]
+        }
+      }
     end
 
     def rename_timer
@@ -83,6 +97,7 @@ module Archetypes
         swap(timer, "name")
         swap(timer["at"], "from")
       }
+      hearth("effects").each { |effect| swap(effect, "timer") }
     end
 
     def rename_enchantment
@@ -90,6 +105,22 @@ module Archetypes
       list("shifts").each { |shift|
         Array.wrap(shift["routes"]).each { |route| swap(route, "enchantment") }
       }
+    end
+
+    # What an instance's hearth block (Enchantments::Definition, `local`)
+    # names: its presses' choices, its triggers and its effects.
+    def hearth(key)
+      local = @definition["local"]
+      local.is_a?(::Hash) ? Array.wrap(local[key]) : []
+    end
+
+    def hearth_choices
+      hearth("presses").flat_map { |press| Array.wrap(press["choose"]) }
+    end
+
+    # A trigger that moves another instance names that instance's shifts.
+    def hearth_steps
+      hearth_choices + hearth("triggers").select { |trigger| trigger["instance"].blank? }
     end
 
     def local_parts

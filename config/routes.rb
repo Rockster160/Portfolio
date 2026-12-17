@@ -102,6 +102,13 @@ Rails.application.routes.draw do
   post   "/familiar/hearth/spells/:id/press" => "familiar#press_hearth_spell", as: :familiar_press_hearth_spell
   # Managing them, from the hearth's settings: a button is a spell attached to it,
   # plus how it looks until the spell's own tile says otherwise.
+  # A hearth's enchantments, for running offline: what the tablet keeps a copy
+  # of, and the presses it already acted on, sent once it can reach the server.
+  # See Familiar::HearthOffline.
+  get    "/familiar/hearth/:conversation_id/enchantments" => "familiar/hearth_enchantments#show",
+    as: :familiar_hearth_enchantments
+  post   "/familiar/hearth/:conversation_id/enchantments/presses" => "familiar/hearth_enchantments#press",
+    as: :familiar_hearth_enchantment_presses
   get    "/familiar/hearth/spell_buttons"     => "familiar#hearth_spell_buttons", as: :familiar_hearth_spell_buttons
   post   "/familiar/hearth/spell_buttons"     => "familiar#create_hearth_spell_button"
   post   "/familiar/hearth/spell_buttons/order" => "familiar#order_hearth_spell_buttons", as: :familiar_hearth_spell_buttons_order

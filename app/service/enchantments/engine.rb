@@ -90,6 +90,30 @@ module Enchantments
       }
     end
 
+    # A change a hearth tablet already made by itself while the server couldn't
+    # be reached (Familiar::HearthOffline), applied as of when it happened: the
+    # date traits first, so a timer measured from one counts from that moment,
+    # then the shift. Answers :moved, :unchanged, or :superseded when one of the
+    # enchantments it would move has moved since `at` - the later change stands.
+    def apply_at!(at, shift: nil, traits: {})
+      shift = shift.presence && spec.shift(shift)
+      change {
+        at = [parse(at) || @now, @now].min
+        routed = shift ? shift["routes"].pluck("enchantment").uniq : []
+        superseded = routed.any? { |name|
+          since = parse(@data.dig("forms", name, "since"))
+          since.present? && since > at
+        }
+        next :superseded if superseded
+
+        traits.to_h.each { |name, value| write_trait(name.to_s, value) }
+        open = shift.present? && !shift["disabled"] && !cooling?(shift, at)
+        moved = open && apply_routes(shift, at: at)
+        @data["cooldowns"][shift["name"]] = iso(at) if moved && shift["cooldown"]
+        moved || traits.present? ? :moved : :unchanged
+      }
+    end
+
     # Puts an enchantment in a form whatever the routes say - a correction.
     def force!(enchantment_name, form_name)
       enchantment = spec.enchantment(enchantment_name)
@@ -424,7 +448,7 @@ module Enchantments
       }.compact
     end
 
-    def apply_routes(shift)
+    def apply_routes(shift, at: @now)
       moved = false
       routes_by = shift["routes"].group_by { |route| route["enchantment"] }
       routes_by.each { |enchantment_name, routes|
@@ -434,15 +458,15 @@ module Enchantments
         }
         next if route.nil?
 
-        set_form(enchantment_name, route["to"], shift: shift["name"])
+        set_form(enchantment_name, route["to"], shift: shift["name"], at: at)
         moved = true
       }
       moved
     end
 
-    def cooling?(shift)
+    def cooling?(shift, at=@now)
       last = parse(@data.dig("cooldowns", shift["name"]))
-      shift["cooldown"].present? && last.present? && last + shift["cooldown"] > @now
+      shift["cooldown"].present? && last.present? && last + shift["cooldown"] > at
     end
 
     def write_trait(name, raw)
@@ -898,6 +922,7 @@ module Enchantments
             user, INVOKE_SCOPE, self.class.new(fresh).changed_payload,
             auth: :invoke
           )
+          ::Familiar::HearthOffline.changed(fresh)
         ensure
           ::Thread.current[DEPTH_KEY] = outer
         end
