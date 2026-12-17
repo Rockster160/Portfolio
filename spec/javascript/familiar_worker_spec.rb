@@ -102,4 +102,12 @@ RSpec.describe "Familiar service worker" do
       expect(result["data_hanging"]).to include("status" => 200, "body" => '{"timers":["pasta"]}')
     end
   end
+
+  # Kept once it's opened, like a hearth, and never fetched on a phone that
+  # doesn't show it.
+  it "opens the kitchen tablet offline once it's been opened, without prewarming it" do
+    expect(result["kitchen_prewarmed"]).to be(false)
+    expect(result["kitchen_offline"]).to include("status" => 200)
+    expect(result["kitchen_offline"]["body"]).to include("the kitchen tablet")
+  end
 end

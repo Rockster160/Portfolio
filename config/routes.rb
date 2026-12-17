@@ -47,6 +47,13 @@ Rails.application.routes.draw do
     # extra path segment keeps them distinct, but the specific one leads.
     get  "/hearth/:conversation_id/manifest.webmanifest" => "familiar#hearth_manifest", as: :familiar_hearth_manifest
     get  "/hearth/:conversation_id" => "familiar#hearth", as: :familiar_hearth_thread
+    # The kitchen wall tablet: quick timers, keyboard-free recipes, the lights.
+    # On the Familiar host with the hearths, so the same worker keeps it offline.
+    get   "/kitchen"               => "kitchen#show",          as: :kitchen
+    get   "/kitchen/data"          => "kitchen#data",          as: :kitchen_data
+    patch "/kitchen/settings"      => "kitchen#settings",      as: :kitchen_settings
+    get   "/kitchen/hass_entities" => "kitchen#hass_entities", as: :kitchen_hass_entities
+    post  "/kitchen/sent/:key/taken" => "kitchen#taken",       as: :kitchen_sent_taken
   end
 
   post "tesla/api/1/vehicles/:vin/command/:command" => "vehicles#command"
