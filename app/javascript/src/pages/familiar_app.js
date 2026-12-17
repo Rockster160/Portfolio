@@ -82,11 +82,6 @@ if (FamiliarApp.native()) {
   }, true)
 }
 
-// The app marks a Mac before the page draws; this catches a build from before it did.
-if (window.FamiliarNative?.mac === true || window.ListsNative?.mac === true) {
-  document.documentElement.classList.add("familiar-mac")
-}
-
 $(document).ready(function() {
   const html = document.documentElement
   if (FamiliarApp.native()) html.classList.add("familiar-native")
