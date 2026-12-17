@@ -183,6 +183,74 @@ function isCancelled(board, item, date, optionId) {
   return (rotationEntry(board, item, date)?.cancelled || []).includes(optionId);
 }
 
+// Writes a rotation's day, dropping it (and the rotation's record) once
+// nothing is left in it.
+function storeRotationDay(board, itemId, key, entry) {
+  board.rotations ||= {};
+  const days = (board.rotations[itemId] ||= {});
+  if (!entry.cancelled?.length) delete entry.cancelled;
+  if (entry.main || entry.extras.length || entry.cancelled) days[key] = entry;
+  else delete days[key];
+  if (!Object.keys(days).length) delete board.rotations[itemId];
+}
+
+// The rotation a quest fills in, when it names one still on the board.
+function fillsRotation(board, item) {
+  const rotation = item?.fills ? findItem(board, item.fills) : null;
+  return rotation?.kind === "rotation" ? rotation : null;
+}
+
+// Records an option as a day's pick for a quest that fills in its rotation:
+// a main option becomes the day's pick, replacing any other, and an extra is
+// added beside it. Never takes one away, the way a second tap on the card
+// would. Answers what `unfillRotation` needs to take it back.
+function fillRotation(board, rotation, date, optionId) {
+  const option = findOption(rotation, optionId);
+  if (!option) return null;
+  const key = dayKey(date);
+  const current = rotationEntry(board, rotation, date) || {};
+  const entry = {
+    main:      current.main || null,
+    extras:    [...(current.extras || [])],
+    cancelled: (current.cancelled || []).filter(id => id !== optionId),
+  };
+  const record = { item: rotation.id, day: key, option: optionId };
+  if (option.slot === "extra") {
+    record.added = !entry.extras.includes(optionId);
+    if (record.added) entry.extras.push(optionId);
+  } else {
+    record.before = entry.main;
+    entry.main = optionId;
+  }
+  storeRotationDay(board, rotation.id, key, entry);
+  return record;
+}
+
+// Takes back what `fillRotation` recorded, unless the day has been changed
+// on the card since: a main pick goes back to what was there before.
+function unfillRotation(board, record) {
+  const rotation = findItem(board, record?.item);
+  const current = rotation && board.rotations?.[rotation.id]?.[record.day];
+  if (!current) return;
+  const entry = { main: current.main || null, extras: [...(current.extras || [])], cancelled: current.cancelled || [] };
+  if ("before" in record) {
+    if (entry.main !== record.option) return;
+    entry.main = record.before;
+  } else {
+    if (!record.added) return;
+    entry.extras = entry.extras.filter(id => id !== record.option);
+  }
+  storeRotationDay(board, rotation.id, record.day, entry);
+}
+
+// What a fill reads as on the tap: the option's name under its rotation's
+// name, beside anything the quest asked.
+function fillAnswers(rotation, optionId, answers = null) {
+  const name = findOption(rotation, optionId)?.name || "";
+  const values = { ...(answers?.values || {}), [rotation.name || "Rotation"]: name };
+  return { values, text: answers?.text || name };
+}
+
 // Every rule in force on a game day, each with the option it comes from.
 function rulesOn(board, date) {
   return (board.items || []).filter(item => item.kind === "rotation").flatMap(item => {
@@ -417,8 +485,14 @@ function answerMatches(effect, answers) {
 // `answers` is what a quest that asks was told on this tap — `values` by
 // label and `text`, its question filled in. It rides on the entry and on
 // every hook the tap fires.
-function tap(board, item, now, times = 1, answers = null) {
+//
+// `fill` is the option chosen for a quest that fills in a rotation: the tap
+// records it as the day's pick, after the tap itself so its rules start with
+// what follows, and reads it as an answer named for the rotation.
+function tap(board, item, now, times = 1, answers = null, fill = null) {
   if (isAuto(item) || isLocked(item)) return null;
+  const rotation = fill ? fillsRotation(board, item) : null;
+  if (rotation) answers = fillAnswers(rotation, fill, answers);
   const date = gameDate(now, resetHourOf(board));
   const target = resolveTarget(board, item, date);
   const count = countOf(board, item, date);
@@ -448,6 +522,7 @@ function tap(board, item, now, times = 1, answers = null) {
 
   const entry = { id: newId("e"), item: item.id, at: now.getTime(), changes, hooks };
   if (answers) entry.answers = answers.values;
+  if (rotation) entry.fill = fillRotation(board, rotation, date, fill);
   (board.log ||= []).push(entry);
   return entry;
 }
@@ -602,7 +677,8 @@ function setSections(board, rows) {
 }
 
 // Walks back the newest thing done to this quest in its current period —
-// its own count and every effect that tap had on other quests. Answers the
+// its own count, every effect that tap had on other quests, and the
+// rotation pick it filled in. Answers the
 // entry, so the page can take back the hooks it fired.
 function undo(board, item, now) {
   const date = gameDate(now, resetHourOf(board));
@@ -613,6 +689,7 @@ function undo(board, item, now) {
     if (entry.undone || entry.item !== item.id) continue;
     if (entry.changes?.[0]?.period !== period) continue;
     entry.changes.forEach(c => addCount(board, c.item, c.period, -c.delta));
+    if (entry.fill) unfillRotation(board, entry.fill);
     entry.undone = true;
     return entry;
   }
@@ -673,6 +750,7 @@ const QuestRules = {
   resolveTarget, isDone, answerMatches, findOption, fixedDay, rotationEntry, mainOn, extrasOn, isHere,
   dropMissingVisitors, dropMissingRules, scheduleMatches, conditionPasses, isVisible, isAuto, isLocked,
   isCancelled, rulesOn, ruleFactor, factorFor, isQuiet,
+  storeRotationDay, fillsRotation, fillRotation, unfillRotation, fillAnswers,
   autoState,
   countsDown, shownCount, displayName, tap, resetItem, setCount, settleAuto, undo, prune,
   sectionNames, syncSections, setSections, parseQuickAdd, iconQuery, newItem, newId,

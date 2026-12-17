@@ -152,4 +152,69 @@ cases.pruned = { days: Object.keys(board.rotations.visitors).sort(), rotations: 
   cases.fortune.dropped = Q.findOption(fortune, "hush").rules;
 }
 
+// A quest that fills in a rotation: tapping Fortune picks today's fortune,
+// whose rules then hold the shovel still; undo takes both back, and leaves a
+// pick changed on the card since alone.
+{
+  const good = option("good", { name: "Belongings: good luck", rules: [{ item: "shovel", kind: "scale", factor: 0 }] });
+  const bad = option("bad", { name: "Money: bad luck" });
+  const lucky = option("lucky", { name: "Lucky charm", slot: "extra" });
+  const fortunes = R.newRotation({ id: "fortunes", name: "Daily Fortune", repeat: "any", options: [good, bad, lucky] });
+  const shovel = Q.newItem({ id: "shovel", name: "Shovel", reset: "never", target: { mode: "none" } });
+  const teller = Q.newItem({
+    id: "teller", name: "Fortune", fills: "fortunes",
+    effects: [{ on: "tap", kind: "add", item: "shovel", amount: 1, if: { label: "Daily Fortune", value: "money: bad luck" } }],
+    hooks: [{ on: "complete", kind: "event", name: "Fortune", notes: "" }],
+  });
+  const asker = Q.newItem({
+    id: "asker", name: "Fortune note", fills: "fortunes", target: { mode: "fixed", value: 3 },
+    hooks: [{ on: "tap", kind: "event", name: "Note", notes: "" }],
+  });
+  const b = { settings: { resetHour: 4 }, items: [fortunes, shovel, teller, asker], counts: {}, log: [] };
+  const noon = new Date(2026, 10, 10, 12);
+  const today = day(11, 10);
+  const state = () => ({ main: R.mainOn(b, fortunes, today), extras: R.extrasOn(b, fortunes, today) });
+
+  const plain = Q.tap(b, Q.newItem({ id: "x" }), noon, 1, null, "good");
+  const entry = Q.tap(b, teller, noon, 1, null, "good");
+  cases.fill = {
+    plain_fill: plain.fill ?? null,
+    entry:      { answers: entry.answers, fill: entry.fill, hook: entry.hooks[0].notes },
+    picked:     state(),
+    done:       Q.isDone(b, teller, today),
+    held:       Q.factorFor(b, "shovel", today),
+  };
+  Q.undo(b, teller, noon);
+  cases.fill.undone = { picked: state(), done: Q.isDone(b, teller, today) };
+
+  R.toggle(b, fortunes, today, "bad");
+  const swap = Q.tap(b, teller, noon, 1, null, "good");
+  cases.fill.replaced = { picked: state(), before: swap.fill.before, shovel: Q.countOf(b, shovel, today) };
+  Q.undo(b, teller, noon);
+  cases.fill.restored = state();
+
+  Q.tap(b, teller, noon, 1, null, "bad");
+  cases.fill.answer_effect = Q.countOf(b, shovel, today);
+  Q.undo(b, teller, noon);
+
+  Q.tap(b, teller, noon, 1, null, "good");
+  R.toggle(b, fortunes, today, "bad");
+  Q.undo(b, teller, noon);
+  cases.fill.changed_on_card = state();
+
+  const asked = Q.tap(b, asker, noon, 1, { values: { Mood: "fine" }, text: "fine" }, "lucky");
+  const again = Q.tap(b, asker, noon, 1, null, "lucky");
+  cases.fill.extra = { picked: state(), answers: asked.answers, logged: asked.hooks[0].notes, again: again.fill };
+  Q.undo(b, asker, noon);
+  cases.fill.extra_after_one_undo = state();
+  Q.undo(b, asker, noon);
+  cases.fill.extra_after_both = state();
+
+  fortunes.name = "";
+  cases.fill.choices = R.fillChoices(b);
+  cases.fill.read = [R.readFills(""), R.readFills("fortunes")];
+  b.items = b.items.filter(i => i !== fortunes);
+  cases.fill.gone = { fills: Q.fillsRotation(b, teller), tap: Q.tap(b, teller, noon, 1, null, "good").fill ?? null };
+}
+
 process.stdout.write(JSON.stringify({ cases }));

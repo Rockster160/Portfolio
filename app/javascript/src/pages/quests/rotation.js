@@ -63,13 +63,7 @@ function standings(board, item, date) {
 }
 
 function store(board, item, date, entry) {
-  const key = QuestRules.dayKey(date);
-  board.rotations ||= {};
-  const days = (board.rotations[item.id] ||= {});
-  if (!entry.cancelled?.length) delete entry.cancelled;
-  if (entry.main || entry.extras.length || entry.cancelled) days[key] = entry;
-  else delete days[key];
-  if (!Object.keys(days).length) delete board.rotations[item.id];
+  QuestRules.storeRotationDay(board, item.id, QuestRules.dayKey(date), entry);
 }
 
 // Tapping an option on a day: a main option becomes that day's pick, or stops
@@ -134,9 +128,21 @@ function newOption(attrs = {}) {
   return { id: QuestRules.newId("o"), name: "", icon: "", slot: "main", day: null, notes: "", rules: [], ...attrs };
 }
 
+// The editor's "Fills in" choices, as [value, label]: nothing, or any
+// rotation on the board.
+function fillChoices(board) {
+  const rotations = (board.items || []).filter(isRotation);
+  return [["", "Nothing"], ...rotations.map(r => [r.id, r.name || "(unnamed rotation)"])];
+}
+
+// What the editor saves for its "Fills in" choice: nothing at all for Nothing.
+function readFills(value) {
+  return value ? String(value) : undefined;
+}
+
 const QuestRotation = {
   isRotation, findOption, isExtra, fixedDay, weekDays, mainOn, extrasOn, standings, toggle, prune,
-  newRotation, newOption, repeatsAnyDay, cancel, hereOn,
+  newRotation, newOption, repeatsAnyDay, cancel, hereOn, fillChoices, readFills,
 };
 
 export default QuestRotation;
