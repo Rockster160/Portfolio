@@ -174,6 +174,9 @@ Rails.application.routes.draw do
   post   "/familiar/timers/:id/confirm" => "familiar/timers#confirm", as: :familiar_timer_confirm
   post   "/familiar/timers/:id/remaining" => "familiar/timers#remaining", as: :familiar_timer_remaining
   post   "/familiar/timers/:id/answer" => "familiar/timers#answer", as: :familiar_timer_answer
+  # The wall screen that started a timer reporting its end, made while it had no
+  # connection; the server runs what only it can, once.
+  post   "/familiar/timers/:id/ended" => "familiar/timers#ended", as: :familiar_timer_ended
   delete "/familiar/timers/:id" => "familiar/timers#destroy", as: :familiar_timer
   get    "/familiar/rituals"         => "familiar/rituals#index", as: :rituals
   post   "/familiar/rituals"         => "familiar/rituals#create"

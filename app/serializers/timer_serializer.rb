@@ -103,6 +103,12 @@ class TimerSerializer
       base[:user_id]       = @t.user_id
       base[:hearth_id]     = Familiar::Timers.hearth_id(@t)
       base[:hearth_groups] = Familiar::Timers.groups(@t)
+      # A wall screen that started it acts for it when it ends (see
+      # Familiar::TimersController#ended), which needs what it ends with.
+      meta = @t.metadata.to_h
+      base[:acting_device] = meta[Familiar::Timers::ACTING]
+      base[:temperature]   = meta[Familiar::Timers::TEMPERATURE]
+      base[:end_actions]   = end_actions
     end
 
     # A rotation can be answered before it rings, so the chip has to know what
@@ -118,5 +124,15 @@ class TimerSerializer
 
     base[:callbacks] = @t.callbacks unless @share&.view_only?
     base
+  end
+
+  private
+
+  # What happens when the countdown reaches zero, one `then` per callback.
+  def end_actions
+    Array(@t.callbacks).filter_map { |raw|
+      cb = @t.normalize_callback(raw)
+      cb[:then] if cb && cb.dig(:when, :type).to_s == "complete"
+    }
   end
 end
