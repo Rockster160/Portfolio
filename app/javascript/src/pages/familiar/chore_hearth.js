@@ -22,6 +22,7 @@ import { hearthOwnerId, feedOwnerMatches } from "./hearth_scope";
 import { initHearthChorePicker } from "./hearth_chore_picker";
 import { paceFromMeta, dreamSummary } from "./dream";
 import { createHearthQueue } from "./hearth_queue";
+import { initHearthEnchantments } from "./hearth_enchantments";
 import { initHearthSpellButtons, rowHandle, sortableRows } from "./hearth_spell_buttons";
 import { setButtonText, splitGraphemes } from "../../button_text";
 import { parseDuration, formatDurationShort, humanizeSeconds } from "../timers/duration.js";
@@ -399,7 +400,107 @@ export function initChoreHearth({
     onChange: () => {
       items = withQueued(base);
       paint();
+      paintQueueBadge();
     },
+  });
+
+  // ---- enchantments the tablet runs itself ----
+  //
+  // A spell button whose instance says what its press does (the definition's
+  // `local` block) changes the pet here at once and is queued for the server,
+  // rather than waiting on the server to cast it. See hearth_enchantments.js.
+  const hearthEnchantments = initHearthEnchantments({
+    hearthId, flashFace, sayText, monitor: Monitor, pending: () => queue.entries(),
+  });
+
+  // ---- the queue badge ----
+  //
+  // A small count in the corner while anything waits to be sent or was turned
+  // down. Tapping it lists each one - what, when, and the server's reason for a
+  // failed one - and any can be taken back off. Taking back a press still
+  // waiting is its undo; dismissing a failed one is how it leaves.
+  const QUEUE_VERBS = {
+    complete: "Done", undo: "Undo", dismiss: "Waved off", skip: "Skipped", bring_back: "Brought back",
+    credit: "Credited", ritual: "Ran", spell: "Cast", list_check: "Checked off", list_undo: "Unchecked",
+  };
+  const queueBadgeEl = document.createElement("button");
+  queueBadgeEl.type = "button";
+  queueBadgeEl.className = "familiar-hearth-queue-badge";
+  queueBadgeEl.dataset.hearthQueueBadge = "";
+  queueBadgeEl.hidden = true;
+  root.appendChild(queueBadgeEl);
+  const queueDialogEl = document.createElement("dialog");
+  queueDialogEl.className = "familiar-modal familiar-hearth-queue";
+  root.appendChild(queueDialogEl);
+
+  function paintQueueBadge() {
+    const all = queue.all();
+    queueBadgeEl.hidden = all.length === 0;
+    queueBadgeEl.textContent = String(all.length);
+    queueBadgeEl.dataset.failed = String(all.some((e) => e.failed));
+    queueBadgeEl.setAttribute("aria-label", `${all.length} waiting to send`);
+    if (queueDialogEl.open) paintQueueList();
+    if (!all.length && queueDialogEl.open) queueDialogEl.close();
+  }
+
+  function pressedTime(entry) {
+    const at = Date.parse(entry.pressed_clock?.at || entry.queued_at);
+    if (Number.isNaN(at)) return "";
+    const when = new Date(at);
+    const sameDay = when.toDateString() === new Date().toDateString();
+    const time = when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return sameDay ? time : `${when.toLocaleDateString([], { month: "short", day: "numeric" })} ${time}`;
+  }
+
+  function paintQueueList() {
+    queueDialogEl.innerHTML = "";
+    const list = document.createElement("ul");
+    list.className = "familiar-hearth-queue-list";
+    queue.all().forEach((entry) => {
+      const row = document.createElement("li");
+      row.className = "familiar-hearth-queue-row";
+      row.dataset.failed = String(!!entry.failed);
+
+      const what = document.createElement("span");
+      what.className = "familiar-hearth-queue-what";
+      what.textContent = [QUEUE_VERBS[entry.kind] || entry.kind, entry.label].filter(Boolean).join(" · ");
+      row.appendChild(what);
+
+      const when = document.createElement("span");
+      when.className = "familiar-hearth-queue-when";
+      when.textContent = entry.pressed_clock?.trusted === false ? `${pressedTime(entry)}?` : pressedTime(entry);
+      row.appendChild(when);
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "familiar-chip-close";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", entry.failed ? "Dismiss" : "Take back");
+      remove.addEventListener("click", () => {
+        if (!queue.remove(entry.qid)) return;
+        if (entry.failed) return;
+        resyncSoon();
+      });
+      row.appendChild(remove);
+
+      if (entry.failed) {
+        const why = document.createElement("span");
+        why.className = "familiar-hearth-queue-why";
+        why.textContent = entry.reason || "Turned down";
+        row.appendChild(why);
+      }
+      list.appendChild(row);
+    });
+    queueDialogEl.appendChild(list);
+  }
+
+  queueBadgeEl.addEventListener("click", () => {
+    paintQueueList();
+    queueDialogEl.showModal();
+  });
+  // A tap outside the list closes it, the way the hearth's other popups do.
+  queueDialogEl.addEventListener("click", (e) => {
+    if (e.target === queueDialogEl) queueDialogEl.close();
   });
 
   function withQueued(from) {
@@ -1062,8 +1163,9 @@ export function initChoreHearth({
 
   // One queued press: its requests in order. Signed out, rate limited or the
   // server struggling keeps it for later; anything else the server turns down
-  // (the chore archived, nothing left to undo) is dropped, and the resync that
-  // follows shows the hearth as it really is. A stale CSRF token is renewed once.
+  // (the chore archived, nothing left to undo) stays in the queue marked failed
+  // with the server's reason, and the resync that follows shows the hearth as it
+  // really is. A stale CSRF token is renewed once.
   async function sendEntry(entry) {
     let data = null;
     for (const req of entry.requests) {
@@ -1077,9 +1179,25 @@ export function initChoreHearth({
       const later =
         res.type === "opaqueredirect" || res.status === 0 || res.status === 401 ||
         res.status === 403 || res.status === 429 || res.status >= 500;
-      return { ok: false, retry: later };
+      return { ok: false, retry: later, reason: later ? null : await refusalReason(res) };
     }
     return { ok: true, data };
+  }
+
+  // What the server said when it turned a press down, for the queue list.
+  async function refusalReason(res) {
+    let text = "";
+    try {
+      text = await res.text();
+    } catch (_) {}
+    try {
+      const body = JSON.parse(text);
+      const said = body?.error || body?.errors || body?.message;
+      if (said) return Array.isArray(said) ? said.join(", ") : String(said);
+    } catch (_) {}
+    if (res.status === 404) return "It isn't there any more";
+    if (res.status === 422) return "The server couldn't apply it";
+    return `Turned down (${res.status})`;
   }
 
   // Mutation ids of completions that reached the server, newest last, so an
@@ -1133,9 +1251,12 @@ export function initChoreHearth({
 
   const hearthParam = () => (conversationIdFn ? conversationIdFn() : null);
 
-  // Resolves once the press has been tried.
+  // Resolves once the press has been tried. The item's name goes along, for the
+  // queue list (paintQueueBadge) to say what each waiting press was.
   function enqueue(kind, id, requests, extra = {}) {
-    return queue.enqueue({ kind, item_id: String(id), requests, ...extra });
+    const item = find(id, CELL_KIND[kind]);
+    const label = item?.name || item?.label || item?.text || null;
+    return queue.enqueue({ kind, item_id: String(id), requests, label, ...extra });
   }
 
   function waiting(kinds, id) {
@@ -1185,7 +1306,8 @@ export function initChoreHearth({
   function spellPress(id) {
     if (!find(id, "spell")) return;
     flashFace?.(SPELL_FACES);
-    return enqueue("spell", id, [{ url: SPELL_PRESS_URL(id), method: "POST", body: { conversation_id: hearthParam() } }]);
+    const local = hearthEnchantments?.press(id);
+    return enqueue("spell", id, local || [{ url: SPELL_PRESS_URL(id), method: "POST", body: { conversation_id: hearthParam() } }]);
   }
 
   // The "Done!" receipt over an action disc. Scoped by hearth-key so it lands on
@@ -2290,6 +2412,7 @@ export function initChoreHearth({
   window.addEventListener("online", () => queue.flush());
 
   paint();
+  paintQueueBadge();
   maybeYawn();
   // Anything pressed before the last reload that never made it.
   queue.flush();
