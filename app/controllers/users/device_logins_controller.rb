@@ -9,7 +9,7 @@ class Users::DeviceLoginsController < ApplicationController
     # the link is for a wall tablet (`bin/tablet setup`), which takes the link as
     # text, so the page shows it to copy.
     @destination  = url_from(params[:to])
-    @claim_url    = device_login_claim_url(@device_login.token, to: @destination)
+    @claim_url    = device_login_claim_url(@device_login.plain_token, to: @destination)
     # A standalone SVG leads with an XML prologue, which is not valid inline in
     # an HTML document — the <svg> element on its own is. Keep from <svg on.
     @qr_svg = Qr.to_svg(@claim_url, level: :m, module_size: 8)[/<svg\b.*/m]

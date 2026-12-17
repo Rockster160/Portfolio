@@ -3,20 +3,13 @@ class BoxesController < ApplicationController
   before_action :authorize_user_or_guest
 
   def index
-    @boxes = current_user.boxes
-    # Query needs to be first!
-    @boxes = @boxes.query(params[:q]) if params[:q].present?
+    found = InventorySearch.call(user: current_user, query: params[:q], within: params[:within])
 
-    # Add option to filter items vs boxes - can include containers with include_containers param
-    @boxes = @boxes.where(empty: true) if params[:include_containers].blank?
-    @boxes = @boxes.within(params[:within]) if params[:within].present?
-
-    # Include hierarchy_ids if with_ancestors is requested
-    if params[:with_ancestors].present?
-      serialize @boxes, include_hierarchy_ids: true
-    else
-      serialize @boxes
-    end
+    render json: {
+      data:  found.boxes.map { |box| box.serialize(include_hierarchy_ids: true) },
+      total: found.total,
+      near:  found.near,
+    }
   end
 
   def show

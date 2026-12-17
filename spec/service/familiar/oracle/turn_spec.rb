@@ -1685,10 +1685,18 @@ RSpec.describe Familiar::Oracle::Turn do
         "pull up the door bell",
         "who was at the doorbell",
         "let me see the porch",
+        "show me the printer",
+        "can I get a screenshot of the printer?",
+        "pull up the print bed",
       ]
 
       expect(seen).to all(match(described_class::CAMERA_LOOK_RX))
-      ["show me the shopping list", "what's on the calendar", "show me how much I spent"].each { |asked|
+      [
+        "show me the shopping list",
+        "what's on the calendar",
+        "show me how much I spent",
+        "show me the print queue",
+      ].each { |asked|
         expect(asked).not_to match(described_class::CAMERA_LOOK_RX)
       }
     end

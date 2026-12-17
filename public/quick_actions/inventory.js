@@ -1311,6 +1311,22 @@ const loadInventory = () => {
   // Breadcrumbs and Search
   // ============================================================================
 
+  // The scopes a search can be narrowed to: Everything, then each box on the
+  // way down to the one in view. On a box's own page that is the page's trail;
+  // otherwise it is the selected row's trail, ending at the row itself only
+  // when that row is a box, since nothing can be found inside an item.
+  // Everything stays the default so a narrowed search never hides a match
+  // without saying so.
+  function searchScopes(selectedLi) {
+    if (selectedLi && !isRootLi(selectedLi)) {
+      const names = (selectedLi.dataset.hierarchy || "").split(" > ");
+      const ids = ancestorIdChain(selectedLi);
+      const scopes = ids.map((id, idx) => ({ id, name: names[idx] || "" }));
+      return selectedLi.dataset.type === "item" ? scopes.slice(0, -1) : scopes;
+    }
+    return pageCrumbs;
+  }
+
   function buildBreadcrumbs(selectedLi) {
     breadcrumbWrapper.innerHTML = "";
 
@@ -1320,23 +1336,9 @@ const loadInventory = () => {
     const ul = document.createElement("ul");
     container.appendChild(ul);
 
-    ul.appendChild(
-      makeBreadcrumb("Everything", "", !selectedLi && pageHierarchy === ""),
-    );
-
-    let parts = [];
-    let ids = [];
-
-    if (selectedLi && selectedLi.dataset.hierarchy) {
-      parts = selectedLi.dataset.hierarchy.split(" > ");
-      ids = ancestorIdChain(selectedLi);
-    } else if (pageHierarchy) {
-      parts = pageHierarchyParts;
-      ids = pageHierarchyIds;
-    }
-
-    parts.forEach((name, idx) => {
-      ul.appendChild(makeBreadcrumb(name, ids[idx], idx === parts.length - 1));
+    ul.appendChild(makeBreadcrumb("Everything", "", true));
+    searchScopes(selectedLi).forEach((scope) => {
+      if (scope.id) ul.appendChild(makeBreadcrumb(scope.name, scope.id, false));
     });
 
     breadcrumbWrapper.appendChild(container);
@@ -1350,6 +1352,7 @@ const loadInventory = () => {
     input.type = "radio";
     input.name = "crumb";
     input.value = id;
+    input.dataset.label = label;
     if (selected) input.checked = true;
 
     const span = document.createElement("span");
@@ -1362,9 +1365,23 @@ const loadInventory = () => {
     li.addEventListener("click", () => {
       input.checked = true;
       breadcrumbWrapper.dispatchEvent(new Event("change"));
+      searchModalField?.focus();
     });
 
     return li;
+  }
+
+  function checkedScope() {
+    return breadcrumbWrapper.querySelector("input[name='crumb']:checked");
+  }
+
+  function searchEverything() {
+    const everything = breadcrumbWrapper.querySelector(
+      "input[name='crumb'][value='']",
+    );
+    if (everything) everything.checked = true;
+    runSearch();
+    searchModalField?.focus();
   }
 
   function ancestorIdChain(li) {
@@ -1380,95 +1397,197 @@ const loadInventory = () => {
   }
 
   let searchTimer;
+  let searchRequest = null;
+  let shownQuery = null;
+  let highlighted = -1;
 
   function triggerSearch() {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(runSearch, 300);
+    searchTimer = setTimeout(runSearch, 200);
   }
 
+  function searchKey() {
+    return `${searchModalField.value.trim()}\n${checkedScope()?.value || ""}`;
+  }
+
+  // Each keystroke aborts the request before it, so a slow answer to "na"
+  // can never land on top of the answer to "nail".
   function runSearch() {
+    clearTimeout(searchTimer);
     const q = searchModalField.value.trim();
-    const parentKey =
-      breadcrumbWrapper.querySelector("input[name='crumb']:checked")?.value ||
-      "";
+    const scope = checkedScope();
+    const key = searchKey();
+
+    searchRequest?.abort();
+    searchRequest = null;
 
     if (!q) {
+      shownQuery = null;
       searchResults.innerHTML = "";
       return;
     }
 
-    fetch(
-      `${searchModalForm.action}?q=${encodeURIComponent(q)}&within=${parentKey}&with_ancestors=1`,
-      {
-        headers: { accept: "application/json" },
-      },
-    )
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data) => renderSearchResults(data))
-      .catch(() => showFlash("Search failed"));
+    searchModal.classList.add("searching");
+    const request = new AbortController();
+    searchRequest = request;
+    const params = new URLSearchParams({ q, within: scope?.value || "" });
+
+    fetch(`${searchModalForm.action}?${params}`, {
+      headers: { accept: "application/json" },
+      signal: request.signal,
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error(`The search failed (${r.status}). Try again.`);
+        return r.json();
+      })
+      .then((data) => {
+        if (searchRequest !== request) return;
+        shownQuery = key;
+        renderSearchResults(data, q, scope);
+      })
+      .catch((err) => {
+        if (err.name === "AbortError" || searchRequest !== request) return;
+        shownQuery = null;
+        renderSearchMessage(
+          err.message.startsWith("The search")
+            ? err.message
+            : "Couldn't reach the server. Check the connection and try again.",
+        );
+      })
+      .finally(() => {
+        if (searchRequest !== request) return;
+        searchRequest = null;
+        searchModal.classList.remove("searching");
+      });
   }
 
-  function renderSearchResults(data) {
+  function renderSearchMessage(text, action) {
     searchResults.innerHTML = "";
+    highlighted = -1;
+    const message = document.createElement("div");
+    message.className = "search-message";
+    message.innerText = text;
+    if (action) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "search-everything";
+      button.innerText = action.label;
+      button.addEventListener("click", action.run);
+      message.appendChild(button);
+    }
+    searchResults.appendChild(message);
+  }
+
+  function renderSearchResults(data, q, scope) {
+    const boxes = data.data || [];
+    const scopeName = scope?.value ? scope.dataset.label : null;
+    const widen = scopeName
+      ? { label: "Search everything", run: searchEverything }
+      : null;
+
+    if (boxes.length === 0) {
+      renderSearchMessage(
+        scopeName
+          ? `Nothing in ${scopeName} matches “${q}”.`
+          : `Nothing in the inventory matches “${q}”.`,
+        widen,
+      );
+      return;
+    }
+
+    searchResults.innerHTML = "";
+    highlighted = -1;
+
+    const summary = document.createElement("div");
+    summary.className = "search-message";
+    if (data.near) {
+      summary.innerText = `Nothing matches “${q}”. Closest names:`;
+    } else {
+      const count =
+        data.total > boxes.length
+          ? `Showing ${boxes.length} of ${data.total}`
+          : `${boxes.length} ${boxes.length === 1 ? "match" : "matches"}`;
+      summary.innerText = scopeName ? `${count} in ${scopeName}` : count;
+    }
+    searchResults.appendChild(summary);
 
     const template = searchModal.querySelector("#box-search-result-template");
     if (!template) return;
 
-    data.data.forEach((box) => {
+    boxes.forEach((box) => {
       const clone = template.content.cloneNode(true);
       const li = clone.querySelector(".search-result");
 
-      li.addEventListener("click", () => {
-        window.location.href = `/b/${box.param_key}`;
-      });
+      li.addEventListener("click", () => openSearchResult(li));
 
-      li.dataset.id = box.id;
+      li.dataset.id = box.param_key;
       li.dataset.type = box.empty ? "item" : "box";
 
-      // Show hierarchy as clickable breadcrumbs
+      // Where it lives: each step on the path opens that box.
       const hierarchyEl = clone.querySelector(".item-hierarchy");
-      if (box.hierarchy) {
-        hierarchyEl.innerHTML = "";
-        const parts = box.hierarchy.split(" > ");
-        const ancestors = box.hierarchy_ids || [];
-        parts.forEach((part, idx) => {
-          if (idx > 0) {
-            const sep = document.createElement("span");
-            sep.className = "hierarchy-sep";
-            sep.innerText = " > ";
-            hierarchyEl.appendChild(sep);
-          }
-          const link = document.createElement("a");
-          link.href = ancestors[idx] ? `/b/${ancestors[idx]}` : "/inventory";
-          link.className = "hierarchy-link";
-          link.innerText = part;
-          link.onclick = (e) => {
-            e.stopPropagation();
-          };
-          hierarchyEl.appendChild(link);
-        });
-      } else {
-        hierarchyEl.innerText = box.hierarchy || "";
+      hierarchyEl.innerHTML = "";
+      const parts = (box.hierarchy || box.name || "").split(" > ").slice(0, -1);
+      const ancestors = box.hierarchy_ids || [];
+      if (parts.length === 0) {
+        hierarchyEl.innerText = "Top level";
       }
+      parts.forEach((part, idx) => {
+        if (idx > 0) {
+          const sep = document.createElement("span");
+          sep.className = "hierarchy-sep";
+          sep.innerText = " > ";
+          hierarchyEl.appendChild(sep);
+        }
+        const link = document.createElement("a");
+        link.href = ancestors[idx] ? `/b/${ancestors[idx]}` : "/inventory";
+        link.className = "hierarchy-link";
+        link.innerText = part;
+        link.onclick = (e) => {
+          e.stopPropagation();
+        };
+        hierarchyEl.appendChild(link);
+      });
 
       clone.querySelector(".item-name").innerText = box.name;
+      clone.querySelector(".item-key").innerText = `#${box.param_key}`;
+      clone.querySelector(".item-notes").innerText = box.notes || "";
       clone.querySelector(".item-description").innerText =
         box.description || "";
-
-      const tagEl = clone.querySelector(".item-tags");
-      tagEl.innerHTML = "";
-
-      if (Array.isArray(box.tags)) {
-        box.tags.forEach((tag) => {
-          const span = document.createElement("span");
-          span.className = "tag";
-          span.innerText = tag;
-          tagEl.appendChild(span);
-        });
+      if (Array.isArray(box.images) && box.images.length > 0) {
+        clone.querySelector(".item-photo").innerText = "📷";
       }
 
       searchResults.appendChild(clone);
     });
+
+    highlightResult(0);
+  }
+
+  function resultRows() {
+    return [...searchResults.querySelectorAll(".search-result")];
+  }
+
+  function highlightResult(idx) {
+    const rows = resultRows();
+    if (rows.length === 0) return;
+    highlighted = Math.max(0, Math.min(idx, rows.length - 1));
+    rows.forEach((row, i) => row.classList.toggle("highlighted", i === highlighted));
+    rows[highlighted].scrollIntoView({ block: "nearest" });
+  }
+
+  function openSearchResult(li) {
+    if (li?.dataset.id) window.location.href = `/b/${li.dataset.id}`;
+  }
+
+  // Enter opens the highlighted result once the results on screen are for
+  // what is in the box; while a search is still on its way it runs it now
+  // rather than opening a row from the previous one.
+  function submitSearch() {
+    if (shownQuery === searchKey() && highlighted >= 0) {
+      openSearchResult(resultRows()[highlighted]);
+    } else {
+      runSearch();
+    }
   }
 
   // ============================================================================
@@ -2852,6 +2971,11 @@ const loadInventory = () => {
 
     evt.preventDefault();
 
+    if (form === searchModalForm) {
+      submitSearch();
+      return;
+    }
+
     // Handle new item form with smart parsing
     if (form === inventoryForm) {
       const inputValue = newBoxField.value.trim();
@@ -2915,19 +3039,15 @@ const loadInventory = () => {
   // Page Context
   // ============================================================================
 
-  const pageHierarchy =
-    document.querySelector(".inventory-nav code.hierarchy")?.innerText.trim() ||
-    "";
-  const pageHierarchyParts = pageHierarchy ? pageHierarchy.split(" > ") : [];
-  const pageHierarchyIds = [];
-
-  if (pageHierarchy && tree) {
-    let cur = tree.querySelector(`li[data-hierarchy='${pageHierarchy}']`);
-    while (cur && !isRootLi(cur)) {
-      pageHierarchyIds.unshift(cur.dataset.id);
-      cur = tree.querySelector(`li[data-id='${cur.dataset.parentKey}']`);
+  // The trail down to the box this page is showing, `[]` on the whole
+  // inventory, drawn by the server so it is right before anything is clicked.
+  const pageCrumbs = (() => {
+    try {
+      return JSON.parse(searchModal?.dataset.pageCrumbs || "[]");
+    } catch {
+      return [];
     }
-  }
+  })();
 
   // ============================================================================
   // Modal Handling
@@ -2935,21 +3055,32 @@ const loadInventory = () => {
 
   if (searchModal) {
     searchModal.addEventListener("modal:show", function () {
-      const selected = document.querySelector("li[data-type].selected");
+      const selected = document.querySelector(".tree li[data-type].selected");
       buildBreadcrumbs(selected);
       searchModal.querySelector(".modal-content")?.prepend(breadcrumbWrapper);
       showModal("search-modal");
       if (searchModalField) {
-        setTimeout(() => searchModalField.focus(), 50);
+        if (searchModalField.value.trim()) runSearch();
+        setTimeout(() => {
+          searchModalField.focus();
+          searchModalField.select();
+        }, 50);
       }
     });
   }
 
   searchModalField?.addEventListener("input", triggerSearch);
 
+  searchModalField?.addEventListener("keydown", (evt) => {
+    if (evt.key === "ArrowDown" || evt.key === "ArrowUp") {
+      evt.preventDefault();
+      highlightResult(highlighted + (evt.key === "ArrowDown" ? 1 : -1));
+    }
+  });
+
   if (breadcrumbWrapper) {
     breadcrumbWrapper.addEventListener("change", () => {
-      triggerSearch();
+      runSearch();
     });
   }
 

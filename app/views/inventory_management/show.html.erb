@@ -82,7 +82,8 @@
     </div>
   </div>
 
-  <div class="modal widget-modal" id="search-modal" tabindex="-1">
+  <% page_crumbs = @box ? [*@crumbs, { id: @box.param_key, name: @box.name }] : [] %>
+  <div class="modal widget-modal" id="search-modal" tabindex="-1" data-page-crumbs="<%= page_crumbs.map { |crumb| { id: crumb[:id], name: crumb[:name] } }.to_json %>">
     <div class="status"></div>
     <div class="close"><i class="ti ti-fa-close"></i></div>
     <div class="modal-content">

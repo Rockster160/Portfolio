@@ -17,6 +17,17 @@ RSpec.describe "Device logins", type: :request do
   end
 
   describe "GET /account/device_login" do
+    # The table holds only digests, so the plain link and code the page shows
+    # are fixed here to be looked for.
+    let(:plain_token) { "plain-link-token-for-this-spec" }
+
+    before do
+      allow(SecureRandom).to receive(:urlsafe_base64).and_call_original
+      allow(SecureRandom).to receive(:urlsafe_base64).with(24).and_return(plain_token)
+      allow(SecureRandom).to receive(:random_number).and_call_original
+      allow(SecureRandom).to receive(:random_number).with(1_000_000).and_return(483_912)
+    end
+
     it "requires a signed in user" do
       get device_login_path
 
@@ -28,14 +39,13 @@ RSpec.describe "Device logins", type: :request do
       sign_in(user)
       get device_login_path
 
-      token = DeviceLoginToken.find_by(user: user)
-      expect(token).to be_present
-      expect(response.body).to include(token.formatted_code)
+      expect(DeviceLoginToken.find_by(user: user)).to be_present
+      expect(response.body).to include("483 912")
       expect(response.body).to include("<svg")
       # An XML prologue ahead of the <svg> is not valid inline in HTML.
       expect(response.body).not_to include("<?xml")
       # The QR carries the bearer token; nothing else on the page should.
-      expect(response.body).not_to include(token.token)
+      expect(response.body).not_to include(plain_token)
     end
 
     # A wall tablet is set up from the Mac's terminal (bin/tablet setup), which
@@ -44,19 +54,18 @@ RSpec.describe "Device logins", type: :request do
       sign_in(user)
       get device_login_path(to: "/hearth/61")
 
-      token = DeviceLoginToken.find_by(user: user)
-      expect(response.body).to include(device_login_claim_url(token.token, to: "/hearth/61"))
+      expect(response.body).to include(device_login_claim_url(plain_token, to: "/hearth/61"))
     end
 
     it "carries no destination on another site" do
       sign_in(user)
       get device_login_path(to: "https://evil.example/phish")
 
-      token = DeviceLoginToken.find_by(user: user)
-      expect(response.body).not_to include(token.token)
+      expect(response.body).not_to include(plain_token)
     end
 
     it "replaces the previous token on reload" do
+      allow(SecureRandom).to receive(:urlsafe_base64).with(24).and_call_original
       sign_in(user)
       get device_login_path
       first = DeviceLoginToken.find_by(user: user)
@@ -123,7 +132,7 @@ RSpec.describe "Device logins", type: :request do
     it "signs the visitor in and burns the token" do
       token = DeviceLoginToken.issue!(user)
 
-      get device_login_claim_path(token.token)
+      get device_login_claim_path(token.plain_token)
 
       expect(response).to redirect_to(root_path)
       expect(token.reload).to be_used
@@ -133,7 +142,7 @@ RSpec.describe "Device logins", type: :request do
     it "opens the page the link was made for" do
       token = DeviceLoginToken.issue!(user)
 
-      get device_login_claim_path(token.token, to: "/hearth/61")
+      get device_login_claim_path(token.plain_token, to: "/hearth/61")
 
       expect(response).to redirect_to("/hearth/61")
       expect(session_user).to eq(user)
@@ -142,17 +151,17 @@ RSpec.describe "Device logins", type: :request do
     it "goes home rather than to another site" do
       token = DeviceLoginToken.issue!(user)
 
-      get device_login_claim_path(token.token, to: "//evil.example/phish")
+      get device_login_claim_path(token.plain_token, to: "//evil.example/phish")
 
       expect(response).to redirect_to(root_path)
     end
 
     it "rejects a reused token and leaves the visitor signed out" do
       token = DeviceLoginToken.issue!(user)
-      get device_login_claim_path(token.token)
+      get device_login_claim_path(token.plain_token)
       reset!
 
-      get device_login_claim_path(token.token)
+      get device_login_claim_path(token.plain_token)
 
       expect(response).to redirect_to(login_path)
       expect(signed_in?).to be(false)
@@ -162,7 +171,7 @@ RSpec.describe "Device logins", type: :request do
       token = DeviceLoginToken.issue!(user)
       token.update!(expires_at: 1.second.ago)
 
-      get device_login_claim_path(token.token)
+      get device_login_claim_path(token.plain_token)
 
       expect(response).to redirect_to(login_path)
     end
@@ -172,7 +181,7 @@ RSpec.describe "Device logins", type: :request do
     it "accepts the code in place of the password" do
       token = DeviceLoginToken.issue!(user)
 
-      post login_path, params: { user: { username: user.username, password: token.code } }
+      post login_path, params: { user: { username: user.username, password: token.plain_code } }
 
       expect(response).to have_http_status(:redirect)
       expect(token.reload).to be_used
@@ -181,7 +190,7 @@ RSpec.describe "Device logins", type: :request do
 
     it "accepts the code with a space typed in the middle" do
       token = DeviceLoginToken.issue!(user)
-      spaced = "#{token.code[0, 3]} #{token.code[3, 3]}"
+      spaced = "#{token.plain_code[0, 3]} #{token.plain_code[3, 3]}"
 
       post login_path, params: { user: { username: user.username, password: spaced } }
 
@@ -191,10 +200,10 @@ RSpec.describe "Device logins", type: :request do
 
     it "does not accept the code twice" do
       token = DeviceLoginToken.issue!(user)
-      post login_path, params: { user: { username: user.username, password: token.code } }
+      post login_path, params: { user: { username: user.username, password: token.plain_code } }
       reset!
 
-      post login_path, params: { user: { username: user.username, password: token.code } }
+      post login_path, params: { user: { username: user.username, password: token.plain_code } }
 
       expect(signed_in?).to be(false)
     end

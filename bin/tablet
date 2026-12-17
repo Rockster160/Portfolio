@@ -246,7 +246,7 @@ sign_in_link() {
       && RAILS_ENV=production bundle exec rails runner - $(printf '%q' "$who") 2>&1" <<'RUBY'
 begin
   login = DeviceLoginToken.issue_for!(ARGV.first)
-  puts "token=#{login.token}", "user=#{login.user.username}"
+  puts "token=#{login.plain_token}", "user=#{login.user.username}"
 rescue ActiveRecord::RecordNotFound => e
   puts "error=#{e.message}"
 end

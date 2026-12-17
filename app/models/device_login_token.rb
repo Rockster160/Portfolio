@@ -19,6 +19,12 @@ class DeviceLoginToken < ApplicationRecord
 
   belongs_to :user
 
+  # The `token` and `code` columns hold keyed digests, never the values
+  # themselves, so reading the table (a read-only database role, a backup)
+  # can't sign anyone in. The plain values exist only on the record `issue!`
+  # returns, long enough to be shown or handed over once.
+  attr_reader :plain_token, :plain_code
+
   before_validation :assign_token, :assign_code, :assign_expiry, on: :create
   validates :token, presence: true, uniqueness: true
   validates :code, presence: true
@@ -61,7 +67,8 @@ class DeviceLoginToken < ApplicationRecord
   def self.claim_token(token)
     return if token.blank?
 
-    live.find_by(token: token)&.tap(&:consume!)&.user
+    record = live.find_by(token: digest(token))
+    record.user if record&.consume!
   end
 
   # The numeric code, typed into the password field on the other device. A
@@ -74,14 +81,18 @@ class DeviceLoginToken < ApplicationRecord
     record = live.find_by(user: user)
     return if record.nil?
 
-    unless ActiveSupport::SecurityUtils.secure_compare(record.code, digits)
-      # Atomic UPDATE — parallel guesses each have to pay for themselves.
-      record.increment!(:attempts) # rubocop:disable Rails/SkipsModelValidations
-      return
-    end
+    # Every guess, right or wrong, takes one of the attempts before it is
+    # checked, in a single UPDATE that only succeeds while some are left, so a
+    # burst of parallel guesses can't all get in under the limit.
+    taken = where(id: record.id, attempts: ...MAX_ATTEMPTS).update_all("attempts = attempts + 1") # rubocop:disable Rails/SkipsModelValidations
+    return if taken.zero?
+    return unless ActiveSupport::SecurityUtils.secure_compare(record.code, digest(digits))
 
-    record.consume!
-    record.user
+    record.user if record.consume!
+  end
+
+  def self.digest(value)
+    OpenSSL::HMAC.hexdigest("SHA256", Rails.application.secret_key_base, value.to_s)
   end
 
   def used?    = used_at.present?
@@ -97,23 +108,28 @@ class DeviceLoginToken < ApplicationRecord
   end
 
   def seconds_remaining = [(expires_at - Time.current).ceil, 0].max
-  def formatted_code    = code.scan(/\d{3}/).join(" ")
+  def formatted_code    = plain_code.to_s.scan(/\d{3}/).join(" ")
 
-  def consume!
-    update!(used_at: Time.current)
+  # True only for the one request that marks it used: the UPDATE is
+  # conditional on it still being unused, so two requests racing with the same
+  # token can't both sign in.
+  def consume! # rubocop:disable Naming/PredicateMethod
+    now = Time.current
+    marked = self.class.where(id: id, used_at: nil).update_all(used_at: now, updated_at: now) # rubocop:disable Rails/SkipsModelValidations
+    self.used_at = now if marked == 1
+    marked == 1
   end
 
   private
 
   def assign_token
-    self.token ||= loop {
-      candidate = SecureRandom.urlsafe_base64(24)
-      break candidate unless DeviceLoginToken.exists?(token: candidate)
-    }
+    @plain_token = SecureRandom.urlsafe_base64(24)
+    self.token = self.class.digest(plain_token)
   end
 
   def assign_code
-    self.code ||= format("%0#{CODE_LENGTH}d", SecureRandom.random_number(10**CODE_LENGTH))
+    @plain_code = format("%0#{CODE_LENGTH}d", SecureRandom.random_number(10**CODE_LENGTH))
+    self.code = self.class.digest(plain_code)
   end
 
   def assign_expiry

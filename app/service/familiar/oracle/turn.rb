@@ -3237,8 +3237,11 @@ module Familiar
       # and "can you show me the back yard?" miss on the space alone, the nudge
       # never fires, and Familiar answers from the thread's own history of
       # failures — claiming a call it never made.
+      #
+      # `printer` and not `print`: the printer has a webcam, but "show me the
+      # print queue" is a list.
       CAMERA_LOOK_RX = /
-        (?=.*\b(?:camera|door\s*bell|door|drive\s*way|back\s*yard|porch)\b)
+        (?=.*\b(?:camera|door\s*bell|door|drive\s*way|back\s*yard|porch|printer|print\s*bed)\b)
         (?:
             \bshow\s+(?:me|us)\b
           | \b(?:let\s+me|let\s+us|can\s+i|could\s+i|wanna|want\s+to|lemme)\s+see\b
