@@ -1,0 +1,461 @@
+package com.ardesian.hearth
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.media.AudioManager
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Bundle
+import android.os.Process
+import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
+import java.io.File
+
+// The whole app: one full-screen web view showing the page this tablet was set
+// up for. Android's bars are hidden; a swipe in from the left edge opens a small
+// panel (Reload, Android Settings, Exit). The screen stays on while it shows.
+//
+// It is also a device in Home Assistant (TabletDevice): it reports its battery,
+// screen, whether someone's using it, volume, brightness, page and Wi-Fi, and
+// answers the commands Home Assistant sends.
+class MainActivity : Activity() {
+    lateinit var config: Config
+    lateinit var store: DurableStore
+    lateinit var clock: DeviceClock
+    lateinit var hass: HassClient
+    lateinit var updater: Updater
+    lateinit var device: TabletDevice
+    private lateinit var offline: OfflineCache
+    private lateinit var audio: AudioManager
+
+    private lateinit var root: FrameLayout
+    private var webView: WebView? = null
+    private var panel: View? = null
+    private val receivers = mutableListOf<BroadcastReceiver>()
+    private var cover: View? = null
+    private var banner: View? = null
+    private var softOff = false
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private val toSpeak = mutableListOf<String>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        config = Config(this)
+        config.importSetup()
+        store = DurableStore(this)
+        clock = DeviceClock(this, store)
+        hass = HassClient(config, ::emit)
+        updater = Updater(this) { config.origin }
+        device = TabletDevice(config, ::onDeviceCommand)
+        audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        offline = OfflineCache(File(filesDir, "offline"), { config.origin }, { userAgent() })
+
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+        applyBrightness()
+
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        setContentView(root)
+        buildWebView()
+        addEdgeSwipe()
+
+        val signIn = config.takeSignInUrl()
+        webView?.loadUrl(signIn ?: config.startUrl)
+
+        hass.start()
+        device.report("screen" to "ON", "in_use" to "ON", "volume" to volume(), "brightness" to brightnessPercent())
+        device.start()
+        watchBattery()
+        watchVolume()
+        watchWifi()
+        updater.check()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        // A setup pushed while the app was running takes effect on the next
+        // return to it (bin/tablet setup relaunches it for this).
+        if (config.importSetup()) {
+            hass.stop()
+            hass.start()
+            device.stop()
+            device.start()
+            applyBrightness()
+            device.report("brightness" to brightnessPercent())
+            webView?.loadUrl(config.takeSignInUrl() ?: config.startUrl)
+        }
+        emit("resume", JSONObject())
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    override fun onDestroy() {
+        receivers.forEach { unregisterReceiver(it) }
+        hass.stop()
+        device.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    // Back stays inside the page: the wall shows one page, and backing out of
+    // the home screen would land on nothing.
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val view = webView ?: return
+        if (panel != null) hidePanel() else if (view.canGoBack()) view.goBack()
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildWebView() {
+        val view = WebView(this)
+        view.setBackgroundColor(Color.BLACK)
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            setSupportZoom(false)
+            builtInZoomControls = false
+            displayZoomControls = false
+            textZoom = 100
+            cacheMode = WebSettings.LOAD_DEFAULT
+            userAgentString = userAgent(defaultUa = userAgentString)
+        }
+        CookieManager.getInstance().setAcceptCookie(true)
+        view.addJavascriptInterface(HearthBridge(this), "HearthApp")
+        view.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                offline.intercept(request)
+
+            // A crashed or killed renderer takes the web view with it. A new
+            // one, on the same page, rather than a blank screen.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                rebuildWebView()
+                return true
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                CookieManager.getInstance().flush()
+                device.report("page" to (Uri.parse(url).path ?: url))
+            }
+        }
+        root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        webView = view
+    }
+
+    private fun rebuildWebView() {
+        val old = webView
+        val url = old?.url ?: config.startUrl
+        webView = null
+        old?.let {
+            root.removeView(it)
+            it.destroy()
+        }
+        buildWebView()
+        webView?.loadUrl(url)
+    }
+
+    private var baseUserAgent: String? = null
+
+    private fun userAgent(defaultUa: String? = null): String {
+        if (defaultUa != null) baseUserAgent = defaultUa.substringBefore(" ArcanaHearth/")
+        return "${baseUserAgent ?: "Android"} ArcanaHearth/${BuildConfig.VERSION_NAME}"
+    }
+
+    // News for the page, as a `hearth:<name>` window event.
+    fun emit(name: String, detail: JSONObject) {
+        val script = "window.dispatchEvent(new CustomEvent(${JSONObject.quote("hearth:$name")}, { detail: $detail }));"
+        runOnUiThread { webView?.evaluateJavascript(script, null) }
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    // The tablet's own brightness, from setup, when the app may write system
+    // settings (bin/tablet setup grants it).
+    private fun applyBrightness() {
+        val level = config.brightness ?: return
+        if (!Settings.System.canWrite(this)) return
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, level.coerceIn(0, 255))
+    }
+
+    // Soft-off is privacy, not power saving: the backlight goes to its lowest
+    // behind a black cover, and nothing sleeps. A page that blanks itself (the
+    // Kitchen) draws its own cover and says so here; Home Assistant turning the
+    // Screen off gets this one, over any page, and the page hears about it.
+    // A tap on either wakes it.
+    fun setSoftOff(on: Boolean, fromPage: Boolean = true) {
+        if (!on) hideCover()
+        if (on == softOff) return
+        softOff = on
+        val attributes = window.attributes
+        attributes.screenBrightness = if (on) 0.0f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = attributes
+        if (on && !fromPage) showCover()
+        if (!fromPage) emit("screen", JSONObject().put("on", !on))
+        device.report("screen" to if (on) "OFF" else "ON")
+    }
+
+    // The page has been left alone long enough (or just touched).
+    fun setIdle(idle: Boolean) {
+        updater.idle = idle
+        device.report("in_use" to if (idle) "OFF" else "ON")
+    }
+
+    private fun showCover() {
+        if (cover != null) return
+        val view = View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            setOnClickListener { setSoftOff(false, fromPage = false) }
+        }
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        cover = view
+    }
+
+    private fun hideCover() {
+        cover?.let { root.removeView(it) }
+        cover = null
+    }
+
+    // ---- Home Assistant's commands (TabletDevice) ----
+
+    private fun onDeviceCommand(name: String, payload: String) {
+        when (name) {
+            "screen" -> setSoftOff(!payload.trim().equals("ON", ignoreCase = true), fromPage = false)
+            "volume" -> payload.trim().toFloatOrNull()?.let { setVolume(it.toInt()) }
+            "brightness" -> payload.trim().toFloatOrNull()?.let { setBrightnessPercent(it.toInt()) }
+            "reload" -> webView?.reload()
+            "restart" -> restartApp()
+            "message" -> {
+                setSoftOff(false, fromPage = false)
+                showBanner(payload)
+            }
+            "speak" -> speak(payload)
+        }
+        emit("command", JSONObject().put("name", name).put("payload", payload))
+    }
+
+    // A push from Home Assistant, across the top of whatever page is showing
+    // until it's tapped or a minute has passed. A newer one replaces it.
+    private fun showBanner(text: String) {
+        val message = text.trim()
+        if (message.isEmpty()) return
+        hideBanner()
+        val density = resources.displayMetrics.density
+        val view = TextView(this).apply {
+            this.text = message
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.argb(235, 15, 23, 42))
+            val pad = (24 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            setOnClickListener { hideBanner() }
+        }
+        root.addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        banner = view
+        root.postDelayed({ if (banner === view) hideBanner() }, 60_000)
+    }
+
+    private fun hideBanner() {
+        banner?.let { root.removeView(it) }
+        banner = null
+    }
+
+    private fun speak(text: String) {
+        val words = text.trim()
+        if (words.isEmpty()) return
+        val engine = tts
+        if (engine != null && ttsReady) {
+            engine.speak(words, TextToSpeech.QUEUE_ADD, null, words.hashCode().toString())
+            return
+        }
+        toSpeak += words
+        if (engine != null) return
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) toSpeak.forEach { tts?.speak(it, TextToSpeech.QUEUE_ADD, null, it.hashCode().toString()) }
+            toSpeak.clear()
+        }
+    }
+
+    // Comes back by itself through the crash handler's relaunch alarm.
+    private fun restartApp() {
+        HearthApplication.relaunchSoon(this)
+        finishAndRemoveTask()
+        Process.killProcess(Process.myPid())
+    }
+
+    // Media volume, which is what the pages' sounds play on, as 0-100.
+    private fun volume(): Int {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return audio.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
+    }
+
+    private fun setVolume(percent: Int) {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (percent.coerceIn(0, 100) * max + 50) / 100, 0)
+        device.report("volume" to volume())
+    }
+
+    private fun brightnessPercent(): Int? = config.brightness?.let { (it * 100 + 127) / 255 }
+
+    private fun setBrightnessPercent(percent: Int) {
+        config.saveBrightness((percent.coerceIn(0, 100) * 255 + 50) / 100)
+        applyBrightness()
+        device.report("brightness" to brightnessPercent())
+    }
+
+    private fun listen(action: String, onReceive: (Intent) -> Unit) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = onReceive(intent)
+        }
+        registerReceiver(receiver, IntentFilter(action))
+        receivers += receiver
+    }
+
+    private fun watchBattery() {
+        var last: Pair<Int, Boolean>? = null
+        // Fires for temperature and voltage too, so only a change in level or
+        // charging goes anywhere.
+        listen(Intent.ACTION_BATTERY_CHANGED) { intent ->
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            if (level < 0 || scale <= 0) return@listen
+            val now = level * 100 / scale to (intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+            if (now == last) return@listen
+            last = now
+            emit("battery", JSONObject().put("level", now.first).put("charging", now.second))
+            device.report("battery" to now.first, "charging" to now.second)
+        }
+    }
+
+    // Android's volume keys and anything else that moves it.
+    private fun watchVolume() {
+        listen("android.media.VOLUME_CHANGED_ACTION") { device.report("volume" to volume()) }
+    }
+
+    // Rounded to 5 dBm, so ordinary flicker doesn't republish every reading.
+    @Suppress("DEPRECATION")
+    private fun watchWifi() {
+        val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+        fun rounded(rssi: Int) = if (rssi <= -127) null else (rssi / 5) * 5
+        device.report("wifi" to rounded(wifi.connectionInfo.rssi))
+        listen(WifiManager.RSSI_CHANGED_ACTION) { intent ->
+            device.report("wifi" to rounded(intent.getIntExtra(WifiManager.EXTRA_NEW_RSSI, -127)))
+        }
+    }
+
+    // ---- the edge panel ----
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun addEdgeSwipe() {
+        val density = resources.displayMetrics.density
+        val strip = View(this)
+        var startX = 0f
+        strip.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> startX = event.rawX
+                MotionEvent.ACTION_MOVE -> if (event.rawX - startX > 60 * density) showPanel()
+            }
+            true
+        }
+        root.addView(strip, FrameLayout.LayoutParams((18 * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
+    }
+
+    fun showPanel() {
+        if (panel != null) return
+        val density = resources.displayMetrics.density
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(235, 15, 23, 42))
+            val pad = (16 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        fun button(label: String, action: () -> Unit) = Button(this).apply {
+            text = label
+            textSize = 20f
+            setOnClickListener {
+                hidePanel()
+                action()
+            }
+            box.addView(this, LinearLayout.LayoutParams((240 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        button("Reload") { webView?.reload() }
+        button("Android Settings") {
+            startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        button("Exit") { exitToOtherLauncher() }
+        button("Close") {}
+
+        // A tap anywhere else closes it too.
+        val scrim = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(120, 0, 0, 0))
+            setOnClickListener { hidePanel() }
+            addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        panel = scrim
+        root.postDelayed({ hidePanel() }, 15_000)
+    }
+
+    private fun hidePanel() {
+        panel?.let { root.removeView(it) }
+        panel = null
+    }
+
+    // This app is the home screen, so Home brings it straight back. Exit opens
+    // another launcher (the tablet's own), or Android's home-app picker when
+    // there isn't one.
+    private fun exitToOtherLauncher() {
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val others = packageManager.queryIntentActivities(home, 0).filter { it.activityInfo.packageName != packageName }
+        val target = others.firstOrNull()
+        if (target != null) {
+            val intent = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .setClassName(target.activityInfo.packageName, target.activityInfo.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } else {
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}

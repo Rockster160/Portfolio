@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home Assistant answers plain HTTP at a local address that isn't known until
+     setup, so cleartext can't be limited to one domain here. The web view only
+     ever loads the site, which is HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

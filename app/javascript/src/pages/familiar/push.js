@@ -6,6 +6,7 @@ const VAPID_PUBLIC_KEY =
   "BO7gUf6gNtfyxWRaYVjmL38uqi8TGKZZ9Fw7tEKzxCosTAtTERuv2ohHEiNB21CBs7ue5eOWMe2p4jtZjZTTAFU=";
 
 import { pushDeviceId } from "../../support/push_device_id.js";
+import { inHearthApp } from "../../support/hearth_app";
 
 const CHANNEL = "familiar";
 const WORKER_URL = "/familiar_worker.js";
@@ -44,8 +45,11 @@ async function syncSubscription(subscription) {
   });
 }
 
+// A wall tablet in the Hearth app gets no web push: it isn't anyone's phone,
+// and the app keeps its offline copy without a service worker.
 export async function ensureFamiliarServiceWorker() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return "unsupported";
+  if (inHearthApp()) return "unsupported";
   if (Notification.permission === "denied") return "denied";
 
   try {
@@ -104,7 +108,7 @@ export async function checkFamiliarNotificationStatus() {
 }
 
 export async function registerFamiliarNotifications() {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || inHearthApp()) {
     return { success: false, error: "unsupported" };
   }
 

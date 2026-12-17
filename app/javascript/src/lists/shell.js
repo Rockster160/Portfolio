@@ -1,5 +1,6 @@
 import { getPage, putPage, allPages, deletePage } from "./store";
 import { flushSoon, migrateLegacy, mirror, pending, onChange } from "./changes_queue";
+import { inHearthApp } from "../support/hearth_app";
 
 // The lists pages as one app: moving between the index and a list happens in
 // place, drawn first from the copy this device keeps (store.js), then brought
@@ -395,9 +396,10 @@ export function resume() {
   renderStatus();
 }
 
+// Inside the Hearth app the app keeps the offline copy itself.
 function registerWorker() {
   const url = document.querySelector('meta[name="lists-worker"]')?.getAttribute("content");
-  if (!url || !("serviceWorker" in navigator)) return;
+  if (!url || !("serviceWorker" in navigator) || inHearthApp()) return;
   navigator.serviceWorker.register(url, { scope: "/lists", updateViaCache: "none" }).catch(() => {});
 }
 

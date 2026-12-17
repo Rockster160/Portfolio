@@ -1,0 +1,260 @@
+#!/usr/bin/env bash
+# The Hearth app for the Android wall tablets (android/).
+#
+#   bin/tablet doctor    the build tools, the signing key and the plugged-in tablet
+#   bin/tablet build     the debug and release apps
+#   bin/tablet release   a new version for tablets to update themselves to:
+#                        raises the version, builds, puts the app and its
+#                        version.json in public/hearth_app/, and publishes them
+#   bin/tablet publish   copies public/hearth_app/ to the server again
+#   bin/tablet setup     sets up the tablet plugged in over USB (see below)
+#   bin/tablet logs      the app's log from the plugged-in tablet
+#
+# Setup needs USB debugging on (Settings > Developer Options) and "Always allow
+# from this computer" tapped on the tablet. It installs the app as the home
+# screen, keeps the screen on, lets the app update itself, turns Fully Kiosk off
+# (not uninstalled, so it can come back), and hands the app its page, a
+# sign-in link and Home Assistant. The token is typed without echo, sent
+# straight to the tablet, and never written into the repo.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ANDROID_DIR="$ROOT/android"
+PACKAGE="com.ardesian.hearth"
+ACTIVITY="$PACKAGE/.MainActivity"
+FULLY="de.ozerov.fully"
+KEY_DIR="$HOME/.config/hearth"
+KEYSTORE="$KEY_DIR/hearth-release.jks"
+KEY_PROPS="$KEY_DIR/keystore.properties"
+RELEASE_DIR="$ROOT/public/hearth_app"
+# On the server, public/hearth_app is a Capistrano linked dir (config/deploy.rb),
+# so a published app outlives every deploy without the app ever being in git.
+REMOTE_DIR="apps/portfolio/shared/public/hearth_app"
+DEFAULT_SERVER="https://ardesian.com"
+
+export JAVA_HOME="${JAVA_HOME_17:-/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home}"
+export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'tablet: %s\n' "$*" >&2; exit 1; }
+
+gradle() {
+  printf 'sdk.dir=%s\n' "$ANDROID_HOME" > "$ANDROID_DIR/local.properties"
+  (cd "$ANDROID_DIR" && ./gradlew --no-daemon -q -Pkotlin.compiler.execution.strategy=in-process "$@")
+}
+
+# The release key signs every version, and a tablet only takes an update signed
+# by the key its installed app was. Lose it and each tablet needs the app
+# uninstalled and set up again, so it's made once and kept outside the repo.
+ensure_keystore() {
+  [ -f "$KEYSTORE" ] && [ -f "$KEY_PROPS" ] && return
+  mkdir -p "$KEY_DIR"
+  chmod 700 "$KEY_DIR"
+  local password
+  password="$(openssl rand -hex 24)"
+  keytool -genkeypair -keystore "$KEYSTORE" -alias hearth -keyalg RSA -keysize 4096 \
+    -validity 36500 -storepass "$password" -keypass "$password" \
+    -dname "CN=Hearth, O=Ardesian" >/dev/null 2>&1
+  cat > "$KEY_PROPS" <<PROPS
+storeFile=$KEYSTORE
+storePassword=$password
+keyAlias=hearth
+keyPassword=$password
+PROPS
+  chmod 600 "$KEYSTORE" "$KEY_PROPS"
+  say "Made the release signing key in $KEY_DIR."
+  say "BACK UP that folder: every update must be signed with it."
+}
+
+release_apk() { echo "$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"; }
+
+device() {
+  command -v adb >/dev/null || die "adb is missing: brew install --cask android-platform-tools"
+  local count
+  count="$(adb devices | awk 'NR > 1 && $2 == "device"' | wc -l | tr -d ' ')"
+  [ "$count" = "1" ] || die "plug in exactly one tablet with USB debugging allowed (found $count)"
+}
+
+cmd_doctor() {
+  [ -x "$JAVA_HOME/bin/java" ] && say "java     $("$JAVA_HOME/bin/java" -version 2>&1 | head -1)" || say "java     MISSING: brew install openjdk@17"
+  [ -d "$ANDROID_HOME/platforms/android-35" ] && say "sdk      $ANDROID_HOME" || say "sdk      MISSING: sdkmanager \"platforms;android-35\" \"build-tools;35.0.0\" platform-tools"
+  command -v adb >/dev/null && say "adb      $(command -v adb)" || say "adb      MISSING: brew install --cask android-platform-tools"
+  [ -f "$KEYSTORE" ] && say "key      $KEYSTORE" || say "key      none yet (bin/tablet build makes one)"
+  if command -v adb >/dev/null; then
+    adb devices -l | awk 'NR > 1 && NF' | sed 's/^/tablet   /'
+  fi
+}
+
+cmd_build() {
+  ensure_keystore
+  gradle assembleDebug assembleRelease
+  say "debug    $ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
+  say "release  $(release_apk)"
+}
+
+cmd_release() {
+  ensure_keystore
+  local props="$ANDROID_DIR/version.properties" code
+  code=$(( $(sed -n 's/^versionCode=//p' "$props") + 1 ))
+  sed -i '' -e "s/^versionCode=.*/versionCode=$code/" -e "s/^versionName=.*/versionName=1.0.$code/" "$props"
+  gradle assembleRelease
+
+  mkdir -p "$RELEASE_DIR"
+  find "$RELEASE_DIR" -name 'hearth-*.apk' -delete
+  local name="hearth-$code.apk"
+  cp "$(release_apk)" "$RELEASE_DIR/$name"
+  local sha
+  sha="$(shasum -a 256 "$RELEASE_DIR/$name" | cut -d' ' -f1)"
+  cat > "$RELEASE_DIR/version.json" <<JSON
+{
+  "version_code": $code,
+  "version_name": "1.0.$code",
+  "url": "/hearth_app/$name",
+  "sha256": "$sha"
+}
+JSON
+  cmd_publish
+}
+
+# The server, as config/deploy/production.rb names it.
+server() {
+  ruby -e '
+    line = File.read(ARGV[0])[/^server .*/] or abort "no server in #{ARGV[0]}"
+    host = line[/server "([^"]+)"/, 1]
+    user = line[/user: :?"?(\w+)/, 1]
+    puts "#{user}@#{host}"
+  ' "$ROOT/config/deploy/production.rb"
+}
+
+# The app before its version.json, so a tablet never reads a version whose app
+# isn't there yet; then any older app goes.
+cmd_publish() {
+  local version="$RELEASE_DIR/version.json" host name
+  [ -f "$version" ] || die "nothing to publish: run bin/tablet release"
+  name="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["url"].rsplit("/", 1)[-1])' "$version")"
+  [ -f "$RELEASE_DIR/$name" ] || die "$name is missing from public/hearth_app"
+  host="$(server)"
+  ssh "$host" "mkdir -p $REMOTE_DIR"
+  scp -q "$RELEASE_DIR/$name" "$host:$REMOTE_DIR/$name"
+  scp -q "$version" "$host:$REMOTE_DIR/version.json"
+  ssh "$host" "find $REMOTE_DIR -name 'hearth-*.apk' ! -name '$name' -delete"
+  say "Published $name. Each tablet installs it after the next deploy, or when the app next starts, once it's idle."
+}
+
+# Asks with a default; the answer is printed to stdout.
+ask() {
+  local prompt="$1" default="${2:-}" answer
+  if [ -n "$default" ]; then
+    read -r -p "$prompt [$default]: " answer
+    printf '%s' "${answer:-$default}"
+  else
+    read -r -p "$prompt: " answer
+    printf '%s' "$answer"
+  fi
+}
+
+cmd_setup() {
+  device
+  local apk
+  apk="$(release_apk)"
+  [ -f "$apk" ] || cmd_build
+
+  say "Installing Hearth…"
+  adb install -r "$apk" >/dev/null
+
+  say "Making it the home screen and keeping the screen on…"
+  adb shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
+  adb shell appops set "$PACKAGE" WRITE_SETTINGS allow
+  adb shell dumpsys deviceidle whitelist "+$PACKAGE" >/dev/null
+  adb shell cmd package set-home-activity "$ACTIVITY" >/dev/null
+  adb shell settings put global stay_on_while_plugged_in 7
+  adb shell settings put system screen_off_timeout 2147483647
+
+  if adb shell pm list packages "$FULLY" | grep -q "$FULLY"; then
+    adb shell pm disable-user --user 0 "$FULLY" >/dev/null
+    say "Turned Fully Kiosk off (bring it back: adb shell pm enable $FULLY)."
+  fi
+
+  say ""
+  say "The page this tablet shows, e.g. $DEFAULT_SERVER/hearth/61 or $DEFAULT_SERVER/kitchen"
+  local start_url device_name sign_in hass_url hass_token brightness
+  local mqtt_host="" mqtt_port="" mqtt_user="" mqtt_password=""
+  start_url="$(ask "Start page" "$DEFAULT_SERVER/hearth")"
+  device_name="$(ask "Name for this tablet" "$(adb shell getprop ro.product.model | tr -d '\r')")"
+  say "A sign-in link: on the Mac, open $DEFAULT_SERVER/hearth, pick \"Set up a tablet\" for this"
+  say "page, and paste the link it shows (blank to sign in on the tablet instead)."
+  sign_in="$(ask "Sign-in link" "")"
+  hass_url="$(ask "Home Assistant on the home network, e.g. http://192.168.1.10:8123 (blank to skip)" "")"
+  hass_token=""
+  if [ -n "$hass_url" ]; then
+    read -r -s -p "Home Assistant long-lived token (Profile > Security, not shown): " hass_token
+    say ""
+    # The tablet joins Home Assistant as a device through the Pi's MQTT broker.
+    local hass_host
+    hass_host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname or "")' "$hass_url")"
+    mqtt_host="$(ask "MQTT broker (blank to skip)" "$hass_host")"
+    if [ -n "$mqtt_host" ]; then
+      mqtt_port="$(ask "MQTT port" "1883")"
+      mqtt_user="$(ask "MQTT login for wall tablets" "wall_tablet")"
+      read -r -s -p "MQTT password (not shown): " mqtt_password
+      say ""
+    fi
+  fi
+  brightness="$(ask "Brightness, 0-255" "102")"
+
+  # Starting it once makes the folder the setup file goes in.
+  adb shell am start -n "$ACTIVITY" >/dev/null
+  sleep 2
+  local remote="/sdcard/Android/data/$PACKAGE/files"
+  adb shell mkdir -p "$remote"
+
+  local file
+  file="$(mktemp)"
+  chmod 600 "$file"
+  START_URL="$start_url" DEVICE_NAME="$device_name" SIGN_IN="$sign_in" HASS_URL="$hass_url" \
+    HASS_TOKEN="$hass_token" BRIGHTNESS="$brightness" MQTT_HOST="$mqtt_host" MQTT_PORT="$mqtt_port" \
+    MQTT_USER="$mqtt_user" MQTT_PASSWORD="$mqtt_password" python3 - "$file" <<'PY'
+import json, os, sys
+config = {
+    "start_url": os.environ["START_URL"],
+    "device_name": os.environ["DEVICE_NAME"],
+    "brightness": int(os.environ["BRIGHTNESS"] or 102),
+}
+keys = [
+    ("sign_in_url", "SIGN_IN"), ("hass_url", "HASS_URL"), ("hass_token", "HASS_TOKEN"),
+    ("mqtt_host", "MQTT_HOST"), ("mqtt_port", "MQTT_PORT"), ("mqtt_user", "MQTT_USER"),
+    ("mqtt_password", "MQTT_PASSWORD"),
+]
+for key, env in keys:
+    if os.environ[env]:
+        config[key] = os.environ[env]
+with open(sys.argv[1], "w") as out:
+    json.dump(config, out)
+PY
+  adb push "$file" "$remote/setup.json" >/dev/null
+  rm -f "$file"
+
+  # The app reads the setup file as it starts, then deletes it.
+  adb shell am force-stop "$PACKAGE"
+  adb shell am start -n "$ACTIVITY" >/dev/null
+  say "Done. Hearth is open on the tablet; unplug it."
+}
+
+cmd_logs() {
+  device
+  adb logcat -s Hearth HearthOffline HearthHass HearthDevice HearthUpdate chromium:I AndroidRuntime:E
+}
+
+case "${1:-}" in
+  doctor)  cmd_doctor ;;
+  build)   cmd_build ;;
+  release) cmd_release ;;
+  publish) cmd_publish ;;
+  setup)   cmd_setup ;;
+  logs)    cmd_logs ;;
+  *)
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
+    exit 1
+    ;;
+esac
