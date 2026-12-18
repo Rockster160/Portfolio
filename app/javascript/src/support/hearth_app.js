@@ -42,8 +42,8 @@ function parsed(text) {
   }
 }
 
-// { app_version, version_code, device_name, start_url, hass: bool } or null
-// outside the app.
+// { app_version, version_code, device_name, start_url, hass: bool,
+// app: "hearth" or "calendar" } or null outside the app.
 export function appInfo() {
   return parsed(call("info"));
 }

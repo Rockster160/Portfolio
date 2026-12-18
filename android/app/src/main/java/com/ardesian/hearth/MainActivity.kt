@@ -42,9 +42,10 @@ import java.io.File
 // up for. Android's bars are hidden; a swipe in from the left edge opens a small
 // panel (Reload, Android Settings, Exit). The screen stays on while it shows.
 //
-// It is also a device in Home Assistant (TabletDevice): it reports its battery,
-// screen, whether someone's using it, volume, brightness, page and Wi-Fi, and
-// answers the commands Home Assistant sends.
+// Hearth is also a device in Home Assistant (TabletDevice): it reports its
+// battery, screen, whether someone's using it, volume, brightness, page and
+// Wi-Fi, and answers the commands Home Assistant sends. Calendar is never given
+// a Home Assistant, so that side of it stays off.
 class MainActivity : Activity() {
     lateinit var config: Config
     lateinit var store: DurableStore
@@ -191,7 +192,7 @@ class MainActivity : Activity() {
 
     private fun userAgent(defaultUa: String? = null): String {
         if (defaultUa != null) baseUserAgent = defaultUa.substringBefore(" ArcanaHearth/")
-        return "${baseUserAgent ?: "Android"} ArcanaHearth/${BuildConfig.VERSION_NAME}"
+        return "${baseUserAgent ?: "Android"} ${BuildConfig.AGENT_NAME}/${BuildConfig.VERSION_NAME}"
     }
 
     // News for the page, as a `hearth:<name>` window event.

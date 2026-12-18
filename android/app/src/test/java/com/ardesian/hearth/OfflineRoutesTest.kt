@@ -13,7 +13,7 @@ class OfflineRoutesTest {
 
     @Test
     fun `the pages a tablet can open offline are kept whole`() {
-        listOf("/", "/kiosk", "/kitchen", "/hearth/61", "/lists", "/lists/5", "/hearth/61?_bust=k1")
+        listOf("/", "/kiosk", "/kitchen", "/calendar", "/calendar?date=2026-12-21", "/hearth/61", "/lists", "/lists/5", "/hearth/61?_bust=k1")
             .forEach { assertEquals(it, Route.SHELL, route(origin + it, mainFrame = true)) }
     }
 
@@ -54,6 +54,7 @@ class OfflineRoutesTest {
     fun `a page is kept only when it's really one of ours`() {
         assertTrue(OfflineRoutes.isShell("<meta name=\"familiar-shell\" content=\"ok\">"))
         assertTrue(OfflineRoutes.isShell("<meta name=\"lists-shell\" content=\"ok\">"))
+        assertTrue(OfflineRoutes.isShell("<meta name=\"calendar-shell\" content=\"ok\">"))
         assertFalse(OfflineRoutes.isShell("<h1>502 Bad Gateway</h1>"))
     }
 
