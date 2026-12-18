@@ -919,10 +919,23 @@ module FeatureBuilder
     builds.values.any?(&:kind_audit?) ? "Audit" : "Build"
   end
 
+  # A build carrying a handoff already has that handoff's chip on the hero for
+  # its whole life, so it stays off this one. The handoff may sit on the build
+  # this one carries on from.
+  def handed_off?(build)
+    while build
+      return true if build.handoffs.exists?(shipped_at: nil)
+
+      build = build.parent
+    end
+    false
+  end
+
   def refresh_chip!(user)
     working = sessions.select { |session| session["working"] }
-    conversations = Conversation.where(id: working.pluck("conversation_id").compact).index_by(&:id)
     builds = FeatureBuild.where(id: working.pluck("build_id").compact).index_by(&:id)
+    working = working.reject { |session| handed_off?(builds[session["build_id"].to_i]) }
+    conversations = Conversation.where(id: working.pluck("conversation_id").compact).index_by(&:id)
     kinds = working.map { |session| kind_of(session, conversations, builds) } - [:questions]
     name = chip_name(kinds)
     return BackgroundProcess.clear(user: user, key: CHIP_KEY) if name.nil?

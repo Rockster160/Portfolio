@@ -1284,6 +1284,22 @@ RSpec.describe FeatureBuilder do
       expect(chip.name).to eq("Building…")
     end
 
+    it "leaves a handed-off build to its handoff's chip, until the handoff ships" do
+      handed = FeatureBuild.create!(user: user, title: "A", request: "a", status: :running, planned_at: Time.current)
+      carried = FeatureBuild.create!(user: user, title: "A", request: "a", status: :running, parent: handed)
+      handoff = Handoff.create!(user: user, name: "handoff-1", title: "A", sha: "abc", feature_build: handed)
+
+      report({ "build_id" => handed.id, "kind" => "builder", "working" => true })
+      expect(chip).to be_nil
+
+      report({ "build_id" => carried.id, "kind" => "builder", "working" => true })
+      expect(chip).to be_nil
+
+      handoff.update!(shipped_at: Time.current)
+      report({ "build_id" => handed.id, "kind" => "builder", "working" => true })
+      expect(chip.name).to eq("Building…")
+    end
+
     it "leaves a build that's waiting on an answer off the chip" do
       report({ "build_id" => 1, "kind" => "builder", "working" => false })
 
