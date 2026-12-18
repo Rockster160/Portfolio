@@ -766,6 +766,9 @@ Rails.application.routes.draw do
   get "/agenda/grid"   => "agendas#cal_week", as: :cal_week
   # The same week grid for a calendar on a wall and the Calendar app.
   get "/calendar"      => "agendas#cal_week", as: :calendar
+  # The link in a calendar invite's email, and where its sign-up lands.
+  get "/calendar/join/:token" => "calendar_joins#show", as: :calendar_join
+  get "/calendar/welcome"     => "calendar_joins#welcome", as: :calendar_welcome
   post "/agenda/test_push" => "agendas#test_push", as: :test_push_agenda
 
   # PWA service worker source. Must live at the scope root (/agenda_sw.js)
@@ -797,6 +800,12 @@ Rails.application.routes.draw do
   # is no "view one agenda" page — the day view shows them all aggregated.
   resources :agendas, path: "agenda", except: [:show, :index] do
     resources :shares, only: [:create, :update, :destroy], controller: :agenda_shares
+    resources :people, only: [:index, :create, :update, :destroy], controller: :agenda_people do
+      member {
+        post :resend
+        post :transfer
+      }
+    end
     resource :notification_setting, only: [:update], controller: :agenda_notification_settings
   end
 

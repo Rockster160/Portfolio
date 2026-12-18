@@ -1,0 +1,192 @@
+require "rails_helper"
+
+RSpec.describe "A shared family calendar" do
+  let(:owner) { create(:user) }
+  let(:steve) { create(:user) }
+  let(:jake) { create(:user) }
+  let(:agenda) { create(:agenda, user: owner, name: "Lopez") }
+  let(:item) { create(:agenda_item, agenda: agenda, kind: :event, name: "Dinner", end_at: 2.hours.from_now) }
+
+  before do
+    agenda.agenda_shares.create!(user: steve, permission: :editor)
+    agenda.agenda_shares.create!(user: jake, permission: :viewer)
+    allow(WebPushNotifications).to receive(:send_to)
+    allow(CalendarWelcomeWorker).to receive(:perform_async)
+  end
+
+  describe "asking people to an event" do
+    it "asks the people picked, and anyone who can see the calendar answers it", :aggregate_failures do
+      sign_in(steve)
+      post agenda_item_invitations_path(item), params: { user_ids: [jake.id] }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["attendees"].pluck("display_name")).to eq([jake.username])
+      expect(response.parsed_body["self_response"]).to be_nil
+
+      delete logout_path
+      sign_in(jake)
+      post respond_agenda_item_path(item), params: { response: "tentative" }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["self_response"]).to eq("tentative")
+      expect(item.invitations.first.reload).to be_tentative
+    end
+
+    it "asks everyone on the calendar but the asker, and takes one back off" do
+      sign_in(owner)
+      post agenda_item_invitations_path(item), params: { everyone: true }, as: :json
+      expect(item.invitations.pluck(:user_id)).to contain_exactly(steve.id, jake.id)
+
+      delete agenda_item_invitation_path(item, jake.id), as: :json
+      expect(item.invitations.reload.pluck(:user_id)).to eq([steve.id])
+    end
+
+    it "gives each person the event as it stands for them" do
+      item.invite!([jake], by: owner)
+      sign_in(jake)
+
+      get agenda_sync_bootstrap_path, as: :json
+
+      seen = response.parsed_body["items"].find { |found| found["name"] == "Dinner" }
+      expect(seen["self_response"]).to eq("needsAction")
+      lopez = response.parsed_body["agendas"].find { |found| found["name"] == "Lopez" }
+      expect(lopez["members"].pluck("name")).to contain_exactly(owner.username, steve.username)
+    end
+  end
+
+  describe "notifications" do
+    it "reach the Calendar app on an iPhone, for calendar things only" do
+      phone = AppDevice.issue!(jake, app: :calendar, name: "iPhone", apns_token: "cafe", features: [:push]).first
+
+      expect(AppPush.devices(jake, :agenda)).to eq([phone])
+      expect(AppPush.devices(jake, :whisper)).to be_empty
+    end
+
+    it "takes an answered invitation off the person's other devices" do
+      item.invite!([jake], by: owner)
+
+      item.invitations.first.respond!("accepted")
+
+      expect(WebPushNotifications).to have_received(:send_to).with(
+        jake, { dismiss: true, tag: "agenda-invite-#{item.id}" }, channel: :agenda
+      )
+    end
+  end
+
+  describe "/calendar" do
+    it "is the week grid, with its arrows staying on /calendar" do
+      sign_in(steve)
+      get calendar_path(date: "2026-12-21")
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include('href="/calendar?date=2026-12-28"', 'name="calendar-shell"')
+    end
+
+    it "sends someone signed out to sign in instead of making them a guest" do
+      get calendar_path
+
+      expect(response).to redirect_to(login_path)
+      expect(User.guest.count).to eq(0)
+    end
+  end
+
+  describe "the People page" do
+    it "adds someone new by email, already on the calendar, and sends their invites", :aggregate_failures do
+      sign_in(owner)
+      post agenda_people_path(agenda), params: { address: "Lisa@Example.com", permission: :editor }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      lisa = User.find_by!(email: "lisa@example.com")
+      expect(lisa).to be_invited
+      expect(agenda.agenda_shares.find_by(user: lisa)).to be_editor
+      expect(response.body).to include("lisa@example.com", "made their account yet")
+      expect(response.body).to include("Added lisa@example.com and emailed them")
+      expect(CalendarWelcomeWorker).to have_received(:perform_async).with(anything, owner.id)
+    end
+
+    it "says why an address was refused" do
+      sign_in(owner)
+      post agenda_people_path(agenda), params: { address: "nobody-by-this-name" }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.body).to include("Nobody goes by nobody-by-this-name")
+    end
+
+    it "hands the calendar over, keeping the old owner on it" do
+      sign_in(owner)
+      share = agenda.agenda_shares.find_by!(user: steve)
+
+      post transfer_agenda_person_path(agenda, share), as: :json
+
+      expect(agenda.reload.user).to eq(steve)
+      expect(agenda.agenda_shares.find_by(user: owner)).to be_editor
+      expect(agenda.agenda_shares.exists?(user: steve)).to be(false)
+    end
+
+    it "takes someone off" do
+      sign_in(owner)
+      delete agenda_person_path(agenda, agenda.agenda_shares.find_by!(user: jake)), as: :json
+
+      expect(agenda.visible_to?(jake)).to be(false)
+    end
+
+    it "lets people on it see the list but not change it" do
+      sign_in(steve)
+
+      get agenda_people_path(agenda)
+      expect(response.body).to include(jake.username)
+      expect(response.body).not_to include("data-people-add")
+
+      post agenda_people_path(agenda), params: { address: "x@example.com" }, as: :json
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+
+  describe "joining from the email" do
+    it "goes to sign-up with the invite, then makes a real account on the calendar with no other" do
+      https!
+      lisa = AgendaMembers.new(agenda, by: owner).add!("lisa@example.com").user
+
+      get calendar_join_path(token: lisa.invitation_token)
+      expect(response).to redirect_to(register_url(invitation_token: lisa.invitation_token, protocol: "https"))
+
+      post register_path, params: {
+        user: {
+          invitation_token:      lisa.invitation_token,
+          username:              "lisa",
+          password:              "password123",
+          password_confirmation: "password123",
+        },
+      }
+
+      expect(response).to redirect_to(calendar_welcome_url(protocol: "https"))
+      expect(lisa.reload).not_to be_invited
+      expect(lisa.accessible_agendas).to eq([agenda])
+    end
+
+    it "names the calendar on sign-up and offers no guest account", :aggregate_failures do
+      lisa = AgendaMembers.new(agenda, by: owner).add!("lisa@example.com").user
+
+      get register_path(invitation_token: lisa.invitation_token)
+
+      expect(response.body).to include("Join Lopez")
+      expect(response.body).not_to include("Continue as Guest")
+    end
+
+    it "brings the calendar along when they sign in to an account they already have" do
+      https!
+      lisa = AgendaMembers.new(agenda, by: owner).add!("lisa@example.com").user
+      existing = create(:user, password: "password123", password_confirmation: "password123")
+
+      post login_path, params: {
+        user: {
+          invitation_token: lisa.invitation_token,
+          username:         existing.username,
+          password:         "password123",
+        },
+      }
+
+      expect(agenda.agenda_shares.find_by(user: existing)).to be_editor
+    end
+  end
+end

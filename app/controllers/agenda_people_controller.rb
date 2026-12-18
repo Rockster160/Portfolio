@@ -1,0 +1,98 @@
+# A calendar's People page: who is on it and where each of them stands, and,
+# for whoever manages it, adding someone by email or username, changing what
+# they can do, sending their invites again, taking them off and handing the
+# calendar over. Every change answers with the list drawn again, which the page
+# swaps in. See AgendaMembers.
+class AgendaPeopleController < ApplicationController
+  skip_before_action :verify_authenticity_token
+  before_action :authorize_user
+  before_action :set_agenda
+  before_action :require_manager!, except: [:index]
+  before_action :set_share, only: [:update, :destroy, :resend, :transfer]
+
+  rescue_from AgendaMembers::Refused, ActiveRecord::RecordInvalid, with: :refused
+
+  def index
+    @can_manage = manager?
+  end
+
+  def create
+    share = members.add!(params[:address], permission: permission_param)
+    render_list(notice: added_notice(share))
+  end
+
+  def update
+    @share.update!(permission: permission_param)
+    @agenda.broadcast!
+    render_list
+  end
+
+  def destroy
+    members.remove!(@share)
+    render_list
+  end
+
+  def resend
+    members.welcome!(@share)
+    render_list(notice: "Sent again to #{members.label(@share.user)}")
+  end
+
+  def transfer
+    members.transfer!(@share)
+    render_list(notice: "#{@agenda.name} is #{members.label(@agenda.user)}'s now")
+  end
+
+  private
+
+  def members = AgendaMembers.new(@agenda, by: current_user)
+
+  def manager? = AgendaMembers.manageable_by?(@agenda, current_user)
+
+  # Their own calendar first, for a name they share with one shared to them.
+  def set_agenda
+    slug = params[:agenda_id].to_s
+    agenda = current_user.agendas.find_by(parameterized_name: slug)
+    agenda ||= current_user.accessible_agendas.find_by(parameterized_name: slug)
+    raise ActionController::RoutingError, "Not Found" if agenda.nil?
+
+    @agenda = agenda
+  end
+
+  def require_manager!
+    head :forbidden unless manager?
+  end
+
+  def set_share
+    @share = @agenda.agenda_shares.find(params[:id])
+  end
+
+  def permission_param
+    raw = params[:permission].to_s
+    AgendaShare.permissions.key?(raw) ? raw : :editor
+  end
+
+  def added_notice(share)
+    name = members.label(share.user)
+    return "#{name} is already on #{@agenda.name}" unless share.previously_new_record?
+    return "Added #{name}" if share.user.email.blank?
+
+    "Added #{name} and emailed them"
+  end
+
+  def render_list(notice: nil, status: :ok)
+    @can_manage = manager?
+    @agenda.reload
+    render(
+      partial: "agenda_people/list",
+      formats: [:html],
+      locals:  { agenda: @agenda, can_manage: @can_manage, notice: notice },
+      status:  status,
+    )
+  end
+
+  def refused(error)
+    message = error.message
+    message = error.record.errors.full_messages.to_sentence if error.is_a?(ActiveRecord::RecordInvalid)
+    render_list(notice: message, status: :unprocessable_entity)
+  end
+end

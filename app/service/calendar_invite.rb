@@ -1,0 +1,70 @@
+# The welcome someone added to a shared calendar gets by email: who added them,
+# the link that makes their account (or signs them in, if they have one), and
+# how to get the Calendar app.
+class CalendarInvite
+  include Rails.application.routes.url_helpers
+
+  TESTFLIGHT = "https://apps.apple.com/app/testflight/id899247664".freeze
+
+  # by: who added them, when known; the calendar's owner otherwise.
+  def initialize(share, by: nil)
+    @share = share
+    @user = share.user
+    @agenda = share.agenda
+    @by = by
+  end
+
+  def mail
+    { to: @user.email, subject: subject, body: body }
+  end
+
+  def subject
+    "#{inviter} added you to the #{@agenda.name} calendar"
+  end
+
+  def body
+    <<~TEXT
+      Hi,
+
+      #{inviter} added you to the #{@agenda.name} calendar. Everyone on it can add events and ask the others to them, and they show up for everyone straight away.
+
+      #{account_step}
+
+      #{app_step}#{elsewhere_step}
+    TEXT
+  end
+
+  private
+
+  def app_step
+    link = AppDevice.install_url(:calendar)
+    return "" if link.nil?
+
+    "On an iPhone or iPad, get the Calendar app: install TestFlight from the App Store " \
+      "(#{TESTFLIGHT}), then open #{link} on the phone and tap Install. Sign in to the app " \
+      "with your username and password.\n\n"
+  end
+
+  # Someone with an account already has the calendar's address in the line above.
+  def elsewhere_step
+    return "" unless @user.invited?
+
+    "On any other phone or computer, the calendar is at #{calendar_url}"
+  end
+
+  def account_step
+    return "Sign in with your username to see it: #{calendar_url}" unless @user.invited?
+
+    link = calendar_join_url(token: @user.invitation_token)
+    "First, pick a username and password for your account: #{link}"
+  end
+
+  def inviter
+    (@by || @agenda.user)&.username.presence || "Someone"
+  end
+
+  def default_url_options
+    defaults = Rails.application.routes.default_url_options
+    defaults.presence || { host: "ardesian.com", protocol: "https" }
+  end
+end

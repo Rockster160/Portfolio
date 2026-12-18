@@ -1,0 +1,56 @@
+<%# locals: agenda, can_manage, notice %>
+<% shares = agenda.agenda_shares.includes(:user).sort_by { |share| person_name(share.user).downcase } %>
+<% people_ids = [agenda.user_id, *shares.map(&:user_id)] %>
+<% with_app = AppDevice.active.where(app: :calendar, user_id: people_ids).distinct.pluck(:user_id) %>
+<% owns = agenda.user_id == current_user.id || current_user.admin? %>
+<div data-people-list data-can-manage="<%= can_manage %>">
+  <% if notice.present? %>
+    <div class="panel-notice panel-gap" data-people-notice><%= notice %></div>
+  <% end %>
+  <div class="panel-card panel-gap">
+    <div class="panel-rows">
+      <div class="panel-row">
+        <div class="panel-row-head">
+          <span class="panel-row-title"><%= person_name(agenda.user) %><%= " (you)" if agenda.user_id == current_user.id %></span>
+          <span class="panel-row-detail">Owner</span>
+        </div>
+        <% person_status(agenda.user, with_app: with_app).each do |line| %>
+          <div class="panel-row-detail"><%= line %></div>
+        <% end %>
+      </div>
+      <% shares.each do |share| %>
+        <% user = share.user %>
+        <div class="panel-row" data-share-id="<%= share.id %>">
+          <div class="panel-row-head">
+            <span class="panel-row-title"><%= person_name(user) %><%= " (you)" if user.id == current_user.id %></span>
+            <% if can_manage %>
+              <select class="panel-select-inline" data-people-permission aria-label="What <%= person_name(user) %> can do">
+                <% AgendaPeopleHelper::PERMISSION_LABELS.each do |value, label| %>
+                  <option value="<%= value %>" <%= "selected" if share.permission == value.to_s %>><%= label %></option>
+                <% end %>
+              </select>
+            <% else %>
+              <span class="panel-row-detail"><%= AgendaPeopleHelper::PERMISSION_LABELS[share.permission.to_sym] %></span>
+            <% end %>
+          </div>
+          <% person_status(user, with_app: with_app).each do |line| %>
+            <div class="panel-row-detail"><%= line %></div>
+          <% end %>
+          <% if can_manage %>
+            <div class="panel-buttons">
+              <% if user.email.present? %>
+                <button type="button" class="panel-btn" data-people-action="resend">Send invite again</button>
+              <% end %>
+              <% if owns && !user.invited? %>
+                <button type="button" class="panel-btn" data-people-action="transfer"
+                        data-confirm="Make <%= person_name(user) %> the owner of <%= agenda.name %>? <%= person_name(agenda.user) %> stays on it and can still add and change events.">Make owner</button>
+              <% end %>
+              <button type="button" class="panel-btn panel-btn-danger" data-people-action="remove"
+                      data-confirm="Take <%= person_name(user) %> off <%= agenda.name %>?">Remove</button>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

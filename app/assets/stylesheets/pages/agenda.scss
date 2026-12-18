@@ -3034,6 +3034,17 @@ body.ctr-agendas {
       margin: 0 0 10px;
     }
 
+    // The page follows the light or dark theme, so the link takes the page's
+    // own text color rather than the dark-only secondary button's white.
+    .agenda-people-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: inherit !important;
+      text-decoration: none;
+      border-color: color-mix(in srgb, currentColor 30%, transparent) !important;
+    }
+
     .agenda-share-list {
       list-style: none;
       padding: 0;

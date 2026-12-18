@@ -1,0 +1,51 @@
+<%= meta_title "Welcome", include_name: false %>
+<div class="panel-app">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <h1>You're in, <%= current_user.username %></h1>
+    </header>
+
+    <h2 class="panel-section-title">Your calendars</h2>
+    <div class="panel-card">
+      <div class="panel-rows">
+        <% @agendas.each do |agenda| %>
+          <a class="panel-row" href="<%= calendar_path %>">
+            <span class="panel-row-title"><%= agenda.name %></span>
+            <span class="panel-row-detail">Shared by <%= agenda.user&.username %></span>
+          </a>
+        <% end %>
+      </div>
+    </div>
+
+    <% unless @has_app %>
+      <h2 class="panel-section-title">On an iPhone or iPad</h2>
+      <div class="panel-card">
+        <div class="panel-rows">
+          <% if @app_link %>
+            <div class="panel-row">
+              <span class="panel-row-title">1. Install TestFlight</span>
+              <a class="panel-row-detail" href="https://apps.apple.com/app/testflight/id899247664">Apple's app for trying new apps, from the App Store</a>
+            </div>
+            <a class="panel-row" href="<%= @app_link %>">
+              <span class="panel-row-title">2. Get Calendar</span>
+              <span class="panel-row-detail">Open this on the phone, then tap Install in TestFlight.</span>
+            </a>
+            <div class="panel-row">
+              <span class="panel-row-title">3. Sign in</span>
+              <span class="panel-row-detail">With the username and password you just picked, then allow notifications so invitations reach you.</span>
+            </div>
+          <% else %>
+            <div class="panel-row">
+              <span class="panel-row-title">The Calendar app is on its way</span>
+              <span class="panel-row-detail">Until then, this page works on any phone.</span>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
+    <div class="panel-buttons panel-gap">
+      <a class="panel-btn panel-btn-primary panel-btn-block" href="<%= calendar_path %>">Open the calendar</a>
+    </div>
+  </div>
+</div>

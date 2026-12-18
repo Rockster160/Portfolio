@@ -48,47 +48,14 @@
     </div>
   <% end %>
 
-  <% friends = current_user.friends.where.not(id: @agenda.agenda_shares.pluck(:user_id)) %>
-  <section class="agenda-shares" data-shared-users-url="<%= agenda_shares_path(@agenda) %>">
-    <h3>Share with</h3>
-
-    <ul class="shared-users-list">
-      <% @agenda.agenda_shares.includes(:user).each do |share| %>
-        <li data-share-id="<%= share.id %>" data-user-id="<%= share.user_id %>" data-share-url="<%= agenda_share_path(@agenda, share) %>">
-          <span class="share-username">
-            <%= current_user.contacts.find_by(friend_id: share.user_id)&.nickname.presence || share.user.username %>
-          </span>
-          <select class="share-permission-select" <%= "disabled" unless can_own %>>
-            <option value="owner"  <%= "selected" if share.owner? %>>Owner</option>
-            <option value="editor" <%= "selected" if share.editor? %>>Editor</option>
-            <option value="viewer" <%= "selected" if share.viewer? %>>Viewer</option>
-          </select>
-          <span class="remove-shared" aria-label="Remove">&times;</span>
-        </li>
-      <% end %>
-    </ul>
-
-    <% if friends.any? %>
-      <div class="shared-users-form">
-        <select class="friend-picker">
-          <option value="">Pick a friend…</option>
-          <% friends.each do |friend| %>
-            <% nick = current_user.contacts.find_by(friend_id: friend.id)&.nickname %>
-            <option value="<%= friend.id %>"><%= nick.presence || friend.username %></option>
-          <% end %>
-        </select>
-        <select class="permission-picker">
-          <option value="owner">Owner</option>
-          <option value="editor" selected>Editor</option>
-          <option value="viewer">Viewer</option>
-        </select>
-        <button type="button" class="af-btn af-btn-primary btn-add-shared">Share</button>
-      </div>
-    <% elsif @agenda.agenda_shares.empty? %>
-      <p class="muted">No friends yet — add contacts first to share agendas with them.</p>
-    <% else %>
-      <p class="muted">Everyone you can share with is already added.</p>
-    <% end %>
+  <% shared = @agenda.agenda_shares.count %>
+  <section class="agenda-shares">
+    <h3>People</h3>
+    <a href="<%= agenda_people_path(@agenda) %>" class="af-btn af-btn-secondary agenda-people-link">
+      <i class="fa fa-users"></i>
+      <%= shared.zero? ? "Share #{@agenda.name}" : "#{pluralize(shared + 1, "person")} on #{@agenda.name}" %>
+      <i class="fa fa-chevron-right"></i>
+    </a>
   </section>
 
   <section class="agenda-danger">
@@ -117,58 +84,3 @@
     <% end %>
   </section>
 </div>
-
-<% content_for :after_body do %>
-<script type="text/javascript">
-  (function () {
-    const root = document.querySelector(".agenda-shares");
-    if (!root) return;
-    const sharesUrl = root.dataset.sharedUsersUrl;
-    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
-    const friendPicker = root.querySelector(".friend-picker");
-    const permPicker = root.querySelector(".permission-picker");
-    const addBtn = root.querySelector(".btn-add-shared");
-    const list = root.querySelector(".shared-users-list");
-
-    function ajax(method, url, body) {
-      return fetch(url, {
-        method,
-        credentials: "same-origin",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          "X-CSRF-Token": csrf,
-          "X-Requested-With": "XMLHttpRequest",
-        },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-    }
-
-    addBtn?.addEventListener("click", async () => {
-      const userId = friendPicker?.value;
-      if (!userId) return;
-      const permission = permPicker?.value || "editor";
-      const res = await ajax("POST", sharesUrl, { agenda_share: { user_id: userId, permission } });
-      if (res.ok) window.location.reload(); // Simple — server rerenders friend list + shares.
-    });
-
-    list?.addEventListener("click", async (e) => {
-      const row = e.target.closest("li[data-share-url]");
-      if (!row) return;
-      if (e.target.classList.contains("remove-shared")) {
-        const res = await ajax("DELETE", row.dataset.shareUrl);
-        if (res.ok) row.remove();
-      }
-    });
-
-    list?.addEventListener("change", async (e) => {
-      if (!e.target.classList.contains("share-permission-select")) return;
-      const row = e.target.closest("li[data-share-url]");
-      if (!row) return;
-      await ajax("PATCH", row.dataset.shareUrl, {
-        agenda_share: { permission: e.target.value },
-      });
-    });
-  })();
-</script>
-<% end %>
