@@ -12,12 +12,12 @@
 #
 # Setup needs USB debugging on (Settings > Developer Options) and "Always allow
 # from this computer" tapped on the tablet. It installs the app as the home
-# screen, keeps the screen on, silences the plug in and out sound, lets the app
-# update itself, turns Fully Kiosk off (not uninstalled, so it can come back),
-# and hands the app its page, a sign-in link and Home Assistant. The Home
-# Assistant token and the MQTT password are typed without echo on the first
-# setup, kept in ~/.config/hearth for the next one, and never written into the
-# repo.
+# screen, keeps the screen on, silences the plug in and out sound, turns on
+# dark mode, lets the app update itself, turns Fully Kiosk off (not
+# uninstalled, so it can come back), and hands the app its page, a sign-in link
+# and Home Assistant. The Home Assistant token and the MQTT password are typed
+# without echo on the first setup, kept in ~/.config/hearth for the next one,
+# and never written into the repo.
 #
 # The sign-in link is made on the server over ssh, for you or for whoever is
 # named, so a tablet can run as anyone in the house without their password.
@@ -271,7 +271,7 @@ cmd_setup() {
   say "Installing Hearth…"
   adb install -r "$apk" >/dev/null
 
-  say "Making it the home screen, keeping the screen on and charging quietly…"
+  say "Making it the home screen, keeping the screen on, charging quietly and going dark…"
   adb shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
   adb shell appops set "$PACKAGE" WRITE_SETTINGS allow
   adb shell dumpsys deviceidle whitelist "+$PACKAGE" >/dev/null
@@ -285,6 +285,8 @@ cmd_setup() {
   adb shell settings put global charging_sounds_enabled 0
   adb shell settings put secure charging_sounds_enabled 0
   adb shell settings put secure charging_vibration_enabled 0
+  # Applies now and is kept across restarts.
+  adb shell cmd uimode night yes >/dev/null
 
   if adb shell pm list packages "$FULLY" | grep -q "$FULLY"; then
     adb shell pm disable-user --user 0 "$FULLY" >/dev/null
