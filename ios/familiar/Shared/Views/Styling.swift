@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 extension Color {
   /// Reads the colors the server hands out: `#RGB`, `#RRGGBB`, `#RRGGBBAA`, `rgb()/rgba()`, or a
@@ -48,11 +47,7 @@ extension Color {
 
   /// Readable text over this color.
   var contrastingText: Color {
-    var red: CGFloat = 0
-    var green: CGFloat = 0
-    var blue: CGFloat = 0
-    var alpha: CGFloat = 0
-    guard UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return .white }
+    guard let (red, green, blue, _) = rgba else { return .white }
     let luminance = 0.299 * red + 0.587 * green + 0.114 * blue
     return luminance > 0.6 ? .black : .white
   }
@@ -112,7 +107,7 @@ enum IconFont {
   }
 
   static func isSymbol(_ name: String) -> Bool {
-    name.range(of: "^[a-z0-9]+(\\.[a-z0-9]+)+$", options: .regularExpression) != nil && UIImage(systemName: name) != nil
+    name.range(of: "^[a-z0-9]+(\\.[a-z0-9]+)+$", options: .regularExpression) != nil && PlatformImage.symbol(name) != nil
   }
 }
 
@@ -123,7 +118,7 @@ struct RemoteImage: View {
 
   var body: some View {
     if let image = ImageCache.image(for: urlString) {
-      Image(uiImage: image).resizable().scaledToFit()
+      Image(platformImage: image).resizable().scaledToFit()
     } else if let url = ImageCache.absoluteURL(urlString) {
       AsyncImage(url: url) { phase in
         if let image = phase.image {
@@ -137,7 +132,7 @@ struct RemoteImage: View {
 }
 
 enum ImageCache {
-  private static var memory: [String: UIImage] = [:]
+  private static var memory: [String: PlatformImage] = [:]
   private static let lock = NSLock()
 
   static func absoluteURL(_ raw: String) -> URL? {
@@ -154,15 +149,15 @@ enum ImageCache {
     return directory.appendingPathComponent(String(safe))
   }
 
-  static func image(for raw: String) -> UIImage? {
+  static func image(for raw: String) -> PlatformImage? {
     if raw.hasPrefix("data:image"), let comma = raw.firstIndex(of: ","),
        let data = Data(base64Encoded: String(raw[raw.index(after: comma)...])) {
-      return UIImage(data: data)
+      return PlatformImage(data: data)
     }
     lock.lock()
     defer { lock.unlock() }
     if let cached = memory[raw] { return cached }
-    if let data = try? Data(contentsOf: file(for: raw)), let image = UIImage(data: data) {
+    if let data = try? Data(contentsOf: file(for: raw)), let image = PlatformImage(data: data) {
       memory[raw] = image
       return image
     }
@@ -182,9 +177,9 @@ enum ImageCache {
           }
           guard let (data, response) = try? await URLSession.shared.data(for: request),
                 (response as? HTTPURLResponse)?.statusCode ?? 200 < 400,
-                let image = UIImage(data: data) else { return }
-          let thumbnail = image.preparingThumbnail(of: CGSize(width: 300, height: 300)) ?? image
-          if let png = thumbnail.pngData() { try? png.write(to: file(for: raw), options: .atomic) }
+                let image = PlatformImage(data: data) else { return }
+          let thumbnail = image.thumbnail(fitting: CGSize(width: 300, height: 300))
+          if let png = thumbnail.png { try? png.write(to: file(for: raw), options: .atomic) }
         }
       }
     }

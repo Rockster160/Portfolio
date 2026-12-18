@@ -3,9 +3,9 @@ class Arcana::Validator
 
   attr_reader :errors, :warnings, :code, :lines
 
-  # `user_class_names` are the person's own classes (Enchantments): casting
-  # resolves them per person, so they're never in schema.txt. Their methods
-  # are their own and go unchecked, the way a class with no schema entry does.
+  # `user_class_names:` are the archetypes the spell's owner defined (Printer,
+  # Pet). They're classes for that person only, so the schema can't know them;
+  # their methods come from the archetype's definition and aren't checked here.
   def initialize(code, user_sigil_names: [], user_class_names: [])
     @code = code
     @user_sigil_names = user_sigil_names.map(&:to_s)
@@ -257,8 +257,7 @@ class Arcana::Validator
 
   def validate_objname(line, objname)
     if objname.to_s.match?(/\A[A-Z]/)
-      return if self.class.valid_objnames.include?(objname)
-      return if @user_class_names.include?(objname)
+      return if self.class.valid_objnames.include?(objname) || @user_class_names.include?(objname)
 
       add_error(line, line.varname, "Unknown class '#{objname}'")
     else

@@ -440,25 +440,46 @@ RSpec.describe Incantation do
 
   context "with printer" do
     actions = {
-      "turn my printer on"          => ["Pre-heating your printer", :pre],
-      "preheat printer"             => ["Pre-heating your printer", :pre],
-      "turn printer off"            => ["Cooling your printer", :cool],
-      "move printer back and forth" => ["Moving the print head back and forth 10mm", :move, :move],
-      "move printer side to side"   => ["Moving the print head side to side 10mm", :move, :move],
-      "move printer up and down"    => ["Moving the print head up and down 10mm", :move, :move],
-      "printer up"                  => ["Moving the print head up 10mm", :move],
-      "home printer"                => ["Homing printer head", :home],
+      "turn my printer on"          => ["Pre-heating your printer", [:start, :octoprint_preheat]],
+      "preheat printer"             => ["Pre-heating your printer", [:start, :octoprint_preheat]],
+      "turn printer off"            => ["Cooling your printer", [:run, :octoprint_cool]],
+      "move printer back and forth" => [
+        "Moving the print head back and forth 10mm",
+        [:jog, { y: 10 }],
+        [:jog, { y: -10 }],
+      ],
+      "move printer side to side"   => [
+        "Moving the print head side to side 10mm",
+        [:jog, { x: 10 }],
+        [:jog, { x: -10 }],
+      ],
+      "move printer up and down"    => [
+        "Moving the print head up and down 10mm",
+        [:jog, { z: 10 }],
+        [:jog, { z: -10 }],
+      ],
+      "printer up"                  => ["Moving the print head up 10mm", [:jog, { z: 10 }]],
+      "home printer"                => ["Homing printer head", [:run, :octoprint_home]],
     }
 
     it "sends the printer the commands each phrasing asks for", :aggregate_failures do
       calls = []
-      %i[pre cool move home].each { |cmd| allow(PrinterApi).to receive(cmd) { calls << cmd } }
+      allow(PrinterCommand).to receive(:start) { |_user, script| calls << [:start, script] }
+      allow(PrinterCommand).to receive(:run) { |_user, script| calls << [:run, script] }
+      allow(PrinterCommand).to receive(:jog) { |_user, coords| calls << [:jog, coords] }
 
       actions.each do |action, (msg, *cmds)|
         calls.clear
         expect(speak(action)).to eq(msg), action
         expect(calls).to eq(cmds), action
       end
+    end
+
+    it "answers with why when the printer can't be reached" do
+      unset = "Home Assistant isn't set up, so the printer can't be reached"
+      allow(PrinterCommand).to receive(:start).and_raise(PrinterCommand::Unreachable, unset)
+
+      expect(speak("preheat printer")).to eq(unset)
     end
   end
 

@@ -1,6 +1,10 @@
 import AVFoundation
 import Speech
+#if os(iOS)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Hands-free listening for a Familiar thread (`voice/session.js` on the page). The mic stays open and
 /// the page hears the utterance in progress as `familiar:voice` events, whole each time. The page decides
@@ -96,7 +100,7 @@ final class VoiceListener {
     carriedWords = []
     begin()
     // Hands-free means nobody is touching the screen to keep it awake.
-    UIApplication.shared.isIdleTimerDisabled = true
+    AppPlatform.keepAwake(true)
     VoiceRecorder.shared.heard(true)
   }
 
@@ -180,8 +184,10 @@ final class VoiceListener {
   private func stopAudio() {
     engine.stop()
     engine.inputNode.removeTap(onBus: 0)
+    #if os(iOS)
     try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    UIApplication.shared.isIdleTimerDisabled = false
+    #endif
+    AppPlatform.keepAwake(false)
     observers.forEach { NotificationCenter.default.removeObserver($0) }
     observers = []
   }
@@ -225,16 +231,20 @@ final class VoiceListener {
     restartAudio()
   }
 
+  /// The phone's audio session. A Mac has none: the engine takes the input macOS has chosen.
   private func configureSession() throws {
+    #if os(iOS)
     let session = AVAudioSession.sharedInstance()
     // Mixed, so music or directions in the car keep playing while it listens.
     try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothHFP])
     try session.setActive(true)
+    #endif
   }
 
   private func observe() {
     guard observers.isEmpty else { return }
     let center = NotificationCenter.default
+    #if os(iOS)
     observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
       let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
       Task { @MainActor in
@@ -243,8 +253,10 @@ final class VoiceListener {
         self?.restartAudio()
       }
     })
-    // iOS stops the engine by itself when the hardware's setup changes under it (a sample rate, a
-    // channel count, another app taking the session), and says so only here.
+    #endif
+    // The system stops the engine by itself when the hardware's setup changes under it (a sample
+    // rate, a channel count, another app taking the session, a new mic on the Mac), and says so
+    // only here.
     observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil, queue: .main) { [weak self] note in
       let changed = note.object as AnyObject?
       Task { @MainActor in
@@ -252,17 +264,25 @@ final class VoiceListener {
         self.restartAudio()
       }
     })
-    observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-      Task { @MainActor in self?.rebuildAudio() }
-    })
     // An interruption that never said it ended (Siri, another app's recording) leaves the engine
     // off; coming back to the app is the next chance to notice.
-    observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+    #if os(iOS)
+    let becameActive = UIApplication.didBecomeActiveNotification
+    #else
+    let becameActive = NSApplication.didBecomeActiveNotification
+    #endif
+    observers.append(center.addObserver(forName: becameActive, object: nil, queue: .main) { [weak self] _ in
       Task { @MainActor in
         guard let self, !self.engine.isRunning else { return }
+        #if os(iOS)
         try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
         self.restartAudio()
       }
+    })
+    #if os(iOS)
+    observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+      Task { @MainActor in self?.rebuildAudio() }
     })
     observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
       let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
@@ -274,10 +294,12 @@ final class VoiceListener {
     })
     // The page can't hear anything while the app is in the background, so listening stops with it,
     // without a word: the page saw itself hidden and starts it again when it's back on screen, and a
-    // late event could land after that restart. A recording carries on in the background.
+    // late event could land after that restart. A recording carries on in the background. The Mac
+    // app's page keeps running behind other apps, so it keeps listening.
     observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
       Task { @MainActor in self?.stop() }
     })
+    #endif
   }
 
   // MARK: Recognition

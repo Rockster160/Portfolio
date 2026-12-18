@@ -1,6 +1,5 @@
 import AppIntents
 import Foundation
-import UIKit
 
 /// For a Shortcuts automation on the charger: iOS never wakes an app when the phone is plugged in
 /// or unplugged, but it runs this when the automation does.
@@ -82,7 +81,7 @@ struct RunHotLinkIntent: AppIntent {
       return .result(value: reply, dialog: dialog)
     }
     // Before 18 an intent can't hand back a page to open, so the app opens it itself.
-    if let page { await UIApplication.shared.open(page) }
+    if let page { await AppPlatform.open(page) }
     return .result(value: reply, dialog: dialog)
   }
 

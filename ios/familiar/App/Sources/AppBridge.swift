@@ -1,5 +1,7 @@
 import SwiftUI
+#if os(iOS)
 import UIKit
+#endif
 
 /// What the site's pages can ask of the phone inside the app (see familiar_app.js). Each answer is a
 /// plain dictionary or array the page gets back from its promise.
@@ -94,7 +96,7 @@ enum AppBridge {
       await AppModel.shared.signOut()
       return nil
     case "copy":
-      UIPasteboard.general.string = args["text"] as? String ?? ""
+      AppPlatform.copy(args["text"] as? String ?? "")
       return nil
     case "labelPrinter":
       return try await labelPrinter(args)
@@ -147,21 +149,50 @@ enum AppBridge {
   }
 
   /// SF Symbols as PNG data URLs, in the page's text colour, for the hot link icon picker: a
-  /// browser can't draw them, the phone can.
+  /// browser can't draw them, the app can.
   private static func symbols(_ names: [String], color: String?) -> [String: String] {
-    let tint = UIColor(Color(css: color) ?? .primary)
-    let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+    let tint = PlatformColor(Color(css: color) ?? .primary)
     var images: [String: String] = [:]
     for name in names {
-      guard let symbol = UIImage(systemName: name, withConfiguration: configuration)?
-        .withTintColor(tint, renderingMode: .alwaysOriginal) else { continue }
-      let format = UIGraphicsImageRendererFormat()
-      format.scale = 3
-      let image = UIGraphicsImageRenderer(size: symbol.size, format: format).image { _ in symbol.draw(at: .zero) }
-      guard let data = image.pngData() else { continue }
+      guard let data = symbolPNG(name, tint: tint) else { continue }
       images[name] = "data:image/png;base64,\(data.base64EncodedString())"
     }
     return images
+  }
+
+  /// One symbol at 22 points, semibold, drawn at three times its size so it's sharp on any screen.
+  private static func symbolPNG(_ name: String, tint: PlatformColor) -> Data? {
+    #if os(macOS)
+    let configuration = NSImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+      .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
+    guard let symbol = PlatformImage.symbol(name)?.withSymbolConfiguration(configuration),
+          let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(symbol.size.width * 3),
+            pixelsHigh: Int(symbol.size.height * 3),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0,
+          ) else { return nil }
+    bitmap.size = symbol.size
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+    symbol.draw(at: .zero, from: .zero, operation: .sourceOver, fraction: 1)
+    NSGraphicsContext.restoreGraphicsState()
+    return bitmap.representation(using: .png, properties: [:])
+    #else
+    let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+    guard let symbol = UIImage(systemName: name, withConfiguration: configuration)?
+      .withTintColor(tint, renderingMode: .alwaysOriginal) else { return nil }
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = 3
+    let image = UIGraphicsImageRenderer(size: symbol.size, format: format).image { _ in symbol.draw(at: .zero) }
+    return image.pngData()
+    #endif
   }
 
   /// A QR label's card asking after the label printer: whether it's there, to go and find it, or

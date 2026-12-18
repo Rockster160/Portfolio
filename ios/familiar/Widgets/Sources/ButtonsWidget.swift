@@ -85,7 +85,7 @@ struct ButtonsWidgetView: View {
         SignedOutView()
       } else if entry.items.isEmpty {
         WidgetNote(text: "Pick spells in Edit Widget")
-      } else if family == .accessoryCircular, let first = entry.items.first {
+      } else if family.isLockScreen(.circular), let first = entry.items.first {
         ActionButton(action: first.action, source: "widget_buttons") {
           ZStack {
             AccessoryWidgetBackground()
@@ -93,7 +93,7 @@ struct ButtonsWidgetView: View {
           }
         }
       } else {
-        let titled = entry.showTitle && entry.title != nil && family != .accessoryRectangular
+        let titled = entry.showTitle && entry.title != nil && !family.isLockScreen(.rectangular)
         let grid = family.circleGrid(titled: titled)
         let items = Array(entry.items.prefix(grid.columns * grid.rows))
         VStack(spacing: 4) {
@@ -107,8 +107,8 @@ struct ButtonsWidgetView: View {
                 label: item.label,
                 style: item.style,
                 on: item.on,
-                size: family == .accessoryRectangular ? 34 : WidgetCircleButton.size,
-                showsLabel: family != .accessoryRectangular,
+                size: family.isLockScreen(.rectangular) ? 34 : WidgetCircleButton.size,
+                showsLabel: !family.isLockScreen(.rectangular),
               )
             }
           }
@@ -126,7 +126,7 @@ struct ButtonsWidget: Widget {
     }
     .configurationDisplayName("Spell Buttons")
     .description("Spell buttons; each shows its spell's state and casts it when pressed.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryCircular, .accessoryRectangular])
+    .supportedFamilies(WidgetFamily.offered([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge], lockScreen: [.circular, .rectangular]))
     .reloadsOnPush()
   }
 }

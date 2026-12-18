@@ -1,7 +1,9 @@
 import AVFoundation
 import CoreBluetooth
+#if os(iOS)
 import UIKit
-#if targetEnvironment(macCatalyst)
+#endif
+#if os(macOS)
 import CoreAudio
 import IOKit
 import IOKit.ps
@@ -31,7 +33,7 @@ final class BatteryMonitor: NSObject {
     observers.append(center.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main) { [weak self] _ in
       self?.report()
     })
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     // macOS also announces new time-remaining estimates, every minute or so on battery; only a
     // reading that actually moved is worth listening for accessories.
     MacPower.shared.start { [weak self] in
@@ -49,7 +51,7 @@ final class BatteryMonitor: NSObject {
   func stop() {
     observers.forEach(NotificationCenter.default.removeObserver)
     observers = []
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     MacPower.shared.stop()
     #else
     UIDevice.current.isBatteryMonitoringEnabled = false
@@ -62,7 +64,7 @@ final class BatteryMonitor: NSObject {
     guard central == nil else { return }
     central = CBCentralManager(delegate: self, queue: nil, options: [CBCentralManagerOptionShowPowerAlertKey: false])
     HeadphonesOutput.shared.start { [weak self] in self?.readAccessories() }
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     MacAccessories.shared.start { [weak self] in self?.readAccessories() }
     #endif
   }
@@ -73,7 +75,7 @@ final class BatteryMonitor: NSObject {
     peripherals = [:]
     airPods.stop()
     HeadphonesOutput.shared.stop()
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     MacAccessories.shared.stop()
     #endif
   }
@@ -91,7 +93,7 @@ final class BatteryMonitor: NSObject {
 
   /// A reading asked for by a shortcut, whether or not the battery feature is watching.
   func sendNow() {
-    #if !targetEnvironment(macCatalyst)
+    #if !os(macOS)
     UIDevice.current.isBatteryMonitoringEnabled = true
     #endif
     report(force: true)
@@ -117,7 +119,7 @@ final class BatteryMonitor: NSObject {
   /// Everything this device can read of its accessories, now. Each sends only when its level moved.
   func readAccessories() {
     guard central != nil else { return }
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     for accessory in MacAccessories.shared.read() {
       accessoryRead(name: accessory.name, level: accessory.level)
     }
@@ -131,7 +133,7 @@ final class BatteryMonitor: NSObject {
   }
 
   private func ownReading() -> (level: Int, state: String)? {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     return MacPower.shared.reading()
     #else
     let raw = UIDevice.current.batteryLevel
@@ -194,14 +196,14 @@ extension BatteryMonitor: CBCentralManagerDelegate, CBPeripheralDelegate {
     for peripheral in central.retrieveConnectedPeripherals(withServices: [Self.batteryService]) {
       watch(peripheral, in: central)
     }
-    #if !targetEnvironment(macCatalyst)
+    #if !os(macOS)
     // An accessory that connects later, like a Pencil attached to the iPad, is heard as it does.
     central.registerForConnectionEvents(options: [.serviceUUIDs: [Self.batteryService]])
     #endif
     readAccessories()
   }
 
-  #if !targetEnvironment(macCatalyst)
+  #if !os(macOS)
   func centralManager(_ central: CBCentralManager, connectionEventDidOccur event: CBConnectionEvent, for peripheral: CBPeripheral) {
     guard event == .peerConnected else { return }
     watch(peripheral, in: central)
@@ -323,7 +325,7 @@ final class HeadphonesOutput {
   static let shared = HeadphonesOutput()
 
   private var changed: (() -> Void)?
-  #if targetEnvironment(macCatalyst)
+  #if os(macOS)
   private static let defaultOutput = AudioObjectPropertyAddress(
     mSelector: kAudioHardwarePropertyDefaultOutputDevice,
     mScope: kAudioObjectPropertyScopeGlobal,
@@ -336,7 +338,7 @@ final class HeadphonesOutput {
 
   func start(_ changed: @escaping () -> Void) {
     self.changed = changed
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     guard listener == nil else { return }
     let listener: AudioObjectPropertyListenerBlock = { _, _ in
       if HeadphonesOutput.bluetooth() { HeadphonesOutput.shared.changed?() }
@@ -357,7 +359,7 @@ final class HeadphonesOutput {
   }
 
   func stop() {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     if let listener {
       var address = Self.defaultOutput
       AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
@@ -371,7 +373,7 @@ final class HeadphonesOutput {
   }
 
   private static func bluetooth() -> Bool {
-    #if targetEnvironment(macCatalyst)
+    #if os(macOS)
     var address = defaultOutput
     var device = AudioObjectID(0)
     var size = UInt32(MemoryLayout<AudioObjectID>.size)
@@ -393,7 +395,7 @@ final class HeadphonesOutput {
   }
 }
 
-#if targetEnvironment(macCatalyst)
+#if os(macOS)
 /// The Mac's own battery, from IOKit, and the event macOS sends when it changes. A Mac with no
 /// battery has nothing to read, and sends nothing.
 final class MacPower {

@@ -6,11 +6,11 @@ enum AppPages {
   /// Set on `window` before a page's scripts run.
   static let nativeGlobal = "FamiliarNative"
 
-  /// Which phone this is and which features are on.
+  /// Which kind of device this is and which features are on.
+  @MainActor
   static var nativeInfo: [String: Any] {
     [
-      "platform": "ios",
-      "mac": ProcessInfo.processInfo.isMacCatalystApp,
+      "platform": DeviceKind.current.platform,
       "deviceId": Session.current?.deviceId ?? NSNull(),
       "features": Feature.enabled.map(\.rawValue).sorted(),
     ]

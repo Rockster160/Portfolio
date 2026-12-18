@@ -59,7 +59,7 @@ Those same devices go on the Claude list: `bin/ios familiar needs mac watch` (ip
 watch, or `all`), and the item comes off once that device opens a newer build. Name ONLY the
 devices the change reaches. Installing is slow, so a Mac-only behavior or a watch-only look is
 `mac` or `watch` alone, and `all` is for a change every device runs. Code under Shared that each
-device runs the same is every device it's in; a branch on `isMacCatalystApp` or `#if os(watchOS)`
+device runs the same is every device it's in; a branch on `#if os(macOS)` or `#if os(watchOS)`
 is only that one.
 
 ## Architecture

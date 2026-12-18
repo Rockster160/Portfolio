@@ -1,4 +1,4 @@
-#if !targetEnvironment(macCatalyst)
+#if !os(macOS)
 import AlarmKit
 #endif
 import Foundation
@@ -24,7 +24,7 @@ enum AlarmIds {
   static func cancel(timerId: Int) {
     let key = String(timerId)
     guard let raw = all[key] else { return }
-    #if !targetEnvironment(macCatalyst)
+    #if !os(macOS)
     if #available(iOS 26, *), let id = UUID(uuidString: raw) { try? AlarmManager.shared.cancel(id: id) }
     #endif
     all[key] = nil

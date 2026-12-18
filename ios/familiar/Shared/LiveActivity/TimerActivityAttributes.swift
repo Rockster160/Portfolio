@@ -1,5 +1,5 @@
 // Live Activities are iPhone and iPad only; the Mac gets timers as notifications.
-#if !targetEnvironment(macCatalyst)
+#if !os(macOS)
 import ActivityKit
 import Foundation
 

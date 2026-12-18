@@ -7,9 +7,11 @@ class Incantation::Printer < Incantation::Action
     return unless valid_words?
     raise Incantation::Error.not_allowed unless @user&.admin?
 
-    response = PrinterCommand.command(@msg)
+    response = PrinterCommand.command(@user, @msg)
 
     return response.presence || "Sent to Printer"
+  rescue PrinterCommand::Unreachable => e
+    e.message
   end
 
   def valid_words?

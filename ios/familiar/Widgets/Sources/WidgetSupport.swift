@@ -58,11 +58,7 @@ extension Color {
   /// Sass's `lighten` (positive) and `darken` (negative): moves HSL lightness by `amount`, which is
   /// how the site derives a button's edge and text shadow from its color.
   func sassLightness(_ amount: Double) -> Color {
-    var red: CGFloat = 0
-    var green: CGFloat = 0
-    var blue: CGFloat = 0
-    var alpha: CGFloat = 0
-    guard UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return self }
+    guard let (red, green, blue, alpha) = rgba else { return self }
     let high = max(red, green, blue)
     let low = min(red, green, blue)
     let spread = high - low
@@ -308,7 +304,7 @@ extension WidgetFamily {
     case .systemMedium: return (4, titled ? 1 : 2)
     case .systemLarge: return (4, 4)
     case .systemExtraLarge: return (8, 4)
-    case .accessoryRectangular: return (3, 1)
+    case _ where isLockScreen(.rectangular): return (3, 1)
     default: return (1, 1)
     }
   }
@@ -375,5 +371,42 @@ private struct WidgetBackground: ViewModifier {
         if let tint { tint }
       }
     }
+  }
+}
+
+/// The Lock Screen's widget shapes, which the Mac has none of.
+enum LockScreenShape {
+  case circular
+  case rectangular
+  case inline
+}
+
+extension WidgetFamily {
+  /// Whether this is that Lock Screen shape. Never, on the Mac.
+  func isLockScreen(_ shape: LockScreenShape) -> Bool {
+    #if os(iOS)
+    switch shape {
+    case .circular: return self == .accessoryCircular
+    case .rectangular: return self == .accessoryRectangular
+    case .inline: return self == .accessoryInline
+    }
+    #else
+    return false
+    #endif
+  }
+
+  /// The Home Screen sizes a widget comes in, and on the phone the Lock Screen shapes too.
+  static func offered(_ home: [WidgetFamily], lockScreen: [LockScreenShape]) -> [WidgetFamily] {
+    #if os(iOS)
+    return home + lockScreen.map { shape in
+      switch shape {
+      case .circular: return .accessoryCircular
+      case .rectangular: return .accessoryRectangular
+      case .inline: return .accessoryInline
+      }
+    }
+    #else
+    return home
+    #endif
   }
 }

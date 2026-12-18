@@ -389,7 +389,7 @@ struct TimerData: Codable, Equatable, Identifiable {
   var sound: String?
   var url: String?
 
-  #if os(iOS) && !targetEnvironment(macCatalyst)
+  #if os(iOS)
   var alertSound: ActivityKit.AlertConfiguration.AlertSound {
     sound.map { .named("\($0).caf") } ?? .default
   }

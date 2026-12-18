@@ -5,6 +5,7 @@ import WebKit
 struct RootView: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     WebContainer(webView: model.shell.webView)
@@ -12,15 +13,30 @@ struct RootView: View {
       .ignoresSafeArea(edges: .bottom)
       .overlay(alignment: .top) { LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button) }
       .overlay(alignment: .top) { BusyNote(responsiveness: model.responsiveness, palette: SitePalette.current(scheme)) }
+      .overlay { SiteDialogLayer(dialog: .shared) }
+      .onAppear {
+        #if os(macOS)
+        model.showWindow = { [openWindow] in openWindow(id: "main") }
+        #endif
+      }
   }
 }
 
+#if os(macOS)
+private struct WebContainer: NSViewRepresentable {
+  var webView: WKWebView
+
+  func makeNSView(context: Context) -> WKWebView { webView }
+  func updateNSView(_ webView: WKWebView, context: Context) {}
+}
+#else
 private struct WebContainer: UIViewRepresentable {
   var webView: WKWebView
 
   func makeUIView(context: Context) -> WKWebView { webView }
   func updateUIView(_ webView: WKWebView, context: Context) {}
 }
+#endif
 
 /// How far the page being opened has got, so a tap shows straight away that it took, even while
 /// the page itself is still on its way.

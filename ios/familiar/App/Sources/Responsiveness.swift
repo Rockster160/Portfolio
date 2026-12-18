@@ -1,6 +1,8 @@
 import SwiftUI
+#if os(iOS)
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
+#endif
 import WebKit
 
 /// Whether taps are being answered. When one isn't, a small "Catching up…" shows over the page,
@@ -22,10 +24,25 @@ final class Responsiveness: ObservableObject {
   private weak var webView: WKWebView?
   private var pageWaiting = false
   private var hiding: Task<Void, Never>?
+  #if os(macOS)
+  private var clicks: Any?
+  #endif
 
   init(webView: WKWebView) {
     self.webView = webView
+    #if os(macOS)
+    // Each click as the app takes it from the queue, whichever view it lands in: one on the page is
+    // the only kind that counts. An event's timestamp is when it happened, on the system's uptime.
+    clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+      if let self, let webView = self.webView, event.window === webView.window,
+         webView.bounds.contains(webView.convert(event.locationInWindow, from: nil)) {
+        self.tapped(late: ProcessInfo.processInfo.systemUptime - event.timestamp)
+      }
+      return event
+    }
+    #else
     webView.addGestureRecognizer(TapWatch { [weak self] late in self?.tapped(late: late) })
+    #endif
   }
 
   /// `late` is how long the tap waited before the app could take it at all: the app was busy.
@@ -78,6 +95,7 @@ final class Responsiveness: ObservableObject {
   }
 }
 
+#if os(iOS)
 /// Sees each touch come down on the page and steps straight aside, so the page gets every touch
 /// exactly as before.
 private final class TapWatch: UIGestureRecognizer {
@@ -100,6 +118,7 @@ private final class TapWatch: UIGestureRecognizer {
   override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
   override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
+#endif
 
 /// The note itself: small, at the top, in the site's colours.
 struct BusyNote: View {

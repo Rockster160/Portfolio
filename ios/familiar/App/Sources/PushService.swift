@@ -1,6 +1,4 @@
-import ActivityKit
 import EventKit
-import UIKit
 import UserNotifications
 import WidgetKit
 
@@ -21,14 +19,14 @@ final class PushService {
     let center = UNUserNotificationCenter.current()
     let options: UNAuthorizationOptions = [.alert, .badge, .sound, .providesAppNotificationSettings]
     let granted = (try? await center.requestAuthorization(options: options)) ?? false
-    await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
+    await MainActor.run { AppPlatform.registerForPush() }
     return granted
   }
 
   /// A push token needs no permission, only alerts do, so every signed-in phone has one: the site
   /// reaches it with silent pushes (settings changed, a task to run) even with notifications off.
   func register() {
-    Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
+    Task { @MainActor in AppPlatform.registerForPush() }
   }
 
   func didRegister(_ token: Data) {
@@ -175,7 +173,7 @@ enum DeviceSync {
 
   private static func send(turnOn: [Feature]) async {
     let (deviceName, kind, model, osVersion) = await MainActor.run {
-      (DeviceKind.deviceName, DeviceKind.current, DeviceKind.model, UIDevice.current.systemVersion)
+      (DeviceKind.deviceName, DeviceKind.current, DeviceKind.model, DeviceKind.osVersion)
     }
     let body = Body(
       name: Session.current?.deviceName ?? deviceName,
