@@ -287,12 +287,12 @@ class AgendasController < ApplicationController
   def aggregate_payload(date, lookahead: 1)
     editable_ids = current_user.editable_agendas.pluck(:id).to_set
     serialize_with_perm = ->(items) {
-      items.map { |i| i.serialize.merge(editable: editable_ids.include?(i.agenda_id)) }
+      items.map { |i| i.serialize(viewer: current_user).merge(editable: editable_ids.include?(i.agenda_id)) }
     }
     range_items = current_user.agenda_items_for_range(date, date + lookahead.days)
     ActiveRecord::Associations::Preloader.new(
       records:      range_items.reject(&:new_record?),
-      associations: { guests: :contact },
+      associations: { guests: :contact, invitations: [:user, :invited_by] },
     ).call
     zone = current_user.timezone
     grouped = range_items.group_by { |i| i.start_at.in_time_zone(zone).to_date }

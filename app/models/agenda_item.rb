@@ -90,6 +90,8 @@ class AgendaItem < ApplicationRecord
     inverse_of: :source_item
   # Their contacts on this event, for their own reference. See AgendaGuest.
   has_many :guests, class_name: "AgendaGuest", dependent: :destroy, inverse_of: :agenda_item
+  # People on the calendar asked to come, and their answers. See AgendaInvitation.
+  has_many :invitations, class_name: "AgendaInvitation", dependent: :destroy, inverse_of: :agenda_item
 
   validates :name, presence: true
   validates :start_at, presence: true
@@ -510,6 +512,78 @@ class AgendaItem < ApplicationRecord
     self
   end
 
+  # Asks each of `users` to this event, as `by`. A phantom is written down
+  # first, since invitations hang off a real row. Someone already asked keeps
+  # their answer, and only the newly asked are told. Returns the row.
+  def invite!(users, by:)
+    item = phantom? ? materialize! : self
+    added = transaction {
+      Array(users).uniq(&:id).filter_map { |user|
+        next if user.id == by&.id || item.invitations.exists?(user_id: user.id)
+
+        item.invitations.create!(user: user, invited_by: by)
+      }
+    }
+    added.each { |invitation| AgendaInvitationNotifyWorker.perform_async(invitation.id, "invited") }
+    item.invitations.reset
+    item
+  end
+
+  def uninvite!(users)
+    return self if phantom?
+
+    invitations.where(user_id: Array(users).map(&:id)).destroy_all
+    invitations.reset
+    self
+  end
+
+  def invitation_for(user)
+    return nil if user.nil? || new_record?
+
+    invitations.find { |invitation| invitation.user_id == user.id }
+  end
+
+  # Whether this event is asking people on its own calendar, rather than
+  # carrying a guest list that came from Google or a mailed invite.
+  def member_invite?
+    !new_record? && invitations.any?
+  end
+
+  # The attendees, organizer and answer as one person sees them. An event
+  # asking people on the calendar is a different question for each of them,
+  # so `self` and the answer are worked out for `viewer`; anything else is the
+  # guest list it arrived with.
+  def attendees_for(viewer)
+    return attendees unless member_invite?
+
+    invitations.sort_by { |invitation| invitation.display_name.downcase }.map { |invitation|
+      invitation.serialize(viewer).stringify_keys
+    }
+  end
+
+  def organizer_for(viewer)
+    return organizer unless member_invite?
+
+    asker = invitations.filter_map(&:invited_by).first
+    return nil if asker.nil?
+
+    {
+      "display_name" => asker.username,
+      "user_id"      => asker.id,
+      "self"         => viewer.present? && viewer.id == asker.id,
+    }
+  end
+
+  def self_response_for(viewer)
+    return self_response unless member_invite?
+
+    invitation_for(viewer)&.response_status
+  end
+
+  def needs_response_for?(viewer) = self_response_for(viewer) == "needsAction"
+
+  def declined_for?(viewer) = self_response_for(viewer) == "declined"
+
   # The guest list as the calendar page and the familiar read it. A phantom has
   # no row for guests to hang off, so it has none.
   def guest_list
@@ -684,7 +758,11 @@ class AgendaItem < ApplicationRecord
   # viewing browser's local zone, and write paths receive the same shape
   # back, so an event the user enters as "4pm browser-local" round-trips
   # without any cross-zone interpretation.
+  # `viewer` is who the payload is for: an event asking people on the calendar
+  # answers differently for each of them (see attendees_for).
   def serialize(opts={})
+    opts = opts.dup
+    viewer = opts.delete(:viewer)
     super({
       only: [
         :id,
@@ -721,15 +799,16 @@ class AgendaItem < ApplicationRecord
       cancelled_at:          cancelled_at&.to_i,
       updated_at:            updated_at&.to_i,
       schedule:              agenda_schedule&.serialize_for_edit,
-      attendees:             attendees,
+      attendees:             attendees_for(viewer),
       guests:                guest_list,
-      organizer:             organizer,
-      self_response:         self_response,
-      needs_response:        needs_response?,
-      declined:              declined?,
+      organizer:             organizer_for(viewer),
+      self_response:         self_response_for(viewer),
+      needs_response:        needs_response_for?(viewer),
+      declined:              declined_for?(viewer),
       mail_invite:           mail_invite?,
+      member_invite:         member_invite?,
       client_mutation_id:    client_mutation_id,
-      presentation_attrs:    presentation_attrs,
+      presentation_attrs:    presentation_attrs(viewer),
     )
   end
 
@@ -748,7 +827,7 @@ class AgendaItem < ApplicationRecord
   # like `data-readonly` and the cal_month `data-all-day` override are
   # applied by the partial / hydrator, not here — this hash is pure item
   # data, no caller context.
-  def presentation_attrs
+  def presentation_attrs(viewer=nil)
     travel = metadata.is_a?(Hash) ? (metadata["travel"] || {}) : {}
     {
       "item-id"               => display_id,
@@ -807,11 +886,12 @@ class AgendaItem < ApplicationRecord
       "after-legs"            => leg_payload(travel["after_legs"]),
       "invocation-expression" => invocation_expression,
       "schedule"              => agenda_schedule&.serialize_for_edit&.to_json,
-      "attendees"             => attendees.to_json,
+      "attendees"             => attendees_for(viewer).to_json,
       "guests"                => guest_list.to_json,
-      "organizer"             => organizer.to_json,
-      "self-response"         => self_response,
+      "organizer"             => organizer_for(viewer).to_json,
+      "self-response"         => self_response_for(viewer),
       "mail-invite"           => mail_invite?,
+      "member-invite"         => member_invite?,
     }
   end
 

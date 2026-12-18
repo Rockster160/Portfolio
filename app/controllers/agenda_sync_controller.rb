@@ -105,7 +105,15 @@ class AgendaSyncController < ApplicationController
         sort_order:           a.sort_order,
         editable:             editable_agenda_ids.include?(a.id),
         managed_externally:   a.managed_externally?,
+        members:              members_of(a),
       }
+    }
+  end
+
+  # Everyone else who can see a shared calendar: who an event on it can ask.
+  def members_of(agenda)
+    agenda.access_users.where.not(id: current_user.id).order(:username).map { |user|
+      { id: user.id, name: user.username.presence || user.email.to_s }
     }
   end
 
@@ -154,11 +162,11 @@ class AgendaSyncController < ApplicationController
     range_end = to_date && zone.local(to_date.year, to_date.month, to_date.day).end_of_day
 
     scope = current_user.accessible_agenda_items.not_cancelled
-      .includes(:agenda, :agenda_schedule, guests: :contact)
+      .includes(:agenda, :agenda_schedule, guests: :contact, invitations: [:user, :invited_by])
     scope = scope.where("COALESCE(end_at, start_at) >= ?", range_start)
     scope = scope.where("start_at <= ?", range_end) if range_end
     scope.order(:start_at).map { |i|
-      i.serialize.merge(editable: editable_agenda_ids.include?(i.agenda_id))
+      i.serialize(viewer: current_user).merge(editable: editable_agenda_ids.include?(i.agenda_id))
     }
   end
 
@@ -168,10 +176,12 @@ class AgendaSyncController < ApplicationController
   # signal. Same eager-load contract as serialized_items above.
   def serialized_items_since(since)
     current_user.accessible_agenda_items
-      .includes(:agenda, :agenda_schedule, guests: :contact)
+      .includes(:agenda, :agenda_schedule, guests: :contact, invitations: [:user, :invited_by])
       .where("agenda_items.updated_at >= ?", since)
       .order(:updated_at)
-      .map { |i| i.serialize.merge(editable: editable_agenda_ids.include?(i.agenda_id)) }
+      .map { |i|
+        i.serialize(viewer: current_user).merge(editable: editable_agenda_ids.include?(i.agenda_id))
+      }
   end
 
   def parse_since(str)

@@ -656,6 +656,17 @@ body.ctr-agendas {
       }
     }
 
+    // Waiting on their answer: striped and edged in the answer color, the
+    // same as on the calendar grid, so it reads as asked rather than agreed.
+    &.needs-response {
+      border-left-style: dashed;
+      background-image: repeating-linear-gradient(
+        135deg,
+        rgba(255, 183, 77, 0.14) 0 4px,
+        transparent 4px 10px
+      );
+    }
+
     .rsvp-badge {
       &.needs-response {
         color: #FFB74D;
@@ -1480,6 +1491,72 @@ body.ctr-agendas {
       &.is-organizer .agenda-details-attendee-label {
         font-weight: 600;
       }
+    }
+  }
+
+  // The people on a shared calendar as chips: tap to ask, tap again to stop.
+  // An asked chip is outlined in its answer's color.
+  .agenda-details-invites {
+    margin-top: 10px;
+    h4 {
+      font-size: 11px;
+      text-transform: uppercase;
+      opacity: 0.5;
+      margin: 0 0 6px;
+    }
+    .agenda-details-invite-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .agenda-details-invite-chip {
+      padding: 3px 10px !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      line-height: 1.5 !important;
+      color: inherit !important;
+      background: color-mix(in srgb, currentColor 6%, transparent) !important;
+      border: 1px dashed color-mix(in srgb, currentColor 30%, transparent) !important;
+      border-radius: 999px !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      cursor: pointer;
+      i {
+        margin-right: 2px;
+        opacity: 0.7;
+      }
+      &.is-asked {
+        border-style: solid !important;
+        background: color-mix(in srgb, currentColor 12%, transparent) !important;
+      }
+      &.rsvp-needsAction {
+        border-color: #FFB74D !important;
+      }
+      &.rsvp-accepted {
+        border-color: #4CAF50 !important;
+        i { color: #4CAF50; opacity: 1; }
+      }
+      &.rsvp-tentative {
+        border-color: #FFB74D !important;
+        i { color: #FFB74D; opacity: 1; }
+      }
+      &.rsvp-declined {
+        border-color: #E57373 !important;
+        text-decoration: line-through;
+        i { color: #E57373; opacity: 1; }
+      }
+      &[disabled] {
+        opacity: 0.5;
+        cursor: progress;
+      }
+    }
+    .agenda-details-invite-everyone {
+      opacity: 0.7;
+    }
+    .agenda-details-invite-feedback {
+      margin: 6px 0 0;
+      font-size: 12px;
+      opacity: 0.7;
     }
   }
 

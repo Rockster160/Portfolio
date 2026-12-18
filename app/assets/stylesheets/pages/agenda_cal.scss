@@ -1897,18 +1897,27 @@ body.cal-event-drag-blocked * {
   display: none !important;
 }
 
-// =================== Needs-response badge ===================
-// Small dot in the top-right of any calendar block whose self
-// responseStatus is `needsAction`. Subtle so it doesn't dominate the
-// title — just an orange pip that catches the eye when scanning the
-// week. CSS-only; reads off the data-self-response attr copied from the
-// seed onto each rendered block.
+// =================== Waiting on your answer ===================
+// Any calendar block whose self responseStatus is `needsAction`: an
+// invite from Google, a mailed one, or someone on a shared calendar
+// asking. Striped and outlined in the answer color with a dot in the
+// corner, so an event still pending can't be mistaken for one agreed.
+// CSS-only; reads off the data-self-response attr copied from the seed
+// onto each rendered block. The attribute selectors outrank the blocks'
+// own `background-image: none !important`.
 .cal-week-event[data-self-response="needsAction"],
 .cal-month-item[data-self-response="needsAction"],
 .cal-item[data-self-response="needsAction"],
 .cal-week-allday-chip[data-self-response="needsAction"],
 .cal-month-banner[data-self-response="needsAction"] {
   position: relative;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 183, 77, 0.26) 0 4px,
+    transparent 4px 10px
+  ) !important;
+  outline: 1.5px dashed #ffb74d;
+  outline-offset: -1.5px;
 }
 .cal-week-event[data-self-response="needsAction"]::after,
 .cal-month-item[data-self-response="needsAction"]::after,

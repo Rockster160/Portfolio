@@ -85,6 +85,7 @@
       "attendees":             "[]",
       "organizer":             "null",
       "self-response":         "",
+      "member-invite":         false,
     };
 
     return {

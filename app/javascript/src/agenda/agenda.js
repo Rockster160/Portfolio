@@ -2721,6 +2721,7 @@
     }
 
     hydrateRsvp(modal, dataEl);
+    hydrateInvites(modal, dataEl, canEdit);
     hydrateGuests(modal, dataEl, canEdit);
     syncGoToDate(modal, dataEl);
 
@@ -2797,6 +2798,7 @@
     const organizer = safeJsonParse(d.organizer, null);
     const isGoogle = d.agendaSource === "google";
     const isMailInvite = d.mailInvite === "true";
+    const isMemberInvite = d.memberInvite === "true";
     const isEvent = d.kind === "event";
     const itemUrl = d.itemUrl || "";
     const selfResp = d.selfResponse || "";
@@ -2808,7 +2810,7 @@
       const hasAnyone = attendees.length > 0 || !!organizer;
       attRow.classList.toggle("hidden", !hasAnyone);
       attList.innerHTML = "";
-      if (hasAnyone && attHead) attHead.textContent = `Guests (${attendees.length})`;
+      if (hasAnyone && attHead) attHead.textContent = `${isMemberInvite ? "Asked" : "Guests"} (${attendees.length})`;
       const seen = new Set();
       const pushRow = (a, organizerFlag) => {
         const email = (a.email || "").toLowerCase();
@@ -2844,7 +2846,11 @@
 
     const rsvpRow = modal.querySelector("[data-rsvp-row]");
     if (!rsvpRow) return;
-    const showRsvp = (isGoogle || isMailInvite) && isEvent && (attendees.length > 0);
+    // Someone on a shared calendar who was asked answers here too; the one
+    // who asked has nothing to answer.
+    const showRsvp = isMemberInvite
+      ? !!selfResp
+      : (isGoogle || isMailInvite) && isEvent && (attendees.length > 0);
     rsvpRow.classList.toggle("hidden", !showRsvp);
     rsvpRow.querySelectorAll("[data-rsvp-action]").forEach((btn) => {
       btn.classList.toggle("is-current", btn.dataset.rsvpAction === selfResp);
@@ -2865,6 +2871,93 @@
         submitRsvp(itemUrl, next, btn, dataEl, modal);
       };
     });
+  }
+
+  // The people on a shared calendar, as chips under an event: tap one to ask
+  // them, tap again to stop asking. Each one asked is told and answers from the
+  // notification or this modal; their answer shows on their chip. Asking is
+  // online-only, like answering, since the server is what tells them.
+  function hydrateInvites(modal, dataEl, canEdit) {
+    const row = modal.querySelector("[data-invites-row]");
+    if (!row) return;
+    const list = row.querySelector("[data-invites-list]");
+    const feedback = row.querySelector("[data-invites-feedback]");
+    const d = dataEl.dataset;
+    const agenda = window.AgendaStore?.getAgenda?.(d.agendaId) || null;
+    // Whoever asked is already going, so they're never offered as someone to ask.
+    const askerId = safeJsonParse(d.organizer, null)?.user_id;
+    const members = ((agenda && agenda.members) || []).filter((m) => String(m.id) !== String(askerId));
+    const isEvent = d.kind === "event";
+    const showFeedback = (text) => {
+      feedback.textContent = text || "";
+      feedback.classList.toggle("hidden", !text);
+    };
+    showFeedback("");
+
+    const show = canEdit && isEvent && members.length > 0 && d.agendaSource !== "google";
+    row.classList.toggle("hidden", !show);
+    if (!show) return;
+
+    const asked = new Map();
+    if (d.memberInvite === "true") {
+      safeJsonParse(d.attendees, []).forEach((a) => {
+        if (a.user_id != null) asked.set(String(a.user_id), a.response_status || "needsAction");
+      });
+    }
+
+    const invitesUrl = `/agenda_items/${encodeURIComponent(d.itemId || "")}/invitations`;
+    const save = (method, url, body) => {
+      showFeedback("Saving…");
+      list.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      return ajax(method, url, body)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((payload) => {
+          if (payload.id && String(payload.id) !== String(d.itemId)) dataEl.dataset.itemId = payload.id;
+          dataEl.dataset.attendees = JSON.stringify(payload.attendees || []);
+          dataEl.dataset.organizer = JSON.stringify(payload.organizer || null);
+          dataEl.dataset.selfResponse = payload.self_response || "";
+          dataEl.dataset.memberInvite = payload.member_invite ? "true" : "false";
+          hydrateRsvp(modal, dataEl);
+          hydrateInvites(modal, dataEl, canEdit);
+        })
+        .catch(() => {
+          showFeedback("Couldn't save that - please try again.");
+          list.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+        });
+    };
+
+    list.innerHTML = "";
+    members.forEach((member) => {
+      const status = asked.get(String(member.id));
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "agenda-details-invite-chip";
+      if (status) chip.classList.add("is-asked", `rsvp-${status}`);
+      chip.setAttribute("aria-pressed", status ? "true" : "false");
+      chip.title = status ? `Stop asking ${member.name}` : `Ask ${member.name}`;
+      const icon = document.createElement("i");
+      icon.className = `fa ${status ? rsvpIconClass(status) : "fa-plus"}`;
+      icon.setAttribute("aria-hidden", "true");
+      chip.appendChild(icon);
+      chip.appendChild(document.createTextNode(` ${member.name}`));
+      chip.addEventListener("click", () => {
+        if (status) save("DELETE", `${invitesUrl}/${encodeURIComponent(member.id)}`);
+        else save("POST", invitesUrl, { user_ids: [member.id] });
+      });
+      list.appendChild(chip);
+    });
+
+    if (members.some((m) => !asked.has(String(m.id))) && members.length > 1) {
+      const everyone = document.createElement("button");
+      everyone.type = "button";
+      everyone.className = "agenda-details-invite-chip agenda-details-invite-everyone";
+      everyone.innerHTML = "<i class=\"fa fa-users\" aria-hidden=\"true\"></i> Everyone";
+      everyone.addEventListener("click", () => save("POST", invitesUrl, { everyone: true }));
+      list.appendChild(everyone);
+    }
   }
 
   // Their own guest list on an event: contacts, each marked invited,
@@ -3052,6 +3145,8 @@
         // details modal reflect the new state without a server round-trip.
         dataEl.dataset.selfResponse = payload.self_response || "";
         dataEl.dataset.attendees = JSON.stringify(payload.attendees || []);
+        dataEl.dataset.organizer = JSON.stringify(payload.organizer || null);
+        dataEl.dataset.memberInvite = payload.member_invite ? "true" : "false";
         // Sync the row's class markers so the gutter-hide path + agenda
         // list styling match the response immediately.
         dataEl.classList.toggle("declined", payload.declined === true);
