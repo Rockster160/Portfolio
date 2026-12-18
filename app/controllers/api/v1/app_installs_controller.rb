@@ -9,4 +9,14 @@ class Api::V1::AppInstallsController < Api::V1::BaseController
   rescue ArgumentError => e
     render json: { message: e.message }, status: :unprocessable_entity
   end
+
+  def link
+    return head(:forbidden) unless current_user.admin?
+    return head(:not_found) unless AppDevice::APPS.key?(params[:app].to_s.to_sym)
+
+    AppDevice.save_install_url(params[:app], params[:url])
+    render json: { app: params[:app], url: AppDevice.install_url(params[:app]) }
+  rescue ArgumentError => e
+    render json: { message: e.message }, status: :unprocessable_entity
+  end
 end

@@ -1168,6 +1168,17 @@ import { hasKeyboard } from "../support/keyboard";
   // on Day/Week/Month carries the currently-focused date across. The
   // ERB emits plain paths because the shell is meant to be view-
   // agnostic; we rewrite here now that we know the anchor.
+  // The week grid answers at /agenda/grid and, for a calendar on a wall or
+  // in the Calendar app, at /calendar. Week navigation stays on whichever
+  // one the page was opened at.
+  function weekPath() {
+    return window.location.pathname === "/calendar" ? "/calendar" : "/agenda/grid";
+  }
+
+  function isWeekPath(pathname) {
+    return pathname === "/agenda/grid" || pathname === "/calendar";
+  }
+
   function rewriteToggleLinks(root) {
     const currentDate = root.dataset.currentDate;
     if (!currentDate) return;
@@ -1177,7 +1188,7 @@ import { hasKeyboard } from "../support/keyboard";
       if (!href) return;
       try {
         const url = new URL(href, window.location.origin);
-        if (url.pathname === "/agenda" || url.pathname === "/agenda/week" || url.pathname === "/agenda/grid") {
+        if (url.pathname === "/agenda" || url.pathname === "/agenda/week" || isWeekPath(url.pathname)) {
           url.searchParams.set("date", currentDate);
         } else if (url.pathname === "/agenda/month") {
           url.searchParams.set("month", monthISO);
@@ -2919,7 +2930,7 @@ import { hasKeyboard } from "../support/keyboard";
     const root = $(".agenda-cal-page");
     if (!root) { window.location.assign(url); return; }
 
-    const isWeekTarget = url.pathname === "/agenda/grid";
+    const isWeekTarget = isWeekPath(url.pathname);
     const isMonthTarget = url.pathname === "/agenda/month";
     const onWeek = root.classList.contains("agenda-cal-week-page");
     const onMonth = root.classList.contains("agenda-cal-month-page");
@@ -3011,8 +3022,8 @@ import { hasKeyboard } from "../support/keyboard";
     // accurate after a client-side jump.
     const prevLink = $(".cal-toolbar-nav a.prev", root);
     const nextLink = $(".cal-toolbar-nav a.next", root);
-    if (prevLink) prevLink.href = `/agenda/grid?date=${addDaysISO(weekStartISO, -7)}`;
-    if (nextLink) nextLink.href = `/agenda/grid?date=${addDaysISO(weekStartISO, 7)}`;
+    if (prevLink) prevLink.href = `${weekPath()}?date=${addDaysISO(weekStartISO, -7)}`;
+    if (nextLink) nextLink.href = `${weekPath()}?date=${addDaysISO(weekStartISO, 7)}`;
 
     buildWeekBlocks(root);
     updateNowLine(root);
@@ -3709,7 +3720,7 @@ import { hasKeyboard } from "../support/keyboard";
         ) || 3;
         if (root.classList.contains("agenda-cal-week-page")) {
           const todayISO = logicalDateISO(new Date(), dayStart);
-          const cleanURL = new URL("/agenda/grid", window.location.origin);
+          const cleanURL = new URL(weekPath(), window.location.origin);
           if (window.location.pathname + window.location.search !== cleanURL.pathname) {
             history.pushState(null, "", cleanURL.href);
           }
@@ -4200,7 +4211,7 @@ import { hasKeyboard } from "../support/keyboard";
       const d = new Date(Number(epochSec) * 1000);
       const isoDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
       if (root.classList.contains("agenda-cal-week-page")) {
-        const url = `/agenda/grid?date=${isoDate}`;
+        const url = `${weekPath()}?date=${isoDate}`;
         history.pushState(null, "", url);
         renderWeekFor(root, isoDate);
       } else if (root.classList.contains("agenda-cal-month-page")) {

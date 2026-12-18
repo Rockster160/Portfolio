@@ -59,14 +59,26 @@ class Users::SessionsController < ApplicationController
     @user.merge_account(current_user)
   end
 
+  # Someone invited by an email they don't sign in with brings what they were
+  # invited to, lists and calendars, onto the account they signed in to.
   def move_user_lists_to_user
-    if @invitation_token.present?
-      temp_user = User.where.not(invitation_token: nil).find_by(invitation_token: @invitation_token)
-      temp_user.user_lists.each do |user_list|
-        @user.user_lists.find_or_create_by(list_id: user_list.list_id)
-      end
-      temp_user.destroy
+    return if @invitation_token.blank?
+
+    temp_user = User.where.not(invitation_token: nil).find_by(invitation_token: @invitation_token)
+    return if temp_user.nil?
+
+    temp_user.user_lists.find_each do |user_list|
+      @user.user_lists.find_or_create_by(list_id: user_list.list_id)
     end
+    temp_user.agenda_shares.includes(:agenda).find_each do |share|
+      next if share.agenda.user_id == @user.id
+
+      @user.agenda_shares.find_or_create_by!(agenda: share.agenda) { |kept|
+        kept.permission = share.permission
+      }
+      share.agenda.broadcast!
+    end
+    temp_user.destroy
   end
 
   def user_params

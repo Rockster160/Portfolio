@@ -100,9 +100,11 @@ module AppDevices
         info:       {
           familiar: "The server can send notifications to this phone, for the kinds picked below.",
           lists:    "The server can send notifications to this phone.",
+          calendar: "Invitations to events, with Going, Maybe and Can't go buttons, the answers " \
+                    "to yours, and reminders as each event comes due.",
         },
         permission: true,
-        apps:       [:familiar, :lists],
+        apps:       [:familiar, :lists, :calendar],
         options:    [
           option(
             :push_badges,
@@ -227,8 +229,10 @@ module AppDevices
                     "buttons, charts and hot links. Refresh redraws them now.",
           lists:    "Home Screen and Lock Screen buttons that each open a list, and a Control " \
                     "Center button. Refresh redraws them now.",
+          calendar: "Home Screen and Lock Screen widgets showing what's coming up. Refresh redraws " \
+                    "them now.",
         },
-        apps:  [:familiar, :lists],
+        apps:  [:familiar, :lists, :calendar],
         tasks: [task(:refresh_widgets, "Refresh", "Redraws every widget on this phone now.")],
       ),
       Feature.new(

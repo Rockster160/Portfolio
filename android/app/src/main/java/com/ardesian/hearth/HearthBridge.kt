@@ -20,6 +20,7 @@ class HearthBridge(private val activity: MainActivity) {
         .put("device_name", activity.config.deviceName)
         .put("start_url", activity.config.startUrl)
         .put("hass", activity.config.hassConfigured)
+        .put("app", BuildConfig.FLAVOR)
         .toString()
 
     @JavascriptInterface

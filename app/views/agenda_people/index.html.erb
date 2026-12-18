@@ -1,0 +1,29 @@
+<%= meta_title "People on #{@agenda.name}", include_name: false %>
+<div class="panel-app" data-agenda-people data-people-url="<%= agenda_people_path(@agenda) %>">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= edit_agenda_path(@agenda) %>" aria-label="Calendar settings">‹</a>
+      <h1>People on <%= @agenda.name %></h1>
+    </header>
+
+    <%= render "agenda_people/list", agenda: @agenda, can_manage: @can_manage, notice: nil %>
+
+    <% if @can_manage %>
+      <h2 class="panel-section-title">Add someone</h2>
+      <form class="panel-card" data-people-add autocomplete="off">
+        <div class="panel-settings">
+          <div class="panel-setting-label">Email or username<%= render "app_devices/info", label: "Email or username", text: "Someone new gets an email with a link to make their account, already on #{@agenda.name}, and the link to the iPhone app. Someone with an account is added straight away." %></div>
+          <input type="text" name="address" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+          <div class="panel-setting-label panel-gap">What they can do<%= render "app_devices/info", label: "What they can do", text: "Can add and change: make events, change them and ask the others to them. Can only look: sees the calendar and answers what they're asked to. Co-owner: everything, and adding and removing people." %></div>
+          <select name="permission" aria-label="What they can do">
+            <% AgendaPeopleHelper::PERMISSION_LABELS.each do |value, label| %>
+              <option value="<%= value %>" <%= "selected" if value == :editor %>><%= label %></option>
+            <% end %>
+          </select>
+          <div class="panel-gap" data-people-add-notice></div>
+          <button type="submit" class="panel-btn panel-btn-primary panel-btn-block">Add</button>
+        </div>
+      </form>
+    <% end %>
+  </div>
+</div>

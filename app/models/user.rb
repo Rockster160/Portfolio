@@ -759,10 +759,15 @@ class User < ApplicationRecord
   #
   # Public so the AgendasController can call it as a before_action — visiting
   # /agenda should never make the user click through an empty state.
+  #
+  # Someone who can already add to a calendar shared with them has something
+  # to render, and a calendar of their own would only be a second place new
+  # events could land by mistake.
   def ensure_default_agenda
     return if guest?
     return if username.blank?
     return if agendas.exists?
+    return if agenda_shares.where(permission: [:editor, :owner]).exists?
 
     agendas.create(name: username)
   end
@@ -798,7 +803,9 @@ class User < ApplicationRecord
     return false if guest?
 
     if invited?
-      errors.add(:base, "User must have a Username or Phone Number") if phone.blank? && username.blank?
+      if phone.blank? && username.blank? && email.blank?
+        errors.add(:base, "User must have a Username, Phone Number or Email")
+      end
     else
       if new_record?
         password_length = @password.try(:length).to_i
