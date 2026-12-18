@@ -27,7 +27,13 @@ RSpec.describe "Public pages", type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.media_type).to eq("application/json")
     expect(response.parsed_body).to eq(
-      "webcredentials" => { "apps" => ["TEAM123456.com.ardesian.arcana-familiar", "TEAM123456.com.ardesian.lists"] },
+      "webcredentials" => {
+        "apps" => [
+          "TEAM123456.com.ardesian.arcana-familiar",
+          "TEAM123456.com.ardesian.lists",
+          "TEAM123456.com.ardesian.calendar",
+        ],
+      },
     )
   end
 

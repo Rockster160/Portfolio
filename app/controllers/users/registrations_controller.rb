@@ -4,6 +4,7 @@ class Users::RegistrationsController < ApplicationController
 
   def new
     @user = User.new
+    @joining = invited_to_calendars
   end
 
   def guest_signup
@@ -30,6 +31,7 @@ class Users::RegistrationsController < ApplicationController
       redirect_to previous_url
     else
       @user.invitation_token = @invitation_token
+      @joining = invited_to_calendars
       render :new
     end
   end
@@ -39,6 +41,15 @@ class Users::RegistrationsController < ApplicationController
   def set_invitation_token
     @invitation_token = params.dig(:user, :invitation_token) || params[:invitation_token]
     @invitation_hash = @invitation_token.present? ? { invitation_token: @invitation_token } : nil
+  end
+
+  # The calendars an invite puts them on, named on the page so it's clear what
+  # the account is for.
+  def invited_to_calendars
+    return [] if @invitation_token.blank?
+
+    invited = User.where.not(invitation_token: nil).find_by(invitation_token: @invitation_token)
+    invited ? invited.shared_agendas.order(:name).pluck(:name) : []
   end
 
   def user_params

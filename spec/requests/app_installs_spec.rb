@@ -95,4 +95,28 @@ RSpec.describe "Installs a change is waiting on", type: :request do
     expect(response).to have_http_status(:unprocessable_entity)
     expect(items).to be_empty
   end
+
+  describe "an app's install link" do
+    def give_link(key, app: :calendar, url: "https://testflight.apple.com/join/Cal123")
+      patch "/api/v1/app_installs/link", params: { app: app, url: url },
+        headers: { "Authorization" => "Bearer #{key.key}" }
+    end
+
+    it "keeps the link the TestFlight script sends, apart from Familiar's" do
+      AppDevice.install_url = "https://testflight.apple.com/join/Fam456"
+
+      give_link(api_key)
+
+      expect(response).to have_http_status(:ok)
+      expect(AppDevice.install_url(:calendar)).to eq("https://testflight.apple.com/join/Cal123")
+      expect(AppDevice.install_url).to eq("https://testflight.apple.com/join/Fam456")
+    end
+
+    it "takes it only from an admin" do
+      give_link(ApiKey.create!(user: create(:user), name: "Theirs"))
+
+      expect(response).to have_http_status(:forbidden)
+      expect(AppDevice.install_url(:calendar)).to be_nil
+    end
+  end
 end

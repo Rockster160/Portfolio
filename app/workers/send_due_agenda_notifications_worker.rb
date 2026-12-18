@@ -54,7 +54,8 @@ class SendDueAgendaNotificationsWorker
 
   def notify_for(item)
     agenda = item.agenda
-    agenda.access_users.find_each do |user|
+    said_no = item.invitations.declined.pluck(:user_id)
+    agenda.access_users.where.not(id: said_no).find_each do |user|
       setting = AgendaNotificationSetting.for(user, agenda)
       next unless setting.notify_for?(item)
 

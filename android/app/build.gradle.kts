@@ -28,7 +28,30 @@ android {
         targetSdk = 35
         versionCode = versionProps.getProperty("versionCode").toInt()
         versionName = versionProps.getProperty("versionName")
-        buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/hearth\"")
+    }
+
+    // Two apps from one shell. Hearth is the home's wall tablets, on the home
+    // Wi-Fi with Home Assistant. Calendar is a shared calendar on a wall in
+    // somebody else's house, with no Home Assistant: the page it shows keeps
+    // itself current over the site's own socket.
+    flavorDimensions += "app"
+    productFlavors {
+        create("hearth") {
+            dimension = "app"
+            applicationId = "com.ardesian.hearth"
+            buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/hearth\"")
+            buildConfigField("String", "AGENT_NAME", "\"ArcanaHearth\"")
+            buildConfigField("String", "UPDATE_PATH", "\"/hearth_app\"")
+            manifestPlaceholders["appIcon"] = "@android:drawable/sym_def_app_icon"
+        }
+        create("calendar") {
+            dimension = "app"
+            applicationId = "com.ardesian.calendar"
+            buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/calendar\"")
+            buildConfigField("String", "AGENT_NAME", "\"ArcanaCalendar\"")
+            buildConfigField("String", "UPDATE_PATH", "\"/calendar_app\"")
+            manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
+        }
     }
 
     signingConfigs {

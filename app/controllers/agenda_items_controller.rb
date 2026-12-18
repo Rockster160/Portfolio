@@ -37,7 +37,7 @@ class AgendaItemsController < ApplicationController
     if mutation_id.present?
       existing = current_user.accessible_agenda_items.find_by(client_mutation_id: mutation_id)
       if existing
-        render json: existing.serialize.merge(deduped: true)
+        render json: existing.serialize(viewer: current_user).merge(deduped: true)
         return
       end
     end
@@ -80,7 +80,7 @@ class AgendaItemsController < ApplicationController
       if @item.save
         target.broadcast!
         notify_others!(@item, target, :created)
-        render json: @item.serialize
+        render json: @item.serialize(viewer: current_user)
       else
         render json: { errors: @item.errors.full_messages }, status: :unprocessable_entity
       end
@@ -94,7 +94,7 @@ class AgendaItemsController < ApplicationController
     # re-run after_commit hooks for a no-op.
     mutation_id = client_mutation_id
     if mutation_id.present? && @item.client_mutation_id == mutation_id
-      render json: @item.serialize.merge(deduped: true)
+      render json: @item.serialize(viewer: current_user).merge(deduped: true)
       return
     end
 
@@ -135,7 +135,7 @@ class AgendaItemsController < ApplicationController
       # upsert-only and needs the explicit display_id list to prune.
       @item.agenda.broadcast!(destroyed_item_ids: Array(@destroyed_item_ids)) unless moved
       notify_others!(@item, @item.agenda, :updated)
-      render json: @item.serialize
+      render json: @item.serialize(viewer: current_user)
     }
   end
 
@@ -190,12 +190,16 @@ class AgendaItemsController < ApplicationController
   RESPONSE_STATUSES = %w[accepted tentative declined needsAction].freeze
 
   def respond
-    @item = AgendaItem.locate_for_user(params[:id], current_user, editable: true)
+    @item = AgendaItem.locate_for_user(params[:id], current_user)
     return head :not_found unless @item
-    return render json: { errors: ["Nothing to respond to on this event."] }, status: :unprocessable_entity unless respondable?(@item)
 
     response_status = params[:response].to_s
     return render json: { errors: ["Unknown response."] }, status: :unprocessable_entity if RESPONSE_STATUSES.exclude?(response_status)
+
+    invitation = @item.invitation_for(current_user)
+    return respond_to_invitation(invitation, response_status) if invitation
+    return head :not_found unless @item.agenda.editable_by?(current_user)
+    return render json: { errors: ["Nothing to respond to on this event."] }, status: :unprocessable_entity unless respondable?(@item)
 
     with_agenda_write_lock(@item.agenda) {
       new_attendees = updated_attendees_for_self(response_status)
@@ -203,7 +207,7 @@ class AgendaItemsController < ApplicationController
       apply_rsvp_locally!(@item, instance_id, new_attendees, response_status)
 
       @item.agenda.broadcast!
-      render json: @item.serialize
+      render json: @item.serialize(viewer: current_user)
     }
   end
 
@@ -226,7 +230,9 @@ class AgendaItemsController < ApplicationController
     # a hit that arrived here instead of from the store must answer the same.
     editable_ids = current_user.editable_agendas.pluck(:id).to_set
     render json: {
-      items: items.map { |i| i.serialize.merge(editable: editable_ids.include?(i.agenda_id)) },
+      items: items.map { |i|
+        i.serialize(viewer: current_user).merge(editable: editable_ids.include?(i.agenda_id))
+      },
     }
   end
 
@@ -769,6 +775,14 @@ class AgendaItemsController < ApplicationController
     render json: { errors: [exception.message] }, status: :unprocessable_entity
   end
 
+  # An answer to someone on the calendar who asked: it stays here, and they
+  # hear it (AgendaInvitation#respond!).
+  def respond_to_invitation(invitation, response_status)
+    invitation.respond!(response_status)
+    @item.invitations.reset
+    render json: @item.serialize(viewer: current_user)
+  end
+
   # An event somebody is waiting on an answer about. Google holds the guest
   # list for a synced one; for a mailed invite the only record of it is the
   # .ics that came with the message, and the organizer's own calendar.
@@ -1048,7 +1062,9 @@ class AgendaItemsController < ApplicationController
 
     render json: {
       errors:  ["Stale write — server has a newer version of this item."],
-      current: @item.serialize.merge(editable: @item.agenda.editable_by?(current_user)),
+      current: @item.serialize(viewer: current_user).merge(
+        editable: @item.agenda.editable_by?(current_user),
+      ),
     }, status: :conflict
   rescue ArgumentError
     # Malformed header — ignore silently rather than 500.

@@ -29,6 +29,9 @@ module AppStore
       :age_rating_steps,
       :app_privacy_steps,
       :audience,
+      :external_group,
+      :site_app,
+      :beta_description,
     )
 
     # dir: the app's folder under ios/. xcconfigs: files that may set
@@ -59,6 +62,13 @@ module AppStore
       @age_rating_steps = options.fetch(:age_rating_steps)
       @app_privacy_steps = options.fetch(:app_privacy_steps)
       @audience = options.fetch(:audience)
+      # A TestFlight group for people outside the team, who join by its public
+      # link. Each build is sent to Beta App Review for it.
+      @external_group = options.fetch(:external_group, nil)
+      # The app's name on the site (AppDevice::APPS), which keeps the public link.
+      @site_app = options.fetch(:site_app, nil)
+      # What testers outside the team read about the app in TestFlight.
+      @beta_description = options.fetch(:beta_description, @description)
     end
 
     def project_yml = File.join(dir, "project.yml")

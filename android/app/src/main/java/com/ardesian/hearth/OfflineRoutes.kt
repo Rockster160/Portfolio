@@ -23,11 +23,12 @@ object OfflineRoutes {
     // same page, so it's kept under the bare address.
     const val RELOAD_PARAM = "_bust"
 
-    private val SHELL_PATH = Regex("^/(kiosk|kitchen|lists|lists/\\d+|hearth/\\d+)?$")
+    private val SHELL_PATH = Regex("^/(kiosk|kitchen|calendar|lists|lists/\\d+|hearth/\\d+)?$")
     private val ASSET_PATH = Regex("^/(assets|byte_favicon)/")
     private val SHELL_MARKERS = listOf(
         "<meta name=\"familiar-shell\" content=\"ok\">",
         "<meta name=\"lists-shell\" content=\"ok\">",
+        "<meta name=\"calendar-shell\" content=\"ok\">",
     )
     private val ASSET_REF = Regex("""\b(?:src|href)=["']([^"']+)["']""")
 

@@ -193,6 +193,7 @@ function buildPhantom(schedule, dateISO, { localEpoch, agenda }) {
     "attendees":             "[]",
     "organizer":             "null",
     "self-response":         "",
+    "member-invite":         false,
   };
   return {
     id:                    id,

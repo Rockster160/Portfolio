@@ -279,7 +279,10 @@ Rails.application.routes.draw do
       resources :familiar_usages, only: [:create]
 
       # A change to an app names the devices it needs installing on (bin/ios <app> needs).
-      resources :app_installs, only: :create
+      resources :app_installs, only: :create do
+        # An app's install link, from its bin/testflight.
+        patch :link, on: :collection
+      end
 
       # What the familiar is doing in the background, reported by whatever is doing it.
       # `:key` is the caller's own name for the work rather than an id, because
@@ -761,6 +764,11 @@ Rails.application.routes.draw do
   # lets one route flip between vertical-list (narrow) and time-grid
   # (wide) on viewport.
   get "/agenda/grid"   => "agendas#cal_week", as: :cal_week
+  # The same week grid for a calendar on a wall and the Calendar app.
+  get "/calendar"      => "agendas#cal_week", as: :calendar
+  # The link in a calendar invite's email, and where its sign-up lands.
+  get "/calendar/join/:token" => "calendar_joins#show", as: :calendar_join
+  get "/calendar/welcome"     => "calendar_joins#welcome", as: :calendar_welcome
   post "/agenda/test_push" => "agendas#test_push", as: :test_push_agenda
 
   # PWA service worker source. Must live at the scope root (/agenda_sw.js)
@@ -792,6 +800,12 @@ Rails.application.routes.draw do
   # is no "view one agenda" page — the day view shows them all aggregated.
   resources :agendas, path: "agenda", except: [:show, :index] do
     resources :shares, only: [:create, :update, :destroy], controller: :agenda_shares
+    resources :people, only: [:index, :create, :update, :destroy], controller: :agenda_people do
+      member {
+        post :resend
+        post :transfer
+      }
+    end
     resource :notification_setting, only: [:update], controller: :agenda_notification_settings
   end
 
@@ -831,6 +845,7 @@ Rails.application.routes.draw do
       post :respond
     end
     resources :guests, only: [:create, :update, :destroy], controller: :agenda_guests
+    resources :invitations, only: [:create, :destroy], controller: :agenda_invitations
   end
   resources :agenda_schedules, only: [:create, :update, :destroy]
 

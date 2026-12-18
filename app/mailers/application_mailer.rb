@@ -23,6 +23,11 @@ class ApplicationMailer < ActionMailer::Base
     )
   end
 
+  # The welcome to a shared calendar (CalendarInvite), already written out.
+  def calendar_invite(to:, subject:, body:)
+    mail(to: to, subject: subject, body: body)
+  end
+
   # An RSVP to an invite that arrived as a .ics. The words are a courtesy - what
   # the organizer's calendar actually reads is the attached event, and it only
   # reads it because `method=REPLY` is on the part's own content type. Sent as

@@ -61,8 +61,11 @@ module AppPush
 
     actions = Array(payload[:actions].presence || data[:actions])
     answer = payload[:answer] || data[:answer]
+    category = payload[:category].presence || data[:category].presence
     if actions.any? && device.feature?(:actionable_notifications)
       aps[:category] = "familiar.dynamic"
+    elsif actions.any? && category && device.knows_category?(category)
+      aps[:category] = category
     else
       actions = []
       # A Familiar message with nothing to ask gets the phone's own Reply and

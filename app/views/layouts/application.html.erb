@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html style="height: 100%;" class="html-ctr-<%= controller_name %> html-act-<%= action_name %> <%= 'dark-mode' if !@skip_dark_mode && current_user.try(:dark_mode?) %>">
+<html style="height: 100%;" class="html-ctr-<%= controller_name %> html-act-<%= action_name %> <%= 'dark-mode' if !@skip_dark_mode && (@force_dark_mode || current_user.try(:dark_mode?)) %>">
 <head>
   <% page_title = content_for(:title) || "Rocco Nicholls" %>
   <% description = content_for(:description) || "This is the Portfolio site for Rocco Nicholls. I host tools I build as well as links to projects I've worked on here. Please feel free to take a look around let me know what you think!" %>

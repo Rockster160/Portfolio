@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# The Hearth app for the Android wall tablets (android/).
+# The Android wall tablets' apps (android/): Hearth, for the home's tablets on
+# the home Wi-Fi with Home Assistant, and Calendar, for a shared calendar on a
+# wall anywhere else. Both are built from the same shell.
 #
 #   bin/tablet doctor    the build tools, the signing key and the plugged-in tablet
 #   bin/tablet build     the debug and release apps
 #   bin/tablet release   a new version for tablets to update themselves to:
-#                        raises the version, builds, puts the app and its
-#                        version.json in public/hearth_app/, and publishes them
-#   bin/tablet publish   copies public/hearth_app/ to the server again
+#                        raises the version, builds, puts each app and its
+#                        version.json in public/hearth_app/ and public/calendar_app/,
+#                        and publishes them
+#   bin/tablet publish   copies them to the server again
 #   bin/tablet setup     sets up the tablet plugged in over USB (see below)
 #   bin/tablet logs      the app's log from the plugged-in tablet
 #
@@ -15,27 +18,30 @@
 # screen, keeps the screen on, silences the plug in and out sound, turns on
 # dark mode, lets the app update itself, turns Fully Kiosk off (not
 # uninstalled, so it can come back), and hands the app its page, a sign-in link
-# and Home Assistant. The Home Assistant token and the MQTT password are typed
+# and, for Hearth, Home Assistant. A calendar tablet gets the Calendar app
+# instead, which has no Home Assistant, and is signed in as the person whose
+# calendar it shows. The Home Assistant token and the MQTT password are typed
 # without echo on the first setup, kept in ~/.config/hearth for the next one,
 # and never written into the repo.
 #
 # The sign-in link is made on the server over ssh, for you or for whoever is
-# named, so a tablet can run as anyone in the house without their password.
+# named, so a tablet can run as anyone without their password.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT/android"
-PACKAGE="com.ardesian.hearth"
-ACTIVITY="$PACKAGE/.MainActivity"
+APPS="hearth calendar"
 FULLY="de.ozerov.fully"
 KEY_DIR="$HOME/.config/hearth"
 KEYSTORE="$KEY_DIR/hearth-release.jks"
 KEY_PROPS="$KEY_DIR/keystore.properties"
-RELEASE_DIR="$ROOT/public/hearth_app"
-# On the server, public/hearth_app is a Capistrano linked dir (config/deploy.rb),
-# so a published app outlives every deploy without the app ever being in git.
-REMOTE_DIR="apps/portfolio/shared/public/hearth_app"
+# On the server, public/hearth_app and public/calendar_app are Capistrano linked
+# dirs (config/deploy.rb), so a published app outlives every deploy without the
+# app ever being in git.
+REMOTE_ROOT="apps/portfolio/shared/public"
 SERVER="https://familiar.ardesian.com"
+# The calendar's socket and its sign-in live on the main site.
+CALENDAR_SERVER="https://ardesian.com"
 # Home Assistant's own mDNS name, which the tablets resolve on the home Wi-Fi,
 # so it follows the Pi if its address changes. Its broker is on the same host.
 HASS_URL="http://homeassistant.local:8123"
@@ -81,7 +87,9 @@ PROPS
   say "BACK UP that folder: every update must be signed with it."
 }
 
-release_apk() { echo "$ANDROID_DIR/app/build/outputs/apk/release/app-release.apk"; }
+package_for() { [ "$1" = "calendar" ] && echo "com.ardesian.calendar" || echo "com.ardesian.hearth"; }
+release_apk() { echo "$ANDROID_DIR/app/build/outputs/apk/$1/release/app-$1-release.apk"; }
+release_dir() { echo "$ROOT/public/$1_app"; }
 
 # What to do on the tablet when the Mac can't reach it, from what adb sees: no
 # tablet at all, or one plugged in that hasn't said yes to this Mac yet.
@@ -149,8 +157,10 @@ cmd_doctor() {
 cmd_build() {
   ensure_keystore
   gradle assembleDebug assembleRelease
-  say "debug    $ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk"
-  say "release  $(release_apk)"
+  local app
+  for app in $APPS; do
+    say "$app $(release_apk "$app")"
+  done
 }
 
 cmd_release() {
@@ -160,20 +170,23 @@ cmd_release() {
   sed -i '' -e "s/^versionCode=.*/versionCode=$code/" -e "s/^versionName=.*/versionName=1.0.$code/" "$props"
   gradle assembleRelease
 
-  mkdir -p "$RELEASE_DIR"
-  find "$RELEASE_DIR" -name 'hearth-*.apk' -delete
-  local name="hearth-$code.apk"
-  cp "$(release_apk)" "$RELEASE_DIR/$name"
-  local sha
-  sha="$(shasum -a 256 "$RELEASE_DIR/$name" | cut -d' ' -f1)"
-  cat > "$RELEASE_DIR/version.json" <<JSON
+  local app dir name sha
+  for app in $APPS; do
+    dir="$(release_dir "$app")"
+    mkdir -p "$dir"
+    find "$dir" -name "$app-*.apk" -delete
+    name="$app-$code.apk"
+    cp "$(release_apk "$app")" "$dir/$name"
+    sha="$(shasum -a 256 "$dir/$name" | cut -d' ' -f1)"
+    cat > "$dir/version.json" <<JSON
 {
   "version_code": $code,
   "version_name": "1.0.$code",
-  "url": "/hearth_app/$name",
+  "url": "/${app}_app/$name",
   "sha256": "$sha"
 }
 JSON
+  done
   cmd_publish
 }
 
@@ -190,16 +203,22 @@ server() {
 # The app before its version.json, so a tablet never reads a version whose app
 # isn't there yet; then any older app goes.
 cmd_publish() {
-  local version="$RELEASE_DIR/version.json" host name
-  [ -f "$version" ] || die "nothing to publish: run bin/tablet release"
-  name="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["url"].rsplit("/", 1)[-1])' "$version")"
-  [ -f "$RELEASE_DIR/$name" ] || die "$name is missing from public/hearth_app"
+  local host app dir version name remote
   host="$(server)"
-  ssh "$host" "mkdir -p $REMOTE_DIR"
-  scp -q "$RELEASE_DIR/$name" "$host:$REMOTE_DIR/$name"
-  scp -q "$version" "$host:$REMOTE_DIR/version.json"
-  ssh "$host" "find $REMOTE_DIR -name 'hearth-*.apk' ! -name '$name' -delete"
-  say "Published $name. Each tablet installs it after the next deploy, or when the app next starts, once it's idle."
+  for app in $APPS; do
+    dir="$(release_dir "$app")"
+    version="$dir/version.json"
+    [ -f "$version" ] || die "nothing to publish for $app: run bin/tablet release"
+    name="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["url"].rsplit("/", 1)[-1])' "$version")"
+    [ -f "$dir/$name" ] || die "$name is missing from public/${app}_app"
+    remote="$REMOTE_ROOT/${app}_app"
+    ssh "$host" "mkdir -p $remote"
+    scp -q "$dir/$name" "$host:$remote/$name"
+    scp -q "$version" "$host:$remote/version.json"
+    ssh "$host" "find $remote -name '$app-*.apk' ! -name '$name' -delete"
+    say "Published $name."
+  done
+  say "Each tablet installs its app after the next deploy, or when the app next starts, once it's idle."
 }
 
 # Asks with a default; the answer is printed to stdout.
@@ -233,12 +252,12 @@ ask_secret() {
   printf '%s' "${answer:-$saved}"
 }
 
-# A one-time link that signs a device in and opens `path`, for `who`: blank for
-# you, or a user id, a username, or a name or nickname from your contacts. It's
-# made on the server, the only place one can be made for someone else, and
-# lasts five minutes, so setup makes it after the questions.
+# A one-time link that signs a device in on `server` and opens `path`, for
+# `who`: blank for you, or a user id, a username, or a name or nickname from
+# your contacts. It's made on the server, the only place one can be made for
+# someone else, and lasts five minutes, so setup makes it after the questions.
 sign_in_link() {
-  local who="$1" path="$2" reply token
+  local who="$1" server="$2" path="$3" reply token
   say "Making a sign-in link on the server…" >&2
   reply="$(
     ssh "$(server)" "export PATH=\$HOME/.rbenv/shims:\$HOME/.rbenv/bin:\$PATH \
@@ -259,23 +278,38 @@ RUBY
     die "the server made no sign-in link"
   fi
   say "Signing the tablet in as $(printf '%s\n' "$reply" | sed -n 's/^user=//p')." >&2
-  printf '%s/scan/%s?to=%s' "$SERVER" "$token" "$path"
+  printf '%s/scan/%s?to=%s' "$server" "$token" "$path"
 }
 
 cmd_setup() {
   device
-  local apk
-  apk="$(release_apk)"
-  [ -f "$apk" ] || cmd_build
+  local page="" app="hearth" server="$SERVER" path name_default
+  # "kitchen", "calendar" or a Hearth's number, the one in its address on the Hearth list.
+  page="$(ask "This tablet shows: kitchen, calendar, or a Hearth's number (/hearth/61 is 61)" "")"
+  case "$page" in
+    "") die "no page given" ;;
+    kitchen) path="/kitchen"; name_default="Kitchen Tablet" ;;
+    calendar) app="calendar"; server="$CALENDAR_SERVER"; path="/calendar"; name_default="Calendar Tablet" ;;
+    *[!0-9]*) die "expected kitchen, calendar or a number, got $page" ;;
+    *) path="/hearth/$page"; name_default="" ;;
+  esac
+  local package activity apk
+  package="$(package_for "$app")"
+  activity="$package/com.ardesian.hearth.MainActivity"
+  apk="$(release_apk "$app")"
+  # A build older than any change to the app would install yesterday's app.
+  if [ ! -f "$apk" ] || [ -n "$(find "$ANDROID_DIR/app/src" "$ANDROID_DIR/version.properties" -newer "$apk" -print -quit)" ]; then
+    cmd_build
+  fi
 
-  say "Installing Hearth…"
+  say "Installing $app…"
   adb install -r "$apk" >/dev/null
 
   say "Making it the home screen, keeping the screen on, charging quietly and going dark…"
-  adb shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
-  adb shell appops set "$PACKAGE" WRITE_SETTINGS allow
-  adb shell dumpsys deviceidle whitelist "+$PACKAGE" >/dev/null
-  adb shell cmd package set-home-activity "$ACTIVITY" >/dev/null
+  adb shell appops set "$package" REQUEST_INSTALL_PACKAGES allow
+  adb shell appops set "$package" WRITE_SETTINGS allow
+  adb shell dumpsys deviceidle whitelist "+$package" >/dev/null
+  adb shell cmd package set-home-activity "$activity" >/dev/null
   adb shell settings put global stay_on_while_plugged_in 7
   adb shell settings put system screen_off_timeout 2147483647
   # Power is switched on and off to look after the battery, and each switch
@@ -294,47 +328,45 @@ cmd_setup() {
   fi
 
   say ""
-  local page="" path start_url name_default device_name sign_in hass_token mqtt_password brightness
-  # "kitchen" or a Hearth's number, the one in its address on the Hearth list.
-  page="$(ask "This tablet shows: kitchen, or a Hearth's number (/hearth/61 is 61)" "")"
-  case "$page" in
-    "") die "no page given" ;;
-    kitchen) path="/kitchen"; name_default="Kitchen Tablet" ;;
-    *[!0-9]*) die "expected kitchen or a number, got $page" ;;
-    *) path="/hearth/$page"; name_default="" ;;
-  esac
-  start_url="$SERVER$path"
-
-  device_name="$(ask "Name for this tablet in Home Assistant" "$name_default")"
+  local start_url="$server$path" device_name sign_in hass_token="" mqtt_password="" brightness
+  if [ "$app" = "calendar" ]; then
+    device_name="$(ask "Name for this tablet, as their account lists it" "$name_default")"
+  else
+    device_name="$(ask "Name for this tablet in Home Assistant" "$name_default")"
+  fi
   [ -n "$device_name" ] || die "no name given"
 
-  # Enter for you; a name, nickname, username or user id for someone else;
-  # "none" to sign in on the tablet itself; or a link copied from the "for a
-  # tablet" box on the site's device login page.
+  # Enter for you; a name, nickname, username or user id for someone else (a
+  # calendar tablet is signed in as the person whose calendar it shows); "none"
+  # to sign in on the tablet itself; or a link copied from the "for a tablet"
+  # box on the site's device login page.
   local sign_in_as
   sign_in_as="$(ask "Sign in as (Enter for you, a name or id, or none)" "")"
-
-  # Any user's token works, and a non-admin's is enough: the app only reads
-  # states, follows their changes and calls services.
-  hass_token="$(ask_secret "Home Assistant token (the Wall tablets user's)" "$HASS_TOKEN_FILE")"
-  mqtt_password="$(ask_secret "MQTT password for $MQTT_USER" "$MQTT_PASSWORD_FILE")"
   brightness="$(ask "Brightness, 0-255" "102")"
 
-  # The tablet joins Home Assistant as a device through its MQTT broker.
-  local hass_url="$HASS_URL" mqtt_host="" mqtt_port="$MQTT_PORT" mqtt_user="$MQTT_USER"
-  mqtt_host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname)' "$hass_url")"
-  say "Home Assistant: $hass_url, broker $mqtt_host:$mqtt_port as $mqtt_user."
+  local hass_url="" mqtt_host="" mqtt_port="" mqtt_user=""
+  if [ "$app" = "hearth" ]; then
+    # Any user's token works, and a non-admin's is enough: the app only reads
+    # states, follows their changes and calls services.
+    hass_token="$(ask_secret "Home Assistant token (the Wall tablets user's)" "$HASS_TOKEN_FILE")"
+    mqtt_password="$(ask_secret "MQTT password for $MQTT_USER" "$MQTT_PASSWORD_FILE")"
+
+    # The tablet joins Home Assistant as a device through its MQTT broker.
+    hass_url="$HASS_URL"; mqtt_port="$MQTT_PORT"; mqtt_user="$MQTT_USER"
+    mqtt_host="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlparse(sys.argv[1]).hostname)' "$hass_url")"
+    say "Home Assistant: $hass_url, broker $mqtt_host:$mqtt_port as $mqtt_user."
+  fi
 
   case "$sign_in_as" in
     none) sign_in="" ;;
     https://*) sign_in="$sign_in_as" ;;
-    *) sign_in="$(sign_in_link "$sign_in_as" "$path")" ;;
+    *) sign_in="$(sign_in_link "$sign_in_as" "$server" "$path")" ;;
   esac
 
   # Starting it once makes the folder the setup file goes in.
-  adb shell am start -n "$ACTIVITY" >/dev/null
+  adb shell am start -n "$activity" >/dev/null
   sleep 2
-  local remote="/sdcard/Android/data/$PACKAGE/files"
+  local remote="/sdcard/Android/data/$package/files"
   adb shell mkdir -p "$remote"
 
   local file
@@ -364,9 +396,9 @@ PY
   rm -f "$file"
 
   # The app reads the setup file as it starts, then deletes it.
-  adb shell am force-stop "$PACKAGE"
-  adb shell am start -n "$ACTIVITY" >/dev/null
-  say "Done. Hearth is open on the tablet; unplug it."
+  adb shell am force-stop "$package"
+  adb shell am start -n "$activity" >/dev/null
+  say "Done. $app is open on the tablet; unplug it."
 }
 
 cmd_logs() {

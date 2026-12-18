@@ -14,6 +14,7 @@ module AppDevices
       data = data.to_h.deep_symbolize_keys
       return summons(user, data) if data[:summons_id].present?
       return action(user, data) if data[:request_id].present?
+      return invitation(user, data) if data[:agenda_invitation_id].present?
 
       # A button with no summons or action behind it only fires the
       # ios_notification_action invocation, which the caller does.
@@ -39,6 +40,15 @@ module AppDevices
       completed = summons.with_arcana_attrs(status: :complete)
       ::Arcana.invoke(user, :summons, completed, auth: :invoke, auth_id: user.id)
       "Answered"
+    end
+
+    # Going, Maybe or Can't go on an invitation to an event.
+    def invitation(user, data)
+      invitation = AgendaInvitation.find_by(id: data[:agenda_invitation_id], user_id: user.id)
+      raise ArgumentError, "that invitation is gone" if invitation.nil?
+
+      invitation.respond!(data[:value].to_s)
+      AgendaInvitation::ANSWER_LABELS.fetch(invitation.status.to_sym)
     end
 
     def action(user, data)

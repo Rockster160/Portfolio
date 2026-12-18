@@ -3,8 +3,11 @@
   <%= form_for @user, url: register_path, html: { data: { allow_autofill: true } } do |f| %>
     <%= f.hidden_field :invitation_token, value: @user.invitation_token || @invitation_token %>
     <div class="form-title">
-      Sign Up
+      <%= @joining.present? ? "Join #{@joining.to_sentence}" : "Sign Up" %>
     </div>
+    <% if @joining.present? %>
+      <p class="text-center">Pick a username and password, and you're on it.</p>
+    <% end %>
 
     <%= render partial: 'layouts/error_container', locals: { resource: @user } %>
 
@@ -27,10 +30,13 @@
       <%= f.submit "Register" %>
     </div>
 
-    <div class="text-center">
-      <%= link_to "Continue as Guest", guest_signup_path, class: :btn, method: :post %>
-    </div>
-    <br>
+    <%# A guest account can't take an invite, so someone invited isn't offered one. %>
+    <% if @invitation_token.blank? %>
+      <div class="text-center">
+        <%= link_to "Continue as Guest", guest_signup_path, class: :btn, method: :post %>
+      </div>
+      <br>
+    <% end %>
 
     <div class="helpful-links">
       <a href="<%= login_path(@invitation_hash) %>">Already have an account?</a>

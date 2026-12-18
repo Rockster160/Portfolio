@@ -1,5 +1,6 @@
 require "tmpdir"
 require_relative "../../ios/familiar/app_store"
+require_relative "../../ios/calendar/app_store"
 require_relative "../../ios/script/app_store/testflight"
 require_relative "../../ios/script/app_store/release"
 
@@ -154,6 +155,34 @@ RSpec.describe AppStore do
       [:create, :betaGroups, group, { app: to("apps", "app1") }],
       [:create, :betaTesters, tester, { betaGroups: [to("betaGroups", "new-betaGroups")] }],
     )
+  end
+
+  it "opens the outside group's public link and hands it to the site for its invites" do
+    connect = fake_connect.new({})
+    def connect.update(type, id, attributes={}, relationships={})
+      super
+      link = "https://testflight.apple.com/join/Cal123"
+      { id: id, type: type.to_s, attributes: attributes.merge(publicLink: link) }
+    end
+    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    flow.instance_variable_set(:@connect, connect)
+    sent = nil
+    allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with("ARCANA_API_KEY", nil).and_return("key")
+    allow(Net::HTTP).to receive(:start) { |*, &block|
+      http = instance_double(Net::HTTP)
+      allow(http).to receive(:request) { |request|
+        sent = URI.decode_www_form(request.body).to_h
+        Net::HTTPOK.new("1.1", "200", "OK")
+      }
+      block.call(http)
+    }
+
+    talk([]) { flow.send(:public_link, { id: "g1", attributes: { publicLinkEnabled: false } }) }
+
+    opened = { publicLinkEnabled: true, publicLinkLimitEnabled: false }
+    expect(connect.writes).to eq([[:update, :betaGroups, "g1", opened, {}]])
+    expect(sent).to eq("app" => "calendar", "url" => "https://testflight.apple.com/join/Cal123")
   end
 
   it "fills in a first version's listing and review details from the answers and submits it" do
