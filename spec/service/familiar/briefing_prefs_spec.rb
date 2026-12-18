@@ -162,6 +162,8 @@ RSpec.describe Familiar::BriefingPrefs do
     end
 
     it "says the day is clear when the weather is all there is", :aggregate_failures do
+      # Today's figures are the only weather here, and they drop out late in the day.
+      travel_to(Familiar::Day.at(user, hour: 9))
       allow(WeatherService).to receive_messages(week_outlook: "", today_figures: { notable: "Today: snow" })
       seed = Familiar::TodayBriefing.seed(user, chat)
 

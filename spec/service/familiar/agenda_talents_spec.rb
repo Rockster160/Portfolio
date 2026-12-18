@@ -761,6 +761,9 @@ RSpec.describe "Familiar agenda talents" do
 
       it "cancels one date of a repeat on Google without touching the rest", :aggregate_failures do
         schedule = create(:agenda_schedule, agenda: google, name: "Standup", external_uid: "series-1")
+        # The series draws its own upcoming rows, and late in the day one of them is
+        # sooner than this one, so the talent would land there instead.
+        schedule.agenda_items.delete_all
         standup = google.agenda_items.create!(
           name: "Standup", start_at: at, kind: :task, status: :confirmed, agenda_schedule: schedule,
           external_uid: "series-1_20261205"
