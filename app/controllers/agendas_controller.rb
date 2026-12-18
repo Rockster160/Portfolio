@@ -2,6 +2,9 @@ class AgendasController < ApplicationController
   include ExternalAgendaGuard
 
   skip_before_action :verify_authenticity_token
+  # /calendar is opened on a wall tablet or in the Calendar app, which should
+  # land on the sign-in page, never quietly become a guest with an empty week.
+  before_action :authorize_user, if: -> { request.path == calendar_path }
   before_action :authorize_user_or_guest
   before_action :set_agenda, only: [:edit, :update, :destroy]
   # Renaming/recoloring/destroying an agenda — including a Google-synced
@@ -79,7 +82,16 @@ class AgendasController < ApplicationController
   # boots from /agenda/sync/bootstrap + localStorage). Keeping
   # @week_start/@agendas only so the toolbar can render the right title
   # and the add/edit modals' agenda <select>s have their options.
+  #
+  # /calendar is the same page for a calendar on the wall (and the Calendar
+  # app): its week arrows stay on /calendar, it can be kept offline by the
+  # Hearth app, and it reloads itself after a deploy (calendar_wall.js).
   def cal_week
+    @wall = request.path == calendar_path
+    # The week grid is drawn for a dark page, and the people a wall calendar is
+    # for start in light mode, where its tiles wash out.
+    @force_dark_mode = @wall
+    @week_path = @wall ? :calendar_path : :cal_week_path
     @date = parse_date(params[:date]) || current_user.perceived_today
     @week_start = @date.beginning_of_week(cal_week_start_day)
     @week_end = @week_start + 6.days

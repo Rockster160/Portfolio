@@ -1,6 +1,13 @@
 <%= meta_title @week_start.strftime("Week of %b %-d"), include_name: false %>
 <% content_for(:favicon) { render "agendas/cal_favicon" } %>
 <% content_for(:body_classes) { "agenda-cal-body" } %>
+<% if @wall %>
+  <% content_for :head do %>
+    <%# The Hearth app keeps only pages carrying this marker for offline. %>
+    <meta name="calendar-shell" content="ok">
+    <meta name="familiar-version" content="<%= ShellVersion.current %>">
+  <% end %>
+<% end %>
 
 <%# `agenda-page` triggers shared init in agenda.js (filter, modals,
     monitor, item-edit). The time-grid, drag-to-create, and current-time
@@ -10,7 +17,8 @@
      data-current-date="<%= @date.iso8601 %>"
      data-today="<%= Date.current.iso8601 %>"
      data-week-start="<%= @week_start.iso8601 %>"
-     data-week-end="<%= @week_end.iso8601 %>">
+     data-week-end="<%= @week_end.iso8601 %>"
+     <% if @wall %>data-version-url="<%= familiar_version_path %>"<% end %>>
 
   <%# Condensed single-row toolbar — sticks to the top of the viewport
       so the title, navigation, view toggle, and per-page actions stay
@@ -23,15 +31,15 @@
       <h1 class="cal-toolbar-title"><%= @focus_date.strftime("%B %Y") %></h1>
       <div class="cal-toolbar-toggle cal-view-toggle cal-pwa-toggle">
         <a href="<%= day_path %>" class="cal-toggle-btn">Day</a>
-        <a href="<%= cal_week_path %>" class="cal-toggle-btn active">Week</a>
+        <a href="<%= send(@week_path) %>" class="cal-toggle-btn active">Week</a>
         <a href="<%= cal_month_path %>" class="cal-toggle-btn">Month</a>
       </div>
     </div>
 
     <nav class="cal-toolbar-nav" aria-label="Week navigation">
-      <a class="date-nav prev" href="<%= cal_week_path(date: prev_week) %>" aria-label="Previous week"><i class="fa fa-chevron-left"></i></a>
-      <a class="cal-today-btn" href="<%= cal_week_path %>">Today</a>
-      <a class="date-nav next" href="<%= cal_week_path(date: next_week) %>" aria-label="Next week"><i class="fa fa-chevron-right"></i></a>
+      <a class="date-nav prev" href="<%= send(@week_path, date: prev_week) %>" aria-label="Previous week"><i class="fa fa-chevron-left"></i></a>
+      <a class="cal-today-btn" href="<%= send(@week_path) %>">Today</a>
+      <a class="date-nav next" href="<%= send(@week_path, date: next_week) %>" aria-label="Next week"><i class="fa fa-chevron-right"></i></a>
     </nav>
 
     <div class="cal-toolbar-actions">
