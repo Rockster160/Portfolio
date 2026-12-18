@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     lateinit var updater: Updater
     lateinit var device: TabletDevice
     private lateinit var offline: OfflineCache
+    private lateinit var exits: ExitReports
     private lateinit var audio: AudioManager
 
     private lateinit var root: FrameLayout
@@ -78,6 +79,7 @@ class MainActivity : Activity() {
         device = TabletDevice(config, ::onDeviceCommand) { press -> emit("hass-event", press) }
         audio = getSystemService(AUDIO_SERVICE) as AudioManager
         offline = OfflineCache(File(filesDir, "offline"), { config.origin }, { userAgent() })
+        exits = ExitReports(this)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
@@ -169,7 +171,9 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 CookieManager.getInstance().flush()
-                device.report("page" to (Uri.parse(url).path ?: url))
+                val page = Uri.parse(url).path ?: url
+                device.report("page" to page)
+                exits.send(config.origin, userAgent(), page)
             }
         }
         root.addView(view, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

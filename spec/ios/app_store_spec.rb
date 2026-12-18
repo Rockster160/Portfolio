@@ -157,6 +157,52 @@ RSpec.describe AppStore do
     )
   end
 
+  it "registers a new app's bundle id before asking for the app, so New App can offer it" do
+    widgets = { attributes: { identifier: "com.ardesian.calendar.widgets" } }
+    connect = fake_connect.new("/v1/bundleIds" => [widgets])
+    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    flow.instance_variable_set(:@connect, connect)
+    allow(flow).to receive(:find_app).and_return(nil, { id: "app1" })
+
+    talk([""]) { flow.app }
+
+    expect(connect.writes).to eq(
+      [[:create, :bundleIds, { identifier: "com.ardesian.calendar", name: "Calendar", platform: "IOS" }, {}]],
+    )
+  end
+
+  it "signs with Xcode's account for the rest of the run once Apple turns the API key down" do
+    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    allow(flow).to receive_messages(team: "TEAM123456", settings: { key_id: "K", issuer_id: "I" })
+    build = AppStore::Build.new(flow)
+    allow(build).to receive(:builds).and_return(home)
+    commands = []
+    allow(Open3).to receive(:capture2e) { |*command, **|
+      commands << command
+      refused = commands.size == 1
+      output = refused ? "error: Authentication failed: Make sure a bearer token was provided" : ""
+      [output, instance_double(Process::Status, success?: !refused)]
+    }
+
+    talk([]) {
+      build.send(:signed, "Archiving", "xcodebuild", "archive", log: "archive-1")
+      build.send(:signed, "Uploading", "xcodebuild", "-exportArchive", log: "upload-1")
+    }
+
+    expect(commands.map { |command| command.include?("-authenticationKeyID") }).to eq([true, false, false])
+  end
+
+  it "leaves a bundle id that's already registered alone" do
+    connect = fake_connect.new("/v1/bundleIds" => [{ attributes: { identifier: "com.ardesian.calendar" } }])
+    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    flow.instance_variable_set(:@connect, connect)
+    allow(flow).to receive(:find_app).and_return(nil, { id: "app1" })
+
+    talk([""]) { flow.app }
+
+    expect(connect.writes).to be_empty
+  end
+
   it "opens the outside group's public link and hands it to the site for its invites" do
     connect = fake_connect.new({})
     def connect.update(type, id, attributes={}, relationships={})

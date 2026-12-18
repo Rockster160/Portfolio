@@ -13,6 +13,8 @@ module AppStore
     LOOK_EVERY = 30
     LOOK_FOR = 90 * 60
     FINISHED = %w[VALID FAILED INVALID].freeze
+    # What xcodebuild says when Apple won't take the API key for signing.
+    KEY_REFUSED = "Authentication failed".freeze
 
     def initialize(flow)
       @flow = flow
@@ -29,21 +31,20 @@ module AppStore
       check_tree
       run("Generating the project", "xcodegen", "generate", log: "xcodegen")
       archive = File.join(builds, "archives", "#{@config.name}-#{version}-#{number}.xcarchive")
-      run(
+      signed(
         "Archiving (a few minutes)",
         "xcodebuild", "archive",
         "-project", @config.project, "-scheme", @config.scheme, "-configuration", "Release",
         "-destination", "generic/platform=iOS", "-archivePath", archive,
-        *signing, "CURRENT_PROJECT_VERSION=#{number}",
+        "CURRENT_PROJECT_VERSION=#{number}",
         log: "archive-#{number}"
       )
       # Taken once archived, so an upload Apple turns away for its number isn't retried with it.
       @flow.save(last_build: number)
-      run(
+      signed(
         "Uploading to App Store Connect",
         "xcodebuild", "-exportArchive", "-archivePath", archive,
         "-exportOptionsPlist", export_options, "-exportPath", File.join(builds, "export"),
-        *signing,
         log: "upload-#{number}"
       )
       number
@@ -104,12 +105,33 @@ module AppStore
       raise Interrupt unless yes?("Build with them?")
     end
 
-    # Signs and uploads with the API key, so nothing waits on Xcode's account. The
-    # team is named outright, since an xcconfig can leave it blank.
-    def signing
+    # Runs an xcodebuild that signs, with the API key. Making a new app's profiles and the
+    # distribution certificate needs a key with Admin access; when Apple turns the key down, it
+    # runs again signed by the account in Xcode (Settings, Accounts), and so does the rest of
+    # this run.
+    def signed(label, *command, log:)
+      return run(label, *command, *signing(key: false), log: log) if @xcode_account
+
+      begin
+        run(label, *command, *signing, log: log)
+      rescue Error
+        raise unless File.read(log_path(log)).include?(KEY_REFUSED)
+
+        warn("Apple turned down the API key for signing, which takes a key with Admin access.")
+        say("Signing with the Apple account in Xcode (Settings, Accounts) instead.")
+        @xcode_account = true
+        run(label, *command, *signing(key: false), log: "#{log}-xcode")
+      end
+    end
+
+    # Signs and uploads with the API key, so nothing waits on Xcode's account; key: false
+    # leaves signing to it. The team is named outright, since an xcconfig can leave it blank.
+    def signing(key: true)
+      account = ["DEVELOPMENT_TEAM=#{@flow.team}", "-allowProvisioningUpdates"]
+      return account unless key
+
       [
-        "DEVELOPMENT_TEAM=#{@flow.team}",
-        "-allowProvisioningUpdates",
+        *account,
         "-authenticationKeyPath",
         @flow.key_path,
         "-authenticationKeyID",
@@ -144,14 +166,16 @@ module AppStore
       path
     end
 
+    def log_path(log) = File.join(builds, "logs", "#{log}.log")
+
     # Runs a tool in the app's folder with its output in build/logs, showing the errors on failure.
     def run(label, *command, log:)
       FileUtils.mkdir_p(File.join(builds, "logs"))
-      log_path = File.join(builds, "logs", "#{log}.log")
+      path = log_path(log)
       started = Time.now
       print("   #{label}... ")
       output, status = Open3.capture2e(*command, chdir: @config.dir)
-      File.write(log_path, output)
+      File.write(path, output)
       if status.success?
         puts(green("done in #{(Time.now - started).round}s"))
         return
@@ -160,7 +184,7 @@ module AppStore
       puts
       problems = output.lines.grep(/error:|Error Domain|failed/i).last(15)
       (problems.empty? ? output.lines.last(15) : problems).each { |line| say(line.chomp) }
-      raise Error, "#{label} failed. The whole log: #{log_path}"
+      raise Error, "#{label} failed. The whole log: #{path}"
     end
   end
 end

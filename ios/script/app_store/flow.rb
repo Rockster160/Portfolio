@@ -72,6 +72,7 @@ module AppStore
         found = find_app
         break found if found
 
+        register_bundle_id
         warn("App Store Connect has no app for #{config.bundle_id} yet")
         pause(
           [
@@ -132,6 +133,21 @@ module AppStore
     private
 
     def key_ready? = settings[:key_id] && settings[:issuer_id] && File.exist?(key_path)
+
+    # New App only offers a bundle id already registered for the team, so it's registered here
+    # first. The archive signs automatically, which registers the extensions' ids and turns on
+    # the capabilities the entitlements ask for. The filter matches by prefix, hence the exact
+    # comparison.
+    def register_bundle_id
+      params = { "filter[identifier]": config.bundle_id }
+      registered = connect.list("/v1/bundleIds", params).any? { |found|
+        found.dig(:attributes, :identifier) == config.bundle_id
+      }
+      return if registered
+
+      connect.create(:bundleIds, { identifier: config.bundle_id, name: config.name, platform: "IOS" })
+      say("Registered #{config.bundle_id} for the team")
+    end
 
     def find_app
       params = { "filter[bundleId]": config.bundle_id }

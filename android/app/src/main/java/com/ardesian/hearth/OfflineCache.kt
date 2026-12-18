@@ -6,11 +6,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -28,6 +28,10 @@ import java.util.concurrent.TimeUnit
 //     network slower than DATA_WAIT_S
 // Cookies are carried both ways through the web view's CookieManager, so the
 // app's requests are signed in exactly as the page is.
+//
+// Nothing here may throw: it runs on the web view's own thread, where an
+// uncaught error takes the whole app down. Anything that goes wrong answers
+// null instead, and the web view loads that request itself.
 class OfflineCache(private val dir: File, private val origin: () -> String, private val userAgent: () -> String) {
     private val pages = File(dir, "pages").apply { mkdirs() }
     private val assets = File(dir, "assets").apply { mkdirs() }
@@ -38,29 +42,42 @@ class OfflineCache(private val dir: File, private val origin: () -> String, priv
         .followRedirects(false)
         .followSslRedirects(false)
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
         .build()
+
+    // One client per wait, sharing the connections. The wait is a read
+    // timeout, so it's how long the server may go quiet: an answer that's slow
+    // to start falls back to the kept copy, while a big one that keeps
+    // arriving is read to the end however long that takes.
+    private val clients = ConcurrentHashMap<Long, OkHttpClient>()
+
+    private fun clientFor(waitSeconds: Long): OkHttpClient =
+        clients.getOrPut(waitSeconds) { client.newBuilder().readTimeout(waitSeconds, TimeUnit.SECONDS).build() }
 
     fun intercept(request: WebResourceRequest): WebResourceResponse? {
         val url = request.url.toString()
         val accept = request.requestHeaders["Accept"] ?: request.requestHeaders["accept"]
-        return when (OfflineRoutes.route(request.method, url, origin(), accept, request.isForMainFrame)) {
-            Route.SHELL -> shell(url, request.requestHeaders)
-            Route.ASSET -> asset(url, request.requestHeaders)
-            Route.DATA -> data(url, request.requestHeaders)
-            Route.PASS -> null
+        return try {
+            when (OfflineRoutes.route(request.method, url, origin(), accept, request.isForMainFrame)) {
+                Route.SHELL -> shell(url, request.requestHeaders)
+                Route.ASSET -> asset(url, request.requestHeaders)
+                Route.DATA -> data(url, request.requestHeaders)
+                Route.PASS -> null
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "passed $url to the web view: $e")
+            null
         }
     }
 
     private fun shell(url: String, headers: Map<String, String>): WebResourceResponse? {
         val key = OfflineRoutes.shellKey(url)
         val kept = read(pages, key)
-        val response = fetch(OfflineRoutes.withoutReloadParam(url), headers, SHELL_WAIT_S)
-        response?.use { res ->
+        val res = fetch(OfflineRoutes.withoutReloadParam(url), headers, SHELL_WAIT_S)
+        if (res != null) {
             // The web view follows a redirect (to sign in, say) itself.
             if (res.isRedirect) return null
-            val body = res.body?.bytes() ?: ByteArray(0)
-            val type = res.header("Content-Type") ?: "text/html; charset=utf-8"
+            val body = res.body
+            val type = res.type ?: "text/html; charset=utf-8"
             val html = String(body, Charsets.UTF_8)
             if (res.code == 200 && OfflineRoutes.isShell(html)) {
                 background.execute { keepShell(key, url, html, type) }
@@ -77,22 +94,19 @@ class OfflineCache(private val dir: File, private val origin: () -> String, priv
     private fun asset(url: String, headers: Map<String, String>): WebResourceResponse? {
         val key = url
         read(assets, key)?.let { return respond(200, it.type, it.body) }
-        val response = fetch(url, headers, ASSET_WAIT_S) ?: return null
-        response.use { res ->
-            if (res.code != 200) return null
-            val body = res.body?.bytes() ?: return null
-            val type = res.header("Content-Type") ?: guessType(url)
-            write(assets, key, type, body)
-            return respond(200, type, body)
-        }
+        val res = fetch(url, headers, ASSET_WAIT_S) ?: return null
+        if (res.code != 200) return null
+        val type = res.type ?: guessType(url)
+        write(assets, key, type, res.body)
+        return respond(200, type, res.body)
     }
 
     private fun data(url: String, headers: Map<String, String>): WebResourceResponse? {
         val kept = read(data, url)
-        val response = fetch(url, headers, if (kept != null) DATA_WAIT_S else ASSET_WAIT_S)
-        response?.use { res ->
-            val body = res.body?.bytes() ?: ByteArray(0)
-            val type = res.header("Content-Type") ?: "application/json"
+        val res = fetch(url, headers, if (kept != null) DATA_WAIT_S else ASSET_WAIT_S)
+        if (res != null) {
+            val body = res.body
+            val type = res.type ?: "application/json"
             if (res.isSuccessful) {
                 write(data, url, type, body)
                 return respond(res.code, type, body)
@@ -116,20 +130,16 @@ class OfflineCache(private val dir: File, private val origin: () -> String, priv
             }
             write(pages, key, type, html.toByteArray())
             prune()
-        } catch (e: Exception) {
-            Log.w(TAG, "couldn't keep $key: ${e.message}")
+        } catch (e: Throwable) {
+            Log.w(TAG, "couldn't keep $key: $e")
         }
     }
 
     // A few tries a moment apart: a slow tablet drops the odd request.
     private fun fetchAsset(url: String): Boolean {
         repeat(ASSET_TRIES) { attempt ->
-            fetch(url, emptyMap(), ASSET_WAIT_S)?.use { res ->
-                if (res.code == 200) {
-                    val body = res.body?.bytes() ?: return@use
-                    write(assets, url, res.header("Content-Type") ?: guessType(url), body)
-                    return true
-                }
+            fetch(url, emptyMap(), ASSET_WAIT_S)?.let { res ->
+                if (res.code == 200) return write(assets, url, res.type ?: guessType(url), res.body)
                 if (res.code < 500) return false
             }
             if (attempt < ASSET_TRIES - 1) Thread.sleep(ASSET_RETRY_MS)
@@ -152,24 +162,30 @@ class OfflineCache(private val dir: File, private val origin: () -> String, priv
         }
     }
 
-    private fun fetch(url: String, headers: Map<String, String>, waitSeconds: Long): Response? {
+    // The whole answer, body and all, or null for any failure on the way: a
+    // server restarting mid-answer cuts the body off, and that's a failure
+    // like any other.
+    private fun fetch(url: String, headers: Map<String, String>, waitSeconds: Long): Fetched? {
         val builder = Request.Builder().url(url).get()
         headers.forEach { (name, value) ->
             if (!name.equals("Cookie", ignoreCase = true)) builder.header(name, value)
         }
         builder.header("User-Agent", userAgent())
         CookieManager.getInstance().getCookie(url)?.let { builder.header("Cookie", it) }
-        val call = client.newCall(builder.build())
-        call.timeout().timeout(waitSeconds, TimeUnit.SECONDS)
         return try {
-            call.execute().also { res ->
+            clientFor(waitSeconds).newCall(builder.build()).execute().use { res ->
                 val cookies = CookieManager.getInstance()
                 res.headers("Set-Cookie").forEach { cookies.setCookie(url, it) }
                 if (res.headers("Set-Cookie").isNotEmpty()) cookies.flush()
+                Fetched(res.code, res.header("Content-Type"), res.body?.bytes() ?: ByteArray(0), res.isRedirect)
             }
         } catch (e: Exception) {
             null
         }
+    }
+
+    private class Fetched(val code: Int, val type: String?, val body: ByteArray, val isRedirect: Boolean) {
+        val isSuccessful get() = code in 200..299
     }
 
     private class Entry(val key: String, val type: String, val body: ByteArray)
@@ -178,11 +194,18 @@ class OfflineCache(private val dir: File, private val origin: () -> String, priv
         MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) }
 
     // Body first, then the meta that makes it count, each through a temp file
-    // and a rename, so a power cut mid-write leaves the old entry or none.
-    private fun write(folder: File, key: String, type: String, body: ByteArray) {
+    // and a rename, so a power cut mid-write leaves the old entry or none. A
+    // write that fails (a full disk) leaves the answer uncached, not lost.
+    private fun write(folder: File, key: String, type: String, body: ByteArray): Boolean {
         val base = name(key)
-        atomicWrite(File(folder, "$base.body"), body)
-        atomicWrite(File(folder, "$base.meta"), JSONObject().put("key", key).put("type", type).toString().toByteArray())
+        return try {
+            atomicWrite(File(folder, "$base.body"), body)
+            atomicWrite(File(folder, "$base.meta"), JSONObject().put("key", key).put("type", type).toString().toByteArray())
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "couldn't keep $key: ${e.message}")
+            false
+        }
     }
 
     private fun atomicWrite(target: File, bytes: ByteArray) {

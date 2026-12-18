@@ -16,7 +16,7 @@
 # Setup needs USB debugging on (Settings > Developer Options) and "Always allow
 # from this computer" tapped on the tablet. It installs the app as the home
 # screen, keeps the screen on, silences the plug in and out sound, turns on
-# dark mode, lets the app update itself, turns Fully Kiosk off (not
+# dark mode, lets the app update and reopen itself, turns Fully Kiosk off (not
 # uninstalled, so it can come back), and hands the app its page, a sign-in link
 # and, for Hearth, Home Assistant. A calendar tablet gets the Calendar app
 # instead, which has no Home Assistant, and is signed in as the person whose
@@ -308,6 +308,8 @@ cmd_setup() {
   say "Making it the home screen, keeping the screen on, charging quietly and going dark…"
   adb shell appops set "$package" REQUEST_INSTALL_PACKAGES allow
   adb shell appops set "$package" WRITE_SETTINGS allow
+  # Lets it reopen itself after a crash or an update.
+  adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
   adb shell dumpsys deviceidle whitelist "+$package" >/dev/null
   adb shell cmd package set-home-activity "$activity" >/dev/null
   adb shell settings put global stay_on_while_plugged_in 7

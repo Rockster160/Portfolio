@@ -39,7 +39,7 @@ android {
         create("hearth") {
             dimension = "app"
             applicationId = "com.ardesian.hearth"
-            buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/hearth\"")
+            buildConfigField("String", "DEFAULT_START_URL", "\"https://familiar.ardesian.com/hearth\"")
             buildConfigField("String", "AGENT_NAME", "\"ArcanaHearth\"")
             buildConfigField("String", "UPDATE_PATH", "\"/hearth_app\"")
             manifestPlaceholders["appIcon"] = "@android:drawable/sym_def_app_icon"
