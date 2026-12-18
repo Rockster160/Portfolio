@@ -27,7 +27,12 @@ RSpec.describe "Spell drafts from the Mini", type: :request do
       headers: { "X-Mac-Agent-Secret" => "shh" }
 
     draft = SpellDraft.last
-    expect(response.parsed_body).to include("ok" => true, "id" => draft.id, "spell_id" => spell.id)
+    expect(response.parsed_body).to include(
+      "ok"       => true,
+      "id"       => draft.id,
+      "spell_id" => spell.id,
+      "url"      => "http://www.example.com/familiar/spell_drafts/#{draft.id}",
+    )
     expect(draft).to have_attributes(user: user, conversation: convo, spell: spell, status: "drafting")
     expect(ScribeWorker).to have_received(:perform_async).with(draft.id, a_string_including("Return true or false"))
     expect(spell.reload.code).to include("\"ok\"")
@@ -51,6 +56,52 @@ RSpec.describe "Spell drafts from the Mini", type: :request do
 
     expect(response).to have_http_status(:bad_request)
     expect(SpellDraft.count).to eq(0)
+  end
+
+  describe "a draft's link" do
+    let(:draft) {
+      user.spell_drafts.create!(
+        request:      "Count the drinks.",
+        conversation: convo,
+        spell:        spell,
+        proposal:     {},
+        before:       {},
+      )
+    }
+
+    it "opens the thread before the card is posted" do
+      sign_in(user)
+      get "/familiar/spell_drafts/#{draft.id}"
+
+      expect(response).to redirect_to("http://familiar.example.com/?conversation_id=#{convo.id}")
+    end
+
+    it "opens the thread at its newest card", :aggregate_failures do
+      [1, 2].map { Scribe::Card.post!(draft) }
+      card = Scribe::Card.messages(draft).order(:id).last
+
+      sign_in(user)
+      get "/familiar/spell_drafts/#{draft.id}"
+      expect(response).to redirect_to(
+        "http://familiar.example.com/?conversation_id=#{convo.id}&message_id=#{card.id}",
+      )
+
+      get "/familiar/spell_drafts/#{draft.id}", headers: { "Accept" => "application/json" }
+      expect(response.parsed_body).to eq("conversation_id" => convo.id, "message_id" => card.id)
+    end
+
+    it "is only its owner's" do
+      other = User.create!(
+        username:              "someone_else",
+        password:              "password123",
+        password_confirmation: "password123",
+      )
+      sign_in(other)
+
+      get "/familiar/spell_drafts/#{draft.id}"
+
+      expect(response.location.to_s).not_to include("conversation_id")
+    end
   end
 
   it "is turned away without the Mini's secret" do

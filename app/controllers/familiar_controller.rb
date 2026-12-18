@@ -1438,6 +1438,25 @@ class FamiliarController < ApplicationController
     render json: { ok: false, error: e.message }, status: :conflict
   end
 
+  # A draft's link, the one written into a PR or a reply in place of its id:
+  # the thread its card is in, at the card. The Familiar app asks for JSON so it
+  # can open the card without leaving the page; anywhere else gets the page.
+  def spell_draft
+    draft = current_user.spell_drafts.find(params[:id])
+    card = Scribe::Card.messages(draft).order(:id).last
+    target = {
+      conversation_id: card&.conversation_id || Scribe::Card.conversation_for(draft)&.id,
+      message_id:      card&.id,
+    }.compact
+
+    respond_to { |format|
+      format.json { render json: target }
+      format.any {
+        redirect_to familiar_root_url(subdomain: :familiar, **target), allow_other_host: true
+      }
+    }
+  end
+
   # Approve, Reject and Dispel on a drafted Arcana change's card. The card repaints
   # itself from the draft, so the answer is only whether it took.
   def decide_spell_draft

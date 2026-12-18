@@ -3,9 +3,13 @@ class Arcana::Validator
 
   attr_reader :errors, :warnings, :code, :lines
 
-  def initialize(code, user_sigil_names: [])
+  # `user_class_names` are the person's own classes (Enchantments): casting
+  # resolves them per person, so they're never in schema.txt. Their methods
+  # are their own and go unchecked, the way a class with no schema entry does.
+  def initialize(code, user_sigil_names: [], user_class_names: [])
     @code = code
     @user_sigil_names = user_sigil_names.map(&:to_s)
+    @user_class_names = user_class_names.to_set { |name| name.to_s.to_sym }
     @errors = []
     @warnings = []
     @vars = {} # varname => { into: Symbol, line_num: Integer }
@@ -239,7 +243,7 @@ class Arcana::Validator
   # --- Individual validators ---
 
   def validate_into(line, into)
-    return if self.class.valid_types.include?(into)
+    return if self.class.valid_types.include?(into) || @user_class_names.include?(into)
 
     add_error(line, line.varname, "Invalid type '#{into}'")
   end
@@ -254,6 +258,7 @@ class Arcana::Validator
   def validate_objname(line, objname)
     if objname.to_s.match?(/\A[A-Z]/)
       return if self.class.valid_objnames.include?(objname)
+      return if @user_class_names.include?(objname)
 
       add_error(line, line.varname, "Unknown class '#{objname}'")
     else

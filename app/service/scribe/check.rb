@@ -18,7 +18,11 @@ module Scribe
       if code.strip.empty?
         errors << "There's no code."
       else
-        found = Arcana::Validator.validate(code, schema: schema)
+        found = Arcana::Validator.validate(
+          code,
+          schema:           schema,
+          user_class_names: ::Archetype.where(user: user).pluck(:name),
+        )
         errors.concat(found.errors.map { |error| line(error) })
         warnings.concat(found.warnings.map { |error| line(error) })
         errors << "None of the code could be read as Arcana statements." if parsed_nothing?(code)

@@ -704,7 +704,13 @@ class WebhooksController < ApplicationController
       spell_words:   params[:spell],
       branch_schema: (branch_arcana_schema if build),
     )
-    render json: { ok: true, id: draft.id, title: draft.title, spell_id: draft.spell_id }
+    render json: {
+      ok:       true,
+      id:       draft.id,
+      title:    draft.title,
+      spell_id: draft.spell_id,
+      url:      familiar_spell_draft_url(draft),
+    }
   end
 
   # A Feature Builder session writing a production script (`builder-pr script`

@@ -38,6 +38,14 @@ RSpec.describe Scribe do
       expect(described_class.call(user, code: "this is not arcana at all")[:errors]).to include(/could be read/)
       expect(described_class.call(user, code: code, prophecy: "every so often")[:errors]).to include(/\AProphecy:/)
     end
+
+    it "knows the classes the person made" do
+      found = described_class.call(user, code: "pet = Pet.find(\"Whisper\")::Pet")
+      expect(found[:errors]).to include(/Unknown class 'Pet'/)
+
+      user.archetypes.create!(name: "Pet", definition: {})
+      expect(described_class.call(user, code: "pet = Pet.find(\"Whisper\")::Pet")[:errors]).to be_empty
+    end
   end
 
   describe Scribe::Diff do

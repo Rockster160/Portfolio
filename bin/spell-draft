@@ -79,7 +79,11 @@ response = (
 )
 fail!("Rails answered #{response.code}: #{response.body.to_s[0, 300]}") unless response.is_a?(Net::HTTPSuccess)
 
+# The link is how the draft is named anywhere a person reads it, a PR or a
+# reply: it opens the card. A bare "#12" on GitHub is a link to PR 12.
 draft = JSON.parse(response.body)
-about = draft["spell_id"] ? "spell ##{draft["spell_id"]}" : "a spell the drafter will find or make"
-puts("Handed to the drafter as draft ##{draft["id"]} (#{draft["title"]}, #{about}).")
+link = "[#{draft["title"]}](#{draft["url"]})"
+about = draft["spell_id"] ? "a change to a spell they have" : "a spell the drafter will find or make"
+puts("Handed to the drafter as #{link} (#{about}).")
 puts("Its card arrives in this thread in a minute or so, to approve there.")
+puts("Name it by that link, in the PR and in replies, never by its id.")

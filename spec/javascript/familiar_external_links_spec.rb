@@ -8,7 +8,7 @@ RSpec.describe "Familiar external links" do
     module_path = Rails.root.join("app/javascript/src/pages/familiar/external_links.js")
     JsRunner.eval_module(
       <<~JS,
-        import { outsideHref, openOutside, initExternalLinks } from "#{module_path}";
+        import { outsideHref, openOutside, initExternalLinks, cardPath } from "#{module_path}";
 
         function fakeWindow({ standalone } = {}) {
           const win = {
@@ -41,12 +41,22 @@ RSpec.describe "Familiar external links" do
           return event;
         }
 
-        function tap(win, target, extra) {
+        function tap(win, target, extra, options) {
           let listener;
-          initExternalLinks({ addEventListener: (_type, fn) => { listener = fn; } }, win);
+          initExternalLinks({ addEventListener: (_type, fn) => { listener = fn; } }, win, options);
           const event = click(target, extra);
           listener(event);
           return { prevented: event.defaultPrevented, opened: win.opened, location: win.location.href };
+        }
+
+        const draft = "/familiar/spell_drafts/12";
+
+        async function tapCard(href, found) {
+          const asked = [];
+          const openCard = async (path) => { asked.push(path); return found; };
+          const result = tap(fakeWindow(), link(href), {}, { openCard });
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          return { ...result, asked };
         }
 
         const desktop = () => fakeWindow();
@@ -78,6 +88,17 @@ RSpec.describe "Familiar external links" do
             already_handled:   tap(desktop(), link("/x"), { defaultPrevented: true }),
             middle_click:      tap(desktop(), link("/x"), { button: 1 }),
             not_a_link:        tap(desktop(), { closest: () => null }),
+          },
+          card: {
+            path: {
+              same_host:  cardPath("/familiar/spell_drafts/12", "https://ardesian.com/familiar"),
+              app_host:   cardPath(`https://ardesian.com${draft}`, "https://familiar.ardesian.com/"),
+              other_site: cardPath(`https://example.com${draft}`, "https://ardesian.com/"),
+              decide:     cardPath("/familiar/spell_drafts/12/approve", "https://ardesian.com/"),
+              page:       cardPath("/familiar/activities", "https://ardesian.com/"),
+            },
+            found:   await tapCard("https://ardesian.com/familiar/spell_drafts/12", true),
+            missing: await tapCard("https://ardesian.com/familiar/spell_drafts/12", false),
           },
         }));
       JS
@@ -138,6 +159,31 @@ RSpec.describe "Familiar external links" do
         expect(tap["prevented"]).to be(false)
         expect(tap["location"]).to eq("https://ardesian.com/familiar")
       }
+    end
+
+    it "opens a spell draft's link at its card in the app" do
+      tap = result["card"]["found"]
+      expect(tap.slice("prevented", "opened", "asked")).to eq(
+        "prevented" => true,
+        "opened"    => [],
+        "asked"     => ["/familiar/spell_drafts/12"],
+      )
+    end
+
+    it "sends a spell draft's link out as a page when the app can't find its card" do
+      expect(result["card"]["missing"]["opened"]).to eq(
+        [["https://ardesian.com/familiar/spell_drafts/12", "_blank", "noopener"]],
+      )
+    end
+
+    it "knows a card's link on either of the site's hosts, and nothing else" do
+      expect(result["card"]["path"]).to eq(
+        "same_host"  => "/familiar/spell_drafts/12",
+        "app_host"   => "/familiar/spell_drafts/12",
+        "other_site" => nil,
+        "decide"     => nil,
+        "page"       => nil,
+      )
     end
 
     it "leaves a click another handler already took, a middle click, and a non-link" do

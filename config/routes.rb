@@ -150,6 +150,7 @@ Rails.application.routes.draw do
   # A production script's card in the thread: approved or skipped right there.
   post   "/familiar/production_scripts/:id/approve" => "familiar#approve_production_script", as: :familiar_approve_production_script
   post   "/familiar/production_scripts/:id/skip"    => "familiar#skip_production_script",    as: :familiar_skip_production_script
+  get    "/familiar/spell_drafts/:id"                 => "familiar#spell_draft",                 as: :familiar_spell_draft
   post   "/familiar/spell_drafts/:id/:verb"           => "familiar#decide_spell_draft",          as: :familiar_decide_spell_draft,
     constraints: { verb: /approve|reject|dispel/ }
   # A QR label's card: the bytes for the printer beside the device, and the count of prints.

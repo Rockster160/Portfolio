@@ -155,6 +155,16 @@ RSpec.describe Arcana::Validator do
     it "rejects unknown class names" do
       expect_error('x = FakeClass.method()::String', /Unknown class 'FakeClass'/)
     end
+
+    it "knows the person's own classes when given them" do
+      code = <<~'ARCANA'.strip
+        usePrinter = Printer.find("Printer")::Printer
+        busy = usePrinter.active?()::Boolean
+      ARCANA
+
+      expect_valid(code, user_class_names: ["Printer"])
+      expect_error(code, /Unknown class 'Printer'/)
+    end
   end
 
   describe "against a schema given as text" do

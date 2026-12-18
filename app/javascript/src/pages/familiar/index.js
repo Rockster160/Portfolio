@@ -144,7 +144,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const app = document.querySelector(".familiar-app");
   if (!app) return;
 
-  initExternalLinks(document);
+  initExternalLinks(document, window, { openCard: (path) => openCardLink(path) });
 
   // Per-node timers that expire the "familiar-msg-live" class after a
   // period of no updates. Declared at the very top of the handler
@@ -551,6 +551,21 @@ document.addEventListener("DOMContentLoaded", async () => {
   drawerUnread.seedAll(convoManager.conversations, { except: currentConversationId });
 
   hydrateForConversation(currentConversationId, bootstrapMessages);
+
+  // A card's link (a spell draft's) lands here with the card's message named:
+  // shown once, then dropped from the URL so a reload doesn't jump back to it.
+  const urlMessageId =
+    Number(new URLSearchParams(location.search).get("message_id")) || null;
+  if (urlMessageId) {
+    if (currentConversationId === urlConversationId) {
+      requestAnimationFrame(() => revealMessage(urlMessageId));
+    }
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete("message_id");
+      history.replaceState(history.state, "", url);
+    } catch (_) {}
+  }
 
   // ---------- rendering primitives ----------
 
@@ -1919,6 +1934,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   // The highlight is a Web Animations call rather than a class, deliberately: a
   // class is a DOM mutation, the growth observer watches the whole thread for
   // mutations, and pinning to the bottom is precisely what it does about one.
+  // A card's link tapped in a reply: the thread it's in, at the card, without
+  // leaving the app. False when it can't be found, so the link opens as a page.
+  async function openCardLink(path) {
+    try {
+      const res = await fetch(path, {
+        credentials: "same-origin",
+        headers:     { Accept: "application/json" },
+      });
+      if (!res.ok) return false;
+
+      const target = await res.json();
+      if (!target.conversation_id) return false;
+
+      convoManager?.switchTo(target.conversation_id);
+      if (target.message_id) revealMessage(target.message_id);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function revealMessage(id) {
     if (id == null) return false;
     const node = thread.querySelector(selectorForId(id));

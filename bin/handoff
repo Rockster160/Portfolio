@@ -31,6 +31,8 @@
 #
 # Each run first deletes the branches of handoffs Rails says have shipped:
 # taken by their builder, merged, and live. No other branch is ever deleted.
+# So does Byte on this laptop, with `--prune`, every time it syncs, which
+# production asks for after each deploy (Sync#prune_handoffs!).
 
 require "digest"
 require "fileutils"
@@ -566,13 +568,17 @@ Dir.chdir(git("rev-parse", "--show-toplevel"))
 title = nil
 brief_path = nil
 OptionParser.new { |opts|
-  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --restore NAME"
+  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --prune | --restore NAME"
   opts.on("--title TITLE", "The build's name in Familiar and on its PR") { |value| title = value }
   opts.on("--file PATH", "The brief: what was done, why, and what was decided") { |value|
     brief_path = value
   }
   opts.on("--list", "What was handed off from here and hasn't shipped") {
     list!
+    exit
+  }
+  opts.on("--prune", "Delete the branches of handoffs that are live") {
+    prune_shipped!
     exit
   }
   opts.on("--restore NAME", "Put a handoff's work back here, uncommitted") { |value|
