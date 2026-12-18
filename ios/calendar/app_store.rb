@@ -19,7 +19,7 @@ module AppStore
     site:              "https://ardesian.com",
     support_url:       "https://ardesian.com/support",
     description:       <<~TEXT.tr("\n", " ").strip,
-      Calendar is the iPhone app for a family's shared calendar on ardesian.com. The week shows
+      Agenda is the iPhone app for a family's shared calendar on ardesian.com. The week shows
       everyone's events side by side, and an event can be added or changed from the phone. When
       someone invites you to an event, the notification has Going, Maybe and Can't go, so you can
       answer without opening the app. The Up next widget shows what's coming on the home screen
@@ -32,7 +32,7 @@ module AppStore
       ["Utilities", "UTILITIES"],
     ],
     review_notes:      <<~TEXT.tr("\n", " ").strip,
-      Calendar is the iPhone app for a shared calendar in an ardesian.com account. Accounts are
+      Agenda is the iPhone app for a shared calendar in an ardesian.com account. Accounts are
       made on the website (ardesian.com/register); the app only signs in to one. Beyond the site,
       the app sends notifications for event invitations, whose Going, Maybe and Can't go buttons
       answer the invitation without opening the app, and adds an Up next widget and a New event
@@ -42,7 +42,7 @@ module AppStore
     age_rating_steps:  [
       "Under Age Rating, click Set Up Age Rating (or Edit).",
       <<~TEXT.chomp,
-        Answer None or No to each question: Calendar has no mature content, gambling, chat
+        Answer None or No to each question: Agenda has no mature content, gambling, chat
         between strangers or open web browsing (its web view only shows the person's own
         calendar on ardesian.com).
       TEXT

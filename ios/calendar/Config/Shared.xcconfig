@@ -8,7 +8,7 @@ CALENDAR_SLASH = /
 CALENDAR_SERVER_URL = https:$(CALENDAR_SLASH)/ardesian.com
 
 // Read through AppIdentity by the code shared with Familiar (ios/familiar/Shared/Core).
-APP_NAME = Calendar
+APP_NAME = Agenda
 APP_SCHEME = ardesian-calendar
 // The server files a sign-in under the app its user agent names.
 APP_USER_AGENT = CalendariOS

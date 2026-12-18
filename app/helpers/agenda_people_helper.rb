@@ -13,7 +13,7 @@ module AgendaPeopleHelper
   def person_status(user, with_app: [])
     lines = []
     lines << "Hasn't made their account yet" if user.invited?
-    lines << "Has the Calendar app" if with_app.include?(user.id)
+    lines << "Has the Agenda app" if with_app.include?(user.id)
     lines
   end
 end

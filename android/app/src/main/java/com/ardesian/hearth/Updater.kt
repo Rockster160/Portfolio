@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -70,8 +71,16 @@ class Updater(private val context: Context, private val origin: () -> String) {
         }
     }
 
+    // Installing stops the app, and Android lets it open itself again only
+    // with the "display over other apps" permission (bin/tablet setup grants
+    // it). Without that, an update would leave the tablet on Android's own
+    // home screen, so it waits for the next setup instead.
     private fun installIfReady() {
         if (!idle || ready == null || !downloaded.exists()) return
+        if (!Settings.canDrawOverlays(context)) {
+            Log.w(TAG, "update $ready waits: the app couldn't reopen itself after it")
+            return
+        }
         worker.execute { install() }
     }
 

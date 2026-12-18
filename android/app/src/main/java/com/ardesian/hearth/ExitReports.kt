@@ -85,7 +85,10 @@ class ExitReports(private val context: Context) {
             else -> "Stopped (reason ${exit.reason})"
         }
         val memory = if (exit.pss > 0) " (using ${exit.pss / 1024} MB)" else ""
-        return "$reason$memory: ${exit.description ?: "no description"}"
+        // A Java crash's description is just "crash"; its trace is in the
+        // crash file, or was never kept (a crash before this reporting).
+        val detail = exit.description?.takeUnless { it.isBlank() || it.equals("crash", ignoreCase = true) }
+        return if (detail == null) "$reason$memory" else "$reason$memory: $detail"
     }
 
     // A frozen app's thread dump is text; a native crash's record is binary,

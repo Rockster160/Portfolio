@@ -1,6 +1,6 @@
 # The welcome someone added to a shared calendar gets by email: who added them,
 # the link that makes their account (or signs them in, if they have one), and
-# how to get the Calendar app.
+# how to get the Agenda app.
 class CalendarInvite
   include Rails.application.routes.url_helpers
 
@@ -40,7 +40,7 @@ class CalendarInvite
     link = AppDevice.install_url(:calendar)
     return "" if link.nil?
 
-    "On an iPhone or iPad, get the Calendar app: install TestFlight from the App Store " \
+    "On an iPhone or iPad, get the Agenda app: install TestFlight from the App Store " \
       "(#{TESTFLIGHT}), then open #{link} on the phone and tap Install. Sign in to the app " \
       "with your username and password.\n\n"
   end

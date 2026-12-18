@@ -77,7 +77,10 @@ targets:
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: Calendar
+        CFBundleDisplayName: Agenda
+        # Apple turns away a build whose bundle name is taken (Calendar is its own app), and the
+        # bundle name would otherwise be the product name.
+        CFBundleName: Agenda
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppName: $(APP_NAME)
@@ -179,7 +182,7 @@ targets:
     info:
       path: Widgets/Info.plist
       properties:
-        CFBundleDisplayName: Calendar
+        CFBundleDisplayName: Agenda
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppName: $(APP_NAME)

@@ -42,7 +42,7 @@ class AppDevice < ApplicationRecord
     # Registers its notification buttons itself rather than reading them off
     # each push, so it names the categories it has.
     calendar: {
-      name:       "Calendar",
+      name:       "Agenda",
       user_agent: "CalendariOS",
       categories: ["calendar.invite"],
       channels:   [:agenda],
