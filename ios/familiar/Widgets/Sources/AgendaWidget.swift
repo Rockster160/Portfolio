@@ -66,6 +66,8 @@ struct AgendaProvider: AppIntentTimelineProvider {
 
 struct AgendaWidgetView: View {
   var entry: AgendaEntry
+  /// The header when the widget's own Title is blank, ahead of the server's.
+  var title: String?
   @Environment(\.widgetFamily) private var family
   @Environment(\.colorScheme) private var scheme
 
@@ -105,7 +107,7 @@ struct AgendaWidgetView: View {
 
   @ViewBuilder
   private var content: some View {
-    let title = entry.configuration.title ?? entry.data?.title ?? "Agenda"
+    let title = entry.configuration.title ?? self.title ?? entry.data?.title ?? "Agenda"
     switch family {
     case _ where family.isLockScreen(.inline):
       if let next = items.first {

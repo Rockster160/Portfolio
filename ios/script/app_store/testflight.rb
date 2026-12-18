@@ -1,4 +1,5 @@
 require "open3"
+require "net/http"
 require_relative "build"
 
 module AppStore
@@ -11,6 +12,17 @@ module AppStore
     # What someone invited only to test is made: Developer, seeing this app alone.
     INVITED_ROLE = "DEVELOPER".freeze
     TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664".freeze
+    # Where the site keeps each app's install link (the same key `bin/ios <app> needs` uses).
+    INSTALL_LINK_URL = "https://ardesian.com/api/v1/app_installs/link".freeze
+    # What Beta App Review asks for before a build reaches an external group.
+    BETA_REVIEW_FIELDS = [
+      [:contactFirstName, "Contact first name"],
+      [:contactLastName, "Contact last name"],
+      [:contactPhone, "Contact phone (+1 555 555 5555)"],
+      [:contactEmail, "Contact email"],
+      [:demoAccountName, "Demo account username"],
+      [:demoAccountPassword, "Demo account password"],
+    ].freeze
     # The most TestFlight takes for What to Test.
     NOTE_LIMIT = 4000
     # Past this the commits' changes go to Haiku as a list of files touched instead.
@@ -41,6 +53,7 @@ module AppStore
       group = internal_group
       hand_over(build, group)
       testers(group)
+      external(build)
       finish(version, number)
     end
 
@@ -246,6 +259,115 @@ module AppStore
         connect.create(:userInvitations, attributes, visibleApps: [link(app)])
         done("Invited #{email}. Once they accept Apple's email, the next run adds them as a tester.")
       end
+    end
+
+    # The external group: anyone with its public link, which the site sends to people it adds
+    # to a calendar. Apple opens a build to them only once Beta App Review has passed it, so each
+    # build goes there.
+    def external(build)
+      return unless config.external_group
+
+      step(config.external_group)
+      group = external_group
+      begin
+        connect.post("/v1/betaGroups/#{group[:id]}/relationships/builds", [link(build)])
+      rescue Connect::Refused => e
+        raise unless e.status == 409
+      end
+      done("Given to #{config.external_group}")
+      public_link(group)
+      beta_review(build)
+    end
+
+    # Turned on once, and handed to the site each time, so its invites always carry it.
+    def public_link(group)
+      url = group.dig(:attributes, :publicLink)
+      unless group.dig(:attributes, :publicLinkEnabled) && url
+        changes = { publicLinkEnabled: true, publicLinkLimitEnabled: false }
+        url = connect.update(:betaGroups, group[:id], changes).dig(:attributes, :publicLink)
+      end
+      return say("Apple gave no public link for #{config.external_group}.") if url.nil?
+
+      done("Public link #{url}")
+      give_site_link(url)
+    end
+
+    def give_site_link(url)
+      key = ENV.fetch("ARCANA_API_KEY", nil)
+      return say("ARCANA_API_KEY isn't set, so the site doesn't have this link yet.") if key.nil?
+
+      uri = URI(INSTALL_LINK_URL)
+      headers = { "Authorization" => "Bearer #{key}", "Accept" => "application/json" }
+      request = Net::HTTP::Patch.new(uri, headers)
+      request.set_form_data(app: config.site_app, url: url)
+      timeouts = { use_ssl: true, open_timeout: 10, read_timeout: 15 }
+      reply = Net::HTTP.start(uri.host, uri.port, **timeouts) { |http| http.request(request) }
+      return done("The site's invites carry it") if reply.is_a?(Net::HTTPSuccess)
+
+      say("The site didn't take the link (#{reply.code}).")
+    rescue StandardError => e
+      say("Couldn't reach the site to give it the link: #{e.message}")
+    end
+
+    def external_group
+      groups = connect.list("/v1/apps/#{app[:id]}/betaGroups")
+      found = groups.find { |group|
+        attributes = group[:attributes]
+        !attributes[:isInternalGroup] && attributes[:name] == config.external_group
+      }
+      return found if found
+
+      created = connect.create(:betaGroups, { name: config.external_group }, app: link(app))
+      done("Made the group #{config.external_group}")
+      created
+    end
+
+    def beta_review(build)
+      submitted = connect.record("/v1/builds/#{build[:id]}/betaAppReviewSubmission")
+      state = submitted&.dig(:attributes, :betaReviewState)
+      return done("Beta App Review: #{state.downcase.tr("_", " ")}") if state
+
+      beta_test_information
+      beta_review_details
+      connect.create(:betaAppReviewSubmissions, {}, build: link(build))
+      done("Sent to Beta App Review")
+      say("#{config.external_group} gets it once Apple passes it, usually within a day.")
+    end
+
+    # What testers outside the team read, and where their feedback goes.
+    def beta_test_information
+      found = connect.list("/v1/apps/#{app[:id]}/betaAppLocalizations")
+      local = found.find { |one| one.dig(:attributes, :locale) == "en-US" } || found.first
+      attributes = local&.dig(:attributes) || {}
+      return if attributes[:feedbackEmail] && attributes[:description]
+
+      changes = {
+        description:   attributes[:description] || config.beta_description,
+        feedbackEmail: attributes[:feedbackEmail] || ask("Email for testers' feedback"),
+      }
+      if local
+        connect.update(:betaAppLocalizations, local[:id], changes)
+      else
+        connect.create(:betaAppLocalizations, changes.merge(locale: "en-US"), app: link(app))
+      end
+      done("Test information saved")
+    end
+
+    # Who Apple calls about a build, and the account its reviewer signs in with.
+    def beta_review_details
+      detail = connect.record("/v1/apps/#{app[:id]}/betaAppReviewDetail")
+      attributes = detail&.dig(:attributes) || {}
+      missing = BETA_REVIEW_FIELDS.reject { |field, _| attributes[field] }
+      return if missing.empty?
+
+      say("Beta App Review needs a contact and a demo account to sign in with.")
+      changes = missing.to_h { |field, question|
+        [field, ask(question, secret: field == :demoAccountPassword)]
+      }
+      changes[:demoAccountRequired] = true
+      changes[:notes] = attributes[:notes] || config.review_notes
+      connect.update(:betaAppReviewDetails, detail[:id], changes)
+      done("Beta review details saved")
     end
 
     def person(attributes)

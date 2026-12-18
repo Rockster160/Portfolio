@@ -279,7 +279,10 @@ Rails.application.routes.draw do
       resources :familiar_usages, only: [:create]
 
       # A change to an app names the devices it needs installing on (bin/ios <app> needs).
-      resources :app_installs, only: :create
+      resources :app_installs, only: :create do
+        # An app's install link, from its bin/testflight.
+        patch :link, on: :collection
+      end
 
       # What the familiar is doing in the background, reported by whatever is doing it.
       # `:key` is the caller's own name for the work rather than an id, because

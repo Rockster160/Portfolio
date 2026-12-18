@@ -28,18 +28,25 @@
 #
 class AppDevice < ApplicationRecord
   TOKEN_PREFIX = "app_".freeze
-  # Where the TestFlight or App Store link is kept once there is one, so it can
-  # change on the devices page without a deploy.
-  INSTALL_LINK = :familiar_ios_install_url
   FEATURES = AppDevices::Features::KEYS
   PERMISSION_FEATURES = AppDevices::Features::PERMISSION_KEYS
   PERMISSION_STATES = [:granted, :denied, :undetermined].freeze
   # The apps a device can be signed in to, each known by the name its web view
   # adds to the user agent (AppIdentity on the phone). Every feature names the
   # apps that have it (AppDevices::Features).
+  #
+  # An app with `channels` hears exactly those, with no choice on its page.
   APPS = {
     familiar: { name: "Familiar", user_agent: "ArcanaFamiliar" },
     lists:    { name: "Lists", user_agent: "ListsiOS" },
+    # Registers its notification buttons itself rather than reading them off
+    # each push, so it names the categories it has.
+    calendar: {
+      name:       "Calendar",
+      user_agent: "CalendariOS",
+      categories: ["calendar.invite"],
+      channels:   [:agenda],
+    },
   }.freeze
   # What each kind of device calls itself, by the `platform` it signs in with.
   PLATFORMS = {
@@ -107,13 +114,20 @@ class AppDevice < ApplicationRecord
     APPS.key?(app.to_s.to_sym) ? app.to_s.to_sym : :familiar
   end
 
-  def self.install_url = DataStorage[INSTALL_LINK].presence
+  # Where each app's TestFlight or App Store link is kept once there is one, so
+  # it can change without a deploy: Familiar's on the devices page, Calendar's
+  # from its bin/testflight.
+  def self.install_url(app=:familiar) = DataStorage[:"#{app_named(app)}_ios_install_url"].presence
 
   def self.install_url=(url)
+    save_install_url(:familiar, url)
+  end
+
+  def self.save_install_url(app, url)
     url = url.to_s.strip
     raise ArgumentError, "An install link starts with https://" if url.present? && !url.start_with?("https://")
 
-    DataStorage[INSTALL_LINK] = url.presence
+    DataStorage[:"#{app_named(app)}_ios_install_url"] = url.presence
   end
 
   def self.digest(raw)
@@ -144,6 +158,8 @@ class AppDevice < ApplicationRecord
   def app_name = APPS.dig(app_key, :name)
 
   def lists? = app_key == :lists
+
+  def knows_category?(category) = Array(APPS.dig(app_key, :categories)).include?(category.to_s)
 
   # A feature this device can't run at all: one its app doesn't have, or one
   # this kind of device can't, like Live Activities on a Mac (the app says
@@ -196,8 +212,11 @@ class AppDevice < ApplicationRecord
     DEFAULT_PREFERENCES.to_h { |key, _| [key, preference(key)] }
   end
 
-  # The channels are the familiar's, so an app without the choice hears none of them.
+  # The channels are the familiar's, so an app without the choice hears only
+  # the ones it names, if any.
   def push_channel?(channel)
+    fixed = APPS.dig(app_key, :channels)
+    return fixed.include?(channel.to_s.to_sym) if fixed
     return false unless AppDevices::Features.option?(app_key, :push_channels)
 
     Array(preference(:push_channels)).map(&:to_s).include?(channel.to_s)
