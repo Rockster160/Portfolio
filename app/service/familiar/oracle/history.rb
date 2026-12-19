@@ -117,7 +117,7 @@ module Familiar
         rows = drop_stale_quick_actions(rows, upto)
         rows = Familiar::Oracle::RetriedRequest.without_old_answers(rows, upto)
         rows = only_today(rows, conversation.user, upto) if briefing
-        rows = without_routine_reminders(rows) if briefing
+        rows = without_routine_reminders(rows) if briefing || seeded?(upto)
         described = descriptions_for(rows)
         today = today_start(conversation.user, upto)
         replayed = rows.filter_map { |msg|
@@ -263,8 +263,8 @@ module Familiar
       # thing the person SAID — so they only survive on a day someone typed
       # after the last briefing. That is what made it look rare.
       #
-      # Briefing turns only. On an ordinary turn the bubble is the whole answer
-      # to "did I feed the fish?" and has to stay.
+      # Briefing and seeded turns only. On a turn the person started, the bubble
+      # is the whole answer to "did I feed the fish?" and has to stay.
       REMINDER_SOURCE = "reminder".freeze
 
       def without_routine_reminders(rows)
@@ -281,6 +281,13 @@ module Familiar
         # before this existed, and never a reason to fail the turn.
         Rails.logger.warn("[Familiar::Oracle::History] routine reminder filter failed: #{e.class}: #{e.message}")
         rows
+      end
+
+      # A turn nobody typed: a reminder or a spell set it off, and what it was
+      # asked to do is the whole job. Another daily bubble rung in the same
+      # minute sits right above it and reads as the thing to answer.
+      def seeded?(upto)
+        upto&.metadata.is_a?(Hash) && upto.metadata["kind"].to_s == "familiar_invocation"
       end
 
       # nil for anything that is not Familiar speaking a reminder it just fired —

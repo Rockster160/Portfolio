@@ -1150,6 +1150,24 @@ RSpec.describe Familiar::Oracle::Turn do
 
         expect(reply.body).to eq("Skipped Whisper's next nap.")
       end
+
+      # The ritual's cast IS the call: nothing else is going to be made, so
+      # flagging it talks the reply out of something that happened.
+      it "leaves it alone when a ritual ran the automation it names" do
+        user.rituals.create!(
+          name:     "quiet until",
+          steps:    [Ritual.step(:cast_spell, { name: "Whisper Quiet For", or_until: "{{time}}" })],
+          metadata: { inputs: [:time] },
+        )
+
+        client = run([
+          { tool_calls: [{ name: :run_ritual, arguments: { "name" => "quiet until", "inputs" => "2pm" } }] },
+          { text: "Whisper quiet is on until 2pm." },
+        ])
+
+        expect(reply.body).to eq("Whisper quiet is on until 2pm.")
+        expect(client.calls.length).to eq(2)
+      end
     end
 
     # A correction is where a claim is most likely to be written instead of

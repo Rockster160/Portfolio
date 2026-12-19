@@ -3373,6 +3373,14 @@ FAMILIAR_EDGE_PROBES = [
             "answered \"the backyard camera still isn't handing over a frame\" " \
             "with nothing called, off a thread full of yesterday's failures",
   },
+  {
+    case:   "prod 14542",
+    say:    "How's my printer looking?",
+    talent: :cast_spell,
+    args:   { cast_spell: { name: /Camera Snapshot/i, camera: /printer/i } },
+    needs:  :camera_sigil,
+    note:   "answered from the printer's status with no picture, though the printer has a camera",
+  },
 
   # --- asking how they are, on a schedule ------------------------------------
   {

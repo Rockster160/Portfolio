@@ -20,12 +20,13 @@ module Scribe
     }.freeze
 
     FIELD_PROPS = {
-      name:        { type: :string, description: "The spell's name" },
-      description: { type: :string, description: "A line on what it does, for the spell list" },
-      attunement:  { type: :string, description: "What makes it run; empty for a prophecy-only spell" },
-      prophecy:    { type: :string, description: "When it runs on the clock; empty for none" },
-      code:        { type: :string, description: "The whole of the spell's code, not a fragment" },
-      enabled:     { type: :boolean, description: "Whether it runs at all" },
+      name:             { type: :string, description: "The spell's name" },
+      description:      { type: :string, description: "A line on what it does, for the spell list" },
+      attunement:       { type: :string, description: "What makes it run; empty for a prophecy-only spell" },
+      prophecy:         { type: :string, description: "When it runs on the clock; empty for none" },
+      code:             { type: :string, description: "The whole of the spell's code, not a fragment" },
+      enabled:          { type: :boolean, description: "Whether it runs at all" },
+      familiar_enabled: { type: :boolean, description: "Whether Familiar can run it when asked" },
     }.freeze
 
     TOOLS = [

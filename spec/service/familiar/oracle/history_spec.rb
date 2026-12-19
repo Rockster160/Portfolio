@@ -773,6 +773,15 @@ RSpec.describe Familiar::Oracle::History do
       expect(build(briefing: true)).to be_empty
     end
 
+    # Two reminders ringing in the same minute: the second one's turn answered
+    # the first one's bubble, right above it, and never did what it was asked.
+    it "leaves the everyday ones out of a turn another reminder started" do
+      rang(fish, "Feed the fish.")
+      seed = said("Tell them how many days are left until Memorial Day.", kind: "familiar_invocation")
+
+      expect(build(upto: seed).pluck(:content).join).not_to include("Feed the fish")
+    end
+
     it "keeps them on an ordinary turn, where the bubble is the answer" do
       rang(fish, "Feed the fish.")
 

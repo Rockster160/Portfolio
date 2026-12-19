@@ -78,4 +78,17 @@ RSpec.describe Familiar::Claims do
       expect(described_class.unbacked(honest, ran: Set.new)).to be_empty, "false positive: #{honest}"
     end
   end
+
+  # Turning quiet OFF is the opposite claim, and naming the spell that turns it
+  # on sent the reply after a call it had no reason to make.
+  it "leaves quiet being turned off alone" do
+    [
+      "Turned Whisper's quiet off.",
+      "I switched quiet mode off, so her volume is back to normal.",
+      "Set Whisper back from quiet to normal.",
+      "Quiet's off now.",
+    ].each do |honest|
+      expect(described_class.unbacked(honest, ran: Set.new)).to be_empty, "false positive: #{honest}"
+    end
+  end
 end

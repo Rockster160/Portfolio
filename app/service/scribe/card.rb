@@ -15,11 +15,12 @@ module Scribe
     KIND = "spell_draft".freeze
     NOTE = "spell_draft_note".freeze
     COLUMNS = {
-      "name"        => "Name",
-      "description" => "Description",
-      "attunement"  => "Attunement",
-      "prophecy"    => "Prophecy",
-      "enabled"     => "Enabled",
+      "name"             => "Name",
+      "description"      => "Description",
+      "attunement"       => "Attunement",
+      "prophecy"         => "Prophecy",
+      "enabled"          => "Enabled",
+      "familiar_enabled" => "Familiar can run it",
     }.freeze
     VERBS = { "create" => "New spell", "update" => "Change to", "delete" => "Archive" }.freeze
 

@@ -78,7 +78,7 @@ RSpec.describe AppStore do
   def to(type, id) = { type: type, id: id }
 
   def user(email, first, last, role)
-    { attributes: { username: email, firstName: first, lastName: last, roles: [role] } }
+    { id: email, attributes: { username: email, firstName: first, lastName: last, roles: [role] } }
   end
 
   def json_part(part) = JSON.parse(Base64.urlsafe_decode64(part))
@@ -132,12 +132,13 @@ RSpec.describe AppStore do
 
   it "sends the newest build to a new internal group with what to test, adding the team" do
     connect = fake_connect.new(
-      "/v1/builds"                          => [build],
-      "/v1/builds/build7/preReleaseVersion" => { attributes: { version: "1.0" } },
-      "/v1/users"                           => [
+      "/v1/builds"                            => [build],
+      "/v1/builds/build7/preReleaseVersion"   => { attributes: { version: "1.0" } },
+      "/v1/users"                             => [
         user("pat@example.com", "Pat", "Lee", "ADMIN"),
         user("sam@example.com", "Sam", "Fox", "SALES"),
       ],
+      "/v1/users/pat@example.com/visibleApps" => [{ id: "app1" }],
     )
 
     run(AppStore::TestFlight.new(config), connect, ["n", "Try the widget", ""])
@@ -155,6 +156,34 @@ RSpec.describe AppStore do
       [:create, :betaGroups, group, { app: to("apps", "app1") }],
       [:create, :betaTesters, tester, { betaGroups: [to("betaGroups", "new-betaGroups")] }],
     )
+  end
+
+  it "leaves out someone who can only see other apps, and goes on past anyone Apple won't add" do
+    connect = fake_connect.new(
+      "/v1/betaGroups/group1/betaTesters"     => [],
+      "/v1/users"                             => [
+        user("kim@example.com", "Kim", "Ray", "DEVELOPER"),
+        user("lou@example.com", "Lou", "Day", "DEVELOPER"),
+        user("max@example.com", "Max", "Fry", "DEVELOPER"),
+      ],
+      "/v1/users/kim@example.com/visibleApps" => [{ id: "other-app" }],
+      "/v1/users/lou@example.com/visibleApps" => [{ id: "app1" }],
+      "/v1/users/max@example.com/visibleApps" => [{ id: "app1" }],
+    )
+    def connect.create(type, attributes={}, relationships={})
+      if attributes[:email] == "lou@example.com"
+        raise AppStore::Connect::Refused.new(409, ["Tester(s) cannot be assigned"])
+      end
+
+      super
+    end
+    flow = AppStore::TestFlight.new(config)
+    flow.instance_variable_set(:@connect, connect)
+    flow.instance_variable_set(:@app, app)
+
+    talk([""]) { flow.send(:testers, { id: "group1" }) }
+
+    expect(connect.writes.map { |write| write[2][:email] }).to eq(["max@example.com"])
   end
 
   it "registers a new app's bundle id before asking for the app, so New App can offer it" do
@@ -210,7 +239,10 @@ RSpec.describe AppStore do
       link = "https://testflight.apple.com/join/Cal123"
       { id: id, type: type.to_s, attributes: attributes.merge(publicLink: link) }
     end
-    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    outside = AppStore::CALENDAR.dup
+    outside.instance_variable_set(:@external_group, "Members")
+    outside.instance_variable_set(:@site_app, :calendar)
+    flow = AppStore::TestFlight.new(outside)
     flow.instance_variable_set(:@connect, connect)
     sent = nil
     allow(ENV).to receive(:fetch).and_call_original

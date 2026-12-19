@@ -93,7 +93,13 @@ module AppPush
     targets.flat_map { |device|
       sent = []
       if payload[:dismiss] && payload[:tag].present? && device.preference?(:push_badges)
-        sent << deliver_to(device, background(remove_tags: [payload[:tag]]), push_type: :background)
+        result = deliver_to(device, background(remove_tags: [payload[:tag]]), push_type: :background)
+        # A notification left on a phone is only explained by knowing whether
+        # Apple took the removal, and nothing else records it.
+        Rails.logger.info(
+          "[APP_PUSH] remove #{payload[:tag]} → device #{device.id}: #{result&.status || "failed"} #{result&.reason}".strip,
+        )
+        sent << result
       end
       if !count.nil? && device.preference?(:push_badges)
         # Not stored: Apple keeps one undelivered push per app, and a waiting

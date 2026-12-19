@@ -50,7 +50,9 @@ class SpellDraft < ApplicationRecord
 
   # The spell columns a draft can set. Everything else on a spell is left as
   # the editor keeps it.
-  FIELDS = %w[name description attunement prophecy code enabled].freeze
+  FIELDS = %w[name description attunement prophecy code enabled familiar_enabled].freeze
+  # The ones that are on or off rather than text.
+  SWITCHES = %w[enabled familiar_enabled].freeze
 
   scope :unclosed, -> { where(closed_at: nil) }
 

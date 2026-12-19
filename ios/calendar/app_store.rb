@@ -64,9 +64,5 @@ module AppStore
       people invited to a shared calendar on ardesian.com, who install it from the link on
       their account's devices page
     TEXT
-    # Family added to a calendar on the site, who aren't on the Apple team: their invite
-    # email carries this group's public link.
-    external_group:    "Calendar members",
-    site_app:          :calendar,
   )
 end

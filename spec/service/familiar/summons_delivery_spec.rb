@@ -295,6 +295,40 @@ RSpec.describe Familiar::SummonsDelivery do
     end
   end
 
+  # The push a form went out with has nothing left to answer once the form
+  # settles, however it settled.
+  describe "taking its notification back" do
+    let(:other) {
+      user.summonses.create!(question: "How was it?", options: [{ type: :text, question: "Notes", default: "" }])
+    }
+
+    let(:taken_back) { [] }
+
+    before {
+      allow(WebPushNotifications).to receive(:send_to) { |to, payload, **opts|
+        taken_back << [to, payload[:tag], opts[:channel]] if payload[:dismiss]
+      }
+    }
+
+    it "takes back only the settled form's push, from the person it went to, when it's undone" do
+      action = described_class.post!(user, summons)
+      described_class.post!(user, other)
+
+      summons.destroy!
+
+      expect(taken_back).to eq([[user, "familiar-#{action.message_id}", :familiar]])
+    end
+
+    it "takes it back when it's answered somewhere other than the push" do
+      action = described_class.post!(user, summons)
+
+      summons.update!(response: { "Who did it?" => "Eve", "When?" => "2026-08-06T22:01" })
+      described_class.dispatch(user, :summons, summons.with_arcana_attrs(status: :complete))
+
+      expect(taken_back).to eq([[user, "familiar-#{action.message_id}", :familiar]])
+    end
+  end
+
   # Summonses sharing a `queue` param are asked one at a time
   # (Familiar::SummonsQueue); the next is posted when the one ahead is dealt with.
   describe "a queue of forms" do

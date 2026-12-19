@@ -161,9 +161,16 @@ module Scribe
   # Which draft in the session a proposal belongs to: the one it names, the
   # one already open for the same spell (or the same new spell's name), the
   # session's own draft while it has proposed nothing, or a new one beside it.
+  #
+  # A named draft already proposed for a different spell isn't this one: taken
+  # at its word, a second spell's change replaced the first's card, and
+  # approving it wrote to the wrong spell.
   def target_draft(draft, args, spell)
     family = draft.family.order(:id).to_a
-    return family.find { |each| each.id == args["draft_id"].to_i } if args["draft_id"].present?
+    if args["draft_id"].present?
+      named = family.find { |each| each.id == args["draft_id"].to_i }
+      return named if named.nil? || same_target?(named, spell)
+    end
 
     open = family.reject { |each| each.settled? && each != draft }
     match = (
@@ -184,6 +191,12 @@ module Scribe
       session_id:   draft.session_id,
       status:       :drafting,
     )
+  end
+
+  def same_target?(draft, spell)
+    return true if draft.proposed_at.nil?
+
+    spell ? draft.spell_id == spell.id : draft.action_create?
   end
 
   # A question the session ended on instead of a proposal.
@@ -321,7 +334,7 @@ module Scribe
     args.slice(*SpellDraft::FIELDS).filter_map { |key, value|
       next if value.nil?
 
-      [key, key == "enabled" ? ActiveModel::Type::Boolean.new.cast(value) : value.to_s]
+      [key, SpellDraft::SWITCHES.include?(key) ? ActiveModel::Type::Boolean.new.cast(value) : value.to_s]
     }.to_h
   end
 

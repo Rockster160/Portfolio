@@ -1996,7 +1996,19 @@ module Familiar
 
       def claim_keys(call)
         spell = call.dig(:arguments, "name").presence || call.dig(:arguments, :name).presence
-        [call[:name].to_sym, spell&.to_s&.downcase].compact.to_set
+        keys = [call[:name].to_sym, spell&.to_s&.downcase].compact.to_set
+        return keys unless call[:name].to_sym == Familiar::Rituals::RUNNER
+
+        keys.merge(ritual_claim_keys(Familiar::Rituals.find(@user, spell)))
+      end
+
+      # A ritual's own call names only the ritual, but what it does is its
+      # steps: the talents they call and the spells they name back a claim the
+      # same as if the model had made each call itself.
+      def ritual_claim_keys(ritual)
+        Array(ritual&.steps).flat_map { |step|
+          [step["talent_name"].presence&.to_sym, step.dig("payload", "name").presence&.downcase]
+        }.compact
       end
 
       # A wait that holds nothing. "Turn the TV off in 30" came back as one

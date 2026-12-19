@@ -193,7 +193,10 @@ Familiar::Talents.register(
     Familiar::Talents[talent][:label].call(payload, ctx)
   },
   execute:          ->(payload, ctx) {
-    next Familiar::Talents[:cast_sigil][:execute].call(payload, ctx) unless payload[:kind].to_s == "invocation"
+    since = Time.current
+    unless payload[:kind].to_s == "invocation"
+      next Familiar::PostedImages.add(Familiar::Talents[:cast_sigil][:execute].call(payload, ctx), ctx, since: since)
+    end
 
     result = Familiar::Talents[:invoke_spell][:execute].call(payload, ctx)
     answer = result[:answer].to_s.strip.presence
@@ -212,7 +215,7 @@ Familiar::Talents.register(
       )
     end
 
-    result.merge(
+    result = result.merge(
       spell_name: payload[:spell_name],
       how:        (
         if answer
@@ -224,6 +227,7 @@ Familiar::Talents.register(
         end
       ),
     )
+    Familiar::PostedImages.add(result, ctx, since: since)
   },
   # Both kinds post their own chip from `execute`.
   receipt:          ->(_result, _ctx) {},

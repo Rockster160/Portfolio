@@ -216,7 +216,10 @@ module AppStore
       }
       users.each do |user|
         attributes = user[:attributes]
-        next add_tester(group, attributes) unless attributes[:allAppsVisible]
+        unless attributes[:allAppsVisible]
+          add_tester(group, attributes) if sees_app?(user)
+          next
+        end
         next if left_out.include?(username(user))
 
         question = "#{person(attributes)} is on your team but not testing. Add them?"
@@ -233,6 +236,13 @@ module AppStore
 
     def username(user) = user.dig(:attributes, :username).to_s.downcase
 
+    # Someone who sees only some apps was invited for those, and Apple won't put them in the
+    # group of an app they can't see.
+    def sees_app?(user)
+      connect.list("/v1/users/#{user[:id]}/visibleApps").any? { |visible| visible[:id] == app[:id] }
+    end
+
+    # One person Apple won't take leaves the rest of the run going.
     def add_tester(group, user)
       attributes = {
         email:     user[:username],
@@ -241,6 +251,10 @@ module AppStore
       }
       connect.create(:betaTesters, attributes, betaGroups: [link(group)])
       done("Added #{person(user)}")
+    rescue Connect::Refused => e
+      raise unless e.status == 409
+
+      warn("Apple wouldn't add #{person(user)}: #{e.problems.first}")
     end
 
     # Testers have to be on the team first: invited, then added once they accept.

@@ -168,6 +168,26 @@ RSpec.describe Scribe do
         expect(SpellDraft.find(second[:draft_id]).proposal).to eq("prophecy" => "0 8 * * *")
       end
 
+      # The drafter passed the first spell's draft_id along with the second
+      # spell's change, and the first spell's card became the second's.
+      it "keeps another spell's card when it's named with the wrong draft_id", :aggregate_failures do
+        draft = draft!
+        described_class.propose!(draft, action: :update, spell_id: spell.id, code: more, summary: "one")
+        second = described_class.propose!(
+          draft,
+          action:   :update,
+          spell_id: other.id,
+          enabled:  false,
+          summary:  "two",
+          draft_id: draft.id,
+        )
+
+        expect(second[:draft_id]).not_to eq(draft.id)
+        expect(draft.reload.spell_id).to eq(spell.id)
+        expect(draft.proposal).to eq("code" => more)
+        expect(SpellDraft.find(second[:draft_id]).spell_id).to eq(other.id)
+      end
+
       it "only closes the session once every change from it is settled", :aggregate_failures do
         draft = draft!
         described_class.propose!(draft, action: :update, spell_id: spell.id, code: more, summary: "one")
@@ -206,6 +226,14 @@ RSpec.describe Scribe do
       described_class.dispel!(draft)
       expect(spell.reload.code).not_to include("Fae toys")
       expect(draft.reload).to be_status_dispelled
+    end
+
+    it "opens a spell to Familiar", :aggregate_failures do
+      draft = proposed(action: :update, spell_id: spell.id, familiar_enabled: true)
+
+      described_class.approve!(draft)
+      expect(spell.reload.familiar_enabled).to be(true)
+      expect(Scribe::Card.columns(draft.reload)).to include(hash_including(label: "Familiar can run it", after: "Yes"))
     end
 
     it "makes a new spell, and a dispel archives it", :aggregate_failures do

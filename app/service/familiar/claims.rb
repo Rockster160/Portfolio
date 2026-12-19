@@ -63,7 +63,9 @@ module Familiar
         "Whisper Quiet For",
         did:      "turn Whisper quiet on",
         verbs:    %w[turned switched put set started],
-        about:    /\bquiet\b/,
+        # Quiet going OFF, or something coming back FROM quiet, is the
+        # opposite claim, and no call to this spell backs it.
+        about:    /(?<!\bfrom\s)\bquiet\b(?!\s+(?:mode\s+)?off\b)/,
         state:    /\bquiet(?:(?:'|’)s|\s+(?:mode\s+)?is)\s+(?:now\s+)?on\s+(?:for|until|till|til)\b/i,
         examples: {
           "*whisk* Whisper quiet is on for 2 hours." => "turn spec, silent turn",

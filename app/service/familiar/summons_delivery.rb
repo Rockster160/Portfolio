@@ -54,7 +54,10 @@ module Familiar
       # A skipped summons has no answer to fold in, so its form keeps whatever it
       # was showing and only stops being answerable.
       values = status == "complete" ? response_of(payload) : nil
-      open_forms(user, id).each { |action| Familiar::FormAction.settle!(action, receipt: receipt, values: values) }
+      open_forms(user, id).each { |action|
+        Familiar::FormAction.settle!(action, receipt: receipt, values: values)
+        take_back!(user, action)
+      }
       Familiar::SummonsQueue.advance!(user, Familiar::SummonsQueue.name_of(payload))
     rescue StandardError => e
       Rails.logger.warn("[Familiar::SummonsDelivery] settle failed: #{e.class}: #{e.message}")
@@ -72,7 +75,10 @@ module Familiar
     def discard!(user, summons_id)
       return if user.nil? || summons_id.blank?
 
-      open_forms(user, summons_id).each { |action| Familiar::FormAction.settle!(action, receipt: DISCARDED) }
+      open_forms(user, summons_id).each { |action|
+        Familiar::FormAction.settle!(action, receipt: DISCARDED)
+        take_back!(user, action)
+      }
     rescue StandardError => e
       Rails.logger.warn("[Familiar::SummonsDelivery] discard failed: #{e.class}: #{e.message}")
       nil
@@ -85,10 +91,21 @@ module Familiar
       receipt = "Answered by #{by.username} ✓"
       open_forms(summons.user, summons.id).each { |action|
         Familiar::FormAction.settle!(action, receipt: receipt, values: values)
+        take_back!(summons.user, action)
       }
     rescue StandardError => e
       Rails.logger.warn("[Familiar::SummonsDelivery] answered elsewhere failed: #{e.class}: #{e.message}")
       nil
+    end
+
+    # A settled form's push has nothing left to answer, so it comes off the
+    # phone the moment the form does, under the tag `notify!` sent it with. Only
+    # ever to the person the form was for, and silent: the web half refuses a
+    # push with nothing to show.
+    def take_back!(user, action)
+      WebPushNotifications.send_to(user, { tag: "familiar-#{action.message_id}", dismiss: true }, channel: :familiar)
+    rescue StandardError => e
+      Rails.logger.warn("[Familiar::SummonsDelivery] take back failed: #{e.class}: #{e.message}")
     end
 
     # Pending forms in ANY of their threads pointing at this summons. Keyed on

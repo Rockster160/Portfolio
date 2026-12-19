@@ -58,6 +58,22 @@ RSpec.describe "cast_spell talent" do
       expect(chip.body).to include("Whisper Skip Nap")
     end
 
+    # A camera spell posts its frame as a message of its own and returns only a
+    # time, so the id is how the turn gets to look at what it's describing.
+    it "hands back the picture it posted, so it can be opened before it's described" do
+      frame = nil
+      allow_any_instance_of(Spell).to receive(:execute) {
+        frame = convo.messages.create!(user: user, direction: :inbound, state: :delivered, body: "")
+        frame.files.attach(io: StringIO.new("bytes"), filename: "camera.jpg", content_type: "image/jpeg")
+        instance_double(::Arcana::Casting, result: "Printer frame from now.")
+      }
+
+      result = run({ name: "Whisper Skip Nap" })
+
+      expect(result[:images]).to eq([frame.id])
+      expect(result[:how]).to include("view_image", "message #{frame.id}")
+    end
+
     it "passes its arguments in signature order" do
       allow_any_instance_of(Spell).to receive(:execute) { |spell, input, **|
         expect(spell).to eq(tesla)

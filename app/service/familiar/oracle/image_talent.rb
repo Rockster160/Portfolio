@@ -17,8 +17,8 @@ module Familiar
       NAME = :view_image
 
       DESCRIPTION = <<~TXT.freeze
-        Look at an image the person sent earlier in this conversation. Their
-        messages show past images as `[image #1234: chart.png | what was in it |
+        Look at an image in this conversation: one the person sent, or one a
+        spell posted. Their messages show past images as `[image #1234: chart.png | what was in it |
         tags]` - that number is the id to pass here, and it means the picture is
         in the thread but not currently in front of you.
 
