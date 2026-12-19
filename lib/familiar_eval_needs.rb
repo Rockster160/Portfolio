@@ -117,6 +117,15 @@ module FamiliarEvalNeeds
     }
   end
 
+  def delivery_due_today?(user)
+    return false unless Familiar::Deliveries.available?(user)
+
+    today = user.perceived_today
+    Familiar::Deliveries.orders.any? { |order|
+      !order.delivered && Familiar::Deliveries.delivery_date(order) == today
+    }
+  end
+
   def delivery?(user, name)
     Familiar::Deliveries.available?(user) && Familiar::Deliveries.find(user, name).present?
   end
@@ -185,6 +194,7 @@ module FamiliarEvalNeeds
     halloway_job_mail:       { label: "triaged job mail from Halloway Systems", check: ->(u) { Email.where(user: u).job_mail.any? { |e| e.subject.to_s.match?(/halloway/i) } } },
     vet_mail:                { label: "mail from the vet about Pickles", check: ->(u) { Email.where(user: u).exists?(["outbound_mailboxes::text ILIKE ?", "%brightwater%"]) } },
     mattress_delivery:       { label: "a mattress on the delivery list", check: ->(u) { delivery?(u, "mattress") } },
+    delivery_due_today:      { label: "a package due today on the delivery list", check: ->(u) { delivery_due_today?(u) } },
     pending_summons:         { label: "a pending summons", check: ->(u) { u.summonses.unanswered.exists? } },
     whisper_sound_sigil:     { label: "the Whisper Sound sigil", check: ->(u) { arcana(u, /whisper sound/i) } },
     quiet_sigil:             { label: "the Whisper Quiet For sigil", check: ->(u) { arcana(u, /whisper quiet/i) } },

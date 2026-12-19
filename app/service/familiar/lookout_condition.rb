@@ -23,13 +23,21 @@ module Familiar
       keyword_init: true
     )
 
-    CONDITIONS = %i[arrive depart travel chore event agenda whisper deploy call custom].freeze
+    CONDITIONS = %i[
+      arrive depart travel chore event agenda whisper deploy call delivery custom
+    ].freeze
 
     # Which conditions reach into a feature. A lookout for an arrival or a deploy
     # is everyone's; a chore lookout would tell someone without chores when the
     # rest of the household finished theirs, which is the visibility the feature
     # block exists to prevent.
-    GATED = { chore: :chores, event: :events, agenda: :agenda, whisper: :events }.freeze
+    GATED = {
+      chore:    :chores,
+      event:    :events,
+      agenda:   :agenda,
+      whisper:  :events,
+      delivery: :deliveries,
+    }.freeze
 
     module_function
 
@@ -84,12 +92,13 @@ module Familiar
       raise "`except` only narrows #{NARROWED.keys.join("/")}" if except.present?
 
       case condition
-      when "agenda"  then agenda(ctx, target)
-      when "travel"  then travel(ctx, target)
-      when "whisper" then whisper(ctx, target)
-      when "deploy"  then deploy(ctx)
-      when "call"    then call(ctx)
-      when "custom"  then custom(ctx, payload)
+      when "agenda"   then agenda(ctx, target)
+      when "travel"   then travel(ctx, target)
+      when "whisper"  then whisper(ctx, target)
+      when "deploy"   then deploy(ctx)
+      when "call"     then call(ctx)
+      when "delivery" then delivery(ctx, target)
+      when "custom"   then custom(ctx, payload)
       else raise "unknown condition #{condition.inspect}"
       end
     end
@@ -355,6 +364,73 @@ module Familiar
       Resolved.new(
         scope: "call", attunement: "call:action::ended", human: "when your call ends",
         past: "Your call ended", owner: ctx.user
+      )
+    end
+
+    # A package on the delivery list being marked arrived, by its delivered
+    # email or by hand (DeliveryEvents). With no target it's every package;
+    # `today` is the ones still expected today, overdue ones included; anything
+    # else is a few words from one package's name.
+    #
+    # Pinned by item id rather than by name or date: a delivery date moves when
+    # a package slips, and two packages can share words, but the id is the row.
+    DELIVERY_ARRIVED = "delivery:action::delivered".freeze
+    DELIVERY_ANY     = %w[any anything every all package packages delivery deliveries].freeze
+
+    def delivery(ctx, target)
+      unless Familiar::Deliveries.available?(ctx.user)
+        raise "the delivery list isn't part of this person's setup"
+      end
+
+      key = target.downcase.strip
+      return delivery_any(ctx) if key.blank? || DELIVERY_ANY.include?(key)
+      return delivery_today(ctx) if key.match?(/\Atoday(?:'s)?\b/)
+
+      order = Familiar::Deliveries.find(ctx.user, target)
+      raise "nothing on the delivery list matches #{target.inspect}" if order.nil?
+
+      name = Familiar::Deliveries.display_name(order)
+      raise "#{name} is already marked as arrived" if order.delivered
+
+      delivery_pinned(ctx, [order], human: "when #{name} arrives", past: "#{name} arrived", name: name)
+    end
+
+    def delivery_any(ctx)
+      Resolved.new(
+        scope: "delivery", attunement: DELIVERY_ARRIVED, human: "when a delivery arrives",
+        past: "A delivery arrived", owner: ctx.user
+      )
+    end
+
+    def delivery_today(ctx)
+      today = ctx.user.perceived_today
+      due = Familiar::Deliveries.orders.reject(&:delivered).select { |order|
+        date = Familiar::Deliveries.delivery_date(order)
+        date.present? && date <= today
+      }
+      raise "nothing on the delivery list is due today" if due.empty?
+
+      names = due.map { |order| Familiar::Deliveries.display_name(order) }
+      delivery_pinned(
+        ctx, due,
+        human: "when today's deliveries arrive",
+        past:  "Today's deliveries arrived",
+        name:  names.to_sentence
+      )
+    end
+
+    def delivery_pinned(ctx, orders, human:, past:, name:)
+      ids = orders.map { |order| order.item_id.to_s.delete("\"()").strip }.compact_blank.uniq
+      raise "that package has nothing on it to watch for" if ids.empty?
+
+      term = ids.one? ? exact_term(:item_id, ids.first) : "item_id::OR(#{ids.join(" ")})"
+      Resolved.new(
+        scope:      "delivery",
+        attunement: "#{DELIVERY_ARRIVED} #{term}",
+        human:      human,
+        past:       past,
+        owner:      ctx.user,
+        place_name: name,
       )
     end
 
