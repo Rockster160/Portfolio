@@ -138,7 +138,7 @@ import {
 } from "./unread";
 import { ownAppBadge, repaintAppBadge } from "../../support/app_badge";
 import { initExternalLinks } from "./external_links";
-import { checkForUpdate, reportIdleAfter } from "../../support/hearth_app";
+import { checkForUpdate, hassConnected, onApp, reportIdleAfter } from "../../support/hearth_app";
 
 document.addEventListener("DOMContentLoaded", async () => {
   const app = document.querySelector(".familiar-app");
@@ -3987,9 +3987,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   // messages into the queue.
   const sleepWhileOffline = () => {
     app.dataset.connection = "down";
-    familiarSleep();
+    if (!hassUp()) familiarSleep();
     updateSleepChip();
   };
+
+  // A Hearth tablet still reaching Home Assistant on the home network runs its
+  // spell buttons and enchantments without the server, and its presses queue
+  // until it's back. So Familiar stays awake and the pad keeps its color; only
+  // the pill says the server is gone. `data-hass` is only ever set inside the
+  // Hearth app, which is the only place these events come from.
+  const hassUp = () => app.dataset.hass === "up";
+  onApp("hass-connection", (detail) => {
+    app.dataset.hass = detail?.connected === false ? "down" : "up";
+    if (channelConnected) return;
+    if (hassUp()) familiarWake();
+    else familiarSleep();
+  });
+  if (hassConnected()) {
+    app.dataset.hass = "up";
+    familiarWake();
+  }
+
   window.addEventListener("offline", sleepWhileOffline);
   if (!navigator.onLine) sleepWhileOffline();
 
@@ -4041,7 +4059,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       setStatus("disconnected", "disconnected");
       app.dataset.connection = "down";
       channelConnected = false;
-      familiarSleep();
+      if (!hassUp()) familiarSleep();
       updateSleepChip();
       wasDisconnected = true;
     },

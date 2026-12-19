@@ -7882,7 +7882,9 @@ $hearth-cell-max: 200px;
   display: flex;
 }
 
-.familiar-app[data-connection="down"] .familiar-hearth-pad {
+// Greyed only when Home Assistant is gone too: a Hearth tablet still reaching it
+// keeps working, so it keeps looking like it does.
+.familiar-app[data-connection="down"]:not([data-hass="up"]) .familiar-hearth-pad {
   opacity: 0.55;
   filter: grayscale(0.6);
   transition: opacity 200ms ease, filter 200ms ease;
@@ -7890,7 +7892,7 @@ $hearth-cell-max: 200px;
 
 // Disconnected, the pet sleeps: a little grey, and holding still. The shadow
 // is restated because `filter` replaces the whole list.
-.familiar-app[data-connection="down"] .familiar-char {
+.familiar-app[data-connection="down"]:not([data-hass="up"]) .familiar-char {
   animation: none;
   filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.4)) grayscale(0.5);
   transition: filter 200ms ease;

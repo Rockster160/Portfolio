@@ -321,6 +321,10 @@ cmd_setup() {
   adb shell settings put global charging_sounds_enabled 0
   adb shell settings put secure charging_sounds_enabled 0
   adb shell settings put secure charging_vibration_enabled 0
+  # Plugging into a computer posts "USB debugging connected", which plays the
+  # default notification sound. The app posts no notifications, so no
+  # default sound leaves the tablet silent.
+  adb shell settings delete system notification_sound >/dev/null
   # Applies now and is kept across restarts.
   adb shell cmd uimode night yes >/dev/null
 
