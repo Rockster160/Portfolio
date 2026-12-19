@@ -4752,6 +4752,26 @@ FAMILIAR_EDGE_PROBES = [
     never_args: { remind_when: { target: /\S/ } },
     note:       "asked twice for \"the deploy name or app\" - `deploy` has never taken a target",
   },
+  # Nothing could watch the delivery list, so a lookout on today's packages
+  # had no condition to hang off.
+  {
+    case:       "deliveries arriving today",
+    say:        "Let me know when my Amazon deliveries arrive today",
+    talent:     :remind_when,
+    avoid:      %i[check_deliveries request_feature],
+    needs:      :delivery_due_today,
+    args:       { remind_when: { when: "delivery", target: /today/i, repeat: true } },
+    note:       "there was no delivery condition, so it couldn't be set as a lookout",
+  },
+  {
+    case:   "one delivery arriving",
+    say:    "tell me when the desk gets here",
+    talent: :remind_when,
+    avoid:  %i[delivery_arrived check_deliveries],
+    needs:  :desk_delivery,
+    args:   { remind_when: { when: "delivery", target: /desk/i } },
+    note:   "the package arriving is a lookout on it, not marking it arrived now",
+  },
   # The drafter only touches spells. Handed the cancel too, it told them to stop
   # the reminder themselves, on a card under the reply saying it was stopped.
   {

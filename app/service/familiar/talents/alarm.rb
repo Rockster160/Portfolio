@@ -52,6 +52,9 @@ Familiar::Talents.register(
                  `home` or `out`. "Wake me when the puppy gets up" is this.
       "deploy" - a Portfolio deploy finishing. No `target`.
       "call"   - a call on their Mac ending. No `target`.
+      "delivery" - a package on their delivery list arriving. `target` is
+                 "today", a few words from one package's name, or nothing for
+                 any package.
       "custom" - anything else, and that's most of what an alarm is for. Every
                  physical thing in the house - the washer, the dryer, the
                  doorbell, the doors, the printer, the buttons, the sensors -
@@ -97,7 +100,7 @@ Familiar::Talents.register(
     at:           { type: :string,  required: false, description: "Clock time to go off, as an ISO datetime. Within 24 hours." },
     seconds:      { type: :integer, required: false, description: "Go off this many seconds from now (\"in 20 minutes\" = 1200)" },
     when:         { type: :enum,    required: false, values: Familiar::LookoutCondition::CONDITIONS, description: "Condition type, when the alarm hangs off something happening rather than a time" },
-    target:       { type: :string,  required: false, description: "Place / chore / event / calendar name the condition is about (omit for deploy, call and custom)" },
+    target:       { type: :string,  required: false, description: "Place / chore / event / calendar name the condition is about, or which package for when=delivery (omit for deploy, call and custom)" },
     attunement:   { type: :string,  required: false, description: "Arcana attunement string. Required for when=custom. Read read_attunement_guide first, every time." },
     when_phrase:  { type: :string,  required: false, description: "Plain-language meaning of the attunement (\"when the washer stops\"). Required for when=custom." },
     repeat:       { type: :boolean, required: false, default: false, description: "Ring every time (true) instead of just the next time (false)" },

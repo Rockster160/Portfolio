@@ -903,10 +903,11 @@ class FamiliarEvalWorld
   def deliveries!
     return unless Familiar::Deliveries.available?(user)
 
-    ["desk", "mattress"].each { |name|
+    today = user.perceived_today
+    { "desk" => today + 3, "mattress" => today + 3, "floor lamp" => today }.each { |name, on|
       next if Familiar::Deliveries.find(user, name)
 
-      order = Familiar::Deliveries.add!(user: user, name: name, on: 3.days.from_now.to_date)
+      order = Familiar::Deliveries.add!(user: user, name: name, on: on)
       @made << { class: "AmazonOrder", id: order.item_id }
     }
     manifest_path.write(JSON.pretty_generate(@made.map(&:stringify_keys)))

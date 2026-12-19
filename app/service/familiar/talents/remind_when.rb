@@ -99,6 +99,14 @@ Familiar::Talents.register(
                  "keep X on until I'm off the call" is X now, plus this lookout
                  running whatever turns X off. Never the calendar's end time
                  instead - calls run early and late.
+      "delivery" - when a package on their delivery list arrives: its
+                 delivered email lands, or it's marked arrived by hand.
+                 `target` is which: "today" for the ones due today (overdue
+                 ones still expected included), a few words from one
+                 package's name ("the desk"), or nothing for any package at
+                 all. "Let me know when my Amazon deliveries arrive today" is
+                 `target: "today"`, `repeat: true`, `expires: "today"` - one
+                 push as each one comes, not just the first.
       "custom" - anything else that happens: a list getting an item, a summons
                  arriving, the car parking - and everything PHYSICAL, which is
                  most of what people actually want watched. The doorbell, the
@@ -320,7 +328,7 @@ Familiar::Talents.register(
   args:         {
     text:          { type: :string,  required: true,  template: true, description: "What to remind them of. When it runs things, the short line posted above them - it does none of them itself" },
     when:          { type: :enum,    required: true,  values: Familiar::LookoutCondition::CONDITIONS, description: "Condition type" },
-    target:        { type: :string,  required: false, description: "Place / chore / event / calendar name the condition is about, or which of Whisper's states for when=whisper (omit for deploy, call and custom)" },
+    target:        { type: :string,  required: false, description: "Place / chore / event / calendar name the condition is about, which of Whisper's states for when=whisper, or which package for when=delivery (\"today\", a few words from its name, or omit for any) (omit for deploy, call and custom)" },
     except:        { type: :string,  required: false, description: "arrive/depart/chore/event: the one place, chore or event it must NOT fire for (\"home\" for \"anywhere but home\"). Usually with no target." },
     attunement:    { type: :string,  required: false, description: "Arcana attunement string. Required for when=custom, ignored otherwise. Read read_attunement_guide first." },
     when_phrase:   { type: :string,  required: false, description: "Plain-language meaning of the attunement, in their words, starting with \"when\". Required for when=custom." },
