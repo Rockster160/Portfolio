@@ -262,8 +262,11 @@ class Arcana::Casting
     payload = ::CastLogPayload.create(
       code: code, ctx: @ctx, input_data: ::Tokenizing::InvokeData.serialize(input_data),
     )
+    # Stamped here rather than left to the column's `now()`, which Postgres
+    # fixes at the start of the TRANSACTION: every cast a chain runs inside one
+    # would share it, and each run's time would take in all the runs before it.
     @cast_log = ::CastLog.create(
-      user: user, spell: spell, payload: payload,
+      user: user, spell: spell, payload: payload, started_at: ::Time.current,
       auth_type: auth, auth_type_id: auth_id, invoked_scope: invoked_scope&.to_s,
       interaction_id: ::Interaction.current_id
     )

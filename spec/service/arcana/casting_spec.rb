@@ -279,6 +279,20 @@ RSpec.describe Arcana::Casting do
         expect(CastLog.last).to have_attributes(auth_type: "cast", auth_type_id: user.id, invoked_scope: "ui_run")
       end
 
+      # Every cast in one transaction used to share the transaction's start, so
+      # each run's time took in everything that ran before it.
+      it "times each run from its own start, not the transaction's" do
+        ActiveRecord::Base.transaction do
+          described_class.call(user, code, {})
+          sleep(0.05)
+          described_class.call(user, code, {})
+        end
+
+        first, second = CastLog.order(:id).last(2)
+        expect(second.started_at).to be > first.finished_at
+        expect(second.finished_at - second.started_at).to be < 0.05
+      end
+
       it "auto-derives invoked_scope from the attuned scope" do
         spell = user.spells.create!(name: "myscope spell", attunement: "myscope", code: code, enabled: true)
 
