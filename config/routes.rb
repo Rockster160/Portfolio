@@ -281,6 +281,9 @@ Rails.application.routes.draw do
 
       resources :familiar_usages, only: [:create]
 
+      # What the running app holds for an environment variable, as a fingerprint (env-fingerprint).
+      resources :env_fingerprints, only: :create
+
       # A change to an app names the devices it needs installing on (bin/ios <app> needs).
       resources :app_installs, only: :create do
         # An app's install link, from its bin/testflight.
