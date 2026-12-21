@@ -201,15 +201,51 @@ enum AlarmBridge {
     }
   }
 
+  /// Rings this phone out loud so it can be found, until Stop is tapped. A second ping takes the
+  /// place of the first. The push that asked for it has already shown a notification, which goes
+  /// once the alarm is set; with no alarm it stays, and its own sound is the ping.
+  static func ping(title: String) async {
+    guard #available(iOS 26, *), authorizationState == .granted else { return }
+    await queue.run {
+      if let last = AlarmIds.ping.flatMap(UUID.init(uuidString:)) { try? AlarmManager.shared.cancel(id: last) }
+      let id = UUID()
+      // Kept before it's scheduled: a launch started by the same push cancels untracked alarms.
+      AlarmIds.ping = id.uuidString
+      let name = LocalizedStringResource(stringLiteral: title)
+      let alert = AlarmPresentation.Alert(
+        title: name,
+        stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill"),
+      )
+      let attributes = AlarmAttributes<Metadata>(
+        presentation: AlarmPresentation(alert: alert, countdown: AlarmPresentation.Countdown(title: name)),
+        metadata: Metadata(timerId: 0),
+        tintColor: .green,
+      )
+      let configuration = AlarmManager.AlarmConfiguration<Metadata>(
+        countdownDuration: Alarm.CountdownDuration(preAlert: 1, postAlert: nil),
+        attributes: attributes,
+        sound: .named("locate_ping.caf"),
+      )
+      do {
+        _ = try await AlarmManager.shared.schedule(id: id, configuration: configuration)
+        await NotificationLedger.remove(tags: ["locate-ping"])
+      } catch {
+        AlarmIds.ping = nil
+        ActivityLog.add("Couldn't ring a ping: \(error.localizedDescription)")
+      }
+    }
+  }
+
   /// Cancels the alarms of timers that are over, and any alarm this phone isn't tracking: every
-  /// alarm the app sets is for a timer, so an untracked one can only ring with nothing to stop it.
+  /// alarm the app sets is for a timer or a ping, so an untracked one can only ring with nothing
+  /// to stop it.
   static func cancelMissing(keeping live: Set<Int>) async {
     guard #available(iOS 26, *) else { return }
     await queue.run {
       for key in AlarmIds.all.keys where !live.contains(Int(key) ?? -1) {
         AlarmIds.cancel(timerId: Int(key) ?? -1)
       }
-      let tracked = Set(AlarmIds.all.values.compactMap(UUID.init(uuidString:)))
+      let tracked = Set((Array(AlarmIds.all.values) + [AlarmIds.ping].compactMap { $0 }).compactMap(UUID.init(uuidString:)))
       for alarm in (try? AlarmManager.shared.alarms) ?? [] where !tracked.contains(alarm.id) {
         try? AlarmManager.shared.cancel(id: alarm.id)
       }
@@ -263,6 +299,7 @@ enum TimerSync {
 enum AlarmBridge {
   static func requestAuthorization() async -> Bool { false }
   static var authorizationState: PermissionState { .denied }
+  static func ping(title: String) async {}
   static func cancelMissing(keeping live: Set<Int>) async {}
 }
 #endif

@@ -23,7 +23,14 @@ export function openedModal() {
   return document.querySelector(".modal.show");
 }
 
+// A native dialog (the icon picker, the cropper) opens over a modal, and a tap
+// or Escape in it is only for it.
+function inDialog(target) {
+  return !!target.closest?.("dialog");
+}
+
 document.addEventListener("click", function (evt) {
+  if (inDialog(evt.target)) return;
   if (evt.target.closest(".close")) {
     evt.target.closest(".modal").classList.remove("show");
   }
@@ -33,13 +40,13 @@ document.addEventListener("click", function (evt) {
 });
 
 document.addEventListener("keydown", function (event) {
-  if (event.key === "Escape") {
+  if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
     hideCurrentModal();
   }
 });
 
 document.addEventListener("click", function (evt) {
-  if (evt.cancelBubble) {
+  if (evt.cancelBubble || inDialog(evt.target)) {
     return;
   }
 

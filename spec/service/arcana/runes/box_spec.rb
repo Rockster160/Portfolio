@@ -94,4 +94,19 @@ RSpec.describe Arcana::Runes::Box do
     expect(var(casting, :found)).to be_nil
     expect(var(casting, :by_name)).to be_nil
   end
+
+  it "files into a box shared with them as part of its owner's inventory, and not into one to look at" do
+    ChoreHousehold.create!(name: "Home", owner_user: other).memberships.create!(user: user)
+    code = <<~ARCANA
+      found = Box.find("Garage")::Box
+      made = Box.create("Rake", found, "", "")::Box
+    ARCANA
+
+    cast(code)
+    expect(theirs.boxes.pluck(:name, :user_id)).to eq([["Rake", other.id]])
+
+    other.reload.update!(household_box_access: :viewer)
+    cast(code)
+    expect(theirs.boxes.reload.count).to eq(1)
+  end
 end

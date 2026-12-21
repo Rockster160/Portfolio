@@ -170,8 +170,8 @@ class GlobalSearch
   # beneath it.
   def boxes
     columns = ["boxes.name", "boxes.notes", "boxes.description"]
-    named(Box.where(user_id: @user.id), "boxes.name", also: columns).map { |box|
-      subtitle = Familiar::Inventory.location_of(box)
+    named(@user.inventory_boxes.includes(:user), "boxes.name", also: columns).map { |box|
+      subtitle = Familiar::Inventory.place_for(@user, box)
       hit(:boxes, box.param_key, box.name, subtitle, routes.box_path(box))
     }
   end

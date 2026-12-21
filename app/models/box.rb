@@ -5,15 +5,19 @@
 #  id             :bigint           not null
 #  data           :jsonb            not null
 #  description    :text
+#  editor_ids     :bigint           default([]), not null, is an Array
 #  empty          :boolean          default(TRUE), not null
 #  hierarchy      :text
 #  hierarchy_data :jsonb            not null
 #  hierarchy_ids  :jsonb            not null
+#  icon           :text
 #  name           :text             not null
 #  notes          :text
+#  own_sharing    :boolean          default(FALSE), not null
 #  param_key      :text             primary key
 #  parent_key     :text
 #  sort_order     :integer          not null
+#  viewer_ids     :bigint           default([]), not null, is an Array
 #  created_at     :datetime         not null
 #  updated_at     :datetime         not null
 #  user_id        :bigint           not null
@@ -35,7 +39,24 @@ class Box < ApplicationRecord
   # row of their own rather than `has_many_attached` here.
   has_many :images, class_name: "BoxImage", primary_key: :param_key, foreign_key: :box_key, inverse_of: :box, dependent: :destroy
 
+  # Who the box is shared with, read only while `own_sharing` is on. What
+  # anyone can actually do is `viewer_ids` and `editor_ids`, which BoxAccess
+  # works out from these and from the box it is in.
+  has_many :shares, class_name: "BoxShare", primary_key: :param_key, foreign_key: :box_key, inverse_of: :box, dependent: :destroy
+
+  # An emoji, a site icon, one of the household's uploads, or an image of its
+  # own. Markup and links to other sites stay out: the icon is drawn for
+  # everyone the box is shared with.
+  ICON_REF = %r{\A(?:ti-[\w-]+|hicon:\d+|/acnh/[\w./-]+|data:image/[a-z0-9.+-]+[;,].+|[^<>:/]{1,16})\z}m
+  MAX_ICON_BYTES = 300_000
+
+  normalizes :icon, with: ->(icon) { icon.strip.presence }
+  validates :icon, format: { with: ICON_REF, message: "has to be an emoji, an icon or an image" }, length: { maximum: MAX_ICON_BYTES }, allow_nil: true
+  validate :parent_in_same_inventory, if: -> { parent_key.present? && (new_record? || parent_key_changed?) }
+
   before_save :set_param_key, if: :new_record?
+  before_save -> { BoxAccess.lock!(user_id) }, if: -> { new_record? || parent_key_changed? }
+  before_create :start_with_parent_access
   before_save :set_hierarchy, if: :reset_hierarchy?
   # `hierarchy` as well as the ids: a rename leaves every id where it was but
   # changes the trail spelled out on everything underneath.
@@ -49,6 +70,7 @@ class Box < ApplicationRecord
   # the request, so it only ever held for a move made through that one screen.
   after_destroy :refresh_former_parent!
   after_save :refresh_former_parent!, if: :saved_change_to_parent_key?
+  after_update :refresh_access!, if: :saved_change_to_parent_key?
 
   orderable sort_order: :desc, scope: ->(box) {
     box.parent&.boxes || box.user.boxes.where(parent_key: nil)
@@ -60,6 +82,16 @@ class Box < ApplicationRecord
 
   scope :within, ->(*box_ids) {
     where("hierarchy_ids @> ?", Array.wrap(box_ids).to_json)
+  }
+
+  # Everything a person can open: their own, and what is shared with them. A
+  # shared box's whole trail is always visible too, since a box is never more
+  # open than the one it is in.
+  scope :visible_to, ->(user) {
+    where(user_id: user.id).or(where("boxes.viewer_ids @> ARRAY[?]::bigint[]", user.id))
+  }
+  scope :editable_by, ->(user) {
+    where(user_id: user.id).or(where("boxes.editor_ids @> ARRAY[?]::bigint[]", user.id))
   }
 
   search_terms :id, :name, :hierarchy, :description, :notes
@@ -94,6 +126,70 @@ class Box < ApplicationRecord
     boxes.ordered.with_photos
   end
 
+  def contents_for(user)
+    contents.visible_to(user)
+  end
+
+  # :owner, :editor, :viewer or nil, off the row itself.
+  def access_for(user)
+    return if user.nil?
+    return :owner if user_id == user.id
+    return :editor if editor_ids.include?(user.id)
+
+    :viewer if viewer_ids.include?(user.id)
+  end
+
+  def editable_by?(user)
+    access_for(user).in?(%i[owner editor])
+  end
+
+  # The mark on a box's row, only where its sharing isn't what its owner's
+  # boxes do anyway. Nobody else sees one, since who else can open it isn't
+  # theirs to know.
+  def sharing_mark_for(viewer)
+    return unless own_sharing && user_id == viewer&.id
+
+    kind = sharing_kind(viewer)
+    kind unless kind == (viewer.household_box_access_hidden? ? :private : :household)
+  end
+
+  # Who can open it as things stand, for its owner: "Household", "2 people".
+  def shared_with_for(viewer)
+    return unless user_id.present? && user_id == viewer&.id
+
+    case sharing_kind(viewer)
+    when :private then "Only you"
+    when :household then "Household"
+    else "#{viewer_ids.size} #{"person".pluralize(viewer_ids.size)}"
+    end
+  end
+
+  def sharing_kind(owner)
+    return :private if viewer_ids.empty?
+
+    viewer_ids.sort == (owner.chore_household_user_ids - [owner.id]).sort ? :household : :people
+  end
+
+  # An uploaded icon is a reference into the owner's household, which nobody
+  # outside it can look up, so they get the picture itself.
+  def icon_for(viewer)
+    return icon unless icon.to_s.start_with?("hicon:") && viewer && user_id
+    return icon if user_id == viewer.id || user.chore_household_id == viewer.chore_household_id
+
+    ::HouseholdIcon.find_by(id: icon.delete_prefix("hicon:"))&.image_data
+  end
+
+  # Whose box it is, on the top row of what they shared.
+  def owner_name_for(viewer)
+    return if user_id.nil? || viewer.nil? || user_id == viewer.id || parent_key.present?
+
+    user.first_name
+  end
+
+  def refresh_access!
+    take_access(BoxAccess.refresh!(user_id, param_key))
+  end
+
   # Everything underneath, parents before children, which is the order they have
   # to come BACK in - a child recreated before its parent has no hierarchy to
   # compute. Reads the whole user's boxes once and walks them in memory rather
@@ -120,12 +216,25 @@ class Box < ApplicationRecord
   #   (hierarchy_data.pluck(:name) + [name]).join(" > ")
   # end
 
+  # Who else a box is shared with never goes out with it.
+  HIDDEN_ATTRS = %i[created_at updated_at viewer_ids editor_ids own_sharing].freeze
+
+  # `viewer:` is who it's being sent to, and adds what they can do with it.
   def serialize(opts={})
-    result = super(opts.except(:include_hierarchy_ids))
+    result = super(opts.except(:include_hierarchy_ids, :viewer).reverse_merge(except: HIDDEN_ATTRS))
     # Always include hierarchy_ids when requested (for search results with clickable breadcrumbs)
     result[:hierarchy_ids] = hierarchy_ids if opts[:include_hierarchy_ids]
     result[:images] = images_wire
+    result.merge!(access_wire(opts[:viewer])) if opts[:viewer]
     result
+  end
+
+  def access_wire(viewer)
+    { access: access_for(viewer), icon: icon_for(viewer), owner_name: owner_name_for(viewer), **sharing_wire(viewer) }
+  end
+
+  def sharing_wire(viewer)
+    { sharing: sharing_mark_for(viewer), shared_with: shared_with_for(viewer) }
   end
 
   # `sort_by` rather than the `ordered` scope: a scope on a preloaded
@@ -147,8 +256,15 @@ class Box < ApplicationRecord
   def broadcast!(action: :update, deleted: false)
     return if do_not_broadcast
 
-    data = { box: serialize.merge(deleted: deleted), action: action, timestamp: Time.current.to_i }
-    ActionCable.server.broadcast("inventory_#{user_id}_channel", data)
+    # Read back rather than taken off this copy, which can predate a move that
+    # took somebody's access away.
+    take_access(BoxAccess::Reach.new(*self.class.where(param_key: param_key).pick(:viewer_ids, :editor_ids)))
+
+    wire = serialize.merge(deleted: deleted)
+    people = [user, *(::User.where(id: viewer_ids) if viewer_ids.any?)]
+    people.each { |person|
+      BoxAccess.send_to(person.id, { box: wire.merge(access_wire(person)), action: action })
+    }
   end
 
   private
@@ -179,16 +295,45 @@ class Box < ApplicationRecord
 
     # For destroyed records, we need to build the data manually since serialize may not work
     data = {
-      box:       {
+      box:    {
         id:         id,
         param_key:  param_key,
         parent_key: parent_key,
         deleted:    true,
       },
-      action:    :destroy,
-      timestamp: Time.current.to_i,
+      action: :destroy,
     }
-    ActionCable.server.broadcast("inventory_#{user_id}_channel", data)
+    [user_id, *viewer_ids].each { |id| BoxAccess.send_to(id, data) }
+  end
+
+  def take_access(reach)
+    self.viewer_ids = reach&.viewer_ids || []
+    self.editor_ids = reach&.editor_ids || []
+    clear_attribute_changes(%i[viewer_ids editor_ids])
+  end
+
+  # A new box starts as open as the one it goes in, or as its owner's default.
+  # Read under the lock, so sharing changed at the same moment can't be missed.
+  def start_with_parent_access
+    self.viewer_ids, self.editor_ids = (
+      if own_sharing
+        [[], []]
+      elsif parent_key.present?
+        self.class.where(param_key: parent_key).pick(:viewer_ids, :editor_ids) || [[], []]
+      else
+        BoxAccess.default_reach(user_id).to_a
+      end
+    )
+  end
+
+  # One tree belongs to one person, and never loops back into itself.
+  def parent_in_same_inventory
+    return if parent.nil?
+
+    errors.add(:base, "that box is in somebody else's inventory") if parent.user_id != user_id
+    return if new_record?
+
+    errors.add(:base, "#{name} can't go inside itself") if [parent.param_key, *parent.hierarchy_ids].include?(param_key)
   end
 
   def set_param_key

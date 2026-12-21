@@ -55,6 +55,12 @@ something happening, never a timer:
 AirPods can't be asked for their level by any app; the broadcast is the same one the battery
 popup reads. It's in steps of ten percent and names no pair, so the nearest one heard wins.
 
+A ping (`LocatePing` on the server, "ping my phone" in Familiar) is one push that shows a
+notification with the `locate_ping` sound and wakes the app. On an iPhone allowed alarms, the app
+rings it as an AlarmKit alarm too, which sounds on silent and with a watch on the wrist. iOS doesn't
+wake an app that was swiped away, so there it's the notification alone, as it is on an iPad before
+iOS 26 and on a Mac.
+
 ## Layout
 
 | Path | What |

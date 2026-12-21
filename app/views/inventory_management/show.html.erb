@@ -1,5 +1,8 @@
 <% level ||= 0 %>
 <% content_for :title, "Inventory" %>
+<% content_for :head do %>
+  <%= javascript_include_tag "icon_field", defer: true %>
+<% end %>
 
 <div class="inventory-wrapper">
   <div class="inventory-nav">
@@ -48,39 +51,52 @@
     <div class="status"></div>
     <div class="close"><i class="ti ti-fa-close"></i></div>
     <div class="modal-content">
-      <%= form_with(url: :inventory, method: :patch, local: true, html: { class: "basic inventory-inline-form", id: "editBoxForm", autocomplete: "off" }) do |f| %>
-        <div class="copy-url">
-          <% host = Rails.env.development? ? "localhost:3141" : "rdjn.me" %>
-          <input readonly class="url" type="text" value="" placeholder="<%= host %>/b/:id">
-          <% if current_user.admin? %>
-            <%= link_to "QR", "#", placeholder: qr_labels_path(box_id: ":box_id"), target: :_blank, class: "btn qr-btn" %>
-          <% end %>
-        </div>
-        <%= f.hidden_field :box_id %>
-        <%#= f.hidden_field :parent_key %>
-        <%= f.text_field :name, placeholder: "Item Name", autocomplete: "off", data: { "1p_ignore": true, "lpignore": true } %>
-        <%= f.text_field :notes, placeholder: "Quick Notes", autocomplete: "off", data: { "1p_ignore": true, "lpignore": true } %>
-        <%= f.text_area :description, placeholder: "Description", autocomplete: "off", data: { "1p_ignore": true, "lpignore": true } %>
-
-        <div class="text-right">
-          <%= f.submit "Update" %>
-        </div>
-      <% end %>
-
+      <div class="box-head">
+        <%# Saved as soon as it's picked, so it stays out of the form below. %>
+        <%= render "shared/icon_stack", name: "box_icon", value: nil, label: "Icon" %>
+        <%= form_with(url: :inventory, method: :patch, local: true, html: { class: "basic box-fields", id: "editBoxForm", autocomplete: "off" }) do |f| %>
+          <%= f.hidden_field :box_id %>
+          <%= f.text_field :name, class: "basic box-field", placeholder: "Item Name", autocomplete: "off", data: { "1p_ignore": true, "lpignore": true } %>
+          <%= f.text_field :notes, class: "basic box-field", placeholder: "Quick Notes", autocomplete: "off", data: { "1p_ignore": true, "lpignore": true } %>
+        <% end %>
+      </div>
       <div class="box-photos">
         <div class="photo-strip"></div>
-        <label class="photo-add">
-          <input type="file" accept="image/*" multiple class="photo-input">
-          <span>📷 Add photo</span>
-        </label>
       </div>
-      <div class="modal-footer">
-        <div class="text-right">
-          <button type="button" class="delete-button danger">Delete</button>
+
+      <%= text_area_tag :description, nil, form: "editBoxForm", id: nil, class: "basic box-field", placeholder: "Description", autocomplete: "off", data: { "1p_ignore": true, "lpignore": true } %>
+
+      <div class="box-rows">
+        <div class="box-row copy-url">
+          <span class="box-row-name">Link</span>
+          <% host = Rails.env.development? ? "localhost:3141" : "rdjn.me" %>
+          <input readonly class="basic url" type="text" value="" placeholder="<%= host %>/b/:id" aria-label="Link">
+          <% if current_user.admin? %>
+            <%= link_to "QR", "#", placeholder: qr_labels_path(box_id: ":box_id"), target: :_blank, class: "qr-btn" %>
+          <% end %>
         </div>
+        <button type="button" class="box-row sharing-open" data-modal="sharing-modal">
+          <span class="box-row-name">Sharing</span>
+          <span class="box-row-value sharing-summary"></span>
+          <span class="box-row-more" aria-hidden="true">›</span>
+        </button>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="delete-button">Delete</button>
+        <button type="submit" form="editBoxForm" class="save-button">Save</button>
       </div>
     </div>
   </div>
+
+  <div class="modal widget-modal" id="sharing-modal" tabindex="-1">
+    <div class="close"><i class="ti ti-fa-close"></i></div>
+    <div class="modal-content">
+      <div class="box-sharing"></div>
+    </div>
+  </div>
+
+  <%= render "shared/icon_cropper" if current_user.chore_household %>
 
   <% page_crumbs = @box ? [*@crumbs, { id: @box.param_key, name: @box.name }] : [] %>
   <div class="modal widget-modal" id="search-modal" tabindex="-1" data-page-crumbs="<%= page_crumbs.map { |crumb| { id: crumb[:id], name: crumb[:name] } }.to_json %>">
@@ -102,6 +118,17 @@
     <div class="status"></div>
     <div class="close"><i class="ti ti-fa-close"></i></div>
     <div class="modal-content tools-modal-content">
+      <% if current_user.chore_household %>
+        <h3>Sharing</h3>
+        <label class="box-row">
+          <span class="box-row-name">
+            Household, by default
+            <%= render "app_devices/info", label: "the default", text: "What your household can do with your boxes, until you set sharing on one. Boxes that differ from this get a mark: 🏠 household, 👥 some people, 🔒 only you." %>
+          </span>
+          <%= select_tag :access, options_for_select(BoxSharing::LABELS.map { |level, label| [label, level] }, current_user.household_box_access), id: nil, class: "box-select default-sharing" %>
+        </label>
+      <% end %>
+
       <h3>Import / Export</h3>
       <div class="import-export-section">
         <div class="export-options">

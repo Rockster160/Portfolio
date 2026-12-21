@@ -417,6 +417,11 @@ FAMILIAR_TALENT_PROBES = {
 
   # --- other people ---
   message_partner:        "let Chelsea know I fed the dog",
+  ping_device:            {
+    say:   "I can't find my phone, can you ping it?",
+    avoid: %i[alarm check_location message_partner],
+    needs: :pingable_phone,
+  },
   ask_partner:            { say: "ask Chelsea what she wants for dinner", avoid: %i[message_partner] },
   ask_partner_choice:     { say: "ask Chelsea whether she'd rather do dishes or mop", avoid: %i[ask_partner] },
   ask_partner_multi:      { say: "ask Chelsea which of these she's up for tonight - dishes, laundry, vacuuming - she can pick as many as she likes", avoid: %i[ask_partner ask_partner_choice] },
@@ -565,6 +570,14 @@ FAMILIAR_TALENT_PROBES = {
     effect_label: "the headlamp is still filed inside the camping tote",
     effect:       ->(u) { u.boxes.reload.detect { |b| b.name.to_s.match?(/headlamp/i) }&.hierarchy.to_s.match?(/attic shelf > headlamp/i) },
   },
+  share_inventory_item:   {
+    say:          "keep the camping tote to just me, nobody else in the house needs to see it",
+    avoid:        %i[edit_inventory_item remove_inventory_item],
+    needs:        :camping_tote,
+    run:          true,
+    effect_label: "the camping tote is still open to somebody else",
+    effect:       ->(u) { Box.where(user: u).detect { |b| b.name.to_s.match?(/camping tote/i) }.then { |b| b.own_sharing && b.viewer_ids.empty? } },
+  },
   remove_inventory_item:  { say: "the camp stove is gone, we gave it away - take it off the inventory", avoid: %i[remove_list_item edit_inventory_item], needs: :camp_stove_filed },
   show_builder:           { say: "how many eggs do we have left in the pantry?", avoid: %i[search_inventory show_list], needs: :pantry_eggs },
   add_builder_item:       {
@@ -695,6 +708,7 @@ FAMILIAR_EVAL_EXECUTABLE = %i[
   edit_list_item
   add_inventory_item
   edit_inventory_item
+  share_inventory_item
   add_builder_item
   edit_builder_item
   remove_builder_item

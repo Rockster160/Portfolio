@@ -106,6 +106,7 @@ module Familiar
 
       # People
       message_partner:         "Passing it along",
+      ping_device:             "Sending the ping",
       ask_partner:             "Asking them",
       ask_partner_choice:      "Asking them",
       ask_partner_multi:       "Asking them",

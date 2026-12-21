@@ -627,12 +627,13 @@ Rails.application.routes.draw do
       collection do
         get :batch
       end
+      resource :sharing, only: [:show, :update], controller: :box_sharings
     end
     get :export
     post :import
     post :restore
-    post :attach_image
     delete :remove_image
+    patch :default_sharing
   end
   get "/b/:id" => "inventory_management#box", as: :box
 
