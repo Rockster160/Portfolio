@@ -18,7 +18,8 @@ class SummonsController < ApplicationController
   # summons: the same box is drawn in a familiar thread from a form descriptor, and whatever
   # it asks for is searched only among the person's own records anyway.
   def search
-    finder = SummonsSearch.new(current_user, params.permit(:query, :title, :detail).to_h)
+    searcher = (SummonsSearch.signed_user(params[:as], params[:query]) if params[:as].present?) || current_user
+    finder = SummonsSearch.new(searcher, params.permit(:query, :title, :detail).to_h)
     render json: { results: finder.results(params[:term]) }
   end
 

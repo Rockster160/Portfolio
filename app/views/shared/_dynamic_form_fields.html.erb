@@ -1,5 +1,7 @@
 <%# Renders dynamic form fields from an options array (same format as Summons#options) %>
-<%# Local vars: options (Array of Hashes), response (Hash, optional), field_prefix (String) %>
+<%# Local vars: options (Array of Hashes), response (Hash, optional), field_prefix (String), %>
+<%# search_user (whose records a Search question looks through; the viewer unless given) %>
+<% search_user = local_assigns[:search_user] || current_user %>
 <% options.presence&.each do |option| %>
   <% option = option.deep_symbolize_keys %>
   <% question = option[:question] %>
@@ -171,12 +173,14 @@
     <% picked = (response&.dig(question).presence || default).to_s %>
     <% colors = (option[:colors] || {}).transform_keys(&:to_s) %>
     <% labels = (option[:labels] || {}).to_h.transform_keys(&:to_s) %>
-    <div class="summons-chips" role="radiogroup">
+    <% optional = option[:optional].present? %>
+    <div class="summons-chips<%= " optional" if optional %>" role="radiogroup">
+      <%= hidden_field_tag base_key, "", id: nil if optional %>
       <% option[:choices].each_with_index do |choice, idx| %>
         <% id = "#{base_key}chip#{idx}".gsub(/[^\w]/, "") %>
         <% color = colors[choice.to_s] %>
         <label class="summons-chip" for="<%= id %>" <%= "style=\"--chip-color: #{color}\"".html_safe if color.to_s.match?(SummonsChips::HEX) %>>
-          <%= radio_button_tag base_key, choice, picked == choice.to_s, id: id, required: idx.zero? %>
+          <%= radio_button_tag base_key, choice, picked == choice.to_s, id: id, required: idx.zero? && !optional %>
           <span><%= labels[choice.to_s].presence || choice %></span>
         </label>
       <% end %>
@@ -202,11 +206,13 @@
     %>
   <% when :search %>
     <%# Drawn by summons_search.js, which posts the pick through hidden inputs. %>
-    <% finder = SummonsSearch.new(current_user, option) %>
+    <% finder = SummonsSearch.new(search_user, option) %>
+    <% config = SummonsSearch.config(option).merge(placeholder: option[:placeholder]) %>
+    <% config[:as] = SummonsSearch.sign(search_user, config[:query]) if search_user != current_user %>
     <%=
       content_tag :div, "", class: "summons-search-field", data: {
         name:   base_key,
-        config: SummonsSearch.config(option).merge(placeholder: option[:placeholder]).to_json,
+        config: config.compact.to_json,
         value:  finder.present(response&.dig(question).presence || default).to_json,
       }
     %>
