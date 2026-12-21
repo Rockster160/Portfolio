@@ -49,7 +49,7 @@ builder has it:
 - **When it's live:** Rails has the laptop clear it away the moment the
   handoff ships: the worktree, its databases and its branch. A session still
   in it is never pulled out from under: the hook tells it on its next prompt,
-  and it leaves on its own (step 5). Edits in it that weren't handed off keep
+  and it leaves on its own (step 6). Edits in it that weren't handed off keep
   it until they are, or are dropped. Away from home, any Portfolio prompt
   does the same clearing in the background.
 
@@ -180,11 +180,25 @@ What `bin/handoff` does:
 If it refuses, it says why. Fix that and run it again. Never work around it
 with git, `gh` or a commit of your own.
 
-## 5. Go on in the worktree
+## 5. Get the PR link
 
-The output's last line names the worktree: `Worktree: <path>, on
-handoff-<stamp> …`. Switch this session into it with the EnterWorktree tool,
-passing that `path`, so later edits land on top of the handed-off work. From a
+The reply always carries the PR's link. `bin/handoff` ends with a `PR:` line
+when the build already has one, as an open build does. A new build opens its
+PR some minutes later, so wait for it, in the background:
+
+```bash
+bin/handoff --wait <handoff name>
+```
+
+It prints `PR: <link>` once the builder opens it. When it fails instead, the
+handoff can't reach a PR (stranded, stopped, or no PR after an hour), and the
+reason it prints goes in the reply in place of the link.
+
+## 6. Go on in the worktree
+
+The output's `Worktree: <path>, on handoff-<stamp> …` line names the
+worktree. Switch this session into it with the EnterWorktree tool, passing
+that `path`, so later edits land on top of the handed-off work. From a
 handoff's worktree, it's the one already in use, and there's nothing to switch.
 
 When there's no `Worktree:` line, `wt` couldn't make one (the output says
@@ -199,12 +213,13 @@ When the hook says the handoff is live, this worktree is done:
   `/handoff` from here, which starts a new build) or drop them. Once they're
   gone either way, leave as above.
 
-## 6. Reply
+## 7. Reply
 
-Two lines:
+Once the link is in hand, three lines:
 
-- The build it started, or the open build it added to, and that its link,
-  questions and PR arrive in the primary Familiar thread.
+- The PR's link.
+- The build it started, or the open build it added to; its questions arrive
+  in the primary Familiar thread.
 - That the session goes on in the worktree (named), on the handoff's branch,
   and a `/handoff` from there sends only what's new. Name any file it left
   behind in the original checkout because it changed after the snapshot.

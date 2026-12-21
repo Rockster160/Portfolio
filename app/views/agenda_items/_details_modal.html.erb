@@ -38,11 +38,11 @@
       <i class="fa fa-refresh"></i> <span data-recurring-target></span>
     </div>
     <div class="agenda-details-rsvp hidden" data-rsvp-row>
-      <h4>Your response</h4>
+      <h4>Your answer</h4>
       <div class="agenda-details-rsvp-buttons">
-        <button type="button" class="af-btn rsvp-btn rsvp-accepted"  data-rsvp-action="accepted"><i class="fa fa-check"></i> Yes</button>
-        <button type="button" class="af-btn rsvp-btn rsvp-tentative" data-rsvp-action="tentative"><i class="fa fa-question"></i> Maybe</button>
-        <button type="button" class="af-btn rsvp-btn rsvp-declined"  data-rsvp-action="declined"><i class="fa fa-times"></i> No</button>
+        <% { accepted: :check, tentative: :question, declined: :times }.each do |status, icon| %>
+          <button type="button" class="af-btn rsvp-btn rsvp-<%= status %>" data-rsvp-action="<%= status %>"><i class="fa fa-<%= icon %>"></i> <%= AgendaInvitation::ANSWER_LABELS[status] %></button>
+        <% end %>
       </div>
       <p class="agenda-details-rsvp-feedback hidden" data-rsvp-feedback></p>
     </div>
@@ -55,18 +55,21 @@
       <div class="agenda-details-invite-chips" data-invites-list></div>
       <p class="agenda-details-invite-feedback hidden" data-invites-feedback></p>
     </div>
-    <div class="agenda-details-guests hidden" data-guests-row>
-      <h4 data-guests-heading>Guest list</h4>
-      <ul class="agenda-details-guest-list" data-guests-list></ul>
-      <button type="button" class="agenda-details-guest-open hidden" data-guests-open title="Add guests from your contacts">
-        <i class="fa fa-user-plus"></i> Guests
-      </button>
-      <form class="agenda-details-guest-add hidden" data-guests-add autocomplete="off">
-        <input type="text" list="agenda-guest-contacts" placeholder="Add a contact" data-guests-name>
-        <datalist id="agenda-guest-contacts" data-guests-contacts></datalist>
-      </form>
-      <p class="agenda-details-guest-feedback hidden" data-guests-feedback></p>
-    </div>
+    <%# Guests come from the site's contacts, which the Agenda app has no page for. %>
+    <% unless agenda_app? %>
+      <div class="agenda-details-guests hidden" data-guests-row>
+        <h4 data-guests-heading>Guest list</h4>
+        <ul class="agenda-details-guest-list" data-guests-list></ul>
+        <button type="button" class="agenda-details-guest-open hidden" data-guests-open title="Add guests from your contacts">
+          <i class="fa fa-user-plus"></i> Guests
+        </button>
+        <form class="agenda-details-guest-add hidden" data-guests-add autocomplete="off">
+          <input type="text" list="agenda-guest-contacts" placeholder="Add a contact" data-guests-name>
+          <datalist id="agenda-guest-contacts" data-guests-contacts></datalist>
+        </form>
+        <p class="agenda-details-guest-feedback hidden" data-guests-feedback></p>
+      </div>
+    <% end %>
     <div class="agenda-details-notes hidden" data-notes-row>
       <h4>Notes</h4>
       <p data-notes-target></p>

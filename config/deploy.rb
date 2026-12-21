@@ -75,10 +75,10 @@ set :rbenv_custom_path, "/home/deploy/.rbenv"
 append :linked_files, ".env", ".env.production"
 
 # Default value for linked_dirs is []
-# public/hearth_app and public/calendar_app hold the wall tablets' apps, published by `bin/tablet publish`
+# public/hearth_app and public/agenda_app hold the wall tablets' apps, published by `bin/tablet publish`
 # rather than committed.
 append :linked_dirs, "log", "tmp/pids", "tmp/cache", "tmp/sockets", "public/system", "vendor",
-  "storage", "public/hearth_app", "public/calendar_app"
+  "storage", "public/hearth_app", "public/agenda_app"
 
 # Default value for default_env is {}
 # set :default_env, { path: "/opt/ruby/bin:$PATH" }

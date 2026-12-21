@@ -1,0 +1,186 @@
+require "rails_helper"
+
+RSpec.describe "The Agenda app's pages", type: :request do
+  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 AgendaiOS/1.0" } }
+  let(:device) { { name: "Jamie's iPhone", platform: "ios", model: "iPhone18,1", os_version: "27.2" } }
+  let(:owner) { create(:user) }
+  let(:agenda) { create(:agenda, user: owner, name: "Lopez") }
+
+  before { allow(CalendarWelcomeWorker).to receive(:perform_async) }
+
+  def sign_up!(username: "jamie", email: nil, password: "password123")
+    post app_signup_path, params: { user: { username:, email:, password: }, device: device }, headers: in_app
+  end
+
+  describe "signing up" do
+    it "makes the account and signs the app in on it", :aggregate_failures do
+      sign_up!(email: "Jamie@Example.com")
+
+      expect(response).to have_http_status(:ok)
+      user = User.by_username("jamie").first
+      expect(user).to have_attributes(email: "jamie@example.com", role: "standard")
+      expect(AppDevice.last).to have_attributes(user_id: user.id, app: "agenda", name: "Jamie's iPhone")
+      expect(response.body).to include("data-familiar-signed-in")
+    end
+
+    it "is linked from the app's login page, which keeps what the phone is" do
+      get app_login_path, params: { device: device }, headers: in_app
+
+      expect(response.body).to include("Create an account", "/app/signup?device", "/support/agenda")
+    end
+
+    it "says what's wrong and makes nothing when the username is taken", :aggregate_failures do
+      create(:user, username: "jamie")
+
+      expect { sign_up! }.not_to change(AppDevice, :count)
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.body).to include("already been taken")
+    end
+
+    it "refuses an email someone already has", :aggregate_failures do
+      create(:user, email: "jamie@example.com")
+
+      expect { sign_up!(email: "jamie@example.com") }.not_to change(User, :count)
+      expect(response.body).to include("That email already has an account")
+    end
+
+    it "sends a waiting invite again rather than letting anyone claim it", :aggregate_failures do
+      invited = AgendaMembers.new(agenda, by: owner).add!("jamie@example.com").user
+
+      expect { sign_up!(email: "jamie@example.com") }.not_to change(User, :count)
+      expect(invited.reload).to be_invited
+      expect(CalendarWelcomeWorker).to have_received(:perform_async).twice
+      expect(response.body).to include("has a calendar invite waiting")
+    end
+
+    it "sends a browser to the site's login" do
+      post app_signup_path, params: { user: { username: "jamie", password: "password123" } }
+
+      expect(response).to redirect_to(login_path)
+    end
+  end
+
+  describe "an invite's link opened in the app" do
+    it "signs the app straight in on the account it finishes", :aggregate_failures do
+      invited = AgendaMembers.new(agenda, by: owner).add!("jamie@example.com").user
+
+      post calendar_join_path(token: invited.invitation_token),
+        params:  { user: { username: "jamie", password: "password123" }, device: device },
+        headers: in_app
+
+      expect(invited.reload).not_to be_invited
+      expect(AppDevice.last).to have_attributes(user_id: invited.id, app: "agenda")
+      expect(response.body).to include("data-familiar-signed-in")
+    end
+  end
+
+  describe "opening" do
+    it "goes to the day from the week's address, which stays the wall's", :aggregate_failures do
+      sign_in(owner)
+
+      get calendar_path(date: "2026-12-21", add: 1), headers: in_app
+      expect(response).to redirect_to(day_path(date: "2026-12-21", add: 1))
+
+      get calendar_path
+      expect(response).to have_http_status(:ok)
+    end
+  end
+
+  describe "settings" do
+    it "leave out what can't work in the app and link the account", :aggregate_failures do
+      sign_in(owner)
+      get manage_agenda_path, headers: in_app
+
+      expect(response.body).not_to include("Connect Google Calendar", "class=\"agenda-push-status", "Service worker")
+      expect(response.body).to include(agenda_account_path, agenda_support_path)
+    end
+
+    it "keep invocations to those who have them" do
+      sign_in(owner)
+      get manage_agenda_path
+
+      expect(response.body).not_to include("Invocations")
+    end
+  end
+
+  describe "a calendar's settings" do
+    it "make a calendar from a name and color, and say why one isn't made", :aggregate_failures do
+      sign_in(owner)
+
+      post agendas_path, params: { agenda: { name: "Soccer", color: "#FF0000" } }
+      expect(response).to redirect_to(manage_agenda_path)
+      expect(owner.agendas.find_by(name: "Soccer").color).to eq("#FF0000")
+
+      post agendas_path, params: { agenda: { name: "" } }
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.body).to include("Create calendar", "panel-errors")
+    end
+
+    it "save a name as it changes, and deleting goes back to settings", :aggregate_failures do
+      sign_in(owner)
+
+      get edit_agenda_path(agenda)
+      expect(response.body).to include("name=\"agenda[name]\"", "Delete Lopez")
+      expect(response.body).not_to include("type=\"submit\" value=\"Save\"")
+
+      patch agenda_path(agenda), params: { agenda: { name: "Lopez Family" } }, as: :json
+      expect(agenda.reload.name).to eq("Lopez Family")
+
+      patch agenda_path(agenda), params: { agenda: { name: "" } }, as: :json
+      expect(response.parsed_body["message"]).to be_present
+
+      delete agenda_path(agenda)
+      expect(response).to redirect_to(manage_agenda_path)
+      expect(Agenda.exists?(agenda.id)).to be(false)
+    end
+  end
+
+  describe "the account page" do
+    let(:user) { create(:user, email: "old@example.com") }
+
+    before { sign_in(user) }
+
+    it "saves an email, and refuses one that isn't or that someone has", :aggregate_failures do
+      create(:user, email: "taken@example.com")
+
+      patch agenda_account_path, params: { user: { email: "New@Example.com" } }, as: :json
+      expect(response.parsed_body["email"]).to eq("new@example.com")
+
+      patch agenda_account_path, params: { user: { email: "taken@example.com" } }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      patch agenda_account_path, params: { user: { email: "nope" } }, as: :json
+      expect(response.parsed_body["message"]).to eq("That isn't an email address")
+      expect(user.reload.email).to eq("new@example.com")
+    end
+
+    it "deletes the account and signs it out", :aggregate_failures do
+      get agenda_account_path, headers: in_app
+      expect(response.body).to include("Delete account")
+
+      delete agenda_account_path, headers: in_app
+
+      expect(User.exists?(user.id)).to be(false)
+      expect(response.body).to include("data-agenda-account-deleted")
+      get day_path
+      expect(response.body).not_to include(user.username)
+    end
+
+    it "keeps an admin account" do
+      user.update!(role: :admin)
+      delete agenda_account_path
+
+      expect(User.exists?(user.id)).to be(true)
+    end
+  end
+
+  describe "support and privacy" do
+    it "are Agenda's own, readable signed out", :aggregate_failures do
+      get agenda_support_path
+      expect(response.body).to include("Agenda Support", "from Ardesian")
+
+      get agenda_privacy_policy_path
+      expect(response.body).to include("Agenda Privacy Policy", "Delete account")
+    end
+  end
+end

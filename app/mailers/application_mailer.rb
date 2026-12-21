@@ -28,6 +28,20 @@ class ApplicationMailer < ActionMailer::Base
     mail(to: to, subject: subject, body: body)
   end
 
+  # A link that sets a new password, for someone who forgot theirs.
+  def password_reset(to:, username:, link:)
+    body = <<~TEXT
+      Hi #{username},
+
+      To set a new password, open this link within the hour:
+
+      #{link}
+
+      If you didn't ask for this, you can ignore it. Your password stays as it is.
+    TEXT
+    mail(to: to, subject: "Reset your password", body: body)
+  end
+
   # An RSVP to an invite that arrived as a .ics. The words are a courtesy - what
   # the organizer's calendar actually reads is the attached event, and it only
   # reads it because `method=REPLY` is on the part's own content type. Sent as

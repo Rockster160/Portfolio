@@ -36,6 +36,43 @@ body.agenda-cal-body {
   height: 100dvh;
 }
 
+// The views follow the account's theme: light by default, dark under
+// `html.dark-mode`, which the wall tablet always has. Every rule below reads
+// these instead of a raw color, so the two themes can't drift apart.
+.agenda-cal-page {
+  --cal-chrome:      #{rgba($blue-l20, 0.96)};
+  --cal-line:        rgba(28, 42, 58, 0.1);
+  --cal-line-strong: rgba(28, 42, 58, 0.18);
+  --cal-tint:        rgba(28, 42, 58, 0.03);
+  --cal-tint-strong: rgba(28, 42, 58, 0.07);
+  --cal-well:        transparent;
+  // The shading at a day column's edges only reads on the dark theme.
+  --cal-edge:        transparent;
+  --cal-edge-strong: transparent;
+  // Event text is the calendar's color pulled toward the page's ink.
+  --cal-ink:         black;
+  --cal-ink-share:   62%;
+  --cal-ink-quiet:   55%;
+  --cal-ink-lightness: 0.4;
+  --cal-select-text: #{$base-blue};
+}
+
+html.dark-mode .agenda-cal-page {
+  --cal-chrome:      var(--cal-chrome);
+  --cal-line:        rgba(255, 255, 255, 0.07);
+  --cal-line-strong: rgba(255, 255, 255, 0.12);
+  --cal-tint:        rgba(255, 255, 255, 0.03);
+  --cal-tint-strong: rgba(255, 255, 255, 0.07);
+  --cal-well:        rgba(0, 0, 0, 0.15);
+  --cal-edge:        rgba(255, 255, 255, 0.02);
+  --cal-edge-strong: rgba(255, 255, 255, 0.04);
+  --cal-ink:         white;
+  --cal-ink-share:   30%;
+  --cal-ink-quiet:   25%;
+  --cal-ink-lightness: 0.88;
+  --cal-select-text: #FFF;
+}
+
 .agenda-cal-page {
   // Cal PWA: maximize viewport. The default `.agenda-page` caps at 640px.
   // `height: 100vh` (not `min-height`) is CRITICAL: with `min-height`
@@ -73,10 +110,10 @@ body.agenda-cal-body {
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  background: rgba(8, 16, 32, 0.96);
+  background: var(--cal-chrome);
   backdrop-filter: saturate(160%) blur(8px);
   -webkit-backdrop-filter: saturate(160%) blur(8px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid var(--cal-line);
 }
 
 // Left cluster — title and the view toggle sit together.
@@ -191,7 +228,7 @@ body.agenda-cal-body {
     opacity: 0.7;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.06);
+      background: var(--cal-tint-strong);
       opacity: 1;
     }
   }
@@ -199,8 +236,8 @@ body.agenda-cal-body {
   .cal-today-btn {
     padding: 4px 12px;
     border-radius: 6px;
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--cal-line-strong);
+    background: var(--cal-tint);
     color: inherit;
     text-decoration: none;
     font-size: 12px;
@@ -208,7 +245,7 @@ body.agenda-cal-body {
     cursor: pointer;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--cal-tint-strong);
     }
 
     // When the viewed week/month is NOT today, the button gets a tinted
@@ -240,11 +277,11 @@ body.agenda-cal-body {
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
+  border: 0;
+  border-top: 1px solid var(--cal-line);
   overflow-y: auto;
   position: relative;
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--cal-well);
 }
 
 // Scroll stack wraps every visible month-block. On desktop it holds
@@ -293,8 +330,8 @@ body.agenda-cal-body {
 .cal-month-weekdays {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  background: rgba(8, 16, 32, 0.96);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--cal-chrome);
+  border-bottom: 1px solid var(--cal-line);
   position: sticky;
   top: 0;
   z-index: 3;
@@ -323,7 +360,7 @@ body.agenda-cal-body {
   position: relative;
 
   & + .cal-month-row {
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--cal-line);
   }
 }
 
@@ -408,11 +445,11 @@ body.agenda-cal-body {
   -webkit-user-select: none;
 
   & + .cal-month-cell {
-    border-left: 1px solid rgba(255, 255, 255, 0.06);
+    border-left: 1px solid var(--cal-line);
   }
 
   &:hover {
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--cal-tint);
   }
 
   &.other-month {
@@ -506,7 +543,7 @@ body.agenda-cal-body {
   white-space: nowrap;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.07) !important;
+    background: var(--cal-tint-strong) !important;
   }
 
   &.is-all-day {
@@ -600,7 +637,7 @@ body.agenda-cal-body {
   border: 0;
   border-radius: 0;
   overflow-y: auto;
-  background: rgba(0, 0, 0, 0.15);
+  background: var(--cal-well);
   position: relative;
   margin: 0;
 }
@@ -614,10 +651,10 @@ $cal-week-px-per-hour: 20px;
 .cal-week-header {
   display: grid;
   grid-template-columns: $cal-week-gutter 1fr;
-  background: rgba(8, 16, 32, 0.96);
+  background: var(--cal-chrome);
   backdrop-filter: saturate(160%) blur(8px);
   -webkit-backdrop-filter: saturate(160%) blur(8px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--cal-line);
   flex: 0 0 auto;
   position: sticky;
   top: 0;
@@ -643,7 +680,7 @@ $cal-week-px-per-hour: 20px;
   padding: 8px 4px;
   font-size: 12px;
   text-align: center;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid var(--cal-line);
   // min-width: 0 lets the grid track shrink below the cell's intrinsic
   // content width on phones — combined with the stacked layout in the
   // narrow-viewport media query below, the cell can fit MON + 22 in a
@@ -694,10 +731,10 @@ $cal-week-px-per-hour: 20px;
 .cal-week-allday {
   display: grid;
   grid-template-columns: $cal-week-gutter 1fr;
-  background: rgba(8, 16, 32, 0.94);
+  background: var(--cal-chrome);
   backdrop-filter: saturate(160%) blur(8px);
   -webkit-backdrop-filter: saturate(160%) blur(8px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--cal-line);
   flex: 0 0 auto;
   max-height: 90px;
   overflow-y: auto;
@@ -730,7 +767,7 @@ $cal-week-px-per-hour: 20px;
 }
 
 .cal-week-allday-cell {
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid var(--cal-line);
   min-height: 26px;
   padding: 2px 2px 4px;
   position: relative;
@@ -779,7 +816,7 @@ $cal-week-px-per-hour: 20px;
   // adjacent chips. `!important` defeats the global form-button cascade
   // (forms.scss:180) which would otherwise re-introduce a blue glow
   // shadow on every button.
-  box-shadow: 0 0 0 1.5px rgba(8, 16, 32, 0.94) !important;
+  box-shadow: 0 0 0 1.5px var(--cal-chrome) !important;
   text-shadow: none !important;
 
   // Continuation-edge cues — drop the rounded corner on whichever side
@@ -823,7 +860,7 @@ $cal-week-px-per-hour: 20px;
   // ~24px taller than the column content next to it.
   box-sizing: border-box;
   position: relative;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--cal-line);
 
   &[data-hour="0"] { border-top: 0; }
 
@@ -856,7 +893,7 @@ $cal-week-px-per-hour: 20px;
 
 .cal-week-column {
   position: relative;
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 1px solid var(--cal-line);
   user-select: none;
   -webkit-user-select: none;
 
@@ -882,8 +919,8 @@ $cal-week-px-per-hour: 20px;
     width: 8px;
     background: linear-gradient(to left,
       transparent 0%,
-      rgba(255, 255, 255, 0.02) 60%,
-      rgba(255, 255, 255, 0.04) 100%);
+      var(--cal-edge) 60%,
+      var(--cal-edge-strong) 100%);
     pointer-events: none;
     z-index: 0;
   }
@@ -926,8 +963,8 @@ $cal-week-px-per-hour: 20px;
     width: 12px;
     background: linear-gradient(to right,
       transparent 0%,
-      rgba(255, 255, 255, 0.02) 60%,
-      rgba(255, 255, 255, 0.04) 100%);
+      var(--cal-edge) 60%,
+      var(--cal-edge-strong) 100%);
     pointer-events: none;
     z-index: 0;
   }
@@ -936,7 +973,7 @@ $cal-week-px-per-hour: 20px;
 .cal-week-hour-bg {
   height: $cal-week-px-per-hour;
   box-sizing: border-box;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid var(--cal-line);
   position: relative;
 
   &[data-hour="0"] { border-top: 0; }
@@ -951,7 +988,7 @@ $cal-week-px-per-hour: 20px;
     right: 0;
     top: calc(#{$cal-week-px-per-hour} / 2);
     height: 1px;
-    background: rgba(255, 255, 255, 0.035);
+    background: var(--cal-tint);
   }
 }
 
@@ -994,7 +1031,7 @@ $cal-week-px-per-hour: 20px;
 
   background: color-mix(in srgb, var(--agenda-color, #888) 28%, transparent) !important;
   background-image: none !important;
-  color: color-mix(in oklab, var(--agenda-color, #888) 30%, white) !important;
+  color: color-mix(in oklab, var(--agenda-color, #888) var(--cal-ink-share), var(--cal-ink)) !important;
 
   font-family: inherit !important;
   font-size: 10px !important;
@@ -1121,7 +1158,7 @@ $cal-week-px-per-hour: 20px;
     // Faded text (was inherited from the parent opacity). Tuned lower
     // than before so the label sits quietly against the stripes and
     // doesn't compete with the tile's title.
-    color: color-mix(in oklab, var(--agenda-color, #888) 25%, white);
+    color: color-mix(in oklab, var(--agenda-color, #888) var(--cal-ink-quiet), var(--cal-ink));
 
     // Chained leg — the travel here goes from the previous event's
     // location, not from Home. Stripe runs the other way + slightly
@@ -1214,7 +1251,7 @@ $cal-week-px-per-hour: 20px;
     letter-spacing: 0.02em;
     // Toned down — quieter than the title, still legible against the
     // striped band.
-    color: color-mix(in oklab, var(--agenda-color, #888) 25%, white);
+    color: color-mix(in oklab, var(--agenda-color, #888) var(--cal-ink-quiet), var(--cal-ink));
     opacity: 0.75;
     white-space: nowrap;
     overflow: hidden;
@@ -1402,7 +1439,7 @@ $cal-week-px-per-hour: 20px;
 // `color-mix` rule above.
 @supports (color: oklch(from black 0.5 0 0)) {
   .cal-week-event {
-    color: oklch(from var(--agenda-color, #888) 0.88 c h) !important;
+    color: oklch(from var(--agenda-color, #888) var(--cal-ink-lightness) c h) !important;
   }
 }
 
@@ -1582,7 +1619,7 @@ body.cal-event-drag-blocked * {
   pointer-events: none;
   z-index: 4;
   font-size: 10px;
-  color: #FFF;
+  color: var(--cal-select-text);
   padding: 2px 4px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -1650,9 +1687,6 @@ body.cal-event-drag-blocked * {
 // inherited text color.
 
 @media (max-width: 720px) {
-  .agenda-cal-page {
-    padding: 0 8px 16px;
-  }
   // Narrower gutter on phones — both grid templates and the gutter
   // children's intrinsic widths.
   .cal-week-header,
@@ -1680,8 +1714,8 @@ body.cal-event-drag-blocked * {
     }
 
     .cal-month-weekdays {
-      background: rgba(8, 16, 32, 0.96);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      background: var(--cal-chrome);
+      border-bottom: 1px solid var(--cal-line);
     }
     .cal-month-weekday-head {
       font-size: 11px;
@@ -1717,7 +1751,7 @@ body.cal-event-drag-blocked * {
     // first block suppresses the divider so the page doesn't start
     // with a hairline directly below the weekday header.
     .cal-month-row.has-month-start {
-      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      border-top: 1px solid var(--cal-line-strong);
       padding-top: 0;
       margin-top: 6px;
     }

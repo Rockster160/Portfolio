@@ -456,6 +456,51 @@ RSpec.describe "remind_when talent" do
         expect(called.inspect).to include("Petsmart")
       end
 
+      describe "a sigil that posts a camera frame" do
+        let(:jpeg_b64) {
+          Base64.strict_encode64(
+            ["ffd8ffe000104a46494600010100000100010000ffdb004300ff" \
+             "c00011080001000101011100ffc40014000100000000000000000000000000000000" \
+             "09ffc40014100100000000000000000000000000000000ffda000c03010002110311" \
+             "003f00bfffd9"].pack("H*"),
+          )
+        }
+        let!(:snapshot) {
+          code = <<~ARCANA
+            params = Universal.sigilParams({
+              givenCam = Keyword.NamedArg("camera")::String
+            })::Array
+            img = String.new("#{jpeg_b64}")::String
+            shown = Familiar.photo(img, "")::Boolean
+          ARCANA
+          Spell.create!(
+            user: user, name: "Camera Snapshot", familiar_enabled: true, enabled: true,
+            attunement: 'sigil("Camera" TAB String)::String', code: code
+          )
+        }
+
+        before { allow(WebPushNotifications).to receive(:send_to_familiar) }
+
+        it "posts the lookout's line and the picture into the thread when it fires", :aggregate_failures do
+          run(
+            doorbell(
+              text:     "Someone's at the front door.",
+              run:      "Camera Snapshot",
+              run_args: { camera: "doorbell" },
+            ),
+          )
+          w = Lookout.last
+
+          Familiar::LookoutMatcher.fire!(w)
+
+          expect(w.run_calls.first[:payload]).to include(name: "Camera Snapshot", camera: "doorbell")
+          expect(convo.messages.where("body LIKE ?", "%Someone's at the front door.%")).to exist
+          picture = convo.messages.detect { |message| message.files.attachments.any? }
+          expect(picture).to be_present
+          expect(picture.files.first.content_type).to eq("image/jpeg")
+        end
+      end
+
       it "waits out a delay the same way an invocation does" do
         w = depart_lookout!(delay: 10)
         allow(Familiar::ProposalBuilder).to receive(:run_markers!)

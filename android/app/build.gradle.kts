@@ -31,7 +31,7 @@ android {
     }
 
     // Two apps from one shell. Hearth is the home's wall tablets, on the home
-    // Wi-Fi with Home Assistant. Calendar is a shared calendar on a wall in
+    // Wi-Fi with Home Assistant. Agenda is a shared calendar on a wall in
     // somebody else's house, with no Home Assistant: the page it shows keeps
     // itself current over the site's own socket.
     flavorDimensions += "app"
@@ -44,12 +44,12 @@ android {
             buildConfigField("String", "UPDATE_PATH", "\"/hearth_app\"")
             manifestPlaceholders["appIcon"] = "@android:drawable/sym_def_app_icon"
         }
-        create("calendar") {
+        create("agenda") {
             dimension = "app"
-            applicationId = "com.ardesian.calendar"
+            applicationId = "com.ardesian.agenda"
             buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/calendar\"")
-            buildConfigField("String", "AGENT_NAME", "\"ArcanaCalendar\"")
-            buildConfigField("String", "UPDATE_PATH", "\"/calendar_app\"")
+            buildConfigField("String", "AGENT_NAME", "\"ArcanaAgenda\"")
+            buildConfigField("String", "UPDATE_PATH", "\"/agenda_app\"")
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         }
     }

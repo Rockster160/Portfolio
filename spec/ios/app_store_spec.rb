@@ -1,6 +1,6 @@
 require "tmpdir"
 require_relative "../../ios/familiar/app_store"
-require_relative "../../ios/calendar/app_store"
+require_relative "../../ios/agenda/app_store"
 require_relative "../../ios/script/app_store/testflight"
 require_relative "../../ios/script/app_store/release"
 
@@ -187,21 +187,21 @@ RSpec.describe AppStore do
   end
 
   it "registers a new app's bundle id before asking for the app, so New App can offer it" do
-    widgets = { attributes: { identifier: "com.ardesian.calendar.widgets" } }
+    widgets = { attributes: { identifier: "com.ardesian.agenda.widgets" } }
     connect = fake_connect.new("/v1/bundleIds" => [widgets])
-    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    flow = AppStore::TestFlight.new(AppStore::AGENDA)
     flow.instance_variable_set(:@connect, connect)
     allow(flow).to receive(:find_app).and_return(nil, { id: "app1" })
 
     talk([""]) { flow.app }
 
     expect(connect.writes).to eq(
-      [[:create, :bundleIds, { identifier: "com.ardesian.calendar", name: "Calendar", platform: "IOS" }, {}]],
+      [[:create, :bundleIds, { identifier: "com.ardesian.agenda", name: "Agenda", platform: "IOS" }, {}]],
     )
   end
 
   it "signs with Xcode's account for the rest of the run once Apple turns the API key down" do
-    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    flow = AppStore::TestFlight.new(AppStore::AGENDA)
     allow(flow).to receive_messages(team: "TEAM123456", settings: { key_id: "K", issuer_id: "I" })
     build = AppStore::Build.new(flow)
     allow(build).to receive(:builds).and_return(home)
@@ -222,8 +222,8 @@ RSpec.describe AppStore do
   end
 
   it "leaves a bundle id that's already registered alone" do
-    connect = fake_connect.new("/v1/bundleIds" => [{ attributes: { identifier: "com.ardesian.calendar" } }])
-    flow = AppStore::TestFlight.new(AppStore::CALENDAR)
+    connect = fake_connect.new("/v1/bundleIds" => [{ attributes: { identifier: "com.ardesian.agenda" } }])
+    flow = AppStore::TestFlight.new(AppStore::AGENDA)
     flow.instance_variable_set(:@connect, connect)
     allow(flow).to receive(:find_app).and_return(nil, { id: "app1" })
 
@@ -239,9 +239,9 @@ RSpec.describe AppStore do
       link = "https://testflight.apple.com/join/Cal123"
       { id: id, type: type.to_s, attributes: attributes.merge(publicLink: link) }
     end
-    outside = AppStore::CALENDAR.dup
+    outside = AppStore::AGENDA.dup
     outside.instance_variable_set(:@external_group, "Members")
-    outside.instance_variable_set(:@site_app, :calendar)
+    outside.instance_variable_set(:@site_app, :agenda)
     flow = AppStore::TestFlight.new(outside)
     flow.instance_variable_set(:@connect, connect)
     sent = nil
@@ -260,7 +260,7 @@ RSpec.describe AppStore do
 
     opened = { publicLinkEnabled: true, publicLinkLimitEnabled: false }
     expect(connect.writes).to eq([[:update, :betaGroups, "g1", opened, {}]])
-    expect(sent).to eq("app" => "calendar", "url" => "https://testflight.apple.com/join/Cal123")
+    expect(sent).to eq("app" => "agenda", "url" => "https://testflight.apple.com/join/Cal123")
   end
 
   it "fills in a first version's listing and review details from the answers and submits it" do

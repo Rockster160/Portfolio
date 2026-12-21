@@ -5,12 +5,12 @@ import { createSearchPicker } from "../summons_search"
 
 // The apps' pages. Inside Familiar, `window.FamiliarNative` is set before the page
 // loads and `familiar` is a message handler whose replies come back as promises;
-// inside Lists the same are `window.ListsNative` and `lists`, and inside Calendar
-// `window.CalendarNative` and `calendar`. That's how a page
+// inside Lists the same are `window.ListsNative` and `lists`, and inside Agenda
+// `window.AgendaNative` and `agenda`. That's how a page
 // reaches what lives only on the phone (the send queue, permissions, what's
 // being shared). Elsewhere the same pages say to open them in the app.
 FamiliarApp = {
-  apps: [["FamiliarNative", "familiar"], ["ListsNative", "lists"], ["CalendarNative", "calendar"]],
+  apps: [["FamiliarNative", "familiar"], ["ListsNative", "lists"], ["AgendaNative", "agenda"]],
   handler: function() {
     const handlers = window.webkit && window.webkit.messageHandlers
     if (!handlers) return null
@@ -20,10 +20,29 @@ FamiliarApp = {
   },
   // What the app set before the page loaded: which device this is.
   info: function() {
-    return window.FamiliarNative || window.ListsNative || window.CalendarNative || {}
+    return window.FamiliarNative || window.ListsNative || window.AgendaNative || {}
   },
   native: function() {
     return !!FamiliarApp.handler()
+  },
+  // A save from a page that stays put: JSON both ways, and the server's
+  // message as the error when it refuses.
+  request: function(url, method, body) {
+    const csrfToken = (document.querySelector("meta[name=csrf-token]") || {}).content
+    const form = body instanceof FormData
+    return fetch(url, {
+      method: method,
+      headers: Object.assign(
+        { "Accept": "application/json", "X-CSRF-Token": csrfToken },
+        form ? {} : { "Content-Type": "application/json" },
+      ),
+      body: form ? body : (body ? JSON.stringify(body) : undefined),
+    }).then(function(response) {
+      return response.json().catch(function() { return {} }).then(function(reply) {
+        if (!response.ok) throw new Error(reply.message || "Not saved")
+        return reply
+      })
+    })
   },
   call: function(name, args) {
     return FamiliarApp.handler().postMessage({ name: name, args: args || {} })
@@ -108,26 +127,7 @@ $(document).ready(function() {
     addFlashAlert((error && error.message) || String(error))
   }
 
-  const csrfToken = (document.querySelector("meta[name=csrf-token]") || {}).content
-
-  // A save from a page that stays put: JSON both ways, and the server's
-  // message as the error when it refuses.
-  function request(url, method, body) {
-    const form = body instanceof FormData
-    return fetch(url, {
-      method: method,
-      headers: Object.assign(
-        { "Accept": "application/json", "X-CSRF-Token": csrfToken },
-        form ? {} : { "Content-Type": "application/json" },
-      ),
-      body: form ? body : (body ? JSON.stringify(body) : undefined),
-    }).then(function(response) {
-      return response.json().catch(function() { return {} }).then(function(reply) {
-        if (!response.ok) throw new Error(reply.message || "Not saved")
-        return reply
-      })
-    })
-  }
+  const request = FamiliarApp.request
 
   // Login: hand the new device token to the app.
   const signedIn = document.querySelector("[data-familiar-signed-in]")
@@ -148,7 +148,7 @@ $(document).ready(function() {
       // Familiar, or the hearth the app opens to: the only Familiar pages the app keeps.
       if (from.hostname === "familiar." + site && (from.pathname === "/" || from.pathname.startsWith("/hearth/"))) return true
 
-      return /^\/(app\/|account\/app_devices)/.test(from.pathname)
+      return /^\/(app\/|account\/app_devices|agenda)/.test(from.pathname)
     } catch (error) {
       return false
     }

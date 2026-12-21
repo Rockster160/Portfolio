@@ -13,6 +13,10 @@ module FeatureFlag
       label: "Invoke",
       info:  "Agenda items that invoke an Arcana scope or speak a command when they come due.",
     },
+    travel: {
+      label: "Travel",
+      info:  "How early to arrive at an event, how they're getting there, and the address to navigate to.",
+    },
   }.freeze
 
   NAMES = FLAGS.keys.map(&:to_s).freeze

@@ -9,7 +9,7 @@
     <div class="panel-card">
       <div class="panel-rows">
         <% @agendas.each do |agenda| %>
-          <a class="panel-row" href="<%= calendar_path %>">
+          <a class="panel-row" href="<%= day_path %>">
             <span class="panel-row-title"><%= agenda.name %></span>
             <span class="panel-row-detail">Shared by <%= agenda.user&.username %></span>
           </a>
@@ -18,10 +18,19 @@
     </div>
 
     <% unless @has_app %>
-      <h2 class="panel-section-title">On an iPhone or iPad</h2>
+      <h2 class="panel-section-title">On an iPhone</h2>
       <div class="panel-card">
         <div class="panel-rows">
-          <% if @app_link %>
+          <% if @app_link && !AppDevice.testflight?(@app_link) %>
+            <a class="panel-row" href="<%= @app_link %>">
+              <span class="panel-row-title">1. Get Agenda</span>
+              <span class="panel-row-detail">From the App Store</span>
+            </a>
+            <div class="panel-row">
+              <span class="panel-row-title">2. Sign in</span>
+              <span class="panel-row-detail">With the username and password you just picked, then allow notifications so invitations reach you.</span>
+            </div>
+          <% elsif @app_link %>
             <div class="panel-row">
               <span class="panel-row-title">1. Install TestFlight</span>
               <a class="panel-row-detail" href="https://apps.apple.com/app/testflight/id899247664">Apple's app for trying new apps, from the App Store</a>
@@ -45,7 +54,7 @@
     <% end %>
 
     <div class="panel-buttons panel-gap">
-      <a class="panel-btn panel-btn-primary panel-btn-block" href="<%= calendar_path %>">Open the calendar</a>
+      <a class="panel-btn panel-btn-primary panel-btn-block" href="<%= day_path %>">Open the calendar</a>
     </div>
   </div>
 </div>

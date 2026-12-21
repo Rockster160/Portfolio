@@ -823,6 +823,19 @@
   // Travel by reads None while there's no location, and turns to Car as one
   // is typed in. Once they pick a choice themselves it stays theirs; an event
   // opened with a location, or saved as a Call, keeps whatever it was saved with.
+  // The travel fields, only when the form has them: without the travel feature
+  // they're left out, and an edit keeps whatever the event was saved with.
+  function travelFields(form) {
+    const fields = {};
+    const navAddress = $(".add-nav-address", form);
+    const arriveEarly = $(".add-arrive-early", form);
+    const travelBy = $(".add-travel-by", form);
+    if (navAddress) fields.travel_nav_address = navAddress.value || "";
+    if (arriveEarly) fields.arrive_early_minutes = parseInt(arriveEarly.value, 10) || 0;
+    if (travelBy) fields.travel_by = travelBy.value || "car";
+    return fields;
+  }
+
   function bindTravelBy(form) {
     const select = $(".add-travel-by", form);
     const location = $(".add-location", form);
@@ -1609,9 +1622,11 @@
       syncStartEnd({ hasEnd: !!d.endAt });
 
       $(".add-location", form).value = d.location || "";
-      $(".add-arrive-early", form).value = parseInt(d.arriveEarlyMinutes, 10) || 0;
+      const arriveEarly = $(".add-arrive-early", form);
+      if (arriveEarly) arriveEarly.value = parseInt(d.arriveEarlyMinutes, 10) || 0;
       travelBy.fill(d.travelBy);
-      $(".add-nav-address", form).value = d.navAddress || "";
+      const navAddress = $(".add-nav-address", form);
+      if (navAddress) navAddress.value = d.navAddress || "";
       // Location is set above (after the syncKind() at open), so reveal the
       // nav field against the freshly-prefilled location.
       syncNavField();
@@ -1804,12 +1819,10 @@
           end_at:             endAt,
           all_day:            isAllDay,
           location:           $(".add-location", form).value,
-          travel_nav_address: $(".add-nav-address", form)?.value || "",
-          arrive_early_minutes: parseInt($(".add-arrive-early", form)?.value, 10) || 0,
-          travel_by:          $(".add-travel-by", form)?.value || "car",
           notes:              $(".add-notes", form).value,
           invocation_expression: invocationExpression,
           notify_others:      notifyOthersChecked(form),
+          ...travelFields(form),
         },
       };
 
@@ -2401,8 +2414,8 @@
       if (err) { err.classList.add("hidden"); err.textContent = ""; }
       if (!src) return;
       try { new RegExp(src, "i"); }
-      catch (rex) {
-        if (err) { err.textContent = `Invalid regex: ${rex.message}`; err.classList.remove("hidden"); }
+      catch {
+        if (err) { err.textContent = "Can't hide by that name"; err.classList.remove("hidden"); }
         return;
       }
       const existing = currentPrefs.hidden_name_patterns || [];
@@ -2810,7 +2823,7 @@
       const hasAnyone = attendees.length > 0 || !!organizer;
       attRow.classList.toggle("hidden", !hasAnyone);
       attList.innerHTML = "";
-      if (hasAnyone && attHead) attHead.textContent = `${isMemberInvite ? "Asked" : "Guests"} (${attendees.length})`;
+      if (hasAnyone && attHead) attHead.textContent = isMemberInvite ? "Asked" : "Guests";
       const seen = new Set();
       const pushRow = (a, organizerFlag) => {
         const email = (a.email || "").toLowerCase();
@@ -3666,6 +3679,15 @@
     if (itemParam) {
       const row = root.querySelector(`[data-item-id="${CSS.escape(itemParam)}"]`);
       if (row) openDetailsModal(row);
+    }
+
+    // Deep link: ?add=1 opens adding an event, the app's New event quick
+    // action. Dropped from the address so a reload doesn't open it again.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("add")) {
+      url.searchParams.delete("add");
+      history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+      document.querySelector(".agenda-add-btn")?.click();
     }
   });
 })();

@@ -222,8 +222,8 @@ Familiar::Talents.register(
     ## Doing something instead of saying something
 
     `run` turns this from a nudge into an automation: name a spell from
-    `attuned_spells` and it is INVOKED when the condition hits, with nothing
-    said to anyone. "Trigger <spell> the next time the doggy door opens" is
+    `attuned_spells` and it is INVOKED when the condition hits, with no model
+    in the loop. "Trigger <spell> the next time the doggy door opens" is
     `when: "custom"` with the sensor's attunement and `run:` that spell's
     name from `attuned_spells`.
 
@@ -243,14 +243,23 @@ Familiar::Talents.register(
     sigil that shouts on a hearth shouts on that hearth, and nothing else
     makes it shout there.
 
+    **Showing them something when it happens is a sigil too.** A sigil whose
+    description says it posts a picture, a frame or a reading into the thread
+    posts it there when the lookout runs it, and `text` is the line posted
+    above it. "Next time the front door sees somebody, send me the image" is
+    the doorbell's attunement, `run:` the camera sigil that posts a frame,
+    `run_args:` the doorbell camera, and `text` saying who's at the door - the
+    picture arrives with the alert, in one lookout.
+
     `delay` (seconds, up to 900) waits that long after the condition before
     running it - "ten seconds after the doggy door" is `delay: 10`. It only
     applies with `run`.
 
     This is a real capability, so don't decline it: one call sets the lookout,
-    the wait and what it runs. Use `run` only when they want a THING to happen;
-    if they want to be told, that's `text` as usual. `notify` and `run` don't
-    combine - one is a message to a person, the other isn't a message at all.
+    the wait and what it runs. Use `run` when they want a THING to happen or
+    something SHOWN; if they only want to be told, that's `text` as usual.
+    `notify` and `run` don't combine - one is a message to another person, the
+    other runs in this thread.
 
     ## Running a chain of things
 
@@ -336,7 +345,7 @@ Familiar::Talents.register(
     repeat:        { type: :boolean, required: false, default: false, description: "Fire every time (true) instead of just the next time (false)" },
     banner:        { type: :boolean, required: false, description: "Post `text` as a banner in the thread instead of a message: no push, never unread." },
     notify:        { type: :string,  required: false, description: "Household member to notify instead of the user (optional)" },
-    run:           { type: :string,  required: false, description: "Spell (from attuned_spells) or sigil (from sigils) to RUN when the condition hits, instead of saying anything. Verbatim." },
+    run:           { type: :string,  required: false, description: "Spell (from attuned_spells) or sigil (from sigils) to RUN when the condition hits. Verbatim. Whatever it posts (a camera frame, a reading) lands under `text`." },
     run_args:      { type: :object,  required: false, description: "With `run` naming a sigil: its arguments, exactly as cast_spell takes them." },
     ritual:        { type: :string,  required: false, description: "A saved ritual to run when the condition hits, by name." },
     steps:         { type: :string,  required: false, description: "JSON array of {talent_name, payload}, in order, run when the condition hits - save_ritual's shape, written for this lookout alone." },

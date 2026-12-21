@@ -1,0 +1,31 @@
+<% content_for :title, @app_name %>
+<div class="panel-app">
+  <div class="panel-page">
+    <h1 class="panel-title">New password</h1>
+
+    <% if @done %>
+      <p class="panel-notice panel-gap" role="status">Your password is changed. Log in with it.</p>
+    <% elsif @expired %>
+      <p class="panel-errors" role="alert">This link has expired or was already used.</p>
+      <div class="panel-buttons panel-gap">
+        <%= link_to "Send a new link", app_password_path, class: "panel-btn panel-btn-block panel-btn-lg" %>
+      </div>
+    <% else %>
+      <%= form_with url: app_password_reset_path, method: :patch, data: { allow_autofill: true } do %>
+        <%= hidden_field_tag :token, @token %>
+        <%= hidden_field_tag :username, @user.username, autocomplete: "username" %>
+        <% if @error %>
+          <div class="panel-errors" role="alert"><%= @error %></div>
+        <% end %>
+        <div class="panel-field">
+          <%= label_tag :password, class: "panel-field-label" do %>
+            Password<%= render "app_devices/info", label: "Password", text: "8 to 32 characters." %>
+          <% end %>
+          <%= password_field_tag :password, nil, autocomplete: "new-password", required: true,
+            minlength: 8, maxlength: 32 %>
+        </div>
+        <button type="submit" class="panel-btn panel-btn-primary panel-btn-block panel-btn-lg">Save password</button>
+      <% end %>
+    <% end %>
+  </div>
+</div>

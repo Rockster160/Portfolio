@@ -1,0 +1,19 @@
+// The one place to change identity. DEVELOPMENT_TEAM is the team that signs every
+// com.ardesian app (developer.apple.com → Membership); bin/testflight asks for it when blank.
+DEVELOPMENT_TEAM = 9FB25883J5
+AGENDA_BUNDLE_ID = com.ardesian.agenda
+AGENDA_APP_GROUP = group.com.ardesian.agenda
+// xcconfig treats "//" as a comment, so the scheme and host are joined through an empty variable.
+AGENDA_SLASH = /
+AGENDA_SERVER_URL = https:$(AGENDA_SLASH)/ardesian.com
+
+// Read through AppIdentity by the code shared with Familiar (ios/familiar/Shared/Core).
+APP_NAME = Agenda
+APP_SCHEME = ardesian-agenda
+// The server files a sign-in under the app its user agent names.
+APP_USER_AGENT = AgendaiOS
+APP_BRIDGE_NAME = agenda
+APP_KEYCHAIN_SERVICE = $(AGENDA_BUNDLE_ID)
+APP_BACKGROUND_SESSION_PREFIX = $(AGENDA_BUNDLE_ID).outbox
+
+#include? "Local.xcconfig"

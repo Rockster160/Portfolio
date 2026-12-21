@@ -2,85 +2,39 @@
 <% content_for(:favicon) { render "agendas/favicon" } %>
 
 <% can_own = @agenda.owned_by?(current_user) %>
+<% name_note = "Only the owner can rename or recolor it." unless can_own %>
+<% name_note ||= "Renaming or recoloring also changes it in Google Calendar." if @agenda.managed_externally? %>
 
-<div class="agenda-settings-page">
-  <header class="agenda-settings-header">
-    <a href="<%= manage_agenda_path %>" class="agenda-settings-back"><i class="fa fa-chevron-left"></i> Manage agendas</a>
-  </header>
+<div class="panel-app">
+  <div class="panel-page" data-agenda-settings="<%= agenda_path(@agenda) %>">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= manage_agenda_path %>" aria-label="Settings">‹</a>
+      <h1 data-agenda-settings-title><%= @agenda.name %></h1>
+    </header>
 
-  <h1 class="agenda-settings-title">Edit agenda</h1>
-
-  <% unless can_own %>
-    <p class="agenda-settings-note muted">
-      You're a shared <strong><%= @agenda.agenda_shares.find_by(user_id: current_user.id)&.permission %></strong> on this agenda — only the owner can rename or recolor it.
-    </p>
-  <% end %>
-  <% if @agenda.managed_externally? && can_own %>
-    <p class="agenda-settings-note muted">
-      Renaming or recoloring also updates your Google calendar — the change shows up wherever you view it.
-    </p>
-  <% end %>
-
-  <%= form_with(model: @agenda, url: agenda_path(@agenda), method: :patch, local: true, class: "basic agenda-form agenda-settings-form") do |f| %>
-    <div class="ff">
-      <label>Name</label>
-      <%= f.text_field :name, required: true, disabled: !can_own %>
-    </div>
-
-    <div class="ff">
-      <label>Color</label>
-      <div class="color-row">
-        <%= f.color_field :color, class: "agenda-color-input", disabled: !can_own %>
-        <span class="color-hex"><%= @agenda.color %></span>
+    <div class="panel-settings">
+      <div>
+        <label class="panel-setting-label" for="agenda-name">
+          Name<% if name_note %><%= render "app_devices/info", label: "Name", text: name_note %><% end %>
+        </label>
+        <input type="text" id="agenda-name" name="agenda[name]" value="<%= @agenda.name %>" required
+          data-agenda-setting <%= "disabled" unless can_own %>>
       </div>
+      <label class="panel-setting">
+        <span class="panel-setting-text"><span class="panel-setting-title">Color</span></span>
+        <input type="color" class="panel-color" name="agenda[color]" value="<%= @agenda.color %>"
+          aria-label="Color" data-agenda-setting <%= "disabled" unless can_own %>>
+      </label>
     </div>
 
-    <fieldset class="ff agenda-notif-fieldset">
-      <legend>Notify me for</legend>
-      <% notif_setting = AgendaNotificationSetting.for(current_user, @agenda) %>
-      <%= f.fields_for :notification_setting, notif_setting do |nf| %>
-        <%= render "agendas/notification_grid", form: nf, setting: notif_setting %>
-      <% end %>
-    </fieldset>
+    <nav class="panel-settings panel-nav panel-gap">
+      <a class="panel-nav-row" href="<%= agenda_people_path(@agenda) %>">People</a>
+    </nav>
 
-    <div class="agenda-form-actions">
-      <%= f.submit "Save", class: "af-btn af-btn-primary" %>
-    </div>
-  <% end %>
-
-  <% shared = @agenda.agenda_shares.count %>
-  <section class="agenda-shares">
-    <h3>People</h3>
-    <a href="<%= agenda_people_path(@agenda) %>" class="af-btn af-btn-secondary agenda-people-link">
-      <i class="fa fa-users"></i>
-      <%= shared.zero? ? "Share #{@agenda.name}" : "#{pluralize(shared + 1, "person")} on #{@agenda.name}" %>
-      <i class="fa fa-chevron-right"></i>
-    </a>
-  </section>
-
-  <section class="agenda-danger">
-    <h3>Danger zone</h3>
-    <% if @agenda.managed_externally? %>
-      <p class="agenda-danger-note muted">
-        This agenda is synced from Google Calendar. To remove it, disconnect
-        the calendar from
-        <%= link_to "Connect Google Calendar", new_agenda_connection_path %>.
-      </p>
-      <button type="button" class="af-btn af-btn-danger" disabled
-        title="Synced agendas disconnect from /agenda_connection"
-        style="opacity: 0.5; cursor: not-allowed;">
-        Delete agenda
-      </button>
-    <% elsif !can_own %>
-      <p class="agenda-danger-note muted">
-        Only the owner can delete this agenda.
-      </p>
-    <% else %>
-      <%= button_to "Delete agenda", agenda_path(@agenda),
-          method:        :delete,
-          form:          { class: "basic agenda-danger-form" },
-          class:         "af-btn af-btn-danger",
-          data:          { confirm: "Delete this agenda and all its items? This cannot be undone." } %>
+    <% if can_own && !@agenda.managed_externally? %>
+      <%= button_to "Delete #{@agenda.name}", agenda_path(@agenda), method: :delete,
+        class: "panel-btn panel-btn-danger panel-btn-block panel-gap",
+        data:  { confirm: "Delete #{@agenda.name} for everyone on it? This can't be undone." } %>
     <% end %>
-  </section>
+  </div>
 </div>

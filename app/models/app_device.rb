@@ -41,10 +41,10 @@ class AppDevice < ApplicationRecord
     lists:    { name: "Lists", user_agent: "ListsiOS" },
     # Registers its notification buttons itself rather than reading them off
     # each push, so it names the categories it has.
-    calendar: {
+    agenda:   {
       name:       "Agenda",
-      user_agent: "CalendariOS",
-      categories: ["calendar.invite"],
+      user_agent: "AgendaiOS",
+      categories: ["agenda.invite"],
       channels:   [:agenda],
     },
   }.freeze
@@ -57,7 +57,7 @@ class AppDevice < ApplicationRecord
   DEFAULT_PREFERENCES = {
     push_badges:                   true,
     native_push_replaces_web_push: false,
-    push_channels:                 [:familiar, :timers, :agenda, :chores, :whisper, :speak],
+    push_channels:                 [:familiar, :timers, :chores, :whisper, :speak],
     live_activities_for_timers:    true,
     live_activities_for_alarms:    true,
     live_activities_push_to_start: true,
@@ -115,9 +115,12 @@ class AppDevice < ApplicationRecord
   end
 
   # Where each app's TestFlight or App Store link is kept once there is one, so
-  # it can change without a deploy: Familiar's on the devices page, Calendar's
+  # it can change without a deploy: Familiar's on the devices page, Agenda's
   # from its bin/testflight.
   def self.install_url(app=:familiar) = DataStorage[:"#{app_named(app)}_ios_install_url"].presence
+
+  # A TestFlight link needs TestFlight first; an App Store link opens the app's page.
+  def self.testflight?(link) = URI(link.to_s).host.to_s.end_with?("testflight.apple.com")
 
   def self.install_url=(url)
     save_install_url(:familiar, url)
@@ -218,6 +221,9 @@ class AppDevice < ApplicationRecord
     fixed = APPS.dig(app_key, :channels)
     return fixed.include?(channel.to_s.to_sym) if fixed
     return false unless AppDevices::Features.option?(app_key, :push_channels)
+
+    # A channel since taken off the choices stays off, whatever was saved.
+    return false unless AppDevices::Features::PUSH_CHANNELS.key?(channel.to_s.to_sym)
 
     Array(preference(:push_channels)).map(&:to_s).include?(channel.to_s)
   end

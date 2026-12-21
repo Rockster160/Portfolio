@@ -1,4 +1,9 @@
 module AgendasHelper
+  # The kinds of item a calendar holds, as the person can make them.
+  def agenda_item_kinds
+    feature?(:invoke) ? [:task, :event, :invocation] : [:task, :event]
+  end
+
   def location_is_url?(text)
     text.to_s.strip.match?(%r{\Ahttps?://}i)
   end

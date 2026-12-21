@@ -1,36 +1,33 @@
-<%= meta_title "New Agenda", include_name: false %>
+<%= meta_title "New calendar", include_name: false %>
 <% content_for(:favicon) { render "agendas/favicon" } %>
 
-<div class="agenda-settings-page">
-  <header class="agenda-settings-header">
-    <a href="<%= day_path %>" class="agenda-settings-back"><i class="fa fa-chevron-left"></i> Back</a>
-  </header>
+<div class="panel-app">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= manage_agenda_path %>" aria-label="Settings">‹</a>
+      <h1>New calendar</h1>
+    </header>
 
-  <h1 class="agenda-settings-title">New agenda</h1>
-
-  <%= form_with(model: @agenda, url: agendas_path, local: true, class: "basic agenda-form agenda-settings-form") do |f| %>
-    <div class="ff">
-      <label>Name</label>
-      <%= f.text_field :name, autofocus: true, required: true %>
-    </div>
-
-    <div class="ff">
-      <label>Color</label>
-      <div class="color-row">
-        <%= f.color_field :color, class: "agenda-color-input", value: Agenda::DEFAULT_COLOR %>
-        <span class="color-hex"><%= Agenda::DEFAULT_COLOR %></span>
-      </div>
-    </div>
-
-    <fieldset class="ff agenda-notif-fieldset">
-      <legend>Notify me for</legend>
-      <%= f.fields_for :notification_setting, AgendaNotificationSetting.new do |nf| %>
-        <%= render "agendas/notification_grid", form: nf, setting: nf.object %>
+    <%= form_with(model: @agenda, url: agendas_path) do |f| %>
+      <% if @agenda.errors.any? %>
+        <div class="panel-errors" role="alert"><%= @agenda.errors.full_messages.to_sentence %></div>
       <% end %>
-    </fieldset>
 
-    <div class="agenda-form-actions">
-      <%= f.submit "Create agenda", class: "af-btn af-btn-primary" %>
-    </div>
-  <% end %>
+      <div class="panel-settings">
+        <div>
+          <%= f.label :name, class: "panel-setting-label" %>
+          <%= f.text_field :name, autofocus: true, required: true, placeholder: "Soccer team" %>
+        </div>
+        <label class="panel-setting">
+          <span class="panel-setting-text"><span class="panel-setting-title">Color</span></span>
+          <%= f.color_field :color, class: "panel-color", value: @agenda.color.presence || Agenda::DEFAULT_COLOR,
+            "aria-label": "Color" %>
+        </label>
+      </div>
+
+      <button type="submit" class="panel-btn panel-btn-primary panel-btn-block panel-btn-lg panel-gap">
+        Create calendar
+      </button>
+    <% end %>
+  </div>
 </div>

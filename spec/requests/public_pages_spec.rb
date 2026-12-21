@@ -31,7 +31,7 @@ RSpec.describe "Public pages", type: :request do
         "apps" => [
           "TEAM123456.com.ardesian.arcana-familiar",
           "TEAM123456.com.ardesian.lists",
-          "TEAM123456.com.ardesian.calendar",
+          "TEAM123456.com.ardesian.agenda",
         ],
       },
     )

@@ -9,6 +9,7 @@
 #   bin/handoff --title "Short name" --file tmp/handoff_brief.md
 #
 #   bin/handoff --list                # what this checkout handed off, and where it is
+#   bin/handoff --wait [<name>]       # hold until the newest handoff, or <name>, has a PR
 #   bin/handoff --restore <name>      # put a handoff's work back, uncommitted
 #   bin/handoff --pull                # in a handoff's worktree: catch up with its builder
 #
@@ -83,6 +84,12 @@ RAN_RX    = /PROD(UCTION)?: Executed/
 # Where it was run from, before moving to the checkout's root: a worktree the
 # caller is inside is never removed from under it.
 STARTED_IN = Dir.pwd
+# The builder opens the PR once the work is committed on its branch, usually
+# well inside the hour; past that, something is wrong and --list says what.
+PR_POLL_SECONDS = 20
+PR_WAIT_SECONDS = 60 * 60
+# Stages a PR can no longer come out of.
+PR_DEAD_STAGES = ["stranded", "stopped"].freeze
 
 def fail!(message)
   warn("handoff: #{message}")
@@ -784,6 +791,29 @@ end
 
 # ---- the command ----
 
+# Rails hears of the PR when the builder opens it, and there is no event a
+# shell can wait on for that, so this asks about the one handoff until it has
+# one. A handoff that can't reach a PR ends the wait with its reason.
+def wait_for_pr!(name)
+  name ||= handoff_branches.max
+  fail!("nothing handed off from here to wait on") if name.nil?
+
+  deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + PR_WAIT_SECONDS
+  loop do
+    handoff = (summaries([name]) || []).first
+    return puts("PR: #{handoff["pr_url"]}") if handoff&.dig("pr_url")
+
+    if PR_DEAD_STAGES.include?(handoff&.dig("stage").to_s)
+      fail!("#{name} won't get a PR: #{handoff["reason"] || handoff["stage"]}")
+    end
+    if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+      fail!("#{name} has no PR after an hour: `bin/handoff --list` shows where it is")
+    end
+
+    sleep(PR_POLL_SECONDS)
+  end
+end
+
 def handoff!(title:, brief_path:)
   if ENV["FAMILIAR_BUILD_ID"].to_s != ""
     fail!("this is a Feature Builder or /q session: its work goes out with `builder-pr open`")
@@ -874,6 +904,10 @@ def handoff!(title:, brief_path:)
     puts("The branch #{name} keeps it here until it's live " \
          "(`bin/handoff --restore #{name}` puts it back).")
   end
+  pr_url = (summaries([name]) || []).first&.dig("pr_url")
+  return puts("PR: #{pr_url}") if pr_url
+
+  puts("No PR yet: `bin/handoff --wait #{name}` prints its link once the builder opens it.")
 end
 
 return unless $PROGRAM_NAME == __FILE__
@@ -882,13 +916,17 @@ Dir.chdir(git("rev-parse", "--show-toplevel"))
 title = nil
 brief_path = nil
 OptionParser.new { |opts|
-  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --pull | --restore NAME"
+  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --wait [NAME] | --pull | --tend | --restore NAME"
   opts.on("--title TITLE", "The build's name in Familiar and on its PR") { |value| title = value }
   opts.on("--file PATH", "The brief: what was done, why, and what was decided") { |value|
     brief_path = value
   }
   opts.on("--list", "What was handed off from here and hasn't shipped") {
     list!
+    exit
+  }
+  opts.on("--wait [NAME]", "Hold until a handoff (the newest) has a PR, and print it") { |value|
+    wait_for_pr!(value)
     exit
   }
   opts.on("--prune", "Delete the branches and worktrees of handoffs that are live") {
@@ -899,7 +937,7 @@ OptionParser.new { |opts|
     pull!
     exit
   }
-  opts.on("--tend", "--prune, then --pull every handoff worktree that needs no one") {
+  opts.on("--tend", "What --prune does, then --pull for every handoff worktree no one is in") {
     tend!
     exit
   }

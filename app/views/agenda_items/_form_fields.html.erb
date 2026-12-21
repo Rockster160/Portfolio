@@ -123,21 +123,23 @@
     <label>Location</label>
     <input type="text" class="add-location" autocomplete="off">
   </div>
-  <div class="ff add-arrive-early-field">
-    <label>Min early</label>
-    <input type="number" class="add-arrive-early" min="0" step="1" inputmode="numeric" value="5">
-  </div>
-  <div class="ff add-travel-by-field">
-    <label>Travel by</label>
-    <select class="add-travel-by">
-      <% TravelBy::CHOICES.each do |choice| %>
-        <option value="<%= choice %>"<%= " selected" if choice == :car %>><%= choice.to_s.titleize %></option>
-      <% end %>
-    </select>
-  </div>
+  <% if feature?(:travel) %>
+    <div class="ff add-arrive-early-field">
+      <label>Min early</label>
+      <input type="number" class="add-arrive-early" min="0" step="1" inputmode="numeric" value="5">
+    </div>
+    <div class="ff add-travel-by-field">
+      <label>Travel by</label>
+      <select class="add-travel-by">
+        <% TravelBy::CHOICES.each do |choice| %>
+          <option value="<%= choice %>"<%= " selected" if choice == :car %>><%= choice.to_s.titleize %></option>
+        <% end %>
+      </select>
+    </div>
+  <% end %>
 </div>
 
-<% if mode == :edit %>
+<% if mode == :edit && feature?(:travel) %>
   <%# Nav-address override — edit-only, and revealed by agenda.js only for an
       event that already has a location. Lets `location` stay a display name
       ("Eyebrow appointment") while the car + travel-time math use a real
@@ -172,9 +174,8 @@
 
 <%= render "agenda_items/schedule_fields", scope_name: "month-mode" %>
 
-<%# Shared-agenda only, revealed by agenda.js when the picked calendar has
-    other members. ALWAYS defaults off — checked, it briefs everyone else on
-    the agenda through their own familiar after the save lands. %>
+<%# Shared calendars only, shown by agenda.js when the picked calendar has
+    other people on it. Starts off; checked, the others get a notification. %>
 <div class="ff notify-others-field hidden">
   <label class="notify-others-toggle">
     <input type="checkbox" class="notify-others-input">

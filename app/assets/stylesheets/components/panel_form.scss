@@ -80,7 +80,7 @@
 
   // forms.scss's input[type="..."]:not(.basic, .invisi-field) out-specifies a
   // plain scoped rule, hence !important throughout.
-  input[type="text"], input[type="number"], input[type="password"], input[type="url"], input[type="date"],
+  input[type="text"], input[type="number"], input[type="password"], input[type="email"], input[type="url"], input[type="date"],
   input[type="search"], select, textarea {
     width: 100% !important;
     background: var(--panel-surface-2) !important;
@@ -198,7 +198,7 @@ html.html-ctr-app_devices {
   // An ⓘ after a label, its note shown under the row on a tap:
   // <button class="panel-info" data-panel-info>i</button><span class="panel-info-tip" hidden>…</span>
   // The note spans the nearest positioned row, so it never runs off a phone's edge.
-  .panel-setting, .panel-setting-label, .panel-buttons { position: relative; }
+  .panel-setting, .panel-setting-label, .panel-field-label, .panel-buttons { position: relative; }
   .panel-info {
     width: 20px; height: 20px; margin-left: 6px; padding: 0; flex: none; vertical-align: 1px;
     display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
@@ -292,6 +292,19 @@ html.html-ctr-app_devices {
   }
 
   .panel-hint { font-size: 13px; color: var(--panel-text-3); margin-top: 6px; }
+  // A value shown where a field would be, for something that can't be changed here.
+  .panel-static { margin: 0 2px; font-size: 16px; color: var(--panel-text); }
+
+  // A color picker drawn as the swatch it sets, ringed so it reads as something to tap.
+  input[type="color"].panel-color {
+    appearance: none; -webkit-appearance: none; flex: none; width: 36px; height: 36px; padding: 0; margin: 0;
+    border: 2px solid var(--panel-line); border-radius: 50%; background: none; cursor: pointer;
+    box-shadow: 0 0 0 3px var(--panel-surface) inset;
+    &::-webkit-color-swatch-wrapper { padding: 0; }
+    &::-webkit-color-swatch { border: 0; border-radius: 50%; }
+    &::-moz-color-swatch { border: 0; border-radius: 50%; }
+    &:disabled { opacity: 0.4; cursor: default; }
+  }
   .panel-notice {
     background: var(--panel-surface-2); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: var(--panel-text-2);
   }
