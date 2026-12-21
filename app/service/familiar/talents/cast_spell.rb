@@ -195,7 +195,9 @@ Familiar::Talents.register(
   execute:          ->(payload, ctx) {
     since = Time.current
     unless payload[:kind].to_s == "invocation"
-      next Familiar::PostedImages.add(Familiar::Talents[:cast_sigil][:execute].call(payload, ctx), ctx, since: since)
+      cast = Familiar::Talents[:cast_sigil][:execute].call(payload, ctx)
+      cast = Familiar::OpenedSummonses.add(cast, ctx, since: since)
+      next Familiar::PostedImages.add(cast, ctx, since: since)
     end
 
     result = Familiar::Talents[:invoke_spell][:execute].call(payload, ctx)
@@ -227,6 +229,7 @@ Familiar::Talents.register(
         end
       ),
     )
+    result = Familiar::OpenedSummonses.add(result, ctx, since: since)
     Familiar::PostedImages.add(result, ctx, since: since)
   },
   # Both kinds post their own chip from `execute`.

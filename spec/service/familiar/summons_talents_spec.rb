@@ -156,6 +156,20 @@ RSpec.describe "Familiar summons talents" do
       expect(response["Comments"]).to eq("good one")
     end
 
+    # The page's colour picker holds only #rrggbb, so a filament's colour read
+    # off a photo has to arrive as a hex, and a word is sent back to be fixed.
+    it "submits a colour as #rrggbb and refuses one named in words", :aggregate_failures do
+      summons = make_summons(question: "Add Filament", options: [
+        { "type" => "color", "default" => "#000000", "question" => "Color" },
+      ])
+      form = form_for(summons)
+
+      expect(form.build_response({ "Color" => "#1E5BD8" })["Color"]).to eq("#1e5bd8")
+      expect(form.build_response({ "Color" => "1e5bd8" })["Color"]).to eq("#1e5bd8")
+      expect(form.build_response({ "Color" => "#15d" })["Color"]).to eq("#1155dd")
+      expect { form.build_response({ "Color" => "blue" }) }.to raise_error(/takes a colour as #rrggbb/)
+    end
+
     it "renders every type the page draws as that same widget in the thread" do
       options = [
         { "type" => "text", "question" => "Notes", "default" => "fine" },
