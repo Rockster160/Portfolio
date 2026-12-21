@@ -2,15 +2,19 @@
 <div class="panel-app">
   <div class="panel-page">
     <header class="panel-topbar">
-      <a class="panel-icon-btn" data-back href="<%= account_path %>" aria-label="Account">‹</a>
+      <a class="panel-icon-btn" data-back href="<%= agenda_app? ? manage_agenda_path : account_path %>" aria-label="Back">‹</a>
       <h1>App Settings</h1>
     </header>
 
-    <nav class="panel-settings panel-nav">
-      <a class="panel-nav-row" href="<%= app_hot_links_path %>">Hot links</a>
-    </nav>
+    <%# Hot links and the Familiar install are Familiar's, so they stay out of the other apps. %>
+    <% familiar_page = viewing_app.nil? || viewing_app == :familiar %>
+    <% if familiar_page %>
+      <nav class="panel-settings panel-nav">
+        <a class="panel-nav-row" href="<%= app_hot_links_path %>">Hot links</a>
+      </nav>
+    <% end %>
 
-    <% if AppDevice.install_url %>
+    <% if familiar_page && AppDevice.install_url %>
       <%= link_to "Install Arcana Familiar", AppDevice.install_url,
         class: "panel-btn panel-btn-primary panel-btn-block", target: "_blank", rel: "noopener" %>
     <% end %>
@@ -36,7 +40,7 @@
       </div>
     </div>
 
-    <% if current_user.admin? %>
+    <% if current_user.admin? && familiar_page %>
       <h2 class="panel-section-title">Install link</h2>
       <%= form_with url: install_link_app_devices_path, method: :patch do |f| %>
         <div class="panel-settings">

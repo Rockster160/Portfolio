@@ -4,19 +4,22 @@
 <div class="agendas-index-container">
   <header class="agendas-index-header">
     <a href="<%= day_path %>" class="agendas-index-back" aria-label="Back to agenda"><i class="fa fa-chevron-left"></i></a>
-    <h1 class="agendas-index-title">My Agendas</h1>
-    <a href="<%= new_agenda_path %>" class="agendas-index-new" aria-label="New agenda"><i class="fa fa-plus"></i></a>
+    <h1 class="agendas-index-title"><%= agenda_app? ? "Calendars" : "My Agendas" %></h1>
+    <a href="<%= new_agenda_path %>" class="agendas-index-new" aria-label="New calendar"><i class="fa fa-plus"></i></a>
   </header>
 
-  <%# Browser-level push opt-in — must be triggered from a user gesture. %>
-  <div class="agenda-push-status hidden"
-       data-state="loading"
-       data-test-push-url="<%= test_push_agenda_path %>">
-    <i class="fa fa-bell-o agenda-push-status-icon"></i>
-    <span class="agenda-push-status-label"></span>
-    <button type="button" class="agenda-push-test-btn hidden">Send test</button>
-    <button type="button" class="agenda-push-status-btn"></button>
-  </div>
+  <%# Browser-level push opt-in — must be triggered from a user gesture. The
+      app's notifications are the phone's own, on its device page below. %>
+  <% unless agenda_app? %>
+    <div class="agenda-push-status hidden"
+         data-state="loading"
+         data-test-push-url="<%= test_push_agenda_path %>">
+      <i class="fa fa-bell-o agenda-push-status-icon"></i>
+      <span class="agenda-push-status-label"></span>
+      <button type="button" class="agenda-push-test-btn hidden">Send test</button>
+      <button type="button" class="agenda-push-status-btn"></button>
+    </div>
+  <% end %>
 
   <%# Covers BOTH "Google revoked our tokens" and "user soft-disconnected
       this account but didn't follow through with reconnect." Both leave
@@ -29,11 +32,14 @@
     </div>
   <% end %>
 
-  <div class="agenda-connect-row-top">
-    <a href="<%= new_agenda_connection_path %>" class="agenda-connect-link">
-      <i class="fa fa-google"></i> Connect Google Calendar
-    </a>
-  </div>
+  <%# Google won't show its sign-in inside an app's web view. %>
+  <% unless agenda_app? %>
+    <div class="agenda-connect-row-top">
+      <a href="<%= new_agenda_connection_path %>" class="agenda-connect-link">
+        <i class="fa fa-google"></i> Connect Google Calendar
+      </a>
+    </div>
+  <% end %>
 
   <ul class="agendas-list">
     <% @agendas.each do |agenda| %>
@@ -54,10 +60,13 @@
             <span class="agenda-card-meta">
               <%# Count visible items for today — include phantoms (recurring
                   occurrences not yet materialized) so the number matches what
-                  the user actually sees on /agenda. %>
-              <span class="agenda-card-meta-cell">
-                <%= pluralize(agenda.visible_items_for(Date.current).size, "item") %> today
-              </span>
+                  the user actually sees on /agenda. The app opens to today, so
+                  it has no need of the count. %>
+              <% unless agenda_app? %>
+                <span class="agenda-card-meta-cell">
+                  <%= pluralize(agenda.visible_items_for(Date.current).size, "item") %> today
+                </span>
+              <% end %>
               <% unless mine %>
                 <span class="agenda-card-meta-cell agenda-card-shared">shared by <%= agenda.user.username %></span>
               <% end %>
@@ -114,7 +123,7 @@
             <div class="agenda-card-notif-axis">Recurring</div>
             <%# Google agendas only contain events; tasks/invocations never apply.
                 Hide those rows so the user isn't toggling dead controls. %>
-            <% visible_kinds = agenda.google? ? %w[event] : %w[task event invocation] %>
+            <% visible_kinds = agenda.google? ? [:event] : agenda_item_kinds %>
             <% visible_kinds.each do |kind| %>
               <div class="agenda-card-notif-kind"><%= kind.capitalize %>s</div>
               <% %w[oneoff recurring].each do |recurrence| %>
@@ -141,10 +150,20 @@
       noisy ID badge. Painted by `service_worker_register.js` from the
       live SW's broadcast; the localStorage fallback shows the last
       known value with a `.stale` indicator until the live SW confirms. %>
-  <div class="agenda-diag">
-    <span class="agenda-diag-label">Service worker</span>
-    <span class="sw-version stale" data-sw-version title="Active service worker cache version">—</span>
-  </div>
+  <nav class="agenda-settings-links" aria-label="More settings">
+    <% if @this_device %>
+      <a href="<%= app_device_path(@this_device) %>"><i class="fa fa-bell-o"></i> Notifications and widgets</a>
+    <% end %>
+    <a href="<%= agenda_account_path %>"><i class="fa fa-user-o"></i> Account</a>
+    <a href="<%= agenda_support_path %>"><i class="fa fa-question-circle-o"></i> Help</a>
+  </nav>
+
+  <% if current_user.admin? && !agenda_app? %>
+    <div class="agenda-diag">
+      <span class="agenda-diag-label">Service worker</span>
+      <span class="sw-version stale" data-sw-version title="Active service worker cache version">—</span>
+    </div>
+  <% end %>
 </div>
 
 <% content_for :after_body do %>
