@@ -119,12 +119,22 @@ RSpec.describe "A shared family calendar" do
 
       share = agenda.agenda_shares.joins(:user).find_by!(users: { email: "lisa@example.com" })
       expect(AgendaTestflightWorker).to have_received(:perform_async).with(share.id)
-      expect(response.body).to include("Adding them to the iPhone app's TestFlight")
+      expect(response.body).to include("Added lisa@example.com", "Adding them to the iPhone app")
 
       share.update!(testflight_state: :failed, testflight_note: "couldn't reach the laptop")
       post testflight_agenda_person_path(agenda, share), as: :json
       expect(share.reload.testflight_state).to eq("sending")
       expect(AgendaTestflightWorker).to have_received(:perform_async).with(share.id).twice
+    end
+
+    it "leaves TestFlight out once the site hands out the App Store's link" do
+      allow(AppDevice).to receive(:install_url).and_call_original
+      allow(AppDevice).to receive(:install_url).with(:agenda).and_return("https://apps.apple.com/app/id1")
+      admin = create(:user, role: :admin)
+      sign_in(admin)
+      AgendaMembers.new(agenda, by: admin).add!("lisa@example.com")
+
+      expect(AgendaTestflightWorker).not_to have_received(:perform_async)
     end
 
     it "says why an address was refused" do
@@ -153,7 +163,7 @@ RSpec.describe "A shared family calendar" do
       share = agenda.agenda_shares.find_by!(user: lisa)
 
       post transfer_agenda_person_path(agenda, share), as: :json
-      expect(response.body).to include("Lopez becomes lisa@example.com's once they join")
+      expect(response.body).to include("Lopez becomes lisa@example.com", "once they join")
       expect(agenda.reload.user).to eq(owner)
 
       delete logout_path

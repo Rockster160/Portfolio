@@ -70,14 +70,9 @@
         <%= f.telephone_field :phone %>
       </div>
 
-      <div class="form-field text-center">
-        <div class="checkbox-wrapper">
-          <%= f.check_box :dark_mode %>
-          <%= f.label :dark_mode do %>
-            <div class="checkbox-placeholder"></div>
-            Use dark mode?
-          <% end %>
-        </div>
+      <div class="form-field">
+        <%= f.label :dark_mode, "Appearance" %>
+        <%= f.select :dark_mode, options_for_select(User::THEMES, @user.dark_mode.to_s) %>
       </div>
 
       <div class="change-password-fields" style="margin-top: 20px;">

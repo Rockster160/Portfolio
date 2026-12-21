@@ -33,7 +33,7 @@ class AgendasController < ApplicationController
         lookahead = (params[:days].presence || 1).to_i.clamp(0, 30)
         render json: aggregate_payload(@date, lookahead: lookahead)
       }
-      format.html
+      format.html { render_app(:day) }
     end
   end
 
@@ -51,7 +51,7 @@ class AgendasController < ApplicationController
 
     respond_to do |format|
       format.json { render json: aggregate_payload(@date, lookahead: 7) }
-      format.html # shell only; list_view.js fills sections from AgendaStore
+      format.html { render_app(:list) }
     end
   end
 
@@ -61,48 +61,25 @@ class AgendasController < ApplicationController
 
   def edit; end
 
-  # Month view — renders an empty shell; `month_view.js` fills the
-  # timed-items-in-cells and `agenda_cal.js` builds the all-day banners
-  # row from AgendaStore. No per-item DB work needed at controller time.
-  # The legacy /agenda/calendar URL route-redirects to /agenda/month
-  # at the routing layer — no controller action involved on that path.
   def cal_month
     @month = parse_month(params[:month]) || current_user.perceived_today.beginning_of_month
-    @first_visible = @month.beginning_of_week(cal_week_start_day)
-    @last_visible = @month.end_of_month.end_of_week(cal_week_start_day)
-
-    @agendas = current_user.accessible_agendas.order(:sort_order, :id)
-    # Title shows whichever month the visible block belongs to (always
-    # the requested month for cal_month).
-    @focus_date = @month
+    render_app(:month)
   end
 
-  # Mac-style Calendar PWA — week time-grid. `?date=YYYY-MM-DD` picks any
-  # day in the visible week; the column it lands in is "today" visually
-  # only when the user's perceived_today is in the range.
-  #
-  # NOTE: this action no longer loads items. The view renders a data-
-  # free shell; agenda_cal.js hydrates events from AgendaStore (which
-  # boots from /agenda/sync/bootstrap + localStorage). Keeping
-  # @week_start/@agendas only so the toolbar can render the right title
-  # and the add/edit modals' agenda <select>s have their options.
-  #
-  # /calendar is the same page for a calendar on the wall (and the Calendar
-  # app): its week arrows stay on /calendar, it can be kept offline by the
-  # Hearth app, and it reloads itself after a deploy (calendar_wall.js).
+  # /calendar is the week grid on its own for a calendar on the wall: its week arrows stay on
+  # /calendar, it can be kept offline by the Hearth app, and it reloads itself after a deploy
+  # (calendar_wall.js). In the Agenda app it opens the day instead, the week being too narrow to
+  # read on a phone. /agenda/grid is the app's Week.
   def cal_week
-    @wall = request.path == calendar_path
-    # The week is the wall's view, too narrow to read on a phone.
-    return redirect_to(day_path(request.query_parameters)) if @wall && agenda_app?
+    @date = parse_date(params[:date]) || current_user.perceived_today
+    return render_app(:week) unless request.path == calendar_path
+    return redirect_to(day_path(request.query_parameters)) if agenda_app?
 
     # The week grid is drawn for a dark page, and the people a wall calendar is
     # for start in light mode, where its tiles wash out.
-    @force_dark_mode = @wall
-    @week_path = @wall ? :calendar_path : :cal_week_path
-    @date = parse_date(params[:date]) || current_user.perceived_today
+    @force_dark_mode = true
     @week_start = @date.beginning_of_week(cal_week_start_day)
     @week_end = @week_start + 6.days
-
     @agendas = current_user.accessible_agendas.order(:sort_order, :id)
     today = current_user.perceived_today
     @focus_date = today.between?(@week_start, @week_end) ? today : @week_start
@@ -206,6 +183,23 @@ class AgendasController < ApplicationController
   end
 
   private
+
+  # Day, the 7-day list, Week and Month are one page (agendas/app) that switches between them in
+  # place, so each of their addresses draws all four and shows `view`. Month's day is today when
+  # it's this month and its first otherwise, so switching to Day from another month lands in it.
+  def render_app(view)
+    today = current_user.perceived_today
+    @view = view
+    @date ||= @month.nil? || @month == today.beginning_of_month ? today : @month
+    @month ||= @date.beginning_of_month
+    @first_visible = @month.beginning_of_week(cal_week_start_day)
+    @last_visible = @month.end_of_month.end_of_week(cal_week_start_day)
+    @week_start = @date.beginning_of_week(cal_week_start_day)
+    @week_end = @week_start + 6.days
+    @week_focus = today.between?(@week_start, @week_end) ? today : @week_start
+    @agendas ||= current_user.accessible_agendas.order(:sort_order, :id)
+    render :app
+  end
 
   def ensure_default_agenda!
     current_user&.ensure_default_agenda

@@ -259,6 +259,9 @@ import { hasKeyboard } from "../support/keyboard";
     mql: null,
     scrollHandler: null,
     scrollGrid: null,
+    // Listeners other than scroll that the current binding added, so a
+    // rebind removes them instead of stacking another set.
+    unbind: null,
     // Flipped true on the first real user gesture against the grid.
     // Until then the edge loader is inert — neutralises the initial
     // layout's programmatic scroll-to-today, which would otherwise
@@ -781,6 +784,9 @@ import { hasKeyboard } from "../support/keyboard";
 
   function weekPageRoot() { return $(".agenda-cal-week-page"); }
 
+  // The calendar pane showing. The Agenda app's page holds Week and Month both, one hidden.
+  function calRoot() { return $(".agenda-cal-page:not([hidden])"); }
+
   // A tile's day comes from the column under the cursor rather than its
   // parent: an all-day chip spans several columns, and a timed event
   // split across midnight is clicked on one of its segments.
@@ -1300,6 +1306,7 @@ import { hasKeyboard } from "../support/keyboard";
       const date = cell.dataset.date;
       if (!date) return;
       e.preventDefault();
+      if (window.AgendaViews?.go(`/agenda?date=${date}`)) return;
       window.location.assign(`/agenda?date=${date}`);
     });
 
@@ -1498,29 +1505,37 @@ import { hasKeyboard } from "../support/keyboard";
     return btn;
   }
 
+  // Three passes over every cell (clear, measure, write) rather than one
+  // per cell: a phone's stack holds several months, and interleaving the
+  // class writes with the measuring forced a fresh layout for each cell.
+  // An item counts as hidden when it reaches into the space the "N more"
+  // line takes, since showing that line is what squeezes it out.
+  const OVERFLOW_LINE_PX = 13;
+
   function recountMonthOverflow(root) {
-    $$(".cal-month-cell", root).forEach((cell) => {
-      const container = cell.querySelector("[data-items-container]");
-      const overflow = cell.querySelector(".cal-month-overflow");
-      if (!container || !overflow) return;
+    const cells = $$(".cal-month-cell", root).map((cell) => ({
+      container: cell.querySelector("[data-items-container]"),
+      overflow: cell.querySelector(".cal-month-overflow"),
+    })).filter((cell) => cell.container && cell.overflow);
+
+    cells.forEach(({ container }) => {
+      container.querySelectorAll(".is-clipped").forEach((it) => it.classList.remove("is-clipped"));
+    });
+
+    const counted = cells.map(({ container, overflow }) => {
       const items = Array.from(container.children).filter((c) => !c.classList.contains("hidden-by-filter"));
-      items.forEach((it) => it.classList.remove("is-clipped"));
-      const containerRect = container.getBoundingClientRect();
-      let hidden = 0;
-      items.forEach((it) => {
-        const r = it.getBoundingClientRect();
-        if (r.bottom > containerRect.bottom + 0.5) {
-          it.classList.add("is-clipped");
-          hidden++;
-        }
-      });
-      if (hidden > 0) {
-        overflow.textContent = `${hidden} more`;
-        overflow.classList.remove("hidden");
-      } else {
-        overflow.textContent = "";
-        overflow.classList.add("hidden");
-      }
+      const bottom = container.getBoundingClientRect().bottom + 0.5;
+      const bottoms = items.map((it) => it.getBoundingClientRect().bottom);
+      if (!bottoms.some((b) => b > bottom)) return { overflow, clipped: [] };
+      const clipped = items.filter((_it, i) => bottoms[i] > bottom - OVERFLOW_LINE_PX);
+      return { overflow, clipped };
+    });
+
+    counted.forEach(({ overflow, clipped }) => {
+      clipped.forEach((it) => it.classList.add("is-clipped"));
+      const text = clipped.length > 0 ? `${clipped.length} more` : "";
+      if (overflow.textContent !== text) overflow.textContent = text;
+      overflow.classList.toggle("hidden", clipped.length === 0);
     });
   }
 
@@ -1701,7 +1716,7 @@ import { hasKeyboard } from "../support/keyboard";
       repaintPending = true;
       requestAnimationFrame(() => {
         repaintPending = false;
-        const r = $(".agenda-cal-page");
+        const r = calRoot();
         if (!r) return;
         if (r.classList.contains("agenda-cal-week-page")) buildWeekBlocks(r);
         else if (r.classList.contains("agenda-cal-month-page")) {
@@ -2816,7 +2831,7 @@ import { hasKeyboard } from "../support/keyboard";
     if (nowTickInstalled) return;
     nowTickInstalled = true;
     setInterval(() => {
-      const r = $(".agenda-cal-week-page");
+      const r = $(".agenda-cal-week-page:not([hidden])");
       if (r) updateNowLine(r);
     }, 60_000);
   }
@@ -2927,7 +2942,7 @@ import { hasKeyboard } from "../support/keyboard";
   // converted to AgendaStore, this can promote to pure client-side
   // too.
   function navigateClientSide(url) {
-    const root = $(".agenda-cal-page");
+    const root = calRoot();
     if (!root) { window.location.assign(url); return; }
 
     const isWeekTarget = isWeekPath(url.pathname);
@@ -2951,7 +2966,8 @@ import { hasKeyboard } from "../support/keyboard";
       return;
     }
 
-    // Cross-view (or unknown target): fall back to a real navigation.
+    // Another view: the Agenda app switches to it in place, anywhere else it's a page load.
+    if (window.AgendaViews?.go(url.href)) return;
     window.location.assign(url.href);
   }
 
@@ -3178,6 +3194,7 @@ import { hasKeyboard } from "../support/keyboard";
     grid.dataset.monthStart = firstVisibleISO;
     grid.dataset.monthEnd = lastVisibleISO;
     root.dataset.currentDate = `${monthISO}-01`;
+    root.dataset.visibleMonth = monthISO;
 
     // Replace the weekday header row text (still 7 columns starting
     // Monday). Keeps existing DOM nodes — just rewrites textContent so
@@ -3223,48 +3240,36 @@ import { hasKeyboard } from "../support/keyboard";
   // MOBILE MONTH VIEW (iOS-style continuous scroll, both directions)
   // ============================================================
   // Below the mobile breakpoint, the month view is a continuous
-  // vertical stack of months. Activate seeds just three blocks:
-  //   - 1 prior month  (one month of back-context)
-  //   - the center     (server-rendered current month)
-  //   - 1 next month   (smooths the first forward-scroll)
-  // Scroll is infinite in BOTH directions — the edge loader appends
-  // or prepends one month at a time as the user approaches either
-  // end. The seeded window is only a head start, not a limit.
+  // vertical stack of months, scrolled through like the phone's own
+  // calendar. Scrolling is the only month navigation there: the prev/next
+  // arrows are hidden at this breakpoint (agenda_cal.scss).
   //
-  // Scrolling is the ONLY month navigation on mobile: the prev/next
-  // arrows are hidden at this breakpoint (agenda_cal.scss). A
-  // forward-only stack therefore meant the view could be scrolled
-  // into a month with no way back short of the Today button, which
-  // is what made the current month unreachable.
-  //
-  // Prepending used to drift, hence the earlier removal. The cause
-  // was compensating with a `scrollHeight` delta: scrollHeight is
-  // floored at clientHeight, so it understates the inserted height
-  // whenever the stack is shorter than the viewport, and it can't
-  // account for cells that grow later when the async range load
-  // lands. `keepInPlace` pins a real element's viewport offset
-  // instead and re-applies once layout has settled, which is exact
-  // in both cases.
-  //
-  // Three guards protect the loader from cascading:
-  //   - userInteracted gate: inert until the user has actually
-  //     touched / wheel'd / scrolled the grid. The initial layout's
-  //     programmatic scroll-to-today never triggers loads.
-  //   - timestamp cooldown (LOAD_COOLDOWN_MS): at most one load per
-  //     window of time, no matter how many scroll events queue.
-  //     Stops the "phone-down self-scrolling" cascade.
-  //   - one block per fire: keeps each load's JS work bounded.
-  const MOBILE_INITIAL_PRIOR = 1;
-  const MOBILE_INITIAL_NEXT = 1;
+  // What keeps the reading position still:
+  //   - Every week row is the same fixed height on phones (agenda_cal.scss),
+  //     so events arriving from the store never change a row's height and
+  //     nothing above the viewport can grow and push the page down.
+  //   - The month opens where the server drew it, its first week under the
+  //     weekday header, and the months seeded above it are compensated for
+  //     in the same task, before anything paints.
+  //   - Months are only ever ADDED ABOVE the viewport while the grid is at
+  //     rest: no finger down and no scroll event for IDLE_MS. Moving
+  //     scrollTop during a fling kills WebKit's momentum and jumps the page,
+  //     which is the finicky, place-losing scroll this replaces. With
+  //     PREPEND_RUNWAY_PX of months kept above, a fling runs out of earlier
+  //     months only at the very top, where it would have stopped anyway.
+  //   - Months added BELOW never move anything on screen, so they load as
+  //     the user scrolls, gated on a real gesture and a cooldown so a
+  //     backlog of scroll events can't cascade into runaway loads.
+  const MOBILE_INITIAL_PRIOR = 2;
+  const MOBILE_INITIAL_NEXT = 3;
   const EDGE_THRESHOLD_PX = 1500;
+  const PREPEND_RUNWAY_PX = 2500;
   const LOAD_COOLDOWN_MS = 250;
+  const IDLE_MS = 180;
 
   // Pin `el`'s position in the viewport across a mutation. Measure
-  // before, call the returned fn after — it corrects scrollTop by
-  // however far `el` moved. Safe to call the fn more than once: it
-  // always compares against the ORIGINAL offset, so a later call
-  // undoes drift introduced after the first correction (cells above
-  // the viewport growing when their items arrive from the store).
+  // before, call the returned fn after: it corrects scrollTop by however
+  // far `el` moved.
   function keepInPlace(grid, el) {
     const before = el.getBoundingClientRect().top;
     return () => {
@@ -3273,8 +3278,16 @@ import { hasKeyboard } from "../support/keyboard";
     };
   }
 
+  // The weekday header is sticky inside the grid, so "the top" of the
+  // readable area is its bottom edge.
+  function monthReadingTop(grid) {
+    const weekdaysH = grid.querySelector(".cal-month-weekdays")?.getBoundingClientRect().height || 0;
+    return grid.getBoundingClientRect().top + weekdaysH;
+  }
+
   function activateMobileMonthInfinite(root) {
-    if (!root) return;
+    // A hidden pane has nothing to measure; showing it activates it then.
+    if (!root || root.hidden) return;
     const grid = root.querySelector(".cal-month-grid");
     const stack = grid && grid.querySelector("[data-month-stack]");
     if (!grid || !stack) return;
@@ -3303,10 +3316,6 @@ import { hasKeyboard } from "../support/keyboard";
     const centerISO = center.dataset.monthIso;
     if (!centerISO) return;
 
-    // Build the initial sibling window in a detached fragment first,
-    // then insert in two batches. Tiny initial range keeps the first
-    // paint fast; the edge loader extends the stack in whichever
-    // direction the user scrolls.
     const priorFrag = document.createDocumentFragment();
     for (let i = MOBILE_INITIAL_PRIOR; i >= 1; i--) {
       const b = buildMonthBlockNode(addMonthsISO(centerISO, -i));
@@ -3317,60 +3326,26 @@ import { hasKeyboard } from "../support/keyboard";
       const b = buildMonthBlockNode(addMonthsISO(centerISO, +i));
       if (b) nextFrag.appendChild(b);
     }
-
-    // Bulk insert. The prior fragment goes above the center, so pin
-    // the center in place across the insert — otherwise the months
-    // we just added above shove it down the viewport.
-    const restoreCenter = keepInPlace(grid, center);
     stack.insertBefore(priorFrag, center);
-    restoreCenter();
-
     const downLoader = stack.querySelector('[data-month-loader="down"]');
     if (downLoader) stack.insertBefore(nextFrag, downLoader);
     else stack.appendChild(nextFrag);
 
-    // Single post-mutation pass: extend window markers, fire seed
-    // hydration + banner layout + overflow counts. Items hydrate from
-    // the store; AgendaSync.ensureRangeLoaded backfills any missing
-    // history asynchronously and the existing store subscriber
-    // re-renders cells when data arrives.
     expandGridRangeMarkers(grid);
     repaintAfterMutation(grid);
 
-    // Anchor on today after layout settles. Two rAFs: first lets the
-    // notify-driven cell renders paint; second is when measurements
-    // are stable. We do NOT keep adjusting scrollTop after this — any
-    // further scroll motion is the user's, not ours.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        // Anchor on today ONLY when the center block IS today's month.
-        // The seeded siblings mean today's cell is usually somewhere in
-        // the stack even when the user asked for a different month
-        // (`?month=`, a prev/next click, a jump-to-created-event), and
-        // anchoring on it there would silently drag them back to the
-        // current month — the requested month would flash and vanish.
-        const todayISO = toISO(new Date());
-        const todayCell = (centerISO === todayMonthISO())
-          ? grid.querySelector(`.cal-month-cell[data-date="${cssEscape(todayISO)}"]`)
-          : null;
-        const gridRect = grid.getBoundingClientRect();
-        const weekdaysH = grid.querySelector(".cal-month-weekdays")?.getBoundingClientRect().height || 32;
-        let target;
-        if (todayCell) {
-          const cellRect = todayCell.getBoundingClientRect();
-          target = grid.scrollTop + (cellRect.top - gridRect.top) - weekdaysH - 8;
-        } else {
-          // Same `- weekdaysH` as the today branch: the weekday row is
-          // `position: sticky; top: 0` inside the grid, so aligning the
-          // block flush with the grid's top edge would park its first
-          // week underneath it.
-          const centerRect = center.getBoundingClientRect();
-          target = grid.scrollTop + (centerRect.top - gridRect.top) - weekdaysH - 8;
-        }
-        grid.scrollTop = Math.max(0, target);
-        bindMobileObservers(root, grid, stack);
-      });
-    });
+    // Open on the month's first week, right under the weekday header,
+    // which is where the server drew it. Measured and set in this same
+    // task, so the months just added above never show.
+    grid.scrollTop += center.getBoundingClientRect().top - monthReadingTop(grid);
+    // A month whose today sits below the fold scrolls just far enough to
+    // show it.
+    const todayCell = (centerISO === todayMonthISO())
+      ? center.querySelector(`.cal-month-cell[data-date="${cssEscape(toISO(new Date()))}"]`)
+      : null;
+    const below = todayCell ? todayCell.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom : 0;
+    if (below > 0) grid.scrollTop += below;
+    bindMobileObservers(root, grid, stack);
   }
 
   function isMobileMonthView() {
@@ -3399,6 +3374,10 @@ import { hasKeyboard } from "../support/keyboard";
       mobileInfinite.scrollHandler = null;
       mobileInfinite.scrollGrid = null;
     }
+    if (mobileInfinite.unbind) {
+      mobileInfinite.unbind();
+      mobileInfinite.unbind = null;
+    }
     mobileInfinite.observed = false;
   }
 
@@ -3416,10 +3395,10 @@ import { hasKeyboard } from "../support/keyboard";
     return block;
   }
 
-  // Backward counterpart. Everything the user is currently reading sits
-  // BELOW the insertion point, so the whole viewport would jump by the
-  // new block's height without compensation — pin the old first block
-  // and correct scrollTop by exactly how far it moved.
+  // Backward counterpart. Everything the user is reading sits BELOW the
+  // insertion point, so pin the old first block and correct scrollTop by
+  // exactly how far it moved. Only ever called with the grid at rest (see
+  // bindMobileObservers), and exact because rows are a fixed height.
   function prependMonthBlock(grid, monthISO) {
     const stack = grid.querySelector("[data-month-stack]");
     if (!stack) return null;
@@ -3434,25 +3413,6 @@ import { hasKeyboard } from "../support/keyboard";
     restore();
     expandGridRangeMarkers(grid);
     repaintAfterMutation(grid);
-
-    // repaintAfterMutation kicks off an async range load. When those
-    // items land, the cells we just inserted above the viewport grow and
-    // push the reading position down again — re-run the same correction
-    // once layout has settled. This is the drift that sank the previous
-    // scrollHeight-delta implementation.
-    //
-    // Guarded on scrollTop being untouched: content growing above the
-    // viewport moves elements WITHOUT moving scrollTop, so an unchanged
-    // scrollTop means the shift was ours to correct. A changed one means
-    // the user scrolled in the interim, and correcting then would drag
-    // them backwards mid-gesture.
-    const settled = grid.scrollTop;
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (grid.scrollTop !== settled) return;
-        restore();
-      });
-    });
     return block;
   }
 
@@ -3517,6 +3477,8 @@ import { hasKeyboard } from "../support/keyboard";
       if (!titleEl || !block) return;
       const iso = block.dataset.monthIso;
       if (!iso) return;
+      // The month being read, which agenda/views.js carries over to another view.
+      root.dataset.visibleMonth = iso;
       const txt = formatMonthShort(iso);
       if (titleEl.textContent !== txt) titleEl.textContent = txt;
     };
@@ -3543,61 +3505,58 @@ import { hasKeyboard } from "../support/keyboard";
       return allBlocks[allBlocks.length - 1] || null;
     };
 
-    // User-interaction gate. Initial layout's programmatic scroll-to-
-    // today fires scroll events too; without this the loader would
-    // see "near the bottom" on first frame and immediately start
-    // appending months the user never asked for.
+    // Appends wait for a real gesture: a programmatic scroll on open
+    // fires scroll events too, and shouldn't read as "near the bottom".
     mobileInfinite.userInteracted = false;
+    let touching = false;
+    let idleTimer = null;
     const markInteracted = () => { mobileInfinite.userInteracted = true; };
-    ["wheel", "touchstart", "pointerdown", "keydown"].forEach((evt) => {
+    const onTouchStart = () => { touching = true; markInteracted(); };
+    const onTouchEnd = () => { touching = false; scheduleIdle(); };
+    ["wheel", "pointerdown", "keydown"].forEach((evt) => {
       grid.addEventListener(evt, markInteracted, { passive: true, once: true });
     });
+    grid.addEventListener("touchstart", onTouchStart, { passive: true });
+    grid.addEventListener("touchend", onTouchEnd, { passive: true });
+    grid.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
-    const maybeLoadEdge = () => {
+    const maybeAppend = () => {
       if (!mobileInfinite.userInteracted) return;
       if (mobileInfinite.loading) return;
       const now = performance.now();
       if (now - mobileInfinite.lastLoadAt < LOAD_COOLDOWN_MS) return;
-
-      // Whichever edge the user is near. Top wins when BOTH match —
-      // which happens only while the stack is shorter than 2× the
-      // threshold, i.e. the first couple of loads after activate.
-      // Back-context is the direction with no other affordance on
-      // mobile, so it gets priority; forward loading resumes a cycle
-      // or two later, hidden behind the down-loader's 1500px of
-      // runway. Prepends are self-limiting: each one pushes scrollTop
-      // down by the block's own height (see `keepInPlace`), so
-      // `nearTop` stops matching on its own. Nothing to cap.
-      const nearTop = grid.scrollTop < EDGE_THRESHOLD_PX;
       const distToBottom = grid.scrollHeight - (grid.scrollTop + grid.clientHeight);
-      const nearBottom = distToBottom < EDGE_THRESHOLD_PX;
-      if (!nearTop && !nearBottom) return;
-
+      if (distToBottom >= EDGE_THRESHOLD_PX) return;
       const blocks = $$("[data-month-block]", stack);
       if (blocks.length === 0) return;
 
-      // ONE block per fire — bounds the JS work to ~30ms so the
-      // thread stays responsive. The cooldown caps load frequency
-      // at 1/250ms ≈ 4 months/sec, comfortably above any natural
-      // inertial-scroll velocity (~600px/month × 4 = 2400 px/sec).
       mobileInfinite.loading = true;
       mobileInfinite.lastLoadAt = now;
       try {
-        if (nearTop) {
-          prependMonthBlock(grid, addMonthsISO(blocks[0].dataset.monthIso, -1));
-        } else {
-          appendMonthBlock(grid, addMonthsISO(blocks[blocks.length - 1].dataset.monthIso, +1));
-        }
+        appendMonthBlock(grid, addMonthsISO(blocks[blocks.length - 1].dataset.monthIso, +1));
       } finally { mobileInfinite.loading = false; }
     };
 
+    // At rest, keep PREPEND_RUNWAY_PX of earlier months above the
+    // viewport, one month per pass so each pass stays short.
+    const prependWhileIdle = () => {
+      idleTimer = null;
+      if (touching || mobileInfinite.scrollGrid !== grid) return;
+      if (grid.scrollTop >= PREPEND_RUNWAY_PX) return;
+      const first = stack.querySelector("[data-month-block]");
+      if (!first) return;
+      prependMonthBlock(grid, addMonthsISO(first.dataset.monthIso, -1));
+      scheduleIdle();
+    };
+    function scheduleIdle() {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(prependWhileIdle, IDLE_MS);
+    }
+
     let scrollScheduled = false;
     const onScroll = () => {
-      // Title tracker FIRST + try/catch around the loader. If
-      // maybeLoadEdge ever throws (a subscriber error inside
-      // repaintAfterMutation, etc.) we must not lose the title
-      // update — the user notices a stale title immediately, but a
-      // missing edge-load is a degraded-but-recoverable state.
+      // Title tracker first, and the loader in a try, so a throw while
+      // loading a month never leaves the title stale.
       if (!scrollScheduled) {
         scrollScheduled = true;
         requestAnimationFrame(() => {
@@ -3606,13 +3565,21 @@ import { hasKeyboard } from "../support/keyboard";
           catch (e) { console.error("[mobileInfinite] title update failed", e); }
         });
       }
-      try { maybeLoadEdge(); }
+      try { maybeAppend(); }
       catch (e) { console.error("[mobileInfinite] edge load failed", e); }
+      scheduleIdle();
     };
 
     grid.addEventListener("scroll", onScroll, { passive: true });
     mobileInfinite.scrollHandler = onScroll;
     mobileInfinite.scrollGrid = grid;
+    mobileInfinite.unbind = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      grid.removeEventListener("touchstart", onTouchStart);
+      grid.removeEventListener("touchend", onTouchEnd);
+      grid.removeEventListener("touchcancel", onTouchEnd);
+    };
+    scheduleIdle();
 
     // Initial paint — covers the case where the activate scroll-to-
     // today landed in a non-server-month, so the toolbar title shouldn't
@@ -3622,20 +3589,21 @@ import { hasKeyboard } from "../support/keyboard";
     mobileInfinite.observed = true;
   }
 
-  // Smooth-scroll the cell whose data-date matches `dateISO` into view.
-  // Used by the Today button on mobile (where prev/next are hidden and
-  // scrolling IS the navigation). Falls back to a renderMonthFor if the
-  // requested date isn't currently in any rendered block.
+  // Smooth-scroll to the month holding `dateISO`, its first week under
+  // the weekday header the way the month opens, and further only if that
+  // leaves the day below the fold. Used on mobile, where scrolling IS the
+  // navigation, by the Today button and by a jump to a just-made event.
+  // False when that month isn't in the stack, for the caller to rebuild.
   function scrollMonthToDate(root, dateISO) {
     const grid = root.querySelector(".cal-month-grid");
     if (!grid) return false;
-    const cell = grid.querySelector(`.cal-month-cell[data-date="${cssEscape(dateISO)}"]`);
-    if (!cell) return false;
-    const gridRect = grid.getBoundingClientRect();
-    const cellRect = cell.getBoundingClientRect();
-    const weekdaysH = grid.querySelector(".cal-month-weekdays")?.getBoundingClientRect().height || 32;
-    const target = grid.scrollTop + (cellRect.top - gridRect.top) - weekdaysH - 8;
-    grid.scrollTo({ top: target, behavior: "smooth" });
+    const cell = grid.querySelector(`.cal-month-cell[data-date="${cssEscape(dateISO)}"]:not(.other-month)`);
+    const block = cell?.closest("[data-month-block]");
+    if (!block) return false;
+    let target = grid.scrollTop + block.getBoundingClientRect().top - monthReadingTop(grid);
+    const below = cell.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom - (target - grid.scrollTop);
+    if (below > 0) target += below;
+    grid.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
     return true;
   }
 
@@ -3759,22 +3727,6 @@ import { hasKeyboard } from "../support/keyboard";
       navigateClientSide(url);
     });
 
-    // popstate: browser back/forward needs to re-render against the
-    // restored URL. Without this, hitting Back after a client-side jump
-    // updates the URL but leaves the grid pinned on the previous
-    // week/month.
-    window.addEventListener("popstate", () => {
-      const onWeek = root.classList.contains("agenda-cal-week-page");
-      const onMonth = root.classList.contains("agenda-cal-month-page");
-      const params = new URLSearchParams(window.location.search);
-      if (onWeek) {
-        const targetISO = params.get("date") || logicalDateISO(new Date(), 3);
-        renderWeekFor(root, targetISO);
-      } else if (onMonth) {
-        const targetMonthISO = params.get("month") || todayMonthISO();
-        renderMonthFor(root, targetMonthISO);
-      }
-    });
   }
 
   // ============================================================
@@ -4183,7 +4135,7 @@ import { hasKeyboard } from "../support/keyboard";
   let calRebuildInFlight = false;
   window.__rebuildAgendaCalLocal = function () {
     if (calRebuildInFlight) return;
-    const root = $(".agenda-cal-page");
+    const root = calRoot();
     if (!root) return;
     calRebuildInFlight = true;
     try {
@@ -4206,7 +4158,7 @@ import { hasKeyboard } from "../support/keyboard";
   // the submit path can call `window.__agendaJumpToDate(epochSec)`
   // without caring which surface it's on.
   function installCalJumpHook(root) {
-    window.__agendaJumpToDate = (epochSec) => {
+    const jumpToDate = (epochSec) => {
       if (!epochSec) return;
       const d = new Date(Number(epochSec) * 1000);
       const isoDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -4227,9 +4179,14 @@ import { hasKeyboard } from "../support/keyboard";
         })();
         if (currentMonthMatches) return;
         history.pushState(null, "", url);
+        // A phone's stack usually holds the month already; scrolling to
+        // it keeps the user's place instead of rebuilding around it.
+        if (isMobileMonthView() && scrollMonthToDate(root, isoDate)) return;
         renderMonthFor(root, monthISO);
       }
     };
+    if (window.AgendaViews) window.AgendaViews.register(root, { jumpToDate });
+    else window.__agendaJumpToDate = jumpToDate;
   }
 
   function runRefresh() {
@@ -4248,7 +4205,7 @@ import { hasKeyboard } from "../support/keyboard";
       refreshInFlight = null;
     }
     if (refreshInFlight) return;
-    const root = $(".agenda-cal-page");
+    const root = calRoot();
     if (!root) return;
     refreshInFlightAt = Date.now();
     const url = window.location.pathname + window.location.search;
@@ -4455,10 +4412,47 @@ import { hasKeyboard } from "../support/keyboard";
   // ============================================================
   // ENTRY
   // ============================================================
+  // Week and Month may both be on the page, as panes of the Agenda app (agenda/views.js). The
+  // one showing starts now; a hidden one, which has no size to lay out against, the first time
+  // it's shown. Shown again, or reached through back and forward, it comes to the address.
+  function showFromURL(root) {
+    const week = root.classList.contains("agenda-cal-week-page");
+    if (!root.hasAttribute("data-cal-bound")) {
+      if (week) initWeekView(root);
+      else initMonthView(root);
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (week) {
+      const grid = $(".cal-week-grid", root);
+      const dayStart = Number(grid?.dataset?.dayStartHour) || 3;
+      const target = params.get("date") || logicalDateISO(new Date(), dayStart);
+      if (mondayOf(target) !== grid?.dataset?.weekStart) {
+        renderWeekFor(root, target);
+        return;
+      }
+      buildWeekBlocks(root);
+      updateStickyOffsets(root);
+      updateTodayBtnState(root, dayStart);
+      return;
+    }
+    // A phone's month keeps the place it was scrolled to while it's still on the month asked for.
+    const target = params.get("month") || todayMonthISO();
+    const showing = root.dataset.visibleMonth || (root.dataset.currentDate || "").slice(0, 7);
+    if (showing !== target) {
+      renderMonthFor(root, target);
+      return;
+    }
+    rehydrateMonthSeedsFromStore(root);
+    layoutMonthBanners(root);
+    recountMonthOverflow(root);
+    updateTodayBtnState(root, 3);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
-    const monthRoot = $(".agenda-cal-month-page");
-    const weekRoot = $(".agenda-cal-week-page");
-    if (monthRoot) initMonthView(monthRoot);
-    if (weekRoot) initWeekView(weekRoot);
+    $$(".agenda-cal-page").forEach((root) => {
+      root.addEventListener("agenda:shown", () => showFromURL(root));
+      if (!root.hidden) showFromURL(root);
+    });
   });
 })();

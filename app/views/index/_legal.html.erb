@@ -1,0 +1,23 @@
+<%# The frame around a privacy policy or support page. In one of the apps it's an app screen:
+    a bar that stays at the top with the way back and the title. In a browser it's a plain page,
+    which has the browser's own back. %>
+<% content_for :title, title %>
+<% if viewing_app %>
+  <% back = (current_user&.confirmed? ? (agenda_app? ? manage_agenda_path : root_path) : app_login_path) %>
+  <div class="panel-app">
+    <div class="panel-page legal-app-page">
+      <header class="panel-topbar">
+        <a class="panel-icon-btn" href="<%= back %>" data-back aria-label="Back">‹</a>
+        <h1><%= title %></h1>
+      </header>
+      <div class="legal-page legal-in-app">
+        <%= yield %>
+      </div>
+    </div>
+  </div>
+<% else %>
+  <div class="wide-container legal-page">
+    <h1><%= title %></h1>
+    <%= yield %>
+  </div>
+<% end %>

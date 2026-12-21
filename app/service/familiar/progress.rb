@@ -123,7 +123,7 @@ module Familiar
 
       # Automations
       cast_spell:              "Casting that spell",
-      cast_sigil:              "Casting that sigil",
+      cast_sigil:              "Casting that spell",
       invoke_spell:            "Casting that spell",
       run_ritual:              "Running the ritual",
       save_ritual:             "Saving the ritual",
