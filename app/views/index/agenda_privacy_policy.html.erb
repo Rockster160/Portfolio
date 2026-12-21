@@ -1,0 +1,60 @@
+<% content_for :title, "Agenda Privacy Policy" %>
+<div class="wide-container legal-page">
+  <%= render "index/agenda_back" %>
+  <h1>Agenda Privacy Policy</h1>
+  <p class="legal-updated">Last updated December 21, 2026</p>
+
+  <p>
+    This policy covers what Ardesian, LLC ("we", "us") collects when you use Agenda, the iPhone app
+    for a shared calendar on ardesian.com. The rest of the site is covered by the
+    <%= link_to "full Privacy Policy", privacy_policy_path %>.
+  </p>
+
+  <p>
+    We use your information only to run your calendars. We don't sell it, use it for advertising,
+    or track you across other apps or websites.
+  </p>
+
+  <h2>What we collect</h2>
+  <ul>
+    <li><strong>Your account:</strong> your username, your password, stored as a one-way hash so we
+      can't see it, and your email if you add one, which is used to reset your password and lets
+      people add you to their calendars.</li>
+    <li><strong>Your calendars:</strong> the events you add, with their times, places and notes, who
+      is on each calendar, and the answers to events people are asked to.</li>
+    <li><strong>The app:</strong> your phone's name, model, iOS version, app version and time zone,
+      so you can see and sign out your devices, and a push token to send notifications if you allow
+      them.</li>
+    <li><strong>Logs:</strong> standard request logs, including your IP address and the time, which
+      we use to keep the site secure and fix problems.</li>
+  </ul>
+
+  <h2>Who sees it</h2>
+  <p>
+    The people on a calendar see its events and can change them as you've allowed. Nothing else in
+    your account is shown to them. We only look at your data to fix something, when you ask for
+    help, or when the law requires it.
+  </p>
+  <p>
+    Apple delivers the app's notifications, and Amazon Web Services sends the site's email.
+  </p>
+
+  <h2>Deleting your data</h2>
+  <p>
+    In Agenda, tap the cog, then <strong>Account</strong>, then <strong>Delete account</strong>. Your
+    account and everything in it are deleted right away, and drop out of our backups as they're
+    replaced. Calendars other people are on stay with them.
+  </p>
+
+  <h2>Children</h2>
+  <p>
+    Agenda isn't intended for children under 13, and we don't knowingly collect their personal
+    information.
+  </p>
+
+  <h2>Contact us</h2>
+  <p>
+    Questions about this policy? Email <%= mail_to "contact@ardesian.com" %> or visit
+    <%= link_to "Agenda Support", agenda_support_path %>.
+  </p>
+</div>

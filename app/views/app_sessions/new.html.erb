@@ -25,9 +25,13 @@
     <% end %>
 
     <div class="panel-links">
-      <%= link_to "Don't have an account?", register_path, target: "_blank", rel: "noopener" %>
-      <%= link_to "Privacy Policy", privacy_policy_path %>
-      <%= link_to "Support", support_path %>
+      <%= link_to "Forgot password?", app_password_path(app_device_query) %>
     </div>
+
+    <div class="panel-buttons panel-gap">
+      <%= link_to "Create an account", app_signup_path(app_device_query),
+        class: "panel-btn panel-btn-block panel-btn-lg" %>
+    </div>
+    <%= render "app_sessions/legal_links", app: @app %>
   </div>
 </div>

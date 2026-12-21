@@ -1,13 +1,10 @@
 require "rails_helper"
 
-# The "Notify others" opt-in: a checked box on a SHARED agenda enqueues the
-# cross-user Familiar briefing after a successful save; unchecked / absent, or a
-# solo agenda, never does.
+# The "Notify others" opt-in: a checked box on a shared calendar tells the
+# others after a successful save; unchecked, absent, or a solo calendar never does.
 RSpec.describe "Agenda 'Notify others' opt-in" do
   let(:user)    { create(:user) }
   let(:partner) { create(:user) }
-
-  before { Conversation.create!(user: partner, mode: :familiar, name: "Familiar") }
 
   describe AgendaItemsController, type: :controller do
     let!(:shared) { create(:agenda, user: user) }
@@ -31,16 +28,16 @@ RSpec.describe "Agenda 'Notify others' opt-in" do
       }, format: :json
     end
 
-    it "enqueues the briefing when checked on a shared agenda" do
-      expect(AgendaNotifyOthersWorker).to receive(:perform_in).with(
-        instance_of(ActiveSupport::Duration), "AgendaItem", instance_of(Integer), user.id, "created"
+    it "enqueues the notification when checked on a shared agenda" do
+      expect(AgendaNotifyOthersWorker).to receive(:perform_async).with(
+        "AgendaItem", instance_of(Integer), user.id, "created"
       )
       create_item(shared, notify: true)
       expect(response).to have_http_status(:ok)
     end
 
     it "does not enqueue when unchecked, absent, or on a solo agenda" do
-      expect(AgendaNotifyOthersWorker).not_to receive(:perform_in)
+      expect(AgendaNotifyOthersWorker).not_to receive(:perform_async)
       create_item(shared, notify: false)
       create_item(shared, notify: nil)
       create_item(solo, notify: true)
@@ -51,8 +48,8 @@ RSpec.describe "Agenda 'Notify others' opt-in" do
         :agenda_item, agenda: shared, kind: :event,
         start_at: Time.current, end_at: 1.hour.from_now, name: "Coffee"
       )
-      expect(AgendaNotifyOthersWorker).to receive(:perform_in).with(
-        anything, "AgendaItem", item.id, user.id, "updated"
+      expect(AgendaNotifyOthersWorker).to receive(:perform_async).with(
+        "AgendaItem", item.id, user.id, "updated"
       )
       patch :update, params: {
         id:          item.id,
@@ -69,9 +66,9 @@ RSpec.describe "Agenda 'Notify others' opt-in" do
       AgendaShare.create!(agenda: shared, user: partner, permission: :editor)
     end
 
-    it "enqueues an AgendaSchedule briefing when checked on a shared agenda" do
-      expect(AgendaNotifyOthersWorker).to receive(:perform_in).with(
-        anything, "AgendaSchedule", instance_of(Integer), user.id, "created"
+    it "enqueues an AgendaSchedule notification when checked on a shared agenda" do
+      expect(AgendaNotifyOthersWorker).to receive(:perform_async).with(
+        "AgendaSchedule", instance_of(Integer), user.id, "created"
       )
       post :create, params: {
         agenda_schedule: {

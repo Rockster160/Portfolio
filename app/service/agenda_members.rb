@@ -82,7 +82,7 @@ class AgendaMembers
   def find_or_invite_by_email(email)
     raise Refused, "#{email} isn't an email address" unless email.match?(URI::MailTo::EMAIL_REGEXP)
 
-    found = User.where("LOWER(email) = ?", email).where.not(role: :guest).first
+    found = User.by_email(email).first
     return found if found
 
     user = User.new(email: email)

@@ -70,4 +70,4 @@ android/local.properties
 # to a Capistrano linked dir on the server, so a 5 MB binary per release never
 # enters git history.
 public/hearth_app/
-public/calendar_app/
+public/agenda_app/

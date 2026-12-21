@@ -76,7 +76,8 @@ RSpec.describe AgendasController, type: :controller do
 
       expect(response).to be_successful
       body = response.body
-      %w[task event invocation].each { |kind| expect(body).to include(%(data-completed-kind="#{kind}")) }
+      %w[task event].each { |kind| expect(body).to include(%(data-completed-kind="#{kind}")) }
+      expect(body).not_to include(%(data-completed-kind="invocation"))
       expect(body).to match(/class="kind-btn active"\s+data-kind="event"/)
       expect(body).to include('id="agenda-search"')
       expect(body).to match(%r{data-search-url="[^"]*/agenda_items/search"})

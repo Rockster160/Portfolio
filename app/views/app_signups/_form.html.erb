@@ -1,0 +1,46 @@
+<%# The sign-up form the apps and a calendar invite's link share. `invited_email`
+    is the address an invite went to, shown instead of asking for one. %>
+<% invited_email = local_assigns[:invited_email] %>
+<%= form_with model: user, url: url, method: :post, data: { allow_autofill: true } do |f| %>
+  <% (local_assigns[:device_params] || {}).each do |key, value| %>
+    <%= hidden_field_tag "device[#{key}]", value %>
+  <% end %>
+
+  <% if user.errors.any? %>
+    <div class="panel-errors" role="alert"><%= user.errors.full_messages.to_sentence %></div>
+  <% end %>
+
+  <div class="panel-field">
+    <%= f.label :username, class: "panel-field-label" do %>
+      Username<%= render "app_devices/info", label: "Username", text: "3 to 20 letters, numbers, - or _. People on your calendars see it." %>
+    <% end %>
+    <%= f.text_field :username, autocapitalize: "none", autocorrect: "off", autocomplete: "username",
+      required: true, minlength: 3, maxlength: 20, pattern: "[A-Za-z0-9_\\-]+",
+      title: "Letters, numbers, - and _" %>
+  </div>
+
+  <% if invited_email %>
+    <div class="panel-field">
+      <span class="panel-field-label">Email</span>
+      <p class="panel-static"><%= invited_email %></p>
+    </div>
+  <% else %>
+    <div class="panel-field">
+      <%= f.label :email, class: "panel-field-label" do %>
+        Email<%= render "app_devices/info", label: "Email", text: "Optional. For resetting your password, and people can add you to their calendars by it." %>
+      <% end %>
+      <%= f.email_field :email, autocapitalize: "none", autocorrect: "off", autocomplete: "email",
+        placeholder: "Optional" %>
+    </div>
+  <% end %>
+
+  <div class="panel-field">
+    <%= f.label :password, class: "panel-field-label" do %>
+      Password<%= render "app_devices/info", label: "Password", text: "8 to 32 characters." %>
+    <% end %>
+    <%= f.password_field :password, autocomplete: "new-password", required: true, minlength: 8,
+      maxlength: 32 %>
+  </div>
+
+  <button type="submit" class="panel-btn panel-btn-primary panel-btn-block panel-btn-lg">Create account</button>
+<% end %>

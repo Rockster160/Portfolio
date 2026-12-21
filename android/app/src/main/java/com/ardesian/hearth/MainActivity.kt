@@ -44,7 +44,7 @@ import java.io.File
 //
 // Hearth is also a device in Home Assistant (TabletDevice): it reports its
 // battery, screen, whether someone's using it, volume, brightness, page and
-// Wi-Fi, and answers the commands Home Assistant sends. Calendar is never given
+// Wi-Fi, and answers the commands Home Assistant sends. Agenda is never given
 // a Home Assistant, so that side of it stays off.
 class MainActivity : Activity() {
     lateinit var config: Config

@@ -60,9 +60,18 @@ RSpec.describe AppPush do
   end
 
   it "takes a dismissed tag off the phone" do
-    described_class.deliver(user, { dismiss: true, tag: "agenda-4" }, channel: :agenda)
+    described_class.deliver(user, { dismiss: true, tag: "timer-4" }, channel: :timers)
 
-    expect(sent.sole).to include(push_type: :background, payload: hash_including(remove_tags: ["agenda-4"]))
+    expect(sent.sole).to include(push_type: :background, payload: hash_including(remove_tags: ["timer-4"]))
+  end
+
+  it "leaves Agenda's notifications to the Agenda app, whatever the Familiar app saved" do
+    device.update!(preferences: { push_channels: ["familiar", "agenda"] })
+    calendar = AppDevice.issue!(user, name: "Phone", apns_token: "def", app: :agenda, features: ["push"]).first
+
+    described_class.deliver(user, { title: "Soccer practice" }, channel: :agenda)
+
+    expect(sent.pluck(:token)).to eq([calendar.apns_token])
   end
 
   it "skips a channel the device didn't ask for" do

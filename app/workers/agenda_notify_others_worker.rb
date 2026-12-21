@@ -1,67 +1,74 @@
-# Fans out a familiar's heads-up to everyone else on a shared agenda when the
-# actor checked "Notify others" while adding/updating an item (or creating a
-# recurring event). Each recipient's OWN familiar (Byte/Moss) composes the
-# message from a seed, so it reads in-character — same delivery path as
-# reminders/lookouts (Familiar::CompanionDelivery.deliver_prompt).
-#
-# Enqueued on a short delay from the controllers so the async travel-chain
-# sync has usually stamped metadata["travel"] by the time the briefing is
-# built — that lets the seed include travel time on brand-new events.
+# Tells everyone else on a shared calendar about an event the actor added or
+# changed with "Notify others" checked, as an Agenda notification.
 class AgendaNotifyOthersWorker
   include Sidekiq::Worker
 
   sidekiq_options queue: :default, retry: false
 
+  ICON = "/agenda_favicon/android-chrome-192x192.png".freeze
+  SOURCES = { AgendaItem: AgendaItem, AgendaSchedule: AgendaSchedule }.freeze
+
   # source_type: "AgendaItem" | "AgendaSchedule"
   # action:      "created" | "updated"
   def perform(source_type, source_id, actor_id, action)
-    source = source_class(source_type)&.find_by(id: source_id)
-    return if source.nil?
-
+    source = SOURCES[source_type.to_s.to_sym]&.find_by(id: source_id)
     actor = User.find_by(id: actor_id)
-    return if actor.nil?
+    return if source.nil? || actor.nil?
 
-    agenda = source.agenda
-    recipients(agenda, actor).each do |recipient|
-      notify_one(source: source, actor: actor, recipient: recipient, action: action)
-    end
+    verb = action.to_s.to_sym == :created ? "added" : "changed"
+    source.agenda.access_users.where.not(id: actor.id).find_each { |recipient|
+      url = day_url(source, recipient)
+      payload = {
+        title: "#{actor.username} #{verb} #{source.name}",
+        body:  when_and_where(source, recipient),
+        icon:  ICON,
+        tag:   "agenda-change-#{source_type}-#{source.id}",
+        url:   url,
+        data:  { url: url },
+      }
+      ::WebPushNotifications.send_to(recipient, payload, channel: :agenda)
+    }
   end
 
   private
 
-  def source_class(source_type)
-    return AgendaItem     if source_type.to_s == "AgendaItem"
-    return AgendaSchedule if source_type.to_s == "AgendaSchedule"
-
-    nil
+  def when_and_where(source, recipient)
+    [timing(source, recipient), source.location.presence].compact.join(" @ ")
   end
 
-  # Everyone with access to the agenda except the actor, gated to users who
-  # actually use the familiar (have a familiar conversation) so we never spin one up
-  # for someone who's never opened it — mirrors Familiar::TodaySchedule's candidate set.
-  def recipients(agenda, actor)
-    agenda.access_users
-      .where.not(id: actor.id)
-      .where(id: Conversation.where(mode: :familiar).select(:user_id))
+  def timing(source, recipient)
+    return repeats(source) if source.is_a?(AgendaSchedule)
+
+    start = source.start_at.in_time_zone(recipient.timezone)
+    source.all_day? ? start.strftime("%a %b %-d") : start.strftime("%a %b %-d, %-l:%M%P")
   end
 
-  def notify_one(source:, actor:, recipient:, action:)
-    seed = Familiar::AgendaBriefing.seed(source: source, actor: actor, recipient: recipient, action: action)
-    return if seed.blank?
+  # A schedule's start_time is a wall-clock time with no zone, so it reads the
+  # same for everyone.
+  def repeats(schedule)
+    days = Array(schedule.recurrence_data[:by_day]).map { |day| day.to_s[0, 3].capitalize }
+    often = (
+      case schedule.freq.to_sym
+      when :daily then "Every day"
+      when :weekdays then "Every weekday"
+      when :weekly then days.any? ? "Every #{days.join(", ")}" : "Every week"
+      when :monthly then "Every month"
+      when :yearly then "Every year"
+      else "Repeats"
+      end
+    )
+    time = schedule.all_day? ? nil : schedule.start_time&.strftime("%-l:%M%P")
+    [often, time].compact.join(", ")
+  end
 
-    Familiar::CompanionDelivery.deliver_prompt(
-      user:         recipient,
-      conversation: Familiar::CompanionRelay.conversation_for(recipient),
-      seed:         seed,
-      metadata:     { kind: "familiar_invocation", hidden: true, source: "agenda_notify", agenda_id: source.agenda_id },
+  def day_url(source, recipient)
+    date = (
+      if source.is_a?(AgendaSchedule)
+        source.starts_on
+      else
+        source.start_at.in_time_zone(recipient.timezone).to_date
+      end
     )
-  rescue StandardError => e
-    # One recipient's delivery failing must not drop the rest.
-    Familiar::Errors.report(
-      section:   "agenda_notify_others_worker.notify_one",
-      exception: e,
-      user:      recipient,
-      extra:     { agenda_id: source.agenda_id },
-    )
+    date ? "/agenda?date=#{date.iso8601}" : "/agenda"
   end
 end

@@ -2,7 +2,8 @@
 <div class="panel-app" data-familiar-device="<%= @device.id %>">
   <div class="panel-page" data-familiar-settings="<%= app_device_path(@device) %>">
     <header class="panel-topbar">
-      <a class="panel-icon-btn" data-back href="<%= app_devices_path %>" aria-label="All devices">‹</a>
+      <% back = agenda_app? ? [manage_agenda_path, "Settings"] : [app_devices_path, "All devices"] %>
+      <a class="panel-icon-btn" data-back href="<%= back.first %>" aria-label="<%= back.last %>">‹</a>
       <h1><%= @device.name %></h1>
     </header>
 
@@ -148,7 +149,7 @@
           <% end %>
         </div>
 
-        <% if feature.invocations.any? %>
+        <% if feature.invocations.any? && feature?(:invoke) %>
           <details class="panel-advanced">
             <summary>Invocations</summary>
             <% feature.invocations.each do |invocation| %>

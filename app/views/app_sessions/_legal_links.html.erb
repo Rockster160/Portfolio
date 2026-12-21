@@ -1,0 +1,10 @@
+<%# The privacy policy and support page for the app the page is open in. %>
+<div class="panel-links">
+  <% if app == :agenda %>
+    <%= link_to "Privacy Policy", agenda_privacy_policy_path %>
+    <%= link_to "Support", agenda_support_path %>
+  <% else %>
+    <%= link_to "Privacy Policy", privacy_policy_path %>
+    <%= link_to "Support", support_path %>
+  <% end %>
+</div>

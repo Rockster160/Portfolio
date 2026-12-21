@@ -1,0 +1,19 @@
+<% names = @invited.shared_agendas.order(:name).pluck(:name) %>
+<%= meta_title "Join #{names.to_sentence}", include_name: false %>
+<div class="panel-app">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <h1>Join <%= names.to_sentence.presence || "the calendar" %></h1>
+    </header>
+
+    <%= render "app_signups/form",
+      user:           @user,
+      url:            calendar_join_path(token: params[:token]),
+      device_params:  @device_params,
+      invited_email:  @invited.email %>
+
+    <div class="panel-links">
+      <%= link_to "Already have an account? Log in", login_path(invitation_token: params[:token]) %>
+    </div>
+  </div>
+</div>

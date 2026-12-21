@@ -1169,7 +1169,7 @@ import { hasKeyboard } from "../support/keyboard";
   // ERB emits plain paths because the shell is meant to be view-
   // agnostic; we rewrite here now that we know the anchor.
   // The week grid answers at /agenda/grid and, for a calendar on a wall or
-  // in the Calendar app, at /calendar. Week navigation stays on whichever
+  // in the Agenda app, at /calendar. Week navigation stays on whichever
   // one the page was opened at.
   function weekPath() {
     return window.location.pathname === "/calendar" ? "/calendar" : "/agenda/grid";

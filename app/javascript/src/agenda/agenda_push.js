@@ -227,7 +227,7 @@ if (typeof window !== "undefined") {
 // stays present and iOS-dropped subscriptions self-heal on focus.
 function isOnAgendaSurface() {
   return !!document.querySelector(
-    ".agenda-page, .agenda-calendar-page, .agenda-settings-page, .agendas-index-container",
+    ".agenda-page, .agenda-calendar-page, .agendas-index-container",
   );
 }
 

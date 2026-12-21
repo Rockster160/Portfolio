@@ -1,0 +1,23 @@
+<% content_for :title, @app_name %>
+<div class="panel-app">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= app_login_path(app_device_query) %>" aria-label="Log in">‹</a>
+      <h1>Create an account</h1>
+    </header>
+
+    <% if @resent_to %>
+      <p class="panel-notice panel-gap" role="status">
+        <%= @resent_to %> has a calendar invite waiting, so it's been sent again. Sign up from the
+        link in that email.
+      </p>
+    <% end %>
+
+    <%= render "app_signups/form", user: @user, url: app_signup_path, device_params: @device_params %>
+
+    <div class="panel-links">
+      <%= link_to "Already have an account? Log in", app_login_path(app_device_query) %>
+    </div>
+    <%= render "app_sessions/legal_links", app: @app %>
+  </div>
+</div>

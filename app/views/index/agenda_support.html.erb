@@ -1,0 +1,61 @@
+<% content_for :title, "Agenda Support" %>
+<div class="wide-container legal-page">
+  <%= render "index/agenda_back" %>
+  <h1>Agenda Support</h1>
+
+  <p>
+    Agenda is the iPhone app for a shared family calendar on ardesian.com, from Ardesian.
+  </p>
+
+  <p>
+    For help or to report a problem, email <%= mail_to "contact@ardesian.com" %>.
+  </p>
+
+  <h2>Getting started</h2>
+  <ol>
+    <li>Open Agenda and tap <strong>Create an account</strong>. If someone invited you, use the link
+      in their email instead to join their calendar.</li>
+    <li>Tap <strong>+</strong> and type the event, like "Dentist Tuesday at 3".</li>
+    <li>To share a calendar, tap the cog, then the pencil beside the calendar, then
+      <strong>People</strong>, and add someone by their email or username.</li>
+    <li>To get notified of invitations, tap the cog, then <strong>Notifications and widgets</strong>,
+      and allow notifications.</li>
+  </ol>
+
+  <h2>Common questions</h2>
+  <h3>Someone asked me to an event</h3>
+  <p>
+    It shows striped until you answer. Tap it and choose Going, Maybe or Can't go, or answer from the
+    notification.
+  </p>
+
+  <h3>Notifications don't arrive</h3>
+  <p>
+    Tap the cog, then <strong>Notifications and widgets</strong>, and check notifications are on.
+    Then check Agenda in the iPhone's Settings, under Notifications, and any Focus that's on.
+  </p>
+
+  <h3>The Up next widget shows old events</h3>
+  <p>
+    Widgets update when the phone is online. To update them now, tap the cog, then
+    <strong>Notifications and widgets</strong>, then <strong>Refresh</strong> under Widgets.
+  </p>
+
+  <h3>I forgot my password</h3>
+  <p>
+    On Agenda's first screen, tap <strong>Forgot password?</strong> and enter your username or
+    email. The link to set a new one goes to the email on your account, so add one under
+    <strong>Account</strong> while you're signed in.
+  </p>
+
+  <h2>Your account</h2>
+  <p>
+    Tap the cog, then <strong>Account</strong>, to change your email, sign out, or delete your
+    account and everything in it.
+  </p>
+
+  <h2>Privacy</h2>
+  <p>
+    See <%= link_to "Agenda's Privacy Policy", agenda_privacy_policy_path %>.
+  </p>
+</div>
