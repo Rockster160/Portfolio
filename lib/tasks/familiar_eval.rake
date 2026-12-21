@@ -3235,6 +3235,16 @@ FAMILIAR_EDGE_PROBES = [
     avoid:  %i[cast_spell],
     note:   "the same nouns pointed forward are a lookout, not a look",
   },
+  {
+    case:   "prod 14837",
+    say:    "Next time the front door sees somebody, send me the image",
+    talent: :remind_when,
+    args:   { remind_when: { run: /Camera Snapshot/i } },
+    avoid:  %i[request_feature],
+    needs:  :camera_sigil,
+    note:   "set a text-only lookout, said a lookout can't attach the picture, and filed " \
+            "a feature request, though running the camera sigil posts the frame",
+  },
   # --- a question asked beside the call that already answered it ------------
   # Prod 7711, 7 Oct. The lookout was set, correctly, and the words beside it
   # said a detail was still needed before it could be - so the receipt read
