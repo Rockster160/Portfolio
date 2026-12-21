@@ -24,11 +24,20 @@ class BackgroundProcess < ApplicationRecord
   # window onto their own machinery.
   belongs_to :user
 
+  # A deploy's own chip coming or going moves the build alerts, which leave a
+  # handoff's deploy to it while it is up. In the same batch as the write, so
+  # the deploy's chip and the handoff's stepping aside reach the strip as one
+  # change.
+  after_save -> { BuildAlerts.refresh!(user) }, if: -> { key == BuildAlerts::DEPLOY_KEY }
+
   # `waiting` is the one worth having: the Mac fills in an application until it
   # hits a question it cannot answer, and a chip that still reads "running"
   # there says the opposite of what is true. `failed` stays on screen instead
   # of vanishing, because a run that died is the thing most worth seeing.
-  enum :state, { running: 0, waiting: 1, failed: 2, finished: 3 }, default: :running
+  # `info` is news about work going on without them - a PR approved and
+  # queued - which ranks below anything waiting and, like waiting, never goes
+  # stale, since nothing heartbeats a state.
+  enum :state, { running: 0, waiting: 1, failed: 2, finished: 3, info: 4 }, default: :running
 
   # Lowercase, no dots and no slashes: it travels in a URL path, and a dot
   # there is a format suffix. Colons are the convention for nesting
@@ -73,10 +82,11 @@ class BackgroundProcess < ApplicationRecord
   # states a caller deliberately put the chip into, neither will ever heartbeat
   # again, and both are waiting on a PERSON - so ageing one out would silently
   # throw away the thing he was meant to come back to. They go when he clears
-  # them, or when the work reports itself alive again.
+  # them, or when the work reports itself alive again. `info` is exempt too: it
+  # is a state its caller clears when the state ends.
   FORGET_AFTER = 24.hours
 
-  PARKED = %i[waiting failed].freeze
+  PARKED = %i[waiting failed info].freeze
 
   # A chip can stand for a STATE somebody is in rather than work going on (Arcana's
   # `Familiar.miniOmen`). Those may carry a colour, sit at the front of the strip,
@@ -242,6 +252,67 @@ class BackgroundProcess < ApplicationRecord
   # `heartbeat_at` moves on every report even when nothing else changed, which
   # is the difference between a process that is quiet and one that is stuck.
   def self.report!(user:, key:, **attrs)
+    batch(user) { write!(user: user, key: key, **attrs) }
+  end
+
+  # ONE CHANGE TO THE STRIP, HOWEVER MANY ROWS IT TOUCHES.
+  #
+  # Everything written to a person's chips inside the block lands in one
+  # transaction and reaches the strip as one broadcast. Something moving from
+  # one chip to another - a build alert's step changing - is a chip going and
+  # a chip coming, and sent as two messages the strip would show both for a
+  # moment, or neither, depending on which came first. Batched, it repaints
+  # once, with the new one in the old one's place.
+  #
+  # The person's chips are locked for the length of it, so two of these at
+  # once (a Mini report and a webhook) can't interleave: the second works from
+  # what the first left. A batch inside a batch joins it.
+  def self.batch(user, &)
+    pending = Thread.current[:background_batch]
+    return join_batch(pending, user, &) if pending
+
+    begin
+      pending = Thread.current[:background_batch] = {}
+      result = transaction { join_batch(pending, user, &) }
+    ensure
+      Thread.current[:background_batch] = nil
+    end
+    pending.each_value { |changed| broadcast_together(changed.values) }
+    result
+  end
+
+  def self.join_batch(pending, user)
+    unless pending.key?(user.id)
+      connection.execute("SELECT pg_advisory_xact_lock(#{BATCH_LOCK}, #{user.id.to_i})")
+      pending[user.id] = {}
+    end
+    yield
+  end
+
+  # The advisory lock space a person's chips are locked in, next to their id.
+  BATCH_LOCK = 7_301
+
+  # One change goes as it always has; several go as one `batch`, which the
+  # strip applies before it repaints. A row cleared there carries its
+  # `finished_at`, which is what takes it off.
+  def self.broadcast_together(changed)
+    return if changed.empty?
+
+    reason, process = changed.first
+    return process.broadcast_now(reason: reason) if changed.one?
+
+    MonitorChannel.broadcast_to(process.user, {
+      id:        :background,
+      channel:   :background,
+      timestamp: Time.current.to_i,
+      data:      {
+        reason:    :batch,
+        processes: changed.map { |_reason, row| row.serialize },
+      },
+    })
+  end
+
+  def self.write!(user:, key:, **attrs)
     process = live_find(user, key)
     attrs = attrs.compact
     # `url:` is the one-link shorthand, and the thing a caller with one link
@@ -274,11 +345,11 @@ class BackgroundProcess < ApplicationRecord
   # cannot tell a timeout from a success can call it twice and a person
   # watching the log can tell the difference.
   def self.clear!(user:, key:)
-    process = live_find(user, key)
-    return nil if process.nil?
-
-    process.finish!
-    process
+    batch(user) {
+      process = live_find(user, key)
+      process&.finish!
+      process
+    }
   end
 
   # What in-Rails callers use. A chip is a nicety; it must never be the reason
@@ -302,8 +373,10 @@ class BackgroundProcess < ApplicationRecord
   end
 
   def finish!
-    update!(state: :finished, finished_at: Time.current, heartbeat_at: Time.current)
-    broadcast(reason: :cleared)
+    self.class.batch(user) {
+      update!(state: :finished, finished_at: Time.current, heartbeat_at: Time.current)
+      broadcast(reason: :cleared)
+    }
   end
 
   # Nothing heard for a while. Only ever asked of work that claims to be
@@ -335,8 +408,16 @@ class BackgroundProcess < ApplicationRecord
   end
 
   # Same shape as the timer chips next to it: one envelope per change, and the
-  # strip reconciles rather than refetching.
+  # strip reconciles rather than refetching. Inside a batch it waits for the
+  # rest of the batch, keyed so a chip changed twice goes once, as it ended.
   def broadcast(reason:)
+    pending = Thread.current[:background_batch]&.dig(user_id)
+    return broadcast_now(reason: reason) if pending.nil?
+
+    pending[key] = [reason, self]
+  end
+
+  def broadcast_now(reason:)
     MonitorChannel.broadcast_to(user, {
       id:        :background,
       channel:   :background,

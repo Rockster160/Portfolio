@@ -683,7 +683,9 @@ class WebhooksController < ApplicationController
     handoffs = Handoff.where(user: User.me).order(:created_at)
     names = Array(params[:names]).compact_blank
     handoffs = names.any? ? handoffs.where(name: names) : handoffs.where(shipped_at: nil)
-    render json: { handoffs: handoffs.map(&:summary) }
+    # Where Rails reaches the Mini, for a laptop away from the house's network
+    # to send it a handoff the same way.
+    render json: { handoffs: handoffs.map(&:summary), mini_url: MacAgent.base_url(:mini) }
   end
 
   # A Claude session on the Mini handing a spell change to the scribe

@@ -57,7 +57,8 @@ globalThis.document = {
 const container = {
   hidden:   false,
   children: [],
-  set innerHTML(_v) { this.children = []; },
+  repaints: 0,
+  set innerHTML(_v) { this.children = []; this.repaints += 1; },
   get innerHTML() { return ""; },
   appendChild(child) { this.children.push(child); },
 };
@@ -213,6 +214,17 @@ await reset(payload({
 }));
 out.waiting = view();
 
+// ---- what goes first ----------------------------------------------------------
+// News sits below anything waiting on a person, however long it has been up,
+// and is never stalled: nothing heartbeats a state.
+await reset(
+  payload({ key: "news", state: "info", started_at: new Date(Date.now() - 3_600_000).toISOString(),
+            heartbeat_at: new Date(Date.now() - 3_600_000).toISOString() }),
+  payload({ key: "going", started_at: new Date(Date.now() - 1_800_000).toISOString() }),
+  payload({ key: "asking", state: "waiting" }),
+);
+out.ordered = view().map((c) => ({ key: c.key, stale: c.stale }));
+
 // ---- how much of the hero it takes up ---------------------------------------
 // It sits over Familiar. Three chips, then a line saying what was left out - a
 // strip that showed three of eight and said nothing would read as three.
@@ -352,5 +364,17 @@ strip.applyBroadcast({ data: { reason: "cleared", process: payload({ state: "fin
 out.after_cleared_broadcast = view();
 strip.applyBroadcast({ data: { reason: "reported", process: payload({ current: 4 }) } });
 out.after_report_following_clear = view();
+
+// ---- a chip moving to another key -------------------------------------------
+// The old one going and the new one coming arrive as one batch: one repaint,
+// with the new chip in the old one's place, so the strip never shows both or
+// neither.
+await reset(payload({ key: "builds:building", name: "Handoff building" }));
+container.repaints = 0;
+strip.applyBroadcast({ data: { reason: "batch", processes: [
+  payload({ key: "builds:review", name: "Handoff in review", state: "waiting" }),
+  payload({ key: "builds:building", name: "Handoff building", state: "finished", finished_at: new Date().toISOString() }),
+] } });
+out.moved = { keys: view().map((c) => c.key), repaints: container.repaints };
 
 console.log(JSON.stringify(out));

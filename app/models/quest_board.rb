@@ -38,7 +38,76 @@ class QuestBoard < ApplicationRecord
     :quest_install
   end
 
+  # Ticks off a quest done somewhere other than the board, as a tap that
+  # finished it would: its count for the game day goes to its target, and its
+  # log entry lets a hold on the board walk it back. The quest's complete hooks
+  # are recorded as already sent, since the thing they do has happened, with
+  # `event` as the one its event hook would have logged - so an undo takes that
+  # event back too. Only a quest with a fixed target can be ticked; answers nil
+  # when there is no such quest or it's already done this period.
+  def mark_done!(quest_name, event: nil, at: Time.current)
+    with_lock {
+      item = data["items"].to_a.find { |quest| quest["name"].to_s.casecmp?(quest_name.to_s.squish) }
+      target = item&.dig("target", "value").to_i if item&.dig("target", "mode") == "fixed"
+      next if target.nil? || target < 1
+
+      period = period_for(item, at)
+      counts = (data["counts"] ||= {})
+      count = counts.dig(period, item["id"]).to_i
+      next if count >= target
+
+      (counts[period] ||= {})[item["id"]] = target
+      entry = {
+        id:      "e#{SecureRandom.hex(4)}",
+        item:    item["id"],
+        at:      (at.to_f * 1000).round,
+        changes: [{ item: item["id"], period: period, delta: target - count }],
+        hooks:   sent_hooks(item, target, event),
+      }
+      values = event&.data.to_h["values"]
+      entry[:answers] = values if values.present?
+      (data["log"] ||= []) << entry.deep_stringify_keys
+      # The phone keeps whichever copy was stamped last, so this one has to be
+      # newer than any it already holds for the tick to reach it.
+      data["updatedAt"] = [(Time.current.to_f * 1000).round, data["updatedAt"].to_i + 1].max
+      self.rev += 1
+      save!
+      entry
+    }
+  end
+
   private
+
+  # The board's own reckoning (quests/rules.js): a game day starts at the
+  # board's reset hour, a weekly quest's period is the Monday its week starts
+  # on, and one that never resets has the one period.
+  def period_for(item, at)
+    reset_hour = data.dig("settings", "resetHour").to_s
+    reset_hour = reset_hour.match?(/\A\d+\z/) && reset_hour.to_i < 24 ? reset_hour.to_i : 4
+    day = user.timezone { (at.in_time_zone - reset_hour.hours).to_date }
+    case item["reset"]
+    when "never" then "all"
+    when "weekly" then "w:#{day.beginning_of_week(:monday).iso8601}"
+    else "d:#{day.iso8601}"
+    end
+  end
+
+  def sent_hooks(item, target, event)
+    item["hooks"].to_a.select { |hook| hook["on"] == "complete" }.map { |hook|
+      payload = { quest: item["name"], count: target, target: target, times: 1, action: :complete }
+      payload[:values] = event.data["values"] if event&.data.to_h["values"].present?
+      sent = {
+        kind:   hook["kind"],
+        name:   hook["name"].to_s,
+        notes:  hook["notes"].to_s,
+        invoke: hook["invoke"].to_s,
+        data:   payload,
+        state:  :sent,
+      }
+      sent[:eventId] = event.id if event && hook["kind"] == "event"
+      sent
+    }
+  end
 
   def data_fits
     errors.add(:data, "is too large") if data.to_json.bytesize > MAX_BYTES

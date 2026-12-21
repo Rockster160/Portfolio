@@ -27,6 +27,32 @@ Once the Mini has it, `bin/handoff` clears it from this checkout:
 - **Edits made during the handoff:** a file changed after the snapshot was
   taken stays as it is. Nothing is lost.
 
+This session doesn't lose the work, though. `bin/handoff` opens a worktree on
+the handoff's branch (`~/code/Portfolio--handoff-<stamp>`, set up by `wt` like
+any other) and the session goes on there, with all of it in place, while the
+builder has it:
+
+- **Follow-ups:** edit there, and `/handoff` again from there. That sends only
+  what changed since the last handoff, to the same build and PR, and clears
+  nothing: the worktree just moves on to the new handoff's branch.
+- **Staying in step with the builder:** once the builder has taken what was
+  sent, the worktree follows the builder's branch, so whatever it does for PR
+  comments shows up here too. Edits made here that aren't handed off yet stay
+  on top. That pull runs on its own: before every prompt in a session there
+  (a hook in `.claude/settings.local.json`), and at home the moment the
+  builder pushes (Rails has Byte sync). An edit here that clashes with the
+  builder's comes back with conflict markers, which the hook's output names;
+  resolve them before anything else.
+- **From anywhere:** all of it goes through Rails, GitHub and the house's
+  public address for the Mini, so it works away from home. Offline, the work
+  is all still here; it catches up on the first prompt back online.
+- **When it's live:** Rails has the laptop clear it away the moment the
+  handoff ships: the worktree, its databases and its branch. A session still
+  in it is never pulled out from under: the hook tells it on its next prompt,
+  and it leaves on its own (step 5). Edits in it that weren't handed off keep
+  it until they are, or are dropped. Away from home, any Portfolio prompt
+  does the same clearing in the background.
+
 Nothing is given up on trust:
 
 - **Tracked from the start:** Rails records the handoff before anything is
@@ -35,8 +61,8 @@ Nothing is given up on trust:
   ("stranded") if a message never reached the build, the build ends
   unmerged, or it merges without the builder confirming it took the work.
 - **The original stays here:** the snapshot is a local branch named after
-  the handoff (`handoff-<stamp>`) until Rails says it shipped; the next
-  `bin/handoff` deletes it then, and no sooner.
+  the handoff (`handoff-<stamp>`) until Rails says it shipped. Byte deletes
+  it then, after the deploy that made it live, and no sooner.
   `bin/handoff --restore <name>` puts it back, uncommitted.
 - **`bin/handoff --list`** shows every handoff from here still on its way,
   and why any is stranded.
@@ -68,6 +94,8 @@ session was given.
 - `git status` and `git diff HEAD`. Read every untracked file in full,
   because nothing is sent unread.
 - `git log origin/master..HEAD`: local commits master doesn't have go too.
+  In a handoff's worktree (on a `handoff-` branch), those are the earlier
+  handoffs, already sent: only `git diff HEAD` and untracked files go.
 - **Everything goes:** this work, other sessions' work, and unrelated changes
   alike. Don't stop to ask about any of it.
 - **The one exception is a secret.** If a file looks like it holds one (keys,
@@ -76,7 +104,11 @@ session was given.
 
 ## 2. Catch up with master
 
-Worktree or not, from the root of this checkout:
+In a handoff's worktree (on a `handoff-` branch), run `bin/handoff --pull`
+instead and skip the rest of this step: the builder keeps its branch up with
+master, and the pull brings this worktree up with the builder.
+
+Anywhere else, worktree or not, from the root of this checkout:
 
 ```bash
 zsh -ic 'cd <checkout root> && catchUp' < /dev/null
@@ -140,19 +172,39 @@ What `bin/handoff` does:
   to the same build
   and PR. The builder brings in only what's new.
 - **Once it finishes:** the next run starts a new one.
-- **This checkout:** cleared of what it sent, every time.
+- **This checkout:** cleared of what it sent, every time, unless it is a
+  handoff's worktree, which keeps it and moves on to the new branch.
 - **Production scripts:** a script that hasn't run is sent once. It is sent
   again only if it changes.
 
 If it refuses, it says why. Fix that and run it again. Never work around it
 with git, `gh` or a commit of your own.
 
-## 5. Reply
+## 5. Go on in the worktree
+
+The output's last line names the worktree: `Worktree: <path>, on
+handoff-<stamp> …`. Switch this session into it with the EnterWorktree tool,
+passing that `path`, so later edits land on top of the handed-off work. From a
+handoff's worktree, it's the one already in use, and there's nothing to switch.
+
+When there's no `Worktree:` line, `wt` couldn't make one (the output says
+why), and the work is on the branch alone.
+
+When the hook says the handoff is live, this worktree is done:
+
+- **Nothing left in it:** leave it with ExitWorktree (`action: keep`), then
+  run `bin/handoff --prune` from the main checkout, which removes it. The
+  work is on master, and a pull there brings it in.
+- **Edits that weren't handed off:** ask whether to hand them off (a new
+  `/handoff` from here, which starts a new build) or drop them. Once they're
+  gone either way, leave as above.
+
+## 6. Reply
 
 Two lines:
 
 - The build it started, or the open build it added to, and that its link,
   questions and PR arrive in the primary Familiar thread.
-- That this checkout no longer has the work, but its branch (named) keeps
-  it until it ships. Name any file it left because it changed after the
-  snapshot.
+- That the session goes on in the worktree (named), on the handoff's branch,
+  and a `/handoff` from there sends only what's new. Name any file it left
+  behind in the original checkout because it changed after the snapshot.

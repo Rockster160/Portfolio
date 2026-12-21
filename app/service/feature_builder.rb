@@ -41,20 +41,12 @@ module FeatureBuilder
 
   CHIP_KEY = :"mini:claude"
 
-  # Raised while any build has a question or a PR waiting on its owner.
-  NEEDS_YOU_KEY = :"mini:needs_you"
-
-  # The steps a feature build goes through, which several at once count as
-  # builders running.
-  BUILD_STEPS = %i[planning auditing builder testing reviewing landing shipping].freeze
-
   # What the chip's link says it opens: the kind of work, since every one of
   # them opens the Mini's page.
   LINK_LABELS = {
-    audit:    "Daily Audit",
-    auditing: "Audit",
-    quick:    "Quick question",
-    claude:   "Claude",
+    audit:  "Daily Audit",
+    quick:  "Quick question",
+    claude: "Claude",
   }.freeze
 
   # The looks a builder's owner's own pet holds while their builds are in each
@@ -648,11 +640,27 @@ module FeatureBuilder
   # ones that no longer merge back in line (FeatureBuildSyncWorker). Only
   # Portfolio's: a PR in another repo is its owner's to merge.
   def push!(payload, repo=Repos::PORTFOLIO)
-    return :ignored unless Repos.portfolio?(repo) && payload["ref"] == "refs/heads/master"
+    return :ignored unless Repos.portfolio?(repo)
+
+    branch = payload["ref"].to_s.delete_prefix("refs/heads/")
+    return handoff_pushed!(branch) unless branch == "master"
     return :ignored unless FeatureBuild.portfolio.unfinished.where.not(pr_url: nil).exists?
 
     FeatureBuildSyncWorker.perform_async
     :syncing
+  end
+
+  # A builder pushed work that was handed off from the laptop: the laptop syncs,
+  # which brings the worktree its session went on in up to the branch. Only
+  # reaches it at home; away, the session catches up on its next prompt.
+  def handoff_pushed!(branch)
+    handed_off = Handoff.where(shipped_at: nil).any? { |handoff|
+      handoff.current_build&.branch == branch
+    }
+    return :ignored unless handed_off
+
+    MacSyncWorker.perform_async(true)
+    :syncing_laptop
   end
 
   # A PR body heading for steps a person still has to take once it's merged: an
@@ -885,38 +893,23 @@ module FeatureBuilder
     AT_REST_KINDS.include?(kind)
   end
 
-  # Two to four words on the chip, saying what is working right now. A builder
-  # waiting on an answer is in the list on the page but not on the chip, and
-  # the standing questions session never is: it's always open, so it would
-  # read as work going on when nothing is.
+  # Two to four words on the chip, saying what is working right now. Builds
+  # are on the build alerts (BuildAlerts), one per step, and the standing
+  # questions session never is anywhere: it's always open, so it would read as
+  # work going on when nothing is.
   def chip_name(kinds)
     return nil if kinds.empty?
+    return "#{kinds.length}x Claude running" unless kinds.one?
 
-    if kinds.one?
-      {
-        audit:     "Auditing…",
-        auditing:  "Auditing…",
-        quick:     "Looking into it…",
-        planning:  "Planning…",
-        builder:   "Building…",
-        testing:   "Testing…",
-        reviewing: "Reviewing the PR…",
-        landing:   "Catching up…",
-        shipping:  "Shipping…",
-        claude:    "Claude working…",
-      }.fetch(kinds.first)
-    elsif kinds.all? { |kind| BUILD_STEPS.include?(kind) }
-      "#{kinds.length}x Builders running"
-    else
-      "#{kinds.length}x Claude running"
-    end
+    {
+      audit:  "Auditing…",
+      quick:  "Looking into it…",
+      claude: "Claude working…",
+    }.fetch(kinds.first)
   end
 
-  def link_label(kinds, builds)
-    return "Claude on the Mini" unless kinds.one?
-    return LINK_LABELS.fetch(kinds.first, "Build") unless BUILD_STEPS.include?(kinds.first)
-
-    builds.values.any?(&:kind_audit?) ? "Audit" : "Build"
+  def link_label(kinds)
+    kinds.one? ? LINK_LABELS.fetch(kinds.first) : "Claude on the Mini"
   end
 
   # A build carrying a handoff already has that handoff's chip on the hero for
@@ -931,12 +924,16 @@ module FeatureBuilder
     false
   end
 
+  # The Mini's sessions that aren't building anything: an audit's turn, a
+  # quick question, a Claude conversation. The builds' own steps are
+  # BuildAlerts', which this repaints too.
   def refresh_chip!(user)
+    BuildAlerts.refresh!(user)
     working = sessions.select { |session| session["working"] }
     builds = FeatureBuild.where(id: working.pluck("build_id").compact).index_by(&:id)
-    working = working.reject { |session| handed_off?(builds[session["build_id"].to_i]) }
     conversations = Conversation.where(id: working.pluck("conversation_id").compact).index_by(&:id)
-    kinds = working.map { |session| kind_of(session, conversations, builds) } - [:questions]
+    kinds = working.map { |session| kind_of(session, conversations, builds) }
+    kinds = kinds.select { |kind| LINK_LABELS.key?(kind) }
     name = chip_name(kinds)
     return BackgroundProcess.clear(user: user, key: CHIP_KEY) if name.nil?
 
@@ -947,7 +944,7 @@ module FeatureBuilder
       name:   name,
       state:  :running,
       source: :mac,
-      links:  [{ label: link_label(kinds, builds), url: url }],
+      links:  [{ label: link_label(kinds), url: url }],
     )
   end
 
@@ -1019,8 +1016,7 @@ module FeatureBuilder
   # ended its turn: it's asking something, before its plan or partway through
   # the build.
   def pending(user)
-    idle = sessions.select { |session| session["build_id"] && !session["working"] }
-    idle = idle.map { |session| session["build_id"].to_i }
+    idle = idle_build_ids
     live = FeatureBuild.where(user: user, status: [:starting, :running, :stopped]).where.not(kind: :quick)
     live = live.newest.to_a
     {
@@ -1029,10 +1025,23 @@ module FeatureBuilder
     }
   end
 
+  def idle_build_ids
+    idle = sessions.select { |session| session["build_id"] && !session["working"] }
+    idle.map { |session| session["build_id"].to_i }
+  end
+
+  # A build with no PR yet whose session has ended its turn, so is waiting on
+  # an answer.
+  def asking?(build)
+    build.pr_url.blank? && !build.kind_quick? && idle_build_ids.include?(build.id)
+  end
+
   # The builds waiting on them, and the merges in other repos still to pull on
-  # the laptop.
+  # the laptop. A handed-off build's own chip already says it is waiting, so it
+  # isn't counted twice.
   def pending_count(user)
-    pending(user).values.sum(&:length) + FeatureBuild.to_pull.where(user: user).count
+    waiting = pending(user).values.flatten + FeatureBuild.to_pull.where(user: user).to_a
+    waiting.count { |build| !handed_off?(build) }
   end
 
   # The laptop's checkout of `repo` has these merge commits now
@@ -1067,22 +1076,12 @@ module FeatureBuilder
     "PR open"
   end
 
-  # The chip counting what waits on them, and the looks their pet wears for
-  # it: every change to a build that might move either comes through here.
+  # The build alerts, and the looks their pet wears for what waits on them:
+  # every change to a build that might move either comes through here.
   def refresh_needs_you!(user)
     return if user.nil?
 
     refresh_looks!(user)
-    count = pending_count(user)
-    return BackgroundProcess.clear(user: user, key: NEEDS_YOU_KEY) if count.zero?
-
-    BackgroundProcess.note(
-      user:   user,
-      key:    NEEDS_YOU_KEY,
-      name:   count == 1 ? "1 build needs you" : "#{count} builds need you",
-      state:  :waiting,
-      source: :mac,
-      links:  [{ label: "Claude on the Mini", url: Rails.application.routes.url_helpers.system_claude_url }],
-    )
+    BuildAlerts.refresh!(user)
   end
 end

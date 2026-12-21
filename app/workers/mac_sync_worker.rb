@@ -11,9 +11,13 @@ class MacSyncWorker
   # retry would only land on a laptop that is still asleep.
   sidekiq_options queue: :default, retry: false
 
-  def perform
-    return if MacAgent.sync(:laptop)
+  # `laptop_only` when the sync is for the laptop's own sake, as for a handoff
+  # its builder pushed, and the Mini has nothing to do in its place.
+  # rubocop:disable Style/OptionalBooleanParameter -- Sidekiq passes arguments by position
+  def perform(laptop_only=false)
+    return if MacAgent.sync(:laptop) || laptop_only
 
     MacAgent.sync(:mini)
   end
+  # rubocop:enable Style/OptionalBooleanParameter
 end

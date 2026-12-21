@@ -198,6 +198,54 @@ RSpec.describe BackgroundProcess do
     end
   end
 
+  describe ".batch" do
+    def sent
+      messages = []
+      allow(MonitorChannel).to receive(:broadcast_to) { |_user, message| messages << message[:data] }
+      yield
+      messages
+    end
+
+    it "sends one change as it always has" do
+      messages = sent { report }
+
+      expect(messages).to match([hash_including(reason: :reported, process: hash_including(key: "jobhunt:line"))])
+    end
+
+    it "sends a chip going and another coming as one change, the gone one carrying when it went" do
+      report
+      messages = sent {
+        described_class.batch(user) {
+          described_class.clear!(user: user, key: "jobhunt:line")
+          described_class.report!(user: user, key: "jobhunt:next", name: "Next")
+        }
+      }
+
+      expect(messages.length).to eq(1)
+      expect(messages.first[:reason]).to eq(:batch)
+      expect(messages.first[:processes]).to contain_exactly(
+        hash_including(key: "jobhunt:line", finished_at: be_present),
+        hash_including(key: "jobhunt:next", finished_at: nil),
+      )
+    end
+
+    it "sends nothing, and keeps nothing, when the batch fails" do
+      report
+      messages = sent {
+        expect {
+          described_class.batch(user) {
+            described_class.clear!(user: user, key: "jobhunt:line")
+            raise ArgumentError, "half done"
+          }
+        }.to raise_error(ArgumentError)
+      }
+
+      expect(messages).to be_empty
+      expect(described_class.live_for(user).pluck(:key)).to eq(["jobhunt:line"])
+      expect(Thread.current[:background_batch]).to be_nil
+    end
+  end
+
   describe "#stale?" do
     it "is true once nothing has been heard for a while" do
       process = report(name: "Preparing")

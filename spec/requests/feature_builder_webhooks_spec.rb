@@ -38,6 +38,47 @@ RSpec.describe "Feature Builder webhooks", type: :request do
 
       expect(response).to have_http_status(:unauthorized)
     end
+
+    context "with a push to a builder's branch" do
+      let(:build) { FeatureBuild.create!(user: user, title: "Hearth", request: "x", branch: "rn/hearth") }
+
+      before { allow(MacSyncWorker).to receive(:perform_async) }
+
+      def push(branch)
+        payload = JSON.generate({ "ref" => "refs/heads/#{branch}", "repository" => {} })
+        deliver(payload, signature: signed(payload), event: "push")
+      end
+
+      it "has the laptop sync when the branch carries work handed off from it" do
+        Handoff.create!(
+          user:          user,
+          name:          "handoff-20261221-010000",
+          title:         "Hearth",
+          sha:           "abc",
+          feature_build: build,
+        )
+
+        push("rn/hearth")
+
+        expect(response.parsed_body["outcome"]).to eq("syncing_laptop")
+        expect(MacSyncWorker).to have_received(:perform_async).with(true)
+      end
+
+      it "leaves the laptop alone once that work has shipped" do
+        Handoff.create!(
+          user:          user,
+          name:          "handoff-20261221-010000",
+          title:         "Hearth",
+          sha:           "abc",
+          feature_build: build,
+          shipped_at:    Time.current,
+        )
+
+        push("rn/hearth")
+
+        expect(MacSyncWorker).not_to have_received(:perform_async)
+      end
+    end
   end
 
   describe "POST /webhooks/familiar/builds" do
@@ -161,6 +202,18 @@ RSpec.describe "Feature Builder webhooks", type: :request do
       expect(response.parsed_body["handoffs"]).to contain_exactly(
         include("name" => "handoff-20261217-010000", "shipped" => true),
       )
+    end
+
+    it "says which branch the builder took it onto, and where to reach the Mini" do
+      record
+      build = FeatureBuild.create!(user: user, title: "Earlier", request: "x", branch: "rn/hearth")
+      Handoff.last.update!(feature_build: build, taken_at: Time.current)
+      allow(MacAgent).to receive(:base_url).with(:mini).and_return("http://203.0.113.9:8788")
+
+      get "/webhooks/familiar/handoffs", headers: secret, params: { names: ["handoff-20261217-003447"] }
+
+      expect(response.parsed_body).to include("mini_url" => "http://203.0.113.9:8788")
+      expect(response.parsed_body["handoffs"].first).to include("branch" => "rn/hearth", "taken" => true)
     end
 
     it "is turned away without the Mac's secret" do

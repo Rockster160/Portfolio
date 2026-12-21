@@ -70,6 +70,22 @@ RSpec.describe "Familiar background process strip" do
     end
   end
 
+  describe "a batch" do
+    it "takes the old chip off and puts the new one up in one repaint" do
+      expect(result["moved"]).to eq({ "keys" => ["builds:review"], "repaints" => 1 })
+    end
+  end
+
+  describe "the order" do
+    it "puts what waits on a person first, then work and news by age, and never calls news stalled" do
+      expect(result["ordered"]).to eq([
+        { "key" => "asking", "stale" => nil },
+        { "key" => "news", "stale" => nil },
+        { "key" => "going", "stale" => nil },
+      ])
+    end
+  end
+
   # A destination nobody can see is not a destination: these were read as
   # decoration on the bottom of a chip for a day, and "Posting" - the job
   # posting - was taken for a status. One word each, and the arrow that says

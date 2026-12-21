@@ -461,6 +461,8 @@
 [TurnipProphet]
   #predict(Numeric?:"Buy price" BR Hash|Array:"Prices" BR String?:"Last week" Boolean?(false):"First week buying" BR Date?:"Sunday")::Hash // Animal Crossing turnip predictions. Prices are Mon AM to Sat PM, as an Array or a Hash keyed "Mon AM"; a blank is not known yet. Last week is its pattern: Fluctuating, Large spike, Decreasing or Small spike. Sunday names the days by date. Answers patterns (name, chance, low, high), pattern (once only one fits), previous, low, high, days (label, low, high, price), and for Monitor data: title, summary, chart and sections (the prices as inputs keyed Buy and Mon AM to Sat PM).
   #pattern(Numeric?:"Buy price" BR Hash|Array:"Prices")::String // The pattern a week of prices settled on, or blank while more than one still fits.
+[QuestBoard]
+  #mark_done(String:"Board" String:"Quest" ActionEvent?:"Logged as")::Boolean // Ticks a quest off on that board for today's game day, as finishing it there would, without firing its hooks: whatever they do has been done. Logged as is the event its event hook would have logged, so undoing it on the board takes that back too. False when it's already done, or there's no such board or quest with a fixed target.
 [MealBuilder]
   #add(String:Category String:Name Numeric:Calories)::Boolean // Puts it on the Meal Builder named for its category, else Food. One already there is left alone.
   #items(String?:Builder)::Array // Everything on that Meal Builder, or on all of them when blank, each with name, alias, category and cal (one serving). A name on several builders is listed once.

@@ -10,6 +10,10 @@
 #
 #   bin/handoff --list                # what this checkout handed off, and where it is
 #   bin/handoff --restore <name>      # put a handoff's work back, uncommitted
+#   bin/handoff --pull                # in a handoff's worktree: catch up with its builder
+#
+# Everything here reaches Rails and the Mini over HTTP, the Mini at the house's
+# public address when the laptop is away, so it works from anywhere online.
 #
 # 1. Snapshots the working tree (tracked, untracked, and any local commits
 #    master doesn't have) into a commit, and records it with Rails (Handoff),
@@ -28,11 +32,25 @@
 #    file still as it was in the snapshot goes back to that commit's copy, and
 #    each production script sent is deleted. A file changed after the snapshot
 #    is left as it is, so nothing written meanwhile is lost.
+# 4. Opens a worktree on the handoff's branch, set up by `wt`, where the
+#    session goes on with the work while the builder has it. A handoff from
+#    there is a follow-up: its snapshot sits on the last one sent, so the
+#    builder picks only what it adds, nothing there is cleared, and the
+#    worktree moves on to the new branch. Once the builder has taken what was
+#    sent, the worktree follows its branch (`--pull`): Claude Code runs that on
+#    each prompt there, and Byte whenever it syncs, which Rails asks for when
+#    the builder pushes. So PR feedback the builder acts on shows up here too.
 #
 # Each run first deletes the branches of handoffs Rails says have shipped:
 # taken by their builder, merged, and live. No other branch is ever deleted.
-# So does Byte on this laptop, with `--prune`, every time it syncs, which
-# production asks for after each deploy (Sync#prune_handoffs!).
+# A worktree on one goes with it, unless it holds edits not handed off yet or
+# a session is still in it: the session that opened it while it runs, which
+# `--pull` tells to leave, or whichever one this was run from inside.
+# Byte on this laptop does the same with `--tend` each time it syncs
+# (Sync#tend_handoffs!), which Rails asks for the moment a handoff ships
+# (Handoff#refresh!). Every Portfolio prompt does it in the background too
+# (the hook in .claude/settings.local.json), which covers a laptop away from
+# home, where Rails can't reach it.
 
 require "digest"
 require "fileutils"
@@ -41,13 +59,14 @@ require "net/http"
 require "open3"
 require "optparse"
 require "shellwords"
+require "socket"
 require "tmpdir"
 require "uri"
 
 RAILS_URL = ENV.fetch("MAC_AGENT_RAILS_URL", "https://ardesian.com")
-MINI_SSH  = "coco@wildcats-mini".freeze
 MINI_HOME = "/Users/coco".freeze
 MINI_REPO = "#{MINI_HOME}/code/Portfolio".freeze
+# The Mini on the house's network. Away from it, mini_url asks Rails instead.
 MINI_URL  = ENV.fetch("MAC_AGENT_MINI_URL", "http://wildcats-mini:8788")
 BASE      = "master".freeze
 AUTHOR_ENV = {
@@ -61,6 +80,9 @@ SECRET_RX = %r{(\A|/)\.env(\.|\z)|\.(pem|key|p12)\z|credentials}i
 # A prodExec stamps this into a script's first lines when it runs. A devExec
 # stamps `DEV: Executed`, which says nothing about production, so it still goes.
 RAN_RX    = /PROD(UCTION)?: Executed/
+# Where it was run from, before moving to the checkout's root: a worktree the
+# caller is inside is never removed from under it.
+STARTED_IN = Dir.pwd
 
 def fail!(message)
   warn("handoff: #{message}")
@@ -99,12 +121,14 @@ def post(url, body)
   call(Net::HTTP::Post, url, body)
 end
 
-def call(verb, url, body=nil)
+# `quiet` answers nil when the other end can't be reached, for what runs with
+# no one watching, where being offline is no failure.
+def call(verb, url, body=nil, quiet: false)
   uri = URI(url)
   http = Net::HTTP.new(uri.host, uri.port)
   http.use_ssl = uri.scheme == "https"
   http.open_timeout = 5
-  http.read_timeout = 30
+  http.read_timeout = 60
   request = verb.new(
     uri,
     "Content-Type"       => "application/json",
@@ -113,7 +137,33 @@ def call(verb, url, body=nil)
   request.body = JSON.generate(body) if body
   http.request(request)
 rescue *UNREACHABLE => e
+  return nil if quiet
+
   fail!("couldn't reach #{url}: #{e.class}: #{e.message}")
+end
+
+# The Mini's server: on the house's network when the laptop is on it, else the
+# house's public address for it, which Rails knows because it calls the Mini
+# there too. That is what lets a handoff go out from anywhere.
+def mini_url
+  @mini_url ||= (
+    if on_home_network?
+      MINI_URL
+    else
+      response = call(Net::HTTP::Get, rails_url("/webhooks/familiar/handoffs"))
+      url = response.is_a?(Net::HTTPSuccess) && JSON.parse(response.body)["mini_url"]
+      fail!("away from home, and Rails didn't say where the Mini is") if url.to_s.empty?
+      url
+    end
+  )
+end
+
+def on_home_network?
+  uri = URI(MINI_URL)
+  Socket.tcp(uri.host, uri.port, connect_timeout: 2).close
+  true
+rescue SystemCallError, SocketError, IOError
+  false
 end
 
 def rails_url(path)
@@ -148,11 +198,11 @@ def handoff_branches
   git("for-each-ref", "--format=%(refname:short)", "refs/heads/handoff-*").lines.map(&:strip)
 end
 
-def summaries(names)
+def summaries(names, quiet: false)
   return [] if names.empty?
 
   query = URI.encode_www_form(names.map { |name| ["names[]", name] })
-  response = call(Net::HTTP::Get, rails_url("/webhooks/familiar/handoffs?#{query}"))
+  response = call(Net::HTTP::Get, rails_url("/webhooks/familiar/handoffs?#{query}"), quiet: quiet)
   return nil unless response.is_a?(Net::HTTPSuccess)
 
   JSON.parse(response.body)["handoffs"]
@@ -161,15 +211,243 @@ end
 # A branch goes only once Rails says its handoff shipped. One Rails doesn't
 # know, or can't be asked about, stays.
 def prune_shipped!
-  known = summaries(handoff_branches) || []
+  known = summaries(handoff_branches, quiet: true) || []
   known.select { |handoff| handoff["shipped"] }.each { |handoff|
-    git("branch", "--quiet", "-D", handoff["name"])
-    puts("Deleted branch #{handoff["name"]}: #{handoff["title"]} is live.")
+    name = handoff["name"]
+    path = worktree_of(name)
+    kept = path && kept_for(path)
+    next puts("Kept #{path}: #{handoff["title"]} is live, but #{kept}.") if kept
+    if path && !remove_worktree!(name)
+      next puts("Couldn't remove #{path}: `wt #{name} -d` says why.")
+    end
+
+    exists = git_ok?("rev-parse", "--verify", "--quiet", "refs/heads/#{name}")
+    git("branch", "--quiet", "-D", name) if exists
+    puts("Deleted branch #{name}#{" and its worktree" if path}: #{handoff["title"]} is live.")
   }
 end
 
-def list!
+# ---- the worktree the session goes on in ----
+
+def main_root
+  File.dirname(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+end
+
+# Each checked-out branch, and the checkout it's checked out in.
+def worktrees
+  git("worktree", "list", "--porcelain").split("\n\n").filter_map { |block|
+    lines = block.lines.map(&:strip)
+    branch = lines.find { |line| line.start_with?("branch refs/heads/") }
+    [branch.delete_prefix("branch refs/heads/"), lines.first.delete_prefix("worktree ")] if branch
+  }.to_h
+end
+
+def worktree_of(branch)
+  worktrees[branch]
+end
+
+# A handoff's own worktree, as opposed to the checkout the work was first
+# handed off from.
+def follow_up?
+  git("rev-parse", "--abbrev-ref", "HEAD").start_with?("handoff-")
+end
+
+# Through `wt`, so the worktree gets what any other does: settings, gems, built
+# JS and databases of its own. Its git dir is told the build, so a follow-up
+# from it goes to the same one. A failure leaves the handoff itself standing.
+def open_worktree!(name, build_id)
+  text, = Open3.capture2e("zsh", "-ic", "wt #{name.shellescape}", chdir: main_root, in: File::NULL)
+  path = worktree_of(name)
+  return warn("handoff: no worktree for #{name}:\n#{text.lines.last(10).join}") if path.nil?
+
+  File.write(File.join(git_dir_of(path), "handoff_build"), build_id.to_s)
+  File.write(File.join(git_dir_of(path), "handoff_session"), session_pid.to_s) if session_pid
+  unless text.include?("Worktree ready")
+    warn("handoff: the worktree's setup didn't finish:\n#{text.lines.last(5).join}")
+  end
+  path
+end
+
+def git_dir_of(path)
+  git("-C", path, "rev-parse", "--path-format=absolute", "--git-dir")
+end
+
+# The Claude Code process this runs under, from its record of running sessions.
+def session_pid
+  return @session_pid if defined?(@session_pid)
+
+  id = ENV["CLAUDE_CODE_SESSION_ID"].to_s
+  config = ENV.fetch("CLAUDE_CONFIG_DIR", File.join(Dir.home, ".claude"))
+  records = id.empty? ? [] : Dir.glob(File.join(config, "sessions", "*.json"))
+  @session_pid = records.filter_map { |path|
+    record = JSON.parse(File.read(path)) rescue next
+    record["pid"] if record["sessionId"] == id
+  }.first
+end
+
+# Why a live handoff's worktree has to stay for now, or nil when it can go.
+# Edits in it that weren't handed off keep it until they are, or are dropped.
+# A session still in it leaves on its own, told to by `--pull`: the one that
+# opened it, while it runs, or the one this runs from, while it is inside.
+def kept_for(path)
+  return "it has edits not handed off" unless git("-C", path, "status", "--porcelain").empty?
+  return "this session is in it" if "#{STARTED_IN}/".start_with?("#{path}/")
+
+  pid = File.read(File.join(git_dir_of(path), "handoff_session")).to_i rescue 0
+  return if pid.zero? || pid == session_pid
+
+  Process.kill(0, pid)
+  "the session that opened it is still running"
+rescue Errno::ESRCH
+  nil
+end
+
+# `wt -d` takes the worktree's settings back to the main checkout and drops its
+# databases.
+# rubocop:disable Naming/PredicateMethod -- it removes; the boolean is whether it did
+def remove_worktree!(name)
+  Open3.capture2e("zsh", "-ic", "wt #{name.shellescape} -d", chdir: main_root, in: File::NULL)
+  worktree_of(name).nil?
+end
+# rubocop:enable Naming/PredicateMethod
+
+# ---- keeping a handoff's worktree up with its builder ----
+
+# What Byte runs on each sync: what's live goes, and every other handoff's
+# worktree catches up with its builder, where no one has to be asked.
+def tend!
+  return unless alone?
+
   prune_shipped!
+  worktrees.each { |branch, path|
+    Dir.chdir(path) { pull!(unattended: true) } if branch.start_with?("handoff-")
+  }
+end
+
+# Byte and every Portfolio prompt can tend at once; one at a time is enough,
+# and a second has nothing to add. The lock goes with the process.
+def alone?
+  return @alone if defined?(@alone)
+
+  lock = File.join(git("rev-parse", "--path-format=absolute", "--git-common-dir"), "handoff_tend")
+  @lock = File.open(lock, File::CREAT | File::RDWR)
+  @alone = @lock.flock(File::LOCK_EX | File::LOCK_NB) ? true : false
+end
+
+# Brings this handoff's worktree up to its builder's branch, once the builder
+# has taken everything sent from here, with edits not handed off yet laid back
+# on top. Until it has taken the last one, the worktree is ahead and stays.
+# `unattended` leaves alone a worktree whose edits would have to merge with the
+# builder's, for its session to do. Says nothing when there's nothing to do or
+# nothing can be reached.
+def pull!(unattended: false)
+  return unless follow_up?
+
+  name = git("rev-parse", "--abbrev-ref", "HEAD")
+  handoff = (summaries([name], quiet: true) || []).first
+  return say_shipped(handoff) if handoff&.dig("shipped") && !unattended
+  return if handoff.nil? || !handoff["taken"] || handoff["branch"].to_s.empty?
+  return unless git_ok?("fetch", "--quiet", "origin", handoff["branch"])
+
+  tip = git("rev-parse", "FETCH_HEAD")
+  return if git_ok?("merge-base", "--is-ancestor", tip, "HEAD")
+
+  incoming = changed_paths("HEAD", tip)
+  edited = git("diff", "--name-only", "--no-renames", "HEAD").lines.map(&:strip)
+  added = untracked_files
+  meeting = (edited + added) & incoming
+  if unattended && meeting.any?
+    return puts("#{name}: left for its session, which has edits to #{meeting.join(", ")}")
+  end
+
+  old = git("rev-parse", "HEAD")
+  git("reset", "--quiet")
+  tracked = edited & incoming
+  untracked = added & incoming
+  saved = set_aside!(tracked, untracked)
+  # Reverting the edits leaves git's record of those files stale, which --keep
+  # would take for edits still there.
+  git_ok?("update-index", "-q", "--refresh")
+  moved = git_ok?("reset", "--quiet", "--keep", tip)
+  clashed = put_back!(saved, tracked, untracked)
+  fail!("couldn't move to the builder's #{handoff["branch"]}: nothing changed") unless moved
+
+  puts("Pulled the builder's #{handoff["branch"]}:")
+  git("log", "--format=%s", "#{old}..#{tip}").lines.each { |line| puts("  #{line}") }
+  return if clashed.empty?
+
+  puts("Conflict markers to resolve, between edits here and the builder's: #{clashed.join(", ")}")
+  puts("The edits as they were are in #{saved}.")
+end
+
+# Once the work is live the worktree has nothing left to follow, and the session
+# in it is the one to leave, after which `--prune` removes it.
+def say_shipped(handoff)
+  unsent = git("diff", "--name-only", "HEAD").lines.map(&:strip) + untracked_files
+  if unsent.any?
+    return puts(
+      "#{handoff["title"]} is live, but this worktree has edits that weren't handed off: " \
+      "#{unsent.join(", ")}. Ask whether to hand them off (/handoff) or drop them.",
+    )
+  end
+
+  puts(
+    "#{handoff["title"]} is live, so this worktree is done. Leave it with ExitWorktree " \
+    "(action: keep), then run `bin/handoff --prune` from the main checkout to remove it.",
+  )
+end
+
+# Edits here to files the builder also changed come off before the branch
+# moves, saved in this worktree's git dir, a folder per pull, so what didn't go
+# back cleanly is still there as it was.
+def set_aside!(tracked, untracked)
+  git_dir = git("rev-parse", "--path-format=absolute", "--git-dir")
+  dir = File.join(git_dir, "handoff_pull", Time.now.utc.strftime("%Y%m%d-%H%M%S-%L"))
+  FileUtils.mkdir_p(dir)
+  if tracked.any?
+    patch = File.join(dir, "work.patch")
+    diff = ["git", "diff", "--binary", "--no-renames", "HEAD", "--", *tracked]
+    File.binwrite(patch, Open3.capture2(*diff, binmode: true).first)
+    git("apply", "-R", "--binary", patch)
+  end
+  untracked.each { |path|
+    FileUtils.mkdir_p(File.join(dir, "untracked", File.dirname(path)))
+    FileUtils.mv(path, File.join(dir, "untracked", path))
+  }
+  dir
+end
+
+# Each file goes back on its own, three-way, so one that clashes is left with
+# conflict markers and doesn't hold up the rest. A new file here that the
+# builder added too stays as this side has it. Returns the files that clashed.
+def put_back!(dir, tracked, untracked)
+  patch = File.join(dir, "work.patch")
+  clashed = tracked.reject { |path|
+    git_ok?("apply", "--3way", "--binary", "--include=#{path}", patch)
+  }
+  git("reset", "--quiet")
+  untracked.each { |path|
+    FileUtils.mkdir_p(File.dirname(path))
+    FileUtils.cp(File.join(dir, "untracked", path), path)
+  }
+  if clashed.empty?
+    FileUtils.rm_rf(dir)
+    Dir.rmdir(File.dirname(dir)) if Dir.empty?(File.dirname(dir))
+  end
+  clashed
+end
+
+# After a follow-up, the worktree stands on the new snapshot, so the next one
+# sends only what comes after it. Files stay as they are; any changed after the
+# snapshot was taken still show as changed. Returns those.
+def advance!(name)
+  git("symbolic-ref", "HEAD", "refs/heads/#{name}")
+  git("reset", "--quiet")
+  (git("diff", "--name-only").lines.map(&:strip) + untracked_files).uniq
+end
+
+def list!
+  prune_shipped! if alone?
   names = handoff_branches
   return puts("Nothing handed off from here is still on its way.") if names.empty?
 
@@ -282,7 +560,10 @@ end
 
 # ---- getting it there ----
 
-def send_to_mini!(sha, ref, files_dir, folder)
+# Over HTTP, which reaches the Mini from anywhere: the snapshot as a bundle of
+# what it has over master, which the Mini fetches first, and the files that go
+# beside it. Byte on the Mini puts them in place (HandoffInbox).
+def send_to_mini!(name, sha, ref, files_dir, folder)
   if on_mini?
     git("update-ref", ref, sha)
     FileUtils.mkdir_p(folder)
@@ -290,21 +571,31 @@ def send_to_mini!(sha, ref, files_dir, folder)
     return
   end
 
-  git("push", "--quiet", "--force", "#{MINI_SSH}:#{MINI_REPO}", "#{sha}:#{ref}")
-  unpack = "mkdir -p #{folder.shellescape} && tar -C #{folder.shellescape} -xf -"
-  pack = "tar -C #{files_dir.shellescape} -cf - ."
-  run!("sh", "-c", "#{pack} | ssh #{MINI_SSH} #{unpack.shellescape}")
+  bundle = Dir.mktmpdir { |dir|
+    path = File.join(dir, "snapshot.bundle")
+    git("bundle", "create", "--quiet", path, "refs/heads/#{name}", "^origin/#{BASE}")
+    File.binread(path)
+  }
+  files = Dir.glob("**/*", File::FNM_DOTMATCH, base: files_dir).filter_map { |path|
+    full = File.join(files_dir, path)
+    [path, [File.binread(full)].pack("m0")] if File.file?(full)
+  }
+  to_mini!(:receive, name: name, bundle: [bundle].pack("m0"), files: files.to_h)
 end
 
 # Which build the folder and its ref went to, for the Mini to clear them when
 # that build finishes.
-def mark_build!(folder, build_id)
-  marker = File.join(folder, "build_id")
-  if on_mini?
-    File.write(marker, build_id.to_s)
-  else
-    run!("ssh", MINI_SSH, "printf %s #{build_id.to_s.shellescape} > #{marker.shellescape}")
-  end
+def mark_build!(name, folder, build_id)
+  return File.write(File.join(folder, "build_id"), build_id.to_s) if on_mini?
+
+  to_mini!(:mark, name: name, build_id: build_id.to_s)
+end
+
+def to_mini!(action, **fields)
+  response = post("#{mini_url}/familiar/handoff", fields.merge(action: action))
+  return if response.is_a?(Net::HTTPSuccess)
+
+  fail!("the Mini answered #{response.code}: #{response.body.to_s[0, 300]}")
 end
 
 def took_step(name)
@@ -343,7 +634,16 @@ def context_line(folder, talked)
   end
 end
 
-def first_request(brief, name, ref, folder, scripts, talked)
+# How the builder takes a snapshot in. A follow-up's sits on the last one sent,
+# which the builder already has, so only what it adds is picked; any other is
+# everything the laptop had over master.
+def take_step(ref, follow_up)
+  return "`git cherry-pick --no-commit #{ref}` and `git reset`" if follow_up
+
+  "`git merge --squash #{ref}` and `git reset`"
+end
+
+def first_request(brief, name, ref, folder, scripts, talked, follow_up:)
   <<~REQUEST
     For Portfolio: work already done in a Claude session on the laptop, handed to you to
     commit, open as a PR, and see through.
@@ -353,12 +653,11 @@ def first_request(brief, name, ref, folder, scripts, talked)
     ## The work is already done
 
     Nothing new gets built. `#{ref}` in your checkout is a snapshot of everything that was
-    uncommitted on the laptop (and any commits it had that master doesn't). The laptop has
-    handed it over and no longer has it, so this branch is the only place it lives: commit
-    all of it, and rebuild none of it.
+    uncommitted on the laptop (and any commits it had that master doesn't). It is the only
+    copy outside the laptop: commit all of it, and rebuild none of it.
 
-    1. Catch up with master, then `git merge --squash #{ref}` and `git reset`, which leaves
-       all of it in your worktree uncommitted.
+    1. Catch up with master, then #{take_step(ref, follow_up)}, which leaves all of it in
+       your worktree uncommitted.
     2. Nothing above is open, so ask nothing. Write the ticket from the brief and run
        `builder-pr plan`. When the work is several unrelated things, the ticket and the PR
        cover each of them.
@@ -380,14 +679,14 @@ def first_request(brief, name, ref, folder, scripts, talked)
   REQUEST
 end
 
-def more_request(brief, name, ref, folder, scripts, talked)
+def more_request(brief, name, ref, folder, scripts, talked, follow_up:)
   <<~REQUEST
     More work handed off from the laptop for this build. `#{ref}` in your checkout is a
-    snapshot of what changed there since the last one, and the laptop no longer has it.
+    snapshot of what changed there since the last one.
 
     #{brief}
 
-    1. `git merge --squash #{ref}` and `git reset`. Where it conflicts with something on
+    1. #{take_step(ref, follow_up)}. Where it conflicts with something on
        this branch, keep yours unless the new work clearly changes it on purpose.
     2. Read what's new, run the checks your instructions give for it, fix what fails, and
        commit all of it in small, logical commits.
@@ -409,7 +708,7 @@ def give_to_open_build(name, text)
   # `handoff` lets the Mini tell Rails if the message never reaches the
   # session, which happens after it has already answered.
   response = post(
-    "#{MINI_URL}/familiar/builder",
+    "#{mini_url}/familiar/builder",
     { action: :message, build_id: build_id.to_i, text: text, handoff: name },
   )
   return build_id if response.is_a?(Net::HTTPSuccess)
@@ -497,12 +796,14 @@ def handoff!(title:, brief_path:)
   end
 
   git("fetch", "--quiet", "origin", BASE)
-  prune_shipped!
+  prune_shipped! if alone?
+  follow_up = follow_up?
   name = "handoff-#{Time.now.utc.strftime("%Y%m%d-%H%M%S")}"
   ref = "refs/handoff/#{name}"
   sha = snapshot!(name)
-  paths = changed_paths(git("merge-base", "origin/#{BASE}", sha), sha)
-  fail!("nothing to hand off: the tree matches origin/#{BASE}") if paths.empty?
+  paths = changed_paths(follow_up ? "HEAD" : git("merge-base", "origin/#{BASE}", sha), sha)
+  since = follow_up ? "the last handoff" : "origin/#{BASE}"
+  fail!("nothing to hand off: nothing changed since #{since}") if paths.empty?
   secrets = paths.grep(SECRET_RX)
   fail!("these look like secrets, so nothing was sent:\n  #{secrets.join("\n  ")}") if secrets.any?
 
@@ -524,42 +825,55 @@ def handoff!(title:, brief_path:)
       FileUtils.mkdir_p(File.join(dir, "lib/scripts"))
       FileUtils.cp(scripts.keys, File.join(dir, "lib/scripts"))
     end
-    send_to_mini!(sha, ref, dir, folder)
+    send_to_mini!(name, sha, ref, dir, folder)
   }
 
-  build_id = give_to_open_build(name, more_request(brief, name, ref, folder, scripts.keys, talked))
+  request = [brief, name, ref, folder, scripts.keys, talked]
+  build_id = give_to_open_build(name, more_request(*request, follow_up: follow_up))
   if build_id
     tell_rails(name, build_id: build_id)
     said = "Gave it to build ##{build_id}, which is still open: it adds this to its PR."
   else
-    build = start_build(title, first_request(brief, name, ref, folder, scripts.keys, talked), name)
+    build = start_build(title, first_request(*request, follow_up: follow_up), name)
     build_id = build["id"].to_s
     File.write(build_file, build_id)
     said = "Started build ##{build_id}: #{build["title"]}. Its link, questions and PR arrive " \
            "in the primary Familiar thread (#{build["page"]})."
   end
-  mark_build!(folder, build_id)
+  mark_build!(name, folder, build_id)
 
-  visible = untracked_files
-  kept = clear!(sha, clear_target)
-  uncovered_dir, uncovered = set_aside_uncovered!(visible, name)
+  uncovered = []
+  if follow_up
+    kept = advance!(name)
+  else
+    visible = untracked_files
+    kept = clear!(sha, clear_target)
+    uncovered_dir, uncovered = set_aside_uncovered!(visible, name)
+  end
   scripts.each { |path, digest|
     File.delete(path) if File.file?(path) && Digest::SHA256.file(path).hexdigest == digest
   }
+  worktree = follow_up ? Dir.pwd : open_worktree!(name, build_id)
 
   puts(said)
-  puts("Its chip on Familiar's hero follows it until it's live. Until then the branch #{name} " \
-       "keeps it here too (`bin/handoff --restore #{name}` puts it back).")
+  puts("Its chip on Familiar's hero follows it until it's live.")
   puts("Handed off #{paths.length} files as #{ref}#{" with the conversation" if talked}:")
   paths.each { |path| puts("  #{path}") }
   scripts.each_key { |path| puts("  production script: #{path}") }
   kept.each { |path| puts("  changed again after the snapshot, so left here: #{path}") }
-  return if uncovered.empty?
-
-  puts(
-    "Moved #{uncovered.length} files that only the handed-off .gitignore kept out of sight " \
-    "(generated by the work, not new work) to #{uncovered_dir}",
-  )
+  if uncovered.any?
+    puts(
+      "Moved #{uncovered.length} files that only the handed-off .gitignore kept out of sight " \
+      "(generated by the work, not new work) to #{uncovered_dir}",
+    )
+  end
+  if worktree
+    puts("Worktree: #{worktree}, on #{name} with all of it. A handoff from there goes to the " \
+         "same build with only what's new, and the worktree goes once it's live.")
+  else
+    puts("The branch #{name} keeps it here until it's live " \
+         "(`bin/handoff --restore #{name}` puts it back).")
+  end
 end
 
 return unless $PROGRAM_NAME == __FILE__
@@ -568,7 +882,7 @@ Dir.chdir(git("rev-parse", "--show-toplevel"))
 title = nil
 brief_path = nil
 OptionParser.new { |opts|
-  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --prune | --restore NAME"
+  opts.banner = "usage: bin/handoff --title TITLE --file BRIEF | --list | --pull | --restore NAME"
   opts.on("--title TITLE", "The build's name in Familiar and on its PR") { |value| title = value }
   opts.on("--file PATH", "The brief: what was done, why, and what was decided") { |value|
     brief_path = value
@@ -577,8 +891,16 @@ OptionParser.new { |opts|
     list!
     exit
   }
-  opts.on("--prune", "Delete the branches of handoffs that are live") {
-    prune_shipped!
+  opts.on("--prune", "Delete the branches and worktrees of handoffs that are live") {
+    prune_shipped! if alone?
+    exit
+  }
+  opts.on("--pull", "Bring this handoff's worktree up to its builder's branch") {
+    pull!
+    exit
+  }
+  opts.on("--tend", "--prune, then --pull every handoff worktree that needs no one") {
+    tend!
     exit
   }
   opts.on("--restore NAME", "Put a handoff's work back here, uncommitted") { |value|

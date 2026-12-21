@@ -109,40 +109,42 @@ RSpec.describe FeatureBuilder do
       expect(thread.messages.count).to eq(2)
     end
 
-    it "moves a working build's chip from planning to building" do
+    def build_alerts
+      BackgroundProcess.where(user: user).live.where("key LIKE 'builds:%'").pluck(:name)
+    end
+
+    it "moves a working build's alert from planning to building" do
       described_class.report_sessions!(machine: :mini, sessions: [
         { "build_id" => build.id, "kind" => "builder", "working" => true },
       ])
-      chip = -> { BackgroundProcess.live_find(user, described_class::CHIP_KEY) }
-      expect(chip.call.name).to eq("Planning…")
+      expect(build_alerts).to eq(["Planning…"])
 
       described_class.update_from_mini!(build, { "planned_at" => Time.current.iso8601 })
 
-      expect(chip.call.name).to eq("Building…")
+      expect(build_alerts).to eq(["Building…"])
+      expect(BackgroundProcess.live_find(user, described_class::CHIP_KEY)).to be_nil
     end
 
-    it "says which step an audit is on, under a link named for it", :aggregate_failures do
+    it "says which one step an audit is on", :aggregate_failures do
       build.update!(kind: :audit)
       sessions = [{ "build_id" => build.id, "kind" => "builder", "working" => true }]
-      chip = -> {
+      alerts = -> {
         described_class.report_sessions!(machine: :mini, sessions: sessions)
-        BackgroundProcess.live_find(user, described_class::CHIP_KEY)
+        build_alerts
       }
-      expect(chip.call.name).to eq("Auditing…")
-      expect(chip.call.links.pluck("label")).to eq(["Audit"])
+      expect(alerts.call).to eq(["Auditing…"])
 
       build.update!(planned_at: Time.current)
-      expect(chip.call.name).to eq("Building…")
+      expect(alerts.call).to eq(["Building…"])
 
       build.update!(pr_url: "https://github.com/Rockster160/Portfolio/pull/1", pr_number: 1)
-      expect(chip.call.name).to eq("Reviewing the PR…")
+      expect(alerts.call).to eq(["Reviewing the PR…"])
 
       build.update!(landing_at: Time.current)
-      expect(chip.call.name).to eq("Catching up…")
+      expect(alerts.call).to eq(["Catching up…"])
 
       build.update!(merge_sha: "abc123")
-      expect(chip.call.name).to eq("Shipping…")
-      expect(chip.call.links.pluck("label")).to eq(["Audit"])
+      expect(alerts.call).to eq(["Shipping…"])
     end
   end
 
@@ -1004,8 +1006,8 @@ RSpec.describe FeatureBuilder do
   end
 
   describe "builds waiting on the owner" do
-    def chip
-      BackgroundProcess.live_find(user, described_class::NEEDS_YOU_KEY)
+    def alert(step)
+      BackgroundProcess.live_find(user, BuildAlerts.key_for(step))
     end
 
     def make(**attributes)
@@ -1027,12 +1029,11 @@ RSpec.describe FeatureBuilder do
       expect(pending.keys).to contain_exactly(:prs, :questions)
       expect(pending[:prs]).to eq([pr])
       expect(pending[:questions]).to be_empty
-      expect(chip.name).to eq("1 build needs you")
-      expect(chip).to be_waiting
-      expect(chip.links.first["url"]).to end_with("/system/claude")
+      expect(alert(:review)).to have_attributes(name: "PR to review", state: "waiting")
+      expect(alert(:review).links.first["url"]).to eq(pr.pr_url)
     end
 
-    it "counts a build whose session is waiting on an answer, before its plan or after" do
+    it "counts builds whose sessions are waiting on an answer, before their plan or after" do
       asking  = make
       stuck   = make(planned_at: 1.hour.ago)
       working = make
@@ -1045,20 +1046,29 @@ RSpec.describe FeatureBuilder do
       ])
 
       expect(described_class.pending(user)[:questions]).to contain_exactly(asking, stuck)
-      expect(chip.name).to eq("2 builds need you")
+      expect(alert(:asking)).to have_attributes(name: "2 builds asking you", state: "waiting")
+      expect(alert(:asking).links.first["url"]).to end_with("/system/claude")
+    end
+
+    it "leaves out of the count a build a handoff carries" do
+      handed = make(pr_url: "https://github.com/x/pull/3", pr_number: 3)
+      Handoff.create!(user: user, name: "handoff-1", title: "Agenda", sha: "abc", feature_build: handed)
+      make(pr_url: "https://github.com/x/pull/4", pr_number: 4)
+
+      expect(described_class.pending_count(user)).to eq(1)
     end
 
     it "is not raised by a plan, and is raised by the PR until it closes" do
       allow(Familiar::CompanionDelivery).to receive(:deliver_plain)
       described_class.update_from_mini!(build, { "planned_at" => Time.current.iso8601 })
-      expect(chip).to be_nil
+      expect(alert(:review)).to be_nil
 
       described_class.update_from_mini!(build, { "pr_number" => 42, "pr_url" => "https://github.com/x/pull/42" })
-      expect(chip.name).to eq("1 build needs you")
+      expect(alert(:review).name).to eq("PR to review")
       stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
       described_class.github!(:pull_request, { "action" => "closed", "pull_request" => pull_request })
 
-      expect(chip).to be_nil
+      expect(alert(:review)).to be_nil
     end
   end
 
@@ -1234,70 +1244,35 @@ RSpec.describe FeatureBuilder do
       described_class.report_sessions!(machine: :mini, sessions: sessions)
     end
 
-    it "says what one working session is doing" do
+    def building
+      BackgroundProcess.live_find(user, BuildAlerts.key_for(:building))
+    end
+
+    it "says what one working session is doing, and leaves builders to the build alerts" do
       report({ "conversation_id" => audit.id, "kind" => "turn", "working" => true })
       expect(chip.name).to eq("Auditing…")
 
       report({ "build_id" => 1, "kind" => "builder", "working" => true })
-      expect(chip.name).to eq("Building…")
+      expect(chip).to be_nil
+      expect(building).to have_attributes(name: "Building…", state: "running")
     end
 
-    it "says a builder is planning until its plan is posted" do
-      planning = FeatureBuild.create!(user: user, title: "A", request: "a", status: :running)
-      building = FeatureBuild.create!(user: user, title: "B", request: "b", status: :running, planned_at: Time.current)
-
-      report({ "build_id" => planning.id, "kind" => "builder", "working" => true })
-      expect(chip.name).to eq("Planning…")
-
-      report({ "build_id" => building.id, "kind" => "builder", "working" => true })
-      expect(chip.name).to eq("Building…")
-
-      report(
-        { "build_id" => planning.id, "kind" => "builder", "working" => true },
-        { "build_id" => building.id, "kind" => "builder", "working" => true },
-      )
-      expect(chip.name).to eq("2x Builders running")
-    end
-
-    it "counts several, and names them when they're all builders" do
+    it "counts several Claude sessions, apart from the builders" do
+      other = user.conversations.create!(mode: :claude)
       report(
         { "build_id" => 1, "kind" => "builder", "working" => true },
         { "build_id" => 2, "kind" => "builder", "working" => true },
-      )
-      expect(chip.name).to eq("2x Builders running")
-
-      report(
-        { "build_id" => 1, "kind" => "builder", "working" => true },
         { "conversation_id" => audit.id, "kind" => "turn", "working" => true },
+        { "conversation_id" => other.id, "kind" => "turn", "working" => true },
       )
+
       expect(chip.name).to eq("2x Claude running")
+      expect(building.name).to eq("2 building")
     end
 
     it "never puts the questions session on the chip" do
       report({ "kind" => "questions", "working" => true })
       expect(chip).to be_nil
-
-      report(
-        { "kind" => "questions", "working" => true },
-        { "build_id" => 1, "kind" => "builder", "working" => true },
-      )
-      expect(chip.name).to eq("Building…")
-    end
-
-    it "leaves a handed-off build to its handoff's chip, until the handoff ships" do
-      handed = FeatureBuild.create!(user: user, title: "A", request: "a", status: :running, planned_at: Time.current)
-      carried = FeatureBuild.create!(user: user, title: "A", request: "a", status: :running, parent: handed)
-      handoff = Handoff.create!(user: user, name: "handoff-1", title: "A", sha: "abc", feature_build: handed)
-
-      report({ "build_id" => handed.id, "kind" => "builder", "working" => true })
-      expect(chip).to be_nil
-
-      report({ "build_id" => carried.id, "kind" => "builder", "working" => true })
-      expect(chip).to be_nil
-
-      handoff.update!(shipped_at: Time.current)
-      report({ "build_id" => handed.id, "kind" => "builder", "working" => true })
-      expect(chip.name).to eq("Building…")
     end
 
     it "leaves a build that's waiting on an answer off the chip" do

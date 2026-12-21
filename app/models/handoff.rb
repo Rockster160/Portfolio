@@ -18,8 +18,9 @@
 #
 
 # Work `bin/handoff` took off a checkout and gave to a Feature Builder. It is
-# recorded before anything is sent, and its chip stays on Familiar's hero until
-# the build that has it is live, so a handoff can't go quiet on the way.
+# recorded before anything is sent, and it stays on the build alerts
+# (BuildAlerts) until the build that has it is live, so a handoff can't go
+# quiet on the way.
 #
 # `name` is the snapshot's name everywhere it lives: refs/handoff/<name> on the
 # Mini, and a branch of that name on the laptop, which keeps the original until
@@ -35,22 +36,6 @@ class Handoff < ApplicationRecord
   validates :name, :title, :sha, presence: true
 
   after_commit :show!
-
-  # The chip each stage draws: its name, its BackgroundProcess state, and its
-  # colour. Every stage before `shipped` is `waiting`, the one state the strip
-  # never ages out or calls stalled, since a PR can sit in review for days and
-  # the chip has to be there when it's looked for.
-  STAGES = {
-    unsent:    ["Handoff not sent", :waiting, :amber],
-    sent:      ["Handoff sent", :waiting, :blue],
-    building:  ["Handoff building", :waiting, :blue],
-    review:    ["Handoff in review", :waiting, :amber],
-    approved:  ["Handoff approved", :waiting, :blue],
-    deploying: ["Handoff deploying", :waiting, :blue],
-    stopped:   ["Handoff stopped", :waiting, :amber],
-    stranded:  ["Handoff stranded", :failed, :red],
-    shipped:   ["Handoff shipped", :finished, :green],
-  }.freeze
 
   # The build the work is with now: a session started to carry one on has it
   # from there.
@@ -68,6 +53,7 @@ class Handoff < ApplicationRecord
     return :unsent if build.nil?
     return :deploying if build.merge_sha.present?
     return :stopped if build.status_stopped?
+    return :asking if FeatureBuilder.asking?(build)
     return :sent if taken_at.nil?
     return :building if build.pr_url.blank?
 
@@ -87,13 +73,17 @@ class Handoff < ApplicationRecord
     "Build ended unmerged" if build.status_finished? && build.merge_sha.blank?
   end
 
-  # A build's change to anything can move the stage: the chip is repainted,
-  # and a merge that has gone live is recorded, once, as the end of it.
+  # A build's change to anything can move the stage: the alerts are
+  # repainted, and a merge that has gone live is recorded, once, as the end of
+  # it.
+  # Shipping is when the laptop's branch and worktree for it can go, so the
+  # laptop is asked to sync then (`bin/handoff --tend`).
   def refresh!
     build = current_build
     return show! unless shipped_at.nil? && taken_at && build && live?(build)
 
     update!(shipped_at: Time.current)
+    MacSyncWorker.perform_async(true)
   end
 
   def live?(build)
@@ -103,23 +93,7 @@ class Handoff < ApplicationRecord
   end
 
   def show!
-    label, state, color = STAGES.fetch(stage)
-    BackgroundProcess.note(
-      user:     user,
-      key:      chip_key,
-      name:     label,
-      state:    state,
-      detail:   stranded_reason || "Kept on #{name}",
-      links:    [{ label: title, url: link }],
-      source:   :handoff,
-      metadata: { color: color },
-    )
-  rescue StandardError => e
-    Rails.logger.warn("[Handoff] #{name} chip failed: #{e.class}: #{e.message}")
-  end
-
-  def chip_key
-    "handoff:#{id}"
+    BuildAlerts.refresh!(user)
   end
 
   def link
@@ -127,7 +101,9 @@ class Handoff < ApplicationRecord
   end
 
   # What `bin/handoff --list` prints, and what decides whether the laptop's
-  # branch can go: only once it is shipped.
+  # branch can go: only once it is shipped. `taken` and `branch` are what
+  # `bin/handoff --pull` follows: the laptop's worktree moves to the builder's
+  # branch only once it has taken the work.
   def summary
     {
       name:     name,
@@ -135,7 +111,9 @@ class Handoff < ApplicationRecord
       stage:    stage,
       build_id: current_build&.id,
       pr_url:   current_build&.pr_url,
+      branch:   current_build&.branch,
       reason:   stranded_reason,
+      taken:    taken_at.present?,
       shipped:  shipped_at.present?,
     }
   end

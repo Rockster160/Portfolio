@@ -88,16 +88,18 @@ export function initFamiliarProcesses({ container, isFamiliarActiveFn }) {
 
   // ---- rendering ----------------------------------------------------------
 
-  // 0 is asking for a person, 1 is still going, 2 is over. A settled chip is
-  // worth seeing and worth seeing LAST — it is the only one on the strip that
-  // wants nothing, so it is the one to push off the end when the strip is full.
+  // 0 is asking for a person, 1 is still going or only news (`info`), 2 is
+  // over. Asking always comes first, however long it has sat there. A settled
+  // chip is worth seeing and worth seeing LAST — it is the only one on the
+  // strip that wants nothing, so it is the one to push off the end when the
+  // strip is full.
   //
   // A pinned chip (Arcana's `Familiar.miniOmen` for a state someone is in) is ahead
   // of all of them: it is not work, it is the frame the rest is read in.
   function rank(p) {
     if (p.pinned) return -1;
     if (p.state === "finished") return 2;
-    return p.state === "running" ? 1 : 0;
+    return p.state === "running" || p.state === "info" ? 1 : 0;
   }
 
   function ordered() {
@@ -329,10 +331,20 @@ export function initFamiliarProcesses({ container, isFamiliarActiveFn }) {
   // filled-and-waiting, and then went silent whether it was sent, skipped or
   // dropped. It settles in place instead, and leaves when it is dismissed or
   // when the server stops listing it (a day after its last heartbeat).
-  function upsert(p) {
+  function store(p) {
     if (!p || !p.key) return;
-    if (p.finished_at) processes.delete(p.key);
-    else processes.set(p.key, p);
+    if (p.finished_at) {
+      // However it was cleared, the tap that asked for it is answered.
+      clearing.delete(p.key);
+      clearFailed.delete(p.key);
+      processes.delete(p.key);
+    } else {
+      processes.set(p.key, p);
+    }
+  }
+
+  function upsert(p) {
+    store(p);
     render();
   }
 
@@ -352,6 +364,13 @@ export function initFamiliarProcesses({ container, isFamiliarActiveFn }) {
 
     applyBroadcast(payload) {
       const data = payload?.data || {};
+      // Several chips changed as one: a chip moving to another key goes and
+      // comes in the same repaint, so the strip never shows both, or neither.
+      if (data.reason === "batch") {
+        (data.processes || []).forEach(store);
+        render();
+        return;
+      }
       const p = data.process;
       if (!p) return;
       if (data.reason === "cleared") {
