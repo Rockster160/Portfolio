@@ -480,6 +480,19 @@
   #match(String:Merchant)::String
   #valid(String:Category)::Boolean
   #default::String
+[Box]
+  #find(String:"Handle or name")::Box // The box with that handle (the code on its label), else the newest with that name. Empty when there is none.
+  #search(String)::Array
+  #newest::Box // The box filed most recently, wherever it went.
+  #create("Name" String BR "Inside" Box? BR "Quick notes" String? BR "Description" String?)::Box // Inside blank files it at the top level.
+  .id::String // Its handle, the code on its QR label.
+  .name::String
+  .notes::String // Quick notes
+  .description::String
+  .location::String // Where it is, like "Garage > Shelf 2", without its own name.
+  .parent::Box // What it's in. Empty at the top level.
+  .topLevel::Boolean
+  .contents::Array
 [Summons]
   #find(String|Numeric)
   #all("complete?" Boolean(false))::Array
@@ -496,12 +509,12 @@
   #text(String:"Question Text" BR "Default" String)
   #duration(String:"Question Text" BR "Default" String BR Boolean?(false):"Live") // Live: a duration still running. Its form re-runs the summons's load step every minute while it waits, for up to a day.
   #textarea(String:"Question Text" BR "Default" String)
-  #search(String:"Question Text" BR String:"Search" BR String?:"Title" BR String?:"Detail" BR Boolean?(false):"Several" Boolean?(false):"Free text") // Searches their records as they type. Search is source:filter, like action_events:print, and what is typed is added to the filter. Sources: action_events contacts emails agenda_items boxes chores bank_transactions lore list_items. Title (one line) and Detail are markdown with {field} or {data.color} filled per result; |swatch |icon |date shape a value. Answers id and title.
+  #search(String:"Question Text" BR String:"Search" BR String?:"Title" BR String?:"Detail" BR Boolean?(false):"Several" Boolean?(false):"Free text" BR Any?:"Default") // Searches their records as they type. Search is source:filter, like action_events:print, and what is typed is added to the filter. Sources: action_events contacts emails agenda_items boxes chores bank_transactions lore list_items. Title (one line) and Detail are markdown with {field} or {data.color} filled per result; |swatch |icon |date shape a value. Answers id and title. Default is what it opens holding: a record (a Box), its id, or a Hash with id and title.
   #number(String:"Question Text" BR "Default" Numeric? "Min" Numeric? "Max" Numeric? "Step" Numeric?)
   #checkbox(String:"Question Text" BR "Default" Boolean)
   #choices(String:"Question Text" content(String) BR "Selected" Array?) // Selected: the choices ticked to start.
   #select(String:"Question Text" content(String) "Default" String?)
-  #chips(String:"Question Text" content(String) "Default" String? BR "Colors" Hash?) // One of a few short options, as tappable chips. Colors maps a choice to its color; household names get their own.
+  #chips(String:"Question Text" content(String) "Default" String? BR "Colors" Hash? BR Boolean?(false):"Optional") // One of a few short options, as tappable chips. Colors maps a choice to its color; household names get their own. Optional: none has to be picked, and tapping the picked one again clears it.
   #scale(String:"Question Text" BR Numeric(0):"Min" Numeric(100):"Max" Numeric?(50):"Default" BR Boolean?(false):"Only if moved") // Only if moved: the slider waits greyed out at Default and the answer leaves it out until it is touched.
   #toggles(String:"Question Text" content(String) BR "Colors" Hash? BR "Labels" Hash?) // A row of small buttons, normally left unpressed, for reporting that something happened. Answers like choices, with the pressed ones. Labels: what each button shows in place of its choice, keyed by the choice.
   #date(String:"Question Text" BR "Default" Date?)
@@ -603,6 +616,7 @@
   #command("Key" String)::Boolean // Runs what was attached to this key by telling Familiar "set <key> to ...": saved steps run at once, saved words go to the familiar as a request. False when nothing is attached.
   #photo("Image" String BR "Caption" String)::Boolean
   #checklist("List" String BR "Message" Text)::Numeric
+  #label(["box" "game" "spell" "link" "address"] BR "Name" String BR "Title" String? BR "Who" String?)::Boolean // The QR label card, as asking the familiar for one gives: the label as it prints, with Print for the label printer. Nothing prints by itself. Name picks it: a box's handle or name, a game, a spell, a link's key, an address. Who is whose thread it goes to (blank: the spell's own). False when Who names nobody.
   #omen("Key" String BR "Message" Text BR content([who:[%WHO%] groups:String icon:String warmth:Slider play:Slider weight:Slider strain:Slider reach:Slider face:[%SYSTEM_FACES% *] strength:Numeric]))::Boolean
   #hearthOmen("Key" String BR "Message" Text BR content([who:[%WHO%] groups:String icon:String warmth:Slider play:Slider weight:Slider strain:Slider reach:Slider face:[%SYSTEM_FACES% *] strength:Numeric]))::Boolean
   #dream("Key" String BR "Message" Text BR content([who:[%WHO%] groups:String icon:String warmth:Slider play:Slider weight:Slider strain:Slider reach:Slider face:[%SYSTEM_FACES% *] strength:Numeric]))::Boolean

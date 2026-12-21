@@ -1197,4 +1197,46 @@ RSpec.describe Arcana::Runes::Familiar do
       expect(Omen.open_for(owner, "gate").face_for(:byte)).to eq("sleeping")
     end
   end
+
+  # A form filled in by someone else can still hand the label to whoever prints.
+  describe "#label" do
+    let(:owner) { User.me }
+    let(:chelsea) { FactoryBot.create(:user, username: "chelsea") }
+    let!(:owner_convo) { owner.conversations.create!(mode: :familiar, name: "Byte") }
+    let!(:box) { FactoryBot.create(:box, user: owner, name: "Camera bag") }
+
+    def run(code, auth: nil, auth_id: nil)
+      ::Arcana.cast(owner, code, {}, auth: auth, auth_id: auth_id)
+    end
+
+    def cards(convo) = convo.messages.select { |message| LabelPrinter::Card.card?(message) }
+
+    it "puts the box's QR label card in the spell owner's thread, whoever filled the form in" do
+      casting = run(<<~ARCANA, auth: :userpass, auth_id: chelsea.id)
+        ok = Familiar.label("box", "#{box.param_key}", "", "")::Boolean
+      ARCANA
+
+      expect(casting.ctx.dig(:vars, :ok, :value)).to be(true)
+      card = cards(owner_convo.reload).sole
+      expect(LabelPrinter::Card.label(card)).to include(kind: "box", id: box.param_key, title: "Camera bag")
+      expect(chelsea.conversations).to be_empty
+    end
+
+    it "takes other words above the code" do
+      run(<<~ARCANA)
+        ok = Familiar.label("box", "#{box.param_key}", "Camera Gear", "")::Boolean
+      ARCANA
+
+      expect(LabelPrinter::Card.label(cards(owner_convo.reload).sole)[:title]).to eq("Camera Gear")
+    end
+
+    it "answers false and posts nothing when who names nobody" do
+      casting = run(<<~ARCANA)
+        ok = Familiar.label("box", "#{box.param_key}", "", "nobody-by-that-name")::Boolean
+      ARCANA
+
+      expect(casting.ctx.dig(:vars, :ok, :value)).to be(false)
+      expect(cards(owner_convo.reload)).to be_empty
+    end
+  end
 end

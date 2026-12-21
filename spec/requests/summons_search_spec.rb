@@ -21,6 +21,27 @@ RSpec.describe "Summons search questions", type: :request do
     end
   end
 
+  describe "a search signed for someone else" do
+    let(:owner) { create(:user) }
+    let!(:theirs) { create(:box, user: owner, name: "Yoga Room") }
+    let!(:mine) { create(:box, user: user, name: "Yoga Mat") }
+
+    def search(query, as:)
+      sign_in(user)
+      get search_summons_index_path(query: query, term: "yoga", as: as), headers: { "Accept" => "application/json" }
+      response.parsed_body["results"].pluck("title")
+    end
+
+    it "looks through the records of whoever it was signed for" do
+      expect(search("boxes:", as: SummonsSearch.sign(owner, "boxes:"))).to eq(["Yoga Room"])
+    end
+
+    it "falls back to their own records for any other search" do
+      expect(search("boxes:name:yoga", as: SummonsSearch.sign(owner, "boxes:"))).to eq(["Yoga Mat"])
+      expect(search("boxes:", as: "forged")).to eq(["Yoga Mat"])
+    end
+  end
+
   describe "answering on the page" do
     let(:summons) {
       user.summonses.create!(question: "Printed", answer_type: :single, options: [
