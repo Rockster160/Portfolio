@@ -2001,6 +2001,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       cancelAnimationFrame(stickRaf);
       stickRaf = 0;
     }
+    // A pin already queued for the next frame would land after this and win.
+    if (pinRaf) {
+      cancelAnimationFrame(pinRaf);
+      pinRaf = 0;
+    }
     atBottom = false;
     revealUntil = Date.now() + REVEAL_GUARD_MS;
     updateJumpBtn();
@@ -4404,7 +4409,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       // `|| stickThroughLoad`: on a fresh switch the real messages arrive here
       // (empty cache), after the transient that already flipped wasAtBottom
       // false — so honor the load latch and pin regardless.
-      if (wasAtBottom || stickThroughLoad) scrollToBottom("auto");
+      // Unless they've been taken to a message meanwhile: the glide away from the
+      // bottom still reads as being at it for its first few frames.
+      if ((wasAtBottom || stickThroughLoad) && Date.now() >= revealUntil) scrollToBottom("auto");
     } catch (_) {}
   }
 
