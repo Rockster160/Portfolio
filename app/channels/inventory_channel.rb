@@ -12,11 +12,11 @@ class InventoryChannel < ApplicationCable::Channel
 
     if data[:get].present?
       # Request full inventory data for a specific box
-      box = current_user.boxes.find_by(param_key: data[:get])
+      box = current_user.inventory_boxes.find_by(param_key: data[:get])
       broadcast_box!(box) if box
     elsif data[:refresh].present?
       # Request refresh of all top-level boxes
-      current_user.boxes.where(parent_key: nil).find_each do |box|
+      current_user.inventory_boxes.where(parent_key: nil).find_each do |box|
         broadcast_box!(box)
       end
     end
@@ -25,9 +25,6 @@ class InventoryChannel < ApplicationCable::Channel
   private
 
   def broadcast_box!(box)
-    ActionCable.server.broadcast(
-      "inventory_#{current_user.id}_channel",
-      { box: box.serialize, timestamp: Time.current.to_i },
-    )
+    BoxAccess.send_to(current_user.id, { box: box.serialize(viewer: current_user) })
   end
 end

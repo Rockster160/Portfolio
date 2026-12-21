@@ -75,11 +75,11 @@ RSpec.describe Familiar::Inventory do
         io: StringIO.new("\xFF\xD8fake".b), filename: "tent.jpg", content_type: "image/jpeg",
       )
 
-      expect(described_class.rows([batteries]).first).to eq(
+      expect(described_class.rows(user, [batteries]).first).to eq(
         "##{batteries.param_key} · Batteries · in Basement > Tool Cubes · holds 2 things",
       )
-      expect(described_class.row(basement)).to include("in the top level")
-      expect(described_class.row(tent.reload)).to include("1 photo")
+      expect(described_class.rows(user, [basement]).first).to include("in the top level")
+      expect(described_class.rows(user, [tent.reload]).first).to include("1 photo")
     end
   end
 end

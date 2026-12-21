@@ -59,7 +59,7 @@ class SummonsSearch
       detail: "{start_at}\n{location}",
     ),
     boxes:             Source.new(
-      scope:  ->(user) { Box.where(user_id: user.id) },
+      scope:  ->(user) { user.inventory_boxes },
       order:  { name: :asc },
       title:  "{name}",
       detail: "{location}",

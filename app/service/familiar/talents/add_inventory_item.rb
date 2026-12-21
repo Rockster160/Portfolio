@@ -71,6 +71,7 @@ Familiar::Talents.register(
     plan = Familiar::Inventory.plan(ctx.user, inside)
     found = plan[:found]
     missing = plan[:missing]
+    BoxAccess.edit!(ctx.user, found) if found
     where = [found && Familiar::Inventory.path_of(found), *missing].compact.join(" > ")
 
     if missing.any? && !payload[:make_boxes]
@@ -107,16 +108,15 @@ Familiar::Talents.register(
   # back off, the same as adding to a list.
   level:       2,
   execute:     ->(payload, ctx) {
-    parent_key, made = payload[:parent_key], []
+    parent, made = nil, []
     if payload[:inside_path].present?
       parent, made = Familiar::Inventory.walk!(ctx.user, payload[:inside_path], create: true)
-      parent_key = parent.param_key
+    elsif payload[:parent_key].present?
+      parent = Familiar::Inventory.find!(ctx.user, payload[:parent_key])
     end
 
-    box = ::Box.create!(
-      user:        ctx.user,
+    box = Familiar::Inventory.file!(ctx.user, parent,
       name:        payload[:item],
-      parent_key:  parent_key,
       notes:       payload[:notes].presence,
       description: payload[:description].presence,
     )

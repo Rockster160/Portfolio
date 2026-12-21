@@ -36,6 +36,7 @@ Familiar::Talents.register(
     raise "there's no conversation here to take a photo from" if ctx.conversation.nil?
 
     box = Familiar::Inventory.resolve!(ctx.user, payload[:item], verb: "put the photo on")
+    BoxAccess.edit!(ctx.user, box)
 
     scope = ctx.conversation.messages.with_attached_files
     message = (
@@ -62,6 +63,7 @@ Familiar::Talents.register(
   level:       2,
   execute:     ->(payload, ctx) {
     box     = Familiar::Inventory.find!(ctx.user, payload[:box_key])
+    BoxAccess.edit!(ctx.user, box)
     message = ctx.conversation.messages.with_attached_files.find(payload[:message_id])
     files   = Familiar::Inventory.images_on(message)
     added   = files.map { |file|
