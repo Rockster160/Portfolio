@@ -63,22 +63,40 @@ Familiar::Talents.register(
     `add: true` with only the new items, and they go after what's there. A
     replace that keeps some of what's there passes those items with every
     argument shown for them after the summary.
+
+    Every button press also flashes a purple notification light. Leave
+    `flash` out unless they ask about it or the items flash a light
+    themselves. Pass `flash: "off"` when they ask for no flash, or when the button's
+    items flash a light themselves (flashing the desk light blue), so the
+    purple doesn't flash over it. Pass the places or light entity ids to flash
+    instead when they say it should flash somewhere else ("bathroom",
+    "light.desk"), and `"usual"` to put it back. Only the flash changing, with
+    what the button does left alone, leaves `items` out. The flash belongs to
+    the button, so it changes for every press of it, tap and hold alike.
   TXT
   feature:     :arcana,
   args:        {
     key:        { type: :string, required: true, description: "The key to fill, from the list after the summary, or the name for a new one" },
-    items:      { type: :string, required: true, description: "JSON array of {talent_name, payload, only_if?}, in order; [] clears it" },
+    items:      { type: :string, required: false, description: "JSON array of {talent_name, payload, only_if?}, in order; [] clears it. Leave out only when just the flash changes" },
     add:        { type: :boolean, required: false, description: "true puts the items after what's already there instead of replacing it" },
     button:     { type: :string, required: false, description: "A button's name, from the list after the summary" },
     press:      { type: :string, required: false, description: "For a new button key: single, double or hold; omit for any press" },
     phrase:     { type: :string, required: false, description: "Spoken words Incantation listens for, that should run it" },
     attunement: { type: :string, required: false, description: "An Arcana attunement, for anything that isn't a button or phrase" },
+    flash:      { type: :string, required: false, description: "Only when asked, or when the items flash a light themselves: \"off\", \"usual\", or the places or light ids to flash instead, comma separated" },
   },
   level:       1,
   ritual_step: false,
   merge_key:   ->(payload) { "set_command:#{payload[:key].to_s.downcase.strip}" },
   supersedes:  true,
   confirm:     ->(payload, ctx) {
+    flash = Familiar::ButtonFlash.setting(payload[:flash])
+    if payload[:items].nil?
+      raise "items is needed, unless only the flash is changing" if flash.nil?
+
+      return Familiar::ButtonFlash.confirm_alone(ctx.user, payload, flash)
+    end
+
     attunement = Familiar::Commands.attunement_for(
       ctx.user,
       button:     payload[:button],
@@ -123,6 +141,10 @@ Familiar::Talents.register(
       raise "#{Familiar::Commands.invocation_phrase(created) || created} has nothing on it to clear"
     end
 
+    if flash
+      device = Familiar::ButtonFlash.device(attunement || Familiar::Commands.slots(ctx.user).to_h[key])
+      raise "the press flash belongs to a button, and #{key} doesn't run from one" if device.nil?
+    end
     retire = Familiar::Commands.made_spell(ctx.user, key) if items.empty?
     {
       summary:  "#{retire ? "Clear" : "Set"} **#{key}**?",
@@ -132,12 +154,16 @@ Familiar::Talents.register(
         new_attunement: created,
         retire_spell:   retire&.id,
         retire_on:      retire && Familiar::Commands.invocation_phrase(retire.attunement.to_s),
+        flash_device:   device,
+        flash_setting:  flash,
       },
     }
   },
   # `items` is resolved by now, with what `add` keeps already in front. See
   # Familiar::Commands.check_hold!.
   guard:       ->(payload, ctx) {
+    return if payload[:flash_only]
+
     Familiar::Commands.check_hold!(
       ctx.user,
       payload[:key].to_s,
@@ -146,19 +172,33 @@ Familiar::Talents.register(
     )
   },
   label:       ->(payload, _ctx) {
-    lines = Array(payload[:items]).map { |item| Familiar::Commands.phrase(item.to_h.deep_stringify_keys) }
+    items = payload[:flash_only] ? [] : Array(payload[:items])
+    lines = items.map { |item| Familiar::Commands.phrase(item.to_h.deep_stringify_keys) }
     on = Familiar::Commands.invocation_phrase(payload[:new_attunement].to_s) if payload[:new_attunement].present?
     lines.unshift("when #{on}") if on
     gone = "nothing happens when #{payload[:retire_on] || "its spell runs"}" if payload[:retire_spell]
+    lines.push(gone) if gone && payload[:flash_device].present?
+    lines.push(Familiar::ButtonFlash.phrase(payload[:flash_setting])) if payload[:flash_device].present?
     { title: payload[:key].to_s, sub: lines.join("\n").presence || gone || "does nothing extra" }
   },
   execute:     ->(payload, ctx) {
+    # The flash goes first, so a light Home Assistant refuses leaves the
+    # button as it was.
+    if payload[:flash_device].present?
+      reply = Familiar::ButtonFlash.set!(ctx.user, payload[:flash_device].to_s, payload[:flash_setting])
+      flash = { flash: Familiar::ButtonFlash.phrase(payload[:flash_setting]), note: reply["note"].presence }
+      return { key: payload[:key].to_s, **flash } if payload[:flash_only]
+    end
     if payload[:new_attunement].present?
       Familiar::Commands.create!(ctx.user, payload[:key].to_s, payload[:new_attunement])
     end
     Familiar::Commands.save!(ctx.user, payload[:key].to_s, Array(payload[:items]))
     ctx.user.spells.active.find_by(id: payload[:retire_spell])&.archive! if payload[:retire_spell]
-    { key: payload[:key].to_s, cleared: Array(payload[:items]).empty? }
+    { key: payload[:key].to_s, cleared: Array(payload[:items]).empty?, **flash.to_h }
   },
-  receipt:     ->(result, _ctx) { result[:cleared] ? "Cleared **#{result[:key]}** ✓" : "Set **#{result[:key]}** ✓" },
+  receipt:     ->(result, _ctx) {
+    done = result[:cleared] ? "Cleared **#{result[:key]}**" : "Set **#{result[:key]}**"
+    done = [done, result[:flash]].compact.join(", ")
+    ["#{done} ✓", result[:note]].compact.join("\n")
+  },
 )

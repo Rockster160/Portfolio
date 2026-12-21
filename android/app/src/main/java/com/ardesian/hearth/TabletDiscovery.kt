@@ -74,9 +74,14 @@ object TabletDiscovery {
                 reading("battery", "sensor", "Battery")
                     .put("device_class", "battery")
                     .put("unit_of_measurement", "%")
-                    .put("state_class", "measurement")
-                    .put("json_attributes_topic", state)
-                    .put("json_attributes_template", "{{ {'charging': value_json.charging} | tojson }}"),
+                    .put("state_class", "measurement"),
+            )
+            .put(
+                "charging",
+                // The state carries a JSON boolean, and a binary sensor matches ON and OFF.
+                reading("charging", "binary_sensor", "Charging")
+                    .put("device_class", "battery_charging")
+                    .put("value_template", "{{ 'ON' if value_json.charging else 'OFF' }}"),
             )
             .put(
                 "screen",

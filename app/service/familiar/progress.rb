@@ -122,9 +122,9 @@ module Familiar
       skip_summons:            "Skipping it",
 
       # Automations
-      cast_spell:              "Running that for you",
-      cast_sigil:              "Running that for you",
-      invoke_spell:            "Running that for you",
+      cast_spell:              "Casting that spell",
+      cast_sigil:              "Casting that sigil",
+      invoke_spell:            "Casting that spell",
       run_ritual:              "Running the ritual",
       save_ritual:             "Saving the ritual",
       forget_ritual:           "Forgetting the ritual",

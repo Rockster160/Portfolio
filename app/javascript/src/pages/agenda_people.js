@@ -82,6 +82,7 @@
       switch (button.dataset.peopleAction) {
         case "resend": run(button, "POST", `${url}/resend`); break;
         case "transfer": run(button, "POST", `${url}/transfer`); break;
+        case "testflight": run(button, "POST", `${url}/testflight`); break;
         case "remove": run(button, "DELETE", url); break;
       }
     });

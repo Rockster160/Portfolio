@@ -821,6 +821,7 @@ Rails.application.routes.draw do
       member {
         post :resend
         post :transfer
+        post :testflight
       }
     end
     resource :notification_setting, only: [:update], controller: :agenda_notification_settings

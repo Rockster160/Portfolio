@@ -68,5 +68,10 @@ module AppStore
     audience:          <<~TEXT.chomp,
       families sharing a calendar, who make an account in the app or from an invite's email
     TEXT
+    # People added to a calendar on the site: their welcome email carries this group's public
+    # link, which opens once Beta App Review passes a build. Until then bin/testers invites them
+    # to the team instead.
+    external_group:    "Agenda members",
+    site_app:          :agenda,
   )
 end

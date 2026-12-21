@@ -246,6 +246,48 @@ module MacAgent
     { ok: false, error: "couldn't reach the laptop - it may be asleep" }
   end
 
+  # Several App Store Connect calls in a row on the laptop, each a second or two.
+  TESTFLIGHT_TIMEOUT_SECONDS = 100
+  # Net::OpenTimeout and Net::ReadTimeout are Timeout::Errors.
+  UNREACHABLE = [Timeout::Error, SystemCallError, SocketError, IOError].freeze
+
+  # Adds someone to an iPhone app's TestFlight, or adds whoever has accepted
+  # their invite since (`action: :sync`). Always the laptop, the one Mac with
+  # the App Store Connect key (~/code/Byte/testflight_testers.rb).
+  #
+  # Returns the script's answer, `{ ok:, state:, testing: }`, or
+  # `{ ok: false, error: }`. Never raises.
+  def testflight(app:, action:, email: nil, first_name: nil, last_name: nil)
+    uri = URI.join(base_url(:laptop), "/familiar/testflight")
+    req = Net::HTTP::Post.new(uri, json_headers)
+    payload = {
+      app:        app,
+      action:     action,
+      email:      email,
+      first_name: first_name,
+      last_name:  last_name,
+    }
+    req.body = JSON.generate(payload.compact)
+
+    res = Timeout.timeout(TESTFLIGHT_TIMEOUT_SECONDS) {
+      Net::HTTP.start(
+        uri.hostname,
+        uri.port,
+        use_ssl:      uri.scheme == "https",
+        open_timeout: 10,
+        read_timeout: TESTFLIGHT_TIMEOUT_SECONDS,
+      ) { |http| http.request(req) }
+    }
+
+    body = JSON.parse(res.body) rescue {}
+    return body.symbolize_keys if res.is_a?(Net::HTTPSuccess)
+
+    { ok: false, error: body["error"].presence || "the laptop said no (#{res.code})" }
+  rescue *UNREACHABLE => e
+    Rails.logger.warn("[MacAgent] testflight failed: #{e.class}: #{e.message}")
+    { ok: false, error: "couldn't reach the laptop" }
+  end
+
   # Tell terminal-pet, on the Mac, that something happened: `pet(:feed, 10)`
   # when a drink or a meal is logged, `pet(:ack, "memory", "Portfolio")` when a
   # row comes off the Claude list. A verb and its words, never a line - the Mac

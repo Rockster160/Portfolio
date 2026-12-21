@@ -1,19 +1,21 @@
 # A calendar's People page: who is on it and where each of them stands, and,
 # for whoever manages it, adding someone by email or username, changing what
-# they can do, sending their invites again, taking them off and handing the
-# calendar over. Every change answers with the list drawn again, which the page
+# they can do, sending their invites again, getting them into the iPhone
+# app's TestFlight, taking them off and handing the calendar over. Every change answers with the list drawn again, which the page
 # swaps in. See AgendaMembers.
 class AgendaPeopleController < ApplicationController
   skip_before_action :verify_authenticity_token
   before_action :authorize_user
   before_action :set_agenda
   before_action :require_manager!, except: [:index]
-  before_action :set_share, only: [:update, :destroy, :resend, :transfer]
+  before_action :set_share, only: [:update, :destroy, :resend, :transfer, :testflight]
 
   rescue_from AgendaMembers::Refused, ActiveRecord::RecordInvalid, with: :refused
 
+  # Opening the page catches up anyone who has accepted Apple's team email since.
   def index
     @can_manage = manager?
+    AgendaTestflightWorker.perform_async if @can_manage && waiting_on_apple?
   end
 
   def create
@@ -38,8 +40,19 @@ class AgendaPeopleController < ApplicationController
   end
 
   def transfer
+    name = members.label(@share.user)
+    joining = @share.user.invited?
     members.transfer!(@share)
+    return render_list(notice: "#{@agenda.name} becomes #{name}'s once they join") if joining
+
     render_list(notice: "#{@agenda.name} is #{members.label(@agenda.user)}'s now")
+  end
+
+  def testflight
+    return head(:forbidden) unless current_user.admin?
+
+    members.testflight!(@share)
+    render_list(notice: "Adding #{members.label(@share.user)} to TestFlight")
   end
 
   private
@@ -47,6 +60,10 @@ class AgendaPeopleController < ApplicationController
   def members = AgendaMembers.new(@agenda, by: current_user)
 
   def manager? = AgendaMembers.manageable_by?(@agenda, current_user)
+
+  def waiting_on_apple?
+    current_user.admin? && @agenda.agenda_shares.exists?(testflight_state: :team_invited)
+  end
 
   # Their own calendar first, for a name they share with one shared to them.
   def set_agenda

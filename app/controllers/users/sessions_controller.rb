@@ -75,10 +75,14 @@ class Users::SessionsController < ApplicationController
 
       @user.agenda_shares.find_or_create_by!(agenda: share.agenda) { |kept|
         kept.permission = share.permission
+        kept.becomes_owner = share.becomes_owner
+        kept.testflight_state = share.testflight_state
+        kept.testflight_note = share.testflight_note
       }
       share.agenda.broadcast!
     end
     temp_user.destroy
+    AgendaMembers.joined!(@user)
   end
 
   def user_params

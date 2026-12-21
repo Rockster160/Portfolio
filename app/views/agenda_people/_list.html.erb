@@ -33,7 +33,7 @@
               <span class="panel-row-detail"><%= AgendaPeopleHelper::PERMISSION_LABELS[share.permission.to_sym] %></span>
             <% end %>
           </div>
-          <% person_status(user, with_app: with_app).each do |line| %>
+          <% person_status(user, with_app: with_app, share: share, agenda: agenda).each do |line| %>
             <div class="panel-row-detail"><%= line %></div>
           <% end %>
           <% if can_manage %>
@@ -41,9 +41,15 @@
               <% if user.email.present? %>
                 <button type="button" class="panel-btn" data-people-action="resend">Send invite again</button>
               <% end %>
+              <% if offer_testflight?(share) %>
+                <button type="button" class="panel-btn" data-people-action="testflight"><%= share.testflight_state.present? ? "Try TestFlight again" : "Add to TestFlight" %></button>
+              <% end %>
               <% if owns && !user.invited? %>
                 <button type="button" class="panel-btn" data-people-action="transfer"
                         data-confirm="Make <%= person_name(user) %> the owner of <%= agenda.name %>? <%= person_name(agenda.user) %> stays on it and can still add and change events.">Make owner</button>
+              <% elsif owns && !share.becomes_owner? %>
+                <button type="button" class="panel-btn" data-people-action="transfer"
+                        data-confirm="Make <%= person_name(user) %> the owner of <%= agenda.name %> once they make their account? <%= person_name(agenda.user) %> stays on it and can still add and change events.">Make owner</button>
               <% end %>
               <button type="button" class="panel-btn panel-btn-danger" data-people-action="remove"
                       data-confirm="Take <%= person_name(user) %> off <%= agenda.name %>?">Remove</button>

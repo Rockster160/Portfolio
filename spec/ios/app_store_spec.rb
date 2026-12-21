@@ -3,6 +3,7 @@ require_relative "../../ios/familiar/app_store"
 require_relative "../../ios/agenda/app_store"
 require_relative "../../ios/script/app_store/testflight"
 require_relative "../../ios/script/app_store/release"
+require_relative "../../ios/script/app_store/testers"
 
 RSpec.describe AppStore do
   # App Store Connect as the scripts see it: canned answers by path, every write kept.
@@ -230,6 +231,62 @@ RSpec.describe AppStore do
     talk([""]) { flow.app }
 
     expect(connect.writes).to be_empty
+  end
+
+  describe "adding someone from a calendar's People page" do
+    let(:group) { { id: "g1", attributes: { isInternalGroup: true, name: "Agenda team" } } }
+    let(:answers) {
+      {
+        "/v1/apps"                 => [{ id: "app1", type: "apps", attributes: { bundleId: "com.ardesian.agenda" } }],
+        "/v1/apps/app1/betaGroups" => [group],
+        "/v1/users"                => [user("chelsea@example.com", "Chelsea", "Lopez", "DEVELOPER")],
+      }
+    }
+
+    def testers(connect)
+      flow = AppStore::Testers.new(AppStore::AGENDA)
+      flow.instance_variable_set(:@connect, connect)
+      allow(flow).to receive(:key_ready?).and_return(true)
+      flow
+    end
+
+    it "shows a team member the app and makes them a tester", :aggregate_failures do
+      connect = fake_connect.new(answers)
+
+      reply = testers(connect).invite!("Chelsea@example.com", "Chelsea", "Lopez")
+
+      expect(reply).to include(ok: true, state: :testing)
+      expect(connect.writes.map { |write| write.first(2) }).to eq(
+        [
+          [:post, "/v1/users/chelsea@example.com/relationships/visibleApps"],
+          [:create, :betaTesters],
+        ],
+      )
+    end
+
+    it "invites someone new to the team, seeing only this app" do
+      connect = fake_connect.new(answers)
+
+      reply = testers(connect).invite!("lisa@example.com", "Lisa", "Lopez")
+
+      expect(reply).to include(ok: true, state: :team_invited)
+      expect(connect.writes).to eq(
+        [
+          [
+            :create,
+            :userInvitations,
+            {
+              email:          "lisa@example.com",
+              firstName:      "Lisa",
+              lastName:       "Lopez",
+              roles:          [AppStore::TestFlight::INVITED_ROLE],
+              allAppsVisible: false,
+            },
+            { visibleApps: [{ type: "apps", id: "app1" }] },
+          ],
+        ],
+      )
+    end
   end
 
   it "opens the outside group's public link and hands it to the site for its invites" do

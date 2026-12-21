@@ -12,6 +12,7 @@ RSpec.describe "A shared family calendar" do
     agenda.agenda_shares.create!(user: jake, permission: :viewer)
     allow(WebPushNotifications).to receive(:send_to)
     allow(CalendarWelcomeWorker).to receive(:perform_async)
+    allow(AgendaTestflightWorker).to receive(:perform_async)
   end
 
   describe "asking people to an event" do
@@ -104,6 +105,28 @@ RSpec.describe "A shared family calendar" do
       expect(CalendarWelcomeWorker).to have_received(:perform_async).with(anything, owner.id)
     end
 
+    it "starts TestFlight only for someone an admin adds, and says where it stands", :aggregate_failures do
+      sign_in(owner)
+      post agenda_people_path(agenda), params: { address: "jess@example.com" }, as: :json
+      expect(AgendaTestflightWorker).not_to have_received(:perform_async)
+      expect(response.body).not_to include("TestFlight")
+
+      admin = create(:user, role: :admin)
+      agenda.agenda_shares.create!(user: admin, permission: :editor)
+      delete logout_path
+      sign_in(admin)
+      post agenda_people_path(agenda), params: { address: "lisa@example.com" }, as: :json
+
+      share = agenda.agenda_shares.joins(:user).find_by!(users: { email: "lisa@example.com" })
+      expect(AgendaTestflightWorker).to have_received(:perform_async).with(share.id)
+      expect(response.body).to include("Adding them to the iPhone app's TestFlight")
+
+      share.update!(testflight_state: :failed, testflight_note: "couldn't reach the laptop")
+      post testflight_agenda_person_path(agenda, share), as: :json
+      expect(share.reload.testflight_state).to eq("sending")
+      expect(AgendaTestflightWorker).to have_received(:perform_async).with(share.id).twice
+    end
+
     it "says why an address was refused" do
       sign_in(owner)
       post agenda_people_path(agenda), params: { address: "nobody-by-this-name" }, as: :json
@@ -121,6 +144,25 @@ RSpec.describe "A shared family calendar" do
       expect(agenda.reload.user).to eq(steve)
       expect(agenda.agenda_shares.find_by(user: owner)).to be_editor
       expect(agenda.agenda_shares.exists?(user: steve)).to be(false)
+    end
+
+    it "hands it to someone still to make their account once they do", :aggregate_failures do
+      https!
+      sign_in(owner)
+      lisa = AgendaMembers.new(agenda, by: owner).add!("lisa@example.com").user
+      share = agenda.agenda_shares.find_by!(user: lisa)
+
+      post transfer_agenda_person_path(agenda, share), as: :json
+      expect(response.body).to include("Lopez becomes lisa@example.com's once they join")
+      expect(agenda.reload.user).to eq(owner)
+
+      delete logout_path
+      post calendar_join_path(token: lisa.invitation_token), params: {
+        user: { username: "lisa", password: "password123" },
+      }
+
+      expect(agenda.reload.user).to eq(lisa)
+      expect(agenda.agenda_shares.find_by(user: owner)).to be_editor
     end
 
     it "takes someone off" do
@@ -182,6 +224,23 @@ RSpec.describe "A shared family calendar" do
       }
 
       expect(agenda.agenda_shares.find_by(user: existing)).to be_editor
+    end
+
+    it "hands the calendar over when they sign in to an account they already have" do
+      https!
+      lisa = AgendaMembers.new(agenda, by: owner).add!("lisa@example.com").user
+      AgendaMembers.new(agenda, by: owner).transfer!(agenda.agenda_shares.find_by!(user: lisa))
+      existing = create(:user, password: "password123", password_confirmation: "password123")
+
+      post login_path, params: {
+        user: {
+          invitation_token: lisa.invitation_token,
+          username:         existing.username,
+          password:         "password123",
+        },
+      }
+
+      expect(agenda.reload.user).to eq(existing)
     end
   end
 end
