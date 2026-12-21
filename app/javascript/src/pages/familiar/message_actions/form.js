@@ -700,6 +700,17 @@ function buildControl(field, value, locked) {
       radio.value = choice;
       radio.checked = value != null && String(value) === choice;
       radio.disabled = locked;
+      // One that doesn't have to be answered lets go when tapped again.
+      if (!field.required) {
+        let wasPicked = false;
+        chip.addEventListener("pointerdown", () => { wasPicked = radio.checked; });
+        radio.addEventListener("click", () => {
+          if (!wasPicked) return;
+          wasPicked = false;
+          radio.checked = false;
+          radio.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      }
       chip.appendChild(radio);
       const text = document.createElement("span");
       text.textContent = labels[choice] || choice;

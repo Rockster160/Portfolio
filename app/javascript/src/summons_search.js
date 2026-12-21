@@ -289,6 +289,8 @@ export function createSearchPicker({ config, value, disabled = false, onChange }
     const params = new URLSearchParams({ query: config.query || "", term: input.value.trim() });
     if (config.title) params.set("title", config.title);
     if (config.detail) params.set("detail", config.detail);
+    // A shared form's search looks through its owner's records, signed for this query.
+    if (config.as) params.set("as", config.as);
     try {
       const res = await fetch(`/summons/search?${params}`, {
         credentials: "same-origin",
