@@ -40,6 +40,10 @@ module Familiar
         computed Duration is wrong if they told you it was quick. Having a value
         is not the same as being correct.
 
+        A `color` field wants `#rrggbb`. If they showed you a picture of the
+        thing, read its colour off the picture and send that hex - the
+        form's own colour is a placeholder, never theirs.
+
         3. TIMESTAMPS are not on that list on purpose. When? / Timestamp /
         Started records when the thing actually happened and is already right.
         Leave it alone unless they specifically give you a different time.

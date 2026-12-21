@@ -14,8 +14,13 @@ Familiar::Talents.register(
     `id` is the summons's id. `answers` is keyed by the exact question texts
     read_summons returned, with the person's answers as values - a number for a
     scale, one of the listed `choices` for a select or chips, an array (or a
-    comma-separated string) for a multi-select, yes/no for a checkbox, and the
-    words to look for on a search (the best match is picked).
+    comma-separated string) for a multi-select, yes/no for a checkbox, the
+    words to look for on a search (the best match is picked), and `#rrggbb` for
+    a color.
+
+    A color is the thing's real colour: when they've shown you a picture of it,
+    read the shade off the picture and send its hex, matched as closely as you
+    can - a bright royal blue is not `#0000ff`, and never the form's default.
 
     A field you leave out keeps whatever the form loaded it with, so leave one
     out only after you've read that value and decided it's right for what they
