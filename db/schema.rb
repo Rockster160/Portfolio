@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_21_225105) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_21_232058) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -603,6 +603,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_225105) do
     t.boolean "own_sharing", default: false, null: false
     t.bigint "viewer_ids", default: [], null: false, array: true
     t.bigint "editor_ids", default: [], null: false, array: true
+    t.text "icon"
     t.index ["param_key"], name: "index_boxes_on_param_key", unique: true
     t.index ["parent_key"], name: "index_boxes_on_parent_key"
     t.index ["user_id"], name: "index_boxes_on_user_id"
@@ -2572,6 +2573,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_225105) do
     t.jsonb "hot_link_pages", default: [], null: false
     t.jsonb "app_installs", default: [], null: false
     t.jsonb "feature_flags", default: [], null: false
+    t.integer "household_box_access", default: 2, null: false
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 

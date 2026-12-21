@@ -632,6 +632,7 @@ Rails.application.routes.draw do
     post :restore
     post :attach_image
     delete :remove_image
+    patch :default_sharing
   end
   get "/b/:id" => "inventory_management#box", as: :box
 

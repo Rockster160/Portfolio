@@ -18,21 +18,26 @@ class BoxSharing
     @owner = box.user
   end
 
-  # At the top there's nothing to match, so the rows always show there.
-  def matches_parent?
-    parent.present? && !box.own_sharing
+  # Whether it goes by the box it is in, or at the top level by its owner's
+  # default, rather than sharing of its own.
+  def matching?
+    !box.own_sharing
+  end
+
+  def matches_name
+    parent ? parent.name : "default"
   end
 
   def rows
     [household_row, *people.map { |person| person_row(person) }].compact
   end
 
-  # Who can open it as things stand, for a box that matches the one it's in.
+  # Who can open it as things stand, for a box with no sharing of its own.
   def reached
     ::User.where(id: box.viewer_ids).map { |person| [person.first_name, LABELS[reach.level(person.id)]] }.sort
   end
 
-  def match_parent!
+  def match!
     change {
       ::BoxShare.where(box_key: box.param_key).delete_all
       box.update_columns(own_sharing: false)
@@ -44,7 +49,8 @@ class BoxSharing
     change {
       next if box.own_sharing
 
-      copy_lines_from(::Box.where(param_key: box.hierarchy_ids, own_sharing: true).max_by(&:level))
+      source = ::Box.where(param_key: box.hierarchy_ids, own_sharing: true).max_by(&:level)
+      source ? copy_lines_from(source) : write_default
       box.update_columns(own_sharing: true)
     }
   end
@@ -53,12 +59,49 @@ class BoxSharing
   # friend, and back to the household's level for someone in it.
   def set!(permission, user_id: nil)
     change {
-      raise BoxAccess::Refused, "it's the same as #{parent.name}" if matches_parent?
+      raise BoxAccess::Refused, "it's the same as #{matches_name}" if matching?
 
       target = user_id ? { user_id: person!(user_id).id } : { chore_household_id: household!.id }
       line = ::BoxShare.where(target.merge(box_key: box.param_key))
       permission.blank? ? line.delete_all : write_line(target, level!(permission, user_id))
-      box.update_columns(own_sharing: parent.present? || ::BoxShare.exists?(box_key: box.param_key))
+    }
+  end
+
+  # Someone it could be shared with, by first name, username, or what they're
+  # called in the owner's contacts.
+  def person_named(name)
+    wanted = name.to_s.strip.downcase
+    return if wanted.blank?
+
+    people.find { |person| person.first_name.to_s.downcase == wanted } ||
+      people.find { |person| person.username.to_s.downcase == wanted } ||
+      @owner.contacts.where("LOWER(name) = ?", wanted).where.not(friend_id: nil).first&.friend
+  end
+
+  # Raises when `set!` would refuse it.
+  def check!(permission, user_id: nil)
+    user_id ? person!(user_id) : household!
+    level!(permission, user_id) if permission.present?
+  end
+
+  # Nobody but its owner.
+  def only_owner!
+    put_back!(own_sharing: true, lines: [])
+  end
+
+  # What `put_back!` needs to undo a change.
+  def snapshot
+    { own_sharing: box.own_sharing, lines: lines.map { |line| line.slice(:user_id, :chore_household_id, :permission) } }
+  end
+
+  def put_back!(before)
+    saved = before.to_h.with_indifferent_access
+    change {
+      ::BoxShare.where(box_key: box.param_key).delete_all
+      Array(saved[:lines]).each { |line|
+        write_line(line.slice(:user_id, :chore_household_id).compact.symbolize_keys, line[:permission])
+      }
+      box.update_columns(own_sharing: saved[:own_sharing])
     }
   end
 
@@ -79,18 +122,22 @@ class BoxSharing
 
   def start_over
     box.reload
+    @owner = box.user
     @lines = @people = @reach = @above = nil
   end
 
   def copy_lines_from(source)
-    return if source.nil?
-
     source.shares.each { |line|
       write_line(
         line.user_id ? { user_id: line.user_id } : { chore_household_id: line.chore_household_id },
         line.permission,
       )
     }
+  end
+
+  def write_default
+    level = @owner.household_box_access
+    write_line({ chore_household_id: household.id }, level) if household && level != "hidden"
   end
 
   def write_line(target, permission)

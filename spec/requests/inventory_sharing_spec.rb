@@ -22,10 +22,8 @@ RSpec.describe "Inventory sharing", type: :request do
 
   def share(box, levels)
     sharing = BoxSharing.new(Box.find(box.param_key))
-    if box.parent_key
-      sharing.customize!
-      [viewer, editor].each { |person| sharing.set!("", user_id: person.id) }
-    end
+    sharing.customize!
+    [viewer, editor].each { |person| sharing.set!("", user_id: person.id) } if box.parent_key
     levels.each { |person, level| sharing.set!(level, user_id: person.id) }
   end
 
@@ -138,7 +136,7 @@ RSpec.describe "Inventory sharing", type: :request do
     end
 
     it "offers no more than the box it is in, and saves each change" do
-      patch inventory_box_sharing_path(shelf.param_key), params: { match_parent: false }
+      patch inventory_box_sharing_path(shelf.param_key), params: { match: false }
       expect(options_for(viewer)).to eq(["", "viewer"])
       expect(options_for(editor)).to eq(["", "viewer", "editor"])
 
@@ -149,8 +147,47 @@ RSpec.describe "Inventory sharing", type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
       expect(error).to eq("It can't be more open than Garage")
 
-      patch inventory_box_sharing_path(shelf.param_key), params: { match_parent: true }
+      patch inventory_box_sharing_path(shelf.param_key), params: { match: true }
       expect(shelf.reload.access_for(editor)).to eq(:editor)
+    end
+
+    it "takes an icon, and nothing that could run or phone home" do
+      ["🔦", "ti-flame", "hicon:12", "data:image/webp;base64,AAAA"].each { |icon|
+        patch inventory_path, params: { box_id: shelf.param_key, icon: icon }, headers: json
+        expect(shelf.reload.icon).to eq(icon)
+      }
+      ["<svg onload='alert(1)'></svg>", "https://example.com/a.png", "javascript:alert(1)"].each { |icon|
+        patch inventory_path, params: { box_id: shelf.param_key, icon: icon }, headers: json
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(error).to eq("Icon has to be an emoji, an icon or an image")
+      }
+
+      patch inventory_path, params: { box_id: shelf.param_key, icon: "" }, headers: json
+      expect(shelf.reload.icon).to be_nil
+    end
+
+    it "shows somebody outside the household the picture of an uploaded icon" do
+      home = ChoreHousehold.create!(name: "Home", owner_user: owner)
+      upload = home.icons.create!(name: "Kit", uploaded_by_user: owner, image_data: "data:image/png;base64,AAAA")
+      Box.find(shelf.param_key).update!(icon: "hicon:#{upload.id}")
+
+      expect(Box.find(shelf.param_key).icon_for(owner.reload)).to eq("hicon:#{upload.id}")
+      expect(Box.find(shelf.param_key).icon_for(viewer)).to eq(upload.image_data)
+    end
+
+    it "sets what the household gets by default" do
+      housemate = create(:user)
+      ChoreHousehold.create!(name: "Home", owner_user: owner).memberships.create!(user: housemate)
+      get inventory_path
+      expect(response.body).to include("default-sharing")
+      expect(attic.reload.access_for(housemate)).to eq(:editor)
+
+      patch default_sharing_inventory_path, params: { access: :viewer }, headers: json
+      expect(response.parsed_body["data"]).to eq("access" => "viewer")
+      expect(attic.reload.access_for(housemate)).to eq(:viewer)
+
+      patch default_sharing_inventory_path, params: { access: :owner }, headers: json
+      expect(response).to have_http_status(:unprocessable_entity)
     end
 
     it "shares only with their household and contacts" do

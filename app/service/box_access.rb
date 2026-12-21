@@ -6,9 +6,10 @@
 # out again here whenever something it depends on changes: a box's sharing, the
 # box it is in, or who is in a household.
 #
-# A box with no sharing of its own is exactly as open as the box it is in. One
-# with its own is that, capped by the box it is in, so nothing inside a box is
-# ever more open than the box.
+# A box with no sharing of its own is exactly as open as the box it is in, or at
+# the top level, as its owner's default (`users.household_box_access`). One with
+# its own is that, capped by the box it is in, so nothing inside a box is ever
+# more open than the box.
 module BoxAccess
   # A sentence for the person who asked, in the page and in a familiar alike.
   class Refused < RuntimeError; end
@@ -72,32 +73,45 @@ module BoxAccess
       lock!(owner_id)
       boxes = ::Box.where(user_id: owner_id).select(*COLUMNS).to_a
       reached = boxes.to_h { |box| [box.param_key, Reach.new(box.viewer_ids, box.editor_ids)] }
-      changes = changes_from(boxes, reached, box_key, grants_for(owner_id, boxes))
+      changes = changes_from(boxes, reached, box_key, grants_for(owner_id, boxes), default_reach(owner_id))
 
       changes.group_by(&:after).each { |reach, group|
         ::Box.where(param_key: group.map(&:box_key)).update_all(reach.to_h)
       }
-      ::ActiveRecord.after_all_transactions_commit { announce(changes) } if changes.any?
+      ::ActiveRecord.after_all_transactions_commit { announce(owner_id, changes) } if changes.any?
       reached[box_key]
     }
   end
 
-  def refresh_household!(household_ids)
+  # Everyone whose boxes can be open to these households: who is in them, who
+  # just left (`user_ids`), and anyone with a box shared with one.
+  def refresh_household!(household_ids, user_ids=[])
     shared = ::BoxShare.where(chore_household_id: household_ids).select(:box_key)
-    owner_ids = ::Box.where(param_key: shared).distinct.order(:user_id).pluck(:user_id)
-    owner_ids.each { |owner_id| refresh!(owner_id) }
+    members = ::ChoreHouseholdMembership.where(chore_household_id: household_ids).pluck(:user_id)
+    owned = ::Box.where(param_key: shared).or(::Box.where(user_id: members | user_ids))
+    owned.distinct.order(:user_id).pluck(:user_id).each { |owner_id| refresh!(owner_id) }
+  end
+
+  # What a box at the top level opens to until sharing is set on it.
+  def default_reach(owner_id)
+    level = ::User.where(id: owner_id).pick(:household_box_access)
+    return NOBODY if level.nil? || level == "hidden"
+
+    home = ::ChoreHouseholdMembership.where(user_id: owner_id).select(:chore_household_id)
+    others = ::ChoreHouseholdMembership.where(chore_household_id: home).where.not(user_id: owner_id).pluck(:user_id)
+    reach_of(others.index_with(level))
   end
 
   # Walks down the tree, updating `reached` as it goes so each box is capped by
   # the fresh answer for the one above it.
-  def changes_from(boxes, reached, box_key, grants)
+  def changes_from(boxes, reached, box_key, grants, default)
     children = boxes.group_by(&:parent_key)
     queue = box_key ? boxes.select { |box| box.param_key == box_key } : children[nil].to_a
     changes = []
     while (box = queue.shift)
       above = (reached.fetch(box.parent_key, NOBODY) if box.parent_key.present?)
       before = reached[box.param_key]
-      after = box.own_sharing ? cap(grants.fetch(box.param_key, NOBODY), above) : (above || NOBODY)
+      after = box.own_sharing ? cap(grants.fetch(box.param_key, NOBODY), above) : (above || default)
       reached[box.param_key] = after
       changes << Change.new(box.param_key, box.parent_key, before, after) if before != after
       queue.concat(children[box.param_key].to_a)
@@ -148,7 +162,8 @@ module BoxAccess
 
   # Only the top of a branch is sent when it appears or goes: what's inside is
   # loaded, or leaves, along with it.
-  def announce(changes)
+  def announce(owner_id, changes)
+    send_sharing(owner_id, ::Box.where(param_key: changes.map(&:box_key)))
     people = changes.flat_map { |change| change.before.viewer_ids | change.after.viewer_ids }.uniq
     ::User.where(id: people).find_each { |person| announce_to(person, changes) }
   end
@@ -175,6 +190,15 @@ module BoxAccess
       send_to(person.id, { box: box.serialize(viewer: person), action: :create })
     }
     send_to(person.id, { access: changed }) if changed.any?
+  end
+
+  # The marks and the "shared with" line on the owner's own page.
+  def send_sharing(owner_id, boxes)
+    owner = ::User.find_by(id: owner_id)
+    return if owner.nil?
+
+    wire = boxes.to_a.to_h { |box| [box.param_key, box.sharing_wire(owner)] }
+    send_to(owner_id, { sharing: wire }) if wire.any?
   end
 
   def tops(changes)

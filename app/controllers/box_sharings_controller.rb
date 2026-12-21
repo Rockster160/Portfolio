@@ -1,5 +1,4 @@
-# The Sharing section of a box's edit window. Both answers are the section
-# itself, drawn from what was saved.
+# A box's Sharing window. Both answers are what it shows, drawn from what was saved.
 class BoxSharingsController < ApplicationController
   include AnswersForBoxes
 
@@ -11,8 +10,8 @@ class BoxSharingsController < ApplicationController
   end
 
   def update
-    if params.key?(:match_parent)
-      ActiveModel::Type::Boolean.new.cast(params[:match_parent]) ? sharing.match_parent! : sharing.customize!
+    if params.key?(:match)
+      ActiveModel::Type::Boolean.new.cast(params[:match]) ? sharing.match! : sharing.customize!
     else
       sharing.set!(params[:permission], user_id: params[:user_id].presence)
     end

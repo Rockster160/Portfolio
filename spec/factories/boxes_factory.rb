@@ -10,6 +10,7 @@
 #  hierarchy      :text
 #  hierarchy_data :jsonb            not null
 #  hierarchy_ids  :jsonb            not null
+#  icon           :text
 #  name           :text             not null
 #  notes          :text
 #  own_sharing    :boolean          default(FALSE), not null

@@ -123,6 +123,13 @@ class InventoryManagementController < ApplicationController
     serialize box.reload, viewer: current_user
   end
 
+  # What the household can do with every box that has no sharing set on it.
+  def default_sharing
+    current_user.update!(household_box_access: params[:access])
+
+    render json: { data: { access: current_user.household_box_access } }
+  end
+
   def export
     boxes = if params[:within].present?
       current_user.boxes.within(params[:within])
@@ -187,7 +194,7 @@ class InventoryManagementController < ApplicationController
   private
 
   def box_params
-    params.permit(:name, :notes, :description, :parent_key).tap { |whitelist|
+    params.permit(:name, :notes, :description, :icon, :parent_key).tap { |whitelist|
       whitelist[:parent_key] = whitelist[:parent_key].presence if whitelist.key?(:parent_key)
     }
   end

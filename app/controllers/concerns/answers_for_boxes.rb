@@ -9,6 +9,10 @@ module AnswersForBoxes
       render json: { error: error.message.upcase_first }, status: :unprocessable_entity
     end
 
+    rescue_from ActiveRecord::RecordInvalid do |error|
+      render json: { error: error.record.errors.full_messages.first }, status: :unprocessable_entity
+    end
+
     rescue_from ActiveRecord::RecordNotFound do
       next rescue_login unless request.format.json?
 

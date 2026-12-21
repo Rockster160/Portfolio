@@ -10,6 +10,7 @@
 #  hierarchy      :text
 #  hierarchy_data :jsonb            not null
 #  hierarchy_ids  :jsonb            not null
+#  icon           :text
 #  name           :text             not null
 #  notes          :text
 #  own_sharing    :boolean          default(FALSE), not null
@@ -43,6 +44,14 @@ class Box < ApplicationRecord
   # works out from these and from the box it is in.
   has_many :shares, class_name: "BoxShare", primary_key: :param_key, foreign_key: :box_key, inverse_of: :box, dependent: :destroy
 
+  # An emoji, a site icon, one of the household's uploads, or an image of its
+  # own. Markup and links to other sites stay out: the icon is drawn for
+  # everyone the box is shared with.
+  ICON_REF = %r{\A(?:ti-[\w-]+|hicon:\d+|/acnh/[\w./-]+|data:image/[a-z0-9.+-]+[;,].+|[^<>:/]{1,16})\z}m
+  MAX_ICON_BYTES = 300_000
+
+  normalizes :icon, with: ->(icon) { icon.strip.presence }
+  validates :icon, format: { with: ICON_REF, message: "has to be an emoji, an icon or an image" }, length: { maximum: MAX_ICON_BYTES }, allow_nil: true
   validate :parent_in_same_inventory, if: -> { parent_key.present? && (new_record? || parent_key_changed?) }
 
   before_save :set_param_key, if: :new_record?
@@ -134,13 +143,40 @@ class Box < ApplicationRecord
     access_for(user).in?(%i[owner editor])
   end
 
-  # The mark on a box's row. Its owner sees which boxes have sharing set on
-  # them; anyone else sees nothing, since who else can open it isn't theirs.
+  # The mark on a box's row, only where its sharing isn't what its owner's
+  # boxes do anyway. Nobody else sees one, since who else can open it isn't
+  # theirs to know.
   def sharing_mark_for(viewer)
     return unless own_sharing && user_id == viewer&.id
-    return :shared if viewer_ids.any?
 
-    :private if parent_key.present?
+    kind = sharing_kind(viewer)
+    kind unless kind == (viewer.household_box_access_hidden? ? :private : :household)
+  end
+
+  # Who can open it as things stand, for its owner: "Household", "2 people".
+  def shared_with_for(viewer)
+    return unless user_id.present? && user_id == viewer&.id
+
+    case sharing_kind(viewer)
+    when :private then "Only you"
+    when :household then "Household"
+    else "#{viewer_ids.size} #{"person".pluralize(viewer_ids.size)}"
+    end
+  end
+
+  def sharing_kind(owner)
+    return :private if viewer_ids.empty?
+
+    viewer_ids.sort == (owner.chore_household_user_ids - [owner.id]).sort ? :household : :people
+  end
+
+  # An uploaded icon is a reference into the owner's household, which nobody
+  # outside it can look up, so they get the picture itself.
+  def icon_for(viewer)
+    return icon unless icon.to_s.start_with?("hicon:") && viewer && user_id
+    return icon if user_id == viewer.id || user.chore_household_id == viewer.chore_household_id
+
+    ::HouseholdIcon.find_by(id: icon.delete_prefix("hicon:"))&.image_data
   end
 
   # Whose box it is, on the top row of what they shared.
@@ -194,7 +230,11 @@ class Box < ApplicationRecord
   end
 
   def access_wire(viewer)
-    { access: access_for(viewer), sharing: sharing_mark_for(viewer), owner_name: owner_name_for(viewer) }
+    { access: access_for(viewer), icon: icon_for(viewer), owner_name: owner_name_for(viewer), **sharing_wire(viewer) }
+  end
+
+  def sharing_wire(viewer)
+    { sharing: sharing_mark_for(viewer), shared_with: shared_with_for(viewer) }
   end
 
   # `sort_by` rather than the `ordered` scope: a scope on a preloaded
@@ -272,11 +312,18 @@ class Box < ApplicationRecord
     clear_attribute_changes(%i[viewer_ids editor_ids])
   end
 
-  # A new box starts as open as the one it goes in. The parent is read under
-  # the lock, so sharing changed at the same moment can't be missed.
+  # A new box starts as open as the one it goes in, or as its owner's default.
+  # Read under the lock, so sharing changed at the same moment can't be missed.
   def start_with_parent_access
-    above = self.class.where(param_key: parent_key).pick(:viewer_ids, :editor_ids) if parent_key.present? && !own_sharing
-    self.viewer_ids, self.editor_ids = above || [[], []]
+    self.viewer_ids, self.editor_ids = (
+      if own_sharing
+        [[], []]
+      elsif parent_key.present?
+        self.class.where(param_key: parent_key).pick(:viewer_ids, :editor_ids) || [[], []]
+      else
+        BoxAccess.default_reach(user_id).to_a
+      end
+    )
   end
 
   # One tree belongs to one person, and never loops back into itself.
