@@ -1,9 +1,9 @@
 Familiar::Talents.register(
   name:        :edit_inventory_item,
-  summary:     "Rename or annotate a thing in the inventory, or MOVE it into another box.",
+  summary:     "Rename, annotate or give an icon to a thing in the inventory, or MOVE it into another box.",
   description: <<~TXT,
-    Change something in the inventory: rename it, put a note on it, or MOVE it
-    into a different box. Only pass the fields that are changing.
+    Change something in the inventory: rename it, put a note on it, give it
+    an icon, or MOVE it into a different box. Only pass the fields that are changing.
 
     MOVING IS THE COMMON ONE, and `into` is how it's done - the name of the box
     it's going into. "The tent's in the garage now, not the basement", "put the
@@ -21,6 +21,10 @@ Familiar::Talents.register(
     anything longer; both replace what was there rather than adding to it, so
     if they're adding to a note you already know, write out the whole thing.
 
+    `icon` is the little picture beside its name: an emoji, the name of an icon
+    their household uploaded, or a plain word like "tent" for the closest one
+    there is. "none" takes it off.
+
     To take something out of the inventory entirely, that's
     `remove_inventory_item`. This is for a thing that still exists and has
     changed - moved, renamed, or newly described.
@@ -32,6 +36,7 @@ Familiar::Talents.register(
     into:        { type: :string, required: false, description: "Box to move it into, or \"top\" for the top level" },
     notes:       { type: :string, required: false, description: "Short line shown under the name - replaces what's there" },
     description: { type: :string, required: false, description: "Anything longer - replaces what's there" },
+    icon:        { type: :string, required: false, description: "An emoji, an uploaded icon's name, a word for one, or \"none\"" },
   },
   confirm:     ->(payload, ctx) {
     box      = Familiar::Inventory.resolve!(ctx.user, payload[:item], verb: "change")
@@ -61,10 +66,13 @@ Familiar::Talents.register(
       resolved[:moving_from] = Familiar::Inventory.location_of(box)
     end
 
+    resolved[:icon_ref] = Familiar::Inventory.icon!(ctx.user, payload[:icon]) if payload[:icon].present?
+
     changes = []
     changes << "rename to #{payload[:rename]}" if payload[:rename].present?
     changes << "move to #{resolved[:moving_to]}" if resolved.key?(:moving_to)
     changes << "re-note" if payload[:notes].present? || payload[:description].present?
+    changes << (resolved[:icon_ref] ? "new icon" : "no icon") if resolved.key?(:icon_ref)
     raise "nothing to change about #{box.name}" if changes.empty?
 
     { summary: "#{box.name}: #{changes.join(", ")}?", resolved: resolved }
@@ -74,6 +82,7 @@ Familiar::Talents.register(
     diffs << "→ #{payload[:rename]}" if payload[:rename].present?
     diffs << "📦 #{payload[:moving_from]} → #{payload[:moving_to]}" if payload[:moving_to].present?
     diffs << "📝 #{payload[:notes]}" if payload[:notes].present?
+    diffs << (Familiar::HotLinks.glyph?(payload[:icon]) ? payload[:icon] : "icon: #{payload[:icon]}") if payload[:icon].present?
     { title: payload[:was_named].presence || payload[:item].to_s, sub: diffs.join("\n").presence }
   },
   # Level 2, like every other edit: it lands as a pre-checked row and `before`
@@ -86,6 +95,7 @@ Familiar::Talents.register(
     attrs[:name]        = payload[:rename]      if payload[:rename].present?
     attrs[:notes]       = payload[:notes]       if payload[:notes].present?
     attrs[:description] = payload[:description] if payload[:description].present?
+    attrs[:icon]        = payload[:icon_ref]    if payload.key?(:icon_ref)
     # Written even when nil: `into: "top"` is a real move OUT of a box, and
     # `.present?` would read it as nothing having been asked for.
     if payload.key?(:moving_to)

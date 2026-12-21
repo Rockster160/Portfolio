@@ -60,7 +60,7 @@ RSpec.describe "Familiar inventory talents" do
 
     def share!(level)
       sharer.contacts.find_or_create_by!(name: "Pal", friend: user)
-      BoxSharing.new(Box.find(shed.param_key)).set!(level, user_id: user.id)
+      BoxSharing.new(Box.find(shed.param_key)).tap(&:customize!).set!(level, user_id: user.id)
       hidden = BoxSharing.new(Box.find(secret.param_key))
       hidden.customize!
       hidden.set!("", user_id: user.id)
@@ -108,6 +108,75 @@ RSpec.describe "Familiar inventory talents" do
       result[:reverts].each { |revert| Familiar::Reverter.call(revert) }
       expect(Box.find(kayak.param_key).access_for(user)).to eq(:editor)
       expect(Box.find(secret.param_key).access_for(user)).to be_nil
+    end
+  end
+
+  describe "share_inventory_item" do
+    let(:housemate) { create(:user, username: "Marlo") }
+    let(:kid) { create(:user, username: "Pip") }
+
+    before {
+      home = ChoreHousehold.create!(name: "Home", owner_user: user)
+      [housemate, kid].each { |person| home.memberships.create!(user: person) }
+      user.reload
+    }
+
+    def access(box, person = housemate) = Box.find(box.param_key).access_for(person)
+
+    def undo(result) = Familiar::Reverter.call(result[:revert].as_json)
+
+    it "keeps a box to them, and unticks back to how it was", :aggregate_failures do
+      result, = run(:share_inventory_item, { item: "camping tote", who: "nobody" })
+      expect([access(tote), access(stove), access(basement)]).to eq([nil, nil, :editor])
+      expect(run(:search_inventory, { query: "camping tote" }).first[:items].first).to include("shared with: only you")
+
+      undo(result)
+      expect(access(stove)).to eq(:editor)
+      expect(Box.find(tote.param_key).own_sharing).to be(false)
+    end
+
+    it "sets one person or the household, and goes back to the default", :aggregate_failures do
+      run(:share_inventory_item, { item: "camping tote", who: "Pip", access: "none" })
+      expect([access(stove, kid), access(stove)]).to eq([nil, :editor])
+      run(:share_inventory_item, { item: "camping tote", who: "household", access: "view" })
+      expect([access(stove, kid), access(stove)]).to eq([nil, :viewer])
+      run(:share_inventory_item, { item: "camping tote", access: "default" })
+      expect(access(stove, kid)).to eq(:editor)
+    end
+
+    it "changes the default, and unticks that too" do
+      result, = run(:share_inventory_item, { item: "default", who: "household", access: "none" })
+      expect(access(garage)).to be_nil
+
+      undo(result)
+      expect(access(garage)).to eq(:editor)
+    end
+
+    it "says why it can't", :aggregate_failures do
+      run(:share_inventory_item, { item: "basement", who: "household", access: "view" })
+      expect { run(:share_inventory_item, { item: "camping tote", who: "household", access: "edit" }) }.to raise_error(BoxAccess::Refused, /more open than Basement/)
+      expect { run(:share_inventory_item, { item: "camping tote", who: "Zed", access: "view" }) }.to raise_error(/nobody called Zed/)
+      create(:box, user: housemate, name: "Craft Closet")
+      expect { run(:share_inventory_item, { item: "craft closet", who: "nobody" }) }.to raise_error(BoxAccess::Refused, /only Marlo/)
+    end
+  end
+
+  describe "icons" do
+    it "takes an emoji, an upload's name or a word, and takes one off", :aggregate_failures do
+      upload = ChoreHousehold.create!(name: "Home", owner_user: user).icons.create!(name: "Red Kit", uploaded_by_user: user, image_data: "data:image/png;base64,AAAA")
+      user.reload
+
+      result, = run(:edit_inventory_item, { item: "camp stove", icon: "🔥" })
+      expect(stove.reload.icon).to eq("🔥")
+      Familiar::Reverter.call(result[:revert])
+      expect(stove.reload.icon).to be_nil
+
+      run(:edit_inventory_item, { item: "camp stove", icon: "red kit" })
+      expect(stove.reload.icon).to eq("hicon:#{upload.id}")
+      run(:edit_inventory_item, { item: "camp stove", icon: "tent" })
+      expect(stove.reload.icon).to be_present
+      run(:edit_inventory_item, { item: "camp stove", icon: "none" })
+      expect(stove.reload.icon).to be_nil
     end
   end
 

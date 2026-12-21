@@ -174,6 +174,21 @@ module Familiar
       ::Box.create!(user: parent&.user || user, parent_key: parent&.param_key, **attrs)
     end
 
+    # What a box's icon is set to from what somebody asked for: an emoji as
+    # itself, one of the household's uploads by name, or the nearest emoji or
+    # site icon to a plain word. Nil takes the icon off.
+    def icon!(user, words)
+      wanted = words.to_s.strip
+      return if wanted.downcase.in?(%w[none clear remove])
+
+      upload = ::Familiar::HotLinks.upload(user, wanted)
+      return "hicon:#{upload.id}" if upload
+      return wanted if wanted.start_with?("ti-") || ::Familiar::HotLinks.glyph?(wanted)
+
+      IconPool.best_match_value(wanted, for_household: user.chore_household) ||
+        raise("there's no icon like #{wanted.inspect} - an emoji, one of their uploaded icons by name, or a plain word like tent")
+    end
+
     # Where a path WOULD lead, without making anything: the part that exists
     # and the names still to be made. For saying what a call is about to do
     # before it does it.
@@ -398,6 +413,7 @@ module Familiar
       parts = [handle(box), box.name.to_s, "in #{place_for(user, box)}"]
       parts << "holds #{held} #{"thing".pluralize(held)}" unless box.empty? || held.zero?
       parts << "view only" unless box.editable_by?(user)
+      parts << "shared with: #{box.shared_with_for(user).downcase}" if box.sharing_mark_for(user)
       parts << box.notes.to_s.squish if box.notes.present?
       parts << "#{box.images.size} #{"photo".pluralize(box.images.size)}" if box.images.any?
       parts.join(" · ")
