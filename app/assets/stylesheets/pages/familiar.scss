@@ -3958,6 +3958,44 @@ dialog.familiar-modal .familiar-modal-form > .familiar-modal-actions {
     border-color: transparent !important;
     color: #FFF !important;
   }
+
+  &.familiar-modal-btn-danger {
+    background: var(--bs-danger) !important;
+    border-color: transparent !important;
+    color: #FFF !important;
+  }
+}
+
+// A yes-or-no question (confirm_dialog.js): a narrow card holding one line of
+// words and its two buttons, which need no sticky footer since nothing scrolls.
+dialog.familiar-modal.familiar-confirm {
+  width: 340px;
+
+  .familiar-modal-form {
+    gap: 10px;
+    padding: 18px 18px 16px !important;
+  }
+
+  .familiar-modal-form > .familiar-modal-actions {
+    position: static;
+    margin: 6px 0 0;
+    padding: 0;
+    border-top: none;
+  }
+
+  .familiar-modal-btn {
+    min-width: 0;
+    flex: 1 1 0;
+  }
+}
+
+.familiar-confirm-message {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--bs-text);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .familiar-menu-list {

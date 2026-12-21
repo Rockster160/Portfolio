@@ -153,8 +153,8 @@ RSpec.describe "Archetypes", type: :request do
     end
 
     it "opens an empty archetype and takes its first enchantment" do
-      post arcana_archetypes_path, params: { name: "Box", kind: "standard" }
-      box = user.archetypes.find_by(name: "Box")
+      post arcana_archetypes_path, params: { name: "Crate", kind: "standard" }
+      box = user.archetypes.find_by(name: "Crate")
       expect(response).to redirect_to(arcana_archetype_path(box))
       get arcana_archetype_path(box)
       expect(response).to have_http_status(:ok)

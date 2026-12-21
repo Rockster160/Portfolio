@@ -1,6 +1,4 @@
-<% content_for :title, "Support" %>
-<div class="wide-container legal-page">
-  <h1>Arcana Familiar Support</h1>
+<%= render layout: "index/legal", locals: { title: "Arcana Familiar Support" } do %>
 
   <p>
     Arcana Familiar is the iPhone app for your ardesian.com account: your conversation with your familiar,
@@ -74,4 +72,4 @@
   <p>
     Agenda has its own <%= link_to "Agenda Support", agenda_support_path %> page.
   </p>
-</div>
+<% end %>

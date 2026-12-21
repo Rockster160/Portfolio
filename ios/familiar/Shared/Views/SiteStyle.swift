@@ -26,10 +26,11 @@ struct SitePalette {
   var danger: Color
 
   /// The site's `dark-mode` follows the account, so this does too once the server has said which
-  /// it is; until then the phone's appearance decides.
-  static func current(_ scheme: ColorScheme) -> SitePalette {
+  /// it is; until then the phone's appearance decides. `page` is what the page on screen says it
+  /// is (PageTheme), which wins over both.
+  static func current(_ scheme: ColorScheme, page: Bool? = nil) -> SitePalette {
     let stored = SharedStore.defaults.object(forKey: SharedStore.Key.darkMode) as? Bool
-    return (stored ?? (scheme == .dark)) ? dark : light
+    return (page ?? stored ?? (scheme == .dark)) ? dark : light
   }
 
   static let light = SitePalette(

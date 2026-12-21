@@ -256,8 +256,10 @@ module Familiar
       type_of(option) == MULTI_TYPE ? [] : ""
     end
 
+    # A question marked optional (a slider that only answers once moved, a row
+    # of chips none of which has to be picked) can be left blank.
     def required?(option)
-      REQUIRED_TYPES.include?(type_of(option)) && !optional?(option)
+      REQUIRED_TYPES.include?(type_of(option)) && option[:optional].blank?
     end
 
     # A slider that only answers once it's been touched. Its default is where
@@ -288,7 +290,7 @@ module Familiar
         colors:      option[:colors].presence,
         style:       option[:style].presence&.to_sym,
         labels:      option[:labels].to_h.transform_keys(&:to_s).presence,
-        optional:    (true if optional?(option)),
+        optional:    (true if option[:optional].present?),
         placeholder: (option[:default] if optional?(option)),
         min:         option[:min],
         max:         option[:max],

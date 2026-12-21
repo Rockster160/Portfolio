@@ -288,8 +288,9 @@ Rails.application.routes.draw do
 
       # A change to an app names the devices it needs installing on (bin/ios <app> needs).
       resources :app_installs, only: :create do
-        # An app's install link, from its bin/testflight.
+        # An app's install link, and when its TestFlight build ends, from its bin/testflight.
         patch :link, on: :collection
+        patch :expiry, on: :collection
       end
 
       # What the familiar is doing in the background, reported by whatever is doing it.

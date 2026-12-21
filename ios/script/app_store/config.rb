@@ -65,8 +65,8 @@ module AppStore
       # A TestFlight group for people outside the team, who join by its public
       # link. Each build is sent to Beta App Review for it.
       @external_group = options.fetch(:external_group, nil)
-      # The app's name on the site (AppDevice::APPS), which keeps the public link.
-      @site_app = options.fetch(:site_app, nil)
+      # The app's name on the site (AppDevice::APPS), which keeps its link and build's end date.
+      @site_app = options.fetch(:site_app, File.basename(dir).to_sym)
       # What testers outside the team read about the app in TestFlight.
       @beta_description = options.fetch(:beta_description, @description)
     end

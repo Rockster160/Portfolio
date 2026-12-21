@@ -1,0 +1,134 @@
+<%# Week: the hour grid for seven days. agenda_cal.js builds every event and all-day chip from
+    AgendaStore, and handles drag-to-create and the current-time line.
+
+    The Agenda app shows it as one of its panes; /calendar, the wall's page, shows it alone
+    (`classes: "agenda-page"`, `week_href: calendar_path`, `modals: true`), with its arrows
+    staying on /calendar. %>
+<% week_href = local_assigns.fetch(:week_href, cal_week_path) %>
+<% week_path_for = ->(**query) { week_href == calendar_path ? calendar_path(**query) : cal_week_path(**query) } %>
+<div class="<%= local_assigns[:classes] || "agenda-pane" %> agenda-cal-page agenda-cal-week-page"
+     data-view="week"
+     data-current-date="<%= date.iso8601 %>"
+     data-today="<%= Date.current.iso8601 %>"
+     data-week-start="<%= week_start.iso8601 %>"
+     data-week-end="<%= week_end.iso8601 %>"
+     <% if local_assigns[:version_url] %>data-version-url="<%= version_url %>"<% end %>
+     <%= "hidden" if hidden %>>
+  <%= render "agendas/toolbar",
+    view:       :week,
+    title:      focus_date.strftime("%B %Y"),
+    step:       "week",
+    prev_href:  week_path_for.call(date: (week_start - 7.days).iso8601),
+    today_href: week_path_for.call,
+    next_href:  week_path_for.call(date: (week_start + 7.days).iso8601),
+    off_today:  !Date.current.between?(week_start, week_end),
+    week_href:  week_href,
+    agendas:    (agendas unless hidden) %>
+
+  <%# `data-day-start-hour` mirrors `User#perceived_today`'s rollover so a
+      2am event renders on the *previous* logical day (matching the user's
+      mental model of "still last night"). %>
+  <div class="cal-week-grid"
+       data-week-start="<%= week_start.iso8601 %>"
+       data-week-end="<%= week_end.iso8601 %>"
+       data-px-per-hour="20"
+       data-snap-min="15"
+       data-day-start-hour="3">
+
+    <div class="cal-week-header">
+      <div class="cal-week-header-gutter"></div>
+      <div class="cal-week-header-days">
+        <% (0..6).each do |offset| %>
+          <% day = week_start + offset.days %>
+          <% is_today = (day == Date.current) %>
+          <% in_focus_month = (day.month == focus_date.month && day.year == focus_date.year) %>
+          <div class="cal-week-header-day <%= 'is-today' if is_today %> <%= 'other-month' unless in_focus_month %>" data-date="<%= day.iso8601 %>">
+            <span class="cal-week-header-dow"><%= day.strftime("%a") %></span>
+            <span class="cal-week-header-day-num"><%= day.day %></span>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="cal-week-allday">
+      <div class="cal-week-allday-gutter" title="all-day">all-day</div>
+      <div class="cal-week-allday-cells" data-allday-cells>
+        <% (0..6).each do |offset| %>
+          <% day = week_start + offset.days %>
+          <div class="cal-week-allday-cell <%= 'is-today' if day == Date.current %>"
+               data-date="<%= day.iso8601 %>"
+               data-weekday="<%= offset %>"></div>
+        <% end %>
+      </div>
+    </div>
+
+    <%# Single 8-col grid: hour gutter + 7 day columns as direct children.
+        The earlier wrapper (.cal-week-columns) was disappearing or
+        sizing to 0 in some browsers — sidestepping it entirely by
+        promoting the day columns one level up so the body's own grid
+        template owns the horizontal layout. %>
+    <div class="cal-week-body" data-week-body>
+      <div class="cal-week-hours">
+        <%# 24 rows starting at the logical day-start (3am). The first
+            row's label is omitted (would clip against the grid top) —
+            handled with an `unless` guard rather than `next` so the
+            enclosing div/span both get closed properly. ERB's `next`
+            inside an open tag silently drops the closing tags, which
+            cascaded the rest of the body into the unclosed gutter row. %>
+        <% day_start = 3 %>
+        <% (0..23).each do |i| %>
+          <% h = (day_start + i) % 24 %>
+          <div class="cal-week-hour" data-hour="<%= h %>">
+            <% unless i == 0 %>
+              <% display_h = h % 12 %>
+              <% display_h = 12 if display_h == 0 %>
+              <span class="cal-week-hour-label"><%= "#{display_h} #{h < 12 ? 'AM' : 'PM'}" %></span>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <% (0..6).each do |offset| %>
+        <% day = week_start + offset.days %>
+        <div class="cal-week-column <%= 'is-today' if day == Date.current %>"
+             data-date="<%= day.iso8601 %>"
+             data-weekday="<%= offset %>">
+          <%# 24 hour-row backgrounds for visual grid lines. Sized purely
+              by CSS — JS doesn't touch these. %>
+          <% (0..23).each do |h| %>
+            <div class="cal-week-hour-bg" data-hour="<%= h %>"></div>
+          <% end %>
+          <%# Drag-selection element, shown while user is creating. %>
+          <div class="cal-week-drag-sel hidden" aria-hidden="true"></div>
+          <%# Thin left-edge gutter where agenda_cal.js paints a colored
+              line per hidden event so the user knows something is there.
+              Empty until paintHiddenGutters runs. %>
+          <div class="cal-week-hidden-gutter" data-hidden-gutter aria-hidden="true"></div>
+        </div>
+      <% end %>
+      <%# Current-time line, positioned absolutely inside the body grid
+          by JS. Only visible when today is in the visible week. %>
+      <div class="cal-week-now-line hidden" aria-hidden="true">
+        <span class="cal-week-now-dot"></span>
+        <span class="cal-week-now-bar"></span>
+      </div>
+      <%# Gutter chip showing the current wall-clock time, positioned at
+          the same Y as the now-line so the user has a precise readout
+          on the left next to the hour ladder. %>
+      <div class="cal-week-now-chip hidden" aria-hidden="true">
+        <span class="cal-week-now-time"></span>
+      </div>
+    </div>
+
+    <%# Event seeds are NO LONGER server-rendered. agenda_cal.js builds
+        every .cal-week-event / .cal-week-allday-chip directly from
+        AgendaStore (src/agenda_store/store.js), which hydrates from
+        localStorage on page load and then refreshes from the
+        /agenda/sync/bootstrap + /agenda/sync/delta endpoints.
+        Leaving this empty <div> as the lookup anchor for
+        per-render hydrated nodes (kept hidden — it's just a marker
+        for buildWeekBlocks to know seeds USED to live here). %>
+    <div class="cal-week-seeds hidden" data-week-seeds></div>
+  </div>
+
+  <%= render "agendas/modals", agendas: agendas, date: date if local_assigns[:modals] %>
+</div>

@@ -50,9 +50,8 @@ enum AppBridge {
       username: reply.user.username,
       primaryConversationId: nil,
     )
-    if let darkMode = args["dark_mode"] as? Bool {
-      SharedStore.defaults.set(darkMode, forKey: SharedStore.Key.darkMode)
-    }
+    // None for an account that follows the device, which clears what an earlier sign-in kept.
+    SharedStore.defaults.set(args["dark_mode"] as? Bool, forKey: SharedStore.Key.darkMode)
     AppModel.shared.signedInNow()
     return nil
   }

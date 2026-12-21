@@ -1,5 +1,0 @@
-<%# Inside the app there's no browser to go back with. %>
-<% if agenda_app? %>
-  <% back = current_user&.confirmed? ? manage_agenda_path : app_login_path %>
-  <p><a href="<%= back %>" data-back>‹ Back</a></p>
-<% end %>

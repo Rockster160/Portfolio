@@ -41,6 +41,9 @@ module AgendaPeopleHelper
   def offer_testflight?(share)
     return false unless current_user&.admin? && share.user.email.present?
 
+    link = AppDevice.install_url(:agenda)
+    return false if link && !AppDevice.testflight?(link)
+
     share.testflight_state.blank? || share.testflight_state.to_sym.in?([:failed, :team_invited])
   end
 end

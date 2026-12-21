@@ -233,6 +233,7 @@ class Arcana::Validator
     validate_varname(line, varname, into)
     validate_objname(line, objname)
     validate_method_exists(line, objname, methodname)
+    validate_arg_count(line, objname, methodname)
     validate_arg_types(line, objname, methodname)
     validate_args(line, objname, methodname, parent_class, parent_method)
     validate_content_blocks(line, objname, methodname)
@@ -341,6 +342,31 @@ class Arcana::Validator
 
       validate_arg_against_type(line, objname, methodname, idx, arg, expected)
     end
+  end
+
+  # The quoted words in a schema signature (`" ? "`, `"IF"`, `"&&"`) are what the editor draws
+  # between the inputs, not inputs. Written into the code they shift every later argument, so
+  # `Universal.ternary(cond, " ? ", yes, " : ", no)` reaches the rune with five arguments and
+  # raises when the spell runs. A wildcard class is counted too, against the methods its schema
+  # does list, since `Universal` is where the labelled forms are.
+  def validate_arg_count(line, objname, methodname)
+    arg_types = (
+      if objname.to_s.match?(/\A[A-Z]/)
+        self.class.schema_methods.dig(objname, :class_methods, methodname)
+      else
+        lookup_arg_types(objname, methodname)
+      end
+    )
+    return if arg_types.nil? || line.args.length <= arg_types.length
+
+    add_error(
+      line,
+      line.varname,
+      "`#{objname}.#{methodname}` takes #{arg_types.length} " \
+      "argument#{"s" unless arg_types.length == 1} (#{arg_types.join(", ")}), " \
+      "got #{line.args.length}. Quoted words in its schema signature are labels the editor " \
+      "draws between inputs, not arguments - leave them out.",
+    )
   end
 
   # Reject content-vs-scalar mismatches. Without this, the in-browser editor

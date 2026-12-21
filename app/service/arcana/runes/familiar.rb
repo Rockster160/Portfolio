@@ -28,6 +28,7 @@ class Arcana::Runes::Familiar < Arcana::Runes::Base
   #   #command("Key" String)::Boolean
   #   #photo("Image" String BR "Caption" String)::Boolean
   #   #checklist("List" String BR "Message" Text)::Numeric
+  #   #label(["box" "game" "spell" "link" "address"] BR "Name" String BR "Title" String? BR "Who" String?)::Boolean
   #   #omen("Key" String BR "Message" Text BR "Who" String BR "Groups" String BR "Icon" String)::Boolean
   #   #resolve("Key" String BR "Message" Text BR "Who" String)::Boolean
   #   #message("Key" String BR "Message" Text BR content([who:[%WHO%] Familiar.button]))::Numeric
@@ -132,6 +133,21 @@ class Arcana::Runes::Familiar < Arcana::Runes::Base
     return 0 if list.nil? || text.empty?
 
     ::Familiar::ListChecklist.post!(user: recipient, list: list, text: text)
+  end
+
+  # A QR label put in front of them as the same card asking the familiar for
+  # one gives: the label as it prints, with Print for the label printer beside
+  # them. Nothing prints from here. `kind` and `name` pick it the way the
+  # familiar does (a box by handle or name, a game, a spell, a link, an
+  # address), `title` replaces the words above the code, and `who` is whose
+  # thread it goes to, as for `omen`. False when `who` names nobody.
+  def label(kind, name, title=nil, who=nil)
+    found = ::LabelPrinter::Labels.resolve!(@casting.user, kind: kind, name: name.to_s.presence, title: title.presence)
+    people = recipients_for(who)
+    people.each { |person|
+      ::LabelPrinter::Card.post!(user: person, conversation: ::Familiar::CompanionRelay.conversation_for(person), label: found)
+    }
+    people.any?
   end
 
   # Something that needs DOING, held open until it's dealt with.

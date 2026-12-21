@@ -375,6 +375,38 @@ RSpec.describe Arcana::Validator do
     end
   end
 
+  describe "schema labels written as arguments" do
+    it "rejects a ternary with its ? and : labels as arguments" do
+      expect_error(
+        <<~ARCANA.strip,
+          late = Boolean.new(true)::Boolean
+          note = Universal.ternary(late, " ? ", "running late", " : ", "")::String
+        ARCANA
+        /`Universal.ternary` takes 3 arguments .*got 5/,
+      )
+    end
+
+    it "rejects the && label in Boolean.and" do
+      expect_error(
+        <<~ARCANA.strip,
+          a = Boolean.new(true)::Boolean
+          b = Boolean.new(false)::Boolean
+          both = Boolean.and(a, "&&", b)::Boolean
+        ARCANA
+        /`Boolean.and` takes 2 arguments .*got 3/,
+      )
+    end
+
+    it "accepts a ternary, a compare and an and without labels" do
+      expect_valid(<<~ARCANA.strip)
+        late = Boolean.new(true)::Boolean
+        note = Universal.ternary(late, "running late", "")::String
+        big = Boolean.compare(3, ">", 2)::Boolean
+        both = Boolean.and(late, big)::Boolean
+      ARCANA
+    end
+  end
+
   describe "Text argument must be a literal" do
     it "rejects passing a variable into a Text-typed arg" do
       expect_error(
