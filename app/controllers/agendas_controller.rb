@@ -39,6 +39,10 @@ class AgendasController < ApplicationController
 
   def index
     @agendas = current_user.accessible_agendas.order(:sort_order, :id)
+    # In the app, its notifications are the phone's own, set up on its device page.
+    return unless agenda_app?
+
+    @this_device = current_user.app_devices.active.find_by(id: cookies.signed[:app_device_id])
   end
 
   def week
@@ -88,6 +92,9 @@ class AgendasController < ApplicationController
   # Hearth app, and it reloads itself after a deploy (calendar_wall.js).
   def cal_week
     @wall = request.path == calendar_path
+    # The week is the wall's view, too narrow to read on a phone.
+    return redirect_to(day_path(request.query_parameters)) if @wall && agenda_app?
+
     # The week grid is drawn for a dark page, and the people a wall calendar is
     # for start in light mode, where its tiles wash out.
     @force_dark_mode = @wall
@@ -114,7 +121,10 @@ class AgendasController < ApplicationController
         format.html { redirect_to manage_agenda_path }
       end
     else
-      render json: { errors: @agenda.errors.full_messages }, status: :unprocessable_entity
+      respond_to do |format|
+        format.json { render json: { errors: @agenda.errors.full_messages }, status: :unprocessable_entity }
+        format.html { render :new, status: :unprocessable_entity }
+      end
     end
   end
 
@@ -150,7 +160,10 @@ class AgendasController < ApplicationController
       end
     else
       respond_to do |format|
-        format.json { render json: { errors: @agenda.errors.full_messages }, status: :unprocessable_entity }
+        format.json {
+          errors = @agenda.errors.full_messages
+          render json: { message: errors.to_sentence, errors: errors }, status: :unprocessable_entity
+        }
         format.html { render :edit, status: :unprocessable_entity }
       end
     end
@@ -158,6 +171,8 @@ class AgendasController < ApplicationController
 
   def destroy
     @agenda.destroy
+    return redirect_to(manage_agenda_path, status: :see_other) if request.format.html?
+
     head :no_content
   end
 
