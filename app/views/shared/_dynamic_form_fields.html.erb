@@ -10,7 +10,8 @@
   <% shown = option[:label].presence || question %>
 
   <% base_key = "#{field_prefix}[#{question}]" %>
-  <% unless option[:type].to_sym.in?([:hidden, :hint]) || option[:style].to_s == "toggles" %>
+  <%# A checkbox carries its own words on the box, so it isn't titled twice. %>
+  <% unless option[:type].to_sym.in?([:hidden, :hint, :checkbox]) || option[:style].to_s == "toggles" %>
     <% if question.split(" | ").length == 2 %>
       <p class="centered-options">
         <% left, right = question.split(" | ") %>
