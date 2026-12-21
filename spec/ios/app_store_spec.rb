@@ -360,6 +360,7 @@ RSpec.describe AppStore do
     details = connect.writes.find { |write| write[1] == :appStoreReviewDetails }[2]
     expect(details).to include(contactEmail: "pat@example.com", demoAccountPassword: "secret")
     expect(details).to include(demoAccountRequired: true)
-    expect(details[:notes]).to eq(config.review_notes)
+    expect(details[:notes]).to eq("#{config.review_notes} #{AppStore::Release::UNLISTED_NOTE}")
+    expect(connect.writes).to include([:update, :appStoreVersions, "v1", { releaseType: "MANUAL" }, {}])
   end
 end

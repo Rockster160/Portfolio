@@ -9,6 +9,8 @@ class AgendaAccountsController < ApplicationController
   end
 
   def update
+    return update_theme if params[:user]&.key?(:dark_mode)
+
     email = params.dig(:user, :email).to_s.strip.downcase.presence
     refusal = email_refusal(email)
     return render(json: { message: refusal }, status: :unprocessable_entity) if refusal
@@ -29,6 +31,12 @@ class AgendaAccountsController < ApplicationController
   end
 
   private
+
+  # Blank is "Match device", which the column holds as nil.
+  def update_theme
+    current_user.update!(dark_mode: params.dig(:user, :dark_mode).presence)
+    render json: { dark_mode: current_user.dark_mode.to_s }
+  end
 
   # An account that has already gone has nothing to delete.
   def authorize_user_for_delete

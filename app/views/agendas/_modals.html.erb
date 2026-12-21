@@ -1,0 +1,12 @@
+<%# Everything the views open over themselves, drawn once per page. %>
+<%= render "agenda_items/template" %>
+<%= render "agenda_items/search_modal" %>
+<%= render "agenda_items/quick_add_modal", agendas: agendas %>
+<%= render "agenda_items/add_modal", agendas: agendas, date: date %>
+<%= render "agenda_items/edit_modal", agendas: agendas %>
+<%= render "agenda_items/follow_up_modal" %>
+<%= render "agenda_items/details_modal" %>
+<%= render "agenda_items/hidden_list_modal" %>
+<%= render "agenda_items/confirm_modal" %>
+<%= render "agenda_items/recurring_scope_modal" %>
+<%= render "agenda_items/pending_queue_modal" %>

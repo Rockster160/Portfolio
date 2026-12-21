@@ -27,6 +27,7 @@ RSpec.describe "The Agenda app's pages", type: :request do
       get app_login_path, params: { device: device }, headers: in_app
 
       expect(response.body).to include("Create an account", "/app/signup?device", "/support/agenda")
+      expect(response.body).to include("prefers-color-scheme: dark")
     end
 
     it "says what's wrong and makes nothing when the username is taken", :aggregate_failures do
@@ -136,7 +137,7 @@ RSpec.describe "The Agenda app's pages", type: :request do
   end
 
   describe "the account page" do
-    let(:user) { create(:user, email: "old@example.com") }
+    let(:user) { create(:user, email: "old@example.com", dark_mode: nil) }
 
     before { sign_in(user) }
 
@@ -152,6 +153,22 @@ RSpec.describe "The Agenda app's pages", type: :request do
       patch agenda_account_path, params: { user: { email: "nope" } }, as: :json
       expect(response.parsed_body["message"]).to eq("That isn't an email address")
       expect(user.reload.email).to eq("new@example.com")
+    end
+
+    it "follows the device until Light or Dark is picked, and goes back to it", :aggregate_failures do
+      get day_path, headers: in_app
+      expect(response.body).to include("prefers-color-scheme: dark")
+      expect(response.body).not_to match(/<html[^>]*dark-mode/)
+
+      patch agenda_account_path, params: { user: { dark_mode: "true" } }, as: :json
+      expect(response.parsed_body["dark_mode"]).to eq("true")
+      get day_path, headers: in_app
+      expect(response.body).to match(/<html[^>]*dark-mode/)
+      expect(response.body).not_to include("prefers-color-scheme: dark")
+
+      patch agenda_account_path, params: { user: { dark_mode: "" } }, as: :json
+      expect(user.reload.dark_mode).to be_nil
+      expect(user.email).to eq("old@example.com")
     end
 
     it "deletes the account and signs it out", :aggregate_failures do
@@ -181,6 +198,14 @@ RSpec.describe "The Agenda app's pages", type: :request do
 
       get agenda_privacy_policy_path
       expect(response.body).to include("Agenda Privacy Policy", "Delete account")
+    end
+
+    it "open in the app as a screen with a way back", :aggregate_failures do
+      get agenda_privacy_policy_path, headers: in_app
+      page = Nokogiri::HTML(response.body)
+      expect(page.at_css(".panel-topbar h1").text).to eq("Agenda Privacy Policy")
+      expect(page.at_css(".panel-topbar a[data-back]")["href"]).to eq(app_login_path)
+      expect(page.css(".wide-container")).to be_empty
     end
   end
 end

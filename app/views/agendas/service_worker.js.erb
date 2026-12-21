@@ -38,8 +38,8 @@
 const VERSION = "<%= AgendasController.helpers.sw_cache_version %>";
 const CACHE = `agenda-${VERSION}`;
 
-// The four canonical shell paths. Each is body-empty for per-page content
-// — data is hydrated client-side from AgendaStore + localStorage. The
+// The four views' addresses. Each draws the same page (agendas/app) showing a different pane,
+// and none carries data: it's hydrated client-side from AgendaStore + localStorage. The
 // shell load itself is offline-tolerant; the sync fetches degrade
 // gracefully when there is no connection.
 const SHELL_PATHS = [
@@ -65,7 +65,7 @@ function isValidShellBody(html) {
 // — exactly the blank-screen-when-offline scenario this SW exists to
 // prevent.
 const SHELL_PASSTHROUGH_PARAMS = new Set([
-  "source", "utm_source", "utm_medium", "utm_campaign", "date",
+  "source", "utm_source", "utm_medium", "utm_campaign", "date", "month",
 ]);
 
 function isShellRequest(url) {

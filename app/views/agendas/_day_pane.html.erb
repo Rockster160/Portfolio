@@ -1,0 +1,50 @@
+<%# Day, and the same sections for the next 7 days as a list (`list: true`). Items are drawn by
+    agenda/list_view.js from AgendaStore; the sections are the shell it fills. %>
+<% list = local_assigns[:list] %>
+<% today = current_user.perceived_today %>
+<% path = list ? :week_path : :day_path %>
+<% stride = list ? 7 : 1 %>
+<div class="agenda-pane agenda-list-pane <%= list ? "agenda-week-page" : "agenda-day-page" %>"
+     data-view="<%= list ? "list" : "day" %>"
+     data-current-date="<%= date.iso8601 %>"
+     data-today="<%= today.iso8601 %>"
+     <%= "hidden" if hidden %>>
+  <%= render "agendas/toolbar",
+    view:       list ? :list : :day,
+    title:      list ? agenda_list_title(date) : agenda_day_title(date),
+    step:       list ? "week" : "day",
+    prev_href:  send(path, date: (date - stride).iso8601),
+    today_href: send(path),
+    next_href:  send(path, date: (date + stride).iso8601),
+    off_today:  date != today,
+    agendas:    (agendas unless hidden) %>
+
+  <div class="agenda-list-scroll">
+    <div class="agenda-list-body">
+      <% if agendas.empty? %>
+        <div class="agenda-empty">
+          No agendas yet. <a href="<%= new_agenda_path %>">Create your first one.</a>
+        </div>
+      <% else %>
+        <%# Carry-over: filled by the JS only when the range covers today and there are tasks
+            left undone from before it. %>
+        <section class="agenda-section section-carry hidden">
+          <header class="section-header">Carry over <span class="section-count"></span></header>
+          <div class="agenda-items" data-section="carry"></div>
+        </section>
+
+        <% (0..(list ? 7 : 1)).each do |offset| %>
+          <% day = date + offset.days %>
+          <% preview = offset.positive? %>
+          <section class="agenda-section <%= preview ? "section-tomorrow" : "section-today" %>"
+                   data-section-day="<%= offset %>"
+                   data-date="<%= day.iso8601 %>">
+            <header class="section-header"><%= agenda_section_label(date, offset, today) %></header>
+            <div class="agenda-items <%= "preview" if preview %>" data-section="day-<%= offset %>"></div>
+            <div class="agenda-empty agenda-section-empty <%= "muted" if preview %> hidden">Nothing scheduled<%= preview ? " yet." : "." %></div>
+          </section>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+</div>

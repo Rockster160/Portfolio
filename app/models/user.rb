@@ -200,6 +200,9 @@ class User < ApplicationRecord
   # person got a row of buttons that every one of them answered with a 403.
   def familiar_access? = me? || chelsea? || eve?
 
+  # The appearance choices, as `dark_mode` holds them. Nil, never chosen, follows the device.
+  THEMES = [["Match device", ""], ["Light", "false"], ["Dark", "true"]].freeze
+
   # How big the familiar's thread text renders, as a percentage. Clamped rather than
   # validated: this is set from a stepper AND from a familiar talent acting on
   # "make the text bigger", and neither is a place to hand back an error.

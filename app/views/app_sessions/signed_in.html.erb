@@ -4,7 +4,7 @@
   device:                  { id: @device.id, name: @device.name },
   user:                    { id: @user.id, username: @user.username },
   primary_conversation_id: Conversation.primary_for(@user)&.id,
-  dark_mode:               !!@user.dark_mode?,
+  dark_mode:               @user.dark_mode,
 }.to_json %>">
   <div class="panel-page"></div>
 </div>

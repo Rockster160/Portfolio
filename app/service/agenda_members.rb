@@ -41,10 +41,12 @@ class AgendaMembers
 
     share = @agenda.agenda_shares.find_or_initialize_by(user: user)
     share.permission = permission
+    added = share.new_record?
+    share.testflight_state = :sending if added && testflight?(share)
     share.save!
-    if share.previously_new_record?
+    if added
       welcome!(share)
-      testflight!(share)
+      AgendaTestflightWorker.perform_async(share.id) if share.testflight_state.present?
     end
     @agenda.broadcast!
     share
@@ -59,7 +61,7 @@ class AgendaMembers
   # people an admin adds: anyone can sign up here, and joining TestFlight
   # before its public link opens means joining the admin's App Store team.
   def testflight!(share)
-    return unless @by&.admin? && share.user.email.present?
+    return unless testflight?(share)
 
     share.update!(testflight_state: :sending, testflight_note: nil)
     AgendaTestflightWorker.perform_async(share.id)
@@ -94,6 +96,14 @@ class AgendaMembers
   end
 
   private
+
+  # Not once the site hands out the App Store's link: that installs it outright.
+  def testflight?(share)
+    return false unless @by&.admin? && share.user.email.present?
+
+    link = AppDevice.install_url(:agenda)
+    link.nil? || AppDevice.testflight?(link)
+  end
 
   def becomes_owner!(share)
     Agenda.transaction do

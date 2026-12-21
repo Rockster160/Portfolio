@@ -1,8 +1,9 @@
 <%# The app keeps a copy and opens it with no request, so it carries its own styles and script,
     and reads the question from its address. %>
 <!DOCTYPE html>
-<html class="<%= "dark-mode" if current_user.dark_mode? %>">
+<html class="<%= dark_mode_class %>">
 <head>
+  <%= render "layouts/device_theme" %>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Familiar</title>

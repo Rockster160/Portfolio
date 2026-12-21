@@ -72,6 +72,5 @@ module AppStore
     # link, which opens once Beta App Review passes a build. Until then bin/testers invites them
     # to the team instead.
     external_group:    "Agenda members",
-    site_app:          :agenda,
   )
 end

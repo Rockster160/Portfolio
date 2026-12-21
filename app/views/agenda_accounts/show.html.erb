@@ -19,6 +19,14 @@
           autocapitalize="none" autocorrect="off" autocomplete="email" placeholder="you@example.com"
           data-agenda-setting>
       </div>
+      <div>
+        <label class="panel-setting-label" for="account-theme">
+          Appearance<%= render "app_devices/info", label: "Appearance", text: "Match device turns dark when this phone or computer does." %>
+        </label>
+        <%= select_tag "user[dark_mode]",
+          options_for_select(User::THEMES, @user.dark_mode.to_s),
+          id: "account-theme", data: { agenda_setting: true } %>
+      </div>
     </div>
 
     <nav class="panel-settings panel-nav panel-gap">

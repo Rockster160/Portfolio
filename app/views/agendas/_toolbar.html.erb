@@ -1,0 +1,39 @@
+<%# The one toolbar every view has: its title, Day / Week / Month, back / Today / forward, and
+    the actions. Day and its 7-day list also get the list button, which switches between them.
+
+    view:       :day, :list, :week or :month
+    title:      what the view is showing
+    step:       what back and forward move by: "day", "week" or "month"
+    prev_href, today_href, next_href
+    off_today:  the view isn't showing today, which tints Today
+    week_href:  where Week goes; the wall's own grid stays on /calendar
+    agendas:    given to draw the actions here; left out where agenda/views.js moves them in %>
+<% week_href = local_assigns.fetch(:week_href, cal_week_path) %>
+<% listed = view.in?([:day, :list]) %>
+<header class="cal-toolbar">
+  <div class="cal-toolbar-left">
+    <h1 class="cal-toolbar-title"><%= title %></h1>
+    <div class="cal-toolbar-toggle cal-view-toggle cal-pwa-toggle">
+      <a href="<%= day_path %>" class="cal-toggle-btn <%= "active" if listed %>" data-agenda-view="day">Day</a>
+      <a href="<%= week_href %>" class="cal-toggle-btn <%= "active" if view == :week %>" data-agenda-view="week">Week</a>
+      <a href="<%= cal_month_path %>" class="cal-toggle-btn <%= "active" if view == :month %>" data-agenda-view="month">Month</a>
+    </div>
+  </div>
+
+  <nav class="cal-toolbar-nav" aria-label="<%= step.capitalize %> navigation">
+    <% if listed %>
+      <% if view == :list %>
+        <a class="cal-list-btn active" href="<%= day_path %>" data-agenda-view="day" aria-label="Show one day" aria-pressed="true"><i class="fa fa-list-ul"></i></a>
+      <% else %>
+        <a class="cal-list-btn" href="<%= week_path %>" data-agenda-view="list" aria-label="Show the next 7 days as a list" aria-pressed="false"><i class="fa fa-list-ul"></i></a>
+      <% end %>
+    <% end %>
+    <a class="date-nav prev" href="<%= prev_href %>" aria-label="Previous <%= step %>"><i class="fa fa-chevron-left"></i></a>
+    <a class="cal-today-btn agenda-jump-today <%= "is-off-today" if off_today %>" href="<%= today_href %>">Today</a>
+    <a class="date-nav next" href="<%= next_href %>" aria-label="Next <%= step %>"><i class="fa fa-chevron-right"></i></a>
+  </nav>
+
+  <% if local_assigns[:agendas] %>
+    <%= render "agendas/actions", agendas: agendas %>
+  <% end %>
+</header>
