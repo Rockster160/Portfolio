@@ -384,12 +384,25 @@ module Familiar
       when :datetime then time(answer, "%Y-%m-%dT%H:%M")
       when :date     then time(answer, "%Y-%m-%d")
       when :time     then time(answer, "%H:%M")
+      when :color    then color(option, answer)
       # A pick from the form is checked against the search; words the familiar heard
       # are searched for and the best match taken.
       when SEARCH_TYPE then search(option, answer)
       when :hidden then switched(option, answer)
       else answer.to_s.strip
       end
+    end
+
+    # The page's colour picker only holds #rrggbb, so a colour named in words
+    # would open as black. Refused rather than guessed, so the model sends the
+    # shade it actually sees.
+    def color(option, answer)
+      text = answer.to_s.strip.delete_prefix("#")
+      text = text.chars.map { |char| char * 2 }.join if text.match?(/\A\h{3}\z/)
+      return "##{text.downcase}" if text.match?(/\A\h{6}\z/)
+
+      raise "#{question_of(option).inspect} takes a colour as #rrggbb, like #1e5bd8, not " \
+            "#{answer.to_s.inspect} - give the shade you actually see"
     end
 
     def switched(option, answer)
