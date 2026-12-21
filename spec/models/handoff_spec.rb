@@ -73,7 +73,7 @@ RSpec.describe Handoff do
 
     build.update!(deployed_at: Time.current)
     expect(handoff.reload.shipped_at).to be_present
-    expect(chip).to have_attributes(name: "Handoff shipped", state: "finished")
+    expect(chip).to be_nil
     expect(MacSyncWorker).to have_received(:perform_async).with(true).once
   end
 

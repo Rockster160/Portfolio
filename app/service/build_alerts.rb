@@ -8,7 +8,8 @@
 # pull) or is only news (building, approved, deploying). The waiting ones go
 # up as `waiting`, which the strip sorts first; the rest as `info`, or as
 # `running` while a session the Mini reports is working on one, so a Mini that
-# stops reporting leaves them saying they've gone quiet.
+# stops reporting leaves them saying they've gone quiet. A handoff that has
+# shipped is on no step, so its alert comes down the moment it goes live.
 #
 # Every change that could move a build calls `refresh!`, which works out every
 # step again and touches only the alerts that changed, all in one change to
@@ -25,7 +26,7 @@ module BuildAlerts
 
   # What one handoff on the step reads, what one build reads, what several
   # read, and what kind of step it is: `:waiting` on the person, `:failed`,
-  # `:finished`, or `:progress` for work going on without them.
+  # or `:progress` for work going on without them.
   STEPS = {
     asking:    ["Handoff asking you", "Build asking you", "%d builds asking you", :waiting],
     review:    ["Handoff in review", "PR to review", "%d PRs to review", :waiting],
@@ -44,7 +45,6 @@ module BuildAlerts
     landing:   ["Handoff merging", "Catching up…", "%d merging", :progress],
     shipping:  ["Handoff shipping", "Shipping…", "%d shipping", :progress],
     deploying: ["Handoff deploying", "Deploying…", "%d deploying", :progress],
-    shipped:   ["Handoff shipped", "Build shipped", "%d handoffs shipped", :finished],
   }.freeze
 
   # A builder session's own step (FeatureBuilder.step_of), as the step it
@@ -57,9 +57,6 @@ module BuildAlerts
     landing:   :landing,
     shipping:  :shipping,
   }.freeze
-
-  # A shipped handoff is news for this long, unless its alert is cleared first.
-  SHIPPED_FOR = 24.hours
 
   # One thing on a step: the handoff or build, and whether a working session
   # is what put it there.
@@ -121,8 +118,7 @@ module BuildAlerts
   # handoff from the same checkout joins the build the first one started, and
   # is the same work. A handoff no build has yet is one of its own.
   def handoff_works(user, listed)
-    handoffs = ::Handoff.where(user: user).where(shipped_at: nil)
-    handoffs = handoffs.or(::Handoff.where(user: user, shipped_at: shipped_since(user)..))
+    handoffs = ::Handoff.where(user: user, shipped_at: nil)
     handoffs = handoffs.includes(:feature_build).order(:id).to_a
     newest = handoffs.group_by { |handoff| handoff.current_build&.id || [:unsent, handoff.id] }
     newest.values.map(&:last).map { |handoff|
@@ -175,12 +171,6 @@ module BuildAlerts
     return queue if queue
 
     [SESSION_STEPS.fetch(FeatureBuilder.step_of(build)), true] if build.status_starting?
-  end
-
-  # Shipped handoffs stay news for a day, or until their alert is cleared.
-  def shipped_since(user)
-    cleared = ::BackgroundProcess.where(user: user, key: key_for(:shipped)).maximum(:finished_at)
-    [SHIPPED_FOR.ago, cleared].compact.max
   end
 
   def show(user, step, on_step)

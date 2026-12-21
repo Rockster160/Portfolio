@@ -110,15 +110,12 @@ RSpec.describe BuildAlerts do
 
     build.update!(deployed_at: Time.current)
     expect(handoff.reload.shipped_at).to be_present
-    expect(alerts.transform_values { |row| [row.name, row.state] }).to eq("shipped" => ["Handoff shipped", "finished"])
+    expect(alerts).to be_empty
   end
 
-  it "doesn't bring a shipped handoff back once its alert is cleared" do
+  it "shows nothing for a handoff that has shipped" do
     build = make(merge_sha: "def456", status: :finished, deployed_at: Time.current)
     Handoff.create!(user: user, name: "handoff-1", title: "A", sha: "abc", feature_build: build, taken_at: 1.hour.ago, shipped_at: 1.minute.ago)
-    expect(alerts.keys).to eq(["shipped"])
-
-    BackgroundProcess.clear!(user: user, key: described_class.key_for(:shipped))
     described_class.refresh!(user)
 
     expect(alerts).to be_empty
@@ -159,6 +156,18 @@ RSpec.describe BuildAlerts do
         ["deploy", false],
         ["builds:deploying", true],
       )
+    end
+
+    it "takes the handoff's alert down when it ships, putting nothing up in its place" do
+      build = make(merge_sha: "def456", status: :finished)
+      hand_off(build)
+      described_class.refresh!(user)
+
+      messages = sent { build.update!(deployed_at: Time.current) }
+      messages = messages.select { |message| message[:reason] == :batch || message[:process]&.dig(:key).to_s.start_with?("builds:") }
+
+      expect(messages.length).to eq(1)
+      expect(messages.first[:process]).to include(key: "builds:deploying", finished_at: be_present)
     end
   end
 
