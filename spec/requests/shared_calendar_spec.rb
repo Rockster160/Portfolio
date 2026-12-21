@@ -143,20 +143,15 @@ RSpec.describe "A shared family calendar" do
   end
 
   describe "joining from the email" do
-    it "goes to sign-up with the invite, then makes a real account on the calendar with no other" do
+    it "asks for a username and password, then makes a real account on the calendar with no other" do
       https!
       lisa = AgendaMembers.new(agenda, by: owner).add!("lisa@example.com").user
 
       get calendar_join_path(token: lisa.invitation_token)
-      expect(response).to redirect_to(register_url(invitation_token: lisa.invitation_token, protocol: "https"))
+      expect(response.body).to include("Join Lopez", "lisa@example.com")
 
-      post register_path, params: {
-        user: {
-          invitation_token:      lisa.invitation_token,
-          username:              "lisa",
-          password:              "password123",
-          password_confirmation: "password123",
-        },
+      post calendar_join_path(token: lisa.invitation_token), params: {
+        user: { username: "lisa", password: "password123" },
       }
 
       expect(response).to redirect_to(calendar_welcome_url(protocol: "https"))

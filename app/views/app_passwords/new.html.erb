@@ -1,0 +1,32 @@
+<% content_for :title, @app_name %>
+<div class="panel-app">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= app_login_path(app_device_query) %>" aria-label="Log in">‹</a>
+      <h1>Forgot password</h1>
+    </header>
+
+    <% if @sent %>
+      <p class="panel-notice panel-gap" role="status">
+        If that account has an email, a link to reset its password is on the way.
+      </p>
+      <div class="panel-buttons panel-gap">
+        <%= link_to "Log in", app_login_path(app_device_query), class: "panel-btn panel-btn-block panel-btn-lg" %>
+      </div>
+    <% else %>
+      <%= form_with url: app_password_path, method: :post do %>
+        <% @device_params.each do |key, value| %>
+          <%= hidden_field_tag "device[#{key}]", value %>
+        <% end %>
+        <div class="panel-field">
+          <%= label_tag :account, class: "panel-field-label" do %>
+            Username or email<%= render "app_devices/info", label: "Username or email", text: "The link goes to the email on the account." %>
+          <% end %>
+          <%= text_field_tag :account, nil, autocapitalize: "none", autocorrect: "off",
+            autocomplete: "username", required: true %>
+        </div>
+        <button type="submit" class="panel-btn panel-btn-primary panel-btn-block panel-btn-lg">Email me a link</button>
+      <% end %>
+    <% end %>
+  </div>
+</div>

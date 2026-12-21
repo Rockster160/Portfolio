@@ -8,6 +8,9 @@ Rails.application.routes.draw do
   get "/lorcana-glossary" => "index#lorcana_glossary"
   get "/privacy-policy" => "index#privacy_policy", as: :privacy_policy
   get "/support" => "index#support", as: :support
+  # The Agenda app's own short versions, which its sign-in page and the App Store link to.
+  get "/privacy-policy/agenda" => "index#agenda_privacy_policy", as: :agenda_privacy_policy
+  get "/support/agenda" => "index#agenda_support", as: :agenda_support
   get "/.well-known/apple-app-site-association" => "index#apple_app_site_association", format: false
 
   constraints subdomain: "sub" do
@@ -704,6 +707,12 @@ Rails.application.routes.draw do
   scope :app, as: :app do
     get :login, to: "app_sessions#new"
     post :login, to: "app_sessions#create"
+    get :signup, to: "app_signups#new"
+    post :signup, to: "app_signups#create"
+    get :password, to: "app_passwords#new"
+    post :password, to: "app_passwords#create"
+    get "password/reset", to: "app_passwords#edit", as: :password_reset
+    patch "password/reset", to: "app_passwords#update"
     get :commands, to: "app_pages#commands"
     get :compose, to: "app_pages#compose"
     get :share, to: "app_pages#share"
@@ -758,6 +767,10 @@ Rails.application.routes.draw do
   get "/agenda/week"   => "agendas#week",     as: :week
   get "/agenda/month"  => "agendas#cal_month", as: :cal_month
   get "/agenda/manage" => "agendas#index",    as: :manage_agenda
+  # Ahead of `resources :agendas` below, whose DELETE /agenda/:id would take it.
+  get "/agenda/account"    => "agenda_accounts#show",    as: :agenda_account
+  patch "/agenda/account"  => "agenda_accounts#update"
+  delete "/agenda/account" => "agenda_accounts#destroy"
 
   # Time-grid week view (drag-to-create, current-time line). Lives at
   # /agenda/grid for now until the responsive merge with /agenda/week
@@ -768,6 +781,7 @@ Rails.application.routes.draw do
   get "/calendar"      => "agendas#cal_week", as: :calendar
   # The link in a calendar invite's email, and where its sign-up lands.
   get "/calendar/join/:token" => "calendar_joins#show", as: :calendar_join
+  post "/calendar/join/:token" => "calendar_joins#create"
   get "/calendar/welcome"     => "calendar_joins#welcome", as: :calendar_welcome
   post "/agenda/test_push" => "agendas#test_push", as: :test_push_agenda
 

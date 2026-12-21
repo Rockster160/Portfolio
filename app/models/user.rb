@@ -142,6 +142,9 @@ class User < ApplicationRecord
   search_terms :username, :email
 
   has_secure_password validations: false
+  # A link to set a new password. It stops working once the password changes,
+  # so it can only be used once.
+  generates_token_for(:password_reset, expires_in: 1.hour) { password_salt&.last(10) }
 
   after_save :confirm_guest
   after_save :ensure_default_agenda
@@ -156,6 +159,8 @@ class User < ApplicationRecord
   validate :proper_fields_present?
 
   scope :by_username, ->(username) { where("LOWER(username) = ?", username.to_s.downcase) }
+  # Someone who has an account with this email; a guest's doesn't count.
+  scope :by_email, ->(email) { where("LOWER(email) = ?", email.to_s.downcase).where.not(role: :guest) }
 
   enum :role, {
     guest:    5,

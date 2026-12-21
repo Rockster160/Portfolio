@@ -7,7 +7,7 @@ class ApplicationController < ActionController::Base
     !current_user&.perma_safe?
   } # Hack- skip CSRF for trusted household members (User::PERMA_SAFE_IDS)
   helper_method :current_user, :user_signed_in?, :guest_account?, :impersonating?, :impersonator,
-    :feature?
+    :feature?, :viewing_app, :agenda_app?
 
   # skip_before_action :pretty_logit # Defined by gem
   # before_action :pretty_logit, if: -> { user_signed_in? } # Only log for signed in users
@@ -45,6 +45,16 @@ class ApplicationController < ActionController::Base
 
     ::FeatureFlag.guest_flags.include?(flag.to_s)
   end
+
+  # Which of the phone apps the page is open in (AppDevice::APPS), nil in a browser.
+  def viewing_app
+    return @viewing_app if defined?(@viewing_app)
+
+    @viewing_app = AppDevice.app_from_user_agent(request.user_agent)
+  end
+
+  # Inside the Agenda app, a page shows only what belongs to a calendar.
+  def agenda_app? = viewing_app == :calendar
 
   # Refuses the request outright, for an action that only exists behind a flag.
   def require_feature!(flag)

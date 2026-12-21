@@ -1,0 +1,41 @@
+<%= meta_title "Account", include_name: false %>
+<div class="panel-app">
+  <div class="panel-page" data-agenda-settings="<%= agenda_account_path %>">
+    <header class="panel-topbar">
+      <a class="panel-icon-btn" href="<%= manage_agenda_path %>" aria-label="Settings">‹</a>
+      <h1>Account</h1>
+    </header>
+
+    <div class="panel-settings">
+      <div>
+        <div class="panel-setting-label">Username</div>
+        <p class="panel-static"><%= @user.username %></p>
+      </div>
+      <div>
+        <label class="panel-setting-label" for="account-email">
+          Email<%= render "app_devices/info", label: "Email", text: "For resetting your password, and people can add you to their calendars by it." %>
+        </label>
+        <input type="email" id="account-email" name="user[email]" value="<%= @user.email %>"
+          autocapitalize="none" autocorrect="off" autocomplete="email" placeholder="you@example.com"
+          data-agenda-setting>
+      </div>
+    </div>
+
+    <nav class="panel-settings panel-nav panel-gap">
+      <a class="panel-nav-row" href="<%= agenda_privacy_policy_path %>">Privacy Policy</a>
+    </nav>
+
+    <div class="panel-buttons-stack panel-gap">
+      <%= button_to "Sign out", logout_path, method: :delete, form: { "data-agenda-sign-out": true },
+        class: "panel-btn panel-btn-block" %>
+      <% unless @user.admin? %>
+        <%= button_to "Delete account", agenda_account_path, method: :delete,
+          class: "panel-btn panel-btn-danger panel-btn-block",
+          data:  {
+            confirm: "Delete your account and everything in it? Calendars other people are on stay " \
+                     "with them. This can't be undone.",
+          } %>
+      <% end %>
+    </div>
+  </div>
+</div>
