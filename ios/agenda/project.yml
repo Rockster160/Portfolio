@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     # Widget reload pushes (26) are behind an availability check.
     iOS: "17.0"
+    macOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
   # Marks the project as checked against this Xcode, so it stops offering the
@@ -20,8 +21,10 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     # iPhone only: the store listing has iPhone screenshots alone, and an iPad runs it as it
-    # would any iPhone app.
+    # would any iPhone app. The Mac builds the same targets natively for macOS
+    # (supportedDestinations), not through Mac Catalyst.
     TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     STRING_CATALOG_GENERATE_SYMBOLS: YES
     ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
@@ -31,8 +34,21 @@ targets:
   # A scheme here survives regenerating; one Xcode makes for itself is wiped by it.
   Agenda:
     type: application
-    scheme: {}
-    platform: iOS
+    scheme:
+      # Run only replaces an Agenda that Xcode itself started. One opened from the Dock would keep
+      # running beside the new one, so a Mac build first quits whatever Agenda is running.
+      preActions:
+        - name: Quit the running Mac Agenda
+          settingsTarget: Agenda
+          # Not for `bin/ios agenda check`, which compiles a copy and must never touch a running
+          # Agenda.
+          script: |
+            [ "$PLATFORM_NAME" = "macosx" ] && [ -z "$IOS_CHECK" ] || exit 0
+            /usr/bin/osascript -e 'if application id "'"$PRODUCT_BUNDLE_IDENTIFIER"'" is running then tell application id "'"$PRODUCT_BUNDLE_IDENTIFIER"'" to quit' || true
+    # One target for both, with the same bundle id, App Group and keychain group, so the App Store
+    # record carries the Mac app beside the iPhone one.
+    supportedDestinations: [iOS, macOS]
+    platform: auto
     sources:
       - App
       - Shared
@@ -62,6 +78,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: App/Agenda.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/Agenda-mac.entitlements
         INFOPLIST_FILE: App/Info.plist
     entitlements:
       path: App/Agenda.entitlements
@@ -80,7 +97,9 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Agenda
+        # The Mac's menu bar and About box read the bundle name.
         CFBundleName: Agenda
+        LSApplicationCategoryType: public.app-category.productivity
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         AppName: $(APP_NAME)
@@ -126,12 +145,14 @@ targets:
       - target: AgendaWidgets
       - sdk: WidgetKit.framework
       - sdk: BackgroundTasks.framework
+        destinationFilters: [iOS]
       - sdk: UserNotifications.framework
       - sdk: WebKit.framework
 
   AgendaWidgets:
     type: app-extension
-    platform: iOS
+    supportedDestinations: [iOS, macOS]
+    platform: auto
     sources:
       - Widgets
       - Shared
@@ -170,6 +191,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(AGENDA_BUNDLE_ID).widgets
         PRODUCT_NAME: AgendaWidgets
         CODE_SIGN_ENTITLEMENTS: Widgets/AgendaWidgets.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Widgets/AgendaWidgets-mac.entitlements
         INFOPLIST_FILE: Widgets/Info.plist
         SKIP_INSTALL: YES
     entitlements:
@@ -198,6 +220,8 @@ targets:
           NSAllowsLocalNetworking: true
         UIAppFonts:
           - terminess-reg.ttf
+        # The Mac's way of finding the same font: every font file in the extension's resources.
+        ATSApplicationFontsPath: .
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     dependencies:

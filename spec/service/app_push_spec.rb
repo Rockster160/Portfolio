@@ -228,15 +228,20 @@ RSpec.describe AppPush do
 
     it "offers buttons for a who-did-it question whose time is already filled in" do
       summons = user.summonses.create!(question: "Who did: Puppy Down?", options: [
-        { type: "chips", question: "Who did it?", choices: ["Rockster160", "Eve", "Alchemibluum"] },
+        {
+          type:     "chips",
+          question: "Who did it?",
+          choices:  ["Rockster160", "Alchemibluum", "Eve"],
+          labels:   { Rockster160: "Me", Alchemibluum: "Chelsea" },
+        },
         { type: "datetime", question: "When?", default: "2026-12-17T08:29" },
       ])
 
       expect(described_class.for_summons(summons)).to eq(
         actions: [
-          { id: "choice-Rockster160", title: "Rockster160", value: "Rockster160" },
+          { id: "choice-Rockster160", title: "Me", value: "Rockster160" },
+          { id: "choice-Alchemibluum", title: "Chelsea", value: "Alchemibluum" },
           { id: "choice-Eve", title: "Eve", value: "Eve" },
-          { id: "choice-Alchemibluum", title: "Alchemibluum", value: "Alchemibluum" },
         ],
         answer:  { kind: :summons, summons_id: summons.id, question: "Who did it?", prefilled: true },
       )

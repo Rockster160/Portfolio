@@ -6,8 +6,8 @@ RSpec.describe "Familiar form chips" do
   let(:result) { JsRunner.output("spec/javascript/familiar_form_chips_runner.js") }
   let(:chips) { result["chips"] }
 
-  it "draws one radio per choice, in one group" do
-    expect(chips.pluck("text")).to eq(%w[Rockster160 Eve Alchemibluum])
+  it "draws one radio per choice, in one group, reading as its label when it has one" do
+    expect(chips.pluck("text")).to eq(%w[Me Eve Chelsea])
     expect(chips.pluck("type").uniq).to eq(["radio"])
     expect(chips.pluck("group").uniq.length).to eq(1)
   end

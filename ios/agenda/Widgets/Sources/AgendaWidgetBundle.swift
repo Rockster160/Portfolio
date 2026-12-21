@@ -18,7 +18,7 @@ struct UpNextWidget: Widget {
     }
     .configurationDisplayName("Up next")
     .description("The next few events on your calendars.")
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
+    .supportedFamilies(WidgetFamily.offered([.systemSmall, .systemMedium, .systemLarge], lockScreen: [.rectangular, .inline]))
     .reloadsOnPush()
   }
 }

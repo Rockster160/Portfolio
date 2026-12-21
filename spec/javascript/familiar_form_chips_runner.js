@@ -64,6 +64,7 @@ const message = {
         key: "Who did it?", label: "Who did it?", type: "chips", required: true,
         choices: ["Rockster160", "Eve", "Alchemibluum"], value: "Eve",
         colors: { Rockster160: "#0160FF", Alchemibluum: "#A082D9" },
+        labels: { Rockster160: "Me", Alchemibluum: "Chelsea" },
       }],
     },
   },

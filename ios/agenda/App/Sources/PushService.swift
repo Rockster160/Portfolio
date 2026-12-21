@@ -1,6 +1,10 @@
-import UIKit
 import UserNotifications
 import WidgetKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Native push: hands the token to the server and carries out the silent instructions it sends
 /// (settings changed, widgets to redraw, a task to run). Invitations are alert pushes, answered
@@ -24,7 +28,7 @@ final class PushService {
     return granted
   }
 
-  /// What iOS allows, as the server files it.
+  /// What the system allows, as the server files it.
   func permission() async -> String {
     switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
     case .authorized, .provisional, .ephemeral: return "granted"
@@ -33,10 +37,16 @@ final class PushService {
     }
   }
 
-  /// Every signed-in phone has a push token, so the site reaches it with silent pushes (an event
+  /// Every signed-in device has a push token, so the site reaches it with silent pushes (an event
   /// changed, widgets to redraw) even with notifications off.
   func register() {
-    Task { @MainActor in UIApplication.shared.registerForRemoteNotifications() }
+    Task { @MainActor in
+      #if os(macOS)
+      NSApplication.shared.registerForRemoteNotifications()
+      #else
+      UIApplication.shared.registerForRemoteNotifications()
+      #endif
+    }
   }
 
   func didRegister(_ token: Data) {
@@ -61,8 +71,8 @@ final class PushService {
   }
 }
 
-/// Keeps the server's copy of this device current (its tokens, what iOS allows) and takes back
-/// what the site says about it.
+/// Keeps the server's copy of this device current (its tokens, what the system allows) and takes
+/// back what the site says about it.
 enum DeviceSync {
   struct Body: Encodable {
     var name: String
@@ -89,7 +99,7 @@ enum DeviceSync {
   static func push(turnOn: [String] = []) async {
     guard Session.isSignedIn else { return }
     let (deviceName, kind, model, osVersion) = await MainActor.run {
-      (DeviceKind.deviceName, DeviceKind.current, DeviceKind.model, UIDevice.current.systemVersion)
+      (DeviceKind.deviceName, DeviceKind.current, DeviceKind.model, DeviceKind.osVersion)
     }
     let body = Body(
       name: Session.current?.deviceName ?? deviceName,

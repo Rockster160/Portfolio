@@ -1,10 +1,11 @@
 import SwiftUI
 import WebKit
 
-/// The whole app is the site: one web view, which is the login page until the phone is signed in.
+/// The whole app is the site: one web view, which is the login page until the device is signed in.
 struct RootView: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     WebContainer(webView: model.shell.webView)
@@ -17,6 +18,11 @@ struct RootView: View {
         if model.unreachable {
           Unreachable(palette: SitePalette.current(scheme)) { model.retry() }
         }
+      }
+      .onAppear {
+        #if os(macOS)
+        model.showWindow = { [openWindow] in openWindow(id: "main") }
+        #endif
       }
   }
 }
@@ -43,12 +49,21 @@ private struct Unreachable: View {
   }
 }
 
+#if os(macOS)
+private struct WebContainer: NSViewRepresentable {
+  var webView: WKWebView
+
+  func makeNSView(context: Context) -> WKWebView { webView }
+  func updateNSView(_ webView: WKWebView, context: Context) {}
+}
+#else
 private struct WebContainer: UIViewRepresentable {
   var webView: WKWebView
 
   func makeUIView(context: Context) -> WKWebView { webView }
   func updateUIView(_ webView: WKWebView, context: Context) {}
 }
+#endif
 
 /// How far the page being opened has got, so a tap shows straight away that it took.
 @MainActor

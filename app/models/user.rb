@@ -687,6 +687,15 @@ class User < ApplicationRecord
     end
   end
 
+  # What this person calls `other`: the first nickname on their contact for
+  # them, else `other`'s first name.
+  def name_for(other)
+    return if other.nil?
+
+    nickname = contacts.find_by(friend_id: other.id)&.nickname.to_s.split(",").first.to_s.strip
+    nickname.presence || other.first_name
+  end
+
   def display_name
     username.presence || phone.gsub(/[^\d]/, "").presence || "<User:#{id}>"
   end

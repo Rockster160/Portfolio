@@ -248,6 +248,23 @@ RSpec.describe "Familiar summons talents" do
       expect(form.summary_lines(response)).to eq(["Something happened: ", "Feeling: 6"])
     end
 
+    it "answers chips with the choice and shows its label" do
+      summons = make_summons(question: "Who did: Dishes?", options: [
+        {
+          "type"     => "chips",
+          "question" => "Who did it?",
+          "choices"  => ["Rockster160", "Alchemibluum"],
+          "labels"   => { "Rockster160" => "Me", "Alchemibluum" => "Chelsea" },
+        },
+      ])
+      form = form_for(summons)
+
+      expect(form.form_fields.first).to include(labels: { "Rockster160" => "Me", "Alchemibluum" => "Chelsea" })
+      response = form.build_response({ "Who did it?" => "Alchemibluum" })
+      expect(response).to eq("Who did it?" => "Alchemibluum")
+      expect(form.summary_lines(response)).to eq(["Who did it?: Chelsea"])
+    end
+
     it "reports a summons whose options are not a question list as unanswerable" do
       summons = make_summons(question: "Legacy", options: { "some" => "hash" })
 

@@ -1,7 +1,7 @@
-import UIKit
+import Foundation
 import WidgetKit
 
-/// What the site's pages can ask of the phone inside the Agenda app, through the `agenda`
+/// What the site's pages can ask of the device inside the Agenda app, through the `agenda`
 /// message handler. Each answer is a plain dictionary the page gets back from its promise.
 @MainActor
 enum AppBridge {

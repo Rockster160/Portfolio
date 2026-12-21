@@ -213,6 +213,10 @@ When the hook says the handoff is live, this worktree is done:
   `/handoff` from here, which starts a new build) or drop them. Once they're
   gone either way, leave as above.
 
+After that the session works in the main checkout the normal way. The next
+thing asked for is built there, never in a new worktree of its own unless the
+user asks for one.
+
 ## 7. Reply
 
 Once the link is in hand, three lines:

@@ -4,7 +4,8 @@
 #
 # A chip that names a household member takes that person's color without being
 # told, so a "Who did it?" reads at a glance the way the chore cards do. The
-# colors are the `[data-actor]` ones in chores.scss.
+# colors are the `[data-actor]` ones in chores.scss. Its label is the name the
+# person being asked knows them by.
 module SummonsChips
   module_function
 
@@ -14,6 +15,16 @@ module SummonsChips
   }.freeze
 
   HEX = /\A#\h{3}(?:\h{3})?\z/
+
+  # username => what `person` calls the member it names, and "Me" for
+  # themselves. A choice naming nobody reads as itself.
+  def labels(choices, person)
+    people = ::User.where(username: choices).index_by(&:username)
+    Array(choices).index_with { |choice|
+      member = people[choice.to_s]
+      member == person ? "Me" : person.name_for(member) || choice.to_s
+    }
+  end
 
   # choice => color, for the choices that have one. `given` wins over the
   # person's own color, and anything that isn't a hex color is dropped rather

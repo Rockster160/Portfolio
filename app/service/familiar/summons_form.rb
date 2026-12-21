@@ -210,6 +210,7 @@ module Familiar
 
         answer = response[q]
         answer = titles_of(answer) if type_of(option) == SEARCH_TYPE
+        answer = option[:labels].to_h.stringify_keys.fetch(answer.to_s, answer) if type_of(option) == :chips
         "#{q}: #{Array.wrap(answer).join(", ")}"
       }
     end

@@ -156,7 +156,7 @@ function csrfToken() {
   return meta?.getAttribute("content") || "";
 }
 
-function applyWsUpdate(data) {
+function applyWsUpdate(data, dropMissing) {
   if (!data || typeof data.list_html !== "string") return;
 
   const {
@@ -298,7 +298,9 @@ function applyWsUpdate(data) {
     ensureParent(curr, targetBucket);
   });
 
-  // auto-check items that disappeared from the payload
+  // Items gone from the payload were ticked off. Ticked here, they stay
+  // drawn checked until the list is drawn again, so the first snapshot after
+  // a fresh draw (opening the list, pulling to refresh) takes them away.
   document.querySelectorAll(".list-item-container").forEach((el) => {
     const locked = el.querySelector(".list-item-config .locked");
     if (locked) return;
@@ -307,6 +309,10 @@ function applyWsUpdate(data) {
     if (!id || el.classList.contains("item-placeholder")) return;
     if (incIds.includes(String(id))) return;
 
+    if (dropMissing) {
+      el.remove();
+      return;
+    }
     const cb = el.querySelector("input[type=checkbox]");
     if (cb) cb.checked = true;
   });
@@ -328,6 +334,7 @@ function applyWsUpdate(data) {
 let subscription = null;
 let connectedListId = null;
 let pendingWsData = null;
+let freshlyDrawn = false;
 
 function currentListId() {
   return document
@@ -364,6 +371,7 @@ export function isConnected(listId) {
 
 export function connect(listId) {
   if (!listId) return;
+  freshlyDrawn = true;
   if (subscription && String(connectedListId) === String(listId)) return;
 
   disconnect();
@@ -446,7 +454,8 @@ export function connect(listId) {
 // Draws a snapshot, then tells the shell the list is current as of it, which
 // keeps the copy and lays any changes still waiting back over it.
 function applySnapshot(data) {
-  applyWsUpdate(data);
+  applyWsUpdate(data, freshlyDrawn);
+  freshlyDrawn = false;
   document.dispatchEvent(
     new CustomEvent("lists:snapshot", {
       detail: { listId: connectedListId, version: data.version },

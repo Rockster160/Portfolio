@@ -689,6 +689,7 @@ function buildControl(field, value, locked) {
     wrap.setAttribute("role", "radiogroup");
     const group = `chips-${field.key}-${Math.random().toString(36).slice(2)}`;
     const colors = field.colors || {};
+    const labels = field.labels || {};
     (field.choices || []).forEach((choice) => {
       const chip = document.createElement("label");
       chip.className = "familiar-msg-form-chip";
@@ -701,7 +702,7 @@ function buildControl(field, value, locked) {
       radio.disabled = locked;
       chip.appendChild(radio);
       const text = document.createElement("span");
-      text.textContent = choice;
+      text.textContent = labels[choice] || choice;
       chip.appendChild(text);
       wrap.appendChild(chip);
     });

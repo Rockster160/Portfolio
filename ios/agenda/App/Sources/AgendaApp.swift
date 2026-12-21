@@ -1,18 +1,36 @@
 import SwiftUI
 import UserNotifications
 import WidgetKit
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 @main
 struct AgendaApp: App {
+  #if os(macOS)
+  @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  #else
   @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+  #endif
   @StateObject private var model = AppModel.shared
   @Environment(\.scenePhase) private var scenePhase
 
   var body: some Scene {
+    #if os(macOS)
+    // One window, since the whole app is one web view and a view can only be in one. The Mac's
+    // coming to the front is the app delegate's.
+    Window("Agenda", id: "main") {
+      content
+        .frame(minWidth: 420, minHeight: 520)
+        .toolbar(removing: .title)
+    }
+    .defaultSize(width: 1100, height: 800)
+    .commands { macCommands }
+    #else
     WindowGroup {
-      RootView()
-        .environmentObject(model)
-        .onOpenURL { model.handle(url: $0) }
+      content
     }
     .onChange(of: scenePhase) { _, phase in
       switch phase {
@@ -21,7 +39,49 @@ struct AgendaApp: App {
       default: break
       }
     }
+    #endif
   }
+
+  private var content: some View {
+    RootView()
+      .environmentObject(model)
+      .onOpenURL { model.handle(url: $0) }
+  }
+
+  #if os(macOS)
+  /// File > New Event in place of the phone's quick action, the calendar's views on the keys
+  /// Calendar uses for them, and a browser's reload.
+  @CommandsBuilder
+  private var macCommands: some Commands {
+    CommandGroup(replacing: .newItem) {
+      Button("New Event") { QuickActions.newEvent() }
+        .keyboardShortcut("n")
+    }
+    CommandGroup(before: .toolbar) {
+      Button("Day") { model.show("/agenda") }
+        .keyboardShortcut("1")
+      Button("Week") { model.show("/agenda/grid") }
+        .keyboardShortcut("2")
+      Button("Month") { model.show("/agenda/month") }
+        .keyboardShortcut("3")
+      Divider()
+    }
+    CommandGroup(after: .toolbar) {
+      Button("Reload Page") { model.reloadPage() }
+        .keyboardShortcut("r")
+    }
+  }
+  #endif
+}
+
+/// Opens a link outside the app, in the browser or the app it belongs to.
+@MainActor
+func openOutside(_ url: URL) {
+  #if os(macOS)
+  NSWorkspace.shared.open(url)
+  #else
+  UIApplication.shared.open(url)
+  #endif
 }
 
 /// What the app opens to on a cold launch: the page a quick action or a link named, handed over
@@ -35,14 +95,22 @@ enum LaunchTarget {
 @MainActor
 final class AppModel: ObservableObject {
   static let shared = AppModel()
+  #if os(macOS)
+  /// The week grid, which the calendar's web app on the Mac opens to as well.
+  nonisolated static let indexPath = "/agenda/grid"
+  #else
   /// The day: the week is the wall calendar's view, and too narrow on a phone to read.
   nonisolated static let indexPath = "/agenda"
+  #endif
 
   let shell: WebShell
   let progress: PageProgress
   @Published private(set) var signedIn = Session.isSignedIn
   /// The page couldn't load and nothing was kept from last time, so there's nothing to show.
   @Published private(set) var unreachable = false
+  /// Brings the window back if it was closed. The Mac app keeps running without it, and a page it's
+  /// asked to open, from a notification say, should be seen.
+  var showWindow: () -> Void = {}
   /// The link the app was launched with, which SwiftUI hands to `onOpenURL` again once the
   /// window is up; it's already loading by then.
   private var launchedWith: URL?
@@ -51,7 +119,7 @@ final class AppModel: ObservableObject {
     shell = WebShell { name, args in try await AppBridge.handle(name, args) }
     progress = PageProgress(webView: shell.webView)
     shell.handleAppURL = { AppModel.shared.handle(url: $0) }
-    shell.openExternally = { UIApplication.shared.open($0) }
+    shell.openExternally = { openOutside($0) }
     shell.sessionExpired = { AppModel.shared.reloadPage() }
     shell.loadFailed = { AppModel.shared.pageFailed($0) }
     NotificationCenter.default.addObserver(forName: .appUnauthorized, object: nil, queue: .main) { _ in
@@ -84,21 +152,23 @@ final class AppModel: ObservableObject {
     }
   }
 
+  #if os(iOS)
   /// Answers sent from a notification while the app was closed may still be waiting, and go out
   /// the next time the system gives the app a moment with a network.
   func didEnterBackground() {
     guard signedIn else { return }
     BackgroundWork.schedule()
   }
+  #endif
 
-  /// The login page, carrying what this phone is so the device it signs in as is named for it.
+  /// The login page, carrying what this device is so the device it signs in as is named for it.
   func showLogin() {
     shell.refreshNativeInfo()
     shell.loadPublic("app/login", query: [
       "device[name]": DeviceKind.deviceName,
       "device[platform]": DeviceKind.current.platform,
       "device[model]": DeviceKind.model,
-      "device[os_version]": UIDevice.current.systemVersion,
+      "device[os_version]": DeviceKind.osVersion,
       "device[app_version]": Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1",
       "device[timezone]": TimeZone.current.identifier,
     ])
@@ -126,13 +196,20 @@ final class AppModel: ObservableObject {
     Session.signOut()
     signedIn = false
     shell.forgetSession()
-    UIApplication.shared.shortcutItems = []
+    QuickActions.clear()
     WidgetCenter.shared.reloadAllTimelines()
     showLogin()
   }
 
   func reloadPage() {
     shell.load(shell.lastPath ?? Self.indexPath)
+  }
+
+  /// One of the calendar's pages, chosen from the Mac's menus.
+  func show(_ path: String) {
+    guard signedIn else { return }
+    showWindow()
+    shell.load(path)
   }
 
   /// A page that couldn't load would leave the screen empty with nothing to tap, so the
@@ -163,10 +240,11 @@ final class AppModel: ObservableObject {
       return
     }
     guard let path = Self.path(for: url) else {
-      UIApplication.shared.open(url)
+      openOutside(url)
       return
     }
     guard signedIn else { return }
+    showWindow()
     shell.load(path)
   }
 

@@ -89,15 +89,20 @@ module ChoreWhoDidIt
   end
 
   # Assumed, the answer rides along unseen as the person asked, and a shortcut
-  # is the only way to change it.
+  # is the only way to change it. The answer is a username, which is what
+  # `answer!` looks the person up by; each chip reads as the name the person
+  # asked knows them by, with their own first as "Me".
   def who_option(person, chore, names)
+    names = names.partition { |name| name == person.username }.flatten
+    labels = ::SummonsChips.labels(names, person)
     {
       type:      assumed?(chore) ? :hidden : :chips,
       question:  WHO_QUESTION,
       choices:   names,
+      labels:    (labels unless assumed?(chore)),
       default:   assumed?(chore) ? person.username : likely_doer(chore, names),
       colors:    (::SummonsChips.colors(names) unless assumed?(chore)),
-      shortcuts: shortcuts(chore, names).presence,
+      shortcuts: shortcuts(chore, names, labels).presence,
     }.compact
   end
 
@@ -114,16 +119,16 @@ module ChoreWhoDidIt
     }
   end
 
-  # The chore's shortcut names as buttons on the who question: the person's
-  # first name to read, their username to answer with. A name that isn't one
-  # of the people on offer is left off.
-  def shortcuts(chore, names)
+  # The chore's shortcut names as buttons on the who question, reading as the
+  # chip for that person does and answering with their username. A name that
+  # isn't one of the people on offer is left off.
+  def shortcuts(chore, names, labels)
     people = ::User.where(username: names).to_a
     Array(settings(chore)[:shortcuts]).filter_map { |name|
       wanted = name.to_s.downcase.strip
       member = people.find { |p| p.first_name.to_s.downcase == wanted }
       member ||= people.find { |p| p.username.to_s.downcase == wanted }
-      { label: member.first_name, value: member.username } if member
+      { label: labels[member.username] || member.first_name, value: member.username } if member
     }
   end
 
@@ -310,11 +315,10 @@ module ChoreWhoDidIt
     names.include?(name) ? name : ""
   end
 
+  # In the order they joined the household.
   def household_names(user)
-    ids = Array(user.chore_household&.member_user_ids)
-    return [] if ids.empty?
-
-    ::User.where(id: ids).order(:id).pluck(:username).compact_blank
+    members = ::ChoreHouseholdMembership.where(chore_household_id: user.chore_household_id)
+    members.joins(:user).order(:id).pluck("users.username").compact_blank
   end
 
   # By id; by name for a question asked before the id was stored with it.

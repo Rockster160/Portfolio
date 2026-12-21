@@ -28,6 +28,40 @@ RSpec.describe ChoreWhoDidIt do
     ChoreCompletion.where(anonymous: false).where(chore_id: chores.map(&:id))
   end
 
+  describe "the who question" do
+    # Made before the partner, so it comes first by id, but joins after them.
+    let!(:mom) { create(:user) }
+
+    before {
+      ChoreHouseholdMembership.create!(chore_household: household, user: mom)
+      user.contacts.create!(name: "Mom", nickname: "Evie, E", friend_id: mom.id)
+    }
+
+    def who(person)
+      chore = chore!("Dishes", who_did_it: { ask: "household" })
+      described_class.ask!(user, chore, at: 5.minutes.ago)
+      Summons.where(user: person).last.options.find { |option| option["question"] == "Who did it?" }
+    end
+
+    it "puts the person asked first as Me, then everyone in the order they joined" do
+      question = who(user)
+
+      expect(question["choices"]).to eq([user.username, partner.username, mom.username])
+      expect(question["labels"]).to eq(
+        user.username    => "Me",
+        partner.username => partner.first_name,
+        mom.username     => "Evie",
+      )
+    end
+
+    it "puts each housemate first on their own copy" do
+      question = who(partner)
+
+      expect(question["choices"].first).to eq(partner.username)
+      expect(question["labels"]).to include(partner.username => "Me", user.username => user.first_name)
+    end
+  end
+
   describe "answering for one item of several under a heading" do
     let!(:heading) { chore!("Refill Item") }
     let!(:food) { chore!("Refill Kitty Food", parent_chore: heading) }
