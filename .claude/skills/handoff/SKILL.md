@@ -147,12 +147,26 @@ What `bin/handoff` does:
 If it refuses, it says why. Fix that and run it again. Never work around it
 with git, `gh` or a commit of your own.
 
-## 5. Reply
+## 5. Get the PR link
 
-Two lines:
+The reply always carries the PR's link. `bin/handoff` ends with a `PR:` line
+when the build already has one, as an open build does. A new build opens its
+PR some minutes later, so wait for it, in the background:
 
-- The build it started, or the open build it added to, and that its link,
-  questions and PR arrive in the primary Familiar thread.
+```bash
+bin/handoff --wait <handoff name>
+```
+
+It prints `PR: <link>` once the builder opens it. When it fails instead, the
+handoff can't reach a PR (stranded, stopped, or no PR after an hour), and the
+reason it prints goes in the reply in place of the link.
+
+## 6. Reply
+
+Once the link is in hand, three lines:
+
+- The PR's link.
+- The build it started, or the open build it added to.
 - That this checkout no longer has the work, but its branch (named) keeps
   it until it ships. Name any file it left because it changed after the
   snapshot.
