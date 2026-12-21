@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The Android wall tablets' apps (android/): Hearth, for the home's tablets on
-# the home Wi-Fi with Home Assistant, and Calendar, for a shared calendar on a
+# the home Wi-Fi with Home Assistant, and Agenda, for a shared calendar on a
 # wall anywhere else. Both are built from the same shell.
 #
 #   bin/tablet doctor    the build tools, the signing key and the plugged-in tablet
 #   bin/tablet build     the debug and release apps
 #   bin/tablet release   a new version for tablets to update themselves to:
 #                        raises the version, builds, puts each app and its
-#                        version.json in public/hearth_app/ and public/calendar_app/,
+#                        version.json in public/hearth_app/ and public/agenda_app/,
 #                        and publishes them
 #   bin/tablet publish   copies them to the server again
 #   bin/tablet setup     sets up the tablet plugged in over USB (see below)
@@ -18,7 +18,7 @@
 # screen, keeps the screen on, silences the plug in and out sound, turns on
 # dark mode, lets the app update and reopen itself, turns Fully Kiosk off (not
 # uninstalled, so it can come back), and hands the app its page, a sign-in link
-# and, for Hearth, Home Assistant. A calendar tablet gets the Calendar app
+# and, for Hearth, Home Assistant. A calendar tablet gets the Agenda app
 # instead, which has no Home Assistant, and is signed in as the person whose
 # calendar it shows. The Home Assistant token and the MQTT password are typed
 # without echo on the first setup, kept in ~/.config/hearth for the next one,
@@ -30,18 +30,18 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ANDROID_DIR="$ROOT/android"
-APPS="hearth calendar"
+APPS="hearth agenda"
 FULLY="de.ozerov.fully"
 KEY_DIR="$HOME/.config/hearth"
 KEYSTORE="$KEY_DIR/hearth-release.jks"
 KEY_PROPS="$KEY_DIR/keystore.properties"
-# On the server, public/hearth_app and public/calendar_app are Capistrano linked
+# On the server, public/hearth_app and public/agenda_app are Capistrano linked
 # dirs (config/deploy.rb), so a published app outlives every deploy without the
 # app ever being in git.
 REMOTE_ROOT="apps/portfolio/shared/public"
 SERVER="https://familiar.ardesian.com"
-# The calendar's socket and its sign-in live on the main site.
-CALENDAR_SERVER="https://ardesian.com"
+# Agenda's socket and its sign-in live on the main site.
+AGENDA_SERVER="https://ardesian.com"
 # Home Assistant's own mDNS name, which the tablets resolve on the home Wi-Fi,
 # so it follows the Pi if its address changes. Its broker is on the same host.
 HASS_URL="http://homeassistant.local:8123"
@@ -87,7 +87,7 @@ PROPS
   say "BACK UP that folder: every update must be signed with it."
 }
 
-package_for() { [ "$1" = "calendar" ] && echo "com.ardesian.agenda" || echo "com.ardesian.hearth"; }
+package_for() { [ "$1" = "agenda" ] && echo "com.ardesian.agenda" || echo "com.ardesian.hearth"; }
 release_apk() { echo "$ANDROID_DIR/app/build/outputs/apk/$1/release/app-$1-release.apk"; }
 release_dir() { echo "$ROOT/public/$1_app"; }
 
@@ -289,7 +289,7 @@ cmd_setup() {
   case "$page" in
     "") die "no page given" ;;
     kitchen) path="/kitchen"; name_default="Kitchen Tablet" ;;
-    calendar) app="calendar"; server="$CALENDAR_SERVER"; path="/calendar"; name_default="Calendar Tablet" ;;
+    calendar) app="agenda"; server="$AGENDA_SERVER"; path="/calendar"; name_default="Agenda Tablet" ;;
     *[!0-9]*) die "expected kitchen, calendar or a number, got $page" ;;
     *) path="/hearth/$page"; name_default="" ;;
   esac
@@ -335,7 +335,7 @@ cmd_setup() {
 
   say ""
   local start_url="$server$path" device_name sign_in hass_token="" mqtt_password="" brightness
-  if [ "$app" = "calendar" ]; then
+  if [ "$app" = "agenda" ]; then
     device_name="$(ask "Name for this tablet, as their account lists it" "$name_default")"
   else
     device_name="$(ask "Name for this tablet in Home Assistant" "$name_default")"

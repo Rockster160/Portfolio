@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 // Keeps the app current with no one at the tablet. The site publishes
-// /hearth_app/version.json (Calendar's, /calendar_app/version.json) beside the
+// /hearth_app/version.json (Agenda's, /agenda_app/version.json) beside the
 // app file (`bin/tablet release`); a higher
 // version_code than this build's is downloaded, checked against its sha256 and
 // installed through PackageInstaller.
