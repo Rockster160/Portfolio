@@ -630,7 +630,6 @@ Rails.application.routes.draw do
     get :export
     post :import
     post :restore
-    post :attach_image
     delete :remove_image
     patch :default_sharing
   end

@@ -3666,12 +3666,10 @@ const loadInventory = () => {
   // ============================================================================
 
   // The li carries its own photos in `data-images`, put there by the same
-  // partial that drew it, so opening the modal costs no request. Both writes
-  // below hand back the whole box, and that payload is what the attribute is
+  // partial that drew it, so opening the modal costs no request. Removing one
+  // hands back the whole box, and that payload is what the attribute is
   // reset from — one source for what the strip shows.
-  const photoWrapper = document.querySelector("#edit-modal .box-photos");
-  const photoStrip = photoWrapper?.querySelector(".photo-strip");
-  const photoInput = photoWrapper?.querySelector(".photo-input");
+  const photoStrip = document.querySelector("#edit-modal .photo-strip");
 
   function selectedPhotoLi() {
     const key = editBoxForm.querySelector("input[name='box_id']").value;
@@ -3746,32 +3744,6 @@ const loadInventory = () => {
     }
     renderPhotos(li);
   }
-
-  photoInput?.addEventListener("change", () => {
-    const li = selectedPhotoLi();
-    const files = Array.from(photoInput.files || []);
-    if (!li || files.length === 0) return;
-
-    const body = new FormData();
-    body.append("box_id", li.dataset.key);
-    files.forEach((file) => body.append("files[]", file));
-    photoInput.value = "";
-    photoWrapper.classList.add("uploading");
-
-    fetch("/inventory/attach_image", {
-      method: "POST",
-      headers: { accept: "application/json" },
-      body: body,
-    })
-      .then((r) => r.json().then((data) => ({ ok: r.ok, data: data })))
-      .then(({ ok, data }) => {
-        if (!ok) throw new Error(data.error || "Upload failed");
-
-        applyPhotos(li, (data.data || data).images);
-      })
-      .catch((err) => showFlash(err.message || "Upload failed"))
-      .finally(() => photoWrapper.classList.remove("uploading"));
-  });
 
   photoStrip?.addEventListener("click", (evt) => {
     const button = evt.target.closest(".photo-remove");

@@ -223,14 +223,9 @@
       flex-wrap: wrap;
       gap: 8px;
 
-      &.uploading {
-        opacity: 0.5;
-        pointer-events: none;
-      }
+      &:has(.photo-strip:empty) { display: none; }
 
-      .photo-strip {
-        display: contents;
-      }
+      .photo-strip { display: contents; }
 
       .photo {
         position: relative;
@@ -272,23 +267,6 @@
         cursor: pointer;
       }
 
-      .photo-add {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        width: 72px;
-        height: 72px;
-        font-size: 11px;
-        color: var(--muted);
-        border: 1px dashed var(--muted);
-        border-radius: 8px;
-        cursor: pointer;
-
-        .ti { font-size: 18px; }
-        input[type="file"] { display: none; }
-      }
     }
   }
 
@@ -584,7 +562,6 @@
   }
 
   #edit-modal.view-only {
-    .photo-add,
     .photo-remove,
     .icon-cell button,
     .modal-footer {

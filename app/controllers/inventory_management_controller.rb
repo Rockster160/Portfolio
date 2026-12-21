@@ -85,32 +85,6 @@ class InventoryManagementController < ApplicationController
     serialize box, merge: { deleted: true }
   end
 
-  # Photos of what's actually inside a box, so "which tote is the camping gear
-  # in" has an answer you can look at. Attaching goes through ImageIntake:
-  # an unreadable HEIC and a 30MB PNG are refused here on exactly the terms
-  # they're refused in a familiar thread, rather than on a second set written out again.
-  def attach_image
-    box = current_user.inventory_boxes.from_key(params[:box_id])
-    BoxAccess.edit!(current_user, box)
-    images = ImageIntake.call(params[:files])
-    return render json: { error: images.error }, status: :unprocessable_entity unless images.ok?
-
-    images.blobs.each { |blob|
-      image = box.images.create!(user: current_user)
-      image.file.attach(blob)
-    }
-    box.broadcast!
-    # A photo uploaded straight onto a box never passed through a conversation,
-    # so this is the only chance to say what it is. Without it the picture is
-    # findable only by already knowing which box it is in, which is the half of
-    # the question somebody searching does not have.
-    DescribeImageWorker.enqueue_for(
-      user: current_user, blobs: images.blobs, taken_at: Time.current, box_key: box.param_key,
-    )
-
-    serialize box.reload, viewer: current_user
-  end
-
   def remove_image
     box = current_user.inventory_boxes.from_key(params[:box_id])
     BoxAccess.edit!(current_user, box)

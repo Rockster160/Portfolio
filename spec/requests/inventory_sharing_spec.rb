@@ -71,7 +71,7 @@ RSpec.describe "Inventory sharing", type: :request do
       delete inventory_path, params: { box_id: shelf.param_key }, headers: json
       expect(error).to eq("You can only look at Shelf")
       patch inventory_path, params: { parent_key: garage.param_key, child_ids: [shelf.param_key] }, headers: json
-      post attach_image_inventory_path, params: { box_id: shelf.param_key, files: [] }, headers: json
+      delete remove_image_inventory_path, params: { box_id: shelf.param_key, image_id: 1 }, headers: json
       expect(error).to eq("You can only look at Shelf")
 
       expect(shelf.reload).to have_attributes(name: "Shelf", sort_order: placed)
