@@ -40,7 +40,9 @@ class CalendarInvite
     link = AppDevice.install_url(:calendar)
     return "" if link.nil?
 
-    "On an iPhone or iPad, get the Agenda app: install TestFlight from the App Store " \
+    return "On an iPhone, get the Agenda app from the App Store: #{link}\n\n" unless AppDevice.testflight?(link)
+
+    "On an iPhone, get the Agenda app: install TestFlight from the App Store " \
       "(#{TESTFLIGHT}), then open #{link} on the phone and tap Install. Sign in to the app " \
       "with your username and password.\n\n"
   end
@@ -49,11 +51,11 @@ class CalendarInvite
   def elsewhere_step
     return "" unless @user.invited?
 
-    "On any other phone or computer, the calendar is at #{calendar_url}"
+    "On any other phone or computer, the calendar is at #{day_url}"
   end
 
   def account_step
-    return "Sign in with your username to see it: #{calendar_url}" unless @user.invited?
+    return "Sign in with your username to see it: #{day_url}" unless @user.invited?
 
     link = calendar_join_url(token: @user.invitation_token)
     "First, pick a username and password for your account: #{link}"

@@ -119,6 +119,9 @@ class AppDevice < ApplicationRecord
   # from its bin/testflight.
   def self.install_url(app=:familiar) = DataStorage[:"#{app_named(app)}_ios_install_url"].presence
 
+  # A TestFlight link needs TestFlight first; an App Store link opens the app's page.
+  def self.testflight?(link) = URI(link.to_s).host.to_s.end_with?("testflight.apple.com")
+
   def self.install_url=(url)
     save_install_url(:familiar, url)
   end

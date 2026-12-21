@@ -80,6 +80,6 @@ class AgendaInvitationNotifyWorker
   def tag(item) = "agenda-invite-#{item.id}"
 
   def day_url(item, user)
-    "/calendar?date=#{item.start_at.in_time_zone(user.timezone).to_date.iso8601}"
+    "/agenda?date=#{item.start_at.in_time_zone(user.timezone).to_date.iso8601}"
   end
 end

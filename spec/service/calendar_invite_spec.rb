@@ -19,7 +19,16 @@ RSpec.describe CalendarInvite do
     steve = create(:user, email: "steve@example.com")
     body = described_class.new(share.agenda.agenda_shares.create!(user: steve)).mail[:body]
 
-    expect(body.scan("/calendar").size).to eq(1)
+    expect(body.scan(%r{https?://[^\s"<]*/agenda}).uniq.size).to eq(1)
+  end
+
+  it "points to the App Store once the app is there, without TestFlight's steps", :aggregate_failures do
+    AppDevice.save_install_url(:calendar, "https://apps.apple.com/app/agenda/id123")
+
+    body = described_class.new(share).mail[:body]
+
+    expect(body).to include("from the App Store: https://apps.apple.com/app/agenda/id123")
+    expect(body).not_to include("TestFlight")
   end
 
   it "leaves the app out until there's a link for it" do
