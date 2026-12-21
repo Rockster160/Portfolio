@@ -5,12 +5,12 @@ import { createSearchPicker } from "../summons_search"
 
 // The apps' pages. Inside Familiar, `window.FamiliarNative` is set before the page
 // loads and `familiar` is a message handler whose replies come back as promises;
-// inside Lists the same are `window.ListsNative` and `lists`, and inside Calendar
-// `window.CalendarNative` and `calendar`. That's how a page
+// inside Lists the same are `window.ListsNative` and `lists`, and inside Agenda
+// `window.AgendaNative` and `agenda`. That's how a page
 // reaches what lives only on the phone (the send queue, permissions, what's
 // being shared). Elsewhere the same pages say to open them in the app.
 FamiliarApp = {
-  apps: [["FamiliarNative", "familiar"], ["ListsNative", "lists"], ["CalendarNative", "calendar"]],
+  apps: [["FamiliarNative", "familiar"], ["ListsNative", "lists"], ["AgendaNative", "agenda"]],
   handler: function() {
     const handlers = window.webkit && window.webkit.messageHandlers
     if (!handlers) return null
@@ -20,7 +20,7 @@ FamiliarApp = {
   },
   // What the app set before the page loaded: which device this is.
   info: function() {
-    return window.FamiliarNative || window.ListsNative || window.CalendarNative || {}
+    return window.FamiliarNative || window.ListsNative || window.AgendaNative || {}
   },
   native: function() {
     return !!FamiliarApp.handler()

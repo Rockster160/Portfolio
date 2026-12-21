@@ -2,7 +2,7 @@ class AgendasController < ApplicationController
   include ExternalAgendaGuard
 
   skip_before_action :verify_authenticity_token
-  # /calendar is opened on a wall tablet or in the Calendar app, which should
+  # /calendar is opened on a wall tablet or in the Agenda app, which should
   # land on the sign-in page, never quietly become a guest with an empty week.
   before_action :authorize_user, if: -> { request.path == calendar_path }
   before_action :authorize_user_or_guest

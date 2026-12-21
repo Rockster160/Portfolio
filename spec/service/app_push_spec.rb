@@ -67,7 +67,7 @@ RSpec.describe AppPush do
 
   it "leaves Agenda's notifications to the Agenda app, whatever the Familiar app saved" do
     device.update!(preferences: { push_channels: ["familiar", "agenda"] })
-    calendar = AppDevice.issue!(user, name: "Phone", apns_token: "def", app: :calendar, features: ["push"]).first
+    calendar = AppDevice.issue!(user, name: "Phone", apns_token: "def", app: :agenda, features: ["push"]).first
 
     described_class.deliver(user, { title: "Soccer practice" }, channel: :agenda)
 

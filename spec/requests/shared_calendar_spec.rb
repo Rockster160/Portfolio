@@ -55,8 +55,8 @@ RSpec.describe "A shared family calendar" do
   end
 
   describe "notifications" do
-    it "reach the Calendar app on an iPhone, for calendar things only" do
-      phone = AppDevice.issue!(jake, app: :calendar, name: "iPhone", apns_token: "cafe", features: [:push]).first
+    it "reach the Agenda app on an iPhone, for calendar things only" do
+      phone = AppDevice.issue!(jake, app: :agenda, name: "iPhone", apns_token: "cafe", features: [:push]).first
 
       expect(AppPush.devices(jake, :agenda)).to eq([phone])
       expect(AppPush.devices(jake, :whisper)).to be_empty

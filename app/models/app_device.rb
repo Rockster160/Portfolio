@@ -41,10 +41,10 @@ class AppDevice < ApplicationRecord
     lists:    { name: "Lists", user_agent: "ListsiOS" },
     # Registers its notification buttons itself rather than reading them off
     # each push, so it names the categories it has.
-    calendar: {
+    agenda:   {
       name:       "Agenda",
-      user_agent: "CalendariOS",
-      categories: ["calendar.invite"],
+      user_agent: "AgendaiOS",
+      categories: ["agenda.invite"],
       channels:   [:agenda],
     },
   }.freeze
@@ -115,7 +115,7 @@ class AppDevice < ApplicationRecord
   end
 
   # Where each app's TestFlight or App Store link is kept once there is one, so
-  # it can change without a deploy: Familiar's on the devices page, Calendar's
+  # it can change without a deploy: Familiar's on the devices page, Agenda's
   # from its bin/testflight.
   def self.install_url(app=:familiar) = DataStorage[:"#{app_named(app)}_ios_install_url"].presence
 

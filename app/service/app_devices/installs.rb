@@ -9,7 +9,7 @@ class AppDevices::Installs
   DEVICES = {
     familiar: { iphone: "iPhone", ipad: "iPad", mac: "Mac", watch: "Watch" },
     lists:    { iphone: "iPhone", ipad: "iPad" },
-    calendar: { iphone: "iPhone", ipad: "iPad" },
+    agenda:   { iphone: "iPhone", ipad: "iPad" },
   }.freeze
   # The kind of device each platform a device signs in with is.
   PLATFORM_DEVICES = { ios: :iphone, ipados: :ipad, macos: :mac }.freeze

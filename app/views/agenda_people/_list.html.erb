@@ -1,7 +1,7 @@
 <%# locals: agenda, can_manage, notice %>
 <% shares = agenda.agenda_shares.includes(:user).sort_by { |share| person_name(share.user).downcase } %>
 <% people_ids = [agenda.user_id, *shares.map(&:user_id)] %>
-<% with_app = AppDevice.active.where(app: :calendar, user_id: people_ids).distinct.pluck(:user_id) %>
+<% with_app = AppDevice.active.where(app: :agenda, user_id: people_ids).distinct.pluck(:user_id) %>
 <% owns = agenda.user_id == current_user.id || current_user.admin? %>
 <div data-people-list data-can-manage="<%= can_manage %>">
   <% if notice.present? %>

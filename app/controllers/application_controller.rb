@@ -54,7 +54,7 @@ class ApplicationController < ActionController::Base
   end
 
   # Inside the Agenda app, a page shows only what belongs to a calendar.
-  def agenda_app? = viewing_app == :calendar
+  def agenda_app? = viewing_app == :agenda
 
   # Refuses the request outright, for an action that only exists behind a flag.
   def require_feature!(flag)

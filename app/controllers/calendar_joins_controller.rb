@@ -31,8 +31,8 @@ class CalendarJoinsController < ApplicationController
 
   def welcome
     @agendas = current_user.shared_agendas.includes(:user).order(:name)
-    @app_link = AppDevice.install_url(:calendar)
-    @has_app = current_user.app_devices.active.exists?(app: :calendar)
+    @app_link = AppDevice.install_url(:agenda)
+    @has_app = current_user.app_devices.active.exists?(app: :agenda)
   end
 
   private

@@ -780,7 +780,7 @@ Rails.application.routes.draw do
   # lets one route flip between vertical-list (narrow) and time-grid
   # (wide) on viewport.
   get "/agenda/grid"   => "agendas#cal_week", as: :cal_week
-  # The same week grid for a calendar on a wall and the Calendar app.
+  # The same week grid for a calendar on a wall and the Agenda app.
   get "/calendar"      => "agendas#cal_week", as: :calendar
   # The link in a calendar invite's email, and where its sign-up lands.
   get "/calendar/join/:token" => "calendar_joins#show", as: :calendar_join

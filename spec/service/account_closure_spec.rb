@@ -16,7 +16,7 @@ RSpec.describe AccountClosure do
     solo = create(:agenda, user: leaving, name: "Mine")
     item = create(:agenda_item, agenda: family, kind: :event, end_at: 1.hour.from_now)
     AgendaInvitation.create!(agenda_item: item, user: first_on, invited_by: leaving)
-    AppDevice.issue!(leaving, app: :calendar, name: "iPhone", platform: :ios)
+    AppDevice.issue!(leaving, app: :agenda, name: "iPhone", platform: :ios)
 
     described_class.new(leaving).close!
 

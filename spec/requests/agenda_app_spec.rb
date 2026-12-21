@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "The Agenda app's pages", type: :request do
-  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 CalendariOS/1.0" } }
+  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 AgendaiOS/1.0" } }
   let(:device) { { name: "Jamie's iPhone", platform: "ios", model: "iPhone18,1", os_version: "27.2" } }
   let(:owner) { create(:user) }
   let(:agenda) { create(:agenda, user: owner, name: "Lopez") }
@@ -19,7 +19,7 @@ RSpec.describe "The Agenda app's pages", type: :request do
       expect(response).to have_http_status(:ok)
       user = User.by_username("jamie").first
       expect(user).to have_attributes(email: "jamie@example.com", role: "standard")
-      expect(AppDevice.last).to have_attributes(user_id: user.id, app: "calendar", name: "Jamie's iPhone")
+      expect(AppDevice.last).to have_attributes(user_id: user.id, app: "agenda", name: "Jamie's iPhone")
       expect(response.body).to include("data-familiar-signed-in")
     end
 
@@ -69,7 +69,7 @@ RSpec.describe "The Agenda app's pages", type: :request do
         headers: in_app
 
       expect(invited.reload).not_to be_invited
-      expect(AppDevice.last).to have_attributes(user_id: invited.id, app: "calendar")
+      expect(AppDevice.last).to have_attributes(user_id: invited.id, app: "agenda")
       expect(response.body).to include("data-familiar-signed-in")
     end
   end

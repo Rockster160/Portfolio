@@ -73,7 +73,7 @@ RSpec.describe Apns do
   # belongs to, so a Lists phone sent Familiar's topic would never hear anything.
   it "sends each app's pushes under that app's own topic", :aggregate_failures do
     topics = []
-    ["PORTFOLIO_APNS_TOPIC", "PORTFOLIO_APNS_LISTS_TOPIC", "PORTFOLIO_APNS_CALENDAR_TOPIC"].each { |name|
+    ["PORTFOLIO_APNS_TOPIC", "PORTFOLIO_APNS_LISTS_TOPIC", "PORTFOLIO_APNS_AGENDA_TOPIC"].each { |name|
       allow(ENV).to receive(:fetch).with(name, anything) { |_name, default| default }
     }
     allow(Rails.env).to receive(:local?).and_return(false)
@@ -84,7 +84,7 @@ RSpec.describe Apns do
 
     described_class.deliver(token: "cafe", payload: { aps: {} })
     described_class.deliver(token: "cafe", payload: { aps: {} }, app: :lists)
-    described_class.deliver(token: "cafe", payload: { aps: {} }, app: :calendar)
+    described_class.deliver(token: "cafe", payload: { aps: {} }, app: :agenda)
     described_class.deliver(
       token:        "cafe",
       payload:      { aps: {} },

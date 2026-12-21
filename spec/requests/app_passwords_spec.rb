@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe "Forgot password", type: :request do
-  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 CalendariOS/1.0" } }
+  let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 AgendaiOS/1.0" } }
   let!(:user) {
     create(
       :user,

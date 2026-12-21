@@ -6,7 +6,7 @@ RSpec.describe CalendarInvite do
   let(:share) { create(:agenda, user: owner, name: "Lopez").agenda_shares.create!(user: lisa) }
 
   it "writes the welcome with the link that makes their account and the app's link" do
-    AppDevice.save_install_url(:calendar, "https://testflight.apple.com/join/Cal123")
+    AppDevice.save_install_url(:agenda, "https://testflight.apple.com/join/Cal123")
 
     mail = described_class.new(share).mail
 
@@ -23,7 +23,7 @@ RSpec.describe CalendarInvite do
   end
 
   it "points to the App Store once the app is there, without TestFlight's steps", :aggregate_failures do
-    AppDevice.save_install_url(:calendar, "https://apps.apple.com/app/agenda/id123")
+    AppDevice.save_install_url(:agenda, "https://apps.apple.com/app/agenda/id123")
 
     body = described_class.new(share).mail[:body]
 

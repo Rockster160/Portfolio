@@ -13,9 +13,9 @@ class AgendaInvitationNotifyWorker
   ACTIONS = AgendaInvitation::ANSWER_LABELS.map { |status, label|
     { id: status, title: label, value: status, destructive: status == :declined }
   }.freeze
-  # The Calendar app has no notification extension to build buttons from
+  # The Agenda app has no notification extension to build buttons from
   # `actions`, so it registers this category with the same three itself.
-  CATEGORY = "calendar.invite".freeze
+  CATEGORY = "agenda.invite".freeze
 
   def perform(invitation_id, kind)
     invitation = AgendaInvitation.includes(:user, :invited_by, agenda_item: :agenda).find_by(id: invitation_id)

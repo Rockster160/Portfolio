@@ -37,7 +37,7 @@ class CalendarInvite
   private
 
   def app_step
-    link = AppDevice.install_url(:calendar)
+    link = AppDevice.install_url(:agenda)
     return "" if link.nil?
 
     return "On an iPhone, get the Agenda app from the App Store: #{link}\n\n" unless AppDevice.testflight?(link)

@@ -28,7 +28,7 @@ class Apns
   TOPICS = {
     familiar: ["PORTFOLIO_APNS_TOPIC", "com.ardesian.arcana-familiar"],
     lists:    ["PORTFOLIO_APNS_LISTS_TOPIC", "com.ardesian.lists"],
-    calendar: ["PORTFOLIO_APNS_CALENDAR_TOPIC", "com.ardesian.agenda"],
+    agenda:   ["PORTFOLIO_APNS_AGENDA_TOPIC", "com.ardesian.agenda"],
   }.freeze
   # Statuses that mean the device token will never work again.
   DEAD_REASONS = [:BadDeviceToken, :Unregistered, :DeviceTokenNotForTopic, :ExpiredToken].freeze

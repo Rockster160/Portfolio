@@ -33,7 +33,7 @@ RSpec.describe AgendaInvitation do
       steve,
       hash_including(
         title:    "#{owner.username} asked you to Dinner",
-        category: "calendar.invite",
+        category: "agenda.invite",
         answer:   { agenda_invitation_id: item.invitations.first.id },
         actions:  array_including(hash_including(id: :accepted, title: "Going")),
       ),
