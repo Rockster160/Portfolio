@@ -383,7 +383,8 @@ export function renderMultiSelect(container, message) {
     // toggleable. An expired row stays tappable — but tapping REISSUES it (see
     // below) rather than running the stale one. One mid-flight is locked so a
     // second tap can't double-fire it.
-    const locked = (resolved || dispelled) && !dispellable && !recastable;
+    // A cancelled one was passed over or skipped, so it's done too.
+    const locked = (resolved || dispelled || status === "cancelled") && !dispellable && !recastable;
     cb.disabled = awaiting || superseded || locked;
     if (listRow) {
       cb.addEventListener("change", () => toggleListRow(requestId, cb));
@@ -403,7 +404,7 @@ export function renderMultiSelect(container, message) {
       cb.addEventListener("change", () => {
         if (cb.checked) recastRow(container, requestId, cb);
       });
-    } else if (!resolved && !dispelled && !superseded && !confirmMode) {
+    } else if (!locked && !dispelled && !superseded && !confirmMode) {
       // Checking a pending row IS the confirmation — fire it immediately.
       // Exception: confirm mode collects a set and submits once via the Send
       // button below, so checking a box there only toggles local state.
@@ -508,7 +509,7 @@ export function renderMultiSelect(container, message) {
   // rows remain live.
   if (confirmMode) {
     const anyLive = buttons.some(
-      (b) => !RESOLVED_STATUSES.has(b.status || "pending"),
+      (b) => b.status !== "cancelled" && !RESOLVED_STATUSES.has(b.status || "pending"),
     );
     if (anyLive) {
       const submit = document.createElement("button");
