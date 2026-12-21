@@ -20,6 +20,12 @@ enum AlarmIds {
     set { SharedStore.save(newValue, key: endsKey) }
   }
 
+  /// The alarm ringing for a locate ping, which belongs to no timer.
+  static var ping: String? {
+    get { SharedStore.defaults.string(forKey: "ping_alarm_id") }
+    set { SharedStore.defaults.set(newValue, forKey: "ping_alarm_id") }
+  }
+
   /// Cancels the timer's alarm, if this phone has one.
   static func cancel(timerId: Int) {
     let key = String(timerId)

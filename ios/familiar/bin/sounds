@@ -20,6 +20,15 @@ RATE = 22_050
 RING_LENGTH = 28
 PEAK = 0.85
 TONE = /\{\s*f:\s*([\d.]+),\s*t:\s*([\d.]+),\s*d:\s*([\d.]+),\s*g:\s*([\d.]+),\s*w:\s*"(\w+)"\s*\}/
+# The locate ping, which only the app plays: two quick high notes, the second
+# left to ring, again every two seconds so it can be followed to its source.
+LOCATE_PING = [
+  { f: 1568.0, t: 0.0, d: 0.16, g: 0.5, w: :sine },
+  { f: 3136.0, t: 0.0, d: 0.12, g: 0.2, w: :sine },
+  { f: 2093.0, t: 0.14, d: 0.9, g: 0.6, w: :sine },
+  { f: 4186.0, t: 0.14, d: 0.5, g: 0.2, w: :sine },
+].freeze
+
 # The site's cadences, by how often the chime repeats; "60s" can't repeat inside
 # one notification, so it rings once like "once".
 CADENCES = { once: nil, "1s": 1, "10s": 10 }.freeze
@@ -116,4 +125,5 @@ Dir.mktmpdir("familiar-sounds") { |scratch|
     end
   end
   write("familiar_alarm", render(grub, every: 1, attack: 0.02, glide: 0.85), scratch)
+  write("locate_ping", render(LOCATE_PING, every: 2, attack: 0.005), scratch)
 }
