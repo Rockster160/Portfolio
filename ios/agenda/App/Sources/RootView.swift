@@ -6,17 +6,22 @@ struct RootView: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.colorScheme) private var scheme
   @Environment(\.openWindow) private var openWindow
+  @ObservedObject private var pageTheme = PageTheme.shared
+
+  /// The page's own colors, so what's around it (under the clock, under the home bar) matches it.
+  private var palette: SitePalette { SitePalette.current(scheme, page: pageTheme.dark) }
 
   var body: some View {
     WebContainer(webView: model.shell.webView)
-      .background(SitePalette.current(scheme).page.ignoresSafeArea())
+      .background(palette.page.ignoresSafeArea())
       .ignoresSafeArea(edges: .bottom)
+      .preferredColorScheme(pageTheme.scheme)
       .overlay(alignment: .top) {
-        LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button)
+        LoadingBar(progress: model.progress, color: palette.button)
       }
       .overlay {
         if model.unreachable {
-          Unreachable(palette: SitePalette.current(scheme)) { model.retry() }
+          Unreachable(palette: palette) { model.retry() }
         }
       }
       .onAppear {

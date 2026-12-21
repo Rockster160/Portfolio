@@ -1141,7 +1141,7 @@ RSpec.describe FeatureBuilder do
       expect(FeatureBuilderFeedbackWorker).to have_received(:perform_in).with(anything, build.id)
     end
 
-    it "puts 👀 on the owner's comment as it arrives, and keeps its ids for the session" do
+    it "keeps the owner's comment's ids for the session, leaving its reaction to the Mini" do
       allow(FeatureBuildReactionWorker).to receive(:perform_async)
 
       described_class.github!(:pull_request_review_comment, {
@@ -1158,7 +1158,7 @@ RSpec.describe FeatureBuilder do
       })
 
       subject = { "id" => 7, "node_id" => "PRRC_seven" }
-      expect(FeatureBuildReactionWorker).to have_received(:perform_async).with(build.id, [subject], "eyes")
+      expect(FeatureBuildReactionWorker).not_to have_received(:perform_async)
       expect(build.reload.feedback.last).to include("subject" => subject)
       expect(build.feedback.last["text"]).to include("(comment 7)")
     end

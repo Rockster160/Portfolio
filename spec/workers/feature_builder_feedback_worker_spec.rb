@@ -38,7 +38,7 @@ RSpec.describe FeatureBuilderFeedbackWorker do
     }).to have_been_requested.once
   end
 
-  it "turns 👀 into 👎 on comments whose build ended before they reached it" do
+  it "puts 👎 on comments whose build ended before they reached it" do
     allow(FeatureBuildReactionWorker).to receive(:perform_async)
     travel_to(1.minute.ago) {
       FeatureBuilder.feedback!(build, "Rename it", subject: { id: 7, node_id: "PRRC_seven" })

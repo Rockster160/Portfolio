@@ -4,6 +4,8 @@
   <meta name="color-scheme" content="light dark">
   <script>
     (function() {
+      // Tells the apps' web shell not to set the page's appearance itself (PageTheme).
+      document.documentElement.setAttribute("data-follows-device", "");
       var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
       if (!dark) return;
       var apply = function() { document.documentElement.classList.toggle("dark-mode", dark.matches); };
