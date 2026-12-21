@@ -2,10 +2,11 @@
 <% open_box = @open.to_i >= box.level %>
 <% preload = open_box if preload.nil? %>
 
-<li data-type="<%= box.empty? ? :item : :box %>" data-id="<%= box.id %>" data-key="<%= box.param_key %>" data-parent-key="<%= box.parent_key %>" data-sort-order="<%= box.sort_order %>" data-hierarchy="<%= box.hierarchy %>" data-images="<%= box.images_wire.to_json %>">
+<li data-type="<%= box.empty? ? :item : :box %>" data-id="<%= box.id %>" data-key="<%= box.param_key %>" data-parent-key="<%= box.parent_key %>" data-sort-order="<%= box.sort_order %>" data-hierarchy="<%= box.hierarchy %>" data-images="<%= box.images_wire.to_json %>" data-access="<%= box.access_for(current_user) %>">
   <details <%= :open if open_box %>>
     <summary>
       <span class="item-name"><%= box.name %></span>
+      <span class="item-sharing" data-sharing="<%= box.sharing_mark_for(current_user) %>"><%= box.owner_name_for(current_user) %></span>
       <span class="item-notes"><%= box.notes %></span>
       <span class="item-description hidden"><%= box.description %></span>
       <% if box.images.any? %>
@@ -14,10 +15,11 @@
     </summary>
     <ul data-box-id="<%= box.id %>">
       <% if preload %>
-        <% box.contents.each do |content| %>
+        <% contents = box.contents_for(current_user).to_a %>
+        <% contents.each do |content| %>
           <%= render partial: "inventory_management/box", locals: { box: content, level: content.level } %>
         <% end %>
-        <% if box.contents.none? %>
+        <% if contents.none? %>
           <li class="empty-box">• &lt;empty&gt;</li>
         <% end %>
       <% else %>

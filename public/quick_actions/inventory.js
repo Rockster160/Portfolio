@@ -55,6 +55,12 @@ class History {
   }
 }
 
+// The sentence the server answered with, or `fallback` when it sent none.
+async function responseError(response, fallback) {
+  const data = await response.json().catch(() => ({}));
+  return new Error(data.error || fallback);
+}
+
 // ============================================================================
 // Operation Queue for Async Processing
 // ============================================================================
@@ -195,7 +201,7 @@ class OperationQueue {
         }
 
         // For other errors, use retry logic
-        if (operation.retryCount < this.retryDelays.length) {
+        if (!error.refused && operation.retryCount < this.retryDelays.length) {
           const delay = this.retryDelays[operation.retryCount];
           operation.retryCount++;
           const timeoutId = setTimeout(() => {
@@ -241,7 +247,9 @@ class OperationQueue {
     }
 
     if (!response.ok) {
-      throw new Error(`Operation failed: ${response.statusText}`);
+      const error = await responseError(response, "Operation failed");
+      error.refused = [403, 404, 422].includes(response.status);
+      throw error;
     }
 
     return response.json();
@@ -616,6 +624,11 @@ const loadInventory = () => {
           const identifier = JSON.parse(data.identifier);
           if (identifier.channel !== "InventoryChannel") return;
 
+          if (data.message?.access) {
+            applyAccessLevels(data.message.access);
+            return;
+          }
+
           // Additional validation: message must have box object with expected properties
           if (
             data.message &&
@@ -720,6 +733,127 @@ const loadInventory = () => {
   connectWebSocket();
 
   // ============================================================================
+  // Access
+  // ============================================================================
+
+  // Each row carries what this person can do with it in `data-access`: owner,
+  // editor or viewer. The server decides again on every request; this only
+  // keeps the page from offering what it would refuse.
+  function viewOnly(li) {
+    return li?.dataset.access === "viewer";
+  }
+
+  function refuseViewOnly(li) {
+    if (!viewOnly(li)) return false;
+    const name = li.querySelector(".item-name")?.innerText || "this";
+    showFlash(`You can only look at ${name}`);
+    return true;
+  }
+
+  function setAccess(li, access) {
+    li.dataset.access = access;
+    li.setAttribute("draggable", access === "viewer" ? "false" : "true");
+  }
+
+  function applyAccess(li, box) {
+    if (!box.access) return;
+    setAccess(li, box.access);
+    const mark = li.querySelector(":scope > details > summary > .item-sharing");
+    if (!mark) return;
+    mark.dataset.sharing = box.sharing || "";
+    mark.innerText = box.owner_name || "";
+  }
+
+  // `{ KEY: level }` for boxes already on the page whose level changed.
+  function applyAccessLevels(levels) {
+    Object.entries(levels).forEach(([key, level]) => {
+      const li = tree.querySelector(`li[data-key='${CSS.escape(key)}']`);
+      if (li) setAccess(li, level);
+    });
+    prefetchCache.clear();
+    const selected = tree.querySelector("li[data-type].selected");
+    if (selected && !isRootLi(selected)) showEditable(selected);
+  }
+
+  function showEditable(li) {
+    editModal.classList.toggle("view-only", viewOnly(li));
+    editBoxForm
+      .querySelectorAll("input[name='name'], input[name='notes'], textarea")
+      .forEach((field) => (field.readOnly = viewOnly(li)));
+  }
+
+  // ============================================================================
+  // Sharing
+  // ============================================================================
+
+  // The section is drawn by the server, and every change answers with it drawn
+  // again from what was saved.
+  const sharingWrapper = editModal?.querySelector(".box-sharing");
+
+  function requestSharing(key, body) {
+    return fetch(`/inventory/boxes/${key}/sharing`, {
+      method: body ? "PATCH" : "GET",
+      headers: { accept: "application/json", "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (response) => {
+      if (!response.ok) {
+        throw await responseError(response, "Couldn't load sharing");
+      }
+      return response.text();
+    });
+  }
+
+  function drawSharing(key, html) {
+    if (sharingWrapper.dataset.key === key) sharingWrapper.innerHTML = html;
+  }
+
+  function loadSharing() {
+    if (!sharingWrapper) return;
+    const li = tree.querySelector("li[data-type].selected");
+    sharingWrapper.innerHTML = "";
+    sharingWrapper.dataset.key = "";
+    if (!li || li.dataset.access !== "owner" || li.matches(".pending")) return;
+
+    const key = li.dataset.key;
+    sharingWrapper.dataset.key = key;
+    requestSharing(key)
+      .then((html) => drawSharing(key, html))
+      .catch((err) => showFlash(err.message));
+  }
+
+  editModal?.addEventListener("modal:show", loadSharing);
+
+  sharingWrapper?.addEventListener("change", (evt) => {
+    const control = evt.target;
+    const key = sharingWrapper.dataset.key;
+    const toggle = control.matches(".sharing-match");
+    const body = toggle
+      ? { match_parent: control.checked }
+      : { user_id: control.dataset.userId || "", permission: control.value };
+
+    const controls = [...sharingWrapper.querySelectorAll("input, select")];
+    controls.forEach((el) => (el.disabled = true));
+    requestSharing(key, body)
+      .then((html) => drawSharing(key, html))
+      .catch((err) => {
+        showFlash(err.message);
+        return requestSharing(key).then((html) => drawSharing(key, html));
+      })
+      .catch(() => controls.forEach((el) => (el.disabled = false)));
+  });
+
+  sharingWrapper?.addEventListener("click", (evt) => {
+    const info = evt.target.closest("[data-panel-info]");
+    sharingWrapper.querySelectorAll("[data-panel-info]").forEach((button) => {
+      const open =
+        button === info && button.getAttribute("aria-expanded") !== "true";
+      button.setAttribute("aria-expanded", String(open));
+      button.nextElementSibling.hidden = !open;
+    });
+    if (info || evt.target.closest(".panel-info-tip")) evt.preventDefault();
+  });
+
+  // ============================================================================
   // Box CRUD Operations
   // ============================================================================
 
@@ -784,6 +918,7 @@ const loadInventory = () => {
         box.description || "";
       existingLi.dataset.hierarchy = box.hierarchy;
       existingLi.dataset.parentKey = box.parent_key || "";
+      applyAccess(existingLi, box);
 
       // Helper to get parent li (handles empty parent_key for top level)
       const getParentLi = (parentKey) => {
@@ -898,6 +1033,7 @@ const loadInventory = () => {
       li.querySelector("ul[data-box-id='']").dataset.boxId =
         box.param_key || box.id;
       li.dataset.type = box.empty ? "item" : "box";
+      applyAccess(li, box);
 
       const ul = parentLi
         ? parentLi.querySelector(`ul[data-box-id='${box.parent_key}']`)
@@ -954,6 +1090,8 @@ const loadInventory = () => {
     const ul = parentLi
       ? parentLi.querySelector(`ul[data-box-id='${parentKey}']`)
       : tree.querySelector("ul[role=tree]");
+
+    setAccess(li, parentLi?.dataset.access || "owner");
 
     if (ul) {
       if (parentLi) {
@@ -1211,6 +1349,8 @@ const loadInventory = () => {
             .querySelector(`li[data-id='${parentKey}']`)
             ?.querySelector(`:scope > details > ul`)
         : tree.querySelector("ul[role=tree]");
+
+    setAccess(li, parentLi?.dataset.access || "owner");
 
     if (ul) {
       if (parentLi || parentKey) {
@@ -1657,7 +1797,7 @@ const loadInventory = () => {
       if (li.dataset.type === "root") {
         li.removeAttribute("draggable");
       } else if (!li.hasAttribute("draggable")) {
-        li.setAttribute("draggable", "true");
+        li.setAttribute("draggable", viewOnly(li) ? "false" : "true");
       }
     });
   }
@@ -2118,7 +2258,7 @@ const loadInventory = () => {
       "touchstart",
       (evt) => {
         const li = evt.target.closest("li[data-type]");
-        if (!li || isRootLi(li)) return;
+        if (!li || isRootLi(li) || viewOnly(li)) return;
 
         // Don't start drag if touching inside a control (button, input, etc.)
         if (evt.target.closest("button, input, textarea, a, .item-actions")) {
@@ -2656,7 +2796,7 @@ const loadInventory = () => {
   }
 
   function deleteBox(item) {
-    if (!item || isRootLi(item)) return;
+    if (!item || isRootLi(item) || refuseViewOnly(item)) return;
 
     const itemName = item.querySelector(".item-name")?.innerText || "this item";
     if (
@@ -2695,8 +2835,8 @@ const loadInventory = () => {
       },
       body: JSON.stringify({ box_id: item.dataset.id }),
     })
-      .then((r) => {
-        if (!r.ok) throw new Error("Delete failed");
+      .then(async (r) => {
+        if (!r.ok) throw await responseError(r, "Delete failed");
         return r.json();
       })
       .catch((err) => {
@@ -2726,7 +2866,7 @@ const loadInventory = () => {
       .map((id) => tree.querySelector(`li[data-id='${id}']`))
       .filter((li) => li && !isRootLi(li));
 
-    if (items.length === 0) return;
+    if (items.length === 0 || items.some(refuseViewOnly)) return;
 
     // Build confirmation message
     const names = items.map(
@@ -2786,8 +2926,10 @@ const loadInventory = () => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ box_id: item.dataset.id }),
-        }).then((r) => {
-          if (!r.ok) throw new Error(`Delete failed for ${item.dataset.id}`);
+        }).then(async (r) => {
+          if (!r.ok) {
+            throw await responseError(r, `Delete failed for ${item.dataset.id}`);
+          }
           return r.json();
         }),
       ),
@@ -2983,6 +3125,10 @@ const loadInventory = () => {
 
       const parentKey =
         inventoryForm.querySelector("#new_box_parent_key")?.value || "";
+      const parentLi = tree.querySelector(
+        `li[data-id='${CSS.escape(parentKey)}']`,
+      );
+      if (refuseViewOnly(parentLi)) return;
       const parsed = parseSmartInput(inputValue);
 
       if (parsed.path.length > 0 || parsed.items.length > 1) {
@@ -3018,12 +3164,13 @@ const loadInventory = () => {
         accept: "application/json",
       },
     })
-      .then((response) => {
-        if (response.ok) {
-          return response.json();
-        } else {
-          throw new Error("Invalid box (ensure name is entered)");
-        }
+      .then(async (response) => {
+        if (response.ok) return response.json();
+
+        throw await responseError(
+          response,
+          "Invalid box (ensure name is entered)",
+        );
       })
       .then((data) => {
         const box = data.data;
@@ -3229,6 +3376,8 @@ const loadInventory = () => {
                   li.querySelector("ul[data-box-id='']").dataset.boxId =
                     box.param_key || box.id;
                   li.dataset.type = box.empty ? "item" : "box";
+                  applyAccess(li, box);
+                  applyPhotos(li, box.images);
                   ul.appendChild(li);
                 }
               });
@@ -3351,6 +3500,7 @@ const loadInventory = () => {
       editBoxForm.querySelector("textarea[name='description']").value =
         boxDescription;
       renderPhotos(li);
+      showEditable(li);
     }
   }
 
