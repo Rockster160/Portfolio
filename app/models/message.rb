@@ -88,6 +88,10 @@ class Message < ApplicationRecord
     where("messages.metadata ->> 'hidden' IS DISTINCT FROM 'true'")
   }
 
+  scope :not_silent, -> {
+    where("messages.metadata ->> 'kind' IS NULL OR messages.metadata ->> 'kind' NOT IN (?)", SILENT_KINDS)
+  }
+
   # What counts as something the person still has to look at. ONE definition,
   # shared by the drawer badge, the hamburger badge, the iOS home-screen badge
   # and the push payload's count — four surfaces that would otherwise disagree
@@ -95,8 +99,7 @@ class Message < ApplicationRecord
   # `app/javascript/src/pages/familiar/unread.js` for the live path; keep them
   # together.
   scope :readable, -> {
-    not_hidden.where(direction: :inbound, state: SETTLED_STATES)
-      .where("messages.metadata ->> 'kind' IS NULL OR messages.metadata ->> 'kind' NOT IN (?)", SILENT_KINDS)
+    not_hidden.not_silent.where(direction: :inbound, state: SETTLED_STATES)
   }
 
   # What the PERSON actually said, and nothing standing in for them. Their own
@@ -105,8 +108,7 @@ class Message < ApplicationRecord
   # the house put there. `readable` is the mirror of this on Familiar's side and
   # uses the same two exclusions.
   scope :spoken, -> {
-    not_hidden.where(direction: :outbound)
-      .where("messages.metadata ->> 'kind' IS NULL OR messages.metadata ->> 'kind' NOT IN (?)", SILENT_KINDS)
+    not_hidden.not_silent.where(direction: :outbound)
   }
 
   # Fallback so callers that create messages via `user.messages.create!`

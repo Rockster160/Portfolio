@@ -532,6 +532,7 @@ html.html-ctr-familiar.html-act-hearth_index body {
   // The icons carry a 20px width and height in the markup; these win over it.
   .familiar-reload-btn,
   .conversation-actions-toggle,
+  .familiar-waiting-toggle,
   .familiar-search-toggle {
     svg {
       width: 1.429em;
@@ -622,6 +623,44 @@ html.html-ctr-familiar.html-act-hearth_index body {
       color: var(--bs-accent-strong);
       background: rgba(255, 255, 255, 0.06);
     }
+  }
+
+  // Questions still waiting on an answer. Its neighbours' muted icon with the
+  // count on its corner, and gone entirely at none.
+  .familiar-waiting-toggle {
+    position: relative;
+    width: 2.571em;
+    height: 2.571em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--bs-muted);
+    border-radius: 8px;
+    transition: background 0.15s, color 0.15s;
+
+    &[hidden] { display: none; }
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--bs-text);
+    }
+  }
+
+  .familiar-waiting-count {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    min-width: 1.667em;
+    height: 1.667em;
+    padding: 0 0.4em;
+    border-radius: 999px;
+    background: var(--bs-attention);
+    color: #1A1206;
+    font-size: 0.643em;
+    font-weight: 700;
+    line-height: 1.667em;
+    text-align: center;
+    pointer-events: none;
   }
 
   // Opens the search-everything overlay. Same footprint as its neighbours.
@@ -1227,6 +1266,130 @@ html.html-ctr-familiar.html-act-hearth_index body {
   &[hidden] {
     display: none;
   }
+}
+
+// The questions waiting on an answer, over the whole chat (familiar/waiting.js).
+// Inside `.familiar-app` so its cards are drawn by the thread's own rules.
+.familiar-waiting {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  background: var(--bs-bg);
+  outline: none;
+
+  &[hidden] { display: none; }
+}
+
+.familiar-waiting-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
+  border-bottom: 1px solid var(--bs-border);
+}
+
+.familiar-waiting-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ctr-familiar .familiar-app .familiar-waiting-back {
+  width: 40px;
+  height: 40px;
+  color: var(--bs-muted) !important;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.familiar-waiting-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 12px calc(env(safe-area-inset-bottom) + 16px);
+
+  &:empty { display: none; }
+}
+
+.familiar-waiting-note {
+  margin: 0;
+  padding: 24px 16px calc(env(safe-area-inset-bottom) + 24px);
+  color: var(--bs-muted);
+  font-size: 14px;
+  text-align: center;
+
+  &[hidden] { display: none; }
+}
+
+.familiar-waiting-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 12px 0 18px;
+
+  & + & { border-top: 1px solid var(--bs-border); }
+
+  &.is-settled { opacity: 0.5; }
+}
+
+.familiar-waiting-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bs-muted);
+  font-size: 12px;
+}
+
+.familiar-waiting-thread {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ctr-familiar .familiar-app .familiar-waiting-btn {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--bs-border);
+  border-radius: 999px;
+  color: var(--bs-text) !important;
+  font-size: 12px;
+
+  &:hover { background: rgba(255, 255, 255, 0.06); }
+  &:disabled { opacity: 0.5; }
+  &[hidden] { display: none; }
+}
+
+// The message either side: the thread's shape, quiet, and a few lines of it.
+.familiar-waiting-context {
+  align-self: flex-start;
+  max-width: 82%;
+  max-height: 5.6em;
+  overflow: hidden;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--bs-muted);
+  font-size: calc(13px * var(--familiar-font-scale, 1));
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &.is-outbound {
+    align-self: flex-end;
+    white-space: pre-wrap;
+  }
+
+  &.is-open { max-height: none; }
 }
 
 // Floating "jump to newest" affordance. Shown when the user has scrolled
