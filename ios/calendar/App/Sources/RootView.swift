@@ -13,6 +13,33 @@ struct RootView: View {
       .overlay(alignment: .top) {
         LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button)
       }
+      .overlay {
+        if model.unreachable {
+          Unreachable(palette: SitePalette.current(scheme)) { model.retry() }
+        }
+      }
+  }
+}
+
+/// In place of the empty page a web view leaves when there's no connection.
+private struct Unreachable: View {
+  var palette: SitePalette
+  var retry: () -> Void
+
+  var body: some View {
+    VStack(spacing: 16) {
+      Image(systemName: "wifi.slash")
+        .font(.system(size: 44))
+        .foregroundStyle(palette.label)
+      Text("Can't connect")
+        .font(.title3.weight(.semibold))
+        .foregroundStyle(palette.text)
+      Button("Try again", action: retry)
+        .buttonStyle(.borderedProminent)
+        .tint(palette.button)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(palette.page.ignoresSafeArea())
   }
 }
 

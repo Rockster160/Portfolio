@@ -15,14 +15,18 @@ enum AppPages {
     ]
   }
 
-  /// The calendar pages, and the app's login, its device page and the API. Every other page opens
-  /// in Safari or its own app.
+  /// Agenda's pages, the app's sign-in and device pages, and the API. Every other page opens in
+  /// Safari or its own app.
   static func isAppPage(_ url: URL) -> Bool {
     guard WebShell.isSite(url) else { return false }
     let path = url.path
-    return path == AppModel.indexPath || path.hasPrefix("\(AppModel.indexPath)/") || path.hasPrefix("/app/")
+    return appPrefixes.contains { path == $0 || path.hasPrefix("\($0)/") }
       || path.hasPrefix("/account/app_devices") || path.hasPrefix("/api/ios/")
   }
+
+  private static let appPrefixes = [
+    "/agenda", "/calendar", "/app", "/support/agenda", "/privacy-policy/agenda",
+  ]
 
   /// No calendar page brings the keyboard up as it opens; a field shows it when it's tapped.
   static func opensKeyboard(_ url: URL) -> Bool {

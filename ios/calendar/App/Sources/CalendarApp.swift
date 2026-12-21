@@ -35,11 +35,14 @@ enum LaunchTarget {
 @MainActor
 final class AppModel: ObservableObject {
   static let shared = AppModel()
-  nonisolated static let indexPath = "/calendar"
+  /// The day: the week is the wall calendar's view, and too narrow on a phone to read.
+  nonisolated static let indexPath = "/agenda"
 
   let shell: WebShell
   let progress: PageProgress
   @Published private(set) var signedIn = Session.isSignedIn
+  /// The page couldn't load and nothing was kept from last time, so there's nothing to show.
+  @Published private(set) var unreachable = false
   /// The link the app was launched with, which SwiftUI hands to `onOpenURL` again once the
   /// window is up; it's already loading by then.
   private var launchedWith: URL?
@@ -64,6 +67,7 @@ final class AppModel: ObservableObject {
   }
 
   func didBecomeActive() {
+    if unreachable { retry() }
     // A launch target handed over after the first page started loading still gets opened.
     if let url = LaunchTarget.url {
       LaunchTarget.url = nil
@@ -134,8 +138,22 @@ final class AppModel: ObservableObject {
   /// A page that couldn't load would leave the screen empty with nothing to tap, so the
   /// calendar opens instead.
   func pageFailed(_ url: URL) {
-    guard signedIn, url.path != Self.indexPath else { return }
+    // Another page took over before this one finished, which isn't the connection.
+    guard !shell.webView.isLoading else { return }
+    guard signedIn, url.path != Self.indexPath else {
+      unreachable = true
+      return
+    }
     shell.load(Self.indexPath)
+  }
+
+  func retry() {
+    unreachable = false
+    if signedIn {
+      reloadPage()
+    } else {
+      showLogin()
+    }
   }
 
   /// A widget's or quick action's link, a notification's page, or a link to the site.
