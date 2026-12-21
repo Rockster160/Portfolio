@@ -52,6 +52,65 @@ RSpec.describe "Familiar inventory talents" do
     end
   end
 
+  describe "boxes somebody else shared" do
+    let(:sharer) { create(:user) }
+    let!(:shed) { create(:box, user: sharer, name: "Shed") }
+    let!(:kayak) { create(:box, user: sharer, name: "Kayak", parent: shed) }
+    let!(:secret) { create(:box, user: sharer, name: "Surprise", parent: shed) }
+
+    def share!(level)
+      sharer.contacts.find_or_create_by!(name: "Pal", friend: user)
+      BoxSharing.new(Box.find(shed.param_key)).set!(level, user_id: user.id)
+      hidden = BoxSharing.new(Box.find(secret.param_key))
+      hidden.customize!
+      hidden.set!("", user_id: user.id)
+    end
+
+    it "finds them, says whose they are, and never mentions a hidden one" do
+      share!(:viewer)
+
+      found, = run(:search_inventory, { query: "kayak" })
+      expect(found[:items].first).to include("in Shed", "view only")
+      top, = run(:search_inventory, { inside: "everything" })
+      expect(top[:items].join).to include("#{sharer.first_name}'s inventory", "holds 1 thing")
+      inside, = run(:search_inventory, { inside: "shed" })
+      expect(inside[:items].join).not_to include("Surprise")
+      expect(run(:search_inventory, { query: "surprise" }).first[:items]).to be_empty
+    end
+
+    it "changes nothing it was only shared to view" do
+      share!(:viewer)
+
+      expect { run(:add_inventory_item, { item: "Paddle", inside: "shed" }) }.to raise_error(BoxAccess::Refused)
+      expect { run(:edit_inventory_item, { item: "kayak", rename: "Canoe" }) }.to raise_error(BoxAccess::Refused)
+      expect { run(:remove_inventory_item, { item: "kayak" }) }.to raise_error(BoxAccess::Refused)
+    end
+
+    it "files into one it can edit, and can't take things out of it" do
+      share!(:editor)
+      run(:add_inventory_item, { item: "Paddle", inside: "shed" })
+      run(:add_inventory_item, { item: "Clip", inside: "shed > Bin", make_boxes: true })
+
+      expect(sharer.boxes.where(name: %w[Paddle Bin Clip]).count).to eq(3)
+      expect { run(:edit_inventory_item, { item: "kayak", into: "top" }) }.to raise_error(BoxAccess::Refused)
+      expect { run(:edit_inventory_item, { item: "kayak", into: "garage" }) }.to raise_error(BoxAccess::Refused)
+      expect { run(:remove_inventory_item, { item: "shed" }) }.to raise_error(BoxAccess::Refused)
+    end
+
+    it "puts a removed box back with its sharing" do
+      share!(:editor)
+      owned = Familiar::TalentContext.new(sharer, conversation: Conversation.create!(user: sharer, familiar_theme: :byte))
+      talent = Familiar::Talents[:remove_inventory_item]
+      payload = { item: "shed" }
+      result = talent[:execute].call(payload.merge(talent[:confirm].call(payload, owned)[:resolved]), owned)
+      expect(Box.visible_to(user)).not_to include(kayak)
+
+      result[:reverts].each { |revert| Familiar::Reverter.call(revert) }
+      expect(Box.find(kayak.param_key).access_for(user)).to eq(:editor)
+      expect(Box.find(secret.param_key).access_for(user)).to be_nil
+    end
+  end
+
   describe "add_inventory_item" do
     it "files a thing into a named box, makes it a container, and takes it back out on dispel", :aggregate_failures do
       result, = run(:add_inventory_item, { item: "Headlamp", inside: "camping tote" })

@@ -35,10 +35,12 @@ Familiar::Talents.register(
   },
   confirm:     ->(payload, ctx) {
     box      = Familiar::Inventory.resolve!(ctx.user, payload[:item], verb: "change")
+    BoxAccess.edit!(ctx.user, box)
     resolved = { box_key: box.param_key, was_named: box.name }
 
     if payload[:into].present?
       if Familiar::Inventory::TOP_LEVEL_WORDS.include?(payload[:into].to_s.strip.downcase)
+        BoxAccess.move!(ctx.user, box, nil)
         resolved[:parent_key] = nil
         resolved[:moving_to]  = "the top level"
       else
@@ -50,6 +52,8 @@ Familiar::Talents.register(
         # the top of the inventory, which is not a thing anyone would notice
         # until they went looking for it.
         raise "#{parent.name} is inside #{box.name} - that would fold the box into itself" if Array(parent.hierarchy_ids).include?(box.param_key)
+
+        BoxAccess.move!(ctx.user, box, parent)
 
         resolved[:parent_key] = parent.param_key
         resolved[:moving_to]  = Familiar::Inventory.path_of(parent)
@@ -77,13 +81,18 @@ Familiar::Talents.register(
   level:       2,
   execute:     ->(payload, ctx) {
     box   = Familiar::Inventory.find!(ctx.user, payload[:box_key])
+    BoxAccess.edit!(ctx.user, box)
     attrs = {}
     attrs[:name]        = payload[:rename]      if payload[:rename].present?
     attrs[:notes]       = payload[:notes]       if payload[:notes].present?
     attrs[:description] = payload[:description] if payload[:description].present?
     # Written even when nil: `into: "top"` is a real move OUT of a box, and
     # `.present?` would read it as nothing having been asked for.
-    attrs[:parent_key]  = payload[:parent_key]  if payload.key?(:moving_to)
+    if payload.key?(:moving_to)
+      attrs[:parent_key] = payload[:parent_key]
+      into = (Familiar::Inventory.find!(ctx.user, payload[:parent_key]) if payload[:parent_key].present?)
+      BoxAccess.move!(ctx.user, box, into) if box.parent_key != payload[:parent_key]
+    end
 
     before = attrs.keys.index_with { |key| box.public_send(key) }
     prior  = box.name

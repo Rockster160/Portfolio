@@ -96,6 +96,7 @@ class User < ApplicationRecord
   has_many :meal_builders, dependent: :destroy
   has_many :list_builders, dependent: :destroy
   has_many :boxes, dependent: :destroy
+  has_many :box_shares, dependent: :destroy
   has_many :invoices, dependent: :destroy
   has_many :companies, dependent: :destroy
   has_many :short_links, dependent: :destroy
@@ -503,6 +504,12 @@ class User < ApplicationRecord
       balance:        earned.to_i + bonuses.to_i + received.to_i - withdrawn.to_i - sent.to_i,
       today_earnings: today_earnings.to_i,
     }
+  end
+
+  # Every box they can open: their own, and the ones shared with them. A fresh
+  # query every time, unlike `boxes`.
+  def inventory_boxes
+    Box.visible_to(self)
   end
 
   # Owned agendas + agendas shared with this user.

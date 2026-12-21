@@ -62,6 +62,8 @@ module Familiar
       # A photo of what's in a box. Recreating one needs its blob to still be
       # around; see `recreate`.
       "BoxImage"              => "BoxImage",
+      # Who a removed box was shared with, put back along with it.
+      "BoxShare"              => "BoxShare",
       # Vocabulary. Nothing hangs off a glossary entry, so a plain destroy is
       # the whole dispel — and a mis-taught word is exactly the sort of thing
       # somebody unchecks a second after saying it.
