@@ -285,6 +285,93 @@ RSpec.describe Familiar::Commands do
     end
   end
 
+  describe "a button's press flash" do
+    let(:flash_url) { "http://10.0.0.5:8123/api/services/script/press_flash_set?return_response" }
+    let(:sent) { [] }
+    let(:reply) { { ok: true } }
+
+    before {
+      user.crystals.dig_set(:hass, "Btn#9", { state: "single", at: 1 })
+      user.crystals.set(:local_ip, "10.0.0.5")
+      user.crystals.set(:envs, { hass: { auth: "token" } })
+      stub_request(:post, flash_url).to_return { |request|
+        sent << JSON.parse(request.body)
+        { status: 200, body: { changed_states: [], service_response: reply }.to_json }
+      }
+    }
+
+    def program!(key, items, **rest)
+      payload = { key: key, items: items && JSON.generate(items), **rest }.compact
+      resolved = talent[:confirm].call(payload, ctx)
+      merged = payload.merge(resolved[:resolved])
+      talent[:guard].call(merged, ctx)
+      [talent[:label].call(merged, ctx), talent[:receipt].call(talent[:execute].call(merged, ctx), ctx)]
+    end
+
+    it "leaves it alone when nothing asks about it" do
+      program!("Button 9", [chill_item], button: "button 9")
+
+      expect(a_request(:post, flash_url)).not_to have_been_made
+    end
+
+    it "turns it off for the button while programming it", :aggregate_failures do
+      label, receipt = program!("Button 9", [chill_item], button: "button 9", flash: "off")
+
+      expect(sent).to eq([{ "device" => "Btn#9", "enabled" => false }])
+      expect(described_class.items(user, "Button 9").pluck("talent_name")).to eq(["cast_spell"])
+      expect(label[:sub]).to include("no press flash")
+      expect(receipt).to eq("Set **Button 9**, no press flash ✓")
+    end
+
+    it "moves it to other lights, switched on", :aggregate_failures do
+      program!("Button 9", [chill_item], button: "button 9", flash: "bathroom, light.desk")
+      program!("Button 9", [chill_item], flash: "usual")
+
+      expect(sent).to eq([
+        { "device" => "Btn#9", "enabled" => true, "flash" => ["bathroom", "light.desk"] },
+        { "device" => "Btn#9", "enabled" => true, "flash" => nil },
+      ])
+    end
+
+    it "changes only the flash when no items are given", :aggregate_failures do
+      program!("Button 9", [chill_item], button: "button 9")
+      _, receipt = program!("button 9", nil, flash: "off")
+      program!("Hold Btn#9", nil, button: "button 9", flash: "usual")
+
+      expect(sent.pluck("device")).to eq(["Btn#9", "Btn#9"])
+      expect(described_class.items(user, "Button 9").pluck("talent_name")).to eq(["cast_spell"])
+      expect(user.spells.where(name: "Hold Btn#9")).to be_empty
+      expect(receipt).to eq("Set **Button 9**, no press flash ✓")
+    end
+
+    it "passes on why Home Assistant kept a flash off" do
+      reply.merge!(note: "Btn#9 has the no_press_flash label, so it stays off")
+      _, receipt = program!("Button 9", nil, button: "button 9", flash: "usual")
+
+      expect(receipt).to end_with("\nBtn#9 has the no_press_flash label, so it stays off")
+    end
+
+    it "saves nothing when Home Assistant refuses the lights", :aggregate_failures do
+      reply.replace(ok: false, error: "no notification light in kitchen - there are desk and bathroom")
+
+      expect {
+        program!("Button 9", [chill_item], button: "button 9", flash: "kitchen")
+      }.to raise_error(/kept Btn#9's flash as it was: no notification light in kitchen/)
+      expect(user.spells.where(name: "Button 9")).to be_empty
+      expect(described_class.items(user, "Button 9")).to be_empty
+    end
+
+    it "refuses a flash on a key that isn't a button" do
+      expect {
+        program!("Hall Button", [chill_item], flash: "off")
+      }.to raise_error(/belongs to a button, and Hall Button doesn't run from one/)
+    end
+
+    it "needs items unless the flash is changing" do
+      expect { program!("Hall Button", nil) }.to raise_error(/items is needed/)
+    end
+  end
+
   describe "Familiar.command in Arcana" do
     let(:code) { %(cmd = Familiar.command("Hall Button")::Boolean) }
 

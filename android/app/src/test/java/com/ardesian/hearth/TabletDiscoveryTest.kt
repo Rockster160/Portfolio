@@ -17,12 +17,17 @@ class TabletDiscoveryTest {
     }
 
     @Test
-    fun `battery is one state, with charging riding along on it`() {
+    fun `battery level and charging are each their own entity`() {
         val battery = components.getJSONObject("battery")
         assertEquals("sensor", battery.getString("platform"))
         assertEquals("battery", battery.getString("device_class"))
         assertEquals("{{ value_json.battery }}", battery.getString("value_template"))
-        assertEquals(false, components.has("charging"))
+        assertEquals(false, battery.has("json_attributes_topic"))
+
+        val charging = components.getJSONObject("charging")
+        assertEquals("binary_sensor", charging.getString("platform"))
+        assertEquals("battery_charging", charging.getString("device_class"))
+        assertEquals("{{ 'ON' if value_json.charging else 'OFF' }}", charging.getString("value_template"))
     }
 
     @Test

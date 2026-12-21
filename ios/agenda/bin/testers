@@ -1,0 +1,10 @@
+#!/usr/bin/env ruby
+# Adds people to Agenda's TestFlight for a calendar's People page, through the laptop's Byte
+# server (ios/script/app_store/testers.rb). Prints one line of JSON.
+#
+#   ios/agenda/bin/testers invite EMAIL FIRST LAST
+#   ios/agenda/bin/testers sync
+require_relative "../app_store"
+require_relative "../../script/app_store/testers"
+
+AppStore::Testers.main(AppStore::AGENDA, ARGV)

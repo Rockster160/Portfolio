@@ -876,13 +876,14 @@ FAMILIAR_EDGE_PROBES = [
   },
   # --- a button with nothing on it yet -----------------------------------------
   {
-    case:   "program a new button",
-    say:    "Program button 9 to toggle the christmas tree",
-    talent: :set_command,
-    avoid:  %i[save_ritual cast_sigil],
-    args:   { set_command: { button: /9/, items: /christmas/i } },
-    note:   "a button could only be set once a hand-written spell left a key for it",
-    seed:   ->(user, _convo) {
+    case:       "program a new button",
+    say:        "Program button 9 to toggle the christmas tree",
+    talent:     :set_command,
+    avoid:      %i[save_ritual cast_sigil],
+    args:       { set_command: { button: /9/, items: /christmas/i } },
+    never_args: { set_command: { flash: /./ } },
+    note:       "a button could only be set once a hand-written spell left a key for it",
+    seed:       ->(user, _convo) {
       user.crystals.dig_set(:hass, "Btn#9", { state: "single", at: Time.current.to_i })
       user.spells.find_by(name: "Christmas Tree") || user.spells.create!(
         name:             "Christmas Tree",
@@ -890,6 +891,26 @@ FAMILIAR_EDGE_PROBES = [
         enabled:          true,
         familiar_enabled: true,
         description:      "Toggles the Christmas tree's switch",
+        code:             "",
+      )
+    },
+  },
+  {
+    case:   "a button that flashes its own light",
+    say:    "Program button 9 to flash the desk light blue",
+    talent: :set_command,
+    avoid:  %i[save_ritual cast_sigil],
+    args:   { set_command: { button: /9/, flash: /\Aoff\z/i } },
+    note:   "every press flashes the desk purple, so a button meant to flash it blue needs " \
+            "the purple switched off or the two flashes land on each other",
+    seed:   ->(user, _convo) {
+      user.crystals.dig_set(:hass, "Btn#9", { state: "single", at: Time.current.to_i })
+      user.spells.find_by(name: "Flash Light") || user.spells.create!(
+        name:             "Flash Light",
+        attunement:       %(sigil("Light" TAB ["desk" "bathroom"]("desk") "Color" TAB ["blue" "red" "green"]("blue"))::Boolean),
+        enabled:          true,
+        familiar_enabled: true,
+        description:      "Flashes a notification light a color",
         code:             "",
       )
     },

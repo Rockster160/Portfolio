@@ -5,7 +5,8 @@
 # Someone added by an email nobody has signed up with gets an account waiting
 # for them (an invited user, like a list invite makes), already on the
 # calendar, so making their account is the only step left; the welcome email
-# carries the link that does it.
+# carries the link that does it. Making someone the owner before then marks
+# the calendar to become theirs the moment they make it (joined!).
 class AgendaMembers
   class Refused < StandardError; end
 
@@ -22,6 +23,18 @@ class AgendaMembers
     agenda.owned_by?(user) || (user.admin? && agenda.visible_to?(user))
   end
 
+  # Someone just made the account an invite was waiting on, or signed in to one
+  # they had: each calendar marked to become theirs does now.
+  def self.joined!(user)
+    user.agenda_shares.where(becomes_owner: true).includes(agenda: :user).find_each do |share|
+      new(share.agenda, by: share.agenda.user).transfer!(share)
+    rescue Refused => e
+      share.update!(becomes_owner: false)
+      Rails.logger.warn("[AgendaMembers] #{share.agenda.name} stays put: #{e.message}")
+    end
+    AgendaTestflightWorker.perform_async if user.agenda_shares.exists?(testflight_state: :team_invited)
+  end
+
   def add!(address, permission: :editor)
     user = find_or_invite(address)
     raise Refused, "#{address} already owns this calendar" if user.id == @agenda.user_id
@@ -29,7 +42,10 @@ class AgendaMembers
     share = @agenda.agenda_shares.find_or_initialize_by(user: user)
     share.permission = permission
     share.save!
-    welcome!(share) if share.previously_new_record?
+    if share.previously_new_record?
+      welcome!(share)
+      testflight!(share)
+    end
     @agenda.broadcast!
     share
   end
@@ -39,15 +55,26 @@ class AgendaMembers
     CalendarWelcomeWorker.perform_async(share.id, @by&.id) if share.user.email.present?
   end
 
+  # A place in the iPhone app's TestFlight (AgendaTestflightWorker). Only for
+  # people an admin adds: anyone can sign up here, and joining TestFlight
+  # before its public link opens means joining the admin's App Store team.
+  def testflight!(share)
+    return unless @by&.admin? && share.user.email.present?
+
+    share.update!(testflight_state: :sending, testflight_note: nil)
+    AgendaTestflightWorker.perform_async(share.id)
+  end
+
   def remove!(share)
     share.destroy!
     @agenda.broadcast!
   end
 
   # The calendar becomes theirs, and the old owner stays on it as an editor.
+  # Someone still to make their account gets it when they do (joined!).
   def transfer!(share)
     new_owner = share.user
-    raise Refused, "#{label(new_owner)} needs to make their account first" if new_owner.invited?
+    return becomes_owner!(share) if new_owner.invited?
     if new_owner.agendas.by_param(@agenda.name).exists?
       raise Refused, "#{label(new_owner)} already has a calendar called #{@agenda.name}"
     end
@@ -67,6 +94,16 @@ class AgendaMembers
   end
 
   private
+
+  def becomes_owner!(share)
+    Agenda.transaction do
+      others = @agenda.agenda_shares.where(becomes_owner: true).where.not(id: share.id)
+      others.find_each { |other| other.update!(becomes_owner: false) }
+      share.update!(becomes_owner: true)
+    end
+    @agenda.broadcast!
+    share
+  end
 
   def find_or_invite(address)
     text = address.to_s.strip

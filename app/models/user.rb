@@ -148,6 +148,10 @@ class User < ApplicationRecord
 
   after_save :confirm_guest
   after_save :ensure_default_agenda
+  # The invite's token goes when its account is made: whatever was waiting on them happens now.
+  after_save -> { AgendaMembers.joined!(self) }, if: -> {
+    saved_change_to_invitation_token? && invitation_token.nil?
+  }
   # Familiar features are an allow-list, so a new account with an empty column
   # would arrive unable to do anything. Fail-closed is about a new FEATURE
   # nobody has considered yet, not about a new person — they get the default

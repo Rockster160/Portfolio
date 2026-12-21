@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_17_200913) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_21_211650) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -205,6 +205,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_17_200913) do
     t.integer "permission", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "becomes_owner", default: false, null: false
+    t.string "testflight_state"
+    t.string "testflight_note"
     t.index ["agenda_id", "user_id"], name: "index_agenda_shares_on_agenda_id_and_user_id", unique: true
     t.index ["agenda_id"], name: "index_agenda_shares_on_agenda_id"
     t.index ["user_id"], name: "index_agenda_shares_on_user_id"
