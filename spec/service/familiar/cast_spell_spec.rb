@@ -132,6 +132,36 @@ RSpec.describe "cast_spell talent" do
       expect(chip.body).to include("Laundry Button")
     end
 
+    # "Add Filament" only opens a form and says nothing, so the ids are how the
+    # turn goes on to fill that form instead of stopping at "it was invoked".
+    it "hands back the form it opened, so it can be filled in the same turn" do
+      older = user.summonses.create!(question: "Earlier survey", created_at: 1.hour.ago)
+      opened = nil
+      allow(Arcana).to receive(:invoke) {
+        opened = user.summonses.create!(question: "Add Filament")
+        []
+      }
+
+      result = run({ name: "Chill Mode" })
+
+      expect(result[:summonses]).to eq([{ id: opened.id, title: "Add Filament" }])
+      expect(result[:summonses].pluck(:id)).not_to include(older.id)
+      expect(result[:how]).to include("read_summons", "answer_summons", "summons #{opened.id}")
+      expect(result[:how]).not_to include("It was invoked")
+    end
+
+    it "keeps what the spell said beside the form it opened" do
+      said = chill.tap { |t| allow(t).to receive(:last_message).and_return("Pick a spool") }
+      allow(Arcana).to receive(:invoke) {
+        user.summonses.create!(question: "Set Current Filament")
+        [said]
+      }
+
+      result = run({ name: "Chill Mode" })
+
+      expect(result[:how]).to include("read_summons", "`answer` is what the automation itself said")
+    end
+
     it "invokes a bare scope with no data at all" do
       expect(Arcana).to receive(:invoke).with(user, :"chill-mode", {}, anything).and_return([])
 
