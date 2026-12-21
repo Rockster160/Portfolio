@@ -1023,7 +1023,7 @@
     // 3am — in both cases fall back to fresh "today" rather than the
     // stale server stamp.
     function selectedDefaultDate() {
-      const root = document.querySelector(".agenda-page");
+      const root = showingView();
       const freshToday = window.__agendaLogicalToday?.() || form.dataset.defaultDate;
       if (!root) return form.dataset.defaultDate;
       if (root.classList.contains("agenda-cal-month-page")) return freshToday;
@@ -2757,7 +2757,7 @@
     const day = String(target.getDate()).padStart(2, "0");
     const iso = `${y}-${m}-${day}`;
 
-    const root = document.querySelector(".agenda-page");
+    const root = showingView();
     const current = (root && root.getAttribute("data-current-date")) || "";
     let href = null;
     let sameView = false;
@@ -2785,6 +2785,11 @@
       btn.classList.remove("hidden");
       btn.setAttribute("href", href);
     }
+  }
+
+  // The view on screen: the showing pane of the Agenda app's page, or the page itself elsewhere.
+  function showingView() {
+    return window.AgendaViews?.active() || document.querySelector(".agenda-page");
   }
 
   // Returns true when `iso` (YYYY-MM-DD) lies in the same 7-day window as
@@ -3658,7 +3663,7 @@
     // their own rollover in agenda_cal.js's scheduleDayRollover — don't
     // double-schedule here, and don't corrupt their `data-current-date`
     // (which for cal_month is a YYYY-MM-01 month anchor, not a day).
-    const isListView = root.matches(".agenda-day-page, .agenda-week-page");
+    const isListView = !!document.querySelector(".agenda-day-page, .agenda-week-page");
     const checkRollover = isListView ? scheduleAutoDateAdvance(root) : null;
 
     // Foreground re-sync — mobile browsers suspend the ActionCable socket

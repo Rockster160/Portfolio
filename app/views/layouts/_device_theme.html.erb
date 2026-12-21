@@ -1,0 +1,16 @@
+<%# Runs in the head, before anything paints, so a dark phone never flashes the light page. It
+    keeps following the device after that, the way the phone's own apps do at sunset. %>
+<% if follows_device_theme? %>
+  <meta name="color-scheme" content="light dark">
+  <script>
+    (function() {
+      // Tells the apps' web shell not to set the page's appearance itself (PageTheme).
+      document.documentElement.setAttribute("data-follows-device", "");
+      var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
+      if (!dark) return;
+      var apply = function() { document.documentElement.classList.toggle("dark-mode", dark.matches); };
+      apply();
+      if (dark.addEventListener) dark.addEventListener("change", apply);
+    })();
+  </script>
+<% end %>

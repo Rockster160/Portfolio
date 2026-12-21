@@ -1,3 +1,7 @@
+# A spell drawn as a page of its own: opened, it returns the questions to ask,
+# and submitted, it gets the answers. A form can be shared like any spell, and
+# then runs as its owner for whoever opens it - so it reads and files into the
+# owner's records, and its searches look through them too.
 class Arcana::FormsController < ApplicationController
   before_action :authorize_user
   before_action :set_spell
@@ -6,7 +10,7 @@ class Arcana::FormsController < ApplicationController
     input_data = { form: true, params: extra_params }
 
     executor = ::Arcana.cast(
-      current_user, @spell.code, input_data,
+      @spell.user, @spell.code, input_data,
       spell: @spell, auth: arcana_auth_type, auth_id: arcana_auth_id, invoked_scope: :form
     )
     result = (executor.ctx[:return_val] || {})
@@ -31,7 +35,7 @@ class Arcana::FormsController < ApplicationController
     }
 
     executor = ::Arcana.cast(
-      current_user, @spell.code, input_data,
+      @spell.user, @spell.code, input_data,
       spell: @spell, auth: arcana_auth_type, auth_id: arcana_auth_id, invoked_scope: :form
     )
     result = (executor.ctx[:return_val] || {})
@@ -52,7 +56,7 @@ class Arcana::FormsController < ApplicationController
   private
 
   def set_spell
-    @spell = current_user.spells.find(params[:id])
+    @spell = current_user.accessible_spells.find(params[:id])
   end
 
   def extra_params

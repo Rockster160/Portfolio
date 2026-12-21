@@ -1,7 +1,24 @@
 // Agenda's settings pages: a calendar's name and color, and the account's
-// email. Each saves as it changes, greyed out until the server answers, and a
+// email and appearance. Each saves as it changes, greyed out until the server answers, and a
 // refused change goes back to what was saved. Inside the app, signing out or
 // deleting the account signs the app out, which takes it back to its login.
+// Blank is "Match device".
+// Following the device keeps following it from here on, as layouts/_device_theme does on a page
+// that loads that way; a picked theme stops.
+const deviceDark = window.matchMedia("(prefers-color-scheme: dark)")
+let themeChoice = null
+
+deviceDark.addEventListener("change", function() {
+  if (themeChoice === "") document.documentElement.classList.toggle("dark-mode", deviceDark.matches)
+})
+
+function showTheme(choice) {
+  themeChoice = choice
+  const root = document.documentElement
+  root.toggleAttribute("data-follows-device", choice === "")
+  root.classList.toggle("dark-mode", choice === "" ? deviceDark.matches : choice === "true")
+}
+
 $(document).ready(function() {
   if (document.querySelector("[data-agenda-account-deleted]")) {
     if (FamiliarApp.native()) FamiliarApp.call("signOut")
@@ -35,6 +52,7 @@ $(document).ready(function() {
         saved = reply[field] ?? value
         input.value = saved
         if (field === "name" && title) title.textContent = saved
+        if (field === "dark_mode") showTheme(saved)
       }).catch(function(error) {
         input.value = saved
         addFlashAlert(error.message)

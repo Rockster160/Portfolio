@@ -19,7 +19,11 @@
 #
 # This side also carries GitHub's comments back to the session, and keeps the
 # chip and the system page that say which Claude sessions are working on
-# Portfolio on the Mini.
+# Portfolio on the Mini. A comment that's on its way to a session shows how
+# it stands as ByteSlime's reaction on it: 👀 here once it's held for the
+# session, then the Mini's 🚀 and 👍 or 👎 as the session reads it and its turn
+# ends. One nothing will act on (a build that's over, a PR that isn't a
+# build's, an approval with nothing to say) gets no reaction at all.
 module FeatureBuilder
   module_function
 
@@ -738,7 +742,8 @@ module FeatureBuilder
     return (approved ? :approved : :ignored) if body.empty? && review["state"] != "changes_requested"
 
     heading = review["state"] == "changes_requested" ? "Changes requested" : "Review"
-    feedback!(build, "#{heading}: #{body.presence || "see the comments"}")
+    text = "#{heading}#{reference(:review, review)}: #{body.presence || "see the comments"}"
+    feedback!(build, text, subject: subject_of(review))
   end
 
   def line_comment!(payload, repo=Repos::PORTFOLIO)
@@ -746,8 +751,9 @@ module FeatureBuilder
     return :ignored unless payload["action"] == "created" && owner?(comment["user"])
 
     where = [comment["path"], comment["line"] || comment["original_line"]].compact.join(":")
-    text  = "On `#{where}` (comment #{comment["id"]}): #{comment["body"].to_s.strip}"
-    feedback!(FeatureBuild.for_pull_request(payload["pull_request"], repo: repo), text)
+    text  = "On `#{where}`#{reference(:comment, comment)}: #{comment["body"].to_s.strip}"
+    build = FeatureBuild.for_pull_request(payload["pull_request"], repo: repo)
+    feedback!(build, text, subject: subject_of(comment))
   end
 
   def pr_comment!(payload, repo=Repos::PORTFOLIO)
@@ -757,7 +763,32 @@ module FeatureBuilder
     return :ignored unless payload["issue"].to_h.key?("pull_request")
 
     build = FeatureBuild.for_pr_number(payload.dig("issue", "number"), repo: repo)
-    feedback!(build, "Comment: #{comment["body"].to_s.strip}")
+    text = "Comment#{reference(:comment, comment)}: #{comment["body"].to_s.strip}"
+    feedback!(build, text, subject: subject_of(comment))
+  end
+
+  # The id a session names a comment by when it couldn't finish it
+  # (`builder-pr failed`).
+  def reference(kind, item)
+    item["id"].present? ? " (#{kind} #{item["id"]})" : ""
+  end
+
+  # What a reaction is set on: the node id, which GitHub's GraphQL API takes
+  # for a comment and a review alike, and the id the session knows it by.
+  def subject_of(item)
+    return nil if item["node_id"].blank?
+
+    { id: item["id"], node_id: item["node_id"] }
+  end
+
+  # The one reaction Rails asks for: 👎 on comments that never reached the build's session. The
+  # rest say what the session did with them, so the Mini sets them as it happens
+  # (~/code/Byte/builder.rb), and a Mini that's down leaves a comment with none.
+  def never_reached!(build, subjects)
+    subjects = subjects.compact
+    return if subjects.empty?
+
+    FeatureBuildReactionWorker.perform_async(build&.id, subjects.map(&:stringify_keys), "thumbs_down")
   end
 
   def owner?(user)
@@ -765,13 +796,13 @@ module FeatureBuilder
   end
 
   # Held on the build until it's gone quiet (FeatureBuilderFeedbackWorker).
-  def feedback!(build, text)
+  # `subject` is the comment's, which goes to the Mini with it.
+  def feedback!(build, text, subject: nil)
     return :unknown if build.nil?
     return :ignored if build.status_finished?
 
-    build.with_lock {
-      build.update!(feedback: build.feedback + [{ "text" => text, "at" => Time.current.iso8601 }])
-    }
+    item = { "text" => text, "at" => Time.current.iso8601, "subject" => subject&.stringify_keys }
+    build.with_lock { build.update!(feedback: build.feedback + [item.compact]) }
     FeatureBuilderFeedbackWorker.perform_in(GATHER_FOR, build.id)
     :queued
   end

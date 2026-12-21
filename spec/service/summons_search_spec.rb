@@ -134,4 +134,36 @@ RSpec.describe SummonsSearch do
       )
     end
   end
+
+  # A box's key is its handle; it has an `id` column too, which must not be
+  # what a pick is checked against.
+  describe "boxes" do
+    let(:option) { { query: "boxes:" } }
+    let!(:yoga) { create(:box, user: user, name: "Yoga Room") }
+    let!(:garage) { create(:box, user: other, name: "Yoga Mat Garage") }
+
+    it "finds their boxes by name and answers with the handle" do
+      expect(finder.results("yoga")).to contain_exactly(include(id: yoga.param_key, title: "Yoga Room"))
+    end
+
+    it "takes a picked box back by its handle" do
+      expect(finder.answer({ "id" => yoga.param_key, "title" => "x" })).to eq(
+        "id" => yoga.param_key, "title" => "Yoga Room",
+      )
+    end
+
+    it "draws a box given only by its handle" do
+      expect(finder.present({ "id" => yoga.param_key })).to include("id" => yoga.param_key, "title" => "Yoga Room")
+    end
+  end
+
+  describe ".signed_user" do
+    it "names who a search was signed for, for that search only" do
+      token = described_class.sign(other, "boxes:")
+
+      expect(described_class.signed_user(token, "boxes:")).to eq(other)
+      expect(described_class.signed_user(token, "emails:")).to be_nil
+      expect(described_class.signed_user("forged", "boxes:")).to be_nil
+    end
+  end
 end

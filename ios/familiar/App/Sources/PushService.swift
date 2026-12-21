@@ -205,9 +205,8 @@ enum DeviceSync {
 
   @MainActor
   private static func apply(_ settings: Settings) {
-    if let darkMode = settings.darkMode {
-      SharedStore.defaults.set(darkMode, forKey: SharedStore.Key.darkMode)
-    }
+    // None for an account that follows the device.
+    SharedStore.defaults.set(settings.darkMode, forKey: SharedStore.Key.darkMode)
     FeatureManager.shared.apply(
       features: Set(settings.features.compactMap(Feature.init(rawValue:))),
       preferences: settings.preferences,

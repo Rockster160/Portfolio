@@ -1,6 +1,4 @@
-<% content_for :title, "Privacy Policy" %>
-<div class="wide-container legal-page">
-  <h1>Privacy Policy</h1>
+<%= render layout: "index/legal", locals: { title: "Privacy Policy" } do %>
   <p class="legal-updated">Last updated November 23, 2026</p>
 
   <p>
@@ -161,4 +159,4 @@
     If you have any questions about this policy, email us at <%= mail_to "contact@ardesian.com" %> or
     visit the <%= link_to "Support", support_path %> page.
   </p>
-</div>
+<% end %>

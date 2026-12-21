@@ -24,6 +24,37 @@ RSpec.describe FeatureBuilderFeedbackWorker do
     expect(build.reload.feedback).to be_empty
   end
 
+  it "hands the Mini the comments the feedback came from, so their reactions can follow it" do
+    sent = stub_request(:post, %r{/familiar/builder\z}).to_return(status: 200, body: "{}")
+    allow(FeatureBuildReactionWorker).to receive(:perform_async)
+    travel_to(1.minute.ago) {
+      FeatureBuilder.feedback!(build, "Rename it", subject: { id: 7, node_id: "PRRC_seven" })
+    }
+
+    described_class.new.perform(build.id)
+
+    expect(sent.with { |request|
+      JSON.parse(request.body)["subjects"] == [{ "id" => 7, "node_id" => "PRRC_seven" }]
+    }).to have_been_requested.once
+  end
+
+  it "puts 👎 on comments whose build ended before they reached it" do
+    allow(FeatureBuildReactionWorker).to receive(:perform_async)
+    travel_to(1.minute.ago) {
+      FeatureBuilder.feedback!(build, "Rename it", subject: { id: 7, node_id: "PRRC_seven" })
+    }
+    build.update!(status: :finished)
+
+    described_class.new.perform(build.id)
+
+    expect(FeatureBuildReactionWorker).to have_received(:perform_async).with(
+      build.id,
+      [{ "id" => 7, "node_id" => "PRRC_seven" }],
+      "thumbs_down",
+    )
+    expect(build.reload.feedback).to be_empty
+  end
+
   it "keeps the feedback and tries again later when the Mini doesn't answer" do
     comment("Rename the method")
 

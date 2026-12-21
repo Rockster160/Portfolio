@@ -1,7 +1,4 @@
-<% content_for :title, "Agenda Privacy Policy" %>
-<div class="wide-container legal-page">
-  <%= render "index/agenda_back" %>
-  <h1>Agenda Privacy Policy</h1>
+<%= render layout: "index/legal", locals: { title: "Agenda Privacy Policy" } do %>
   <p class="legal-updated">Last updated December 21, 2026</p>
 
   <p>
@@ -57,4 +54,4 @@
     Questions about this policy? Email <%= mail_to "contact@ardesian.com" %> or visit
     <%= link_to "Agenda Support", agenda_support_path %>.
   </p>
-</div>
+<% end %>

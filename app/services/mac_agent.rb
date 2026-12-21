@@ -429,7 +429,10 @@ module MacAgent
 
   # Tell the Mini something about a `/feature` build (~/code/Byte/builder.rb):
   #   :start    cut its worktree and open its session (title:, request:, ...)
-  #   :message  type `text:` into its session, resuming it if it was closed
+  #   :message  type `text:` into its session, resuming it if it was closed, with
+  #             the PR comments it carries (`subjects:`)
+  #   :react    set `reaction:` on PR comments (`subjects:`) as ByteSlime: the 👎
+  #             for ones that never reached a session
   #   :stop     close the session and keep the work
   #   :finish   its PR was merged or closed (`merged:`); the worktree goes too
   #   :cancel   close its PR and clean up like :finish (`pr_number:`, `branch:`)

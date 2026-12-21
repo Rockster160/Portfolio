@@ -189,7 +189,7 @@ html.html-ctr-app_devices {
   .panel-settings + .panel-settings,
   .panel-notice + .panel-settings { margin-top: 10px; }
   .panel-gap { margin-top: 12px; }
-  .panel-setting-label { font-size: 14px; color: var(--panel-text-2); font-weight: 600; margin-bottom: 8px; }
+  .panel-setting-label { display: block; font-size: 14px; color: var(--panel-text-2); font-weight: 600; margin-bottom: 8px; }
   .panel-setting { display: flex; align-items: center; gap: 12px; }
   .panel-setting-text { flex: 1; min-width: 0; }
   .panel-setting-title { font-weight: 650; }
@@ -197,7 +197,9 @@ html.html-ctr-app_devices {
 
   // An ⓘ after a label, its note shown under the row on a tap:
   // <button class="panel-info" data-panel-info>i</button><span class="panel-info-tip" hidden>…</span>
-  // The note spans the nearest positioned row, so it never runs off a phone's edge.
+  // The note spans the nearest positioned row, so it never runs off a phone's edge. Each of
+  // those rows is block-level whatever its tag: on an inline one, a <label> or a <span>, the
+  // note would only be as wide as the label's words.
   .panel-setting, .panel-setting-label, .panel-field-label, .panel-buttons { position: relative; }
   .panel-info {
     width: 20px; height: 20px; margin-left: 6px; padding: 0; flex: none; vertical-align: 1px;

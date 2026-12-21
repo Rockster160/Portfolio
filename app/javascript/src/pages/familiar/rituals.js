@@ -22,6 +22,7 @@
 
 import Sortable from "../../../arcana/Sortable.min.js";
 import { escapeHtml, escapeAttr, fieldFor, readPayload, stepPhrase, durationRead } from "./ritual_step.js";
+import { confirmDialog } from "./confirm_dialog";
 
 async function apiCall(url, method, body) {
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
@@ -708,7 +709,7 @@ export function initRituals({
       return;
     }
     if (e.target.closest("[data-ritual-remove]")) {
-      if (!window.confirm(`Delete "${ritual.name}"?`)) return;
+      if (!(await confirmDialog(`Delete "${ritual.name}"?`, { ok: "Delete", danger: true }))) return;
       try {
         await apiCall(`${indexUrl}/${ritual.id}`, "DELETE");
         rituals = rituals.filter((r) => r.id !== ritual.id);

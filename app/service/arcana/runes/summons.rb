@@ -18,12 +18,12 @@ class Arcana::Runes::Summons < Arcana::Runes::Base
   #   #text(String:"Question Text" BR "Default" String)
   #   #duration(String:"Question Text" BR "Default" String)
   #   #textarea(String:"Question Text" BR "Default" String)
-  #   #search(String:"Question Text" BR String:"Search" BR String?:"Title" BR String?:"Detail" BR Boolean?:"Several" Boolean?:"Free text")
+  #   #search(String:"Question Text" BR String:"Search" BR String?:"Title" BR String?:"Detail" BR Boolean?:"Several" Boolean?:"Free text" BR Any?:"Default")
   #   #number(String:"Question Text" BR "Default" Numeric? "Min" Numeric? "Max" Numeric? "Step" Numeric?)
   #   #checkbox(String:"Question Text" BR "Default" Boolean)
   #   #choices(String:"Question Text" content(String))
   #   #select(String:"Question Text" content(String) "Default" String?)
-  #   #chips(String:"Question Text" content(String) "Default" String? BR "Colors" Hash?)
+  #   #chips(String:"Question Text" content(String) "Default" String? BR "Colors" Hash? BR Boolean?:"Optional")
   #   #scale(String:"Question Text" BR Numeric?:"Min" Numeric?:"Max" Numeric?:"Default" BR Boolean?:"Only if moved")
   #   #toggles(String:"Question Text" content(String) BR "Colors" Hash? BR "Labels" Hash?)
   #   #date(String:"Question Text" BR "Default" Date?)
@@ -216,14 +216,18 @@ class Arcana::Runes::Summons < Arcana::Runes::Base
   # A select for a few short options, drawn as tappable chips. `colors` maps a
   # choice to the color it lights up in; see SummonsChips for the ones it knows
   # without being told.
-  def chips(text, options, default=nil, colors={})
+  #
+  # `optional` lets it go unanswered: no chip has to be picked, and tapping the
+  # picked one again clears it.
+  def chips(text, options, default=nil, colors={}, optional=false) # rubocop:disable Style/OptionalBooleanParameter -- Arcana arguments are positional
     {
       type:     :chips,
       question: text,
       choices:  listed(options),
       default:  default,
       colors:   ::SummonsChips.colors(listed(options), colors),
-    }
+      optional: (true if @casting.transmute(optional, :Boolean)),
+    }.compact
   end
 
   # A minutes value the person may type in whatever shape it comes out of their
@@ -250,7 +254,8 @@ class Arcana::Runes::Summons < Arcana::Runes::Base
   # whatever is typed. Title and Detail are markdown drawn per result with
   # {field} filled from the record; the title is also what stays in the box.
   # Answers { id, title }, or a list of them with `several`. See SummonsSearch.
-  def search(text, query, title=nil, detail=nil, several=false, free_text=false) # rubocop:disable Style/OptionalBooleanParameter -- Arcana arguments are positional
+  # `default` is what it opens holding: a record, its id, or { id, title }.
+  def search(text, query, title=nil, detail=nil, several=false, free_text=false, default=nil) # rubocop:disable Style/OptionalBooleanParameter,Metrics/ParameterLists -- Arcana arguments are positional
     {
       type:      :search,
       question:  text,
@@ -259,6 +264,7 @@ class Arcana::Runes::Summons < Arcana::Runes::Base
       detail:    detail.presence,
       multiple:  (true if @casting.transmute(several, :Boolean)),
       free_text: (true if @casting.transmute(free_text, :Boolean)),
+      default:   search_default(default),
     }.compact
   end
 
@@ -303,6 +309,15 @@ class Arcana::Runes::Summons < Arcana::Runes::Base
   end
 
   private
+
+  def search_default(value)
+    case value
+    when nil, "" then nil
+    when ::ActiveRecord::Base then { id: value.id, title: value.try(:name).to_s }
+    when ::Hash then value.to_h.symbolize_keys.slice(:id, :title).presence
+    else { id: value, title: "" }
+    end
+  end
 
   # The choices a question offers. A list built ahead of time arrives inside a
   # content block as one entry of its own, so it is opened back out.

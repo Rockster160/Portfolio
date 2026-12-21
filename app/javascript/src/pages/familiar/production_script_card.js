@@ -10,6 +10,7 @@
 // script each time the message is sent - so a press here does nothing to the
 // card itself. The server repaints every card for the script once it changes.
 import { escapeAttr, escapeHtml } from "./markdown";
+import { confirmDialog } from "./confirm_dialog";
 
 async function post(scriptId, verb) {
   const csrfMeta = document.querySelector('meta[name="csrf-token"]');
@@ -106,7 +107,7 @@ export function renderProductionScriptCard(bodyEl, message) {
   els.forEach((el) => {
     el.addEventListener("click", async () => {
       const verb = el.dataset.scriptVerb;
-      if (verb === "approve" && !window.confirm(approveQuestion(script))) return;
+      if (verb === "approve" && !(await confirmDialog(approveQuestion(script), { ok: "Run it" }))) return;
 
       els.forEach((other) => {
         other.disabled = true;

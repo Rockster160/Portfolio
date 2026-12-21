@@ -279,6 +279,18 @@ RSpec.describe "Familiar summons talents" do
       expect(form.summary_lines(response)).to eq(["Who did it?: Chelsea"])
     end
 
+    it "lets an optional row of chips go unanswered" do
+      summons = make_summons(question: "Add Box", options: [
+        { "type" => "chips", "question" => "Container", "choices" => ["Small Cosco Bin"], "optional" => true },
+        { "type" => "chips", "question" => "Who?", "choices" => %w[A B] },
+      ])
+      form = form_for(summons)
+
+      expect(form.form_fields.pluck(:required)).to eq([false, true])
+      expect(form.needs_value).to eq(["Who?"])
+      expect(form.build_response({ "Container" => "", "Who?" => "A" })).to eq("Container" => "", "Who?" => "A")
+    end
+
     it "reports a summons whose options are not a question list as unanswerable" do
       summons = make_summons(question: "Legacy", options: { "some" => "hash" })
 

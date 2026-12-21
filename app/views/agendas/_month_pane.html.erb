@@ -1,0 +1,75 @@
+<%# Month: the server draws the requested month's weeks; agenda/month_view.js fills the cells
+    and agenda_cal.js the all-day banners, both from AgendaStore. On a phone agenda_cal.js stacks
+    the months before and after it into one continuous scroll. %>
+<% prev_month = (month - 1.month).strftime("%Y-%m") %>
+<% next_month = (month + 1.month).strftime("%Y-%m") %>
+<div class="agenda-pane agenda-cal-page agenda-cal-month-page"
+     data-view="month"
+     data-current-date="<%= month.iso8601 %>"
+     data-today="<%= Date.current.iso8601 %>"
+     <%= "hidden" if hidden %>>
+  <%= render "agendas/toolbar",
+    view:       :month,
+    title:      month.strftime("%b %Y"),
+    step:       "month",
+    prev_href:  cal_month_path(month: prev_month),
+    today_href: cal_month_path,
+    next_href:  cal_month_path(month: next_month),
+    off_today:  month != Date.current.beginning_of_month,
+    agendas:    (agendas unless hidden) %>
+
+  <div class="cal-month-grid" data-month-start="<%= first_visible.iso8601 %>" data-month-end="<%= last_visible.iso8601 %>">
+    <div class="cal-month-weekdays">
+      <% (0..6).each do |offset| %>
+        <div class="cal-month-weekday-head"><%= (first_visible + offset.days).strftime("%a") %></div>
+      <% end %>
+    </div>
+
+    <%# `.cal-month-stack` is the scrolling region. Desktop holds exactly one `.cal-month-block`;
+        a phone stacks the months around it (agenda_cal.js). The down loader marks where months
+        are appended; earlier ones go before the first block. %>
+    <div class="cal-month-stack" data-month-stack>
+      <div class="cal-month-block"
+           data-month-block
+           data-month-iso="<%= month.strftime("%Y-%m") %>"
+           data-block-start="<%= first_visible.iso8601 %>"
+           data-block-end="<%= last_visible.iso8601 %>">
+        <div class="cal-month-block-header" data-block-header aria-hidden="true"><%= month.strftime("%B %Y") %></div>
+
+        <% (first_visible..last_visible).each_slice(7) do |week| %>
+          <%# A week row: its 7 day cells, and above them a layer agenda_cal.js lays the all-day
+              banners on. `has-month-start` marks the row holding the 1st, which draws the
+              month divider on a phone. %>
+          <% has_month_start = week.any? { |d| d.day == 1 && d.month == month.month } %>
+          <div class="cal-month-row <%= "has-month-start" if has_month_start %>"
+               data-row-start="<%= week.first.iso8601 %>"
+               data-row-end="<%= week.last.iso8601 %>">
+            <div class="cal-month-row-banners" data-row-banners aria-hidden="true"></div>
+            <% week.each do |day| %>
+              <% in_month = (day.month == month.month) %>
+              <div class="cal-month-cell <%= "is-today" if day == Date.current %> <%= "other-month" unless in_month %>"
+                   data-date="<%= day.iso8601 %>"
+                   data-weekday="<%= day.wday %>"
+                   role="button"
+                   tabindex="0">
+                <div class="cal-month-cell-head">
+                  <% if day.day == 1 %>
+                    <span class="cal-month-cell-month-label" aria-hidden="true"><%= day.strftime("%b") %></span>
+                  <% end %>
+                  <span class="cal-month-day-num"><%= day.day %></span>
+                </div>
+                <div class="cal-month-cell-items" data-items-container></div>
+                <span class="cal-month-overflow hidden" aria-hidden="true"></span>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+
+      <div class="cal-month-loader" data-month-loader="down" aria-hidden="true"></div>
+    </div>
+
+    <%# Filled from the store on every render; agenda_cal.js lays the banners out from these. %>
+    <div class="cal-month-allday-seeds hidden" data-month-allday-seeds></div>
+  </div>
+</div>

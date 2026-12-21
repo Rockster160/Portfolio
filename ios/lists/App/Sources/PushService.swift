@@ -116,9 +116,8 @@ enum DeviceSync {
     do {
       let settings = try await APIClient.shared.patch("api/ios/device", body: body, as: Settings.self)
       SharedStore.save(settings.features.sorted(), key: SharedStore.Key.features)
-      if let darkMode = settings.darkMode {
-        SharedStore.defaults.set(darkMode, forKey: SharedStore.Key.darkMode)
-      }
+      // None for an account that follows the device.
+      SharedStore.defaults.set(settings.darkMode, forKey: SharedStore.Key.darkMode)
       if let opensTo = settings.preferences?.opensTo {
         OpensTo.setting = opensTo
       }

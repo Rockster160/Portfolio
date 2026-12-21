@@ -18,15 +18,33 @@ RSpec.describe AgendaDemo do
     family = lulu.agendas.find_by(name: AgendaDemo::FAMILY_CALENDAR)
     expect(family.shared_users.map(&:username)).to match_array(AgendaDemo::FAMILY)
     expect(family.shared_users.map(&:email)).to all(be_nil)
-    today = Time.zone.parse("2026-12-20 00:00 America/Denver")
-    expect(family.agenda_items.where(start_at: today..(today + 1.day)).pluck(:name)).to include("Pancake breakfast")
-    expect(family.agenda_items.maximum(:start_at)).to be > 5.weeks.from_now
+    expect(family.agenda_items.maximum(:start_at)).to be > 3.months.from_now
+    expect(family.agenda_items.minimum(:start_at)).to be < 3.months.ago
+    starts = family.agenda_schedules.pluck(:starts_on)
+    expect(starts.uniq.size).to eq(starts.size)
+    expect(starts).to all(be < Date.new(2026, 12, 1))
+    still_going = family.agenda_schedules.select { |series| series.until_on.nil? || series.until_on.future? }
+    expect(still_going.size).to be > 3
+    expect(family.agenda_schedules.find_by(name: "Farmers market").until_on).to be_past
 
     waiting = AgendaInvitation.where(user: lulu, status: :needs_action)
     expect(waiting).to all(have_attributes(agenda_item: have_attributes(start_at: be > Time.current.beginning_of_day)))
     expect(waiting.count).to be >= 5
     expect(AgendaInvitation.where(user: lulu, status: :accepted)).to exist
     expect(CalendarWelcomeWorker).not_to have_received(:perform_async)
+  end
+
+  it "turns single events from the first version of the demo into series", :aggregate_failures do
+    demo.refresh!
+    family = lulu.agendas.find_by(name: AgendaDemo::FAMILY_CALENDAR)
+    family.agenda_schedules.find_by(name: "Soccer practice").destroy!
+    2.times { |week| create(:agenda_item, agenda: family, name: "Soccer practice", start_at: week.weeks.from_now) }
+
+    said = described_class.new(password: password).refresh!
+
+    expect(said).to include("WROTE Soccer practice as a series in place of 2 single events")
+    expect(family.agenda_items.where(name: "Soccer practice", agenda_schedule_id: nil)).to be_empty
+    expect(family.agenda_schedules.where(name: "Soccer practice").count).to eq(1)
   end
 
   it "adds nothing the second time" do

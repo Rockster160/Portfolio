@@ -21,6 +21,12 @@ RSpec.describe "Familiar form chips" do
   end
 
   it "posts the chip that was tapped" do
-    expect(result["posted"].sole["body"]["form"]).to eq("Who did it?" => "Alchemibluum")
+    expect(result["posted"].first["body"]["form"]).to eq("Who did it?" => "Alchemibluum")
+  end
+
+  it "lets go of the picked chip when none has to be picked and it's tapped again" do
+    expect(result["pickedBefore"]).to be(true)
+    expect(result["unpicked"]).to be(true)
+    expect(result["posted"].second["body"]["form"]).to eq("Container" => "")
   end
 end

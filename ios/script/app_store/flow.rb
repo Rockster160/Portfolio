@@ -1,5 +1,6 @@
 require "fileutils"
 require "json"
+require "net/http"
 require_relative "config"
 require_relative "connect"
 require_relative "wizard"
@@ -33,6 +34,9 @@ module AppStore
     MEMBERSHIP = "https://developer.apple.com/account#MembershipDetailsCard".freeze
     DOWNLOADS = File.expand_path("~/Downloads")
     JUST_DOWNLOADED = 30 * 60
+    # What the site keeps about each app: the link its invites hand out, when its TestFlight
+    # build ends (Api::V1::AppInstallsController).
+    SITE_API = "https://ardesian.com/api/v1/app_installs".freeze
 
     attr_reader :config
 
@@ -131,6 +135,46 @@ module AppStore
     end
 
     private
+
+    def give_site_link(url)
+      done("The site's invites carry it") if tell_site(:link, url: url)
+    end
+
+    # Apple ends every TestFlight build 90 days after its upload; the site warns two weeks before,
+    # and each newer build or App Store release takes the warning back.
+    def report_expiry(build)
+      ends = build&.dig(:attributes, :expirationDate)
+      return if ends.nil?
+
+      date = Time.parse(ends).localtime.strftime("%b %-d")
+      return unless tell_site(:expiry, expires_at: ends)
+
+      done("TestFlight ends this build #{date}; the site warns you before")
+    end
+
+    # PATCHes the site as the admin whose key is ARCANA_API_KEY. True once it took it; a site that
+    # can't be reached is said and passed over, never stopping the run.
+    def tell_site(what, **fields)
+      key = ENV.fetch("ARCANA_API_KEY", nil)
+      if key.nil?
+        say("ARCANA_API_KEY isn't set, so the site wasn't told.")
+        return false
+      end
+
+      uri = URI("#{SITE_API}/#{what}")
+      headers = { "Authorization" => "Bearer #{key}", "Accept" => "application/json" }
+      request = Net::HTTP::Patch.new(uri, headers)
+      request.set_form_data(app: config.site_app, **fields)
+      timeouts = { use_ssl: true, open_timeout: 10, read_timeout: 15 }
+      reply = Net::HTTP.start(uri.host, uri.port, **timeouts) { |http| http.request(request) }
+      return true if reply.is_a?(Net::HTTPSuccess)
+
+      say("The site didn't take it (#{reply.code}).")
+      false
+    rescue StandardError => e
+      say("Couldn't reach the site: #{e.message}")
+      false
+    end
 
     def key_ready? = settings[:key_id] && settings[:issuer_id] && File.exist?(key_path)
 

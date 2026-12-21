@@ -302,7 +302,7 @@ cmd_setup() {
     cmd_build
   fi
 
-  say "Installing $app…"
+  say "Installing ${app}…"
   adb install -r "$apk" >/dev/null
 
   say "Making it the home screen, keeping the screen on, charging quietly and going dark…"

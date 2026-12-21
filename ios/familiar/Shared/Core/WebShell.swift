@@ -1,6 +1,8 @@
 #if os(iOS)
 import UIKit
 #endif
+import Combine
+import SwiftUI
 import WebKit
 
 /// The site in a web view, which is every screen the app and the share sheet have. Pages reach the
@@ -111,6 +113,27 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     // flashes up inside it. It says the page is in one of the apps, whichever app that is.
     let source = "window.\(AppPages.nativeGlobal) = \(json); document.documentElement.classList.add('familiar-native');"
     controller.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    controller.addUserScript(WKUserScript(source: Self.themeReporter, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+  }
+
+  /// Tells the app whether the page is dark, as it loads and whenever that changes, so what the
+  /// app draws around it (under the clock, under the home bar) is the same color (PageTheme).
+  /// `data-follows-device` is set by pages whose account follows the phone's own appearance.
+  private static var themeReporter: String {
+    """
+    (function() {
+      var root = document.documentElement, last = null;
+      var report = function() {
+        var state = { dark: root.classList.contains("dark-mode"), followsDevice: root.hasAttribute("data-follows-device") };
+        var key = JSON.stringify(state);
+        if (key === last) return;
+        last = key;
+        window.webkit.messageHandlers["\(AppIdentity.bridgeName)"].postMessage({ name: "pageTheme", args: state });
+      };
+      report();
+      new MutationObserver(report).observe(root, { attributes: true, attributeFilter: ["class", "data-follows-device"] });
+    })();
+    """
   }
 
   /// A page on the site, signed in with the device token the first time so every page after that
@@ -200,8 +223,13 @@ final class WebShell: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMess
     guard let body = message.body as? [String: Any], let name = body["name"] as? String else {
       return (nil, "A message needs a name.")
     }
+    let args = body["args"] as? [String: Any] ?? [:]
+    if name == "pageTheme" {
+      PageTheme.shared.update(dark: args["dark"] as? Bool ?? false, followsDevice: args["followsDevice"] as? Bool ?? true)
+      return (NSNull(), nil)
+    }
     do {
-      let reply = try await bridge(name, body["args"] as? [String: Any] ?? [:])
+      let reply = try await bridge(name, args)
       return (reply ?? NSNull(), nil)
     } catch {
       return (nil, error.localizedDescription)
@@ -355,5 +383,30 @@ private final class WeakHandler: NSObject, WKScriptMessageHandlerWithReply {
   func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
     guard let target else { return (nil, "The page outlived the app.") }
     return await target.userContentController(userContentController, didReceive: message)
+  }
+}
+
+/// Whether the page on screen is dark, as the page itself says (WebShell's theme reporter), so the
+/// app paints what's around the page the same: under the clock, under the home bar, behind a
+/// page still loading.
+@MainActor
+final class PageTheme: ObservableObject {
+  static let shared = PageTheme()
+
+  /// Nil until a page has said.
+  @Published private(set) var dark: Bool?
+  @Published private(set) var followsDevice = true
+
+  func update(dark: Bool, followsDevice: Bool) {
+    if self.dark != dark { self.dark = dark }
+    if self.followsDevice != followsDevice { self.followsDevice = followsDevice }
+  }
+
+  /// The appearance the app takes: the one the account picked, so the clock and the home bar are
+  /// drawn to suit the page. Nil when the account follows the phone, since the web view tells the
+  /// page the app's appearance, and a forced one would stop the page following the phone at all.
+  var scheme: ColorScheme? {
+    guard let dark, !followsDevice else { return nil }
+    return dark ? .dark : .light
   }
 }

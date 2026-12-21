@@ -5,17 +5,22 @@ import WebKit
 struct RootView: View {
   @EnvironmentObject private var model: AppModel
   @Environment(\.colorScheme) private var scheme
+  @ObservedObject private var pageTheme = PageTheme.shared
+
+  /// The page's own colors, so what's around it (under the clock, under the home bar) matches it.
+  private var palette: SitePalette { SitePalette.current(scheme, page: pageTheme.dark) }
 
   var body: some View {
     ZStack {
       WebContainer(webView: model.shell.webView)
       if let cover = model.cover { LaunchCoverView(image: cover) }
     }
-    .background(SitePalette.current(scheme).page.ignoresSafeArea())
+    .background(palette.page.ignoresSafeArea())
     .ignoresSafeArea(edges: .bottom)
+    .preferredColorScheme(pageTheme.scheme)
     .overlay(alignment: .top) {
       if model.cover == nil {
-        LoadingBar(progress: model.progress, color: SitePalette.current(scheme).button)
+        LoadingBar(progress: model.progress, color: palette.button)
       }
     }
   }
