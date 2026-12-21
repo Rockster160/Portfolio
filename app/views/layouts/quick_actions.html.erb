@@ -1,6 +1,7 @@
 <!DOCTYPE html>
-<html style="height: 100%;" class="html-ctr-<%= controller_name %> html-act-<%= action_name %> <%= 'dark-mode' if !@skip_dark_mode && current_user.try(:dark_mode?) %>">
+<html style="height: 100%;" class="html-ctr-<%= controller_name %> html-act-<%= action_name %> <%= dark_mode_class %>">
 <head>
+  <%= render "layouts/device_theme" %>
   <% page_title = content_for(:title) || "Speak" %>
   <% description = content_for(:description) || "Quick actions" %>
   <title><%= page_title %></title>

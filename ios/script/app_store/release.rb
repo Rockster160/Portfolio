@@ -30,10 +30,14 @@ module AppStore
     SCREENSHOT_TYPE = "APP_IPHONE_67".freeze
     SCREENSHOT_SIZES = [[1320, 2868], [1290, 2796], [1260, 2736]].freeze
     UNLISTED = "https://developer.apple.com/support/unlisted-app-distribution/".freeze
+    # Waiting is the default: an unlisted app has to wait for Apple to agree to that before it
+    # goes out, or it's released to everyone.
     RELEASES = [
-      ["Release it on the store right away", "AFTER_APPROVAL"],
       ["Wait for me to release it", "MANUAL"],
+      ["Release it on the store right away", "AFTER_APPROVAL"],
     ].freeze
+    # Apple declines an unlisted request unless the submission's review notes ask for it.
+    UNLISTED_NOTE = "This app is intended for unlisted distribution.".freeze
     REVIEW_FIELDS = [
       [:contactFirstName, "Contact first name"],
       [:contactLastName, "Contact last name"],
@@ -61,6 +65,7 @@ module AppStore
       review_details(version, versions)
       once_on_the_website
       submit(version, build)
+      unlisted_request
     end
 
     private
@@ -81,6 +86,7 @@ module AppStore
         if yes?("Release it on the store now?")
           connect.create(:appStoreVersionReleaseRequests, {}, appStoreVersion: link(waiting))
           done("Released; it reaches the store within a few hours")
+          hand_out_link
         end
         return true
       end
@@ -91,6 +97,14 @@ module AppStore
       step("#{version_string(busy)} is with Apple: #{state(busy).downcase.tr("_", " ")}")
       say(version_page.last)
       true
+    end
+
+    # The store's link takes TestFlight's place in the site's invites and welcome page, and
+    # TestFlight ending its build no longer matters.
+    def hand_out_link
+      tell_site(:expiry, released: true)
+      shown = "https://apps.apple.com/app/id#{app[:id]}"
+      give_site_link(ask("The link to hand out (App Store Connect shows it)", default: shown))
     end
 
     def pick_version(live, editable)
@@ -326,6 +340,8 @@ module AppStore
         [field, ask(question, default: default, secret: field == :demoAccountPassword)]
       }
       attributes[:demoAccountRequired] = true
+      notes = attributes[:notes].to_s
+      attributes[:notes] = "#{notes} #{UNLISTED_NOTE}".strip unless notes.include?(UNLISTED_NOTE)
       if detail
         connect.update(:appStoreReviewDetails, detail[:id], attributes)
       else
@@ -356,6 +372,10 @@ module AppStore
         ],
         website("Pricing and Availability", "distribution/pricing"),
       )
+    end
+
+    # Only once a version is with App Review: Apple declines a request made any sooner.
+    def unlisted_request
       website_step(
         :unlisted,
         [
@@ -381,7 +401,7 @@ module AppStore
     # Each refusal lists what is missing; fixed on the website, it is tried again.
     def submit(version, build)
       step("Submit")
-      current = version.dig(:attributes, :releaseType) || "AFTER_APPROVAL"
+      current = version.dig(:attributes, :releaseType) || "MANUAL"
       release = choose("Once Apple approves it", RELEASES, default: current)
       connect.update(:appStoreVersions, version[:id], { releaseType: release })
       label = "#{version_string(version)} (#{build.dig(:attributes, :version)})"
@@ -398,6 +418,7 @@ module AppStore
       note_changes(:released_through)
       done("#{label} is waiting for review; most take a day or two, and Apple emails each step")
       say(version_page.last)
+      say("Once it's approved, run this again to release it.") if release == "MANUAL"
     end
 
     def send_for_review(version)

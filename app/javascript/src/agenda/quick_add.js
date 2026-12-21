@@ -53,7 +53,7 @@
     //     to `null` so the parser uses its own `now`. When pinned
     //     (`?date=…`), the user explicitly picked that week, so honor it.
     function currentSelectedDateISO() {
-      const root = document.querySelector(".agenda-page");
+      const root = window.AgendaViews?.active() || document.querySelector(".agenda-page");
       if (!root) return null;
       if (root.classList.contains("agenda-cal-month-page")) return null;
       if (root.classList.contains("agenda-cal-week-page")) {

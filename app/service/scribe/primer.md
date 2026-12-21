@@ -34,6 +34,7 @@ Every statement is one line:
 - Strings are double-quoted and interpolate `#{varname}`.
 - `# ` at the start of a line comments the statement out. `## text` is a note. Never put an apostrophe in a `##` note: the parser pairs it with the next one and silently skips everything between.
 - `*name = ...` also shows the value in the run's output.
+- In the schema, a bare quoted word in a signature is a label the editor shows between inputs, never an argument: `#ternary(Boolean|Any " ? " Any " : " Any)` is written `Universal.ternary(cond, yes, no)`, and `#and(Any "&&" Any)` is `Boolean.and(a, b)`. A bracketed list (`["==" "!=" ">"]`) is a real argument, one of those values.
 
 Conditionals and loops, laid out the way their spells lay them out:
 

@@ -12,6 +12,8 @@ module AppStore
     # How often and how long to look for the uploaded build being processed.
     LOOK_EVERY = 30
     LOOK_FOR = 90 * 60
+    # A line this often while nothing changes, so a long wait doesn't look stuck.
+    STILL_WAITING = 5 * 60
     FINISHED = %w[VALID FAILED INVALID].freeze
     # What xcodebuild says when Apple won't take the API key for signing.
     KEY_REFUSED = "Authentication failed".freeze
@@ -56,10 +58,15 @@ module AppStore
       say("Usually 5 to 30 minutes. Stopping here loses nothing: the build carries on at Apple.")
       deadline = Time.now + LOOK_FOR
       seen = nil
+      said_at = nil
       loop do
         build = find(number, version)
         state = build&.dig(:attributes, :processingState) || "UPLOADED"
-        say("#{Time.now.strftime("%-I:%M")} #{state.downcase.tr("_", " ")}") if state != seen
+        if state != seen || Time.now - said_at >= STILL_WAITING
+          still = state == seen ? "still " : ""
+          say("#{Time.now.strftime("%-I:%M")} #{still}#{state.downcase.tr("_", " ")}")
+          said_at = Time.now
+        end
         seen = state
         return build if state == "VALID"
         if FINISHED.include?(state)

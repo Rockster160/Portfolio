@@ -342,14 +342,6 @@ body.ctr-agendas {
   min-height: 100vh;
   box-sizing: border-box;
 
-  .agenda-page-header {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin: 2px 0 8px;
-  }
-
-  .agenda-page-back,
   .agenda-page-cog {
     color: inherit;
     opacity: 0.55;
@@ -419,16 +411,6 @@ body.ctr-agendas {
     }
   }
 
-  .agenda-page-title {
-    flex: 1;
-    margin: 0 8px;
-    font-size: 18px;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   // Overrides the global `button` rule in forms.scss.
   .agenda-add-btn {
     box-sizing: border-box;
@@ -485,22 +467,6 @@ body.ctr-agendas {
     }
   }
 
-  .agenda-jump-row {
-    display: flex;
-    justify-content: center;
-    margin: 0 0 6px;
-  }
-  .agenda-jump-today {
-    font-size: 12px;
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.08);
-    color: inherit;
-    text-decoration: none;
-    &:hover {
-      background: rgba(255, 255, 255, 0.14);
-    }
-  }
 
   .agenda-error {
     background: rgba(255, 90, 90, 0.12);
@@ -2883,9 +2849,12 @@ body.ctr-agendas {
   max-width: 1100px;
 }
 
+// A segmented control: the track and its edge read on both themes, so the
+// views not chosen still look like something to tap.
 .cal-view-toggle {
   display: inline-flex;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(28, 42, 58, 0.18);
+  background: rgba(28, 42, 58, 0.06);
   border-radius: 999px;
   overflow: hidden;
   margin: 0 auto 14px;
@@ -2896,12 +2865,17 @@ body.ctr-agendas {
   justify-content: center;
 }
 
+html.dark-mode .cal-view-toggle {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .cal-toggle-btn {
   padding: 6px 16px;
   font-size: 12px;
   color: inherit;
   text-decoration: none;
-  opacity: 0.55;
+  opacity: 0.8;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -2915,8 +2889,12 @@ body.ctr-agendas {
 
   &:hover:not(.active) {
     opacity: 1;
-    background: rgba(255, 255, 255, 0.04);
+    background: rgba(28, 42, 58, 0.06);
   }
+}
+
+html.dark-mode .cal-toggle-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .cal-grid {

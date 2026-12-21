@@ -1,7 +1,4 @@
-<% content_for :title, "Agenda Support" %>
-<div class="wide-container legal-page">
-  <%= render "index/agenda_back" %>
-  <h1>Agenda Support</h1>
+<%= render layout: "index/legal", locals: { title: "Agenda Support" } do %>
 
   <p>
     Agenda is the iPhone app for a shared family calendar on ardesian.com, from Ardesian.
@@ -58,4 +55,4 @@
   <p>
     See <%= link_to "Agenda's Privacy Policy", agenda_privacy_policy_path %>.
   </p>
-</div>
+<% end %>

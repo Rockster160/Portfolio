@@ -19,88 +19,76 @@
 (function () {
   if (typeof window === "undefined") return;
 
+  // Day and the 7-day list are both panes of the Agenda app's page (agenda/views.js), so both are
+  // here, one showing. A hidden one is set up the first time it's shown, and brought to the
+  // address each time after.
   document.addEventListener("DOMContentLoaded", () => {
-    const root = document.querySelector(".agenda-day-page, .agenda-week-page");
-    if (!root) return;
+    const roots = Array.from(document.querySelectorAll(".agenda-day-page, .agenda-week-page"));
+    if (!roots.length) return;
     if (!window.AgendaStore || !window.AgendaSync || !window.AgendaItemRenderer) return;
-    init(root);
-  });
 
-  function init(root) {
-    // The service worker's shell cache is keyed on pathname (not the
-    // full URL), and its revalidate step writes whichever dated variant
-    // came back last. So `/agenda?date=X` can be served from a cached
-    // shell that was baked for a different date — the URL is right,
-    // `root.dataset.currentDate` is wrong, and the whole page renders
-    // for yesterday's date. Reconcile from the URL BEFORE the first
-    // render so the first paint matches what the user asked for.
-    syncDateFromURL(root);
-    // After the URL has had its say: an unpinned shell may still be baked for
-    // a day that has since gone by.
-    reconcileToday(root);
-    // Toggle-tabs are static links on the server (day_path, week_path,
-    // cal_month_path) with no date param. Rewriting them here means a
-    // click on any tab carries the currently-selected date across to
-    // the next view instead of jumping back to today.
-    rewriteToggleLinks(root);
+    const showing = () => roots.filter((root) => !root.hidden);
     window.AgendaStore.hydrateFromLocal();
     window.AgendaStore.subscribe((reason) => {
-      if (reason === "hydrate") return; // already painted below
-      render(root);
+      if (reason === "hydrate") return; // painted as each pane is shown
+      showing().forEach(render);
     });
     window.AgendaSync.subscribeMonitor();
     window.AgendaSync.installResumeTriggers();
-    window.AgendaSync.boot().then(() => render(root));
-    render(root);
-    installNavInterception(root);
-    installDateWatch(root);
-    window.addEventListener("popstate", () => {
-      const params = new URLSearchParams(window.location.search);
-      const dateISO = params.get("date") || todayISO();
-      renderForDate(root, dateISO);
+    window.AgendaSync.boot().then(() => showing().forEach(render));
+    // No cold-start blocking indicator — empty sections show their "Nothing scheduled" hint
+    // while the first sync lands, and any sync in flight shows in `.agenda-pending-badge`.
+    window.__refreshAgendaList = () => showing().forEach(render);
+    // The 3am rollover in agenda.js (applyDateRoll) snaps the showing pane to the new today.
+    window.__agendaJumpToToday = () => showing().forEach(jumpToToday);
+
+    roots.forEach((root) => {
+      root.addEventListener("agenda:shown", () => showFromURL(root));
+      if (!root.hidden) showFromURL(root);
     });
-    // No cold-start blocking indicator — empty sections naturally show
-    // their "Nothing scheduled" empty hint while the first sync lands
-    // (sub-second window in practice). Any in-flight sync state lives
-    // subtly in `.agenda-pending-badge` (header).
-    window.__refreshAgendaList = () => render(root);
+  });
 
-    // Snap the current list view to fresh "today", used by the 3am
-    // rollover machinery in agenda.js (applyDateRoll) and by any caller
-    // that needs to force a today-refresh. Only rewrites the URL when
-    // the view is currently unpinned — a `?date=` deep-link stays
-    // pinned; the caller (scheduleAutoDateAdvance) already guards on
-    // that, but we double-check here so this hook is safe to call from
-    // anywhere.
-    window.__agendaJumpToToday = () => {
-      const today = todayISO();
-      const params = new URLSearchParams(window.location.search);
-      if (!params.has("date")) {
-        const path = root.classList.contains("agenda-day-page") ? "/agenda" : "/agenda/week";
-        const url = new URL(path, window.location.origin);
-        if (window.location.pathname + window.location.search !== url.pathname) {
-          history.pushState(null, "", url.href);
-        }
+  function showFromURL(root) {
+    if (!root.hasAttribute("data-list-bound")) {
+      root.setAttribute("data-list-bound", "");
+      installNavInterception(root);
+      installDateWatch(root);
+      window.AgendaViews?.register(root, { jumpToDate: (epochSec) => jumpToDate(root, epochSec) });
+    }
+    // The service worker keeps one copy of the page per path, whatever its `?date=`, and a pane
+    // shown again holds whatever day it was left on: the address decides the day before the
+    // first paint.
+    syncDateFromURL(root);
+    reconcileToday(root);
+    render(root);
+  }
+
+  function basePath(root) {
+    return root.classList.contains("agenda-day-page") ? "/agenda" : "/agenda/week";
+  }
+
+  // Snap to a fresh "today". Only rewrites the address when the view is unpinned: a `?date=`
+  // deep link stays where it was put.
+  function jumpToToday(root) {
+    const today = todayISO();
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("date")) {
+      const url = new URL(basePath(root), window.location.origin);
+      if (window.location.pathname + window.location.search !== url.pathname) {
+        history.pushState(null, "", url.href);
       }
-      renderForDate(root, today);
-    };
+    }
+    renderForDate(root, today);
+  }
 
-    // Jump to the date of a freshly-created event so the user can see
-    // what they just made. Accepts epoch seconds. Used by the quick-add
-    // and advanced-add submit paths via `window.__agendaJumpToDate`.
-    window.__agendaJumpToDate = (epochSec) => {
-      if (!epochSec) return;
-      const d = new Date(Number(epochSec) * 1000);
-      const isoDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-      const path = root.classList.contains("agenda-day-page") ? "/agenda" : "/agenda/week";
-      const url = new URL(`${path}?date=${isoDate}`, window.location.origin);
-      // No-op if we're already on the same date — saves a redundant
-      // re-render. Same-date check uses the root's stamped current
-      // date, which matches whatever `renderForDate` last set.
-      if (root.dataset.currentDate === isoDate) return;
-      history.pushState(null, "", url.href);
-      renderForDate(root, isoDate);
-    };
+  // Shows the day of a freshly made event so it can be seen. Takes epoch seconds.
+  function jumpToDate(root, epochSec) {
+    if (!epochSec) return;
+    const d = new Date(Number(epochSec) * 1000);
+    const isoDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (root.dataset.currentDate === isoDate) return;
+    history.pushState(null, "", `${basePath(root)}?date=${isoDate}`);
+    renderForDate(root, isoDate);
   }
 
   // If the URL carries a `?date=YYYY-MM-DD` that disagrees with the
@@ -115,32 +103,6 @@
     renderForDate(root, urlDate);
   }
 
-  // Stamp the currently-selected date onto every view-toggle link so
-  // switching between day/week/month carries the date across. Server
-  // renders these with plain paths (no query params) because the shell
-  // is meant to be view-agnostic; we rewrite here now that we know the
-  // current view's date.
-  function rewriteToggleLinks(root) {
-    const currentDate = root.dataset.currentDate;
-    if (!currentDate) return;
-    const monthISO = currentDate.slice(0, 7);
-    root.querySelectorAll(".cal-toggle-btn").forEach((link) => {
-      const href = link.getAttribute("href");
-      if (!href) return;
-      try {
-        const url = new URL(href, window.location.origin);
-        if (url.pathname === "/agenda" || url.pathname === "/agenda/week") {
-          url.searchParams.set("date", currentDate);
-        } else if (url.pathname === "/agenda/month") {
-          url.searchParams.set("month", monthISO);
-        } else {
-          return;
-        }
-        link.setAttribute("href", url.pathname + url.search);
-      } catch (_) { /* leave bad hrefs alone */ }
-    });
-  }
-
   // Same-view nav (prev/next day, "Jump to Today") is pure client-side:
   // update the URL, re-stamp date data attributes on root + sections, then
   // re-render from AgendaStore. Cross-view links (.cal-toggle-btn) hit
@@ -150,6 +112,7 @@
   // so the URL changed but the page stayed pinned on today.
   function installNavInterception(root) {
     root.addEventListener("click", (e) => {
+      if (e.defaultPrevented) return;
       const link = e.target.closest(
         ".date-nav.prev, .date-nav.next, .agenda-jump-today"
       );
@@ -182,38 +145,30 @@
     // hidden even when the visible range now covers the new today.
     root.dataset.today = todayISO();
 
-    const dateLabel = root.querySelector(".agenda-date-bar .date-label");
-    if (dateLabel) {
-      dateLabel.textContent = labelFor(dateISO);
-    }
-
     const isDayView = root.classList.contains("agenda-day-page");
-    const basePath = isDayView ? "/agenda" : "/agenda/week";
+    const title = root.querySelector(".cal-toolbar-title");
+    if (title) title.textContent = isDayView ? dayTitle(dateISO) : listTitle(dateISO);
+
+    const path = basePath(root);
     // Day view steps by 1; week view steps by 7 (jumping a whole week at
     // a time matches the visible content — clicking prev/next on a
     // week-list view should not leave 6 of 7 days unchanged on screen).
     const stride = isDayView ? 1 : 7;
     const prevLink = root.querySelector(".date-nav.prev");
     const nextLink = root.querySelector(".date-nav.next");
-    if (prevLink) prevLink.setAttribute("href", `${basePath}?date=${addDays(dateISO, -stride)}`);
-    if (nextLink) nextLink.setAttribute("href", `${basePath}?date=${addDays(dateISO, +stride)}`);
+    if (prevLink) prevLink.setAttribute("href", `${path}?date=${addDays(dateISO, -stride)}`);
+    if (nextLink) nextLink.setAttribute("href", `${path}?date=${addDays(dateISO, +stride)}`);
 
     const today = todayISO();
     updateJumpRow(root, dateISO, today);
 
-    // Sections: section-today is offset 0, section-tomorrow is offset 1
-    // for day view; week view uses offsets 0..7. Stamp data-date on each
-    // and update the header label.
-    const dayViewLabels = (offset) => {
-      if (dateISO === today) return offset === 0 ? "Today" : "Tomorrow";
+    // Each section's day and heading, as AgendasHelper#agenda_section_label draws them: Today
+    // and Tomorrow while the view starts today, the day's name otherwise.
+    const sectionLabel = (offset) => {
       const d = addDays(dateISO, offset);
-      return d === today ? "Today" : labelFor(d, /* short */ true);
-    };
-    const weekViewLabels = (offset) => {
-      const d = addDays(dateISO, offset);
-      if (offset === 0 && dateISO === today) return "Today";
-      if (offset === 1 && dateISO === today) return "Tomorrow";
-      return labelFor(d, /* short */ true);
+      if (d === today) return "Today";
+      if (dateISO === today && offset === 1) return "Tomorrow";
+      return labelFor(d);
     };
 
     root.querySelectorAll(".agenda-section[data-section-day]").forEach((section) => {
@@ -223,7 +178,7 @@
       section.dataset.date = sectionDate;
       const labelEl = section.querySelector(".section-header");
       if (labelEl) {
-        labelEl.textContent = isDayView ? dayViewLabels(offset) : weekViewLabels(offset);
+        labelEl.textContent = sectionLabel(offset);
       }
     });
 
@@ -237,8 +192,7 @@
   // background — so the question is asked again on every resume rather than
   // only when something here was clicked.
   function updateJumpRow(root, dateISO, today) {
-    const jumpRow = root.querySelector(".agenda-jump-row");
-    if (jumpRow) jumpRow.classList.toggle("hidden", dateISO === today);
+    root.querySelector(".cal-today-btn")?.classList.toggle("is-off-today", dateISO !== today);
   }
 
   // A view carrying no `?date=` is the UNPINNED one, and it means "today" —
@@ -267,7 +221,7 @@
   // left: a tab switch, a home-screen resume, or a back/forward cache
   // restore. All three are idempotent, so overlapping ones cost nothing.
   function installDateWatch(root) {
-    const check = () => reconcileToday(root);
+    const check = () => { if (!root.hidden) reconcileToday(root); };
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);
     document.addEventListener("visibilitychange", () => {
@@ -289,11 +243,26 @@
     return `${y}-${m}-${dd}`;
   }
 
-  function labelFor(dateISO, short) {
+  // The same titles AgendasHelper draws: "Mon, Dec 21", with the year once it isn't this one,
+  // and the list's first and last day.
+  function dayTitle(dateISO) {
     const d = new Date(`${dateISO}T12:00:00`);
-    return d.toLocaleDateString(undefined, short
-      ? { weekday: "long", month: "short", day: "numeric" }
-      : { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    const options = { weekday: "short", month: "short", day: "numeric" };
+    if (d.getFullYear() !== new Date().getFullYear()) options.year = "numeric";
+    return d.toLocaleDateString(undefined, options);
+  }
+
+  function listTitle(dateISO) {
+    const first = new Date(`${dateISO}T12:00:00`);
+    const last = new Date(`${addDays(dateISO, 7)}T12:00:00`);
+    const lastOptions = last.getMonth() === first.getMonth() ? { day: "numeric" } : { month: "short", day: "numeric" };
+    return `${first.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${last.toLocaleDateString(undefined, lastOptions)}`;
+  }
+
+  // A section's heading: "Tuesday, Dec 22", as AgendasHelper#agenda_section_label draws it.
+  function labelFor(dateISO) {
+    const d = new Date(`${dateISO}T12:00:00`);
+    return d.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
   }
 
   function render(root) {
@@ -498,6 +467,10 @@
   }
 
   // ---------- date helpers ----------
+
+  function pad(n) {
+    return String(n).padStart(2, "0");
+  }
 
   function midnightEpoch(dateISO) {
     const d = new Date(`${dateISO}T00:00:00`);

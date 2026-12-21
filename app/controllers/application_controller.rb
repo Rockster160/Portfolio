@@ -7,7 +7,7 @@ class ApplicationController < ActionController::Base
     !current_user&.perma_safe?
   } # Hack- skip CSRF for trusted household members (User::PERMA_SAFE_IDS)
   helper_method :current_user, :user_signed_in?, :guest_account?, :impersonating?, :impersonator,
-    :feature?, :viewing_app, :agenda_app?
+    :feature?, :viewing_app, :agenda_app?, :dark_mode_class, :follows_device_theme?
 
   # skip_before_action :pretty_logit # Defined by gem
   # before_action :pretty_logit, if: -> { user_signed_in? } # Only log for signed in users
@@ -36,6 +36,18 @@ class ApplicationController < ActionController::Base
   end
 
   private
+
+  # The page's theme. An account that has picked Light or Dark gets it from the server; one that
+  # hasn't, and anyone signed out, follows the device (`layouts/_device_theme`).
+  def dark_mode_class
+    return if @skip_dark_mode
+
+    :"dark-mode" if @force_dark_mode || current_user&.dark_mode
+  end
+
+  def follows_device_theme?
+    !@skip_dark_mode && !@force_dark_mode && current_user&.dark_mode.nil?
+  end
 
   # A signed-out visitor holds what guests hold.
   def feature?(flag)

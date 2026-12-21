@@ -19,4 +19,17 @@ class Api::V1::AppInstallsController < Api::V1::BaseController
   rescue ArgumentError => e
     render json: { message: e.message }, status: :unprocessable_entity
   end
+
+  # When an app's TestFlight build ends, from its bin/testflight, or `released` from its
+  # bin/release, after which it doesn't matter. See AppDevices::BuildExpiry.
+  def expiry
+    return head(:forbidden) unless current_user.admin?
+    return head(:not_found) unless AppDevice::APPS.key?(params[:app].to_s.to_sym)
+
+    expiry = AppDevices::BuildExpiry.new(current_user, params[:app])
+    params[:released].present? ? expiry.released! : expiry.uploaded!(params[:expires_at])
+    render json: { app: params[:app], expires_at: expiry.current&.iso8601 }
+  rescue ArgumentError => e
+    render json: { message: e.message }, status: :unprocessable_entity
+  end
 end

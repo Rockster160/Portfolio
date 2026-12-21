@@ -1,7 +1,13 @@
 // Agenda's settings pages: a calendar's name and color, and the account's
-// email. Each saves as it changes, greyed out until the server answers, and a
+// email and appearance. Each saves as it changes, greyed out until the server answers, and a
 // refused change goes back to what was saved. Inside the app, signing out or
 // deleting the account signs the app out, which takes it back to its login.
+// Blank is "Match device".
+function showTheme(choice) {
+  const dark = choice === "" ? window.matchMedia("(prefers-color-scheme: dark)").matches : choice === "true"
+  document.documentElement.classList.toggle("dark-mode", dark)
+}
+
 $(document).ready(function() {
   if (document.querySelector("[data-agenda-account-deleted]")) {
     if (FamiliarApp.native()) FamiliarApp.call("signOut")
@@ -35,6 +41,7 @@ $(document).ready(function() {
         saved = reply[field] ?? value
         input.value = saved
         if (field === "name" && title) title.textContent = saved
+        if (field === "dark_mode") showTheme(saved)
       }).catch(function(error) {
         input.value = saved
         addFlashAlert(error.message)

@@ -33,3 +33,18 @@
     font-size: 14px;
   }
 }
+
+// In one of the apps the page sits under the app's own top bar, which carries the title, so the
+// text starts right below it. The panel styles zero every heading's and paragraph's margin, so
+// the spacing a long read needs comes back here.
+.panel-app .legal-in-app {
+  padding: 0 4px;
+  color: var(--panel-text-2);
+
+  h2 { margin: 28px 0 8px; font-size: 19px; font-weight: 700; color: var(--panel-text); }
+  h3 { margin: 18px 0 4px; color: var(--panel-text); }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  a { color: var(--panel-accent); }
+  .legal-updated { margin: 0 0 14px; }
+}

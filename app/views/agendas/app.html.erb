@@ -1,0 +1,34 @@
+<%= meta_title "Agenda", include_name: false %>
+<% content_for(:favicon) { render(@view.in?([:week, :month]) ? "agendas/cal_favicon" : "agendas/favicon") } %>
+<% content_for(:body_classes) { "agenda-cal-body agenda-app-body" } %>
+
+<%# The Agenda app's calendar: Day, its 7-day list, Week and Month are panes of this one page.
+    Every one of their addresses draws all four and shows the one it names; agenda/views.js
+    switches between them in place, so changing view never loads a page. The service worker
+    keeps this page for each address, so opening the app doesn't wait on the network either. %>
+<div class="agenda-page agenda-app" data-agenda-app>
+  <%= render "agendas/day_pane", date: @date, agendas: @agendas, hidden: @view != :day %>
+  <%= render "agendas/day_pane", date: @date, agendas: @agendas, hidden: @view != :list, list: true %>
+  <%= render "agendas/week_pane",
+    date:       @date,
+    week_start: @week_start,
+    week_end:   @week_end,
+    focus_date: @week_focus,
+    agendas:    @agendas,
+    hidden:     @view != :week %>
+  <%= render "agendas/month_pane",
+    month:         @month,
+    first_visible: @first_visible,
+    last_visible:  @last_visible,
+    agendas:       @agendas,
+    hidden:        @view != :month %>
+
+  <%# Lit when a change was refused by the server, so it can't be retried. The count is a hint;
+      Dismiss clears the record once it's been read. %>
+  <div class="agenda-error agenda-error-dropped hidden" role="alert">
+    Some changes couldn't be saved<span class="agenda-error-dropped-count"></span>.
+    <button type="button" class="agenda-error-dismiss">Dismiss</button>
+  </div>
+
+  <%= render "agendas/modals", agendas: @agendas, date: @date %>
+</div>

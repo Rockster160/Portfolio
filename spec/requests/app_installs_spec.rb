@@ -119,4 +119,48 @@ RSpec.describe "Installs a change is waiting on", type: :request do
       expect(AppDevice.install_url(:agenda)).to be_nil
     end
   end
+
+  describe "when an app's TestFlight build ends" do
+    let(:ends) { Time.zone.parse("2027-03-21 13:02") }
+
+    def report(fields)
+      patch "/api/v1/app_installs/expiry", params: { app: :agenda, **fields },
+        headers: { "Authorization" => "Bearer #{api_key.key}" }
+    end
+
+    # What the scheduled warning does when its time comes.
+    def warn_for(expires_at)
+      BuildExpiryWorker.new.perform(user.id, "agenda", expires_at.iso8601)
+    end
+
+    before { allow(BuildExpiryWorker).to receive(:perform_at) }
+
+    it "warns two weeks before, and a newer build takes the warning back", :aggregate_failures do
+      report(expires_at: ends.iso8601)
+
+      expect(response).to have_http_status(:ok)
+      expect(BuildExpiryWorker).to have_received(:perform_at)
+        .with(ends - 14.days, user.id, "agenda", ends.iso8601)
+      expect(items).to be_empty
+
+      warn_for(ends)
+      expect(items).to eq(["New Agenda build: TestFlight's ends Mar 21"])
+
+      report(expires_at: (ends + 30.days).iso8601)
+      expect(items).to be_empty
+
+      warn_for(ends)
+      expect(items).to be_empty
+    end
+
+    it "takes the warning back once the App Store has it" do
+      report(expires_at: ends.iso8601)
+      warn_for(ends)
+
+      report(released: true)
+
+      expect(items).to be_empty
+      expect(AppDevices::BuildExpiry.new(user, :agenda).current).to be_nil
+    end
+  end
 end

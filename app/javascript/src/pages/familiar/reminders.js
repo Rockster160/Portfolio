@@ -28,6 +28,8 @@
 // vanished, off would be a one-way door and the only way back would be setting
 // the whole thing up again.
 
+import { confirmDialog } from "./confirm_dialog";
+
 async function apiCall(url, method, body) {
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
   const options = {
@@ -448,7 +450,7 @@ export function initFamiliarReminders({ list, empty, indexUrl, onCount }) {
       return;
     }
     if (e.target.closest("[data-reminder-remove]")) {
-      if (!window.confirm(`Delete "${row.label}"?`)) return;
+      if (!(await confirmDialog(`Delete "${row.label}"?`, { ok: "Delete", danger: true }))) return;
       try {
         await apiCall(urlFor(row), "DELETE");
         reminders = reminders.filter((r) => !(r.record_id === row.record_id && r.type === row.type));

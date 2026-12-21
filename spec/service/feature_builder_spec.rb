@@ -1141,6 +1141,60 @@ RSpec.describe FeatureBuilder do
       expect(FeatureBuilderFeedbackWorker).to have_received(:perform_in).with(anything, build.id)
     end
 
+    it "puts 👀 on the owner's comment as it arrives, and keeps its ids for the session" do
+      allow(FeatureBuildReactionWorker).to receive(:perform_async)
+
+      described_class.github!(:pull_request_review_comment, {
+        "action"       => "created",
+        "pull_request" => pull_request,
+        "comment"      => {
+          "id"      => 7,
+          "node_id" => "PRRC_seven",
+          "user"    => { "login" => "Rockster160" },
+          "path"    => "app/models/user.rb",
+          "line"    => 12,
+          "body"    => "Use a symbol here",
+        },
+      })
+
+      subject = { "id" => 7, "node_id" => "PRRC_seven" }
+      expect(FeatureBuildReactionWorker).to have_received(:perform_async).with(build.id, [subject], "eyes")
+      expect(build.reload.feedback.last).to include("subject" => subject)
+      expect(build.feedback.last["text"]).to include("(comment 7)")
+    end
+
+    it "leaves a comment nothing will act on without a reaction" do
+      allow(FeatureBuildReactionWorker).to receive(:perform_async)
+      allow(MergeQueue).to receive(:approve!)
+      build.update!(pr_number: 42)
+
+      described_class.github!(:pull_request_review, {
+        "action"       => "submitted",
+        "pull_request" => pull_request,
+        "review"       => {
+          "id"      => 3,
+          "node_id" => "PRR_three",
+          "user"    => { "login" => "Rockster160" },
+          "state"   => "approved",
+          "body"    => "",
+        },
+      })
+      build.update!(status: :finished)
+      outcome = described_class.github!(:issue_comment, {
+        "action"  => "created",
+        "issue"   => { "number" => 42, "pull_request" => {} },
+        "comment" => {
+          "id"      => 9,
+          "node_id" => "IC_nine",
+          "user"    => { "login" => "Rockster160" },
+          "body"    => "And this?",
+        },
+      })
+
+      expect(outcome).to eq(:ignored)
+      expect(FeatureBuildReactionWorker).not_to have_received(:perform_async)
+    end
+
     it "finds a PR comment's build by its PR number, and says nothing in the thread" do
       build.update!(pr_number: 42)
 

@@ -13,7 +13,6 @@ module AppStore
     INVITED_ROLE = "DEVELOPER".freeze
     TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664".freeze
     # Where the site keeps each app's install link (the same key `bin/ios <app> needs` uses).
-    INSTALL_LINK_URL = "https://ardesian.com/api/v1/app_installs/link".freeze
     # What Beta App Review asks for before a build reaches an external group.
     BETA_REVIEW_FIELDS = [
       [:contactFirstName, "Contact first name"],
@@ -48,6 +47,7 @@ module AppStore
       version = build ? version_of(build) : marketing_version
       build = builder.processed(number, version)
       step("Build #{version} (#{number})")
+      report_expiry(build)
       no_encryption(build)
       what_to_test(build)
       group = internal_group
@@ -304,23 +304,6 @@ module AppStore
 
       done("Public link #{url}")
       give_site_link(url)
-    end
-
-    def give_site_link(url)
-      key = ENV.fetch("ARCANA_API_KEY", nil)
-      return say("ARCANA_API_KEY isn't set, so the site doesn't have this link yet.") if key.nil?
-
-      uri = URI(INSTALL_LINK_URL)
-      headers = { "Authorization" => "Bearer #{key}", "Accept" => "application/json" }
-      request = Net::HTTP::Patch.new(uri, headers)
-      request.set_form_data(app: config.site_app, url: url)
-      timeouts = { use_ssl: true, open_timeout: 10, read_timeout: 15 }
-      reply = Net::HTTP.start(uri.host, uri.port, **timeouts) { |http| http.request(request) }
-      return done("The site's invites carry it") if reply.is_a?(Net::HTTPSuccess)
-
-      say("The site didn't take the link (#{reply.code}).")
-    rescue StandardError => e
-      say("Couldn't reach the site to give it the link: #{e.message}")
     end
 
     def external_group
