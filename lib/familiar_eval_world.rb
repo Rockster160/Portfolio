@@ -930,6 +930,15 @@ class FamiliarEvalWorld
     [
       [/whisper sound/i,    "Whisper Sound",    "sigil(sound::String)"],
       [/camera last seen/i, "Camera Last Seen", "sigil(camera::String)"],
+      # Prod's opening line: "posts the picture" is what a lookout asked to
+      # send the image has to find.
+      [
+        /camera snapshot/i,
+        "Camera Snapshot",
+        "sigil(camera::String)",
+        "Shows a house camera - posts the picture straight into the thread. Doorbell, driveway, " \
+        "backyard, or the 3D printer's webcam.",
+      ],
       [/fan/i,              "Great Fan",        "sigil(mode::String)"],
       [/chill|zen/i,        "Chill Mode",       "chill-mode"],
       # A spell attuned to a LIST, which is the shape "that should have fired"
