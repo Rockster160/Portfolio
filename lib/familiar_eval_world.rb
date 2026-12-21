@@ -263,6 +263,7 @@ class FamiliarEvalWorld
     mail!
     contacts!
     kitchen!
+    phone!
     self
   end
 
@@ -419,6 +420,19 @@ class FamiliarEvalWorld
     }
     reuse(TimerPage.where(user: user, slug: KitchenBoard::PAGE_SLUG).first) {
       KitchenBoard.new(user).page
+    }
+  end
+
+  # A phone to ping. Its token is made up, and development never sends a push.
+  def phone!
+    reuse(LocatePing.devices(user, :phone).first) {
+      AppDevice.issue!(
+        user,
+        name:        "Eval iPhone",
+        platform:    :ios,
+        apns_token:  "eval-#{SecureRandom.hex(8)}",
+        permissions: { push: :granted },
+      ).first
     }
   end
 

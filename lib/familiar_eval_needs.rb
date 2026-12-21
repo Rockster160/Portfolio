@@ -146,6 +146,7 @@ module FamiliarEvalNeeds
     flower_bed_reminder:     { label: "a flower bed reminder in the eval thread", check: ->(u) { reminder(u, /flower bed/i) } },
     vet_reminder:            { label: "a vet reminder in the eval thread", check: ->(u) { reminder(u, /vet/i) } },
     lasagna_recipe:          { label: "a lasagna recipe and a kitchen page", check: ->(u) { Recipe.where(user: u).any? { |r| r.title.to_s.match?(/lasagna/i) } && KitchenSend.available?(u) } },
+    pingable_phone:          { label: "a phone signed in to the Familiar app", check: ->(u) { LocatePing.devices(u, :phone).any? } },
     garage_plan:             { label: "a two-part garage plan in the eval thread", check: ->(u) { reminder(u, /garage is shut/i) && reminder(u, /back door/i) } },
     celsius_today:           { label: "a Celsius logged today",       check: ->(u) { event_today(u, /celsius/i) } },
     sandwich_today:          { label: "a sandwich logged today",      check: ->(u) { event_today(u, /sandwich/i) } },
