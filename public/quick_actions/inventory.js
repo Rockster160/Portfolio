@@ -628,6 +628,10 @@ const loadInventory = () => {
             applyAccessLevels(data.message.access);
             return;
           }
+          if (data.message?.sharing) {
+            applySharing(data.message.sharing);
+            return;
+          }
 
           // Additional validation: message must have box object with expected properties
           if (
@@ -755,13 +759,30 @@ const loadInventory = () => {
     li.setAttribute("draggable", access === "viewer" ? "false" : "true");
   }
 
+  // Everything on a row that depends on who is looking.
   function applyAccess(li, box) {
     if (!box.access) return;
     setAccess(li, box.access);
+    setSharing(li, box);
+    setIcon(li, box.icon);
     const mark = li.querySelector(":scope > details > summary > .item-sharing");
-    if (!mark) return;
-    mark.dataset.sharing = box.sharing || "";
-    mark.innerText = box.owner_name || "";
+    if (mark) mark.innerText = box.owner_name || "";
+  }
+
+  function setSharing(li, { sharing, shared_with }) {
+    li.dataset.sharedWith = shared_with || "";
+    const mark = li.querySelector(":scope > details > summary > .item-sharing");
+    if (mark) mark.dataset.sharing = sharing || "";
+    if (li.matches(".selected")) showSharingSummary(li);
+  }
+
+  // `{ KEY: { sharing, shared_with } }` for the owner's boxes that changed.
+  function applySharing(changed) {
+    Object.entries(changed).forEach(([key, wire]) => {
+      const li = tree.querySelector(`li[data-key='${CSS.escape(key)}']`);
+      if (li) setSharing(li, wire);
+    });
+    prefetchCache.clear();
   }
 
   // `{ KEY: level }` for boxes already on the page whose level changed.
@@ -777,7 +798,8 @@ const loadInventory = () => {
 
   function showEditable(li) {
     editModal.classList.toggle("view-only", viewOnly(li));
-    editBoxForm
+    showSharingSummary(li);
+    editModal
       .querySelectorAll("input[name='name'], input[name='notes'], textarea")
       .forEach((field) => (field.readOnly = viewOnly(li)));
   }
@@ -786,9 +808,17 @@ const loadInventory = () => {
   // Sharing
   // ============================================================================
 
-  // The section is drawn by the server, and every change answers with it drawn
+  // The window is drawn by the server, and every change answers with it drawn
   // again from what was saved.
-  const sharingWrapper = editModal?.querySelector(".box-sharing");
+  const sharingModal = document.querySelector("#sharing-modal");
+  const sharingWrapper = sharingModal?.querySelector(".box-sharing");
+
+  // The row in the edit window that opens it, only on a box of their own.
+  function showSharingSummary(li) {
+    const row = editModal.querySelector(".sharing-open");
+    row.hidden = li.dataset.access !== "owner" || li.matches(".pending");
+    row.querySelector(".sharing-summary").innerText = li.dataset.sharedWith || "";
+  }
 
   function requestSharing(key, body) {
     return fetch(`/inventory/boxes/${key}/sharing`, {
@@ -821,14 +851,14 @@ const loadInventory = () => {
       .catch((err) => showFlash(err.message));
   }
 
-  editModal?.addEventListener("modal:show", loadSharing);
+  sharingModal?.addEventListener("modal:show", loadSharing);
 
   sharingWrapper?.addEventListener("change", (evt) => {
     const control = evt.target;
     const key = sharingWrapper.dataset.key;
     const toggle = control.matches(".sharing-match");
     const body = toggle
-      ? { match_parent: control.checked }
+      ? { match: control.checked }
       : { user_id: control.dataset.userId || "", permission: control.value };
 
     const controls = [...sharingWrapper.querySelectorAll("input, select")];
@@ -842,15 +872,138 @@ const loadInventory = () => {
       .catch(() => controls.forEach((el) => (el.disabled = false)));
   });
 
-  sharingWrapper?.addEventListener("click", (evt) => {
-    const info = evt.target.closest("[data-panel-info]");
-    sharingWrapper.querySelectorAll("[data-panel-info]").forEach((button) => {
+  document.addEventListener("click", (evt) => {
+    const info = evt.target.closest(".modal [data-panel-info]");
+    document.querySelectorAll(".modal [data-panel-info]").forEach((button) => {
       const open =
         button === info && button.getAttribute("aria-expanded") !== "true";
       button.setAttribute("aria-expanded", String(open));
       button.nextElementSibling.hidden = !open;
     });
-    if (info || evt.target.closest(".panel-info-tip")) evt.preventDefault();
+    if (info || evt.target.closest(".modal .panel-info-tip")) evt.preventDefault();
+  });
+
+  const defaultSharing = document.querySelector(".default-sharing");
+  let savedDefault = defaultSharing?.value;
+  defaultSharing?.addEventListener("change", () => {
+    defaultSharing.disabled = true;
+    fetch("/inventory/default_sharing", {
+      method: "PATCH",
+      headers: { accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ access: defaultSharing.value }),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw await responseError(response, "Couldn't save that");
+        }
+        savedDefault = (await response.json()).data.access;
+      })
+      .catch((err) => showFlash(err.message))
+      .finally(() => {
+        defaultSharing.value = savedDefault;
+        defaultSharing.disabled = false;
+      });
+  });
+
+  // ============================================================================
+  // Icons
+  // ============================================================================
+
+  // The same icon square the chores and quests have (`icon_field.js`). What it
+  // holds is saved as soon as it changes.
+  const iconStack = editModal?.querySelector("[data-icon-stack]");
+
+  function setIcon(li, icon) {
+    const el = li.querySelector(":scope > details > summary > .item-icon");
+    if (!el) return;
+    el.dataset.icon = icon || "";
+    window.IconField?.renderIconValue(el, icon);
+    if (li.matches(".selected")) showIcon(li);
+  }
+
+  // Uploads are references into the household's icons, which load once.
+  function drawUploads() {
+    tree.querySelectorAll(".item-icon[data-icon^='hicon:']:empty").forEach((el) => {
+      window.IconField?.renderIconValue(el, el.dataset.icon);
+    });
+  }
+
+  function showIcon(li) {
+    const el = li.querySelector(":scope > details > summary > .item-icon");
+    iconStack?.__setIconValue?.(el?.dataset.icon || "", { silent: true });
+  }
+
+  // Without a household there's nowhere to keep an upload, so the picture
+  // itself is stored, small.
+  async function shrinkIcon(source) {
+    if (typeof source === "string" && source.startsWith("<svg")) {
+      return `data:image/svg+xml,${encodeURIComponent(source)}`;
+    }
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.src = typeof source === "string" ? source : URL.createObjectURL(source);
+    await img.decode();
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 128;
+    canvas
+      .getContext("2d")
+      .drawImage(
+        img,
+        (img.naturalWidth - side) / 2,
+        (img.naturalHeight - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        128,
+        128,
+      );
+    return canvas.toDataURL("image/webp");
+  }
+
+  function takeIconImage(source) {
+    const markup = typeof source === "string" && source.startsWith("<svg");
+    const saved = (ref) => iconStack.__setIconValue(ref);
+    if (!markup && document.querySelector("[data-icon-cropper-modal]")) {
+      window.IconCropper.open({ source, onSaved: saved });
+      return;
+    }
+    shrinkIcon(source)
+      .then(saved)
+      .catch(() => showFlash("Couldn't read that image"));
+  }
+
+  if (iconStack && window.IconField) {
+    window.IconField.bindIconField(iconStack, {
+      onImage: takeIconImage,
+      searchQuery: () => editBoxForm.querySelector("input[name='name']").value,
+    });
+    window.IconField.loadIconPool().then(drawUploads);
+    window.IconField.onIconPoolChanged(drawUploads);
+  }
+
+  iconStack?.addEventListener("icon-stack-change", (evt) => {
+    const li = tree.querySelector("li[data-type].selected");
+    if (!li || isRootLi(li) || li.matches(".pending")) return;
+
+    iconStack.classList.add("saving");
+    fetch(editBoxForm.action, {
+      method: "PATCH",
+      headers: { accept: "application/json", "Content-Type": "application/json" },
+      body: JSON.stringify({ box_id: li.dataset.key, icon: evt.detail.value }),
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw await responseError(response, "Couldn't save that icon");
+        }
+        setIcon(li, (await response.json()).data.icon);
+      })
+      .catch((err) => {
+        showFlash(err.message);
+        showIcon(li);
+      })
+      .finally(() => iconStack.classList.remove("saving"));
   });
 
   // ============================================================================
@@ -1688,6 +1841,8 @@ const loadInventory = () => {
         hierarchyEl.appendChild(link);
       });
 
+      const icon = clone.querySelector(".item-icon");
+      window.IconField?.renderIconValue(icon, box.icon);
       clone.querySelector(".item-name").innerText = box.name;
       clone.querySelector(".item-key").innerText = `#${box.param_key}`;
       clone.querySelector(".item-notes").innerText = box.notes || "";
@@ -3317,6 +3472,7 @@ const loadInventory = () => {
   // ============================================================================
 
   function attachDetailsToggleListeners() {
+    drawUploads();
     const detailsElements = document.querySelectorAll(
       ".inventory-wrapper details:not(.loaded):not(.pending-load)",
     );
@@ -3485,9 +3641,9 @@ const loadInventory = () => {
       const boxDescription =
         details.querySelector(".item-description").innerText;
 
-      const copyUrl = editBoxForm.querySelector(".copy-url input.url");
+      const copyUrl = editModal.querySelector(".copy-url input.url");
       copyUrl.value = `${copyUrl.placeholder.replace(":id", li.dataset.key)}`;
-      const qrBtn = editBoxForm.querySelector(".copy-url .qr-btn");
+      const qrBtn = editModal.querySelector(".copy-url .qr-btn");
       if (qrBtn) {
         qrBtn.href = `${qrBtn.attributes.placeholder.value.replace(
           "%3Abox_id",
@@ -3497,9 +3653,10 @@ const loadInventory = () => {
       editBoxForm.querySelector("input[name='box_id']").value = li.dataset.id;
       editBoxForm.querySelector("input[name='name']").value = boxName;
       editBoxForm.querySelector("input[name='notes']").value = boxNotes;
-      editBoxForm.querySelector("textarea[name='description']").value =
+      editModal.querySelector("textarea[name='description']").value =
         boxDescription;
       renderPhotos(li);
+      showIcon(li);
       showEditable(li);
     }
   }

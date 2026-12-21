@@ -2,9 +2,12 @@
 <% open_box = @open.to_i >= box.level %>
 <% preload = open_box if preload.nil? %>
 
-<li data-type="<%= box.empty? ? :item : :box %>" data-id="<%= box.id %>" data-key="<%= box.param_key %>" data-parent-key="<%= box.parent_key %>" data-sort-order="<%= box.sort_order %>" data-hierarchy="<%= box.hierarchy %>" data-images="<%= box.images_wire.to_json %>" data-access="<%= box.access_for(current_user) %>">
+<li data-type="<%= box.empty? ? :item : :box %>" data-id="<%= box.id %>" data-key="<%= box.param_key %>" data-parent-key="<%= box.parent_key %>" data-sort-order="<%= box.sort_order %>" data-hierarchy="<%= box.hierarchy %>" data-images="<%= box.images_wire.to_json %>" data-access="<%= box.access_for(current_user) %>" data-shared-with="<%= box.shared_with_for(current_user) %>">
   <details <%= :open if open_box %>>
     <summary>
+      <% icon = box.icon_for(current_user) %>
+      <%# An upload is drawn by the page, from the household's icons it loads once. %>
+      <span class="item-icon" data-icon="<%= icon %>"><%= icon_ref_tag(icon) unless icon.to_s.start_with?("hicon:") %></span>
       <span class="item-name"><%= box.name %></span>
       <span class="item-sharing" data-sharing="<%= box.sharing_mark_for(current_user) %>"><%= box.owner_name_for(current_user) %></span>
       <span class="item-notes"><%= box.notes %></span>
