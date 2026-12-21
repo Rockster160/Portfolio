@@ -17,7 +17,8 @@
         <%= render "shared/dynamic_form_fields",
           options: @options,
           response: nil,
-          field_prefix: "response" %>
+          field_prefix: "response",
+          search_user: @spell.user %>
       </div>
     <% end %>
   </div>

@@ -187,6 +187,26 @@ RSpec.describe Arcana::Runes::Summons do
     end
   end
 
+  describe "#chips that can go unanswered" do
+    let(:code) {
+      <<-ARCANA
+        noColors = Hash.new({})::Hash
+        q = SummonsQuestion.chips("Container", {
+          a = String.new("Small Cosco Bin")::String
+          b = String.new("Small Clear Container")::String
+        }, "", noColors, true)::SummonsQuestion
+      ARCANA
+    }
+
+    it "is marked optional and passes validation" do
+      expect_successful_arcana
+      expect(ctx.dig(:vars, :q, :value).to_h.symbolize_keys).to include(
+        type: :chips, choices: ["Small Cosco Bin", "Small Clear Container"], optional: true,
+      )
+      expect { Arcana::Validator.validate!(code) }.not_to raise_error
+    end
+  end
+
   describe "#choices" do
     let(:code) {
       <<-ARCANA
@@ -260,6 +280,24 @@ RSpec.describe Arcana::Runes::Summons do
     end
 
     it "passes validation" do
+      expect { Arcana::Validator.validate!(code) }.not_to raise_error
+    end
+  end
+
+  describe "#search with a default" do
+    let!(:yoga) { FactoryBot.create(:box, user: user, name: "Yoga Room") }
+    let(:code) {
+      <<-ARCANA
+        room = Box.find("#{yoga.param_key}")::Box
+        q = SummonsQuestion.search("Location", "boxes:", "", "", false, false, room)::SummonsQuestion
+      ARCANA
+    }
+
+    it "opens holding the box it was given" do
+      expect_successful_arcana
+      expect(ctx.dig(:vars, :q, :value).to_h.symbolize_keys).to include(
+        type: :search, query: "boxes:", default: { id: yoga.param_key, title: "Yoga Room" },
+      )
       expect { Arcana::Validator.validate!(code) }.not_to raise_error
     end
   end

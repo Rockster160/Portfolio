@@ -27,6 +27,7 @@ class El {
   appendChild(child) { child.parent = this; this.children.push(child); return child; }
   setAttribute(k, v) { this.attrs[k] = v; }
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+  dispatchEvent(event) { this.dispatch(event.type); }
   dispatch(type) {
     for (let node = this; node; node = node.parent) (node.listeners[type] || []).forEach((fn) => fn({ target: this }));
   }
@@ -44,6 +45,7 @@ class El {
 
 const posted = [];
 globalThis.window = globalThis;
+globalThis.Event = class { constructor(type) { this.type = type; } };
 globalThis.document = {
   activeElement: null,
   createElement: (tag) => new El(tag),
@@ -87,4 +89,25 @@ const send = container.querySelectorAll(".familiar-msg-form-btn").find((b) => b.
 send.listeners.click[0]();
 await new Promise((r) => setTimeout(r, 0));
 
-console.log(JSON.stringify({ chips, posted }));
+// A row none of which has to be picked: tapping the picked chip again lets it go.
+const optional = new El("div");
+renderForm(optional, {
+  metadata: {
+    action_request_id: "req-2",
+    form: {
+      fields: [{
+        key: "Container", label: "Container", type: "chips", required: false,
+        choices: ["Small Cosco Bin", "Small Clear Container"], value: "Small Cosco Bin",
+      }],
+    },
+  },
+});
+const picked = optional.querySelectorAll('input[type="radio"]')[0];
+const pickedBefore = picked.checked;
+picked.parent.dispatch("pointerdown");
+picked.dispatch("click");
+const optionalSend = optional.querySelectorAll(".familiar-msg-form-btn").find((b) => b.dataset.key === "submit");
+optionalSend.listeners.click[0]();
+await new Promise((r) => setTimeout(r, 0));
+
+console.log(JSON.stringify({ chips, posted, pickedBefore, unpicked: !picked.checked }));

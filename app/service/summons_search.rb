@@ -116,6 +116,22 @@ class SummonsSearch
 
   def self.truthy?(value) = [true, "true", "1", 1].include?(value)
 
+  # A shared form searches its OWNER's records, which the person filling it in
+  # could not search for themselves. The page carries this token for each such
+  # question, good for that one search and no other, so the box can't be turned
+  # on the rest of the owner's records.
+  def self.sign(user, query)
+    verifier.generate([user.id, query.to_s], purpose: :summons_search, expires_in: 1.day)
+  end
+
+  # The user a token was signed for, if it was signed for this query.
+  def self.signed_user(token, query)
+    user_id, signed_query = verifier.verified(token.to_s, purpose: :summons_search)
+    User.find_by(id: user_id) if user_id && signed_query == query.to_s
+  end
+
+  def self.verifier = Rails.application.message_verifier(:summons_search)
+
   def initialize(user, option)
     @user = user
     @config = self.class.config(option)
@@ -140,7 +156,8 @@ class SummonsSearch
   def find(id)
     return if !valid? || id.blank?
 
-    record = found("").find_by(id: id)
+    scope = found("")
+    record = scope.find_by(key_of(scope.klass) => id)
     record && hit(record)
   end
 
@@ -188,13 +205,19 @@ class SummonsSearch
         words_scope(owned, query)
       elsif query.present?
         # `query` searches from an unscoped table, so ownership is put back.
-        owned.klass.query(query).where(id: owned.select(:id))
+        key = key_of(owned.klass)
+        owned.klass.query(query).where(key => owned.select(key))
       else
         owned
       end
     )
     scope.reorder(@source.order)
   end
+
+  # A box answers by its handle, which is its primary key; it also has an `id`
+  # column, so asking for `id` compares a handle against a number and finds
+  # nothing.
+  def key_of(klass) = klass.primary_key.to_sym
 
   def words_scope(scope, query)
     query.split.each { |word|
