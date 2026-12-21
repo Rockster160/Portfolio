@@ -1,12 +1,11 @@
 require "rails_helper"
 
-# Covers the two features built alongside the GPT migration, end to end through
-# the new in-Rails turn path: the cross-household relay bridge and the
-# "Notify others" agenda heads-up. Both reach Familiar the same way — an outbound
-# seed message that FamiliarDeliverWorker routes to Familiar::Oracle::Turn — so the thing
-# worth proving is that the seed survives into the model request and that the
-# talent calls coming back still drive the relay state machine.
-RSpec.describe "relay bridge and agenda notify over the GPT turn" do
+# The cross-household relay bridge, end to end through the in-Rails turn path:
+# an outbound seed message that FamiliarDeliverWorker routes to
+# Familiar::Oracle::Turn. What's worth proving is that the seed survives into the
+# model request and that the talent calls coming back still drive the relay
+# state machine.
+RSpec.describe "relay bridge over the GPT turn" do
   let(:rocco)   { create(:user) }
   let(:chelsea) { create(:user) }
   # first_name is derived from username on these factory users.
@@ -95,60 +94,6 @@ RSpec.describe "relay bridge and agenda notify over the GPT turn" do
       rows = FamiliarUsage.where(user: chelsea)
       expect(rows.count).to eq(2)
       expect(rows.pluck(:message_id).uniq.length).to eq(1)
-    end
-  end
-
-  describe "agenda notify others" do
-    # Creating an item with a location would otherwise fan out to the
-    # travel-chain worker (geocoding, external APIs) inline.
-    before {
-      allow(AgendaTravelChainSyncWorker).to receive(:perform_async)
-      allow(FamiliarDeliverWorker).to receive(:perform_async)
-    }
-
-    # Sidekiq runs inline here, so deliver_prompt would otherwise fire a real
-    # turn against the real client mid-setup. Hold the enqueue and drive the turn
-    # explicitly with a fake client instead. That the worker DOES pick these up
-    # is covered by familiar_deliver_worker_spec.
-
-    let(:agenda) { create(:agenda, user: rocco, name: "Ours") }
-    let(:item) {
-      create(
-        :agenda_item, agenda: agenda, kind: :event, name: "Dentist",
-        start_at: Time.current.tomorrow.change(hour: 14),
-        end_at:   Time.current.tomorrow.change(hour: 15)
-      )
-    }
-
-    it "seeds the recipient's own Familiar, which composes the heads-up itself", :aggregate_failures do
-      seed = Familiar::AgendaBriefing.seed(source: item, actor: rocco, recipient: chelsea, action: :created)
-      expect(seed).to include("Dentist")
-
-      outbound = Familiar::CompanionDelivery.deliver_prompt(
-        user: chelsea, conversation: chelsea_convo, seed: seed,
-        metadata: { kind: "familiar_invocation", hidden: true, source: "agenda_notify" }
-      )
-
-      client = run_turn(outbound, [{ text: "Heads up, Rocco put a dentist thing on the shared calendar for tomorrow afternoon." }])
-
-      # The seed reaches the model as a user turn...
-      expect(client.calls.first.input.last[:content]).to include("Dentist")
-      # ...and what the person sees is Familiar's own composed prose, not the seed.
-      expect(latest_reply(chelsea_convo).body).to start_with("Heads up")
-    end
-
-    it "carries a seed with no tool calls without inventing a checklist", :aggregate_failures do
-      outbound = Familiar::CompanionDelivery.deliver_prompt(
-        user: chelsea, conversation: chelsea_convo,
-        seed: Familiar::AgendaBriefing.seed(source: item, actor: rocco, recipient: chelsea, action: :updated),
-        metadata: { kind: "familiar_invocation", hidden: true }
-      )
-
-      run_turn(outbound, [{ text: "Rocco moved the dentist appointment." }])
-
-      reply = latest_reply(chelsea_convo)
-      expect(reply.state).to eq("delivered")
-      expect(ConversationAction.find_by(message_id: reply.id)).to be_nil
     end
   end
 end

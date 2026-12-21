@@ -62,11 +62,11 @@ module AppDevices
     # Where a permission is allowed, when the feature doesn't say.
     WAITING = "Allow it for Arcana Familiar in Settings. It switches on by itself once you're back in the app.".freeze
 
-    # What each server channel sends to the phone as a notification.
+    # What each server channel sends to the phone as a notification. Agenda's
+    # go to the Agenda app alone.
     PUSH_CHANNELS = {
       familiar: "Familiar",
       timers:   "Timers",
-      agenda:   "Agenda",
       chores:   "Chores",
       whisper:  "Whisper",
       speak:    "Speak",

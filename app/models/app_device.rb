@@ -57,7 +57,7 @@ class AppDevice < ApplicationRecord
   DEFAULT_PREFERENCES = {
     push_badges:                   true,
     native_push_replaces_web_push: false,
-    push_channels:                 [:familiar, :timers, :agenda, :chores, :whisper, :speak],
+    push_channels:                 [:familiar, :timers, :chores, :whisper, :speak],
     live_activities_for_timers:    true,
     live_activities_for_alarms:    true,
     live_activities_push_to_start: true,
@@ -218,6 +218,9 @@ class AppDevice < ApplicationRecord
     fixed = APPS.dig(app_key, :channels)
     return fixed.include?(channel.to_s.to_sym) if fixed
     return false unless AppDevices::Features.option?(app_key, :push_channels)
+
+    # A channel since taken off the choices stays off, whatever was saved.
+    return false unless AppDevices::Features::PUSH_CHANNELS.key?(channel.to_s.to_sym)
 
     Array(preference(:push_channels)).map(&:to_s).include?(channel.to_s)
   end

@@ -84,9 +84,9 @@ class Arcana::Runes::Familiar < Arcana::Runes::Base
   # answers with everybody.
   #
   # Nobody gets a companion spun up for them by a notification: the audience
-  # is narrowed to people who already have a Familiar conversation, same gate as
-  # AgendaNotifyOthersWorker. An event that can't be resolved reaches nobody
-  # and says so with a 0 — better a missing message than one sent to a guess.
+  # is narrowed to people who already have a Familiar conversation. An event
+  # that can't be resolved reaches nobody and says so with a 0 — better a
+  # missing message than one sent to a guess.
   def sayEvent(event, message)
     text = message.to_s.strip
     item = resolve_item(event)

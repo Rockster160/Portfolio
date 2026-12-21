@@ -20,11 +20,6 @@ class AgendaItemsController < ApplicationController
   rescue_from GoogleSyncFailed, with: :render_google_sync_failed
   rescue_from ::Emails::InviteReply::Undeliverable, with: :render_invite_reply_failed
 
-  # Defer the "Notify others" fan-out a beat so the async travel-chain sync
-  # can stamp metadata["travel"] first — the briefing includes travel time
-  # when it's there.
-  NOTIFY_OTHERS_DELAY = 20.seconds
-
   def create
     target = resolve_target_agenda(params.dig(:agenda_item, :agenda_id))
     return render json: { errors: ["Agenda not found"] }, status: :not_found if target.blank?
@@ -903,15 +898,13 @@ class AgendaItemsController < ApplicationController
     end
   end
 
-  # Fan a familiar heads-up out to the other people on a shared agenda when the
-  # actor opted in via the "Notify others" checkbox. No-op unless the flag is
-  # set AND the agenda actually has other members.
+  # Tells the others on a shared calendar, when "Notify others" was checked.
   def notify_others!(item, agenda, action)
     return unless notify_others_requested?
     return unless item&.persisted?
     return unless agenda&.shared_with_others?(current_user)
 
-    AgendaNotifyOthersWorker.perform_in(NOTIFY_OTHERS_DELAY, "AgendaItem", item.id, current_user.id, action.to_s)
+    AgendaNotifyOthersWorker.perform_async("AgendaItem", item.id, current_user.id, action.to_s)
   end
 
   def notify_others_requested?

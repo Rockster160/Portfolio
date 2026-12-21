@@ -654,7 +654,7 @@ RSpec.describe AgendaTravelChain::Service do
 
     # The other half of the short-circuit, and the one prod got wrong: a start
     # that MOVED is not unchanged input. `leave_at` is read verbatim by
-    # Familiar::Context#leave_by and AgendaBriefing#travel_line, so a stale one is
+    # Familiar::Context#leave_by, so a stale one is
     # quoted to the person as fact — agenda_items 1069 ended up with a leave_at
     # 34 seconds AFTER its own start.
     it "rewrites leave_at when the start moves" do
