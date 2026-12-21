@@ -132,6 +132,9 @@
 
           & > details > summary {
             list-style: none;
+
+            // The row is indented past its bullet; the icon goes in that space.
+            & > .item-icon { margin-left: -10px; }
           }
 
           &:before {
@@ -147,9 +150,15 @@
       .item-name {
         display: inline-block;
       }
+      // One width whatever it holds, so names line up. The space between it and
+      // the name is the one in the markup, matched on the arrow's side.
       .item-icon {
         display: inline-block;
-        margin-right: 6px;
+        width: 22px;
+        margin-left: 6px;
+        line-height: 1;
+        text-align: center;
+        vertical-align: middle;
 
         &:empty { display: none; }
 
