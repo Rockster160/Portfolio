@@ -126,6 +126,13 @@ class ConversationAction < ApplicationRecord
   # card put away without one would leave that hook blocked until it times out.
   UNDISMISSABLE_KINDS = %w[permission plan].freeze
 
+  # Cards whose row of buttons gives way to a line saying what became of it.
+  BUTTON_CARDS = [
+    Familiar::MessageButtons::TALENT_NAME,
+    Familiar::FeatureRequests::TALENT_NAME,
+    Familiar::CallAsk::TALENT_NAME,
+  ].freeze
+
   def dismissable?
     pending? && UNDISMISSABLE_KINDS.exclude?(kind)
   end
@@ -136,15 +143,38 @@ class ConversationAction < ApplicationRecord
   def dismiss!
     return false unless dismissable?
 
-    update!(state: :aborted, decided_at: Time.current, decision: { value: nil, source: "dismissed" })
+    update!(
+      state:      :aborted,
+      decided_at: Time.current,
+      decision:   { value: nil, source: "dismissed" },
+      buttons:    self.class.cancel_waiting(buttons),
+    )
     message&.tap do |msg|
       merged = (msg.metadata || {}).merge(
         "action_state"      => "dismissed",
         "action_decided_at" => decided_at.iso8601(3),
+        **dismissed_card(msg.metadata.to_h),
       )
       msg.update!(metadata: merged)
     end
     true
+  end
+
+  # A checklist's rows each carry a status, and the ones nobody ticked are now
+  # never going to run. A row that already ran keeps its tick.
+  def self.cancel_waiting(rows)
+    Array(rows).map { |row| row["status"].to_s == "pending" ? row.merge("status" => "cancelled") : row }
+  end
+
+  # What each kind of card reads to know it's settled, besides `action_state`.
+  def dismissed_card(meta)
+    card = {}
+    card["buttons"] = self.class.cancel_waiting(meta["buttons"]) if meta["buttons"].present?
+    if meta["form"].present?
+      card["form"] = meta["form"].merge("status" => "submitted", "receipt" => "Skipped ✓", "decided" => "dismissed")
+    end
+    card["buttons_outcome"] = "Skipped" if BUTTON_CARDS.include?(talent_name)
+    card
   end
 
   # Record the user's decision. Idempotent — a repeat tap or a race with
