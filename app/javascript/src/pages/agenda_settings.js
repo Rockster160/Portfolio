@@ -3,9 +3,20 @@
 // refused change goes back to what was saved. Inside the app, signing out or
 // deleting the account signs the app out, which takes it back to its login.
 // Blank is "Match device".
+// Following the device keeps following it from here on, as layouts/_device_theme does on a page
+// that loads that way; a picked theme stops.
+const deviceDark = window.matchMedia("(prefers-color-scheme: dark)")
+let themeChoice = null
+
+deviceDark.addEventListener("change", function() {
+  if (themeChoice === "") document.documentElement.classList.toggle("dark-mode", deviceDark.matches)
+})
+
 function showTheme(choice) {
-  const dark = choice === "" ? window.matchMedia("(prefers-color-scheme: dark)").matches : choice === "true"
-  document.documentElement.classList.toggle("dark-mode", dark)
+  themeChoice = choice
+  const root = document.documentElement
+  root.toggleAttribute("data-follows-device", choice === "")
+  root.classList.toggle("dark-mode", choice === "" ? deviceDark.matches : choice === "true")
 }
 
 $(document).ready(function() {

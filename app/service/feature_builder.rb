@@ -781,11 +781,14 @@ module FeatureBuilder
     { id: item["id"], node_id: item["node_id"] }
   end
 
-  def react!(build, subjects, reaction)
+  # The one reaction Rails asks for: 👎 on comments that never reached the build's session. The
+  # rest say what the session did with them, so the Mini sets them as it happens
+  # (~/code/Byte/builder.rb), and a Mini that's down leaves a comment with none.
+  def never_reached!(build, subjects)
     subjects = subjects.compact
     return if subjects.empty?
 
-    FeatureBuildReactionWorker.perform_async(build&.id, subjects.map(&:stringify_keys), reaction.to_s)
+    FeatureBuildReactionWorker.perform_async(build&.id, subjects.map(&:stringify_keys), "thumbs_down")
   end
 
   def owner?(user)
@@ -800,7 +803,6 @@ module FeatureBuilder
 
     item = { "text" => text, "at" => Time.current.iso8601, "subject" => subject&.stringify_keys }
     build.with_lock { build.update!(feedback: build.feedback + [item.compact]) }
-    react!(build, [subject], :eyes)
     FeatureBuilderFeedbackWorker.perform_in(GATHER_FOR, build.id)
     :queued
   end

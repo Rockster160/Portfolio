@@ -1,8 +1,8 @@
 # Hands what was said on a `/feature` build's PR to its session, once the
 # feedback has gone quiet (FeatureBuilder::GATHER_FOR). Each comment queues one
 # of these; whichever runs after the last comment sends the lot, and the rest
-# find nothing waiting. The comments' own ids go with it, so the Mini can move
-# their reactions along as the session works on them.
+# find nothing waiting. The comments' own ids go with it, so the Mini can set
+# their reactions as the session takes them in and works on them.
 class FeatureBuilderFeedbackWorker
   include Sidekiq::Worker
 
@@ -32,12 +32,12 @@ class FeatureBuilderFeedbackWorker
   end
 
   # The build ended before what was said on its PR reached the session, so
-  # each comment's 👀 becomes 👎: it was never acted on.
+  # each comment gets a 👎: it was never acted on.
   def gave_up!(build)
     held = build.feedback
     return if held.empty?
 
-    FeatureBuilder.react!(build, held.filter_map { |item| item["subject"] }, :thumbs_down)
+    FeatureBuilder.never_reached!(build, held.filter_map { |item| item["subject"] })
     build.with_lock { build.update!(feedback: build.feedback.drop(held.length)) }
   end
 end
