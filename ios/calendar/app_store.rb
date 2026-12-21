@@ -1,15 +1,19 @@
 require_relative "../script/app_store/config"
 
 module AppStore
-  # Calendar's half of the release scripts (ios/script/app_store): who it is, where its project
-  # lives, and the words its store listing and App Review start from.
+  # Agenda's half of the release scripts (ios/script/app_store): who it is, where its project
+  # lives, and the words its store listing and App Review start from. The project and the
+  # settings file this Mac keeps (API key, testers) still go by the folder's name, calendar.
   CALENDAR = Config.new(
-    name:              "Calendar",
-    bundle_id:         "com.ardesian.calendar",
+    name:              "Agenda",
+    bundle_id:         "com.ardesian.agenda",
     dir:               __dir__,
-    sku:               "calendar-ios",
+    sku:               "agenda-ios",
+    project:           "Calendar.xcodeproj",
+    scheme:            "Calendar",
+    settings_name:     "calendar",
     xcconfigs:         ["Config/Shared.xcconfig", "Config/Local.xcconfig"],
-    new_app_name:      "Calendar by Ardesian",
+    new_app_name:      "Agenda by Ardesian",
     first_note:        <<~TEXT.tr("\n", " ").strip,
       First build: make an account or log in, turn notifications on, and check it opens to today.
       Have someone invite you to an event, answer it from the notification's Going, Maybe or

@@ -46,7 +46,7 @@ android {
         }
         create("calendar") {
             dimension = "app"
-            applicationId = "com.ardesian.calendar"
+            applicationId = "com.ardesian.agenda"
             buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/calendar\"")
             buildConfigField("String", "AGENT_NAME", "\"ArcanaCalendar\"")
             buildConfigField("String", "UPDATE_PATH", "\"/calendar_app\"")

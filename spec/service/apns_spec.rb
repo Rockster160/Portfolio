@@ -96,10 +96,10 @@ RSpec.describe Apns do
     expect(topics).to eq([
       "com.ardesian.arcana-familiar",
       "com.ardesian.lists",
-      "com.ardesian.calendar",
+      "com.ardesian.agenda",
       "com.ardesian.lists.push-type.widgets",
     ])
-    expect(described_class.topics).to eq(["com.ardesian.arcana-familiar", "com.ardesian.lists", "com.ardesian.calendar"])
+    expect(described_class.topics).to eq(["com.ardesian.arcana-familiar", "com.ardesian.lists", "com.ardesian.agenda"])
   end
 
   describe "how long Apple keeps trying an unreachable phone" do

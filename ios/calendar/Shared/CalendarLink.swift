@@ -1,6 +1,6 @@
 import Foundation
 
-/// `ardesian-calendar://open?path=<page>` links, which widgets open the app through. Named for
+/// `ardesian-agenda://open?path=<page>` links, which widgets open the app through. Named for
 /// Familiar's own so its agenda widget (`AgendaWidget.swift`, shared with Familiar) links here.
 enum DeepLink {
   static func web(_ path: String) -> URL {

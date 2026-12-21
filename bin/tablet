@@ -87,7 +87,7 @@ PROPS
   say "BACK UP that folder: every update must be signed with it."
 }
 
-package_for() { [ "$1" = "calendar" ] && echo "com.ardesian.calendar" || echo "com.ardesian.hearth"; }
+package_for() { [ "$1" = "calendar" ] && echo "com.ardesian.agenda" || echo "com.ardesian.hearth"; }
 release_apk() { echo "$ANDROID_DIR/app/build/outputs/apk/$1/release/app-$1-release.apk"; }
 release_dir() { echo "$ROOT/public/$1_app"; }
 

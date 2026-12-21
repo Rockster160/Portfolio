@@ -187,7 +187,7 @@ RSpec.describe AppStore do
   end
 
   it "registers a new app's bundle id before asking for the app, so New App can offer it" do
-    widgets = { attributes: { identifier: "com.ardesian.calendar.widgets" } }
+    widgets = { attributes: { identifier: "com.ardesian.agenda.widgets" } }
     connect = fake_connect.new("/v1/bundleIds" => [widgets])
     flow = AppStore::TestFlight.new(AppStore::CALENDAR)
     flow.instance_variable_set(:@connect, connect)
@@ -196,7 +196,7 @@ RSpec.describe AppStore do
     talk([""]) { flow.app }
 
     expect(connect.writes).to eq(
-      [[:create, :bundleIds, { identifier: "com.ardesian.calendar", name: "Calendar", platform: "IOS" }, {}]],
+      [[:create, :bundleIds, { identifier: "com.ardesian.agenda", name: "Agenda", platform: "IOS" }, {}]],
     )
   end
 
@@ -222,7 +222,7 @@ RSpec.describe AppStore do
   end
 
   it "leaves a bundle id that's already registered alone" do
-    connect = fake_connect.new("/v1/bundleIds" => [{ attributes: { identifier: "com.ardesian.calendar" } }])
+    connect = fake_connect.new("/v1/bundleIds" => [{ attributes: { identifier: "com.ardesian.agenda" } }])
     flow = AppStore::TestFlight.new(AppStore::CALENDAR)
     flow.instance_variable_set(:@connect, connect)
     allow(flow).to receive(:find_app).and_return(nil, { id: "app1" })

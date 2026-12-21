@@ -119,11 +119,11 @@ targets:
           - remote-notification
           - processing
         BGTaskSchedulerPermittedIdentifiers:
-          - com.ardesian.calendar.flush
+          - com.ardesian.agenda.flush
         CFBundleURLTypes:
-          - CFBundleURLName: com.ardesian.calendar
+          - CFBundleURLName: com.ardesian.agenda
             CFBundleURLSchemes:
-              - ardesian-calendar
+              - ardesian-agenda
     dependencies:
       - target: CalendarWidgets
       - sdk: WidgetKit.framework

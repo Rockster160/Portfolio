@@ -1,15 +1,15 @@
 // The one place to change identity. DEVELOPMENT_TEAM is the team that signs every
 // com.ardesian app (developer.apple.com → Membership); bin/testflight asks for it when blank.
 DEVELOPMENT_TEAM = 9FB25883J5
-CALENDAR_BUNDLE_ID = com.ardesian.calendar
-CALENDAR_APP_GROUP = group.com.ardesian.calendar
+CALENDAR_BUNDLE_ID = com.ardesian.agenda
+CALENDAR_APP_GROUP = group.com.ardesian.agenda
 // xcconfig treats "//" as a comment, so the scheme and host are joined through an empty variable.
 CALENDAR_SLASH = /
 CALENDAR_SERVER_URL = https:$(CALENDAR_SLASH)/ardesian.com
 
 // Read through AppIdentity by the code shared with Familiar (ios/familiar/Shared/Core).
 APP_NAME = Agenda
-APP_SCHEME = ardesian-calendar
+APP_SCHEME = ardesian-agenda
 // The server files a sign-in under the app its user agent names.
 APP_USER_AGENT = CalendariOS
 APP_BRIDGE_NAME = calendar

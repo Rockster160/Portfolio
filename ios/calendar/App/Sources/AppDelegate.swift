@@ -83,7 +83,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 /// Whatever the background session hasn't delivered yet goes out the next time the system gives
 /// the app a moment with a network. A backstop behind the background session itself.
 enum BackgroundWork {
-  static let flushId = "com.ardesian.calendar.flush"
+  static let flushId = "com.ardesian.agenda.flush"
 
   static func register() {
     BGTaskScheduler.shared.register(forTaskWithIdentifier: flushId, using: nil) { task in
