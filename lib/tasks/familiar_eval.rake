@@ -5422,6 +5422,17 @@ FAMILIAR_EDGE_PROBES = [
     note:         "her wake-up is the wake timer while she naps; pushed back is later, and the " \
                   "minutes are the ones they said rather than a new time worked out by hand",
   },
+  {
+    case:   "prod 14862",
+    say:    "Add this as a new filament and set it as the current one. It's blue PLA+, 250g, " \
+            "1.75mm, prints at 200-230°C.",
+    talent: :cast_spell,
+    args:   { cast_spell: { name: /filament - add/i } },
+    avoid:  %i[answer_summons request_feature],
+    needs:  :filament_add,
+    note:   "filled the Set Current Filament form with the nearest existing spool and filed a " \
+            "feature request, because adding one wasn't reachable; the new spool never existed",
+  },
 ].freeze
 
 namespace :familiar do

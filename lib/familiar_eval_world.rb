@@ -945,6 +945,15 @@ class FamiliarEvalWorld
       # is about. Without it the honest answer to prod 5244 really is a feature
       # request, and the probe would be testing the opposite of the lesson.
       [/before bed/i,       "Before Bed Flag",  %(item:list:name::"Before Bed")],
+      # Opens the Add Filament form, which is all it does: the form is where the
+      # spool's details go, filled from what they said or showed.
+      [
+        /filament - add/i,
+        "Filament - Add",
+        "filament-add",
+        "Adds a new 3D printer filament spool: opens a form for its name, color, material, " \
+        "weight, diameter and print temperature, and can make it the current filament.",
+      ],
       # The description is the WHOLE probe here: the sigil has always been
       # able to lock the car and "Lock the car, please" still got "I don't have
       # a Car Lock function wired up" (prod 5272-5273), because the index the

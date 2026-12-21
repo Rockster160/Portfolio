@@ -276,6 +276,7 @@ module FamiliarEvalNeeds
     # reachable there is no wrong answer to give.
     garage_sigils:           { label: "the toggle AND state garage sigils", check: ->(u) { arcana(u, /toggle garage/i) && arcana(u, /garage state/i) } },
     attuned_spell:           { label: "a matching attuned spell", check: ->(u) { arcana(u, /chill/i, kind: :attuned) } },
+    filament_add:            { label: "the Filament - Add spell", check: ->(u) { arcana(u, /filament - add/i, kind: :attuned) } },
     # The point of the probe is that the wiring EXISTS and didn't fire. With no
     # spell attuned to a list, filing a feature request is the correct answer
     # and the probe would pass for the wrong reason.
