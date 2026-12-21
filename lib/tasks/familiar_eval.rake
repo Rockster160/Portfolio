@@ -417,6 +417,11 @@ FAMILIAR_TALENT_PROBES = {
 
   # --- other people ---
   message_partner:        "let Chelsea know I fed the dog",
+  ping_device:            {
+    say:   "I can't find my phone, can you ping it?",
+    avoid: %i[alarm check_location message_partner],
+    needs: :pingable_phone,
+  },
   ask_partner:            { say: "ask Chelsea what she wants for dinner", avoid: %i[message_partner] },
   ask_partner_choice:     { say: "ask Chelsea whether she'd rather do dishes or mop", avoid: %i[ask_partner] },
   ask_partner_multi:      { say: "ask Chelsea which of these she's up for tonight - dishes, laundry, vacuuming - she can pick as many as she likes", avoid: %i[ask_partner ask_partner_choice] },
