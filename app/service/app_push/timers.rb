@@ -1,6 +1,7 @@
 module AppPush
   # Keeps a countdown's Live Activity on each phone in step with the timer, and
-  # tells the app about it so it can ring it through AlarmKit.
+  # tells the app about it so it can ring it through AlarmKit and pass it on to
+  # the watch face.
   #
   # Start goes out as a push-to-start, which works with the app closed. Apple
   # hands each started activity its own update token, which the app registers
@@ -19,12 +20,14 @@ module AppPush
         AppPush.devices(user, feature: :live_activities).each { |device|
           sync_activity(device, timer, reason)
         }
-        AppPush.devices(user, feature: :alarms).each { |device|
+        woken(user).each { |device|
           AppPush.deliver_to(
             device,
             AppPush.background(timer: wire(timer).merge(reason: reason.to_s)),
             push_type: :background,
           )
+          next unless device.feature?(:alarms)
+
           if state_of(timer) == :done && timer.end_at&.future? && rings?(device, timer)
             cancel_alarm(device, timer.id, timer.name.presence || "Timer", timer.end_at)
           end
@@ -33,16 +36,18 @@ module AppPush
     end
 
     # The timer is deleted, so who could see it is no longer known: every phone
-    # in its owner's household that rings alarms checks its list again.
+    # in its owner's household that shows or rings timers checks its list again.
     # A timer deleted before it rang also sends its name and when it would have
     # rung, so a phone holding its alarm can be told even with the app closed.
     def gone(timer_id, user_id=nil, name=nil, rings_at=nil)
       household = User.find_by(id: user_id)&.chore_household_user_ids
       rings_at = Time.zone.parse(rings_at.to_s) if rings_at.present?
       User.where(id: household.to_a).find_each { |user|
-        AppPush.devices(user, feature: :alarms).each { |device|
+        woken(user).each { |device|
           changed = AppPush.background(timers_changed: true)
           AppPush.deliver_to(device, changed, push_type: :background)
+          next unless device.feature?(:alarms)
+
           cancel_alarm(device, timer_id, name.presence || "Timer", rings_at) if rings_at&.future?
         }
       }
@@ -63,6 +68,15 @@ module AppPush
         end
         activity.end!
       }
+    end
+
+    # The phones the app is woken on for a timer's news: those ringing timers,
+    # and those showing them, which hand them on to a paired watch's face.
+    def woken(user)
+      (
+        AppPush.devices(user, feature: :alarms) +
+        AppPush.devices(user, feature: :live_activities)
+      ).uniq
     end
 
     def sync_activity(device, timer, reason)

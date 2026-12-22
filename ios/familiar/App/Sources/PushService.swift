@@ -61,6 +61,7 @@ final class PushService {
     if let timer = info["timer"] as? [String: Any],
        let data = try? JSONSerialization.data(withJSONObject: timer),
        let decoded = try? SharedStore.decoder.decode(TimerData.self, from: data) {
+      WatchLink.shared.sendTimers(decoded)
       await TimerSync.apply(decoded)
     }
     if info["timers_changed"] as? Bool == true {

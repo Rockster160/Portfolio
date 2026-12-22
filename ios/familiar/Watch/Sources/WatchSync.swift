@@ -1,8 +1,9 @@
 import WatchConnectivity
 import WatchKit
+import WidgetKit
 
 /// Receives the phone's latest copy of what the watch needs: the sign-in, the hot links picked for
-/// the watch, and whether to send the battery.
+/// the watch, whether to send the battery, and the running timers the watch face counts down.
 final class WatchSync: NSObject, WCSessionDelegate {
   static let shared = WatchSync()
 
@@ -47,6 +48,16 @@ final class WatchSync: NSObject, WCSessionDelegate {
   }
 
   private static let takenKey = "watch_phone_context_taken"
+
+  /// The phone's timers, sent whenever they change. The Hot Links complication redraws with them.
+  func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any]) {
+    if let data = userInfo[WatchTimers.key] as? Data,
+       let timers = try? SharedStore.decoder.decode([TimerData].self, from: data) {
+      WatchTimers.all = timers
+      WidgetCenter.shared.reloadTimelines(ofKind: WatchTimers.complicationKind)
+    }
+    DispatchQueue.main.async { self.releaseWhenDelivered() }
+  }
 
 
   private func releaseWhenDelivered() {

@@ -85,6 +85,17 @@ RSpec.describe "Kitchen tablet page" do
     end
   end
 
+  describe "a pinned recipe's timer" do
+    it "drops its start circle while the timer it started runs, and brings it back once stopped" do
+      expect(result["pinned"]).to eq(
+        "before"    => ["pinned:7:0", "pinned:7:1"],
+        "unrelated" => ["pinned:7:0", "pinned:7:1"],
+        "running"   => ["pinned:7:1"],
+        "stopped"   => ["pinned:7:0", "pinned:7:1"],
+      )
+    end
+  end
+
   describe "a recipe sent from a phone" do
     it "opens the first time the tablet sees it, saying who sent it" do
       expect(result["sent"]["opened"]).to eq("id" => 9, "title" => "Curry", "sent_from" => "Chelsea")

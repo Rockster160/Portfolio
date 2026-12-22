@@ -32,6 +32,7 @@ import { parseDuration, formatDurationShort } from "../timers/duration";
 import { DURATION_PLACEHOLDER, durationRead } from "../familiar/ritual_step";
 import {
   clock,
+  idlePinned,
   isIdle,
   lengthLabel,
   remainingMs,
@@ -287,8 +288,8 @@ function boot() {
     return (board.household || board.members || []).find((member) => String(member.id) === String(owner))?.name;
   }
 
-  function startTimer({ name, seconds, temperature }) {
-    timers.start({ name, seconds, temperature, owner: whose });
+  function startTimer({ name, seconds, temperature }, from = null) {
+    timers.start({ name, seconds, temperature, owner: whose, from });
   }
 
   // A tap and a hold on the same circle mean different things, and a scroll
@@ -419,7 +420,7 @@ function boot() {
   }
 
   // A pinned recipe's timer, in its pin's color, there only while it's pinned.
-  function pinnedCell({ timer, color, recipe }) {
+  function pinnedCell({ key, timer, color, recipe }) {
     const built = cell({
       kind:  "quick",
       title: timer.name,
@@ -428,7 +429,7 @@ function boot() {
       badge: timer.temperature || null,
     });
     built.node.querySelector(".kb-cell-note").textContent = recipe;
-    pressable(built.circle, { onTap: () => startTimer(timer) });
+    pressable(built.circle, { onTap: () => startTimer(timer, key) });
     return built.node;
   }
 
@@ -470,7 +471,7 @@ function boot() {
       paintRunning(node, timer);
       wanted.push(node);
     });
-    pinnedTimers().forEach((pinned) => {
+    idlePinned(pinnedTimers(), list).forEach((pinned) => {
       wanted.push(keep(pinned.key, JSON.stringify(pinned), () => pinnedCell(pinned)));
     });
     padItems().forEach(({ key, quick, button }) => {
@@ -765,12 +766,15 @@ function boot() {
     showRecipe();
   }
 
+  // A recipe's timer, the same from its pinned circle or its recipe card.
+  const recipeTimerKey = (recipeId, index) => `pinned:${recipeId}:${index}`;
+
   // Every timer of every pinned recipe, keyed so each is its own cell.
   function pinnedTimers() {
     return pins.flatMap((pinned) => {
       const recipe = recipeById(pinned.id);
       return (recipe?.timers || []).map((timer, index) => ({
-        key:    `pinned:${pinned.id}:${index}`,
+        key:    recipeTimerKey(pinned.id, index),
         timer,
         color:  pinned.color,
         recipe: recipe.title,
@@ -857,10 +861,10 @@ function boot() {
   }
 
   function recipeView(recipe) {
-    const timerButtons = (recipe.timers || []).map((timer) => el("button", {
+    const timerButtons = (recipe.timers || []).map((timer, index) => el("button", {
       type:    "button",
       class:   "kb-recipe-timer",
-      onclick: () => startTimer(timer),
+      onclick: () => startTimer(timer, recipeTimerKey(recipe.id, index)),
     }, [
       icon("ti-mdi-alarm"),
       el("span", { class: "kb-recipe-timer-name", text: timer.name }),

@@ -132,6 +132,22 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
   };
 }
 
+// A pinned recipe's circle steps aside while the timer it started runs.
+{
+  kept.clear();
+  network();
+  const timers = createKitchenTimers({ timersUrl: "/familiar/timers", me: 1 });
+  const pinned = [{ key: "pinned:7:0" }, { key: "pinned:7:1" }];
+  const shown = () => logic.idlePinned(pinned, timers.all()).map((entry) => entry.key);
+  const before = shown();
+  timers.start({ name: "Rice", seconds: 600 });
+  const unrelated = shown();
+  const pilaf = timers.start({ name: "Pilaf", seconds: 900, owner: 1, from: "pinned:7:0" });
+  const running = shown();
+  timers.stop(pilaf.key);
+  out.pinned = { before, unrelated, running, stopped: shown() };
+}
+
 // A recipe sent from a phone: opened the first time, never again.
 {
   const sent = { key: "a", from: "Chelsea", recipe: { id: 9, title: "Curry" } };

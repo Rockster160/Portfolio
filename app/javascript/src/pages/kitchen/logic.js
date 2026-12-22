@@ -69,6 +69,13 @@ export function takeSent(taken, sent, { keep = 50 } = {}) {
 
 // ---- timers ---------------------------------------------------------------
 
+// A pinned recipe's timer is a circle to start it, and once started the running
+// timer stands in for it: the start circle comes back when that one is stopped.
+export function idlePinned(pinned, running) {
+  const started = new Set(running.map((timer) => timer.from).filter(Boolean));
+  return pinned.filter((entry) => !started.has(entry.key));
+}
+
 export function remainingMs(timer, now) {
   if (timer.paused_at) return Math.max(0, timer.paused_remaining_ms || 0);
   return Date.parse(timer.end_at) - now;

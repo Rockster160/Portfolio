@@ -348,7 +348,7 @@ cmd_setup() {
   # box on the site's device login page.
   local sign_in_as
   sign_in_as="$(ask "Sign in as (Enter for you, a name or id, or none)" "")"
-  brightness="$(ask "Brightness, 0-255" "102")"
+  brightness="$(ask "Brightness, percent" "100")"
 
   local hass_url="" mqtt_host="" mqtt_port="" mqtt_user=""
   if [ "$app" = "hearth" ]; then
@@ -385,7 +385,7 @@ import json, os, sys
 config = {
     "start_url": os.environ["START_URL"],
     "device_name": os.environ["DEVICE_NAME"],
-    "brightness": int(os.environ["BRIGHTNESS"] or 102),
+    "brightness": round(min(max(int(os.environ["BRIGHTNESS"] or 100), 0), 100) * 255 / 100),
 }
 keys = [
     ("sign_in_url", "SIGN_IN"), ("hass_url", "HASS_URL"), ("hass_token", "HASS_TOKEN"),

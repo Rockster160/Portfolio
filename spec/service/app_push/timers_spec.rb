@@ -14,6 +14,9 @@ RSpec.describe AppPush::Timers do
   let(:timer) { Familiar::Timers.create!(user: user, seconds: 300, label: "Pasta") }
   let(:sent) { [] }
 
+  # Read fresh each time, since a test sends more between its checks.
+  def activity_pushes = sent.select { |push| push[:push_type] == :liveactivity }
+
   around { |example| Sidekiq::Testing.fake! { example.run } }
 
   before do
@@ -29,8 +32,8 @@ RSpec.describe AppPush::Timers do
     described_class.sync(timer, :created)
     described_class.sync(timer, :started)
 
-    expect(sent.length).to eq(1)
-    start = sent.first
+    expect(activity_pushes.length).to eq(1)
+    start = activity_pushes.first
     expect(start).to include(token: "start-token", push_type: :liveactivity, topic_suffix: "push-type.liveactivity")
     expect(start[:payload][:aps]).to include(
       event:             "start",
@@ -46,8 +49,8 @@ RSpec.describe AppPush::Timers do
 
     timer.pause!
     described_class.sync(timer, :paused)
-    expect(sent.last).to include(token: "live-1")
-    expect(sent.last[:payload][:aps]).to include(
+    expect(activity_pushes.last).to include(token: "live-1")
+    expect(activity_pushes.last[:payload][:aps]).to include(
       event:             "update",
       "content-state":   hash_including(state: "paused"),
       "relevance-score": 1,
@@ -55,8 +58,19 @@ RSpec.describe AppPush::Timers do
 
     Familiar::Timers.stop!(timer)
     described_class.sync(timer, :archived)
-    expect(sent.last[:payload][:aps]).to include(event: "end")
+    expect(activity_pushes.last[:payload][:aps]).to include(event: "end")
     expect(AppLiveActivity.find_by(activity_id: "A1").ended_at).to be_present
+  end
+
+  it "wakes a phone showing timers with the timer, to pass on to its watch", :aggregate_failures do
+    described_class.sync(timer, :started)
+    described_class.gone(timer.id, user.id)
+
+    woken = sent.select { |push| push[:push_type] == :background }
+    expect(woken.pluck(:token)).to eq(["abc", "abc"])
+    expect(woken.first[:payload][:timer]).to include(id: timer.id, state: :running)
+    expect(woken.last[:payload]).to include(timers_changed: true)
+    expect(sent.select { |push| push[:payload][:cancel_timer] }).to be_empty
   end
 
   describe "a timer cancelled before it rings" do
@@ -108,10 +122,10 @@ RSpec.describe AppPush::Timers do
     end
   end
 
-  it "leaves a device alone that turned Live Activities off for timers" do
+  it "leaves the Live Activity alone on a device that turned them off for timers" do
     device.update!(preferences: { live_activities_for_timers: false })
     described_class.sync(timer, :created)
 
-    expect(sent).to be_empty
+    expect(activity_pushes).to be_empty
   end
 end

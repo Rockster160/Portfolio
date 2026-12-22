@@ -6,12 +6,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.database.ContentObserver
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
@@ -61,6 +65,7 @@ class MainActivity : Activity() {
     private var webView: WebView? = null
     private var panel: View? = null
     private val receivers = mutableListOf<BroadcastReceiver>()
+    private var brightnessObserver: ContentObserver? = null
     private var cover: View? = null
     private var banner: View? = null
     private var softOff = false
@@ -98,6 +103,7 @@ class MainActivity : Activity() {
         device.start()
         watchBattery()
         watchVolume()
+        watchBrightness()
         watchWifi()
         updater.check()
     }
@@ -126,6 +132,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         receivers.forEach { unregisterReceiver(it) }
+        brightnessObserver?.let { contentResolver.unregisterContentObserver(it) }
         hass.stop()
         device.stop()
         tts?.shutdown()
@@ -164,6 +171,15 @@ class MainActivity : Activity() {
 
             // A crashed or killed renderer takes the web view with it. A new
             // one, on the same page, rather than a blank screen.
+            // A soft-off the page asked for is the page's to end, and a page
+            // that's reloading or leaving can't: it comes back thinking it's
+            // awake, under a backlight held at its lowest that no tap or
+            // brightness change gets past. One Home Assistant asked for has
+            // the app's own cover and stays.
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (softOff && cover == null) setSoftOff(false)
+            }
+
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                 rebuildWebView()
                 return true
@@ -373,6 +389,21 @@ class MainActivity : Activity() {
     }
 
     // Android's volume keys and anything else that moves it.
+    // The slider on the tablet itself is kept as its brightness, so the next
+    // start of the app (an update, a restart) doesn't put the old level back.
+    private fun watchBrightness() {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                val level = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, -1)
+                if (level < 0 || level == config.brightness) return
+                config.saveBrightness(level)
+                device.report("brightness" to brightnessPercent())
+            }
+        }
+        contentResolver.registerContentObserver(Settings.System.getUriFor(Settings.System.SCREEN_BRIGHTNESS), false, observer)
+        brightnessObserver = observer
+    }
+
     private fun watchVolume() {
         listen("android.media.VOLUME_CHANGED_ACTION") { device.report("volume" to volume()) }
     }

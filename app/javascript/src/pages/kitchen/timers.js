@@ -203,14 +203,16 @@ export function createKitchenTimers({ timersUrl, me, onChange = () => {} }) {
 
   // ---- taps -----------------------------------------------------------------
 
-  // `owner` is "device" or a household member's id.
-  function start({ name, seconds, temperature = null, owner = "device" }) {
+  // `owner` is "device" or a household member's id. `from` is the pad circle
+  // that started it, when that circle steps aside while it runs.
+  function start({ name, seconds, temperature = null, owner = "device", from = null }) {
     const now = Date.now();
     const timer = {
       key:         newKey(),
       name,
       temperature,
       owner,
+      from,
       server_id:   null,
       duration_ms: seconds * 1000,
       started_at:  new Date(now).toISOString(),

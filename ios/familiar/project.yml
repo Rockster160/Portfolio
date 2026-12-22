@@ -270,6 +270,7 @@ targets:
       - Shared/Core/Outbox.swift
       - Shared/Core/SharedStore.swift
       - Shared/Core/WatchContext.swift
+      - Shared/Core/WatchTimers.swift
       - Shared/Intents/CommandIntents.swift
     settings:
       base:
@@ -315,8 +316,8 @@ targets:
       - sdk: UserNotifications.framework
       - sdk: AppIntents.framework
 
-  # The watch face button that opens the watch's hot links, or one of its folders. It reads the
-  # folders the watch app shares in the App Group.
+  # The watch face button that opens the watch's hot links, or one of its folders, and counts down
+  # a running timer. It reads the folders and timers the watch app keeps in the App Group.
   FamiliarWatchWidgets:
     type: app-extension
     platform: watchOS
@@ -331,6 +332,7 @@ targets:
       - Shared/Core/Outbox.swift
       - Shared/Core/SharedStore.swift
       - Shared/Core/WatchContext.swift
+      - Shared/Core/WatchTimers.swift
       - Watch/Sources/WatchBattery.swift
       - Watch/Sources/WatchFolder.swift
     settings:

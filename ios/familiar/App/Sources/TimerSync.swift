@@ -60,6 +60,7 @@ enum TimerSync {
   static func reconcile() async {
     guard Session.isSignedIn else { return }
     guard let timers = try? await APIClient.shared.get("api/ios/timers", as: [TimerData].self) else { return }
+    WatchLink.shared.sendTimers(all: timers)
     for timer in timers { await apply(timer) }
     let live = Set(timers.filter { $0.state != "done" }.map(\.id))
     for activity in Activity<TimerActivityAttributes>.activities where !live.contains(activity.attributes.timerId) {
