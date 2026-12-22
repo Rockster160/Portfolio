@@ -6,9 +6,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.ColorStateList
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.media.AudioManager
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -25,6 +29,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -32,8 +38,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.WindowCompat
@@ -436,45 +442,104 @@ class MainActivity : Activity() {
         root.addView(strip, FrameLayout.LayoutParams((18 * density).toInt(), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
     }
 
+    // A sheet that slides in from the edge it was swiped from. A tap outside it, Back, or 15
+    // seconds untouched closes it.
     fun showPanel() {
         if (panel != null) return
         val density = resources.displayMetrics.density
-        val box = LinearLayout(this).apply {
+        fun dp(value: Int) = (value * density).toInt()
+        val corner = 28 * density
+
+        val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(235, 15, 23, 42))
-            val pad = (16 * density).toInt()
-            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                setColor(PANEL_SURFACE)
+                cornerRadii = floatArrayOf(0f, 0f, corner, corner, corner, corner, 0f, 0f)
+            }
+            elevation = dp(16).toFloat()
+            setPadding(dp(16), dp(36), dp(16), dp(24))
+            // Taps between the rows stay on the sheet rather than reaching the scrim behind it.
+            isClickable = true
         }
-        fun button(label: String, action: () -> Unit) = Button(this).apply {
-            text = label
-            textSize = 20f
+        sheet.addView(TextView(this).apply {
+            text = getString(R.string.app_name)
+            setTextColor(PANEL_TEXT)
+            textSize = 26f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(14), 0, dp(14), 0)
+        })
+        sheet.addView(TextView(this).apply {
+            text = "Version ${BuildConfig.VERSION_NAME}"
+            setTextColor(PANEL_MUTED)
+            textSize = 15f
+            setPadding(dp(14), dp(4), dp(14), dp(28))
+        })
+
+        fun row(icon: Int, label: String, action: () -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(14), 0)
+            val shape = GradientDrawable().apply {
+                setColor(Color.WHITE)
+                cornerRadius = 16 * density
+            }
+            background = RippleDrawable(ColorStateList.valueOf(PANEL_PRESSED), null, shape)
+            addView(ImageView(context).apply {
+                setImageResource(icon)
+                imageTintList = ColorStateList.valueOf(PANEL_MUTED)
+            }, LinearLayout.LayoutParams(dp(26), dp(26)))
+            addView(TextView(context).apply {
+                text = label
+                setTextColor(PANEL_TEXT)
+                textSize = 20f
+                setPadding(dp(20), 0, 0, 0)
+            })
             setOnClickListener {
                 hidePanel()
                 action()
             }
-            box.addView(this, LinearLayout.LayoutParams((240 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+            sheet.addView(this, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)))
         }
-        button("Reload") { webView?.reload() }
-        button("Android Settings") {
+        row(R.drawable.panel_reload, "Reload") { webView?.reload() }
+        row(R.drawable.panel_settings, "Android Settings") {
             startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        button("Exit") { exitToOtherLauncher() }
-        button("Close") {}
+        // Leaving the app sits apart at the bottom, away from the everyday rows.
+        sheet.addView(View(this), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        sheet.addView(View(this).apply { setBackgroundColor(PANEL_DIVIDER) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                setMargins(dp(14), 0, dp(14), dp(12))
+            })
+        row(R.drawable.panel_exit, "Exit") { exitToOtherLauncher() }
 
-        // A tap anywhere else closes it too.
+        val width = dp(320)
         val scrim = FrameLayout(this).apply {
-            setBackgroundColor(Color.argb(120, 0, 0, 0))
+            setBackgroundColor(Color.argb(140, 0, 0, 0))
+            alpha = 0f
             setOnClickListener { hidePanel() }
-            addView(box, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.START or Gravity.CENTER_VERTICAL))
+            addView(sheet, FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START))
         }
         root.addView(scrim, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         panel = scrim
-        root.postDelayed({ hidePanel() }, 15_000)
+        sheet.translationX = -width.toFloat()
+        scrim.animate().alpha(1f).setDuration(PANEL_ANIMATION_MS).start()
+        sheet.animate().translationX(0f).setDuration(PANEL_ANIMATION_MS + 60)
+            .setInterpolator(DecelerateInterpolator(2f)).start()
+        root.removeCallbacks(autoHidePanel)
+        root.postDelayed(autoHidePanel, 15_000)
     }
 
+    private val autoHidePanel = Runnable { hidePanel() }
+
     private fun hidePanel() {
-        panel?.let { root.removeView(it) }
+        val scrim = panel as? ViewGroup ?: return
         panel = null
+        root.removeCallbacks(autoHidePanel)
+        val sheet = scrim.getChildAt(0)
+        sheet.animate().translationX(-sheet.width.toFloat()).setDuration(PANEL_ANIMATION_MS)
+            .setInterpolator(AccelerateInterpolator()).start()
+        scrim.animate().alpha(0f).setDuration(PANEL_ANIMATION_MS)
+            .withEndAction { root.removeView(scrim) }.start()
     }
 
     // This app is the home screen, so Home brings it straight back. Exit opens
@@ -495,3 +560,11 @@ class MainActivity : Activity() {
         }
     }
 }
+
+// The edge panel's colors: a dark sheet that reads the same over a light or dark page.
+private val PANEL_SURFACE = Color.rgb(17, 24, 39)
+private val PANEL_TEXT = Color.rgb(241, 245, 249)
+private val PANEL_MUTED = Color.rgb(148, 163, 184)
+private val PANEL_PRESSED = Color.argb(48, 255, 255, 255)
+private val PANEL_DIVIDER = Color.argb(28, 255, 255, 255)
+private const val PANEL_ANIMATION_MS = 180L

@@ -396,6 +396,10 @@ self.addEventListener("fetch", (event) => {
       event.respondWith(handleFreshFetch(event, url));
       return;
     }
+    if (isReload(req)) {
+      event.respondWith(handleReload(event, req, url));
+      return;
+    }
     event.respondWith(handleShellFetch(event, req, url));
     return;
   }
@@ -462,6 +466,31 @@ async function handleShellFetch(event, req, url) {
   // Truly nothing cached. Let the browser show its native "no internet"
   // page rather than a synthetic placeholder we'd have to invent.
   return fetch(req);
+}
+
+// A page asked for again by the person (Reload, pull to refresh) arrives as a navigation that
+// bypasses the browser's own cache, and they expect the newest, not the kept copy.
+function isReload(req) {
+  return req.mode === "navigate" && (req.cache === "no-cache" || req.cache === "reload");
+}
+
+// How long a reload waits on the network before showing the kept copy instead.
+const RELOAD_WAIT_MS = 8000;
+
+// The newest copy for a reload, kept for next time; the kept one when the network is down or
+// slower than RELOAD_WAIT_MS, while the fetch carries on so the next open is current.
+async function handleReload(event, req, url) {
+  const cache = await caches.open(CACHE);
+  const fresh = keepPage(cache, url.pathname, (work) => event.waitUntil(work));
+  event.waitUntil(fresh);
+  const late = new Promise((resolve) => setTimeout(() => resolve(null), RELOAD_WAIT_MS));
+  const html = await Promise.race([fresh, late]);
+  if (html !== null) {
+    return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
+  const kept = (await cache.match(url.pathname)) || (await matchFromOldCaches(url.pathname));
+  if (kept) return kept;
+  return (SHELL_PATHS.includes(url.pathname) && (await anyCachedShell())) || fetch(req);
 }
 
 // The page's current copy, kept for next time; the kept one when the network can't answer.
