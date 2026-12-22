@@ -75,5 +75,18 @@ RSpec.describe QuestBoard do
       expect(board.reload).to have_attributes(rev: rev)
       expect(board.data["log"].length).to eq(1)
     end
+
+    it "tells an open board the entry it logged, so the board's next save keeps it" do
+      allow(MonitorChannel).to receive(:broadcast_to)
+
+      entry = board.mark_done!("Turnip Prices AM")
+      board.mark_done!("Turnip Prices AM")
+
+      expect(MonitorChannel).to have_received(:broadcast_to).once.with(
+        board.user,
+        { id: :"quest-board-#{board.id}", entry: entry },
+      )
+      expect(board.reload.data["log"].last["id"]).to eq(entry[:id])
+    end
   end
 end

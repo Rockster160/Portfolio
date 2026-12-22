@@ -696,6 +696,24 @@ function undo(board, item, now) {
   return null;
 }
 
+// Takes in a tick made somewhere other than this copy (a spell ticking a
+// quest off on the server), as the log entry it was recorded with, so the next
+// save from here carries it instead of writing over it. Nothing changes when
+// this copy already holds the entry or already has the quest done for that
+// period. Answers whether the board changed.
+function absorb(board, entry) {
+  if (!entry?.id || (board.log || []).some(e => e.id === entry.id)) return false;
+  const item = findItem(board, entry.item);
+  const own = (entry.changes || []).find(c => c.item === entry.item);
+  const target = parseInt(item?.target?.value, 10);
+  if (!item || !own || item.target?.mode !== "fixed" || !(target > 0)) return false;
+  const count = board.counts?.[own.period]?.[item.id] || 0;
+  if (count >= target) return false;
+  addCount(board, item.id, own.period, target - count);
+  (board.log ||= []).push({ ...entry, changes: [{ ...own, delta: target - count }] });
+  return true;
+}
+
 // Counts are kept long enough for "yesterday" and a little history; the log
 // only needs to reach back as far as anyone would hold to undo.
 function prune(board, now) {
@@ -752,7 +770,7 @@ const QuestRules = {
   isCancelled, rulesOn, ruleFactor, factorFor, isQuiet,
   storeRotationDay, fillsRotation, fillRotation, unfillRotation, fillAnswers,
   autoState,
-  countsDown, shownCount, displayName, tap, resetItem, setCount, settleAuto, undo, prune,
+  countsDown, shownCount, displayName, tap, resetItem, setCount, settleAuto, undo, absorb, prune,
   sectionNames, syncSections, setSections, parseQuickAdd, iconQuery, newItem, newId,
 };
 

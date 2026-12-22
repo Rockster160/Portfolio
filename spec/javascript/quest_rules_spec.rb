@@ -262,4 +262,25 @@ RSpec.describe "the quest board rules (JS-side)" do
       expect(snowboy[:answers]).to eq([true, false, true])
     end
   end
+
+  describe "a quest ticked off on the server while the board is open" do
+    let(:absorb) { cases[:absorb] }
+
+    it "takes the tick into the board once, with its entry for an undo" do
+      expect(absorb.slice(:taken, :again, :count, :log)).to eq(
+        taken: true,
+        again: false,
+        count: 1,
+        log:   ["eserver"],
+      )
+    end
+
+    it "leaves a quest already done here, and one the board doesn't have" do
+      expect(absorb.slice(:already_done, :already_log, :missing)).to eq(
+        already_done: false,
+        already_log:  0,
+        missing:      false,
+      )
+    end
+  end
 end

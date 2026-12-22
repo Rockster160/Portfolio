@@ -46,6 +46,16 @@ class QuestBoard < ApplicationRecord
   # event back too. Only a quest with a fixed target can be ticked; answers nil
   # when there is no such quest or it's already done this period.
   def mark_done!(quest_name, event: nil, at: Time.current)
+    entry = tick!(quest_name, event: event, at: at)
+    # An open board saves its whole copy on its next tap, so it has to hear of
+    # the tick now or that save writes over it.
+    MonitorChannel.broadcast_to(user, { id: :"quest-board-#{id}", entry: entry }) if entry
+    entry
+  end
+
+  private
+
+  def tick!(quest_name, event:, at:)
     with_lock {
       item = data["items"].to_a.find { |quest| quest["name"].to_s.casecmp?(quest_name.to_s.squish) }
       target = item&.dig("target", "value").to_i if item&.dig("target", "mode") == "fixed"
@@ -75,8 +85,6 @@ class QuestBoard < ApplicationRecord
       entry
     }
   end
-
-  private
 
   # The board's own reckoning (quests/rules.js): a game day starts at the
   # board's reset hour, a weekly quest's period is the Monday its week starts

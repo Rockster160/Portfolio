@@ -17,6 +17,7 @@ import QuestRotation from "./rotation";
 import { createRotationCard } from "./rotation_card";
 import { setupRotationModal } from "./rotation_modal";
 import QuestMonitor, { createMonitorCard } from "./monitor_card";
+import { Monitor } from "../dashboard/cells/monitor";
 import { setupMonitorModal } from "./monitor_modal";
 import QuestAsk from "./ask";
 import { setupAskModal } from "./ask_modal";
@@ -855,6 +856,17 @@ function bootQuests(root) {
   });
   loadIconPool().then(repaintIcons);
   onIconPoolChanged(repaintIcons);
+
+  // A spell ticking a quest off on the server (a price typed into a monitor
+  // card here) sends the entry it logged. Taken into this copy, the next save
+  // carries the tick rather than writing over it.
+  Monitor.subscribe(`quest-board-${root.dataset.boardId}`, {
+    received: data => {
+      if (!QuestRules.absorb(board(), data.entry)) return;
+      commit();
+      render();
+    },
+  });
 
   syncConn();
   commit({ always: false });

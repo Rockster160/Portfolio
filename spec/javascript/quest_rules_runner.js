@@ -494,4 +494,26 @@ cases.game_day_after_reset = Q.dayKey(Q.gameDate(at(2026, 11, 5, 4, 0), 4));
   };
 }
 
+// A price typed into the Turnip Prophet card ticks "Turnip Prices PM" off on
+// the server, which sends the entry it logged to the open board.
+{
+  const pm = Q.newItem({ id: "qpm", name: "Turnip Prices PM" });
+  const b = { settings: { resetHour: 6 }, items: [pm], counts: {}, log: [] };
+  const entry = {
+    id: "eserver", item: "qpm", at: 1, changes: [{ item: "qpm", period: "d:2026-12-21", delta: 1 }],
+    hooks: [{ kind: "event", state: "sent", eventId: 57850 }],
+  };
+  const taken = Q.absorb(b, entry);
+  const again = Q.absorb(b, entry);
+  const done = { settings: {}, items: [pm], counts: { "d:2026-12-21": { qpm: 1 } }, log: [] };
+  cases.absorb = {
+    taken, again,
+    count: b.counts["d:2026-12-21"].qpm,
+    log: b.log.map(e => e.id),
+    already_done: Q.absorb(done, { ...entry, id: "eother" }),
+    already_log: done.log.length,
+    missing: Q.absorb({ items: [], counts: {}, log: [] }, entry),
+  };
+}
+
 process.stdout.write(JSON.stringify({ cases }));
