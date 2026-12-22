@@ -51,6 +51,25 @@ export function togglePin(pins, id, colors = PIN_COLORS) {
   return pins.concat([{ id, color }]);
 }
 
+// A recipe sent from a phone, pinned and held: it outlasts the screen going to
+// sleep until someone has used the tablet since it came.
+export function holdPin(pins, id, colors = PIN_COLORS) {
+  const pinned = pins.some((entry) => entry.id === id) ? pins : togglePin(pins, id, colors);
+  return pinned.map((entry) => (entry.id === id ? { ...entry, held: true } : entry));
+}
+
+// The tablet was used: held pins are ordinary pins from now on. The same list
+// comes back when nothing was held, so a touch saves nothing.
+export function releasePins(pins) {
+  if (!pins.some((entry) => entry.held)) return pins;
+  return pins.map(({ held: _held, ...entry }) => entry);
+}
+
+// Going to sleep unpins everything but the held ones.
+export function pinsAfterSleep(pins) {
+  return pins.filter((entry) => entry.held);
+}
+
 // The recipe to show: the one picked while it's still a tab, else the first.
 export function shownRecipe(tabs, current) {
   return (tabs.find((recipe) => recipe.id === current) || tabs[0])?.id ?? null;

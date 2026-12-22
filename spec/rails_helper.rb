@@ -46,9 +46,20 @@ rescue ActiveRecord::NoDatabaseError
   ActiveRecord::Tasks::DatabaseTasks.create_current("test")
   created_test_database = true
   retry
-rescue ActiveRecord::PendingMigrationError => e
-  puts e.to_s.strip
-  exit 1
+rescue ActiveRecord::PendingMigrationError
+  # The schema is already loaded by now: what's pending is a migration file newer than
+  # db/schema.rb. In a checkout shared by several sessions that is usually another session's
+  # work in progress, so the run carries on against schema.rb rather than stopping everyone;
+  # only specs touching the unmigrated tables fail. Running it here instead could record a
+  # half-written migration as done, and its author's db:migrate would then skip it.
+  pending = ActiveRecord::Base.connection_pool.migration_context.open.pending_migrations
+  pending = pending.map { |migration| File.basename(migration.filename) }
+  warn(
+    <<~NOTE,
+      \e[33mNot migrated yet, so specs run without: #{pending.join(", ")}
+      Yours? RAILS_ENV=test bx rails db:migrate\e[0m
+    NOTE
+  )
 end
 RSpec.configure do |config|
   # Remove this line if you're not using ActiveRecord or ActiveRecord fixtures

@@ -31,7 +31,7 @@ bundle exec rspec spec/path/file_spec.rb:42  # Single test at line
 bundle exec rubocop
 bundle exec rubocop -A                 # Auto-correct
 
-# Database (ALWAYS use RAILS_ENV=test — never run in dev)
+# Database (ALWAYS RAILS_ENV=test; development only in a Portfolio--<name> worktree, see Migrations)
 RAILS_ENV=test bx rails g migration AddFooToBar   # ALWAYS generate; never hand-name
 RAILS_ENV=test bx rails db:migrate
 RAILS_ENV=test bundle exec annotaterb models   # Update model annotations
@@ -126,6 +126,17 @@ rather than the order things actually happened, and a run of them ending
 `000001`…`000006` is unreadable. Several already shipped that way; they are
 applied in prod and must NOT be renamed, because the filename IS the key in
 `schema_migrations`. The rule is for every one after them.
+
+**Where to run one.** Always the test database: `RAILS_ENV=test bx rails db:migrate`. In
+the primary checkout, the development database is yours and is never migrated. A worktree
+(`Portfolio--<name>`) has its own copy of development (`config/checkout_database.rb`), and
+its session migrates that too, with `bx rails db:migrate`, so the branch can be tried
+straight away. A Feature Builder worktree shares development, so there it stays test only.
+
+**Another session's migration.** In a shared checkout, a migration file you didn't write
+may not have been run yet. The spec boot prints a "Not migrated yet" note and runs
+everything else against `db/schema.rb`. Leave the file alone. Don't run it, move it aside
+or edit it; it's that session's work in progress.
 
 ## Schema comments (HARD RULE)
 

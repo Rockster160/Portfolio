@@ -85,6 +85,28 @@ RSpec.describe "Kitchen tablet page" do
     end
   end
 
+  describe "going to sleep" do
+    let(:slept) { result["sleep"] }
+
+    it "unpins every recipe pinned by hand" do
+      expect(slept["by_hand"]).to eq([])
+    end
+
+    it "keeps a sent recipe pinned until the tablet has been used since it came" do
+      expect(slept["sent_unused"]).to eq([3])
+      expect(slept["sent_used"]).to eq([])
+      expect(slept["sent_color"]).to eq("green")
+    end
+
+    it "holds a recipe sent while it was already pinned" do
+      expect(slept["resent_pinned"]).to eq([2])
+    end
+
+    it "changes nothing on a touch when no pin is held" do
+      expect(slept["nothing_held"]).to be(true)
+    end
+  end
+
   describe "a pinned recipe's timer" do
     it "drops its start circle while the timer it started runs, and brings it back once stopped" do
       expect(result["pinned"]).to eq(

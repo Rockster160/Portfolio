@@ -32,9 +32,12 @@ import { parseDuration, formatDurationShort } from "../timers/duration";
 import { DURATION_PLACEHOLDER, durationRead } from "../familiar/ritual_step";
 import {
   clock,
+  holdPin,
   idlePinned,
   isIdle,
   lengthLabel,
+  pinsAfterSleep,
+  releasePins,
   remainingMs,
   reorder,
   shownRecipe,
@@ -735,7 +738,7 @@ function boot() {
       sentRecipes[took.open.id] = took.open;
       saveSent();
       wake();
-      if (!pinOf(took.open.id)) pins = togglePin(pins, took.open.id);
+      pins = holdPin(pins, took.open.id);
       current = took.open.id;
       renderRecipes({ reveal: true });
     }
@@ -1796,6 +1799,8 @@ function boot() {
     cover.hidden = false;
     cover.dataset.waking = "false";
     setSoftOff(true);
+    pins = pinsAfterSleep(pins);
+    renderRecipes();
     forgetPlaces();
   }
 
@@ -1830,9 +1835,16 @@ function boot() {
     goSoftOff();
   });
 
+  // A touch on the cover only wakes the screen, so it isn't the tablet being
+  // used: held pins stay held through it.
   ["pointerdown", "keydown", "wheel"].forEach((type) => {
-    window.addEventListener(type, () => {
+    window.addEventListener(type, (e) => {
       lastTouchAt = now();
+      if (softOff || cover.contains(e.target)) return;
+      const released = releasePins(pins);
+      if (released === pins) return;
+      pins = released;
+      saveTabs();
     }, { capture: true, passive: true });
   });
 

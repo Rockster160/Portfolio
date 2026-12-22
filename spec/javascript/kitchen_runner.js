@@ -132,6 +132,24 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
   };
 }
 
+// Sleep unpins what was pinned by hand; a sent recipe's pin lasts until the
+// tablet has been used since it came.
+{
+  const colors = ["red", "blue", "green"];
+  const byHand = logic.togglePin(logic.togglePin([], 1, colors), 2, colors);
+  const sent = logic.holdPin(byHand, 3, colors);
+  const resent = logic.holdPin(byHand, 2, colors);
+  const ids = (pins) => pins.map((p) => p.id);
+  out.sleep = {
+    by_hand:        ids(logic.pinsAfterSleep(byHand)),
+    sent_unused:    ids(logic.pinsAfterSleep(sent)),
+    sent_used:      ids(logic.pinsAfterSleep(logic.releasePins(sent))),
+    resent_pinned:  ids(logic.pinsAfterSleep(resent)),
+    sent_color:     sent.find((p) => p.id === 3).color,
+    nothing_held:   logic.releasePins(byHand) === byHand,
+  };
+}
+
 // A pinned recipe's circle steps aside while the timer it started runs.
 {
   kept.clear();
