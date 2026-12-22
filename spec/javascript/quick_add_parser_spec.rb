@@ -44,6 +44,12 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
       expect(r[:startsAt]).to eq("2026-06-22 10:53")
     end
 
+    it "takes a clock without `at` if it has am/pm or minutes", :aggregate_failures do
+      expect(by_name[:bare_clock_day]).to include(name: "Ice skating", startsAt: "2026-06-27 14:00")
+      expect(by_name[:bare_clock_minutes]).to include(name: "Standup", startsAt: "2026-06-22 21:30")
+      expect(by_name[:bare_number_kept]).to include(ok: true, name: "Room 4 cleanup")
+    end
+
     it "chip: `Rent due on the 1st` — ordinal date" do
       r = by_name[:chip_ordinal]
       expect(r).to include(ok: true, name: "Rent due")

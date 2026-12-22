@@ -11,8 +11,16 @@ const ENDPOINT = "/client_errors"
 const MAX_PER_PAGE = 10
 const IGNORED_MESSAGES = [/^Script error\.?$/i, /ResizeObserver loop/i]
 const EXTENSION_SOURCE = /^(?:chrome|moz|safari|safari-web)-extension:\/\//i
+// A request that never got an answer, as Safari, Chrome and Firefox word it.
+const NETWORK_FAILURE = /^(?:Load failed|Failed to fetch|NetworkError when attempting to fetch resource\.?)$/i
+// How long a network failure waits to see whether the page was being left. Leaving a page, or the
+// app loading another in its place, cancels every request still out, and each one that nothing
+// caught rejects on the way out. The page is gone before this runs, so only a failure on a page
+// still in front of someone, with a connection, gets sent.
+const NETWORK_SETTLE_MS = 1500
 
 const sent = new Set()
+let leaving = false
 
 function worthSending(message, source, stack) {
   if (!message) return false
@@ -32,6 +40,22 @@ export function reportClientError({ kind, name, message, stack, source }) {
     if (sent.has(key) || sent.size >= MAX_PER_PAGE) return
     sent.add(key)
 
+    const report = { kind, name: name || "Error", message, stack, source }
+    if (!NETWORK_FAILURE.test(message)) return send(report)
+
+    setTimeout(function() {
+      const offline = globalThis.navigator?.onLine === false
+      if (leaving || offline || document.visibilityState === "hidden") return sent.delete(key)
+
+      send(report)
+    }, NETWORK_SETTLE_MS)
+  } catch (_) {
+    // Reporting a failure must never become one.
+  }
+}
+
+function send({ kind, name, message, stack, source }) {
+  try {
     fetch(ENDPOINT, {
       method: "POST",
       keepalive: true,
@@ -39,7 +63,7 @@ export function reportClientError({ kind, name, message, stack, source }) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         kind,
-        name: name || "Error",
+        name,
         message,
         stack: String(stack || "").slice(0, 4000),
         source: source || "",
@@ -54,6 +78,9 @@ export function reportClientError({ kind, name, message, stack, source }) {
     // Reporting a failure must never become one.
   }
 }
+
+window.addEventListener("pagehide", () => { leaving = true })
+window.addEventListener("pageshow", () => { leaving = false })
 
 window.addEventListener("error", (event) => {
   const error = event.error

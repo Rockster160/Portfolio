@@ -19,11 +19,12 @@
 #
 # This side also carries GitHub's comments back to the session, and keeps the
 # chip and the system page that say which Claude sessions are working on
-# Portfolio on the Mini. A comment that's on its way to a session shows how
-# it stands as ByteSlime's reaction on it: 👀 here once it's held for the
-# session, then the Mini's 🚀 and 👍 or 👎 as the session reads it and its turn
-# ends. One nothing will act on (a build that's over, a PR that isn't a
-# build's, an approval with nothing to say) gets no reaction at all.
+# Portfolio on the Mini. A comment that reaches a session shows how it stands
+# as ByteSlime's reaction on it, set by the Mini as it happens: 👀 typed in,
+# 👍 read and being worked on, then 🚀 pushed, 😄 answered with nothing to
+# push, or 👎. Rails only says 👎, for one the build ended before it reached.
+# One nothing will act on (a build that's over, a PR that isn't a build's, an
+# approval with nothing to say) gets no reaction at all.
 module FeatureBuilder
   module_function
 

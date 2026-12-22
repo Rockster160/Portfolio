@@ -167,7 +167,7 @@
       <%= link_to "Sign #{@device.name} out", app_device_path(@device),
         method: :delete,
         class:  "panel-btn panel-btn-danger panel-btn-block",
-        data:   { confirm: "Sign #{@device.name} out of #{@device.app_name}?" } %>
+        data:   { confirm: "Sign #{@device.name} out of #{@device.app_name}?", familiar_sign_out: "" } %>
     <% end %>
   </div>
 </div>

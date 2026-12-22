@@ -35,6 +35,15 @@ RSpec.describe "Browser error reporter" do
     ])
   end
 
+  it "sends a request that got no answer only once the page is known to still be there" do
+    expect(result["network_held"]).to eq(0)
+    expect(result["network_sent"]).to eq(["Load failed"])
+  end
+
+  it "keeps a request cut off by leaving the page to itself" do
+    expect(result["network_after_leaving"]).to eq(1)
+  end
+
   it "stops after a page has sent its share" do
     expect(result["capped"]).to eq(10)
   end

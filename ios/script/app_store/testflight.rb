@@ -9,6 +9,8 @@ module AppStore
   class TestFlight < Flow
     # Internal testers have to be App Store Connect users with one of these roles.
     TESTER_ROLES = %w[ACCOUNT_HOLDER ADMIN APP_MANAGER DEVELOPER MARKETING].freeze
+    # Apple reviews one build of a version at a time for the outside group.
+    BETA_REVIEWING = %w[WAITING_FOR_BETA_REVIEW IN_BETA_REVIEW].freeze
     # What someone invited only to test is made: Developer, seeing this app alone.
     INVITED_ROLE = "DEVELOPER".freeze
     TESTFLIGHT_APP = "https://apps.apple.com/app/testflight/id899247664".freeze
@@ -290,7 +292,7 @@ module AppStore
       end
       done("Given to #{config.external_group}")
       public_link(group)
-      beta_review(build)
+      beta_review(build, group)
     end
 
     # Turned on once, and handed to the site each time, so its invites always carry it.
@@ -319,16 +321,33 @@ module AppStore
       created
     end
 
-    def beta_review(build)
+    def beta_review(build, group)
       submitted = connect.record("/v1/builds/#{build[:id]}/betaAppReviewSubmission")
       state = submitted&.dig(:attributes, :betaReviewState)
       return done("Beta App Review: #{state.downcase.tr("_", " ")}") if state
+
+      waiting = in_beta_review(group, build)
+      if waiting
+        number = waiting.dig(:attributes, :version)
+        done("Build #{number} is in Beta App Review, and Apple takes one build at a time")
+        return say("Once Apple passes it, run this again without a new build to send this one.")
+      end
 
       beta_test_information
       beta_review_details
       connect.create(:betaAppReviewSubmissions, {}, build: link(build))
       done("Sent to Beta App Review")
       say("#{config.external_group} gets it once Apple passes it, usually within a day.")
+    end
+
+    # Another of the group's builds Apple is still reviewing.
+    def in_beta_review(group, build)
+      connect.list("/v1/betaGroups/#{group[:id]}/builds").find { |other|
+        next false if other[:id] == build[:id]
+
+        detail = connect.record("/v1/builds/#{other[:id]}/buildBetaDetail")
+        BETA_REVIEWING.include?(detail&.dig(:attributes, :externalBuildState))
+      }
     end
 
     # What testers outside the team read, and where their feedback goes.

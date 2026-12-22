@@ -109,6 +109,16 @@ $(document).ready(function() {
   const page = document.querySelector("[data-familiar-device]")
   if (page && FamiliarApp.native() && String(FamiliarApp.info().deviceId) === page.dataset.familiarDevice) {
     html.classList.add("familiar-this-device")
+    // Signing out the phone in hand goes through the app, which signs it out on the server and
+    // goes to its login. Signed out here instead, the app would stay on a page it can no longer
+    // use until its next check with the server.
+    page.querySelector("[data-familiar-sign-out]")?.addEventListener("click", function(evt) {
+      if (this.hasAttribute("data-confirm")) return
+
+      evt.preventDefault()
+      evt.stopPropagation()
+      FamiliarApp.call("signOut")
+    })
   }
 
   function element(tag, className, text) {

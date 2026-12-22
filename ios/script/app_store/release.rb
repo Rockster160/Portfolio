@@ -238,7 +238,9 @@ module AppStore
     def content_rights
       if app.dig(:attributes, :contentRightsDeclaration).nil?
         say(config.third_party_hint) if config.third_party_hint
-        question = "Does #{config.name} show content made by others that you have the right to show?"
+        say("Third-party content is what someone else owns: licensed articles, photos, music or")
+        say("data feeds. What people make in the app themselves doesn't count.")
+        question = "Does #{config.name} show third-party content?"
         uses = yes?(question, default: false)
         declared = uses ? :USES_THIRD_PARTY_CONTENT : :DOES_NOT_USE_THIRD_PARTY_CONTENT
         connect.update(:apps, app[:id], { contentRightsDeclaration: declared })

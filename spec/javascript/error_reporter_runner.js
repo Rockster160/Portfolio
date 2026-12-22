@@ -15,6 +15,11 @@ globalThis.fetch = async (url, opts) => {
   return { ok: true };
 };
 
+// Timers run when the runner says, so a held report can be checked before and after.
+const timers = [];
+globalThis.setTimeout = (fn) => { timers.push(fn); };
+const runTimers = () => timers.splice(0).forEach((fn) => fn());
+
 await import("../../app/javascript/error_reporter.js");
 
 const fire = (name, event) => handlers[name](event);
@@ -48,6 +53,20 @@ const circular = {};
 circular.self = circular;
 fire("unhandledrejection", { reason: circular });
 out.rejections = posts.slice(1).map((p) => ({ kind: p.kind, name: p.name, message: p.message }));
+
+// A request that got no answer waits to see whether the page was being left.
+const beforeNetwork = posts.length;
+fire("unhandledrejection", { reason: thrown("Load failed") });
+out.network_held = posts.length - beforeNetwork;
+runTimers();
+out.network_sent = posts.slice(beforeNetwork).map((p) => p.message);
+
+// The same on a page being left: the app loading another page in its place.
+fire("unhandledrejection", { reason: thrown("Failed to fetch") });
+fire("pagehide", {});
+runTimers();
+out.network_after_leaving = posts.length - beforeNetwork;
+fire("pageshow", {});
 
 // A page that keeps throwing new things stops being heard after a few.
 for (let i = 0; i < 30; i++) fire("error", { error: thrown(`distinct ${i}`), filename: "https://example.com/a.js" });

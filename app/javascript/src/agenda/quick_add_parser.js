@@ -164,6 +164,9 @@ const WEAK_HOURS      = { morning: 8, afternoon: 14, evening: 18, night: 20 };
 const NOON_RE     = /\bat\s+noon\b/i;
 const MIDNIGHT_RE = /\bat\s+midnight\b/i;
 const CLOCK_RE    = /\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\b/i;
+// A clock without "at" ("Dentist Friday 9am", "Standup 9:30") has to look like one on its own:
+// am/pm or minutes, so a bare number ("Room 4", "Highway 89") stays in the name.
+const BARE_CLOCK_RE = /\b(\d{1,2})(?::(\d{2})\s*(am|pm)?|\s*(am|pm))\b/i;
 
 // "from 8 to 10", "from 8am until 10:30pm", "from noon to 3pm".
 // Both ends optionally carry am/pm; meridiem propagation is resolved
@@ -681,7 +684,11 @@ function parseQuickAdd(rawInput, opts) {
       hour = 0; minute = 0; meridiem = "am"; timeKnown = true;
       work = work.replace(MIDNIGHT_RE, "").replace(/\s{2,}/g, " ").trim();
     } else {
-      const { match, rest } = consume(work, CLOCK_RE);
+      let { match, rest } = consume(work, CLOCK_RE);
+      if (!match) {
+        ({ match, rest } = consume(work, BARE_CLOCK_RE));
+        if (match) match = [match[0], match[1], match[2], match[3] || match[4]];
+      }
       if (match) {
         const h = parseInt(match[1], 10);
         const m = match[2] ? parseInt(match[2], 10) : 0;

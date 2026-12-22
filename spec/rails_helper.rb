@@ -34,8 +34,18 @@ Rails.root.glob("spec/support/**/*.rb").each { |f| require f }
 
 # Checks for pending migrations and applies them before tests are run.
 # If you are not using ActiveRecord, you can remove these lines.
+created_test_database = false
 begin
   ActiveRecord::Migration.maintain_test_schema!
+rescue ActiveRecord::NoDatabaseError
+  raise if created_test_database
+
+  # This checkout's own test database (config/checkout_database.rb) isn't there yet, as for a
+  # build that has just caught up with the change naming it. Made empty here; the retry loads
+  # the schema into it.
+  ActiveRecord::Tasks::DatabaseTasks.create_current("test")
+  created_test_database = true
+  retry
 rescue ActiveRecord::PendingMigrationError => e
   puts e.to_s.strip
   exit 1

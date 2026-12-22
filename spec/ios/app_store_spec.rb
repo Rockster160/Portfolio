@@ -289,6 +289,21 @@ RSpec.describe AppStore do
     end
   end
 
+  it "leaves a build for Beta App Review while Apple is still reviewing an earlier one" do
+    waiting = { attributes: { externalBuildState: "WAITING_FOR_BETA_REVIEW" } }
+    connect = fake_connect.new(
+      "/v1/betaGroups/g1/builds"              => [{ id: "b4", attributes: { version: "4" } }],
+      "/v1/builds/b4/buildBetaDetail"         => waiting,
+      "/v1/builds/b5/betaAppReviewSubmission" => nil,
+    )
+    flow = AppStore::TestFlight.new(AppStore::AGENDA)
+    flow.instance_variable_set(:@connect, connect)
+
+    talk([]) { flow.send(:beta_review, { id: "b5" }, { id: "g1" }) }
+
+    expect(connect.writes).to be_empty
+  end
+
   it "opens the outside group's public link and hands it to the site for its invites" do
     connect = fake_connect.new({})
     def connect.update(type, id, attributes={}, relationships={})
