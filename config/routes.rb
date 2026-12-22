@@ -539,6 +539,7 @@ Rails.application.routes.draw do
   post "webhooks/jenkins" => "webhooks#jenkins"
   post "webhooks/post" => "webhooks#post"
   post "webhooks/email" => "webhooks#email"
+  post "webhooks/ses_events" => "webhooks#ses_events"
   post "webhooks/sms" => "webhooks#sms"
   post "webhooks/github" => "webhooks#github"
   post "webhooks/speak" => "webhooks#speak"
@@ -1044,6 +1045,8 @@ Rails.application.routes.draw do
     patch "/system/feature_requests/:id" => "system#update_feature_request", as: :system_feature_request
     post "/system/feature_requests/:id/build" => "system#build_feature_request", as: :system_feature_request_build
     get "/system/errors" => "system#errors", as: :system_errors
+    get "/system/mail" => "system#mail_deliveries", as: :system_mail_deliveries
+    get "/system/mail/:id" => "system#mail_delivery", as: :system_mail_delivery
     get "/system/claude" => "system#claude", as: :system_claude
     post "/system/claude/:id/stop" => "system#stop_claude", as: :system_claude_stop
     post "/system/claude/:id/cancel" => "system#cancel_claude", as: :system_claude_cancel

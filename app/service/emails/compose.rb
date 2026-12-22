@@ -61,6 +61,7 @@ module Emails
         subject:     subject.to_s,
         html_body:   html_body.to_s,
         attachments: attachment_files,
+        for_user:    user,
       ).deliver_now
 
       ::Emails::StoreRaw.call(user: user, raw: message.to_s, direction: :outbound)

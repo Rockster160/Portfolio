@@ -1,0 +1,94 @@
+<%= meta_title "Sent Mail", include_name: false %>
+<%= meta_description "One email the app sent, and what became of it." %>
+<%= render "system/mail_styles" %>
+
+<%
+  zone = current_user.timezone
+  stamp = ->(time) { time && Time.zone.parse(time.to_s).in_time_zone(zone).strftime("%b %-d, %-I:%M:%S %p") }
+  delivery = @delivery
+%>
+
+<div class="system-page">
+  <div class="lists-title">
+    <small><%= link_to "System", system_path %> / <%= link_to "Sent mail", system_mail_deliveries_path %></small>
+  </div>
+
+  <div class="md-card">
+    <h3><span class="md-badge md-<%= delivery.state %>"><%= delivery.label %></span><%= delivery.kind_label %></h3>
+    <div class="md-subject"><%= delivery.subject.presence || "(no subject)" %></div>
+
+    <h3>Details</h3>
+    <dl class="md-facts">
+      <dt>From</dt><dd><%= delivery.from_address %></dd>
+      <dt>To</dt><dd><%= delivery.to_addresses.join(", ").presence || "nobody" %></dd>
+      <% if delivery.cc_addresses.any? %><dt>Cc</dt><dd><%= delivery.cc_addresses.join(", ") %></dd><% end %>
+      <% if delivery.bcc_addresses.any? %><dt>Bcc</dt><dd><%= delivery.bcc_addresses.join(", ") %></dd><% end %>
+      <% if delivery.user %><dt>For</dt><dd><%= delivery.user.username %></dd><% end %>
+      <% if delivery.record %>
+        <dt>About</dt><dd><%= delivery.record_type.titleize %> #<%= delivery.record_id %></dd>
+      <% end %>
+      <dt>Started</dt><dd><%= stamp[delivery.created_at] %></dd>
+      <% if delivery.sent_at %><dt>Sent</dt><dd><%= stamp[delivery.sent_at] %></dd><% end %>
+      <% if delivery.delivered_at %><dt>Delivered</dt><dd><%= stamp[delivery.delivered_at] %></dd><% end %>
+      <% if delivery.failed_at %><dt>Failed</dt><dd><%= stamp[delivery.failed_at] %></dd><% end %>
+      <% if @email %><dt>In mail</dt><dd><%= link_to "Open the sent copy", email_path(@email) %></dd><% end %>
+      <dt>
+        Amazon id<%= render "app_devices/info", label: "Amazon id",
+              text: "The id Amazon gave the mail when it took it. Its delivery reports are filed under it." %>
+      </dt>
+      <dd><%= delivery.ses_message_id.presence || "none" %></dd>
+      <dt>Message-ID</dt><dd><%= delivery.message_id %></dd>
+    </dl>
+  </div>
+
+  <% if delivery.error_message.present? %>
+    <div class="md-card">
+      <h3>Error</h3>
+      <pre class="md-pre"><%= delivery.error_class %>: <%= delivery.error_message %></pre>
+    </div>
+  <% end %>
+
+  <% if delivery.recipients.size > 1 %>
+    <div class="md-card">
+      <h3>Each recipient</h3>
+      <dl class="md-facts">
+        <% delivery.recipients.each do |address, reached| %>
+          <dt><%= address %></dt>
+          <dd>
+            <span class="md-badge md-<%= reached["state"] %>"><%= MailDelivery.label_for(reached["state"]) %></span>
+            <%= stamp[reached["at"]] %>
+            <% if reached["detail"].present? %><div class="md-detail"><%= reached["detail"] %></div><% end %>
+          </dd>
+        <% end %>
+      </dl>
+    </div>
+  <% end %>
+
+  <div class="md-card">
+    <h3>
+      What happened<%= render "app_devices/info", label: "What happened",
+            text: "The send, then each report Amazon sent back about it, oldest first." %>
+    </h3>
+    <ul class="md-timeline">
+      <% delivery.events.sort_by { |event| event["at"].to_s }.each do |event| %>
+        <li>
+          <span class="md-badge md-<%= event["state"] %>"><%= MailDelivery.label_for(event["state"]) %></span>
+          <%= stamp[event["at"]] %>
+          <% if event["to"].present? %><span class="md-meta"> · <%= event["to"].join(", ") %></span><% end %>
+          <% if event["detail"].present? %><div class="md-detail"><%= event["detail"] %></div><% end %>
+        </li>
+      <% end %>
+    </ul>
+  </div>
+
+  <div class="md-card">
+    <h3>The mail</h3>
+    <% if !delivery.body_kept? %>
+      <p class="md-empty">Not kept: it holds a sign-in link.</p>
+    <% elsif @body %>
+      <pre class="md-pre"><%= @body %></pre>
+    <% else %>
+      <p class="md-empty">No copy.</p>
+    <% end %>
+  </div>
+</div>

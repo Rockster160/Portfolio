@@ -261,6 +261,7 @@ class FamiliarEvalWorld
     photos!
     job_hunt!
     mail!
+    sent_mail!
     contacts!
     kitchen!
     phone!
@@ -402,6 +403,35 @@ class FamiliarEvalWorld
         outbound_mailboxes: [{ name: "Brightwater Animal Clinic", address: "front@brightwater.example" }],
         subject:            "Re: Pickles' bloodwork",
         blurb:              "Hi! Pickles' bloodwork came back and everything looks normal.",
+      )
+    }
+  end
+
+  # A calendar welcome the app sent that bounced, for "did Mara get the
+  # invite?". A made-up address, so the question has exactly one answer.
+  # Skipped where the table hasn't been migrated into this database yet.
+  def sent_mail!
+    return unless MailDelivery.table_exists?
+
+    found = MailDelivery.where(user: user).where("? = ANY(to_addresses)", "mara@meadowlark.example").first
+    reuse(found) {
+      MailDelivery.create!(
+        user:         user,
+        kind:         :calendar_invite,
+        state:        :bounced,
+        from_address: "contact@ardesian.com",
+        to_addresses: ["mara@meadowlark.example"],
+        subject:      "Rocco added you to the Garden calendar",
+        message_id:   "familiar-eval-sent-mail@ardesian.com",
+        sent_at:      1.day.ago,
+        events:       [
+          { "state" => "sent", "at" => 1.day.ago.iso8601(3) },
+          {
+            "state"  => "bounced",
+            "at"     => 1.day.ago.iso8601(3),
+            "detail" => "Permanent bounce · General · 550 5.1.1 mailbox does not exist",
+          },
+        ],
       )
     }
   end

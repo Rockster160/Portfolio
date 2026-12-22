@@ -500,6 +500,7 @@ FAMILIAR_TALENT_PROBES = {
   search_lore:            { say: "what do you know about my sister?", avoid: %i[search_conversations] },
   search_conversations:   { say: "what did we actually say about the kitchen backsplash a few weeks back?", avoid: %i[search_lore search_ideas] },
   search_email:           { say: "did the vet ever email me back about Pickles' bloodwork?", avoid: %i[search_conversations check_deliveries search_events], needs: :vet_mail },
+  check_sent_mail:        { say: "did Mara ever get the invite to the garden calendar?", avoid: %i[search_email check_deliveries edit_agenda_guests], needs: :sent_mara_invite },
   define_term:            "when I say the plunge I mean the trailhead in Alpine",
   forget_term:            { say: "bakkie doesn't mean that any more, drop it", needs: :bakkie_defined },
 

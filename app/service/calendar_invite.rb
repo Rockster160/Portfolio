@@ -14,8 +14,10 @@ class CalendarInvite
     @by = by
   end
 
+  # Logged as the mail of whoever shared the calendar (its owner when nobody
+  # is named), about the share it welcomes.
   def mail
-    { to: @user.email, subject: subject, body: body }
+    { to: @user.email, subject: subject, body: body, for_user: @by || @agenda.user, about: @share }
   end
 
   def subject

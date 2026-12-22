@@ -16,6 +16,9 @@
   # seeing from the top of the page: a quiet day reads as nothing at all, and a
   # bad one says so before it's opened.
   todays_errors   = ErrorReport.since(Time.current.in_time_zone(current_user.timezone).beginning_of_day).with_status(:open).count
+  # Mail from the last day that didn't go out, or came back. Older trouble is
+  # on the page itself; the number is only for what's still news.
+  mail_trouble    = MailDelivery.troubled.where(created_at: 1.day.ago..).count
 
   links = [
     {
@@ -32,6 +35,13 @@
       desc:  "Every failure the app and the browser reported, grouped, to resolve or ignore",
       icon:  :"exclamation-triangle",
       blip:  todays_errors,
+    },
+    {
+      title: "Sent Mail",
+      path:  system_mail_deliveries_path,
+      desc:  "Every email the app sent, and whether it was delivered, delayed or bounced",
+      icon:  :envelope,
+      blip:  mail_trouble,
     },
     {
       title: "Claude on the Mini",

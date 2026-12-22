@@ -10,6 +10,7 @@ class SystemController < ApplicationController
   ERROR_STATUSES = %i[open resolved ignored].freeze
   TRANSACTION_PAGE = 100
   LORE_PAGE = 200
+  MAIL_PAGE = 100
   # A `timestamp` term in the search, with its comparison operator. Longest
   # operators first, or `>=` would match as `>` and leave a stray `=` behind.
   # A negated term (`-timestamp:`) deliberately does not match: it names dates
@@ -648,6 +649,25 @@ class SystemController < ApplicationController
     # One occurrence of each, so a group opens straight onto the newest row.
     @sections = ErrorReport.where(created_at: @span).distinct.pluck(:section).sort
     @environments = ErrorReport.where(created_at: @span).distinct.pluck(:environment).compact.sort
+  end
+
+  # Every email the app has sent, newest first, with what became of it.
+  def mail_deliveries
+    @filter = params[:state].to_s.presence_in(["trouble", *MailDelivery.states.keys]) || "all"
+    @query = params[:q].to_s.squish
+    scope = MailDelivery.newest_first.includes(:user)
+    scope = scope.troubled if @filter == "trouble"
+    scope = scope.where(state: @filter) if MailDelivery.states.key?(@filter)
+    scope = scope.matching(@query) if @query.present?
+    scope = scope.where(id: ...params[:before].to_i) if params[:before].present?
+    @deliveries = scope.limit(MAIL_PAGE + 1).to_a
+    @older = @deliveries.pop if @deliveries.length > MAIL_PAGE
+  end
+
+  def mail_delivery
+    @delivery = MailDelivery.find(params[:id])
+    @email = @delivery.email
+    @body = MailDeliveries::Body.text(@delivery)
   end
 
   def error

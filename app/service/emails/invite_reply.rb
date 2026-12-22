@@ -52,11 +52,13 @@ module Emails
       raise Undeliverable, "Don't know how to say that." if partstat.blank?
 
       message = ::ApplicationMailer.calendar_reply(
-        from:    sender,
-        to:      organizer,
-        subject: "#{SUBJECTS[@response]}: #{@item.name}",
-        intro:   intro,
-        ics:     ics,
+        from:     sender,
+        to:       organizer,
+        subject:  "#{SUBJECTS[@response]}: #{@item.name}",
+        intro:    intro,
+        ics:      ics,
+        for_user: @item.user,
+        about:    @item,
       ).deliver_now
       ::Emails::StoreRaw.call(user: @item.user, raw: message.to_s, direction: :outbound)
       message

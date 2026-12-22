@@ -174,6 +174,10 @@ module DailyAudit
 
       #{errors_block(user, span)}
 
+      Mail the app sent in the window that didn't go out, or came back:
+
+      #{mail_block(user, span)}
+
       Say which of them matter: what is new, what is repeating, and for anything that ran up a real count, where it is coming from. `error_reports` holds every occurrence, so one query opens any row up and the `backtrace` says who called it. A failure marked `never announced` is one nothing has EVER said out loud, which makes it the kind nobody has seen; a single row with a null `channel` is usually just a repeat held back on purpose while the same failure was still going. Where one of these IS a problem from the sections above, say so there and don't write it up twice. If it's a short list, a short section is the right answer.
       7. **Spell speed.** Its own section, after the errors. Every spell's runs in the window are measured against that same spell's last #{Arcana::Speed::WEEKS} weeks, and these are the ones that moved. A spike is the window running slow next to the weeks just before it; a creep is a weekly median that has gone up week after week, slowly enough that no single day looks wrong:
 
@@ -207,6 +211,7 @@ module DailyAudit
       - **A record is what it is NOW, not what it was when a message was written, and almost nothing here keeps its own history.** There is no versions table, and `updated_at` is routinely overwritten by an unrelated later write - an agenda item's is stamped again when its notification fires that evening, which buries any edit made that morning. So before you write up a companion for naming a thing that "doesn't exist", check whether it was RENAMED after it spoke: `log_trackers` holds every write as `http_method` + `url` + `params`, and a `PATCH /agenda_items/<id>` carries the new name and the minute it landed. Compare a sibling row's `updated_at` too - one row in a series stamped hours after the rest is an edit.
       - **A phrase a companion tells someone to say may be one of their own commands, not a talent or a spell.** `rituals` holds each person's named routines (`user_id`, `name`, `steps`, `enabled`), run when they say the name, and `household_glossary_terms` holds the words their household taught it. Check both, for the person it was said to, before writing up an instruction as invented, and compare `created_at` with when the message went out rather than when it was written.
       - `error_reports` is every failure the app reported in its own right, one row per occurrence: `section` (where it was reported from), `error_class`, `message`, `backtrace`, `extra`, `user_id`, and `channel` - which is null when nothing was ever announced. Each row has a page of its own at `/system/errors/<id>`, which is what its Slack alert links to. `fingerprint` is the same for repeats of the same failure, so `GROUP BY fingerprint` is how you count one. `channel` is PER OCCURRENCE and repeats are deliberately held back so one incident can't fill the channel - a failure nobody was ever told about is `COUNT(channel) = 0` across the fingerprint, never a single row with a null in it.
+      - `mail_deliveries` is every email the app sent, one row per attempt (a retried job leaves one per try): `kind` (`compose`, `calendar_invite`, `calendar_reply`, `password_reset`), `state` (0 sending, 1 sent, 2 failed, 3 delayed, 4 delivered, 5 bounced, 6 rejected, 7 complained), `to_addresses`, `subject`, `user_id` (who it went out for), `record_type`/`record_id` (what it was about, e.g. an `AgendaShare`), `error_class`/`error_message` for a send that failed, and `events`, the timeline of the send and every report Amazon sent back. `sent` means Amazon took it and no report has come back yet; a row still `sending` was cut off mid-send. Each has a page at `/system/mail/<id>`.
       - A job-mail seed's `What happened:` and `Kind:` lines are a triage model's reading of the mail, written before the companion saw it, and two different ones write them. `metadata->>'source' = 'job_mail_watcher'` is the personal Gmail, triaged on the Mac by `~/code/Byte/job_mail_watcher.rb` (`PROMPT_RULES`, or `SENT_PROMPT_RULES` for mail they sent). `job_mail_triage` is mail to the registered domains, triaged by `app/service/emails/job_triage.rb`. A misreading that starts in that line belongs to whichever of the two wrote it.
       - `cast_logs` is every spell run: `spell_id`, `status` (0 started, 1 cancelled, 2 success, 3 failed), `started_at` and `finished_at`, the difference being how long it took. It keeps #{CastLogArchiveWorker::RETENTION.inspect}; older runs are in `cast_log_archives`, the same columns without the payload. `payload_id` opens `cast_log_payloads`: `code`, `input_data` and `ctx`, which is what a run was handed and what each line returned.
       - Deploys are the runs of the "Deploy after merge" workflow: `gh run list --workflow "Deploy after merge" --limit 30` gives each one's commit title, result and time (UTC), and `--json headSha,conclusion,createdAt,displayTitle` adds the sha. `git log` and `git show --stat` in this repo fill in what each one actually contained - read those rather than guessing from the commit title, which is usually too terse to tell you whether a specific bug was addressed.
@@ -249,6 +254,23 @@ module DailyAudit
         [row[:error_class], row[:message].to_s.squish.truncate(200)].compact_blank.join(": "),
         "· #{spoken_span(row, user.timezone)} · row #{row[:sample_id]}",
         ("· never announced" unless row[:announced]),
+      ].compact.join(" ")
+    }.join("\n")
+  end
+
+  def mail_block(user, span)
+    rows = MailDelivery.troubled.where(created_at: span).newest_first.limit(30).to_a
+    return "Every mail in this window went out." if rows.empty?
+
+    zone = user.timezone
+    rows.map { |row|
+      reason = row.failed? ? "#{row.error_class}: #{row.error_message}" : row.events.last&.dig("detail")
+      [
+        "- **#{row.label}** #{row.kind} to #{row.addresses.join(", ")}",
+        "\"#{row.subject.to_s.truncate(80)}\"",
+        "· #{row.created_at.in_time_zone(zone).strftime("%b %-d %-I:%M %p")}",
+        ("· #{reason.to_s.squish.truncate(200)}" if reason.present?),
+        "· row #{row.id}",
       ].compact.join(" ")
     }.join("\n")
   end

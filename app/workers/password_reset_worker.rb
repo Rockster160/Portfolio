@@ -12,6 +12,6 @@ class PasswordResetWorker
 
     token = user.generate_token_for(:password_reset)
     link = app_password_reset_url(token: token)
-    ApplicationMailer.password_reset(to: user.email, username: user.username, link: link).deliver_now
+    ApplicationMailer.password_reset(to: user.email, username: user.username, link: link, for_user: user).deliver_now
   end
 end

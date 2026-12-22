@@ -1,0 +1,55 @@
+<%= meta_title "Sent Mail", include_name: false %>
+<%= meta_description "Every email the app sent, and what became of it." %>
+<%= render "system/mail_styles" %>
+
+<%
+  zone = current_user.timezone
+  stamp = ->(time) { time.in_time_zone(zone).strftime("%b %-d, %-I:%M %p") }
+  filters = [["all", "All"], ["trouble", "Needs a look"]] +
+    MailDelivery.states.keys.map { |state| [state, MailDelivery.label_for(state)] }
+%>
+
+<div class="system-page">
+  <div class="lists-title">
+    <small><%= link_to "System", system_path %> / Sent mail</small>
+  </div>
+
+  <div class="md-filters">
+    <% filters.each do |value, label| %>
+      <%= link_to label, system_mail_deliveries_path(state: (value unless value == "all"), q: @query.presence),
+            class: ("md-on" if @filter == value) %>
+    <% end %>
+    <%= render "app_devices/info", label: "Needs a look",
+          text: "Didn't send, delayed, bounced, rejected, or marked as spam." %>
+  </div>
+
+  <%= form_with url: system_mail_deliveries_path, method: :get, class: "md-search", local: true do %>
+    <%= hidden_field_tag :state, @filter unless @filter == "all" %>
+    <%= search_field_tag :q, @query, placeholder: "Address or subject" %>
+  <% end %>
+
+  <% if @deliveries.empty? %>
+    <p class="md-empty">Nothing sent<%= " matches" if @query.present? || @filter != "all" %>.</p>
+  <% end %>
+
+  <% @deliveries.each do |delivery| %>
+    <a class="md-row<%= " md-trouble" if delivery.trouble? %>" href="<%= system_mail_delivery_path(delivery) %>">
+      <div class="md-head">
+        <div class="md-subject"><%= delivery.subject.presence || "(no subject)" %></div>
+        <div class="md-meta">
+          <span class="md-badge md-<%= delivery.state %>"><%= delivery.label %></span><%= stamp[delivery.created_at] %>
+        </div>
+      </div>
+      <div class="md-meta">
+        <%= delivery.kind_label %> · to <%= delivery.to_addresses.first || "nobody" %><%=
+          " +#{delivery.addresses.length - 1}" if delivery.addresses.length > 1 %>
+        <% if delivery.user %> · for <%= delivery.user.username %><% end %>
+      </div>
+    </a>
+  <% end %>
+
+  <% if @older %>
+    <%= link_to "Older", system_mail_deliveries_path(state: (@filter unless @filter == "all"), q: @query.presence,
+          before: @deliveries.last.id), class: "md-more" %>
+  <% end %>
+</div>

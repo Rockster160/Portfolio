@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_22_024707) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_22_165809) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1816,6 +1816,38 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_024707) do
     t.index ["lore_id"], name: "index_lore_notes_on_lore_id"
   end
 
+  create_table "mail_deliveries", force: :cascade do |t|
+    t.bigint "user_id"
+    t.string "record_type"
+    t.bigint "record_id"
+    t.string "kind", null: false
+    t.integer "state", default: 0, null: false
+    t.string "from_address"
+    t.string "to_addresses", default: [], null: false, array: true
+    t.string "cc_addresses", default: [], null: false, array: true
+    t.string "bcc_addresses", default: [], null: false, array: true
+    t.string "subject"
+    t.string "message_id"
+    t.string "ses_message_id"
+    t.text "smtp_reply"
+    t.string "error_class"
+    t.text "error_message"
+    t.jsonb "recipients", default: {}, null: false
+    t.jsonb "events", default: [], null: false
+    t.boolean "body_kept", default: true, null: false
+    t.datetime "sent_at"
+    t.datetime "delivered_at"
+    t.datetime "failed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_mail_deliveries_on_created_at"
+    t.index ["message_id"], name: "index_mail_deliveries_on_message_id"
+    t.index ["record_type", "record_id"], name: "index_mail_deliveries_on_record"
+    t.index ["ses_message_id"], name: "index_mail_deliveries_on_ses_message_id", unique: true
+    t.index ["state", "created_at"], name: "index_mail_deliveries_on_state_and_created_at"
+    t.index ["user_id"], name: "index_mail_deliveries_on_user_id"
+  end
+
   create_table "meal_builders", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.text "name", null: false
@@ -2783,6 +2815,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_024707) do
   add_foreign_key "lore", "messages", column: "source_message_id"
   add_foreign_key "lore", "users"
   add_foreign_key "lore_notes", "lore"
+  add_foreign_key "mail_deliveries", "users"
   add_foreign_key "meal_builders", "users"
   add_foreign_key "message_shares", "conversations"
   add_foreign_key "message_shares", "messages"

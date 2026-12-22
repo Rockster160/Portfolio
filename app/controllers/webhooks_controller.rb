@@ -210,6 +210,22 @@ class WebhooksController < ApplicationController
     head :no_content
   end
 
+  # Amazon's reports on the mail we sent (delivered, bounced, ...), by way of
+  # SNS. Nothing is read until the message proves it came from SNS. A report
+  # for a mail with no row is still answered 200, so SNS doesn't keep retrying.
+  def ses_events
+    message = MailDeliveries::SnsMessage.new(request.raw_post).verify!
+    case message.type
+    when "SubscriptionConfirmation" then message.confirm!
+    when "Notification" then MailDeliveries::SesEvent.apply(message.payload, ref: message.id)
+    end
+
+    head :ok
+  rescue MailDeliveries::SnsMessage::Invalid => e
+    Rails.logger.warn("[ses_events] refused: #{e.message}")
+    head :forbidden
+  end
+
   # Inbound forwarded SMS (e.g. an iOS Shortcut POSTing a forwarded UPS text).
   # Authed as admin via the API key in the Authorization header (see
   # none_unless_admin). Accepts a `text`/`body` param or the raw request body.
