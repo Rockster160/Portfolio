@@ -71,4 +71,27 @@ RSpec.describe "AgendaStore (JS-side)" do
       expect(occurrences[:range_today].pluck(:id)).to eq(%w[5001])
     end
   end
+  # Bootstrap says where the oldest item starts, so the device pulls the history
+  # once and never asks for a month older than anything on the calendar.
+  describe "history" do
+    let(:history) { result[:history] }
+
+    it "asks for nothing older on a calendar with no items" do
+      expect(history[:no_history]).to eq([])
+    end
+
+    it "pulls the history a year at a time, down to the oldest item, and nothing after" do
+      expect(history[:history_pull]).to eq(%w[
+        from=2025-11-20&to=2026-11-20
+        from=2024-11-19&to=2025-11-19
+        from=2024-07-30&to=2024-11-18
+      ])
+      expect(history[:after_pull]).to eq([])
+    end
+
+    it "keeps the pulled history across launches until the set of calendars changes" do
+      expect(history[:floor_next_launch]).to eq("2024-07-30")
+      expect(history[:floor_new_calendar]).to eq("2026-11-21")
+    end
+  end
 end

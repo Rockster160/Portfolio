@@ -3567,10 +3567,17 @@ import { hasKeyboard } from "../support/keyboard";
     const prependWhileIdle = () => {
       idleTimer = null;
       if (touching || mobileInfinite.scrollGrid !== grid) return;
+      // A hidden pane has no height to scroll, so its scrollTop never
+      // reaches the runway. The next scroll after it's shown resumes this.
+      if (root.hidden || !grid.clientHeight) return;
       if (grid.scrollTop >= PREPEND_RUNWAY_PX) return;
       const first = stack.querySelector("[data-month-block]");
       if (!first) return;
+      const before = grid.scrollTop;
       prependMonthBlock(grid, addMonthsISO(first.dataset.monthIso, -1));
+      // A month added above that didn't push the reading spot down means
+      // the grid isn't scrolling, and another month would add years of them.
+      if (grid.scrollTop <= before) return;
       scheduleIdle();
     };
     function scheduleIdle() {

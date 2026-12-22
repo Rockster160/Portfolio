@@ -224,4 +224,64 @@ const occurrences = {
   range_today: summarize(AgendaStore.itemsForRange(TODAY, TODAY)),
 };
 
-console.log(JSON.stringify({ envelopes, occurrences }));
+// ---- history -----------------------------------------------------------
+
+// What AgendaSync asks the server for, against a stub that answers every page
+// with an empty one for exactly the range asked.
+const AgendaSync = require(path.join(SRC, "sync.js"));
+const fetched = [];
+global.fetch = async (url) => {
+  fetched.push(url);
+  const params = new URL(url, "https://example.test").searchParams;
+  return {
+    ok:   true,
+    json: async () => ({
+      server_ts: 1_700_000_003_000,
+      day_key:   TODAY,
+      items:     [],
+      schedules: [],
+      window:    { from: params.get("from"), to: params.get("to") },
+    }),
+  };
+};
+
+function bootstrapHistory(historyFrom, agendas) {
+  AgendaStore.applyBootstrap(Object.assign({}, VALID_BOOTSTRAP, {
+    window:       { from: "2026-11-21", to: null },
+    history_from: historyFrom,
+    agendas:      agendas || [{ id: 1, name: "Home" }],
+  }));
+}
+
+function pages() {
+  return fetched.splice(0).map((url) => url.replace("/agenda/sync/page?", ""));
+}
+
+async function historyCases() {
+  const out = {};
+
+  AgendaStore.reset();
+  bootstrapHistory(null);
+  await AgendaSync.loadHistory();
+  await AgendaSync.ensureRangeLoaded("2008-09-01", "2008-09-28");
+  out.no_history = pages();
+
+  AgendaStore.reset();
+  bootstrapHistory("2024-07-30");
+  await AgendaSync.loadHistory();
+  out.history_pull = pages();
+  await AgendaSync.ensureRangeLoaded("2008-09-01", "2008-09-28");
+  await AgendaSync.ensureRangeLoaded("2025-03-01", "2025-03-31");
+  out.after_pull = pages();
+
+  bootstrapHistory("2024-07-30");
+  out.floor_next_launch = AgendaStore.getWindowFrom();
+  bootstrapHistory("2024-07-30", [{ id: 1, name: "Home" }, { id: 2, name: "Shared" }]);
+  out.floor_new_calendar = AgendaStore.getWindowFrom();
+
+  return out;
+}
+
+historyCases().then((history) => {
+  console.log(JSON.stringify({ envelopes, occurrences, history }));
+});

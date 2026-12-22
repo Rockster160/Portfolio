@@ -45,6 +45,9 @@ function emptyState() {
     timezone:              null,
     dayStartHour:          3,
     windowFrom:            null, // ISO date — earliest materialised-item floor known
+    // ISO date the oldest item starts, null when there are none, undefined
+    // until a bootstrap has said. Nothing older exists to fetch.
+    historyFrom:           undefined,
     carryOverIds:          [],
   };
 }
@@ -205,9 +208,18 @@ function applyBootstrap(payload) {
   state.dayKey       = payload.day_key       || null;
   state.timezone     = payload.timezone      || state.timezone;
   state.dayStartHour = (payload.day_start_hour ?? state.dayStartHour) | 0;
-  state.windowFrom   = nextWindowFrom;
+  // History pulled on an earlier launch stays loaded (the prune above only
+  // touches the bootstrap's own window, and deltas keep it current), so the
+  // floor stays where that history reached. A calendar shared since then
+  // brings old items no delta carries, so a changed set of calendars pulls
+  // the history again.
+  const incomingAgendas = indexById(payload.agendas || []);
+  const sameAgendas = sameKeys(state.agendas, incomingAgendas);
+  const keptFloor = sameAgendas && state.windowFrom && nextWindowFrom && state.windowFrom < nextWindowFrom;
+  state.windowFrom   = keptFloor ? state.windowFrom : nextWindowFrom;
+  if ("history_from" in payload) state.historyFrom = payload.history_from || null;
   state.carryOverIds = payload.carry_over_ids || [];
-  state.agendas      = indexById(payload.agendas    || []);
+  state.agendas      = incomingAgendas;
   state.schedules    = indexById(payload.schedules  || []);
   state.preferences  = payload.preferences || state.preferences;
   state.notificationSettings = indexBy(payload.notification_settings || [], "agenda_id");
@@ -216,6 +228,12 @@ function applyBootstrap(payload) {
   persist();
   notify("bootstrap");
   return true;
+}
+
+function sameKeys(a, b) {
+  const ak = Object.keys(a || {});
+  const bk = Object.keys(b || {});
+  return ak.length === bk.length && ak.every((k) => k in b);
 }
 
 function applyDelta(payload) {
@@ -482,6 +500,7 @@ function getTimezone()             { return state.timezone || guessLocalTimezone
 function getDayStartHour()         { return state.dayStartHour || 3; }
 function getServerTs()             { return state.serverTs; }
 function getWindowFrom()           { return state.windowFrom; }
+function getHistoryFrom()          { return state.historyFrom; }
 function getCarryOverIds()         { return state.carryOverIds || []; }
 function getDayKey()               { return state.dayKey; }
 // Returns the live state object. DO NOT mutate the return — the store
@@ -589,6 +608,7 @@ const AgendaStore = {
   getDayStartHour,
   getServerTs,
   getWindowFrom,
+  getHistoryFrom,
   getCarryOverIds,
   getDayKey,
   getState,

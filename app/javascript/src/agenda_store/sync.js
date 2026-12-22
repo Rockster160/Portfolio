@@ -67,6 +67,7 @@ function boot() {
       const payload = await fetchJSON(ENDPOINTS.bootstrap);
       Store.applyBootstrap(payload);
       writeLastSyncTs(payload.server_ts);
+      loadHistory().catch((err) => console.warn("[AgendaSync] history failed", err));
     } catch (err) {
       console.warn("[AgendaSync] bootstrap failed", err);
       // We still have whatever was in localStorage; subscriber paints
@@ -107,6 +108,14 @@ async function runDelta() {
 async function ensureRangeLoaded(fromISO, toISO) {
   const floor = Store.getWindowFrom();
   if (!floor || fromISO >= floor) return; // nothing to backfill
+  // Nothing starts before the oldest item, so a range older than it has
+  // nothing to fetch. Undefined means the server hasn't said.
+  const history = Store.getHistoryFrom();
+  if (history === null) return;
+  if (history) {
+    if (toISO < history) return;
+    if (fromISO < history) fromISO = history;
+  }
   const effectiveTo = toISO < floor ? toISO : addDays(floor, -1);
   const key = `${fromISO}..${effectiveTo}`;
   if (pageInflight.has(key)) return pageInflight.get(key);
@@ -127,6 +136,25 @@ async function ensureRangeLoaded(fromISO, toISO) {
   pageInflight.set(key, p);
   announceRangeLoading({ failed: false });
   return p;
+}
+
+// The page endpoint's cap on one range.
+const HISTORY_PAGE_DAYS = 366;
+
+// Pulls every item between the oldest one and the bootstrap window, newest
+// year first, so scrolling back through the calendar draws from the store
+// instead of asking for each month. Stops on a failed pull; the next launch
+// carries on from wherever it reached.
+async function loadHistory() {
+  for (;;) {
+    const history = Store.getHistoryFrom();
+    const floor = Store.getWindowFrom();
+    if (!history || !floor || history >= floor) return;
+    const to = addDays(floor, -1);
+    const yearBack = addDays(to, -(HISTORY_PAGE_DAYS - 1));
+    await ensureRangeLoaded(yearBack < history ? history : yearBack, to);
+    if (Store.getWindowFrom() === floor) return;
+  }
 }
 
 function isLoadingRange() {
@@ -210,6 +238,7 @@ const AgendaSync = {
   scheduleDelta,
   runDelta,
   ensureRangeLoaded,
+  loadHistory,
   isLoadingRange,
   subscribeMonitor,
   installResumeTriggers,

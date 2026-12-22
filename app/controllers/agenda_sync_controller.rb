@@ -29,6 +29,7 @@ class AgendaSyncController < ApplicationController
       timezone:              current_user.timezone,
       day_start_hour:        DAY_START_HOUR,
       window:                { from: window_start.iso8601, to: nil },
+      history_from:          history_from&.iso8601,
       agendas:               serialized_agendas,
       preferences:           AgendaPreference.for(current_user).serialize_for_client,
       notification_settings: serialized_notification_settings,
@@ -83,6 +84,15 @@ class AgendaSyncController < ApplicationController
   end
 
   private
+
+  # The day the oldest item starts, or nil with none at all. The client pulls the history between
+  # it and the bootstrap window once, and never asks for a range older than it: nothing is there.
+  def history_from
+    earliest = current_user.accessible_agenda_items.not_cancelled.minimum(:start_at)
+    return if earliest.nil?
+
+    earliest.in_time_zone(::ActiveSupport::TimeZone[current_user.timezone] || ::Time.zone).to_date
+  end
 
   # Epoch milliseconds — race-guard cutoff for the FE store's reconcile
   # logic. ms granularity matches what the Chores store already uses.

@@ -55,6 +55,18 @@ RSpec.describe "A shared family calendar" do
     end
   end
 
+  describe "syncing" do
+    it "says where the oldest event on any shared calendar starts, and nothing when there's none" do
+      sign_in(jake)
+      get agenda_sync_bootstrap_path, as: :json
+      expect(response.parsed_body["history_from"]).to be_nil
+
+      create(:agenda_item, agenda: agenda, name: "Old", start_at: Time.utc(2024, 7, 30, 18), end_at: nil)
+      get agenda_sync_bootstrap_path, as: :json
+      expect(response.parsed_body["history_from"]).to eq("2024-07-30")
+    end
+  end
+
   describe "notifications" do
     it "reach the Agenda app on an iPhone, for calendar things only" do
       phone = AppDevice.issue!(jake, app: :agenda, name: "iPhone", apns_token: "cafe", features: [:push]).first
