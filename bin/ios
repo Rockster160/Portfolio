@@ -126,4 +126,11 @@ if [[ "${2:-}" == "build" ]]; then
   exit $status
 fi
 
-pgrep -xq Xcode || open "$app/$project.xcodeproj"
+# Opened unless Xcode already has this project open, which reloads it by itself: opening it again
+# would pull Xcode to the front after every change. Xcode open on another app's project still
+# opens this one.
+open_projects="$(osascript -e 'tell application "Xcode" to get path of every workspace document' \
+  2>/dev/null || true)"
+if ! pgrep -xq Xcode || ! grep -qF "$app/$project.xcodeproj" <<<"$open_projects"; then
+  open "$app/$project.xcodeproj"
+fi
