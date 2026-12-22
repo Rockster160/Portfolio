@@ -31,7 +31,7 @@ Familiar::Talents.register(
     subs = []
     if event
       subs << Familiar::Clock.date_at(event.timestamp, zone: ctx.user.timezone)
-      subs << "“#{event.notes.to_s.truncate(40)}”" if event.notes.present?
+      subs << "\"#{event.notes.to_s.truncate(40)}\"" if event.notes.present?
     end
     { title: "Delete #{event&.name || payload[:event]}", sub: subs.join(" · ").presence }
   },

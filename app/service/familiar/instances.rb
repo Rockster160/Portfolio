@@ -21,7 +21,7 @@ module Familiar
     # gate", "LaundryGate" and "Whisper's" all find theirs. The asker's own
     # instance wins over a housemate's of the same name.
     def find(user, name)
-      wanted = squash(name.to_s.sub(/['’]s\z/i, "").sub(/\Athe\s+/i, ""))
+      wanted = squash(name.to_s.sub(/['\u2019]s\z/i, "").sub(/\Athe\s+/i, ""))
       return nil if wanted.blank?
 
       found = instances(user).select { |object| squash(object.name) == wanted }

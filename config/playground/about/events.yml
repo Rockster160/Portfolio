@@ -1,7 +1,7 @@
 ---
 tagline: Action Events is a personal log for recording, searching, and editing events.
 body: |
-  Action Events is the app’s universal personal log. It stores each event as one row with a name, notes, a timestamp, and optional JSON data.
+  Action Events is the app's universal personal log. It stores each event as one row with a name, notes, a timestamp, and optional JSON data.
 
   ## What it solves
   It gives a single place to record many kinds of events, including meals, drinks, workouts, and purchases. The same log can be searched, edited, viewed on a calendar, and used by other parts of the app.
@@ -30,8 +30,8 @@ body: |
 
   ## How it works
   - Event data is stored in one table with name, notes, timestamp, streak length, and JSON data.
-  - Reads, updates, and deletes are limited to the current user’s events.
-  - Search terms are parsed into SQL through the app’s tokenizer and search parser.
+  - Reads, updates, and deletes are limited to the current user's events.
+  - Search terms are parsed into SQL through the app's tokenizer and search parser.
   - Create, update, and delete actions go through a notifier that triggers automation and background work.
   - Streaks are recalculated by a Sidekiq job that walks through later events with the same name.
 

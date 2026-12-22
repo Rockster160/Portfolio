@@ -46,22 +46,34 @@
       </div>
       <p class="agenda-details-rsvp-feedback hidden" data-rsvp-feedback></p>
     </div>
-    <div class="agenda-details-attendees hidden" data-attendees-row>
+    <div class="agenda-details-attendees hidden" data-attendees-row
+         data-status-labels="<%= AgendaInvitation::STATUS_LABELS.to_json %>">
       <h4 data-attendees-heading>Guests</h4>
       <ul class="agenda-details-attendee-list" data-attendees-list></ul>
     </div>
     <div class="agenda-details-invites hidden" data-invites-row>
-      <h4>Ask</h4>
+      <h4 class="agenda-details-heading">
+        <span data-invites-heading>Invite</span>
+        <%= render "app_devices/info",
+          label: "inviting",
+          text:  "Each person invited gets a notification and answers from it. × takes the invite back." %>
+      </h4>
+      <ul class="agenda-details-attendee-list" data-invited-list></ul>
       <div class="agenda-details-invite-chips" data-invites-list></div>
       <p class="agenda-details-invite-feedback hidden" data-invites-feedback></p>
     </div>
     <%# Guests come from the site's contacts, which the Agenda app has no page for. %>
     <% unless agenda_app? %>
       <div class="agenda-details-guests hidden" data-guests-row>
-        <h4 data-guests-heading>Guest list</h4>
+        <h4 class="agenda-details-heading">
+          <span data-guests-heading>Guest list</span>
+          <%= render "app_devices/info",
+            label: "the guest list",
+            text:  "A list for your own planning. Nobody on it is contacted." %>
+        </h4>
         <ul class="agenda-details-guest-list" data-guests-list></ul>
         <button type="button" class="agenda-details-guest-open hidden" data-guests-open title="Add guests from your contacts">
-          <i class="fa fa-user-plus"></i> Guests
+          <i class="fa fa-user-plus"></i> Guest list
         </button>
         <form class="agenda-details-guest-add hidden" data-guests-add autocomplete="off">
           <input type="text" list="agenda-guest-contacts" placeholder="Add a contact" data-guests-name>

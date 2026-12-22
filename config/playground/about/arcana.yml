@@ -19,7 +19,7 @@ body: |
   - **Sigils** Spells can declare parameters and be cast from other spells.
   - **Organization tools** Spells can be grouped in nested tomes, searched, sorted, archived, duplicated, and shared read-only.
   - **Logs** Each cast keeps code, input, output, and replay data, with a dashboard for cast volume over time.
-  - **Familiar access** Spells can be marked castable by the site’s AI familiar with a plain-language description.
+  - **Familiar access** Spells can be marked castable by the site's AI familiar with a plain-language description.
 
   ## How to use it
   1. Open the spell list and choose a spell or create a new one.

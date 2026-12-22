@@ -4,7 +4,7 @@ body: |
   This tool is a personality-quiz style survey engine. It lets a person choose a survey, answer multiple-choice questions, and view a results page with category scores.
 
   ## What it solves
-  It solves the problem of collecting answers and turning them into a clear category-based result. The result can be shown as either percentage breakdowns or point totals, depending on the survey’s scoring method.
+  It solves the problem of collecting answers and turning them into a clear category-based result. The result can be shown as either percentage breakdowns or point totals, depending on the survey's scoring method.
 
   It also provides a survey index for browsing available surveys and a shareable results link for completed responses.
 

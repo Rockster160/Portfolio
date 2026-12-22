@@ -101,7 +101,7 @@ $(document).ready(function () {
         hint.textContent = booking
           ? "When it is. Goes on your agenda as an event."
           : owed
-            ? "Optional. Goes on your agenda as \u201cSend availability\u201d."
+            ? "Optional. Goes on your agenda as \"Send availability\"."
             : "Optional. Goes on your agenda as a task."
       }
 

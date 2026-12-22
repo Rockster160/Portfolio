@@ -2,7 +2,7 @@
 tagline: Meals is a tap-to-log meal tracker with editable food palettes and
   backdated meal entries.
 body: |
-  Meals is a personal meal logger built around reusable food palettes. It lets a user pick foods from a grid, total the calories, and write the meal to the app’s event log.
+  Meals is a personal meal logger built around reusable food palettes. It lets a user pick foods from a grid, total the calories, and write the meal to the app's event log.
 
   ## What it solves
   It reduces repeated meal entry by keeping a saved palette of foods that are eaten often. A meal can be assembled quickly by tapping items, including multiples and one-off items that are used only for that entry.

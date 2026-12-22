@@ -2579,8 +2579,50 @@
   // edit modal for the same item.
   let detailsModalItem = null;
   function openDetailsModal(dataEl) {
+    if (!fillDetailsModal(dataEl)) return;
+    if (window.showModal) window.showModal("#agenda-item-details");
+  }
+
+  // While a save from the modal is waiting on the server, or something in it
+  // is being typed into, a repaint would wipe what's in progress. The refresh
+  // waits for that to finish instead.
+  let detailsSavesInFlight = 0;
+  let detailsRefreshWaiting = false;
+  function trackDetailsSave(promise) {
+    detailsSavesInFlight += 1;
+    return promise.finally(() => {
+      detailsSavesInFlight -= 1;
+      if (detailsSavesInFlight === 0 && detailsRefreshWaiting) refreshOpenDetails();
+    });
+  }
+
+  // The modal is painted from the row it was opened on, so a change that
+  // arrives while it's open (someone answering an invite, an edit from another
+  // device) repaints it from the store's copy of the same item. The calendar
+  // may have rebuilt that row by then, so the store's attributes are copied
+  // onto the row the modal holds rather than looked up through the page.
+  function refreshOpenDetails() {
+    detailsRefreshWaiting = false;
     const modal = document.getElementById("agenda-item-details");
-    if (!modal) return;
+    if (!modal || !modal.classList.contains("shown") || !detailsModalItem) return;
+    const item = window.AgendaStore?.getItem?.(detailsModalItem.dataset.itemId);
+    const attrs = item?.presentation_attrs;
+    if (!attrs) return;
+    const typing = modal.contains(document.activeElement) && document.activeElement.matches("input, select, textarea");
+    if (detailsSavesInFlight > 0 || typing) {
+      detailsRefreshWaiting = true;
+      return;
+    }
+    Object.keys(attrs).forEach((key) => {
+      detailsModalItem.setAttribute(`data-${key}`, attrs[key] == null ? "" : String(attrs[key]));
+    });
+    if (item.editable === false) detailsModalItem.setAttribute("data-readonly", "");
+    fillDetailsModal(detailsModalItem);
+  }
+
+  function fillDetailsModal(dataEl) {
+    const modal = document.getElementById("agenda-item-details");
+    if (!modal) return false;
     detailsModalItem = dataEl;
     const canEdit = !dataEl.hasAttribute("data-readonly");
     modal.querySelector("[data-edit-from-details]")?.classList.toggle("hidden", !canEdit);
@@ -2754,8 +2796,7 @@
     hydrateInvites(modal, dataEl, canEdit);
     hydrateGuests(modal, dataEl, canEdit);
     syncGoToDate(modal, dataEl);
-
-    if (window.showModal) window.showModal("#agenda-item-details");
+    return true;
   }
 
   // "Go to date" jumps the current calendar to whatever date the item
@@ -2847,35 +2888,23 @@
       const hasAnyone = attendees.length > 0 || !!organizer;
       attRow.classList.toggle("hidden", !hasAnyone);
       attList.innerHTML = "";
-      if (hasAnyone && attHead) attHead.textContent = isMemberInvite ? "Asked" : "Guests";
+      if (hasAnyone && attHead) attHead.textContent = isMemberInvite ? "Invited" : "Guests";
       const seen = new Set();
       const pushRow = (a, organizerFlag) => {
         const email = (a.email || "").toLowerCase();
         if (email && seen.has(email)) return;
         if (email) seen.add(email);
-        const li = document.createElement("li");
-        li.className = "agenda-details-attendee";
-        const status = a.response_status || (organizerFlag ? "accepted" : "needsAction");
-        li.classList.add(`rsvp-${status}`);
-        if (a.self) li.classList.add("is-self");
-        if (organizerFlag) li.classList.add("is-organizer");
-        const icon = document.createElement("i");
-        icon.className = `fa ${rsvpIconClass(status)}`;
-        icon.setAttribute("aria-hidden", "true");
-        const label = document.createElement("span");
-        label.className = "agenda-details-attendee-label";
-        label.textContent = a.display_name || a.email || "(no name)";
-        const meta = document.createElement("span");
-        meta.className = "agenda-details-attendee-meta";
         const metaBits = [];
         if (organizerFlag) metaBits.push("organizer");
         if (a.optional) metaBits.push("optional");
         if (a.self) metaBits.push("you");
-        meta.textContent = metaBits.join(" · ");
-        li.appendChild(icon);
-        li.appendChild(label);
-        if (metaBits.length) li.appendChild(meta);
-        attList.appendChild(li);
+        attList.appendChild(attendeeRow(modal, {
+          name:      a.display_name || a.email,
+          status:    a.response_status || (organizerFlag ? "accepted" : "needsAction"),
+          meta:      metaBits,
+          self:      !!a.self,
+          organizer: organizerFlag,
+        }));
       };
       if (organizer) pushRow({ ...organizer, response_status: "accepted" }, true);
       attendees.forEach((a) => pushRow(a, false));
@@ -2910,19 +2939,23 @@
     });
   }
 
-  // The people on a shared calendar, as chips under an event: tap one to ask
-  // them, tap again to stop asking. Each one asked is told and answers from the
-  // notification or this modal; their answer shows on their chip. Asking is
-  // online-only, like answering, since the server is what tells them.
+  // The people on a shared calendar an event can be sent to. Each one invited
+  // is a row with their answer and an × that takes the invite back, which asks
+  // once more before it does; everyone not yet invited is a "+ name" button
+  // under the rows. The server tells each person invited, so inviting is
+  // online-only, like answering.
   function hydrateInvites(modal, dataEl, canEdit) {
     const row = modal.querySelector("[data-invites-row]");
     if (!row) return;
+    const invited = row.querySelector("[data-invited-list]");
     const list = row.querySelector("[data-invites-list]");
+    const heading = row.querySelector("[data-invites-heading]");
     const feedback = row.querySelector("[data-invites-feedback]");
     const d = dataEl.dataset;
     const agenda = window.AgendaStore?.getAgenda?.(d.agendaId) || null;
     // Whoever asked is already going, so they're never offered as someone to ask.
-    const askerId = safeJsonParse(d.organizer, null)?.user_id;
+    const organizer = safeJsonParse(d.organizer, null);
+    const askerId = organizer?.user_id;
     const members = ((agenda && agenda.members) || []).filter((m) => String(m.id) !== String(askerId));
     const isEvent = d.kind === "event";
     const showFeedback = (text) => {
@@ -2935,18 +2968,19 @@
     row.classList.toggle("hidden", !show);
     if (!show) return;
 
-    const asked = new Map();
-    if (d.memberInvite === "true") {
-      safeJsonParse(d.attendees, []).forEach((a) => {
-        if (a.user_id != null) asked.set(String(a.user_id), a.response_status || "needsAction");
-      });
-    }
+    const attendees = d.memberInvite === "true" ? safeJsonParse(d.attendees, []) : [];
+    const asked = attendees.filter((a) => a.user_id != null);
+    const askedIds = new Set(asked.map((a) => String(a.user_id)));
+    // These rows carry everything the attendee list would, plus the controls.
+    if (asked.length) modal.querySelector("[data-attendees-row]")?.classList.add("hidden");
+    heading.textContent = asked.length ? "Invited" : "Invite";
 
+    const controls = () => row.querySelectorAll("[data-invited-list] button, [data-invites-list] button");
     const invitesUrl = `/agenda_items/${encodeURIComponent(d.itemId || "")}/invitations`;
     const save = (method, url, body) => {
       showFeedback("Saving…");
-      list.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-      return ajax(method, url, body)
+      controls().forEach((b) => { b.disabled = true; });
+      return trackDetailsSave(ajax(method, url, body)
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.json();
@@ -2962,39 +2996,105 @@
         })
         .catch(() => {
           showFeedback("Couldn't save that - please try again.");
-          list.querySelectorAll("button").forEach((b) => { b.disabled = false; });
-        });
+          controls().forEach((b) => { b.disabled = false; });
+        }));
     };
 
+    invited.innerHTML = "";
+    if (asked.length && organizer) {
+      invited.appendChild(attendeeRow(modal, {
+        name:      organizer.display_name || organizer.email,
+        status:    "accepted",
+        meta:      ["organizer"],
+        organizer: true,
+      }));
+    }
+    asked.forEach((attendee) => {
+      const member = members.find((m) => String(m.id) === String(attendee.user_id));
+      const name = member?.name || attendee.display_name || "(no name)";
+      const li = attendeeRow(modal, {
+        name:   name,
+        status: attendee.response_status || "needsAction",
+        meta:   attendee.self ? ["you"] : [],
+        self:   !!attendee.self,
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "agenda-details-invite-remove";
+      remove.title = `Uninvite ${name}`;
+      remove.setAttribute("aria-label", `Uninvite ${name}`);
+      const cross = "<i class=\"fa fa-times\" aria-hidden=\"true\"></i>";
+      remove.innerHTML = cross;
+      let settle = null;
+      remove.addEventListener("click", () => {
+        if (remove.classList.contains("is-confirming")) {
+          clearTimeout(settle);
+          save("DELETE", `${invitesUrl}/${encodeURIComponent(attendee.user_id)}`);
+          return;
+        }
+        remove.classList.add("is-confirming");
+        remove.textContent = "Uninvite";
+        settle = setTimeout(() => {
+          remove.classList.remove("is-confirming");
+          remove.innerHTML = cross;
+        }, 4000);
+      });
+      li.appendChild(remove);
+      invited.appendChild(li);
+    });
+
     list.innerHTML = "";
-    members.forEach((member) => {
-      const status = asked.get(String(member.id));
+    const notAsked = members.filter((m) => !askedIds.has(String(m.id)));
+    const addChip = (text, title, onClick) => {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "agenda-details-invite-chip";
-      if (status) chip.classList.add("is-asked", `rsvp-${status}`);
-      chip.setAttribute("aria-pressed", status ? "true" : "false");
-      chip.title = status ? `Stop asking ${member.name}` : `Ask ${member.name}`;
+      chip.title = title;
       const icon = document.createElement("i");
-      icon.className = `fa ${status ? rsvpIconClass(status) : "fa-plus"}`;
+      icon.className = "fa fa-plus";
       icon.setAttribute("aria-hidden", "true");
       chip.appendChild(icon);
-      chip.appendChild(document.createTextNode(` ${member.name}`));
-      chip.addEventListener("click", () => {
-        if (status) save("DELETE", `${invitesUrl}/${encodeURIComponent(member.id)}`);
-        else save("POST", invitesUrl, { user_ids: [member.id] });
-      });
+      chip.appendChild(document.createTextNode(` ${text}`));
+      chip.addEventListener("click", onClick);
       list.appendChild(chip);
+    };
+    notAsked.forEach((member) => {
+      addChip(member.name, `Invite ${member.name}`, () => save("POST", invitesUrl, { user_ids: [member.id] }));
     });
-
-    if (members.some((m) => !asked.has(String(m.id))) && members.length > 1) {
-      const everyone = document.createElement("button");
-      everyone.type = "button";
-      everyone.className = "agenda-details-invite-chip agenda-details-invite-everyone";
-      everyone.innerHTML = "<i class=\"fa fa-users\" aria-hidden=\"true\"></i> Everyone";
-      everyone.addEventListener("click", () => save("POST", invitesUrl, { everyone: true }));
-      list.appendChild(everyone);
+    if (notAsked.length > 1) {
+      addChip("Everyone", "Invite everyone on this calendar", () => save("POST", invitesUrl, { everyone: true }));
     }
+  }
+
+  // One person under an event: their answer's icon, their name, what they are
+  // to the event, and their answer in words.
+  function attendeeRow(modal, { name, status, meta = [], self = false, organizer = false }) {
+    const li = document.createElement("li");
+    li.className = `agenda-details-attendee rsvp-${status}`;
+    li.classList.toggle("is-self", self);
+    li.classList.toggle("is-organizer", organizer);
+    const icon = document.createElement("i");
+    icon.className = `fa ${rsvpIconClass(status)}`;
+    icon.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "agenda-details-attendee-label";
+    label.textContent = name || "(no name)";
+    li.appendChild(icon);
+    li.appendChild(label);
+    if (meta.length) {
+      const metaSpan = document.createElement("span");
+      metaSpan.className = "agenda-details-attendee-meta";
+      metaSpan.textContent = meta.join(" · ");
+      li.appendChild(metaSpan);
+    }
+    if (!organizer) {
+      const labels = safeJsonParse(modal.querySelector("[data-attendees-row]")?.dataset.statusLabels, {});
+      const word = document.createElement("span");
+      word.className = "agenda-details-attendee-status";
+      word.textContent = labels[status] || "";
+      li.appendChild(word);
+    }
+    return li;
   }
 
   // Their own guest list on an event: contacts, each marked invited,
@@ -3035,20 +3135,20 @@
 
     const coming = guests.filter((g) => g.status === "confirmed").length;
     heading.textContent = guests.length ? `Guest list (${coming}/${guests.length} confirmed)` : "Guest list";
-    heading.classList.toggle("hidden", !guests.length);
+    heading.closest("h4").classList.toggle("hidden", !guests.length);
     openBtn.classList.toggle("hidden", !canAdd || guests.length > 0);
     form.classList.toggle("hidden", !canEdit || guests.length === 0);
     input.value = "";
 
     const save = (method, url, body, failure) => {
       showFeedback("Saving…");
-      return ajax(method, url, body)
+      return trackDetailsSave(ajax(method, url, body)
         .then((res) => res.json())
         .then((payload) => {
           dataEl.dataset.guests = JSON.stringify(payload.guests || []);
           hydrateGuests(modal, dataEl, canEdit);
         })
-        .catch(() => showFeedback(failure || "Couldn't save that - please try again."));
+        .catch(() => showFeedback(failure || "Couldn't save that - please try again.")));
     };
 
     list.innerHTML = "";
@@ -3154,7 +3254,7 @@
       case "accepted":  return "fa-check-circle";
       case "tentative": return "fa-question-circle";
       case "declined":  return "fa-times-circle";
-      default:          return "fa-circle-o";
+      default:          return "fa-clock-o";
     }
   }
 
@@ -3175,7 +3275,7 @@
       feedback.textContent = "Sending response…";
       feedback.classList.remove("hidden");
     }
-    ajax("POST", url, { response: response })
+    trackDetailsSave(ajax("POST", url, { response: response })
       .then((res) => res.json())
       .then((payload) => {
         // Persist truth onto the clicked seed so subsequent opens of the
@@ -3208,7 +3308,7 @@
           feedback.classList.remove("hidden");
         }
         console.warn("[agenda] rsvp failed", err);
-      });
+      }));
   }
 
   function openAddModalForDate(dateStr) {
@@ -3695,6 +3795,14 @@
     });
 
     subscribeMonitor();
+
+    // Runs a frame after the change so the calendar's own repaint goes first.
+    window.AgendaStore?.subscribe((reason) => {
+      if (reason !== "hydrate") requestAnimationFrame(refreshOpenDetails);
+    });
+    document.getElementById("agenda-item-details")?.addEventListener("focusout", () => {
+      if (detailsRefreshWaiting) setTimeout(refreshOpenDetails, 0);
+    });
 
     // Deep link: ?item=<display_id> auto-opens the details modal for that
     // row once the page has rendered. Used by the spoken "schedule" reply

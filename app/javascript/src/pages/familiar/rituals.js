@@ -296,7 +296,7 @@ export function initRituals({
       pickerEmpty.hidden = shown.length > 0;
       pickerEmpty.textContent = arcanaActions.length === 0
         ? "Nothing left to add — every automation you can fire by name already has a button."
-        : `No automation matches “${term.trim()}”.`;
+        : `No automation matches "${term.trim()}".`;
     }
 
     pickerList.innerHTML = shown.map((a) => `
@@ -400,7 +400,7 @@ export function initRituals({
     if (talentNone) {
       talentNone.hidden = shown.length > 0;
       talentNone.textContent = talents.length
-        ? `No action matches “${(talentSearch?.value || "").trim()}”.`
+        ? `No action matches "${(talentSearch?.value || "").trim()}".`
         : "Couldn't load the actions.";
     }
 
@@ -520,7 +520,7 @@ export function initRituals({
     // Appending has nothing to name and nothing to hold back: the step lands
     // the moment it's filled in, so a Save button would be a second press that
     // does nothing.
-    if (builderTitle) builderTitle.textContent = ritual ? `Add a step to “${ritual.name}”` : "New ritual";
+    if (builderTitle) builderTitle.textContent = ritual ? `Add a step to "${ritual.name}"` : "New ritual";
     if (builderAbout) builderAbout.hidden = appendTo != null;
     if (builderSave) builderSave.hidden = appendTo != null;
     if (builderName) builderName.value = "";

@@ -41,6 +41,12 @@ class AgendaInvitation < ApplicationRecord
     declined:  "Can't go",
   }.freeze
 
+  # Each attendee's answer as it reads beside their name, keyed by the
+  # response status the calendar page carries, no answer included.
+  STATUS_LABELS = RESPONSE_STATUSES.to_h { |status, response|
+    [response, ANSWER_LABELS.fetch(status, "No answer yet")]
+  }.freeze
+
   # What each answer reads as, to the person who asked.
   ANSWER_WORDS = {
     accepted:  "is going to",

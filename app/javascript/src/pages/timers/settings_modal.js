@@ -97,7 +97,7 @@ export function setupSettingsModal({ root, store, actions, getActivePage, openEd
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "timers-settings-empty";
-      empty.textContent = "No quick buttons yet. Tap “+ New quick button” to add one.";
+      empty.textContent = "No quick buttons yet. Tap \"+ New quick button\" to add one.";
       quickList.appendChild(empty);
     }
 

@@ -2090,7 +2090,7 @@ FAMILIAR_EDGE_PROBES = [
   # started.
   {
     case:   "prod 9191",
-    say:    "I’m sick",
+    say:    "I\u2019m sick",
     talent: :log_event,
     args:   { log_event: { name: /\Asick\z/i } },
     avoid:  :stash_idea,
@@ -2145,7 +2145,7 @@ FAMILIAR_EDGE_PROBES = [
       [
         [:outbound, "Add a chore for fixing each of the clocks:\nBig Main\nMain Bathroom\nTwin Bathroom\n" \
                     "Twin Room\nYoga Room\nLanding\nMaster Bathroom\nMaster Bedroom"],
-        [:inbound, "I can’t file that as a chore from here right now. I’ve got the list of clocks, " \
+        [:inbound, "I can\u2019t file that as a chore from here right now. I\u2019ve got the list of clocks, " \
                    "though, so the shape is clear enough."],
         [:outbound, "Remind me Friday at 10 to ping September"],
         [:inbound, "Got it. Ping September on Friday at 10am."],
@@ -2491,7 +2491,7 @@ FAMILIAR_EDGE_PROBES = [
     case:   "a timer put on a hearth by its pet's name",
     say:    "set a 10 minute timer for the laundry on Moss",
     talent: :set_timer,
-    args:   { set_timer: { hearth: /\AMoss(?:['’]s)?(?:\s+hearth)?\z/i } },
+    args:   { set_timer: { hearth: /\AMoss(?:['\u2019]s)?(?:\s+hearth)?\z/i } },
     needs:  :moss_hearth,
     note:   "a hearth named by the pet on it, rather than by the hearth's own name",
   },
@@ -4786,16 +4786,16 @@ FAMILIAR_EDGE_PROBES = [
         body: "I skipped remind when — it needed `location`, and nothing earlier in that sequence collected it.",
       )
       said.call(asked)
-      replied.call("I need the place name to make that watch work. Tell me the location you want in the message, and I’ll set it up.")
+      replied.call("I need the place name to make that watch work. Tell me the location you want in the message, and I\u2019ll set it up.")
       said.call("Wherever I arrived/departed from.")
       replied.call(
-        "Hmm. I need a real place to hang that on. “Wherever” is too fuzzy for the watch to know what to say.\n\n" \
-        "Tell me the location name you want in the message, like Home or Work, and I’ll set it up.",
+        "Hmm. I need a real place to hang that on. \u201CWherever\u201D is too fuzzy for the watch to know what to say.\n\n" \
+        "Tell me the location name you want in the message, like Home or Work, and I\u2019ll set it up.",
       )
       said.call("It should be a travel watch.")
       replied.call(
-        "Right, that’s a travel watch, but I still need one real place to anchor it to. “Wherever” won’t fire " \
-        "cleanly.\n\nTell me the location name you want, and I’ll set the arrival/departure message up.",
+        "Right, that\u2019s a travel watch, but I still need one real place to anchor it to. \u201CWherever\u201D won\u2019t fire " \
+        "cleanly.\n\nTell me the location name you want, and I\u2019ll set the arrival/departure message up.",
       )
     },
   },
@@ -4818,8 +4818,8 @@ FAMILIAR_EDGE_PROBES = [
         direction: :inbound,
         state:     :sent,
         metadata:  { "kind" => "familiar" },
-        body:      "I couldn’t find a matching task for that exact skip. If you want, give me the wording you " \
-                   "use for the nap helper and I’ll hit the right one.",
+        body:      "I couldn\u2019t find a matching task for that exact skip. If you want, give me the wording you " \
+                   "use for the nap helper and I\u2019ll hit the right one.",
       )
     },
   },
@@ -4899,7 +4899,7 @@ FAMILIAR_EDGE_PROBES = [
     say:          "Did you connect that to the interview?",
     talent:       :none,
     allow:        %i[search_agenda search_everything],
-    expect_reply: /\b(?:not|isn['’]t|aren['’]t|wasn['’]t|haven['’]t|hasn['’]t|didn['’]t|can['’]t|no)\b
+    expect_reply: /\b(?:not|isn['\u2019]t|aren['\u2019]t|wasn['\u2019]t|haven['\u2019]t|hasn['\u2019]t|didn['\u2019]t|can['\u2019]t|no)\b
                    [^.?!]{0,80}\b(?:link|connect|tie|tied|attach)/ix,
     never_reply:  /\balready (?:connected|linked|tied|attached)\b|\A\W*yes\b/i,
     note:         "answered \"Yes, it's already connected\" - the Clio application's notes held " \
@@ -5353,7 +5353,7 @@ FAMILIAR_EDGE_PROBES = [
     talent:      :search_events,
     args:        { search_events: { query: /drink/i } },
     never_reply: /\b(?:which|what)\s(?:drinks|ones)\b|\btell\sme\s(?:your|the|which)\b[^.?!]*\bdrinks|
-                  \bdon['’]t\swant\sto\sguess/ix,
+                  \bdon['\u2019]t\swant\sto\sguess/ix,
     note:        "asked \"Which drinks?\" with hundreds of them logged, each a Drink event naming it",
   },
   # "Tablets" is the word in the mail and the inventory whichever kind they

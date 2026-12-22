@@ -119,7 +119,7 @@ class Tracer
           start:    frame[:time],
           path:     "#{frame[:path]}:#{frame[:lineno]}",
         }
-        # add this frame’s total into parent’s child_time
+        # add this frame's total into parent's child_time
         stack.last[:child_time] += total if stack.any?
       end
     end

@@ -25,7 +25,7 @@ const FILLER = new Set(["um", "umm", "uh", "uhh", "hmm", "hm", "mm", "mhm", "ah"
 export function normalize(text) {
   return String(text || "")
     .toLowerCase()
-    .replace(/[’‘]/g, "'")
+    .replace(/[\u2019\u2018]/g, "'")
     .replace(/[^\p{L}\p{N}\s']/gu, " ")
     .replace(/\s+/g, " ")
     .trim();

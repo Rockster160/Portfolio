@@ -1022,7 +1022,7 @@ function boot() {
     areaEl.replaceChildren(recipe ? recipeView(recipe) : el("div", { class: "kb-empty" }, [
       icon("ti-mdi-silverware"),
       el("p", { class: "kb-empty-title", text: "No recipes here yet" }),
-      el("p", { text: "Add one in the kitchen's settings, or tag a recipe “kitchen”." }),
+      el("p", { text: "Add one in the kitchen's settings, or tag a recipe \"kitchen\"." }),
     ]));
     if (!recipe) return;
 
@@ -1325,7 +1325,7 @@ function boot() {
       sheetHead(managing ? "Kitchen settings" : "Kitchen"),
       section(
         "Recipes",
-        "The recipes on the kitchen's tabs, in their order. Hold the grip to move one. A recipe is on the kitchen by its “kitchen” tag.",
+        "The recipes on the kitchen's tabs, in their order. Hold the grip to move one. A recipe is on the kitchen by its \"kitchen\" tag.",
         recipeRows(),
       ),
       section(
@@ -1697,7 +1697,7 @@ function boot() {
     const form = el("form", { class: "kb-sheet kb-editor basic", autocomplete: "off" }, [
       el("div", { class: "kb-sheet-head" }, el("span", { class: "kb-sheet-title", text: quick ? "Edit timer" : "New timer" })),
       el("label", { class: "kb-field" }, [
-        el("span", { class: "kb-field-label" }, ["Name", info("A temperature in the name, like “Pizza 425°”, shows on the circle.")]),
+        el("span", { class: "kb-field-label" }, ["Name", info("A temperature in the name, like \"Pizza 425°\", shows on the circle.")]),
         name,
       ]),
       el("label", { class: "kb-field" }, [el("span", { class: "kb-field-label", text: "Length" }), length, read]),

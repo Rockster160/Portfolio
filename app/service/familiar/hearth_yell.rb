@@ -31,7 +31,7 @@ module Familiar
     # The hearths among `hearths` whose pet answers to `name` ("Moss", "Moss's"
     # or "Moss's hearth"), case aside.
     def pets_named(hearths, name)
-      name = name.to_s.strip.downcase.sub(/\s+(?:hearth|board)\z/, "").sub(/['’]s\z/, "")
+      name = name.to_s.strip.downcase.sub(/\s+(?:hearth|board)\z/, "").sub(/['\u2019]s\z/, "")
       hearths.select { |hearth| hearth.familiar_name.to_s.downcase == name }
     end
 

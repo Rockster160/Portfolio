@@ -123,7 +123,7 @@ function boot() {
 
     const typed = nameInput.value.trim();
     newHint.hidden = !(typed && !state.templateId);
-    newHint.textContent = `New game: “${typed}” - its rules below are saved for next time.`;
+    newHint.textContent = `New game: "${typed}" - its rules below are saved for next time.`;
   }
 
   // A game played before starts with the same people, in the same order and

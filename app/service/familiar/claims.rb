@@ -33,14 +33,14 @@ module Familiar
     Hit = Data.define(:claim, :sentence)
 
     # The claim opens the sentence (after an emote), or follows "I" / "I've".
-    OPENING = /(?:\A(?:\*[^*\n]+\*\s*)?|\bi(?:(?:'|’)ve)?\s+)(?:just\s+|already\s+|now\s+)?/i
+    OPENING = /(?:\A(?:\*[^*\n]+\*\s*)?|\bi(?:(?:'|\u2019)ve)?\s+)(?:just\s+|already\s+|now\s+)?/i
 
     # A question is never a report of having done it ("Skipped that one
     # already?"), and nor is a claim negated before its verb ("Quiet isn't on
     # for long"). A negation AFTER the verb is part of the report: "pulled the
     # reminder down so it won't keep bugging you".
     QUESTION = /\?\s*\z/
-    NEGATION = /\b(?:not|never|no\s+longer)\b|n(?:'|’)t\b|\bcannot\b/i
+    NEGATION = /\b(?:not|never|no\s+longer)\b|n(?:'|\u2019)t\b|\bcannot\b/i
 
     def claim(target, did:, verbs:, about:, examples:, state: nil, also: [])
       done = /#{OPENING.source}(?:#{verbs.join("|")})\b(?=[^\n]*?(?:#{about.source}))/i
@@ -55,8 +55,8 @@ module Familiar
         verbs:    %w[skipped],
         about:    /\bnap\b|\bthat\s+one\b/,
         examples: {
-          "Skipped that one too, so Whisper’s next nap is the one after this!"       => "prod 10321",
-          "Skipped Whisper’s next nap. It’ll leave the one after that on the clock." => "eval prod 10321",
+          "Skipped that one too, so Whisper\u2019s next nap is the one after this!"       => "prod 10321",
+          "Skipped Whisper\u2019s next nap. It\u2019ll leave the one after that on the clock." => "eval prod 10321",
         },
       ),
       claim(
@@ -66,7 +66,7 @@ module Familiar
         # Quiet going OFF, or something coming back FROM quiet, is the
         # opposite claim, and no call to this spell backs it.
         about:    /(?<!\bfrom\s)\bquiet\b(?!\s+(?:mode\s+)?off\b)/,
-        state:    /\bquiet(?:(?:'|’)s|\s+(?:mode\s+)?is)\s+(?:now\s+)?on\s+(?:for|until|till|til)\b/i,
+        state:    /\bquiet(?:(?:'|\u2019)s|\s+(?:mode\s+)?is)\s+(?:now\s+)?on\s+(?:for|until|till|til)\b/i,
         examples: {
           "*whisk* Whisper quiet is on for 2 hours." => "turn spec, silent turn",
           "Got it. I turned quiet mode on until 9."  => "the same claim, said by Familiar",
@@ -89,7 +89,7 @@ module Familiar
         verbs:    %w[pulled(?!\s+up\b) took deleted removed cancell?ed canceled cleared dropped],
         about:    /\b(?:reminders?|watch(?:es)?|lookouts?)\b/,
         examples: {
-          "I pulled the flower bed reminder down so it won’t keep bugging you!" => "turn spec, pending cancel",
+          "I pulled the flower bed reminder down so it won\u2019t keep bugging you!" => "turn spec, pending cancel",
           "Cleared the vet reminder for you."                                   => "opening the sentence",
         },
       ),

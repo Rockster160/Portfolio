@@ -283,7 +283,7 @@
         <% if @jobs.empty? %>
           <div class="interview-empty">
             <% if @query.present? %>
-              Nothing matches &ldquo;<%= @query %>&rdquo;<%= " among #{@filter} applications" unless @filter == "live" %>.
+              Nothing matches "<%= @query %>"<%= " among #{@filter} applications" unless @filter == "live" %>.
               <%= link_to "Search them all", interviews_path(q: @query, status: :all) %>.
             <% elsif @filter != "all" && @counts.values.sum.positive? %>
               Nothing here yet. Try <%= link_to "all applications", interviews_path(status: :all) %>.

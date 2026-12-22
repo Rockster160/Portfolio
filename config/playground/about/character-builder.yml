@@ -7,7 +7,7 @@ body: |
   ## What it solves
   It provides a way to create and preview an avatar outfit without leaving the builder. The current design stays in the browser session, and saved outfits can be copied to an account for later use.
 
-  It also keeps outfit changes in sync with the game’s avatar format. The same character data used in the builder can be loaded back into the avatar system and used in Little World.
+  It also keeps outfit changes in sync with the game's avatar format. The same character data used in the builder can be loaded back into the avatar system and used in Little World.
 
   ## Features
   - **Body and skin selection** Choose between two body types and then pick a skin tone.

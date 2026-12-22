@@ -13,12 +13,12 @@ body: |
   - **Grade keypad** Enter grades 0–8, with `%` for partial completion, and see the session score update as entries are added.
   - **Undo entry** Use `<<` to remove the last climb from the current session.
   - **Save session** Use the check mark to store the session after entry is complete.
-  - **Session history** View sessions newest first, with each session’s climbs and score.
+  - **Session history** View sessions newest first, with each session's climbs and score.
   - **Edit and delete** Change or remove any saved session.
   - **Session date and time** Set when a session happened.
   - **Summary stats** See the all-time average, last-4-sessions average, and best session.
   - **Weighted scoring** Harder grades count more by using Fibonacci-based values for each climb.
-  - **Watch logging** Use the one-tap `PATCH /climbs/mark?v_index=N` endpoint to append a climb to today’s session.
+  - **Watch logging** Use the one-tap `PATCH /climbs/mark?v_index=N` endpoint to append a climb to today's session.
   - **Automation event** Each logged climb triggers an event for other automations.
 
   ## How to use it

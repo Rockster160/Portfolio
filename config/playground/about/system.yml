@@ -4,7 +4,7 @@ body: |
   System Hub is a private control room for the site owner. It brings together operational dashboards and links to related admin tools.
 
   ## What it solves
-  It centralizes the pages used to watch errors, AI spending, database activity, and feature requests. Instead of moving between separate tools, the hub gives one starting point for the site’s main operational and review tasks.
+  It centralizes the pages used to watch errors, AI spending, database activity, and feature requests. Instead of moving between separate tools, the hub gives one starting point for the site's main operational and review tasks.
 
   It also provides triage and editing for the familiar's lore and feature-request records. The hub shows current status at a glance and opens the detailed pages for each area.
 

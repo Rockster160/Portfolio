@@ -176,11 +176,11 @@ $(document).ready(function() {
     if (typeof num == "number") { return this.unitless = num }
     var num_with_frac = new RegExp(/(\d+(?:\s*\d*\s*[÷%]\s*\d+)?)(?:\s*)/)
 
-    var feet_match = num.match(/(\d+(?:\s*\d*\s*[÷%]\s*\d+)?)(?:\s*)(?:ft\b|\'|\’|\‘|f(?:ee|oo)t\b)/i) || {}
+    var feet_match = num.match(/(\d+(?:\s*\d*\s*[÷%]\s*\d+)?)(?:\s*)(?:ft\b|\'|\u2019|\u2018|f(?:ee|oo)t\b)/i) || {}
     this.feet = new Fraction(feet_match[1] || 0)
     num = num.replace(feet_match[0], "")
 
-    var inches_match = num.match(/(\d+(?:\s*\d*\s*[÷%]\s*\d+)?)(?:\s*)(?:in\b|\"|\“|\”|inch(?:es)?\b)/i) || {}
+    var inches_match = num.match(/(\d+(?:\s*\d*\s*[÷%]\s*\d+)?)(?:\s*)(?:in\b|\"|\u201C|\u201D|inch(?:es)?\b)/i) || {}
     this.inches = new Fraction(inches_match[1] || 0)
     num = num.replace(inches_match[0], "")
 

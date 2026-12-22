@@ -1460,7 +1460,57 @@ body.ctr-agendas {
     }
   }
 
-  .agenda-details-attendees {
+  // A section title with an ⓘ beside it. The note opens under the title, so
+  // the title carries the faded look rather than fading the note with it.
+  .agenda-details-heading {
+    position: relative;
+    display: flex;
+    align-items: center;
+    opacity: 1;
+    > span:first-child {
+      opacity: 0.5;
+    }
+  }
+  .panel-info {
+    width: 16px;
+    height: 16px;
+    margin-left: 6px;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50% !important;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    opacity: 0.6;
+    font: italic 700 10px/1 Georgia, serif !important;
+    text-transform: none;
+    cursor: pointer;
+    &[aria-expanded="true"] {
+      opacity: 1;
+    }
+  }
+  .panel-info-tip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 30;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f2f2f2;
+    color: #222;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-transform: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+
+  .agenda-details-attendees,
+  .agenda-details-invites {
     margin-top: 10px;
     h4 {
       font-size: 11px;
@@ -1496,6 +1546,23 @@ body.ctr-agendas {
         font-size: 11px;
         opacity: 0.5;
       }
+      .agenda-details-attendee-status {
+        flex: 0 0 auto;
+        font-size: 11px;
+        opacity: 0.8;
+      }
+      &.rsvp-accepted .agenda-details-attendee-status {
+        color: #4CAF50;
+      }
+      &.rsvp-tentative .agenda-details-attendee-status {
+        color: #FFB74D;
+      }
+      &.rsvp-declined .agenda-details-attendee-status {
+        color: #E57373;
+      }
+      &.rsvp-needsAction .agenda-details-attendee-status {
+        opacity: 0.5;
+      }
       &.rsvp-accepted i {
         color: #4CAF50;
       }
@@ -1519,15 +1586,15 @@ body.ctr-agendas {
     }
   }
 
-  // The people on a shared calendar as chips: tap to ask, tap again to stop.
-  // An asked chip is outlined in its answer's color.
+  // Those invited are rows like the attendee list, each with an × that turns
+  // into a red "Uninvite" for a second tap; everyone else is a dashed "+ name"
+  // chip under them.
   .agenda-details-invites {
-    margin-top: 10px;
     h4 {
-      font-size: 11px;
-      text-transform: uppercase;
-      opacity: 0.5;
       margin: 0 0 6px;
+    }
+    .agenda-details-attendee-list:not(:empty) + .agenda-details-invite-chips {
+      margin-top: 6px;
     }
     .agenda-details-invite-chips {
       display: flex;
@@ -1550,33 +1617,37 @@ body.ctr-agendas {
         margin-right: 2px;
         opacity: 0.7;
       }
-      &.is-asked {
-        border-style: solid !important;
-        background: color-mix(in srgb, currentColor 12%, transparent) !important;
-      }
-      &.rsvp-needsAction {
-        border-color: #FFB74D !important;
-      }
-      &.rsvp-accepted {
-        border-color: #4CAF50 !important;
-        i { color: #4CAF50; opacity: 1; }
-      }
-      &.rsvp-tentative {
-        border-color: #FFB74D !important;
-        i { color: #FFB74D; opacity: 1; }
-      }
-      &.rsvp-declined {
-        border-color: #E57373 !important;
-        text-decoration: line-through;
-        i { color: #E57373; opacity: 1; }
-      }
       &[disabled] {
         opacity: 0.5;
         cursor: progress;
       }
     }
-    .agenda-details-invite-everyone {
-      opacity: 0.7;
+    .agenda-details-invite-remove {
+      flex: 0 0 auto;
+      padding: 1px 6px !important;
+      font-size: 11px !important;
+      font-weight: 400 !important;
+      line-height: 1.5 !important;
+      background: transparent !important;
+      border: 1px solid transparent !important;
+      border-radius: 999px !important;
+      color: inherit !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      opacity: 0.5;
+      cursor: pointer;
+      &:hover {
+        opacity: 1;
+      }
+      &.is-confirming {
+        opacity: 1;
+        font-weight: 600 !important;
+        color: #fff !important;
+        background: #E57373 !important;
+      }
+      &[disabled] {
+        cursor: progress;
+      }
     }
     .agenda-details-invite-feedback {
       margin: 6px 0 0;

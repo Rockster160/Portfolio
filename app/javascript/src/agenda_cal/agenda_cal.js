@@ -623,7 +623,7 @@ import { hasKeyboard } from "../support/keyboard";
       forgetCalUndo();
       return;
     }
-    recordCalUndo(`moving “${data.name || "the event"}”`, async () => {
+    recordCalUndo(`moving "${data.name || "the event"}"`, async () => {
       if (!scope) {
         const id = await liveItemId(itemId);
         commitEventMove({ itemId: id }, fromStartAt, fromEndAt, null, null, { record: false });
@@ -977,7 +977,7 @@ import { hasKeyboard } from "../support/keyboard";
     if (!slot) return false;
     if (clip.mode !== "cut") {
       const created = createFromClipboard(clip, slot.startAt, slot.endAt);
-      recordCalUndo(`pasting “${clip.name || "the event"}”`, () => undoCreate(created));
+      recordCalUndo(`pasting "${clip.name || "the event"}"`, () => undoCreate(created));
       return true;
     }
     if (slot.days === 0) {
@@ -1054,7 +1054,7 @@ import { hasKeyboard } from "../support/keyboard";
   async function deleteCalTile(tile) {
     if (tile.hasAttribute("data-readonly")) return;
     const data = snapshotTile(tile, null);
-    const title = `Delete “${data.name || "this event"}”?`;
+    const title = `Delete "${data.name || "this event"}"?`;
     let scope = "occurrence";
     if (data.recurring === "true") {
       const choice = await window.AgendaRecurringScope({ title, prompt: "Delete:", danger: true });
@@ -1078,7 +1078,7 @@ import { hasKeyboard } from "../support/keyboard";
       forgetCalUndo();
       return;
     }
-    recordCalUndo(`deleting “${data.name || "the event"}”`, () => {
+    recordCalUndo(`deleting "${data.name || "the event"}"`, () => {
       const startAt = Number(data.startAt);
       const created = createFromClipboard(data, startAt, Number(data.endAt) || startAt);
       recreatedIds.set(String(data.itemId), created.resolved);
@@ -2022,7 +2022,7 @@ import { hasKeyboard } from "../support/keyboard";
       });
       if (view === "week" && calClipboard) {
         rows.push({
-          label: `Paste “${calClipboard.name || "event"}” here`,
+          label: `Paste "${calClipboard.name || "event"}" here`,
           hint:  "⌘V",
           run:   () => {
             selectCalDay(root, dateISO);

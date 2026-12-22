@@ -108,7 +108,7 @@ class AddressBook
   end
 
   def self.phrase_words(text)
-    text.to_s.downcase.gsub(/['’]s\b/, "").scan(/[a-z0-9]+/)
+    text.to_s.downcase.gsub(/['\u2019]s\b/, "").scan(/[a-z0-9]+/)
   end
 
   # Strings the Distance Matrix API can't (and shouldn't) be billed for:
@@ -158,12 +158,12 @@ class AddressBook
     variants = [text]
     # Strip possessive `'s`, optionally followed by "house"/"home"/"place":
     # "Sarah's", "Sarah's house", "Sarah's place(s)" all collapse to "Sarah".
-    variants << text.sub(/['’]s(\s+(house|home|place)s?)?\b/i, "").strip
+    variants << text.sub(/['\u2019]s(\s+(house|home|place)s?)?\b/i, "").strip
     # Apostrophe-less plural ("Sarahs" → "Sarah"). Gated by no-apostrophe so
     # we don't touch the already-handled possessive case. May generate a
     # noise variant for genuine names ending in `s` ("Charles" → "Charle"),
     # which simply misses the contact lookup harmlessly.
-    variants << text.sub(/(\b[A-Z][a-z]+)s\b/, '\1') if text.exclude?("'") && text.exclude?("’")
+    variants << text.sub(/(\b[A-Z][a-z]+)s\b/, '\1') if text.exclude?("'") && text.exclude?("\u2019")
     variants.uniq.compact_blank
   end
 

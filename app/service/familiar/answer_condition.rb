@@ -154,7 +154,7 @@ module Familiar
 
     # Punctuation out, apostrophes kept — "don't" has to survive to be read.
     def normalize(text)
-      text.to_s.downcase.tr("’", "'").gsub(/[^a-z0-9'\s]/, " ").squish
+      text.to_s.downcase.tr("\u2019", "'").gsub(/[^a-z0-9'\s]/, " ").squish
     end
   end
 end

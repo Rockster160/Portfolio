@@ -24,7 +24,7 @@ module Familiar
     # one nobody could edit. It's now just a template - the default a deploy
     # lookout is created with, and editable like any other.
     DEPLOY_DEFAULT = <<~LIQUID.strip.freeze
-      {% if outcome == "failed" %}❌ Deploy FAILED{% else %}🚀 Deploy finished successfully{% endif %}{% if sha %} — {{ sha }}{% endif %}{% if message %} “{{ message }}”{% endif %}
+      {% if outcome == "failed" %}❌ Deploy FAILED{% else %}🚀 Deploy finished successfully{% endif %}{% if sha %} — {{ sha }}{% endif %}{% if message %} "{{ message }}"{% endif %}
     LIQUID
 
     def for(lookout, payload={})
@@ -42,7 +42,7 @@ module Familiar
 
       # A detail the line already says is noise, not information. Every one of
       # Whisper's events is NAMED "Whisper" and only the notes say which, so a
-      # lookout on her waking up went out as `🐶 Whisper's up — “Whisper”`. The
+      # lookout on her waking up went out as `🐶 Whisper's up — "Whisper"`. The
       # append exists to name what CHANGED; when the sentence already named it,
       # there is nothing left for it to add.
       detail = payload_detail(payload)
@@ -122,7 +122,7 @@ module Familiar
     # What actually changed, when the invocation carries it.
     def payload_detail(payload)
       name = detail_name(payload)
-      name.present? ? "“#{name.truncate(80)}”" : nil
+      name.present? ? "\"#{name.truncate(80)}\"" : nil
     end
 
     def detail_name(payload)

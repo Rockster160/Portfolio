@@ -234,7 +234,7 @@ export function createSearchPicker({ config, value, disabled = false, onChange }
       if (idx === active) row.classList.add("is-active");
       if (option.free) {
         row.classList.add("psearch-option-free");
-        row.innerHTML = `<span class="psearch-title">Use “${escapeHtml(option.free)}”</span>`;
+        row.innerHTML = `<span class="psearch-title">Use "${escapeHtml(option.free)}"</span>`;
       } else {
         const hit = option.hit;
         const taken = picks.some((pick) => samePick(pick, { id: hit.id, title: hit.title }));

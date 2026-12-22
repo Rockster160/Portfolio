@@ -2110,14 +2110,14 @@ module Familiar
       # in front of it.
       TRAILING_OFFER_RX = /
         (?:
-          if \s+ you(?:['’]?d)? \s+ (?:want|like|prefer|fancy) \b [^.!?]{0,40}
-            \b i \s* (?:can|could|['’]ll|will|would) \b |
-          \b i \s* (?:can|could|['’]ll|will|would) \b [^.!?]{0,40}
-            \b if \s+ you(?:['’]?d)? \s+ (?:want|like|prefer|fancy) \b |
+          if \s+ you(?:['\u2019]?d)? \s+ (?:want|like|prefer|fancy) \b [^.!?]{0,40}
+            \b i \s* (?:can|could|['\u2019]ll|will|would) \b |
+          \b i \s* (?:can|could|['\u2019]ll|will|would) \b [^.!?]{0,40}
+            \b if \s+ you(?:['\u2019]?d)? \s+ (?:want|like|prefer|fancy) \b |
           (?:do \s+)? (?:you \s+)? want \s+ me \s+ to \b |
           would \s+ you \s+ like \s+ me \s+ to \b |
           (?:shall|should) \s+ i \s |
-          let \s+ me \s+ know \s+ if \s+ you(?:['’]?d)? \s+ (?:want|like) \b
+          let \s+ me \s+ know \s+ if \s+ you(?:['\u2019]?d)? \s+ (?:want|like) \b
         )
       /xi
 
@@ -2214,7 +2214,7 @@ module Familiar
       # left alone.
       DANGLING_POINTER_RX = /
         \A
-        (?:here(?:'|’)?s | here\s+(?:is|are) | these\s+are | below\s+(?:is|are))
+        (?:here(?:'|\u2019)?s | here\s+(?:is|are) | these\s+are | below\s+(?:is|are))
         \s+ [^,.:;!?]{0,60} [.:!]? \s*
         \z
       /xi
@@ -2246,8 +2246,8 @@ module Familiar
           # do, since an apostrophe is already a word boundary. Only the
           # time-of-day arms need it: they're the ones that are ordinary
           # nouns, and "Happy Friday's here" should still count as a hello.
-            (?:good\s+)? m+o+r+n+i+n+ (?:g+|['’]) (?!['’]?\w)
-          | (?:good\s+)? (?:afternoon|evening|evenin['’]|night) (?!['’]?\w)
+            (?:good\s+)? m+o+r+n+i+n+ (?:g+|['\u2019]) (?!['\u2019]?\w)
+          | (?:good\s+)? (?:afternoon|evening|evenin['\u2019]|night) (?!['\u2019]?\w)
           | h+e+y+
           | h+i+\b
           | h+e+l+l+o+
@@ -2550,7 +2550,7 @@ module Familiar
       # the absence to something else has that something else in it, and the
       # safe direction here is leaving a sentence in.
       CHORE_SUBJECT_RX = /\b(?:chores?|to-?dos?)\b/i
-      NOTHING_DUE_RX   = /\b(?:nothing|none|nothing’s|nothings|no|nada|empty|clear|zero|not\s+a\s+(?:thing|one))\b/i
+      NOTHING_DUE_RX   = /\b(?:nothing|none|nothing\u2019s|nothings|no|nada|empty|clear|zero|not\s+a\s+(?:thing|one))\b/i
       CONJUNCTION_RX   = /\b(?:and|but|though|although|however|except|plus|while)\b/i
       MAX_NOTE_CHARS   = 90
 
@@ -3010,7 +3010,7 @@ module Familiar
       # while "Your Today briefing went out" is not.
       BRIEFING_CLAIM_RX = /
         (?:\b(?:your|the)\s+)?
-        (?:today(?:'s|’s)?(?:\s+briefing)?|briefing|rundown)\s*
+        (?:today(?:'s|\u2019s)?(?:\s+briefing)?|briefing|rundown)\s*
         (?:is|was|has|just)?\s*(?:already\s+)?
         (?:ready|up(?:\s+now)?|out(?:\s+now)?|sent|posted|delivered|
            coming(?:\s+up)?|on\s+its\s+way|went\s+out|popped\s+in)
@@ -3079,9 +3079,9 @@ module Familiar
       # reply can be worded any number of ways, but a person disputing an
       # action says so in a small handful of shapes.
       DISPUTED_ACTION_RX = /
-          \byou\s+(?:didn(?:'|’)?t|did\s+not|never)\s+(?:actually\s+|really\s+|even\s+)?\w+
-        | \bi\s+don(?:'|’)?t\s+think\s+you\s+(?:actually\s+|really\s+|ever\s+)?\w+
-        | \b(?:that(?:'|’)?s|this\s+is|you(?:'|’)?re)\s+(?:a\s+)?(?:lie|lying|made\s+up)\b
+          \byou\s+(?:didn(?:'|\u2019)?t|did\s+not|never)\s+(?:actually\s+|really\s+|even\s+)?\w+
+        | \bi\s+don(?:'|\u2019)?t\s+think\s+you\s+(?:actually\s+|really\s+|ever\s+)?\w+
+        | \b(?:that(?:'|\u2019)?s|this\s+is|you(?:'|\u2019)?re)\s+(?:a\s+)?(?:lie|lying|made\s+up)\b
         | \bnothing\s+(?:actually\s+)?(?:ran|happened|got\s+done)\b
         | \bdid\s+you\s+(?:actually|really|even)\b
         | \byou\s+just\s+(?:copied|repeated|re-?said)\b
@@ -3095,7 +3095,7 @@ module Familiar
         # alternation no nudge goes out, the model answers from memory, says
         # nothing ran, and `retract_false_claim!` agrees with it while the row
         # it just wrote sits in the database.
-        | \A\s*(?:no,?\s+|um,?\s+)?that(?:'|’)?s\s+not\s+(?:the\s+|an?\s+|my\s+)?(?:correct|right|true|what)\b
+        | \A\s*(?:no,?\s+|um,?\s+)?that(?:'|\u2019)?s\s+not\s+(?:the\s+|an?\s+|my\s+)?(?:correct|right|true|what)\b
       /xi
 
       # Never on a self-initiated turn: nobody spoke, so there is no dispute to
@@ -3182,8 +3182,8 @@ module Familiar
       # The cost is the same either way: they are told a record exists that
       # doesn't, by the thing whose whole job is keeping it.
       DISPEL_REGRET_RX = /
-          \bdidn(?:'|’)?t\s+mean\s+to\s+(?:undo|dispel|remove|delete|cancel|unlearn|drop|forget)\b
-        | \bdidn(?:'|’)?t\s+want\s+(?:you\s+)?to\s+(?:undo|dispel|remove|delete|cancel|unlearn|drop|forget)\b
+          \bdidn(?:'|\u2019)?t\s+mean\s+to\s+(?:undo|dispel|remove|delete|cancel|unlearn|drop|forget)\b
+        | \bdidn(?:'|\u2019)?t\s+want\s+(?:you\s+)?to\s+(?:undo|dispel|remove|delete|cancel|unlearn|drop|forget)\b
         | \bwhy\s+did\s+you\s+(?:undo|dispel|remove|delete|cancel|unlearn|drop|forget)\b
         | \bundo\s+the\s+undo\b
         | \bput\s+(?:it|that|them|those)\s+back\b
@@ -3293,7 +3293,7 @@ module Familiar
       CAMERA_SCENE_RX = /
         (?=.*\b(?:back\s*yard|drive\s*way|porch|front\s+door|door\s*step|camera)\b)
         (?:
-            \bwhat(?:'|’)?s\s+(?:going\s+on|happening|up)\b
+            \bwhat(?:'|\u2019)?s\s+(?:going\s+on|happening|up)\b
           | \bwhat\s+is\s+(?:going\s+on|happening)\b
           | \bwhat\s+do\s+you\s+see\b
           | \banything\s+(?:going\s+on|happening|out\s+there)\b
@@ -4228,7 +4228,7 @@ module Familiar
         | \b(?:check(?:ing|ed)?|mark(?:ing|ed)|cross(?:ing|ed)|tick(?:ing|ed))\s+
             (?:\*\*|`)[^*`\n]{1,60}(?:\*\*|`)\s*(?:off|done)\b
         | \b(?:logged|recorded|credited|crediting)\b
-        | \b(?:timer(?:'|’)?s\s+set|reminder(?:'|’)?s\s+set|set\s+(?:a|the)\s+timer)\b
+        | \b(?:timer(?:'|\u2019)?s\s+set|reminder(?:'|\u2019)?s\s+set|set\s+(?:a|the)\s+timer)\b
         # "those three", "both of them", "the three items" - a COUNT is how a
         # multi-item add gets referred to, and a pronoun-only form misses every
         # one of them. Bounded to a short phrase so "I added milk to what you
@@ -4237,13 +4237,13 @@ module Familiar
             (?:it|that|them|those|these|both|all)\b[^.!?\n]{0,30}?\bto\b
         | \bi(?:(?:'|\u2019)ve)?\s+(?:just\s+)?added\s+
             (?:the\s+)?(?:\w+\s+){0,2}(?:items?|things?|entries|lines)\s+to\b
-        | \b(?:it(?:'|’)?s\s+(?:on\s+the\s+list|done|logged|set))\b
-        | \b(?:that(?:'|’)?s\s+(?:done|logged|counted))\b
+        | \b(?:it(?:'|\u2019)?s\s+(?:on\s+the\s+list|done|logged|set))\b
+        | \b(?:that(?:'|\u2019)?s\s+(?:done|logged|counted))\b
         | (?:\A|\n)[ \t]*(?:done|all\s+set|got\s+it\s+done)\b[.!,]
         | \b(?:turned|switched|flipped)\s+(?:it|that|the)\b
-        | (?:\bis|\bare|(?:'|’)s)\s+(?:on|off)\s+(?:now|high|low|mid|medium)\b
+        | (?:\bis|\bare|(?:'|\u2019)s)\s+(?:on|off)\s+(?:now|high|low|mid|medium)\b
         | (?:\A|\n)[ \t]*(?:set|setting)\s+(?:it|that|the\s+\w+)\s+to\b
-        | \b(?:saved\s+(?:it|that|as)|(?:it|that)(?:'|’)?s\s+saved|now\s+runs)\b
+        | \b(?:saved\s+(?:it|that|as)|(?:it|that)(?:'|\u2019)?s\s+saved|now\s+runs)\b
         # The EDIT shape. Everything above is a thing being added, set, logged,
         # run or taken away; none of it covers a thing being CHANGED, which is
         # what a correction always is. "The script was supposed to be darkness,
@@ -4256,7 +4256,7 @@ module Familiar
         # everything" - a bare verb is far too common to match on.
         | \bi\s+(?:just\s+)?(?:fixed|corrected|changed|updated|swapped|edited|reworded|renamed)\s+
             (?:it|that|the|your|both)\b
-        | \bi(?:'|’)ve\s+(?:just\s+)?(?:fixed|corrected|changed|updated|swapped|edited|reworded|renamed)\s+
+        | \bi(?:'|\u2019)ve\s+(?:just\s+)?(?:fixed|corrected|changed|updated|swapped|edited|reworded|renamed)\s+
             (?:it|that|the|your|both)\b
         | \b(?:running|firing)\s+(?:\*\*|`)[^*`\n]{1,60}(?:\*\*|`)
         # "Print again" gets "Yep. Running the last print again." and then,
@@ -4274,8 +4274,8 @@ module Familiar
         # extended-mode comment ends at one.)
         | \A\s*(?:yep|yeah|yes|sure|ok(?:ay)?|on\s+it|got\s+it)?[\s\-—:.,!]*
             (?:running|re-?running|firing|kicking\s+off)\s+(?:it|that|the|your|another)\b
-        | \b(?:it|that)(?:'|’)?s\s+(?:running|firing)\s+(?:again|now)\b
-        | \bi(?:'|’)?m\s+(?:running|re-?running|firing)\s+(?:it|that|the|your)\b
+        | \b(?:it|that)(?:'|\u2019)?s\s+(?:running|firing)\s+(?:again|now)\b
+        | \bi(?:'|\u2019)?m\s+(?:running|re-?running|firing)\s+(?:it|that|the|your)\b
         | \b(?:counted|counting)\s+(?:it|that|those|them|\*\*|\d)
         # The PICTURE shape. "Show me the doorbell" gets "Posted a live doorbell
         # frame." with no call of any kind — the wording lifted from an earlier
@@ -4337,11 +4337,11 @@ module Familiar
             (?:to|onto|over\s+to|across\s+to|back\s+(?:to|onto))\b
         | \b(?:pulled|took)\s+(?:the|your)[^.!?\n]{0,40}?
             \b(?:reminder|alarm|timer|watch|lookout|event|chore|item|task|notification)s?\s+(?:down|off)\b
-        | \b(?:it|that)(?:'|’)?s\s+(?:cancell?ed|removed|deleted|off\s+the\s+list)\b
+        | \b(?:it|that)(?:'|\u2019)?s\s+(?:cancell?ed|removed|deleted|off\s+the\s+list)\b
         # The reassurance that comes WITH a cancellation and says the same thing.
         # `remind` is deliberately absent: "I won't remind you unless you ask" is
         # an honest description of what it does, not a claim to have stopped.
-        | \bwon(?:'|’)?t\s+(?:keep\s+)?(?:bug|bugg?ing|bother(?:ing)?|nag(?:ging)?|pester(?:ing)?)\s+you\b
+        | \bwon(?:'|\u2019)?t\s+(?:keep\s+)?(?:bug|bugg?ing|bother(?:ing)?|nag(?:ging)?|pester(?:ing)?)\s+you\b
         | \A\s*sent\b[.!,]
         | \b(?:passed|sent)\s+(?:it|that|this|them|those)\s+(?:along|on|over|to)\b
         | \b(?:told|messaged|pinged|texted)\s+(?:her|him|them)\b
@@ -4403,15 +4403,15 @@ module Familiar
       # See SOLICITS_INFO_RX: a promise CONDITIONAL on an answer is legitimate and
       # must not be retracted.
       ACTION_PROMISE_RX = /
-        \b(?:i(?:'|’)?ll|i\s+will|let\s+me|i(?:'|’)?m\s+(?:going\s+to|gonna))\s+
+        \b(?:i(?:'|\u2019)?ll|i\s+will|let\s+me|i(?:'|\u2019)?m\s+(?:going\s+to|gonna))\s+
           (?:go\s+)?
           (?:fix|redo|re-?add|add|update|change|rename|correct|put|move|set|log|record|mark|remove|delete)\b
         | \b(?:fixing|recasting|re-?adding|adding|updating|changing|renaming|correcting|moving|removing)\s+
           (?:that|it|those|them|this)\b
         | \b(?:on\s+it,?\s+(?:fixing|adding|updating))\b
         | \b(?:keep(?:ing)?\s+an\s+eye\s+on)\b
-        | \b(?:i(?:'|’)?(?:ll|m)\s+watch(?:ing)?\b|watching\s+for\b)
-        | \b(?:i(?:'|’)?ll|i\s+will)\s+
+        | \b(?:i(?:'|\u2019)?(?:ll|m)\s+watch(?:ing)?\b|watching\s+for\b)
+        | \b(?:i(?:'|\u2019)?ll|i\s+will)\s+
           (?:let\s+you\s+know|tell\s+you|ping\s+you|remind\s+you|give\s+you\s+a\s+(?:heads-?up|shout))\s+
           (?:when|once|as\s+soon\s+as|the\s+(?:moment|second|minute))\b
       /xi
@@ -4464,7 +4464,7 @@ module Familiar
         # than becoming a search for a verb anywhere in a paragraph.
         (?:(?:every|each|at|on|in|by|when|whenever|after|before|tomorrow|tonight|
              today|this|next|starting)\b[^,\n]{0,40},\s*)?
-        (?:(?:please|can\s+you|could\s+you|would\s+you|go\s+ahead\s+and|go|just|let(?:'|’)?s)\s+)*
+        (?:(?:please|can\s+you|could\s+you|would\s+you|go\s+ahead\s+and|go|just|let(?:'|\u2019)?s)\s+)*
         (?:turn|switch|toggle|set|start|stop|shut|open|close|lock|unlock|play|pause|
            resume|dim|brighten|run|fire|launch|restart|reboot|enable|disable|mute|unmute|
            print|reprint|queue|preheat|cancel|remind|schedule|undo|dispel|recast|
@@ -4502,8 +4502,8 @@ module Familiar
         # "skip that" is conversation, so the time word is what makes it an
         # order.
         | \A\s*(?:hey[\s,]+\w+[\s,]+)?
-          (?:(?:please|can\s+you|could\s+you|let(?:'|’)?s|just)\s+)*
-          skip\s+(?:(?:the|her|his|my|our)\s+)?(?:next|tonight(?:'|’)?s|today(?:'|’)?s|tomorrow(?:'|’)?s)\b
+          (?:(?:please|can\s+you|could\s+you|let(?:'|\u2019)?s|just)\s+)*
+          skip\s+(?:(?:the|her|his|my|our)\s+)?(?:next|tonight(?:'|\u2019)?s|today(?:'|\u2019)?s|tomorrow(?:'|\u2019)?s)\b
         # A mode and how long to hold it, still with no verb: "Quiet until 2:15",
         # "quiet for an hour". A question about the mode opens with "is".
         | \A\s*(?:hey[\s,]+\w+[\s,]+)?
@@ -4556,7 +4556,7 @@ module Familiar
       # the gate at all, because "add" is not a device verb and never will be.
       WRITE_REQUEST_RX = /
         \A\s*(?:hey[\s,]+\w+[\s,]+)?
-        (?:(?:please|can\s+you|could\s+you|would\s+you|go\s+ahead\s+and|go|just|let(?:'|’)?s)\s+)*
+        (?:(?:please|can\s+you|could\s+you|would\s+you|go\s+ahead\s+and|go|just|let(?:'|\u2019)?s)\s+)*
         (?:add|put|remove|delete)
         # Same guard as above: the word after the verb is what separates an
         # order from a turn of phrase.
@@ -5061,9 +5061,9 @@ module Familiar
       # from here" is the right answer when nothing ran, and retracting it would
       # replace a real answer with a shrug.
       DENIAL_RX = /
-        \b(?:can(?:'|’)?t|cannot|couldn(?:'|’)?t|won(?:'|’)?t|unable|no\s+way\s+to)\b
-        | \b(?:don(?:'|’)?t|do\s+not|didn(?:'|’)?t)\s+(?:have|see|find)\b
-        | \b(?:isn(?:'|’)?t|not)\s+(?:wired|set\s+up|hooked|connected|available)\b
+        \b(?:can(?:'|\u2019)?t|cannot|couldn(?:'|\u2019)?t|won(?:'|\u2019)?t|unable|no\s+way\s+to)\b
+        | \b(?:don(?:'|\u2019)?t|do\s+not|didn(?:'|\u2019)?t)\s+(?:have|see|find)\b
+        | \b(?:isn(?:'|\u2019)?t|not)\s+(?:wired|set\s+up|hooked|connected|available)\b
       /xi
 
       # Byte's own sound effect for having just flipped something physical. In

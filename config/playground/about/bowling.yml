@@ -15,9 +15,9 @@ body: |
   - **Frame-by-frame entry** The game screen shows a 10-frame score grid for the whole team.
   - **Pin input** Throws can be entered with a numeric keypad or by tapping a 10-pin diagram to mark the pins that fell.
   - **Throw details** The entry screen includes pocket and Brooklyn strike buttons, split marking, lane number, substitute bowlers, and absent bowlers.
-  - **Live leave stats** While entering a throw in pin mode, it shows the bowler’s historical conversion rate for the exact leave.
+  - **Live leave stats** While entering a throw in pin mode, it shows the bowler's historical conversion rate for the exact leave.
   - **Team scoring** It calculates per-game winner, series-total winner, ties, and a card-game bonus point.
-  - **Series summaries** It shows each game’s frames and a stats page with strike rate, spare conversions, ten-pin conversions, strike point split, closed games, and more.
+  - **Series summaries** It shows each game's frames and a stats page with strike rate, spare conversions, ten-pin conversions, strike point split, closed games, and more.
   - **Live source import** If configured for a league, throws can be pulled in from the alley scoring system.
   - **Autosave** It saves after each throw and warns before leaving with unsaved changes.
 
