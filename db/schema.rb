@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_21_211650) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_21_232058) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -571,6 +571,20 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_211650) do
     t.index ["user_id"], name: "index_box_images_on_user_id"
   end
 
+  create_table "box_shares", force: :cascade do |t|
+    t.text "box_key", null: false
+    t.bigint "user_id"
+    t.bigint "chore_household_id"
+    t.integer "permission", default: 1, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["box_key", "chore_household_id"], name: "index_box_shares_on_box_key_and_chore_household_id", unique: true, where: "(chore_household_id IS NOT NULL)"
+    t.index ["box_key", "user_id"], name: "index_box_shares_on_box_key_and_user_id", unique: true, where: "(user_id IS NOT NULL)"
+    t.index ["chore_household_id"], name: "index_box_shares_on_chore_household_id"
+    t.index ["user_id"], name: "index_box_shares_on_user_id"
+    t.check_constraint "num_nonnulls(user_id, chore_household_id) = 1", name: "box_shares_one_target"
+  end
+
   create_table "boxes", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.text "name", null: false
@@ -586,9 +600,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_211650) do
     t.text "param_key"
     t.text "hierarchy"
     t.text "parent_key"
+    t.boolean "own_sharing", default: false, null: false
+    t.bigint "viewer_ids", default: [], null: false, array: true
+    t.bigint "editor_ids", default: [], null: false, array: true
+    t.text "icon"
     t.index ["param_key"], name: "index_boxes_on_param_key", unique: true
     t.index ["parent_key"], name: "index_boxes_on_parent_key"
     t.index ["user_id"], name: "index_boxes_on_user_id"
+    t.index ["viewer_ids"], name: "index_boxes_on_viewer_ids", using: :gin
   end
 
   create_table "cast_log_archives", id: :bigint, default: nil, force: :cascade do |t|
@@ -2554,6 +2573,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_211650) do
     t.jsonb "hot_link_pages", default: [], null: false
     t.jsonb "app_installs", default: [], null: false
     t.jsonb "feature_flags", default: [], null: false
+    t.integer "household_box_access", default: 2, null: false
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 
@@ -2631,6 +2651,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_211650) do
   add_foreign_key "bank_transactions", "action_events", on_delete: :nullify
   add_foreign_key "bank_transactions", "bank_accounts"
   add_foreign_key "bank_transactions", "bank_transactions", column: "transfer_counterpart_id", on_delete: :nullify
+  add_foreign_key "box_shares", "chore_households", on_delete: :cascade
+  add_foreign_key "box_shares", "users", on_delete: :cascade
   add_foreign_key "boxes", "users"
   add_foreign_key "cast_logs", "interactions", on_delete: :nullify, validate: false
   add_foreign_key "chore_completions", "chores"

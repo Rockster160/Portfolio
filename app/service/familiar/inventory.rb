@@ -47,7 +47,7 @@ module Familiar
     # is two calls against one TalentContext, and off a cached association the
     # second one cannot see what the first one just made.
     def all_for(user)
-      ::Box.where(user_id: user.id).with_photos
+      user.inventory_boxes.with_photos.includes(:user)
     end
 
     # Everything matching, nearest-fit first. Used both by `search_inventory`
@@ -84,7 +84,7 @@ module Familiar
     # if it's gone between the confirm and the tap, which is the honest answer
     # - the alternative is a receipt for a row that isn't there.
     def find!(user, key)
-      ::Box.where(user_id: user.id).find_by(param_key: key) || raise("that box isn't in the inventory any more")
+      user.inventory_boxes.find_by(param_key: key) || raise("that box isn't in the inventory any more")
     end
 
     # One box, or a raised sentence saying why not. The sentence is what Familiar
@@ -99,7 +99,7 @@ module Familiar
       # Same name in two places is the ordinary shape of an inventory, so an
       # exact tie has to be handed back rather than guessed at.
       tied = found.select { |box| box.name.to_s.casecmp?(needle.to_s.strip.delete_prefix("#")) }
-      raise ambiguous(tied, needle, verb, arg: arg) if tied.length > 1
+      raise ambiguous(user, tied, needle, verb, arg: arg) if tied.length > 1
 
       found.first
     end
@@ -152,7 +152,7 @@ module Familiar
     # are four edits apart - so the usual tolerance would file into the wrong
     # one of a pair instead of making the second.
     def child_named(user, parent, name)
-      pool = ::Box.where(user_id: user.id, parent_key: parent.param_key).to_a
+      pool = user.inventory_boxes.where(parent_key: parent.param_key).to_a
       exact = pool.find { |box| box.name.to_s.casecmp?(name) }
       return exact if exact
 
@@ -164,7 +164,29 @@ module Familiar
     end
 
     def made!(user, name, parent, created)
-      ::Box.create!(user: user, name: name, parent_key: parent&.param_key).tap { |box| created << box }
+      file!(user, parent, name: name).tap { |box| created << box }
+    end
+
+    # Every box a talent makes comes through here. One filed into a shared box
+    # belongs to whoever shared it.
+    def file!(user, parent, **attrs)
+      BoxAccess.edit!(user, parent) if parent
+      ::Box.create!(user: parent&.user || user, parent_key: parent&.param_key, **attrs)
+    end
+
+    # What a box's icon is set to from what somebody asked for: an emoji as
+    # itself, one of the household's uploads by name, or the nearest emoji or
+    # site icon to a plain word. Nil takes the icon off.
+    def icon!(user, words)
+      wanted = words.to_s.strip
+      return if wanted.downcase.in?(%w[none clear remove])
+
+      upload = ::Familiar::HotLinks.upload(user, wanted)
+      return "hicon:#{upload.id}" if upload
+      return wanted if wanted.start_with?("ti-") || ::Familiar::HotLinks.glyph?(wanted)
+
+      IconPool.best_match_value(wanted, for_household: user.chore_household) ||
+        raise("there's no icon like #{wanted.inspect} - an emoji, one of their uploaded icons by name, or a plain word like tent")
     end
 
     # Where a path WOULD lead, without making anything: the part that exists
@@ -195,15 +217,15 @@ module Familiar
     # with the box's #HANDLE, which is exact where the name was not, and says
     # where it lives underneath - which is the only thing that tells two boxes
     # called Smellies apart.
-    def ambiguous(tied, needle, verb, arg: :item)
+    def ambiguous(user, tied, needle, verb, arg: :item)
       shown = tied.first(Familiar::Disambiguation::MAX_OPTIONS)
-      where = shown.map { |box| "#{handle(box)} in #{location_of(box)}" }
+      where = shown.map { |box| "#{handle(box)} in #{place_for(user, box)}" }
       ::Familiar::Ambiguous.new(
         "there's more than one #{needle.to_s.strip} - #{where.join(", ")}. Ask which one to #{verb}",
         arg:     arg,
         prompt:  "There's more than one #{needle.to_s.strip} in the inventory. Which one?",
         options: shown.map { |box|
-          { value: handle(box), label: box.name.to_s, description: "in #{location_of(box)}" }
+          { value: handle(box), label: box.name.to_s, description: "in #{place_for(user, box)}" }
         },
       )
     end
@@ -251,7 +273,7 @@ module Familiar
       if query.blank?
         raise "say what to look for" if container.nil? && !root
 
-        items = root ? roots(user) : container.contents.to_a
+        items = root ? roots(user) : container.contents_for(user).to_a
         return {
           items:     items.first(limit),
           total:     items.length,
@@ -297,7 +319,7 @@ module Familiar
     # the note at the top) - so this is the one place that reads it as a count
     # of two kinds of thing rather than a flag on one.
     def totals(user)
-      by_empty = ::Box.where(user_id: user.id).group(:empty).count
+      by_empty = user.inventory_boxes.group(:empty).count
       { boxes: by_empty[false].to_i, items: by_empty[true].to_i }
     end
 
@@ -358,6 +380,13 @@ module Familiar
       trail.any? ? trail.join(" > ") : "the top level"
     end
 
+    # The same, saying whose inventory it is when it's one shared with them.
+    def place_for(user, box)
+      return location_of(box) if box.user_id == user.id
+
+      "#{location_of(box)} (#{box.user.first_name}'s inventory)"
+    end
+
     # The box's OWN full path, which is where a thing filed into it ends up.
     # `hierarchy` is maintained on save and already ends with the box's name;
     # a top-level box has none yet, and its name is the whole path.
@@ -365,24 +394,26 @@ module Familiar
       box.hierarchy.presence || box.name.to_s
     end
 
-    def rows(boxes)
+    def rows(user, boxes)
       boxes = Array(boxes)
-      held  = child_counts(boxes)
-      boxes.map { |box| row(box, held: held[box.param_key].to_i) }
+      held  = child_counts(user, boxes)
+      boxes.map { |box| row(user, box, held: held[box.param_key].to_i) }
     end
 
-    # One query for a whole page of results instead of one per container.
-    def child_counts(boxes)
+    # One query for a whole page of results instead of one per container. Only
+    # what this person can see is counted.
+    def child_counts(user, boxes)
       keys = boxes.reject(&:empty).map(&:param_key)
       return {} if keys.empty?
 
-      ::Box.where(parent_key: keys).group(:parent_key).count
+      user.inventory_boxes.where(parent_key: keys).group(:parent_key).count
     end
 
-    def row(box, held: nil)
-      held = box.boxes.size if held.nil?
-      parts = [handle(box), box.name.to_s, "in #{location_of(box)}"]
-      parts << "holds #{held} #{"thing".pluralize(held)}" unless box.empty?
+    def row(user, box, held:)
+      parts = [handle(box), box.name.to_s, "in #{place_for(user, box)}"]
+      parts << "holds #{held} #{"thing".pluralize(held)}" unless box.empty? || held.zero?
+      parts << "view only" unless box.editable_by?(user)
+      parts << "shared with: #{box.shared_with_for(user).downcase}" if box.sharing_mark_for(user)
       parts << box.notes.to_s.squish if box.notes.present?
       parts << "#{box.images.size} #{"photo".pluralize(box.images.size)}" if box.images.any?
       parts.join(" · ")

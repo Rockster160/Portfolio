@@ -2,25 +2,26 @@
 #
 # Table name: users
 #
-#  id                 :integer          not null, primary key
-#  app_installs       :jsonb            not null
-#  chore_notify_prefs :jsonb            not null
-#  dark_mode          :boolean
-#  email              :string
-#  familiar_features  :jsonb            not null
-#  familiar_prefs     :jsonb            not null
-#  feature_flags      :jsonb            not null
-#  hot_link_pages     :jsonb            not null
-#  hot_link_places    :jsonb            not null
-#  hot_links          :jsonb            not null
-#  invitation_token   :string
-#  password_digest    :string
-#  phone              :string
-#  role               :integer          default("standard")
-#  username           :string
-#  created_at         :datetime         not null
-#  updated_at         :datetime         not null
-#  chore_household_id :bigint
+#  id                   :integer          not null, primary key
+#  app_installs         :jsonb            not null
+#  chore_notify_prefs   :jsonb            not null
+#  dark_mode            :boolean
+#  email                :string
+#  familiar_features    :jsonb            not null
+#  familiar_prefs       :jsonb            not null
+#  feature_flags        :jsonb            not null
+#  hot_link_pages       :jsonb            not null
+#  hot_link_places      :jsonb            not null
+#  hot_links            :jsonb            not null
+#  household_box_access :integer          default("editor"), not null
+#  invitation_token     :string
+#  password_digest      :string
+#  phone                :string
+#  role                 :integer          default("standard")
+#  username             :string
+#  created_at           :datetime         not null
+#  updated_at           :datetime         not null
+#  chore_household_id   :bigint
 #
 
 # Should have `invited_at` and `invited_by`
@@ -96,6 +97,7 @@ class User < ApplicationRecord
   has_many :meal_builders, dependent: :destroy
   has_many :list_builders, dependent: :destroy
   has_many :boxes, dependent: :destroy
+  has_many :box_shares, dependent: :destroy
   has_many :invoices, dependent: :destroy
   has_many :companies, dependent: :destroy
   has_many :short_links, dependent: :destroy
@@ -165,6 +167,10 @@ class User < ApplicationRecord
   scope :by_username, ->(username) { where("LOWER(username) = ?", username.to_s.downcase) }
   # Someone who has an account with this email; a guest's doesn't count.
   scope :by_email, ->(email) { where("LOWER(email) = ?", email.to_s.downcase).where.not(role: :guest) }
+
+  # What their household can do with their boxes until sharing is set on one.
+  enum :household_box_access, { hidden: 0, viewer: 1, editor: 2 }, prefix: true, validate: true
+  after_update :refresh_box_access, if: :saved_change_to_household_box_access?
 
   enum :role, {
     guest:    5,
@@ -506,6 +512,19 @@ class User < ApplicationRecord
       balance:        earned.to_i + bonuses.to_i + received.to_i - withdrawn.to_i - sent.to_i,
       today_earnings: today_earnings.to_i,
     }
+  end
+
+  # Every box they can open: their own, and the ones shared with them. A fresh
+  # query every time, unlike `boxes`.
+  def inventory_boxes
+    Box.visible_to(self)
+  end
+
+  def refresh_box_access
+    BoxAccess.refresh!(id)
+    # What differs from the default has changed, for boxes with sharing of
+    # their own as well.
+    ActiveRecord.after_all_transactions_commit { BoxAccess.send_sharing(id, Box.where(user_id: id, own_sharing: true)) }
   end
 
   # Owned agendas + agendas shared with this user.

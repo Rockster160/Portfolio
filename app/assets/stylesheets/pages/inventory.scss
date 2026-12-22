@@ -132,6 +132,9 @@
 
           & > details > summary {
             list-style: none;
+
+            // The row is indented past its bullet; the icon goes in that space.
+            & > .item-icon { margin-left: -10px; }
           }
 
           &:before {
@@ -147,10 +150,55 @@
       .item-name {
         display: inline-block;
       }
+      // One width whatever it holds, so names line up. The space between it and
+      // the name is the one in the markup, matched on the arrow's side.
+      .item-icon {
+        display: inline-block;
+        width: 22px;
+        margin-left: 6px;
+        line-height: 1;
+        text-align: center;
+        vertical-align: middle;
+
+        &:empty { display: none; }
+
+        img,
+        svg {
+          width: 20px;
+          height: 20px;
+          object-fit: contain;
+          vertical-align: middle;
+        }
+      }
       .item-photo {
         margin-left: 6px;
         font-size: 11px;
         opacity: 0.75;
+      }
+      // Whose box it is, or a mark on the ones with sharing set on them.
+      .item-sharing {
+        margin-left: 6px;
+        font-size: 11px;
+        color: var(--muted);
+        opacity: 0.75;
+
+        &:empty {
+          display: none;
+        }
+        &[data-sharing="household"],
+        &[data-sharing="people"],
+        &[data-sharing="private"] {
+          display: inline;
+        }
+        &[data-sharing="household"]::before {
+          content: "🏠";
+        }
+        &[data-sharing="people"]::before {
+          content: "👥";
+        }
+        &[data-sharing="private"]::before {
+          content: "🔒";
+        }
       }
       .item-notes:not(:empty),
       .empty-box {
@@ -171,30 +219,24 @@
     }
 
     .box-photos {
-      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
 
-      &.uploading {
-        opacity: 0.5;
-        pointer-events: none;
-      }
+      &:has(.photo-strip:empty) { display: none; }
 
-      .photo-strip:not(:empty) {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        margin-bottom: 8px;
-      }
+      .photo-strip { display: contents; }
 
       .photo {
         position: relative;
         margin: 0;
-        width: 84px;
+        width: 72px;
 
         img {
-          width: 84px;
-          height: 84px;
+          width: 72px;
+          height: 72px;
           object-fit: cover;
-          border-radius: 6px;
+          border-radius: 8px;
           border: 1px solid var(--border);
           display: block;
         }
@@ -213,38 +255,320 @@
         position: absolute;
         top: -6px;
         right: -6px;
-        width: 20px;
-        height: 20px;
+        width: 22px;
+        height: 22px;
+        margin: 0;
         padding: 0;
         line-height: 1;
         border-radius: 50%;
         border: 1px solid var(--border);
         background: var(--bg);
-        color: var(--muted);
+        box-shadow: none;
         cursor: pointer;
       }
 
-      .photo-add {
-        display: inline-block;
-        font-size: 13px;
-        color: var(--muted);
-        cursor: pointer;
+    }
+  }
 
-        input[type="file"] {
-          display: none;
-        }
-      }
+  // ============================================================================
+  // A box's windows: editing one, its sharing, and the tools
+  // ============================================================================
+  #edit-modal,
+  #sharing-modal,
+  #tools-modal {
+    .modal-content {
+      color-scheme: dark;
+      color: var(--text);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .close { color: var(--muted); }
+
+    .box-title {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+
+    .box-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      min-height: 48px;
+      margin: 0;
+      padding: 0;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: normal;
+      text-align: left;
+      text-shadow: none;
+      color: var(--text);
+      background: none;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+
+      & + .box-row { border-top: 1px solid var(--border); }
+      &[hidden] { display: none; }
+    }
+
+    button.box-row { cursor: pointer; }
+
+    .box-row-name {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .box-row-value { color: var(--muted); }
+
+    .box-row-more {
+      font-size: 20px;
+      color: var(--muted);
+    }
+
+    .box-select {
+      width: auto;
+      max-width: 60%;
+      margin: 0;
+      padding: 8px 24px 8px 10px;
+      font-size: 14px;
+      color: var(--text);
+      background-color: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+
+      &:disabled { opacity: 0.5; }
+    }
+
+    .sharing-match {
+      width: 20px;
+      height: 20px;
+      margin: 0;
+      accent-color: var(--blue);
+    }
+
+    .panel-info {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      margin: 0;
+      padding: 0;
+      font: italic 700 12px/1 Georgia, serif;
+      color: var(--muted) !important;
+      text-shadow: none;
+      background: none;
+      border: 1px solid var(--muted);
+      border-radius: 50%;
+      box-shadow: none;
+      cursor: pointer;
+    }
+
+    .panel-info-tip {
+      position: absolute;
+      top: calc(100% - 4px);
+      left: 0;
+      right: 0;
+      z-index: 30;
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: normal;
+      line-height: 1.4;
+      color: var(--bg);
+      background: var(--text);
+      border-radius: 8px;
+
+      &[hidden] { display: none; }
+    }
+  }
+
+  #edit-modal .modal-content {
+    gap: 14px;
+    padding: 36px 20px 20px;
+
+    // Its own scroll, not a squeeze: nothing in it shrinks to fit.
+    > * { flex: none; }
+
+    .box-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .box-fields {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .box-field {
+      width: 100%;
+      margin: 0;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 16px;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      outline: none;
+
+      &::placeholder { color: var(--muted); opacity: 0.7; }
+      &:focus { border-color: var(--blue); }
+    }
+
+    textarea.box-field { min-height: 72px; }
+
+    .box-rows {
+      padding: 0 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
     }
 
     .copy-url {
-      text-align: center;
+      .box-row-name { flex: none; }
 
-      input {
-        display: inline-block;
-        max-width: 300px;
-        margin: 0 auto;
+      .url {
+        flex: 1;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        font-family: inherit;
+        font-size: 14px;
+        text-align: right;
+        color: var(--muted);
+        background: none;
+        border: none;
+        outline: none;
       }
     }
+
+    .modal-footer {
+      display: flex;
+      justify-content: space-between;
+      margin-top: auto;
+
+      button {
+        margin: 0;
+        padding: 12px 24px;
+        text-shadow: none;
+        border: none;
+        border-radius: 8px;
+        box-shadow: none;
+        cursor: pointer;
+      }
+
+      .save-button { color: var(--bg) !important; background: var(--blue); }
+
+      .delete-button {
+        padding-left: 4px;
+        color: #FF7B72 !important;
+        background: none;
+      }
+    }
+
+    .icon-cell {
+      position: relative;
+      flex: none;
+      width: 88px;
+
+      &.saving {
+        opacity: 0.5;
+        pointer-events: none;
+      }
+
+      .icon-preview {
+        display: grid;
+        place-items: center;
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        overflow: hidden;
+        font-size: 36px;
+        line-height: 1;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        outline: none;
+        cursor: text;
+
+        &:focus { border-color: var(--blue); }
+
+        &:empty::before {
+          content: "📦";
+          opacity: 0.25;
+          pointer-events: none;
+        }
+
+        img,
+        > svg {
+          width: 70%;
+          height: 70%;
+          object-fit: contain;
+          pointer-events: none;
+        }
+      }
+
+      &.is-dropping .icon-preview { border: 1px dashed var(--blue); }
+
+      .icon-upload-btn,
+      .icon-pick-btn,
+      .icon-clear-btn {
+        position: absolute;
+        z-index: 2;
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        margin: 0;
+        padding: 0;
+        font-size: 13px;
+        line-height: 1;
+        text-shadow: none;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: none;
+        cursor: pointer;
+
+        // The partial asks for Font Awesome, which this layout doesn't load;
+        // the terminess font it does load carries the same glyphs.
+        .fa {
+          font-family: "terminess";
+          font-style: normal;
+        }
+        .fa-camera:before { content: "\f030"; }
+        .fa-search:before { content: "\f002"; }
+      }
+
+      .icon-upload-btn { top: -6px; left: -6px; }
+      .icon-pick-btn { top: -6px; right: -6px; }
+      .icon-clear-btn { right: -6px; bottom: -6px; font-size: 18px; }
+    }
+  }
+
+  #edit-modal.view-only {
+    .photo-remove,
+    .icon-cell button,
+    .modal-footer {
+      display: none !important;
+    }
+
+    .icon-cell { pointer-events: none; }
   }
 
   #search-modal {
@@ -358,6 +682,17 @@
             display: flex;
             align-items: baseline;
             gap: 8px;
+          }
+
+          .item-icon {
+            &:empty { display: none; }
+
+            img,
+            svg {
+              width: 18px;
+              height: 18px;
+              object-fit: contain;
+            }
           }
 
           .item-name {

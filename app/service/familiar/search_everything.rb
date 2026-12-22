@@ -21,7 +21,7 @@ module Familiar
       events:     %i[log_event search_events edit_event delete_event],
       lists:      %i[show_list add_list_item],
       list_items: %i[edit_list_item remove_list_item],
-      boxes:      %i[search_inventory edit_inventory_item remove_inventory_item show_inventory_image],
+      boxes:      %i[search_inventory edit_inventory_item remove_inventory_item share_inventory_item show_inventory_image],
       agenda:     %i[search_agenda edit_agenda_item edit_agenda_guests contact_notes],
       contacts:   %i[contact_address contact_notes add_contact edit_agenda_guests],
       emails:     %i[search_email],

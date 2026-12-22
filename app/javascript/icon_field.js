@@ -11,8 +11,8 @@ import { bindIconStack } from "./src/icon_stack"
 import { renderIconValue, loadIconPool, onIconPoolChanged } from "./src/icon_picker"
 
 // Pulls the pool too, so a stored `hicon:` resolves in the square.
-function bindIconField(stack) {
-  const bound = bindIconStack(stack)
+function bindIconField(stack, options = {}) {
+  const bound = bindIconStack(stack, options)
   loadIconPool().then(() => bound?.render())
   return bound
 }

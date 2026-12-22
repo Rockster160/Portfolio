@@ -51,7 +51,7 @@ Familiar::Talents.register(
   label:       ->(_payload, _ctx) { "Search inventory" },
   execute:     ->(payload, ctx) {
     found  = Familiar::Inventory.search(user: ctx.user, query: payload[:query], inside: payload[:inside])
-    rows   = Familiar::Inventory.rows(found[:items])
+    rows   = Familiar::Inventory.rows(ctx.user, found[:items])
     listed = found[:container] && payload[:query].blank?
 
     {

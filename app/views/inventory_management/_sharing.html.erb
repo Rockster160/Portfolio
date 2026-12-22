@@ -1,0 +1,30 @@
+<% rows = sharing.matching? ? [] : sharing.rows %>
+<% reached = sharing.matching? ? sharing.reached : [] %>
+<% matches = "Same as #{sharing.matches_name}" %>
+
+<h3 class="box-title">
+  Sharing: <%= sharing.box.name %>
+  <%= render "app_devices/info", label: "sharing", text: "View lets someone look. Edit lets them add, change, move and remove things. A person's own setting beats the household's." %>
+</h3>
+<label class="box-row">
+  <span class="box-row-name">
+    <%= matches %>
+    <%= render "app_devices/info", label: matches, text: (sharing.parent ? "Turn it off to share this box with fewer people, or let them do less. It can't be more open than #{sharing.parent.name}." : "Turn it off to share this box its own way. The default is in the ⚙ menu.") %>
+  </span>
+  <input type="checkbox" class="sharing-match" <%= :checked if sharing.matching? %>>
+</label>
+<% rows.each do |row| %>
+  <label class="box-row">
+    <span class="box-row-name"><%= row.name %></span>
+    <%= select_tag :permission, options_for_select(row.options, row.value), id: nil, class: "box-select", data: { user_id: row.user_id }, disabled: row.options.one? %>
+  </label>
+<% end %>
+<% reached.each do |name, level| %>
+  <div class="box-row">
+    <span class="box-row-name"><%= name %></span>
+    <span class="box-row-value"><%= level %></span>
+  </div>
+<% end %>
+<% if rows.empty? && reached.empty? %>
+  <div class="box-row"><span class="box-row-value">Only you</span></div>
+<% end %>

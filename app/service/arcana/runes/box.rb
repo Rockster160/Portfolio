@@ -33,27 +33,34 @@ class Arcana::Runes::Box < Arcana::Runes::Base
     method_sym == :id ? box&.param_key : box&.public_send(method_sym)
   end
 
-  # By handle first, the way a scanned label names it, then by name.
+  # By handle first, the way a scanned label names it, then by name, one of
+  # their own before one shared with them.
   def find(key)
     return if key.blank?
 
-    boxes.find_by(param_key: key.to_s.upcase) || boxes.where("name ILIKE ?", key.to_s).order(created_at: :desc).first
+    [boxes, @casting.user.inventory_boxes].each { |scope|
+      found = scope.find_by(param_key: key.to_s.upcase)
+      found ||= scope.where("name ILIKE ?", key.to_s).order(created_at: :desc).first
+      return found if found
+    }
+    nil
   end
 
   def search(query)
     ::InventorySearch.call(user: @casting.user, query: query.to_s).boxes
   end
 
-  # The box filed most recently, wherever it went.
+  # The box of theirs filed most recently, wherever it went.
   def newest
     boxes.order(created_at: :desc).first
   end
 
   def create(name, inside=nil, notes=nil, description=nil)
     parent = transmute(inside)
-    boxes.create!(
+    ::Familiar::Inventory.file!(
+      @casting.user,
+      parent,
       name:        name.to_s.squish,
-      parent_key:  parent&.param_key,
       notes:       notes.to_s.strip.presence,
       description: description.to_s.strip.presence,
     )
@@ -75,7 +82,7 @@ class Arcana::Runes::Box < Arcana::Runes::Base
   end
 
   def contents(box)
-    transmute(box)&.contents.to_a
+    transmute(box)&.contents_for(@casting.user).to_a
   end
 
   private

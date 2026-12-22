@@ -66,6 +66,9 @@ final class PushService {
     if info["timers_changed"] as? Bool == true {
       await TimerSync.reconcile()
     }
+    if let title = info["locate_ping"] as? String {
+      await AlarmBridge.ping(title: title)
+    }
     if info["reload_widgets"] as? Bool == true {
       WidgetCenter.shared.reloadAllTimelines()
     }

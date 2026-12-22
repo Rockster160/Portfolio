@@ -22,7 +22,7 @@ class QrLabelsController < ApplicationController
 
   def set_qr
     if params[:box_id].present?
-      box = current_user.boxes.from_key(params[:box_id])
+      box = current_user.inventory_boxes.from_key(params[:box_id])
       @url = box_url(box, host: "rdjn.me").gsub(/https?:\/\//, "").gsub(":3141", "")
       @title = box.name
     end

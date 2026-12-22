@@ -20,6 +20,7 @@ import { beingLookedAt, watchLooking } from "./looking";
 import {
   loadMessages,
   upsertPersisted,
+  olderThanLoaded,
   removePersisted,
   clearAllPersisted,
 } from "./store";
@@ -33,6 +34,7 @@ import { initIdleReload } from "./idle_reload";
 import { omenStatusLabel } from "./omen_status";
 import { messageTimeLabel } from "./message_time";
 import { initOmenStrip } from "./omen_strip";
+import { initWaiting } from "./waiting";
 import { configure as configureApi, sendMessage, drainQueue } from "./api";
 import {
   registerServiceWorker,
@@ -494,6 +496,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     },
   });
   omenStrip.setOmens(bootstrap.omens || []);
+
+  const waiting = initWaiting({
+    button: app.querySelector("[data-familiar-waiting-open]"),
+    screen: app.querySelector("[data-familiar-waiting]"),
+    buildMessage: () => newMessageNode(),
+    paintMessage: (node, message) => paintMessageNode(node, message),
+    onJump: (convId, messageId) => goToMessage(convId, messageId),
+    initialCount: bootstrap.waiting_count || 0,
+  });
 
   const convoManager = new ConversationManager({
     conversationsUrl,
@@ -1955,6 +1966,31 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
+  // The same, for a message that may be further back than what's loaded: opens
+  // its thread and pages history in until it's there.
+  const JUMP_PAGE = 200;
+  const JUMP_PAGES = 15;
+  async function goToMessage(convId, id) {
+    convoManager?.switchTo(convId);
+    if (revealMessage(id)) return true;
+
+    await refetchHistory();
+    for (let page = 0; page < JUMP_PAGES; page += 1) {
+      while (loadingOlder) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (convId !== currentConversationId) return false;
+      if (revealMessage(id)) return true;
+      if (!hasMore) return false;
+
+      // Nothing older loads while the thread is still pinning itself to its
+      // newest message.
+      releaseStickThroughLoad();
+      const oldest = oldestLoadedId;
+      await maybeLoadOlder({ limit: JUMP_PAGE });
+      if (oldest === oldestLoadedId) return false;
+    }
+    return revealMessage(id);
+  }
+
   function revealMessage(id) {
     if (id == null) return false;
     const node = thread.querySelector(selectorForId(id));
@@ -1964,6 +2000,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (stickRaf) {
       cancelAnimationFrame(stickRaf);
       stickRaf = 0;
+    }
+    // A pin already queued for the next frame would land after this and win.
+    if (pinRaf) {
+      cancelAnimationFrame(pinRaf);
+      pinRaf = 0;
     }
     atBottom = false;
     revealUntil = Date.now() + REVEAL_GUARD_MS;
@@ -2317,7 +2358,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
-  async function maybeLoadOlder() {
+  async function maybeLoadOlder({ limit = null } = {}) {
     if (loadingOlder || !hasMore || !messagesUrl) return;
     if (!oldestLoadedId) return;
     if (!navigator.onLine) return;
@@ -2336,6 +2377,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       const url = new URL(messagesUrl, location.href);
       url.searchParams.set("before", String(oldestLoadedId));
+      if (limit) url.searchParams.set("limit", String(limit));
       url.searchParams.set("conversation_id", String(convIdAtStart));
       const res = await fetch(url.toString(), {
         credentials: "same-origin",
@@ -3607,6 +3649,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (e.key == null || e.key.length !== 1) return; // printable single chars only
     if (document.activeElement === input) return;
     if (isEditableTarget(document.activeElement)) return;
+    // The composer is behind the questions screen while that's open.
+    if (document.querySelector("[data-familiar-waiting]:not([hidden])")) return;
     e.preventDefault();
     input.value += e.key;
     input.focus();
@@ -4046,6 +4090,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       // Cost on a first connect: one GET immediately after bootstrap asked the
       // same question. `refetchHistory` has always paid it.
       refetchOmens();
+      waiting.refresh();
       reloadIfDeployed();
       convoManager.refresh().catch(() => {});
       if (hasBeenConnected && wasDisconnected) {
@@ -4225,6 +4270,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         // from cache + DOM so the user doesn't see a ghost.
         const convId = data.conversation_id;
         const msgId = data.message_id;
+        waiting.refresh();
         if (convId != null && msgId != null) {
           const targetList =
             convId === currentConversationId ? messages : loadMessages(convId);
@@ -4242,6 +4288,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         const convId = msg.conversation_id;
         voice?.onMessage(msg);
         hearthVoice?.onMessage(msg);
+        // Answered from the questions screen, so it isn't news.
+        const onWaitingScreen = waiting.onMessage(msg);
         if (
           convId !== currentConversationId &&
           msg.direction === "inbound" &&
@@ -4252,11 +4300,16 @@ document.addEventListener("DOMContentLoaded", async () => {
         // Persist to the message's conversation cache regardless of what's
         // currently visible — a background thread might get updated while
         // the user is looking at another one.
-        if (convId != null) {
-          const targetList =
-            convId === currentConversationId ? messages : loadMessages(convId);
-          const updated = upsertPersisted(convId, targetList, msg);
-          if (convId === currentConversationId) messages = updated;
+        // Except one from further back than the cache reaches, and anything for
+        // a thread with no cache yet: opening that one fetches it whole.
+        const cached = convId === currentConversationId ? messages : loadMessages(convId);
+        const older =
+          olderThanLoaded(cached, msg) &&
+          !(convId === currentConversationId && nodeForServerMessage(msg));
+        if (convId === currentConversationId) {
+          if (!older) messages = upsertPersisted(convId, messages, msg);
+        } else if (convId != null && cached.length && !older) {
+          upsertPersisted(convId, cached, msg);
         }
         // The message already arrived; only its metadata moved (a reaction
         // landed on it). Repaint the bubble that's on screen and stop. It is
@@ -4272,6 +4325,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           noticeForReaction(data.reaction, msg, convId);
           return;
         }
+        if (older) return;
         if (convId === currentConversationId) {
           receiveMessage(msg);
           // Familiar's reply text just started (or grew): drop the "thinking"
@@ -4291,7 +4345,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             unseenInCurrent = true;
             markCurrentReadIfCaughtUp();
           }
-        } else if (drawerUnread.add(convId, msg)) {
+        } else if (!onWaitingScreen && drawerUnread.add(convId, msg)) {
           // Genuinely new and genuinely settled — `add` returns false for a
           // re-broadcast of something already counted, and for anything still
           // streaming, so a working Claude turn stays silent until it speaks.
@@ -4312,6 +4366,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     () => {
       requestShellRefresh();
       checkForServiceWorkerUpdate();
+      // A question that expires says nothing as it goes.
+      waiting.refresh();
     },
     5 * 60 * 1000,
   );
@@ -4353,7 +4409,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       // `|| stickThroughLoad`: on a fresh switch the real messages arrive here
       // (empty cache), after the transient that already flipped wasAtBottom
       // false — so honor the load latch and pin regardless.
-      if (wasAtBottom || stickThroughLoad) scrollToBottom("auto");
+      // Unless they've been taken to a message meanwhile: the glide away from the
+      // bottom still reads as being at it for its first few frames.
+      if ((wasAtBottom || stickThroughLoad) && Date.now() >= revealUntil) scrollToBottom("auto");
     } catch (_) {}
   }
 
@@ -4464,6 +4522,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     "[data-familiar-slash-popover]:not([hidden])",
     ".familiar-msg-menu:not([hidden])",
     ".familiar-image-viewer",
+    "[data-familiar-waiting]:not([hidden])",
   ];
 
   function overlayOpen() {

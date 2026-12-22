@@ -180,6 +180,8 @@ Rails.application.routes.draw do
   post   "/familiar/actions/:request_id/dismiss" => "familiar#dismiss_action", as: :conversation_action_dismiss
   post   "/familiar/actions/:request_id/refresh" => "familiar#refresh_action", as: :conversation_action_refresh
   post   "/familiar/quick_action" => "familiar/quick_actions#create", as: :familiar_quick_action
+  # Every question still waiting on an answer (Familiar::Waiting).
+  get    "/familiar/waiting"           => "familiar/waiting#index", as: :familiar_waiting
   # Conditions still standing open (Familiar::Omens). `dismiss` lets go of one
   # without claiming it cleared - see the controller for why that matters.
   get    "/familiar/omens"             => "familiar/omens#index",   as: :omens
@@ -625,12 +627,13 @@ Rails.application.routes.draw do
       collection do
         get :batch
       end
+      resource :sharing, only: [:show, :update], controller: :box_sharings
     end
     get :export
     post :import
     post :restore
-    post :attach_image
     delete :remove_image
+    patch :default_sharing
   end
   get "/b/:id" => "inventory_management#box", as: :box
 

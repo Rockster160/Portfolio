@@ -2,25 +2,26 @@
 #
 # Table name: users
 #
-#  id                 :integer          not null, primary key
-#  app_installs       :jsonb            not null
-#  chore_notify_prefs :jsonb            not null
-#  dark_mode          :boolean
-#  email              :string
-#  familiar_features  :jsonb            not null
-#  familiar_prefs     :jsonb            not null
-#  feature_flags      :jsonb            not null
-#  hot_link_pages     :jsonb            not null
-#  hot_link_places    :jsonb            not null
-#  hot_links          :jsonb            not null
-#  invitation_token   :string
-#  password_digest    :string
-#  phone              :string
-#  role               :integer          default("standard")
-#  username           :string
-#  created_at         :datetime         not null
-#  updated_at         :datetime         not null
-#  chore_household_id :bigint
+#  id                   :integer          not null, primary key
+#  app_installs         :jsonb            not null
+#  chore_notify_prefs   :jsonb            not null
+#  dark_mode            :boolean
+#  email                :string
+#  familiar_features    :jsonb            not null
+#  familiar_prefs       :jsonb            not null
+#  feature_flags        :jsonb            not null
+#  hot_link_pages       :jsonb            not null
+#  hot_link_places      :jsonb            not null
+#  hot_links            :jsonb            not null
+#  household_box_access :integer          default("editor"), not null
+#  invitation_token     :string
+#  password_digest      :string
+#  phone                :string
+#  role                 :integer          default("standard")
+#  username             :string
+#  created_at           :datetime         not null
+#  updated_at           :datetime         not null
+#  chore_household_id   :bigint
 #
 FactoryBot.define do
   factory :user do

@@ -39,6 +39,16 @@ export function upsertPersisted(convId, list, message) {
   return list;
 }
 
+// Whether a message is from further back than anything in the list: an old card
+// repainted because it was answered, not something new. Keeping it would leave a
+// hole between it and the rest, with nothing to say messages are missing there.
+export function olderThanLoaded(list, message) {
+  if (!list.length || list.some((m) => String(m.id) === String(message.id))) return false;
+
+  const at = Date.parse(message.created_at);
+  return list.every((m) => at < Date.parse(m.created_at));
+}
+
 export function clearPersisted(convId) {
   if (convId == null) return;
   try { localStorage.removeItem(keyFor(convId)); } catch (e) {}

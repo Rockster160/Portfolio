@@ -62,6 +62,12 @@ module Familiar
       # A photo of what's in a box. Recreating one needs its blob to still be
       # around; see `recreate`.
       "BoxImage"              => "BoxImage",
+      # Who a removed box was shared with, put back along with it.
+      "BoxShare"              => "BoxShare",
+      # All of one box's sharing, and a person's default for their boxes. Only
+      # ever `updated`.
+      "BoxSharing"            => "Box",
+      "HouseholdBoxAccess"    => "User",
       # Vocabulary. Nothing hangs off a glossary entry, so a plain destroy is
       # the whole dispel — and a mis-taught word is exactly the sort of thing
       # somebody unchecks a second after saying it.
@@ -303,6 +309,8 @@ module Familiar
       rec = find!(r)
       return revert_metadata(rec, before) if r[:model].to_s == "Conversation"
       return revert_hot_links(rec, before) if r[:model].to_s == "HotLinks"
+      return BoxSharing.new(rec).put_back!(before) if r[:model].to_s == "BoxSharing"
+      return rec.update!(before.with_indifferent_access.slice(:household_box_access)) if r[:model].to_s == "HouseholdBoxAccess"
       return Familiar::Builders.put_back!(rec, before) if Familiar::Builders::MODELS.key?(r[:model].to_s)
 
       rec.update!(before)

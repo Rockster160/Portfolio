@@ -28,6 +28,7 @@ Familiar::Talents.register(
   },
   confirm:     ->(payload, ctx) {
     box    = Familiar::Inventory.resolve!(ctx.user, payload[:item], verb: "remove")
+    BoxAccess.remove!(ctx.user, box)
     inside = box.descendants
     if inside.length + 1 > Familiar::Inventory::REMOVE_CAP
       raise "#{box.name} has #{inside.length} things filed under it - too much to take out from here, " \
@@ -51,6 +52,7 @@ Familiar::Talents.register(
   level:       2,
   execute:     ->(payload, ctx) {
     box = Familiar::Inventory.find!(ctx.user, payload[:box_key])
+    BoxAccess.remove!(ctx.user, box)
     # Snapshot the whole branch BEFORE destroying it. Contents are
     # `dependent: :destroy`, so a moment later there is nothing left to read
     # these off - and parents lead the list because a child recreated first has
@@ -58,6 +60,17 @@ Familiar::Talents.register(
     doomed = [box, *box.descendants]
     reverts = doomed.map { |row|
       { op: "recreated", model: "Box", attrs: row.attributes.except("id", "created_at", "updated_at"), summary: "put #{box.name} back" }
+    }
+    # Who each box was shared with, so it comes back no more open and no less.
+    doomed.each { |row|
+      row.shares.each { |share|
+        reverts << {
+          op:      "recreated",
+          model:   "BoxShare",
+          attrs:   share.attributes.except("id", "created_at", "updated_at"),
+          summary: "put #{box.name} back",
+        }
+      }
     }
     # The photos come back too, as long as their blobs outlive the delete -
     # ActiveStorage purges in a background job, and the dispel window is minutes.

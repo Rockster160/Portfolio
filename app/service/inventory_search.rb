@@ -49,7 +49,7 @@ class InventorySearch
   private
 
   def scope
-    boxes = ::Box.where(user_id: @user.id).with_photos
+    boxes = @user.inventory_boxes.with_photos.includes(:user)
     boxes = boxes.within(@within) if @within
     boxes
   end
