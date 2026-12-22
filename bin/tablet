@@ -289,7 +289,7 @@ cmd_setup() {
   case "$page" in
     "") die "no page given" ;;
     kitchen) path="/kitchen"; name_default="Kitchen Tablet" ;;
-    calendar) app="agenda"; server="$AGENDA_SERVER"; path="/calendar"; name_default="Agenda Tablet" ;;
+    calendar) app="agenda"; server="$AGENDA_SERVER"; path="/calendar/month"; name_default="Agenda Tablet" ;;
     *[!0-9]*) die "expected kitchen, calendar or a number, got $page" ;;
     *) path="/hearth/$page"; name_default="" ;;
   esac

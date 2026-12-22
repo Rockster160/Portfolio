@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_21_232058) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -197,6 +197,19 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_232058) do
     t.string "travel_by", default: "car", null: false
     t.index ["agenda_id", "external_uid"], name: "index_agenda_schedules_on_agenda_external_uid", unique: true, where: "(external_uid IS NOT NULL)"
     t.index ["agenda_id"], name: "index_agenda_schedules_on_agenda_id"
+  end
+
+  create_table "agenda_share_invites", force: :cascade do |t|
+    t.bigint "agenda_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "invited_by_id"
+    t.integer "permission", default: 1, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["agenda_id", "user_id"], name: "index_agenda_share_invites_on_agenda_id_and_user_id", unique: true
+    t.index ["agenda_id"], name: "index_agenda_share_invites_on_agenda_id"
+    t.index ["invited_by_id"], name: "index_agenda_share_invites_on_invited_by_id"
+    t.index ["user_id"], name: "index_agenda_share_invites_on_user_id"
   end
 
   create_table "agenda_shares", force: :cascade do |t|
@@ -2635,6 +2648,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_21_232058) do
   add_foreign_key "agenda_preferences", "agendas", column: "default_agenda_id", on_delete: :nullify
   add_foreign_key "agenda_preferences", "users"
   add_foreign_key "agenda_schedules", "agendas"
+  add_foreign_key "agenda_share_invites", "agendas", on_delete: :cascade
+  add_foreign_key "agenda_share_invites", "users", column: "invited_by_id", on_delete: :nullify
+  add_foreign_key "agenda_share_invites", "users", on_delete: :cascade
   add_foreign_key "agenda_shares", "agendas"
   add_foreign_key "agenda_shares", "users"
   add_foreign_key "agendas", "google_accounts"

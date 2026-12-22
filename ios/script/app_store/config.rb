@@ -32,6 +32,7 @@ module AppStore
       :external_group,
       :site_app,
       :beta_description,
+      :ipad,
     )
 
     # dir: the app's folder under ios/. xcconfigs: files that may set
@@ -69,6 +70,8 @@ module AppStore
       @site_app = options.fetch(:site_app, File.basename(dir).to_sym)
       # What testers outside the team read about the app in TestFlight.
       @beta_description = options.fetch(:beta_description, @description)
+      # Whether the app runs on iPad too, which has the store ask for iPad screenshots.
+      @ipad = options.fetch(:ipad, false)
     end
 
     def project_yml = File.join(dir, "project.yml")

@@ -108,6 +108,39 @@ RSpec.describe AppStore do
     expect(json_part(claims)).to include("iss" => "issuer", "aud" => "appstoreconnect-v1")
   end
 
+  it "lists what a version still needs when Apple won't take it for review" do
+    _key, path = write_key("ABC123")
+    connect = AppStore::Connect.new(key_id: "ABC123", issuer_id: "issuer", key_path: path)
+    required = ->(field) { { title: "Missing", source: { pointer: "/data/attributes/#{field}" } } }
+    body = {
+      errors: [
+        {
+          title:  "appStoreVersions with id 'v1' is not in valid state.",
+          detail: "This resource cannot be reviewed, please check associated errors to see why.",
+          meta:   {
+            associatedErrors: {
+              "/v1/appStoreVersions/v1":          [required["copyright"]],
+              "/v1/ageRatingDeclarations/v1":     [required["gambling"], required["contests"]],
+              "/v1/appStoreVersionLocalizations/l1/placements": [
+                { title: "App screenshot missing (IPAD_13_PROFILE)." },
+              ],
+            },
+          },
+        },
+      ],
+    }
+    response = Net::HTTPConflict.new("1.1", "409", "Conflict")
+    allow(response).to receive(:body).and_return(JSON.generate(body))
+
+    expect { connect.send(:answer, response) }.to raise_error(AppStore::Connect::Refused) { |error|
+      expect(error.problems).to include(
+        "app store version is missing copyright",
+        "age rating declaration is missing gambling, contests",
+        "App screenshot missing (IPAD_13_PROFILE).",
+      )
+    }
+  end
+
   it "takes the team key another app on this Mac already set up, rather than making one" do
     write_key("SHARED1")
     File.write(File.join(home, "astra.json"), JSON.generate(key_id: "SHARED1", issuer_id: "iss"))
@@ -335,6 +368,22 @@ RSpec.describe AppStore do
     expect(sent).to eq("app" => "agenda", "url" => "https://testflight.apple.com/join/Cal123")
   end
 
+  it "hands the site the store's link once Apple releases a version by itself, and only once" do
+    version = { id: "v1", type: "appStoreVersions", attributes: { versionString: "1.0" } }
+    version[:attributes][:appVersionState] = "READY_FOR_DISTRIBUTION"
+    connect = fake_connect.new("/v1/apps/app1/appStoreVersions" => [version])
+    told = []
+    release = AppStore::Release.new(config)
+    allow(release).to receive(:tell_site) { |what, **fields| told << [what, fields] }
+
+    run(release, connect, [""])
+
+    link = "https://apps.apple.com/app/id#{app[:id]}"
+    expect(told).to eq([[:expiry, { released: true }], [:link, { url: link }]])
+    expect(JSON.parse(File.read(release.send(:settings_path)))).to include("handed_out" => "v1")
+    expect(release.send(:newly_live?, [version])).to be(false)
+  end
+
   it "fills in a first version's listing and review details from the answers and submits it" do
     File.write(File.join(home, "familiar.json"), JSON.generate(done: %w[app_privacy pricing unlisted]))
     version = { id: "v1", type: "appStoreVersions", attributes: { versionString: "1.0" } }
@@ -355,7 +404,8 @@ RSpec.describe AppStore do
     )
     review = ["Pat", "Lee", "+1 555 555 5555", "pat@example.com", "demo@example.com", "secret", ""]
 
-    run(AppStore::Release.new(config), connect, ["1.0", "y", "", "", "", "", "", "", *review, "", "y"])
+    answers = ["1.0", "y", *[""] * 7, *review, "", "y"]
+    run(AppStore::Release.new(config), connect, answers)
 
     expect(connect.writes).to include(
       [:update, :appStoreVersions, "v1", {}, { build: to("builds", "build7") }],
@@ -369,6 +419,7 @@ RSpec.describe AppStore do
       [:update, :appInfos, "info1", {}, { primaryCategory: to(:appCategories, "PRODUCTIVITY") }],
       [:update, :apps, "app1", { contentRightsDeclaration: :DOES_NOT_USE_THIRD_PARTY_CONTENT }, {}],
       [:update, :reviewSubmissions, "new-reviewSubmissions", { submitted: true }, {}],
+      [:update, :appStoreVersions, "v1", { copyright: "#{Time.now.year} Ardesian" }, {}],
     )
     listing = connect.writes.find { |write| write[1] == :appStoreVersionLocalizations }
     expect(listing[3]).to include(description: config.description, keywords: config.keywords)

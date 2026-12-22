@@ -4,7 +4,7 @@ class AgendasController < ApplicationController
   skip_before_action :verify_authenticity_token
   # /calendar is opened on a wall tablet or in the Agenda app, which should
   # land on the sign-in page, never quietly become a guest with an empty week.
-  before_action :authorize_user, if: -> { request.path == calendar_path }
+  before_action :authorize_user, if: -> { request.path.in?([calendar_path, calendar_month_path]) }
   before_action :authorize_user_or_guest
   before_action :set_agenda, only: [:edit, :update, :destroy]
   # Renaming/recoloring/destroying an agenda — including a Google-synced
@@ -15,7 +15,14 @@ class AgendasController < ApplicationController
   # owner — only destroy is gated (you disconnect via /agenda_connection
   # which also stops the watch + cleans up).
   before_action -> { refuse_external_write!(@agenda) }, only: [:destroy]
-  before_action :ensure_default_agenda!, only: [:day, :week, :calendar, :cal_month, :cal_week]
+  before_action :ensure_default_agenda!, only: [
+    :day,
+    :week,
+    :calendar,
+    :cal_month,
+    :cal_week,
+    :wall_month,
+  ]
   # The SW must be reachable even when the user isn't signed in — `register`
   # in agenda.js fires on every page load under /agenda, and a 302-to-login
   # would make `serviceWorker.register()` reject. Auth happens on the routes
@@ -83,6 +90,20 @@ class AgendasController < ApplicationController
     @agendas = current_user.accessible_agendas.order(:sort_order, :id)
     today = current_user.perceived_today
     @focus_date = today.between?(@week_start, @week_end) ? today : @week_start
+  end
+
+  # /calendar/month is the wall's month, drawn like /calendar: on its own, dark, its arrows staying
+  # on /calendar/month, kept for offline and reloading itself after a deploy. In the Agenda app
+  # it's the app's own Month.
+  def wall_month
+    @month = parse_month(params[:month]) || current_user.perceived_today.beginning_of_month
+    return redirect_to(cal_month_path(request.query_parameters)) if agenda_app?
+
+    @force_dark_mode = true
+    @date = current_user.perceived_today
+    @first_visible = @month.beginning_of_week(cal_week_start_day)
+    @last_visible = @month.end_of_month.end_of_week(cal_week_start_day)
+    @agendas = current_user.accessible_agendas.order(:sort_order, :id)
   end
 
   def create

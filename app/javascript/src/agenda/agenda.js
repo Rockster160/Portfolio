@@ -2043,6 +2043,16 @@
     syncFilterPanelToPrefs();
     applyAgendaVisibility();
     syncDetailsHideRecurring(detailsModalItem);
+    showShareInvites(prefs.share_invites);
+  }
+
+  // The settings button's badge: calendars they've been invited onto and haven't answered.
+  function showShareInvites(count) {
+    const waiting = Number(count) || 0;
+    document.querySelectorAll("[data-share-invites-badge]").forEach((badge) => {
+      badge.textContent = waiting > 0 ? String(waiting) : "";
+      badge.classList.toggle("hidden", waiting === 0);
+    });
   }
   function pushPrefsToServer() {
     persistPrefsCache();
@@ -2762,13 +2772,15 @@
     let href = null;
     let sameView = false;
 
+    // The wall's pages stay on the wall's addresses.
+    const onWall = window.location.pathname.startsWith("/calendar");
     if (root?.classList.contains("agenda-cal-month-page")) {
-      href = `/agenda/month?month=${y}-${m}`;
+      href = `${onWall ? "/calendar/month" : "/agenda/month"}?month=${y}-${m}`;
       // Month view: hide when the item is already in the visible month.
       const curMatch = current.match(/^(\d{4})-(\d{2})/);
       sameView = !!curMatch && curMatch[1] === String(y) && curMatch[2] === m;
     } else if (root?.classList.contains("agenda-cal-page")) {
-      href = `/agenda/grid?date=${iso}`;
+      href = `${onWall ? "/calendar" : "/agenda/grid"}?date=${iso}`;
       sameView = weekContains(current, iso);
     } else if (root?.classList.contains("agenda-week-page")) {
       href = `/agenda/week?date=${iso}`;

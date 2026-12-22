@@ -8,6 +8,28 @@
     <a href="<%= new_agenda_path %>" class="agendas-index-new" aria-label="New calendar"><i class="fa fa-plus"></i></a>
   </header>
 
+  <%# Calendars someone has asked them onto. Nothing of one shows until it's accepted. %>
+  <% invites = current_user.agenda_share_invites.includes(:invited_by, agenda: :user).order(:created_at) %>
+  <% if invites.any? %>
+    <ul class="agendas-list agenda-invites">
+      <% invites.each do |invite| %>
+        <li class="agenda-card" style="--card-color: <%= invite.agenda.color %>;">
+          <div class="agenda-card-row">
+            <span class="agenda-card-swatch" aria-hidden="true"></span>
+            <span class="agenda-card-main">
+              <span class="agenda-card-name"><%= invite.agenda.name %></span>
+              <span class="agenda-card-meta">
+                <span class="agenda-card-meta-cell">Invited by <%= (invite.invited_by || invite.agenda.user).username %></span>
+              </span>
+            </span>
+            <%= button_to "Ignore", ignore_agenda_share_invite_path(invite), class: "agenda-invite-btn" %>
+            <%= button_to "Accept", accept_agenda_share_invite_path(invite), class: "agenda-invite-btn agenda-invite-accept" %>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+
   <%# Browser-level push opt-in — must be triggered from a user gesture. The
       app's notifications are the phone's own, on its device page below. %>
   <% unless agenda_app? %>

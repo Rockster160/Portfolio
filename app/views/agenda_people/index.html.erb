@@ -12,8 +12,9 @@
       <h2 class="panel-section-title">Add someone</h2>
       <form class="panel-card" data-people-add autocomplete="off">
         <div class="panel-settings">
-          <div class="panel-setting-label">Email or username<%= render "app_devices/info", label: "Email or username", text: "Someone new gets an email with a link to make their account, already on #{@agenda.name}, and the link to the iPhone app. Someone with an account is added straight away." %></div>
-          <input type="text" name="address" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" required>
+          <div class="panel-setting-label">Who<%= render "app_devices/info", label: "Who", text: "Search your contacts and pick one, or type an email or username. Someone new gets an email with a link to make their account, already on #{@agenda.name}, and the link to the iPhone app. Someone with an account gets a notification instead, and the calendar shows for them once they accept it in their Agenda settings." %></div>
+          <%# agenda_people.js puts the contact search here. %>
+          <div data-people-who></div>
           <div class="panel-setting-label panel-gap">What they can do<%= render "app_devices/info", label: "What they can do", text: "Can add and change: make events, change them and ask the others to them. Can only look: sees the calendar and answers what they're asked to. Co-owner: everything, and adding and removing people." %></div>
           <select name="permission" aria-label="What they can do">
             <% AgendaPeopleHelper::PERMISSION_LABELS.each do |value, label| %>

@@ -89,6 +89,38 @@ RSpec.describe "A shared family calendar" do
       expect(response).to redirect_to(login_path)
       expect(User.guest.count).to eq(0)
     end
+
+    it "switches to the wall's own month, not the app's" do
+      sign_in(steve)
+      get calendar_path(date: "2026-12-21")
+
+      expect(response.body).to include('href="/calendar/month"')
+      expect(response.body).not_to include('href="/agenda/month"')
+    end
+  end
+
+  describe "/calendar/month" do
+    it "is the month on its own, its arrows staying on /calendar/month", :aggregate_failures do
+      sign_in(steve)
+      get calendar_month_path(month: "2026-12")
+
+      expect(response).to have_http_status(:ok)
+      expect(response.body).to include(
+        'href="/calendar/month?month=2027-01"',
+        'href="/calendar/month?month=2026-11"',
+        'href="/calendar"',
+        'name="calendar-shell"',
+        "data-version-url=",
+      )
+      expect(response.body).not_to include('href="/agenda/month', 'href="/agenda/grid"')
+    end
+
+    it "sends someone signed out to sign in instead of making them a guest" do
+      get calendar_month_path
+
+      expect(response).to redirect_to(login_path)
+      expect(User.guest.count).to eq(0)
+    end
   end
 
   describe "the People page" do
@@ -191,6 +223,86 @@ RSpec.describe "A shared family calendar" do
 
       post agenda_people_path(agenda), params: { address: "x@example.com" }, as: :json
       expect(response).to have_http_status(:forbidden)
+    end
+  end
+
+  describe "asking someone who already has an account" do
+    let(:chelsea) { create(:user, username: "Alchemibluum", email: "chelsea@example.com") }
+
+    before { allow(AgendaShareInviteNotifyWorker).to receive(:perform_async) }
+
+    it "asks them instead of adding them, notifying them and emailing no one", :aggregate_failures do
+      sign_in(owner)
+      post agenda_people_path(agenda), params: { address: chelsea.username }, as: :json
+
+      invite = agenda.agenda_share_invites.find_by!(user: chelsea)
+      expect(agenda.visible_to?(chelsea)).to be(false)
+      expect(CalendarWelcomeWorker).not_to have_received(:perform_async)
+      expect(AgendaShareInviteNotifyWorker).to have_received(:perform_async).with(invite.id)
+      expect(response.body).to include("Invited Alchemibluum", "Invited, hasn't answered yet")
+
+      delete agenda_withdraw_invite_path(agenda, invite_id: invite.id), as: :json
+      expect(agenda.agenda_share_invites).to be_empty
+    end
+
+    it "waits on their settings with a badge count, and accepting puts the calendar in", :aggregate_failures do
+      invite = AgendaMembers.new(agenda, by: owner).add!(chelsea.username)
+      sign_in(chelsea)
+
+      get agenda_preference_path, as: :json
+      expect(response.parsed_body["share_invites"]).to eq(1)
+      get manage_agenda_path
+      expect(response.body).to include("Invited by #{owner.username}", "Accept", "Ignore")
+
+      post accept_agenda_share_invite_path(invite)
+      expect(response).to redirect_to(manage_agenda_path)
+      expect(agenda.agenda_shares.find_by(user: chelsea)).to be_editor
+      expect(AgendaShareInvite.exists?(invite.id)).to be(false)
+    end
+
+    it "leaves nothing behind when ignored, and only they can answer it", :aggregate_failures do
+      invite = AgendaMembers.new(agenda, by: owner).add!(chelsea.username)
+
+      sign_in(steve)
+      post ignore_agenda_share_invite_path(invite)
+      expect(AgendaShareInvite.exists?(invite.id)).to be(true)
+
+      delete logout_path
+      sign_in(chelsea)
+      post ignore_agenda_share_invite_path(invite)
+      expect(AgendaShareInvite.exists?(invite.id)).to be(false)
+      expect(agenda.visible_to?(chelsea)).to be(false)
+    end
+
+    it "takes a contact picked from the search: their account, or else their email", :aggregate_failures do
+      sign_in(owner)
+      linked = Contact.create!(user: owner, name: "Chelsea", friend: chelsea)
+      emailed = Contact.create!(user: owner, name: "Lisa", last_name: "Lopez", email: "Lisa@Example.com")
+      unreachable = Contact.create!(user: owner, name: "Tia")
+
+      post agenda_people_path(agenda), params: { contact_id: linked.id }, as: :json
+      expect(agenda.agenda_share_invites.find_by(user: chelsea)).to be_present
+
+      post agenda_people_path(agenda), params: { contact_id: emailed.id }, as: :json
+      expect(agenda.agenda_shares.joins(:user).find_by(users: { email: "lisa@example.com" })).to be_present
+      expect(response.body).to include("Added lisa@example.com and emailed them")
+
+      post agenda_people_path(agenda), params: { contact_id: unreachable.id }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.body).to include("Tia has no account or email to invite")
+    end
+
+    it "tells them who asked and where to answer" do
+      allow(WebPushNotifications).to receive(:send_to)
+      invite = AgendaMembers.new(agenda, by: owner).add!(chelsea.username)
+
+      AgendaShareInviteNotifyWorker.new.perform(invite.id)
+
+      expect(WebPushNotifications).to have_received(:send_to).with(
+        chelsea,
+        hash_including(title: "#{owner.username} invited you to the Lopez calendar", url: "/agenda/manage"),
+        channel: :agenda,
+      )
     end
   end
 

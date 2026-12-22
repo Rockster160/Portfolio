@@ -178,9 +178,16 @@ RSpec.describe "Familiar app submissions", type: :request do
     it "hands travel a move that says nothing about arriving or leaving, without a trip" do
       allow(TravelResolver).to receive(:ping)
       move = { kind: "move", lat: 40.48, lng: -112.0, speed: 12.5, accuracy: 30 }
-      submit(kind: "invocation", key: "ios_location", data: move)
+      taken = 1.day.ago.change(usec: 0)
+      submit(kind: "invocation", key: "ios_location", data: move, pressed_at: taken.iso8601)
 
-      expect(TravelResolver).to have_received(:ping).with(user, [40.48, -112.0], speed: 12.5, accuracy: 30)
+      expect(TravelResolver).to have_received(:ping).with(
+        user,
+        [40.48, -112.0],
+        speed:    12.5,
+        accuracy: 30,
+        at:       taken,
+      )
       expect(Arcana).not_to have_received(:invoke).with(user, :trytravel, anything, anything)
     end
 

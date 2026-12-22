@@ -13,7 +13,7 @@ class OfflineRoutesTest {
 
     @Test
     fun `the pages a tablet can open offline are kept whole`() {
-        listOf("/", "/kiosk", "/kitchen", "/calendar", "/calendar?date=2026-12-21", "/hearth/61", "/lists", "/lists/5", "/hearth/61?_bust=k1")
+        listOf("/", "/kiosk", "/kitchen", "/calendar", "/calendar?date=2026-12-21", "/calendar/month?month=2027-01", "/hearth/61", "/lists", "/lists/5", "/hearth/61?_bust=k1")
             .forEach { assertEquals(it, Route.SHELL, route(origin + it, mainFrame = true)) }
     }
 

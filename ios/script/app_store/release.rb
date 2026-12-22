@@ -26,9 +26,38 @@ module AppStore
       WAITING_FOR_EXPORT_COMPLIANCE
     ].freeze
     AWAITING_RELEASE = "PENDING_DEVELOPER_RELEASE".freeze
-    # The store's 6.9 inch iPhone screenshots, the one size it requires.
-    SCREENSHOT_TYPE = "APP_IPHONE_67".freeze
-    SCREENSHOT_SIZES = [[1320, 2868], [1290, 2796], [1260, 2736]].freeze
+    # The screenshot sizes the store requires: 6.9 inch iPhone always, 13 inch iPad when the app
+    # runs on iPad. Each is a display type with the pixel sizes it takes and where it's made.
+    SCREENSHOTS = {
+      APP_IPHONE_67:         {
+        name:      "6.9 inch iPhone",
+        sizes:     [[1320, 2868], [1290, 2796], [1260, 2736]],
+        simulator: "iPhone 18 Pro Max",
+        website:   "iPhone, 6.9\" Display",
+      },
+      APP_IPAD_PRO_3GEN_129: {
+        name:      "13 inch iPad",
+        sizes:     [[2064, 2752], [2048, 2732]],
+        simulator: "iPad Pro 13-inch",
+        website:   "iPad, 13\" Display",
+      },
+    }.freeze
+    # China mainland asks a new app for a security assessment and an AI-generated content
+    # declaration, which the API can't answer. Apple's refusal doesn't say they're China's.
+    COMPLIANCE_BLOCK = "unfulfilled compliance requirement".freeze
+    CHINA_HINT = <<~TEXT.freeze
+      The compliance requirement is China mainland's: under Pricing and Availability, take China
+      mainland out of the countries and regions, unless the app is meant to be sold there.
+    TEXT
+    # Set on their own, not by answering the age rating questions.
+    AGE_RATING_EXTRAS = %i[
+      kidsAgeBand
+      ageRatingOverride
+      ageRatingOverrideV2
+      koreaAgeRatingOverride
+      gracRatingClassificationNumber
+      developerAgeRatingInfoUrl
+    ].freeze
     UNLISTED = "https://developer.apple.com/support/unlisted-app-distribution/".freeze
     # Waiting is the default: an unlisted app has to wait for Apple to agree to that before it
     # goes out, or it's released to everyone.
@@ -86,10 +115,11 @@ module AppStore
         if yes?("Release it on the store now?")
           connect.create(:appStoreVersionReleaseRequests, {}, appStoreVersion: link(waiting))
           done("Released; it reaches the store within a few hours")
-          hand_out_link
+          hand_out_link(waiting)
         end
         return true
       end
+      return true if newly_live?(versions)
 
       busy = versions.find { |version| WITH_APPLE.include?(state(version)) }
       return false unless busy
@@ -101,10 +131,21 @@ module AppStore
 
     # The store's link takes TestFlight's place in the site's invites and welcome page, and
     # TestFlight ending its build no longer matters.
-    def hand_out_link
+    def hand_out_link(version)
       tell_site(:expiry, released: true)
       shown = "https://apps.apple.com/app/id#{app[:id]}"
       give_site_link(ask("The link to hand out (App Store Connect shows it)", default: shown))
+      save(handed_out: version[:id])
+    end
+
+    # A version Apple released by itself once approved hasn't handed the site its link yet.
+    def newly_live?(versions)
+      live = versions.find { |version| LIVE.include?(state(version)) }
+      return false if live.nil? || settings[:handed_out] == live[:id]
+
+      step("#{version_string(live)} is on the store")
+      hand_out_link(live)
+      true
     end
 
     def pick_version(live, editable)
@@ -202,7 +243,15 @@ module AppStore
         changes[:whatsNew] = ask("What's New", default: suggested)
       end
       connect.update(:appStoreVersionLocalizations, entry[:id], changes) unless changes.empty?
+      copyright(version)
       done("Listing filled in")
+    end
+
+    def copyright(version)
+      return unless version.dig(:attributes, :copyright).to_s.empty?
+
+      owner = ask("Copyright, shown on the store page", default: "#{Time.now.year} Ardesian")
+      connect.update(:appStoreVersions, version[:id], { copyright: owner })
     end
 
     def app_information
@@ -252,7 +301,8 @@ module AppStore
     def age_rating(info)
       loop do
         rating = connect.record("/v1/appInfos/#{info[:id]}/ageRatingDeclaration")
-        break done("Age rating answered") if rating && !rating[:attributes].values.compact.empty?
+        answers = rating&.dig(:attributes).to_h.except(*AGE_RATING_EXTRAS)
+        break done("Age rating answered") unless answers.values.compact.empty?
 
         warn("The age rating hasn't been answered")
         pause(config.age_rating_steps, page: website("App Information", "distribution/info"))
@@ -260,58 +310,65 @@ module AppStore
     end
 
     def screenshots(version)
-      step("Screenshots (6.9 inch iPhone)")
       entry = localization(version)
+      types = config.ipad ? SCREENSHOTS.keys : SCREENSHOTS.keys.first(1)
+      types.each { |type| screenshots_of(entry, type) }
+    end
+
+    def screenshots_of(entry, type)
+      screen = SCREENSHOTS[type]
+      step("Screenshots (#{screen[:name]})")
       loop do
-        set = screenshot_set(entry)
+        set = screenshot_set(entry, type)
         count = set ? connect.list("/v1/appScreenshotSets/#{set[:id]}/appScreenshots").size : 0
         break done("#{count} screenshots") if count.positive?
 
-        sizes = SCREENSHOT_SIZES.map { |size| size.join(" x ") }.join(", ")
+        sizes = screen[:sizes].map { |size| size.join(" x ") }.join(", ")
         say("The store needs 3 to 10, #{sizes}:")
-        say("run the app on the iPhone 18 Pro Max simulator, signed in to the demo account,")
+        say("run the app on the #{screen[:simulator]} simulator, signed in to the demo account,")
         say("and press Cmd-S on each screen to save it to the Desktop.")
         folder = ask("A folder of them (Enter to add them on the website)", required: false)
         if folder.empty?
           pause(
             [
-              "Scroll to Previews and Screenshots, iPhone, 6.9\" Display.",
+              "Scroll to Previews and Screenshots, #{screen[:website]}.",
               "Drag the screenshots in, then click Save at the top right.",
             ],
             page: version_page,
           )
         else
-          upload_screenshots(entry, set, dragged(folder))
+          upload_screenshots(entry, set, dragged(folder), type)
         end
       end
     end
 
-    def screenshot_set(entry)
+    def screenshot_set(entry, type)
       sets = connect.list("/v1/appStoreVersionLocalizations/#{entry[:id]}/appScreenshotSets")
-      sets.find { |set| set.dig(:attributes, :screenshotDisplayType) == SCREENSHOT_TYPE }
+      sets.find { |set| set.dig(:attributes, :screenshotDisplayType) == type.to_s }
     end
 
-    def upload_screenshots(entry, set, folder)
+    def upload_screenshots(entry, set, folder, type)
       files = Dir.glob(File.join(folder, "*.{png,PNG,jpg,jpeg}"))
-      files = files.sort.select { |file| screenshot_size?(file) }.first(10)
+      files = files.sort.select { |file| screenshot_size?(file, type) }.first(10)
       return warn("No screenshots of those sizes in #{folder}") if files.empty?
 
       set ||= connect.create(
         :appScreenshotSets,
-        { screenshotDisplayType: SCREENSHOT_TYPE },
+        { screenshotDisplayType: type },
         appStoreVersionLocalization: link(entry),
       )
       files.each { |file| upload_screenshot(set, file) }
     end
 
-    def screenshot_size?(file)
+    def screenshot_size?(file, type)
       command = ["sips", "-g", "pixelWidth", "-g", "pixelHeight", file]
       output = IO.popen(command, err: File::NULL, &:read)
       size = [output[/pixelWidth: (\d+)/, 1].to_i, output[/pixelHeight: (\d+)/, 1].to_i]
-      fits = SCREENSHOT_SIZES.any? { |allowed| [allowed, allowed.reverse].include?(size) }
+      screen = SCREENSHOTS[type]
+      fits = screen[:sizes].any? { |allowed| [allowed, allowed.reverse].include?(size) }
       return true if fits
 
-      warn("#{File.basename(file)} is #{size.join(" x ")}, not a 6.9 inch size: left out")
+      warn("#{File.basename(file)} is #{size.join(" x ")}, not a #{screen[:name]} size: left out")
       false
     end
 
@@ -414,6 +471,7 @@ module AppStore
       rescue Connect::Refused => e
         warn("App Store Connect needs more before it takes the submission:")
         e.problems.each { |problem| say("  #{problem}") }
+        say(CHINA_HINT) if e.problems.any? { |problem| problem.include?(COMPLIANCE_BLOCK) }
         pause("Fix each of those on the page, saving as you go.", page: version_page)
         retry
       end
@@ -435,15 +493,21 @@ module AppStore
       connect.update(:reviewSubmissions, submission[:id], { submitted: true })
     end
 
+    # A refusal here is Apple's list of what the version still needs, so it goes to the person.
     def add_to_submission(submission, version)
+      path = "/v1/reviewSubmissions/#{submission[:id]}/items"
+      items = connect.list(path, { include: :appStoreVersion })
+      added = items.any? { |item|
+        item.dig(:relationships, :appStoreVersion, :data, :id) == version[:id]
+      }
+      return if added
+
       connect.create(
         :reviewSubmissionItems,
         {},
         reviewSubmission: link(submission),
         appStoreVersion:  link(version),
       )
-    rescue Connect::Refused => e
-      raise unless e.status == 409
     end
   end
 end

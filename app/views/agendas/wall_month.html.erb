@@ -1,0 +1,23 @@
+<%= meta_title @month.strftime("%B %Y"), include_name: false %>
+<% content_for(:favicon) { render "agendas/cal_favicon" } %>
+<% content_for(:body_classes) { "agenda-cal-body" } %>
+<% content_for :head do %>
+  <%# The tablet apps keep only pages carrying this marker for offline. %>
+  <meta name="calendar-shell" content="ok">
+  <meta name="familiar-version" content="<%= ShellVersion.current %>">
+<% end %>
+
+<%# The wall's month: the month grid on its own, drawn dark, its arrows staying on /calendar/month.
+    The wall's week is agendas/cal_week, and the Agenda app's own pages are agendas/app. %>
+<%= render "agendas/month_pane",
+  classes:       "agenda-page",
+  hidden:        false,
+  month:         @month,
+  date:          @date,
+  first_visible: @first_visible,
+  last_visible:  @last_visible,
+  month_href:    calendar_month_path,
+  week_href:     calendar_path,
+  version_url:   familiar_version_path,
+  agendas:       @agendas,
+  modals:        true %>

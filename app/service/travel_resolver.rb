@@ -185,8 +185,16 @@ class TravelResolver
     # away from where they last arrived, has left it: the departure is
     # recorded then and there, placed where they were, rather than waiting on a
     # geofence that only knows the saved places.
-    def ping(user, coord, speed: nil, accuracy: nil)
+    #
+    # `at` is when the phone took the reading, which can be long before it
+    # arrives: a phone hands over the last fix it had whenever the app starts.
+    # A reading from before the last leg recorded says nothing about where they
+    # are now, and neither does one from before the arrival that is waiting.
+    def ping(user, coord, speed: nil, accuracy: nil, at: nil)
       return if coord.blank?
+
+      at = at.presence&.to_time || ::Time.current
+      return if at < LATE_AFTER.ago && overtaken?(user, at)
 
       here = coord.map(&:to_f)
       moving = speed.to_f >= MOVING_SPEED
@@ -195,7 +203,10 @@ class TravelResolver
         timeout_seconds: LEG_LOCK_WAIT_SECONDS,
       ) {
         pending = pending_arrival(user)
-        next motion_departure(user, here, moving, accuracy) if pending.nil?
+        next motion_departure(user, here, moving, accuracy, at) if pending.nil?
+
+        waiting_since = pending.dig(:payload, :timestamp)
+        next nil if waiting_since && at < reported_at(timestamp: waiting_since)
         next [:confirm, pending[:token]] if !moving && near?(pending[:loc], here, LEG_RADIUS)
 
         forget_pending!(user)
@@ -208,7 +219,7 @@ class TravelResolver
       ::Arcana.invoke(user, :trytravel, detail, auth: :invoke, auth_id: user.id) if step == :depart
     end
 
-    def motion_departure(user, here, moving, accuracy)
+    def motion_departure(user, here, moving, accuracy, at)
       arrived = standing_leg(user)
       return nil unless arrived&.name == "arrived"
 
@@ -227,7 +238,7 @@ class TravelResolver
         lng:       there.last,
         location:  arrived.notes,
         departed:  arrived.notes,
-        timestamp: ::Time.current.iso8601(3),
+        timestamp: at.iso8601(3),
       }
       [:depart, payload]
     end

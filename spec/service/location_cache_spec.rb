@@ -142,4 +142,15 @@ RSpec.describe LocationCache do
       expect(described_class.at_home?(nil)).to be(false)
     end
   end
+
+  # A phone hands over the last fix it had whenever its app starts, however old.
+  describe "where they are" do
+    it "stays the newest reading when an older one arrives after it" do
+      user.crystals.dig_set(:driving, :recent_locations, [{ loc: home, at: 2_000, name: "Home" }])
+
+      described_class.set(town, 1_000)
+
+      expect(described_class.last_coord).to eq(home)
+    end
+  end
 end

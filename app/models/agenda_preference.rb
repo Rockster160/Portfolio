@@ -139,6 +139,9 @@ class AgendaPreference < ApplicationRecord
       hide_completed:        KIND_KEYS.index_with { |k| hide_completed_for?(k) },
       hide_tentative:        !!hide_tentative,
       default_agenda_id:     default_agenda_id,
+      # Calendars they've been asked onto and haven't answered: the badge on
+      # the settings button.
+      share_invites:         user.agenda_share_invites.count,
     }
   end
 

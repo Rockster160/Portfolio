@@ -20,9 +20,9 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # iPhone only: the store listing has iPhone screenshots alone, and an iPad runs it as it
-    # would any iPhone app. The Mac builds the same targets natively for macOS
-    # (supportedDestinations), not through Mac Catalyst.
+    # The app target's supportedDestinations sets its own TARGETED_DEVICE_FAMILY, "1,2": the app
+    # runs on iPad too, so the store needs iPad screenshots (AGENDA's ipad:). The Mac builds the
+    # same targets natively for macOS, not through Mac Catalyst.
     TARGETED_DEVICE_FAMILY: "1"
     SUPPORTS_MACCATALYST: NO
     ENABLE_USER_SCRIPT_SANDBOXING: YES

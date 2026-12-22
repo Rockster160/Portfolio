@@ -64,6 +64,40 @@
     gap: 8px;
   }
 
+  // Invites onto shared calendars, above everything else on the page.
+  .agenda-invites {
+    margin-bottom: 16px;
+
+    form {
+      display: contents;
+    }
+  }
+
+  .agenda-invite-btn {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+    &:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+  }
+
+  .agenda-invite-accept {
+    background: $base-blue;
+    color: white;
+    font-weight: 500;
+    &:hover {
+      background: $base-blue;
+      filter: brightness(1.1);
+    }
+  }
+
   .agenda-push-status {
     display: flex;
     align-items: center;
@@ -343,6 +377,7 @@ body.ctr-agendas {
   box-sizing: border-box;
 
   .agenda-page-cog {
+    position: relative;
     color: inherit;
     opacity: 0.55;
     padding: 6px 10px;
@@ -352,6 +387,30 @@ body.ctr-agendas {
     &:hover {
       opacity: 1;
       background: rgba(255, 255, 255, 0.04);
+    }
+    // An invite waiting lifts the cog to full strength so its badge reads.
+    &:has(.agenda-cog-badge:not(.hidden)) {
+      opacity: 1;
+    }
+  }
+
+  .agenda-cog-badge {
+    position: absolute;
+    top: 0;
+    right: 2px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 7px;
+    background: $danger;
+    color: white;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 14px;
+    text-align: center;
+    &.hidden {
+      display: none;
     }
   }
 

@@ -1,5 +1,6 @@
 <%# locals: agenda, can_manage, notice %>
 <% shares = agenda.agenda_shares.includes(:user).sort_by { |share| person_name(share.user).downcase } %>
+<% invites = agenda.agenda_share_invites.includes(:user).sort_by { |invite| person_name(invite.user).downcase } %>
 <% people_ids = [agenda.user_id, *shares.map(&:user_id)] %>
 <% with_app = AppDevice.active.where(app: :agenda, user_id: people_ids).distinct.pluck(:user_id) %>
 <% owns = agenda.user_id == current_user.id || current_user.admin? %>
@@ -53,6 +54,22 @@
               <% end %>
               <button type="button" class="panel-btn panel-btn-danger" data-people-action="remove"
                       data-confirm="Take <%= person_name(user) %> off <%= agenda.name %>?">Remove</button>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <% invites.each do |invite| %>
+        <div class="panel-row">
+          <div class="panel-row-head">
+            <span class="panel-row-title"><%= person_name(invite.user) %></span>
+            <span class="panel-row-detail"><%= AgendaPeopleHelper::PERMISSION_LABELS[invite.permission.to_sym] %></span>
+          </div>
+          <div class="panel-row-detail">Invited, hasn't answered yet</div>
+          <% if can_manage %>
+            <div class="panel-buttons">
+              <button type="button" class="panel-btn panel-btn-danger" data-people-action="withdraw"
+                      data-url="<%= agenda_withdraw_invite_path(agenda, invite_id: invite.id) %>"
+                      data-confirm="Take back <%= person_name(invite.user) %>'s invite to <%= agenda.name %>?">Take back invite</button>
             </div>
           <% end %>
         </div>

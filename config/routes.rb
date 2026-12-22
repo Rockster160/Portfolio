@@ -786,6 +786,8 @@ Rails.application.routes.draw do
   get "/agenda/grid"   => "agendas#cal_week", as: :cal_week
   # The same week grid for a calendar on a wall and the Agenda app.
   get "/calendar"      => "agendas#cal_week", as: :calendar
+  # The wall's month, which a calendar tablet opens to.
+  get "/calendar/month" => "agendas#wall_month", as: :calendar_month
   # The link in a calendar invite's email, and where its sign-up lands.
   get "/calendar/join/:token" => "calendar_joins#show", as: :calendar_join
   post "/calendar/join/:token" => "calendar_joins#create"
@@ -828,7 +830,16 @@ Rails.application.routes.draw do
         post :testflight
       }
     end
+    # Taking back an invite nobody has answered, from the People page.
+    delete "invites/:invite_id" => "agenda_people#withdraw", as: :withdraw_invite
     resource :notification_setting, only: [:update], controller: :agenda_notification_settings
+  end
+  # The invites waiting on whoever is signed in, answered on the settings page.
+  resources :agenda_share_invites, path: "agenda_invites", only: [] do
+    member {
+      post :accept
+      post :ignore
+    }
   end
 
   # Per-user filter state (hidden agendas, hide-completed, hide-tentative).

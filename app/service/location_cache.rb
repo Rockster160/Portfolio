@@ -142,6 +142,9 @@ class LocationCache
     locations = recent_locations
     loc = loc.map(&:to_f)
 
+    # A phone hands over the last fix it had whenever its app starts, however
+    # old. One older than the newest kept is where they were, not where they are.
+    return if locations.any? && at.to_i < locations.last[:at].to_i
     return if locations.length >= 3 && near?(locations.last[:loc], loc)
 
     locations = locations.push({ loc: loc, at: at, name: current_location_name(loc) }).last(3)

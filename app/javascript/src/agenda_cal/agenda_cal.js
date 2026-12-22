@@ -1185,6 +1185,15 @@ import { hasKeyboard } from "../support/keyboard";
     return pathname === "/agenda/grid" || pathname === "/calendar";
   }
 
+  // The same for the month: /agenda/month, and /calendar/month for the wall.
+  function monthPath() {
+    return window.location.pathname === "/calendar/month" ? "/calendar/month" : "/agenda/month";
+  }
+
+  function isMonthPath(pathname) {
+    return pathname === "/agenda/month" || pathname === "/calendar/month";
+  }
+
   function rewriteToggleLinks(root) {
     const currentDate = root.dataset.currentDate;
     if (!currentDate) return;
@@ -1196,7 +1205,7 @@ import { hasKeyboard } from "../support/keyboard";
         const url = new URL(href, window.location.origin);
         if (url.pathname === "/agenda" || url.pathname === "/agenda/week" || isWeekPath(url.pathname)) {
           url.searchParams.set("date", currentDate);
-        } else if (url.pathname === "/agenda/month") {
+        } else if (isMonthPath(url.pathname)) {
           url.searchParams.set("month", monthISO);
         } else {
           return;
@@ -2946,7 +2955,7 @@ import { hasKeyboard } from "../support/keyboard";
     if (!root) { window.location.assign(url); return; }
 
     const isWeekTarget = isWeekPath(url.pathname);
-    const isMonthTarget = url.pathname === "/agenda/month";
+    const isMonthTarget = isMonthPath(url.pathname);
     const onWeek = root.classList.contains("agenda-cal-week-page");
     const onMonth = root.classList.contains("agenda-cal-month-page");
 
@@ -3186,8 +3195,8 @@ import { hasKeyboard } from "../support/keyboard";
     const nextMonth = addMonthsISO(monthISO, +1);
     const prevLink = $(".cal-toolbar-nav a.prev", root);
     const nextLink = $(".cal-toolbar-nav a.next", root);
-    if (prevLink) prevLink.href = `/agenda/month?month=${prevMonth}`;
-    if (nextLink) nextLink.href = `/agenda/month?month=${nextMonth}`;
+    if (prevLink) prevLink.href = `${monthPath()}?month=${prevMonth}`;
+    if (nextLink) nextLink.href = `${monthPath()}?month=${nextMonth}`;
 
     // Update the grid's window markers — agenda_cal + month_view both
     // read these to drive their item-range queries against AgendaStore.
@@ -3707,7 +3716,7 @@ import { hasKeyboard } from "../support/keyboard";
               && scrollMonthToDate(root, todayISO)) {
             return;
           }
-          const cleanURL = new URL("/agenda/month", window.location.origin);
+          const cleanURL = new URL(monthPath(), window.location.origin);
           if (window.location.pathname + window.location.search !== cleanURL.pathname) {
             history.pushState(null, "", cleanURL.href);
           }
@@ -4168,7 +4177,7 @@ import { hasKeyboard } from "../support/keyboard";
         renderWeekFor(root, isoDate);
       } else if (root.classList.contains("agenda-cal-month-page")) {
         const monthISO = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-        const url = `/agenda/month?month=${monthISO}`;
+        const url = `${monthPath()}?month=${monthISO}`;
         // Skip when already on the target month — saves a redundant
         // grid rebuild.
         const grid = root.querySelector(".cal-month-grid");

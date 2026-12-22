@@ -85,6 +85,13 @@ RSpec.describe "The Agenda app's pages", type: :request do
       get calendar_path
       expect(response).to have_http_status(:ok)
     end
+
+    it "goes to the app's month from the wall's month" do
+      sign_in(owner)
+      get calendar_month_path(month: "2027-01"), headers: in_app
+
+      expect(response).to redirect_to(cal_month_path(month: "2027-01"))
+    end
   end
 
   describe "settings" do

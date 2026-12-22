@@ -18,6 +18,7 @@ enum SharedStore {
     static let darkMode = "dark_mode"
     static let webSession = "web_session"
     static let composePage = "compose_page"
+    static let lastLocationAt = "last_location_at"
   }
 
   static let defaults: UserDefaults = UserDefaults(suiteName: AppIdentity.appGroup) ?? .standard

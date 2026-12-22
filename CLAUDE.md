@@ -58,9 +58,15 @@ Mac app. So a turn with Swift changes lists "Install on <devices> from Xcode" un
 Those same devices go on the Claude list: `bin/ios familiar needs mac watch` (iphone, ipad, mac,
 watch, or `all`), and the item comes off once that device opens a newer build. Name ONLY the
 devices the change reaches. Installing is slow, so a Mac-only behavior or a watch-only look is
-`mac` or `watch` alone, and `all` is for a change every device runs. Code under Shared that each
-device runs the same is every device it's in; a branch on `#if os(macOS)` or `#if os(watchOS)`
-is only that one.
+`mac` or `watch` alone, and `all` is for a change every device runs.
+
+"Reaches" means the changed behavior actually runs on that device and matters there, not that
+the file compiles into its target. Code a device builds but never uses doesn't count: a location
+fix doesn't reach an iPad that has never been granted location. A device where the change makes
+no difference worth an install, such as a Mac at a desk for a fix to readings taken on the move,
+doesn't count either. When it isn't obvious which devices use a feature, check
+`app_devices` (permissions, and which devices send that kind of submission) with
+`.claude/prod-query.sh` before listing them. The usual answer is one device.
 
 ## Architecture
 

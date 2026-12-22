@@ -91,7 +91,13 @@ module AppDevices
       action = data[:action].to_s
       coord = [lat.to_f, lng.to_f]
       unless %w[arrived departed].include?(action)
-        return ::TravelResolver.ping(user, coord, speed: data[:speed], accuracy: data[:accuracy])
+        return ::TravelResolver.ping(
+          user,
+          coord,
+          speed:    data[:speed],
+          accuracy: data[:accuracy],
+          at:       pressed_at,
+        )
       end
 
       ::Arcana.invoke(

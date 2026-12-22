@@ -49,6 +49,7 @@ class Agenda < ApplicationRecord
   has_many :agenda_items, dependent: :destroy
   has_many :agenda_shares, dependent: :destroy
   has_many :shared_users, through: :agenda_shares, source: :user
+  has_many :agenda_share_invites, dependent: :destroy
   has_many :editor_shares, -> { where(permission: :editor) }, class_name: "AgendaShare"
   has_many :editor_users, through: :editor_shares, source: :user
   has_many :agenda_notification_settings, dependent: :destroy

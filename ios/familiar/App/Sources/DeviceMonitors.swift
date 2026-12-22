@@ -119,13 +119,22 @@ final class LocationService: NSObject, CLLocationManagerDelegate, @unchecked Sen
     if Feature.location.isEnabled { start() }
   }
 
+  /// When the newest fix sent was taken, kept across launches. iOS hands over the last fix it had
+  /// each time monitoring starts, however old, and without this every launch sent it again as a move.
+  private var lastSentAt: Date {
+    get { SharedStore.defaults.object(forKey: SharedStore.Key.lastLocationAt) as? Date ?? .distantPast }
+    set { SharedStore.defaults.set(newValue, forKey: SharedStore.Key.lastLocationAt) }
+  }
+
   func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     guard let location = locations.last, location.horizontalAccuracy >= 0, location.horizontalAccuracy < 1000 else { return }
+    guard location.timestamp > lastSentAt else { return }
     if let lastSent, location.distance(from: lastSent) < Preferences.current.locationMinimumMeters,
        location.timestamp.timeIntervalSince(lastSent.timestamp) < 15 * 60 {
       return
     }
     lastSent = location
+    lastSentAt = location.timestamp
     send(kind: "move", location: location, at: location.timestamp)
   }
 

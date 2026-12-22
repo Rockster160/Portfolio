@@ -457,6 +457,14 @@ RSpec.describe TravelResolver do
       expect(user.action_events.count).to eq(0)
     end
 
+    it "keeps waiting through a reading taken on the way there" do
+      arrive
+
+      described_class.ping(user, home, speed: 16, accuracy: 10, at: 5.minutes.ago)
+
+      expect(token).to be_present
+    end
+
     it "never makes the car's copy wait: that is the phone arriving with the car" do
       expect(arrive(via: :car)).to include(announce: true)
     end
@@ -508,6 +516,25 @@ RSpec.describe TravelResolver do
       3.times { described_class.ping(user, down_the_street, speed: 20, accuracy: 10) }
 
       expect(user.action_events.where(name: :departed).count).to eq(1)
+    end
+
+    # A phone hands over the last fix it had whenever its app starts, so a
+    # reading taken on the drive there turns up again after they've arrived.
+    it "takes nothing from a reading taken before they arrived", :aggregate_failures do
+      described_class.ping(user, down_the_street, speed: 16, accuracy: 10, at: 1.day.ago)
+
+      expect(results).to be_empty
+      expect(user.action_events.pluck(:name)).to eq(%w[arrived])
+    end
+
+    it "files a late reading's departure when it was taken, without announcing it", :aggregate_failures do
+      user.action_events.each { |event| event.update!(timestamp: 2.hours.ago) }
+      taken = 30.minutes.ago.change(usec: 0)
+
+      described_class.ping(user, down_the_street, speed: 16, accuracy: 10, at: taken)
+
+      expect(results.sole).to include(action: :departed, announce: false)
+      expect(user.action_events.find_by(name: :departed).timestamp).to eq(taken)
     end
   end
 

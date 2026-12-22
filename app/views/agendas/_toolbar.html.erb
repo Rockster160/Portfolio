@@ -7,8 +7,10 @@
     prev_href, today_href, next_href
     off_today:  the view isn't showing today, which tints Today
     week_href:  where Week goes; the wall's own grid stays on /calendar
+    month_href: where Month goes; the wall's own month is /calendar/month
     agendas:    given to draw the actions here; left out where agenda/views.js moves them in %>
 <% week_href = local_assigns.fetch(:week_href, cal_week_path) %>
+<% month_href = local_assigns.fetch(:month_href, cal_month_path) %>
 <% listed = view.in?([:day, :list]) %>
 <header class="cal-toolbar">
   <div class="cal-toolbar-left">
@@ -16,7 +18,7 @@
     <div class="cal-toolbar-toggle cal-view-toggle cal-pwa-toggle">
       <a href="<%= day_path %>" class="cal-toggle-btn <%= "active" if listed %>" data-agenda-view="day">Day</a>
       <a href="<%= week_href %>" class="cal-toggle-btn <%= "active" if view == :week %>" data-agenda-view="week">Week</a>
-      <a href="<%= cal_month_path %>" class="cal-toggle-btn <%= "active" if view == :month %>" data-agenda-view="month">Month</a>
+      <a href="<%= month_href %>" class="cal-toggle-btn <%= "active" if view == :month %>" data-agenda-view="month">Month</a>
     </div>
   </div>
 

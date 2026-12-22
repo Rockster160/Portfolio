@@ -2,8 +2,8 @@
     AgendaStore, and handles drag-to-create and the current-time line.
 
     The Agenda app shows it as one of its panes; /calendar, the wall's page, shows it alone
-    (`classes: "agenda-page"`, `week_href: calendar_path`, `modals: true`), with its arrows
-    staying on /calendar. %>
+    (`classes: "agenda-page"`, `week_href: calendar_path`, `month_href: calendar_month_path`,
+    `modals: true`), with its arrows staying on /calendar. %>
 <% week_href = local_assigns.fetch(:week_href, cal_week_path) %>
 <% week_path_for = ->(**query) { week_href == calendar_path ? calendar_path(**query) : cal_week_path(**query) } %>
 <div class="<%= local_assigns[:classes] || "agenda-pane" %> agenda-cal-page agenda-cal-week-page"
@@ -23,6 +23,7 @@
     next_href:  week_path_for.call(date: (week_start + 7.days).iso8601),
     off_today:  !Date.current.between?(week_start, week_end),
     week_href:  week_href,
+    month_href: local_assigns.fetch(:month_href, cal_month_path),
     agendas:    (agendas unless hidden) %>
 
   <%# `data-day-start-hour` mirrors `User#perceived_today`'s rollover so a

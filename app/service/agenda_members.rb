@@ -5,7 +5,9 @@
 # Someone added by an email nobody has signed up with gets an account waiting
 # for them (an invited user, like a list invite makes), already on the
 # calendar, so making their account is the only step left; the welcome email
-# carries the link that does it. Making someone the owner before then marks
+# carries the link that does it. Someone who already has an account is asked
+# instead (AgendaShareInvite): no email, a notification, and nothing of the
+# calendar until they accept. Making someone the owner before then marks
 # the calendar to become theirs the moment they make it (joined!).
 class AgendaMembers
   class Refused < StandardError; end
@@ -35,9 +37,13 @@ class AgendaMembers
     AgendaTestflightWorker.perform_async if user.agenda_shares.exists?(testflight_state: :team_invited)
   end
 
-  def add!(address, permission: :editor)
-    user = find_or_invite(address)
-    raise Refused, "#{address} already owns this calendar" if user.id == @agenda.user_id
+  # The share, for someone new or already on it; the invite, for anyone else.
+  # `who` is what was typed (an email or a username), or one of the adder's
+  # contacts picked from the search.
+  def add!(who, permission: :editor)
+    user = who.is_a?(Contact) ? person_for(who) : find_or_invite(who)
+    raise Refused, "#{label(user)} already owns this calendar" if user.id == @agenda.user_id
+    return ask!(user, permission) unless user.invited? || @agenda.agenda_shares.exists?(user: user)
 
     share = @agenda.agenda_shares.find_or_initialize_by(user: user)
     share.permission = permission
@@ -72,6 +78,11 @@ class AgendaMembers
     @agenda.broadcast!
   end
 
+  # Takes back an invite that hasn't been answered.
+  def withdraw!(invite)
+    invite.destroy!
+  end
+
   # The calendar becomes theirs, and the old owner stays on it as an editor.
   # Someone still to make their account gets it when they do (joined!).
   def transfer!(share)
@@ -97,6 +108,14 @@ class AgendaMembers
 
   private
 
+  def ask!(user, permission)
+    invite = @agenda.agenda_share_invites.find_or_initialize_by(user: user)
+    invite.permission = permission
+    invite.invited_by ||= @by
+    invite.save!
+    invite
+  end
+
   # Not once the site hands out the App Store's link: that installs it outright.
   def testflight?(share)
     return false unless @by&.admin? && share.user.email.present?
@@ -113,6 +132,21 @@ class AgendaMembers
     end
     @agenda.broadcast!
     share
+  end
+
+  # A contact is the account it's linked to, or else whoever has its email,
+  # someone new if nobody does.
+  def person_for(contact)
+    return contact.friend if contact.friend
+
+    emails = contact.email.to_s.split(/[\s,;]+/)
+    email = emails.find { |part| part.match?(URI::MailTo::EMAIL_REGEXP) }
+    if email.nil?
+      name = [contact.name, contact.last_name].compact_blank.join(" ")
+      raise Refused, "#{name} has no account or email to invite. Type their email instead."
+    end
+
+    find_or_invite_by_email(email.downcase)
   end
 
   def find_or_invite(address)

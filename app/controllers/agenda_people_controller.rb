@@ -18,9 +18,12 @@ class AgendaPeopleController < ApplicationController
     AgendaTestflightWorker.perform_async if @can_manage && waiting_on_apple?
   end
 
+  # A contact picked from the search, or the email or username typed.
   def create
-    share = members.add!(params[:address], permission: permission_param)
-    render_list(notice: added_notice(share))
+    who = params[:address]
+    who = current_user.contacts.find(params[:contact_id]) if params[:contact_id].present?
+    added = members.add!(who, permission: permission_param)
+    render_list(notice: added_notice(added))
   end
 
   def update
@@ -46,6 +49,12 @@ class AgendaPeopleController < ApplicationController
     return render_list(notice: "#{@agenda.name} becomes #{name}'s once they join") if joining
 
     render_list(notice: "#{@agenda.name} is #{members.label(@agenda.user)}'s now")
+  end
+
+  def withdraw
+    invite = @agenda.agenda_share_invites.find(params[:invite_id])
+    members.withdraw!(invite)
+    render_list(notice: "Took back #{members.label(invite.user)}'s invite")
   end
 
   def testflight
@@ -88,8 +97,14 @@ class AgendaPeopleController < ApplicationController
     AgendaShare.permissions.key?(raw) ? raw : :editor
   end
 
-  def added_notice(share)
-    name = members.label(share.user)
+  def added_notice(added)
+    name = members.label(added.user)
+    if added.is_a?(AgendaShareInvite)
+      return "#{name} is already invited" unless added.previously_new_record?
+
+      return "Invited #{name}. #{@agenda.name} shows for them once they accept"
+    end
+    share = added
     return "#{name} is already on #{@agenda.name}" unless share.previously_new_record?
     return "Added #{name}" if share.user.email.blank?
 

@@ -140,12 +140,25 @@ module AppStore
       parsed = response.body.to_s.empty? ? {} : JSON.parse(response.body, symbolize_names: true)
       return parsed if response.is_a?(Net::HTTPSuccess)
 
-      problems = Array(parsed[:errors]).map { |error|
-        [error[:title], error[:detail]].compact.uniq.join(": ")
-      }
-      raise Refused.new(response.code.to_i, problems)
+      problems = Array(parsed[:errors]).flat_map { |error| [problem(error), *underneath(error)] }
+      raise Refused.new(response.code.to_i, problems.uniq)
     rescue JSON::ParserError
       raise Refused.new(response.code.to_i, [])
+    end
+
+    def problem(error) = [error[:title], error[:detail]].compact.uniq.join(": ")
+
+    # A record Apple won't take (a version it won't review) gives its reasons under the
+    # records they're about, by path. A record's missing fields come back as one line.
+    def underneath(error)
+      error.dig(:meta, :associatedErrors).to_h.flat_map { |path, errors|
+        missing, others = errors.partition { |inner| inner.dig(:source, :pointer) }
+        fields = missing.map { |inner| inner.dig(:source, :pointer).split("/").last }
+        record = path.to_s.split("/")[2].to_s.gsub(/(?<=[a-z])(?=[A-Z])/, " ").downcase.chomp("s")
+        lines = others.map { |inner| problem(inner) }
+        lines.unshift("#{record} is missing #{fields.join(", ")}") unless fields.empty?
+        lines
+      }
     end
 
     # An ES256 JWT, made again shortly before the last one runs out.
