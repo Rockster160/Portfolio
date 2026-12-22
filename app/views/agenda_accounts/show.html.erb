@@ -1,5 +1,6 @@
 <%= meta_title "Account", include_name: false %>
-<div class="panel-app">
+<% content_for(:favicon) { render "agendas/favicon" } %>
+<div class="panel-app" data-agenda-screen>
   <div class="panel-page" data-agenda-settings="<%= agenda_account_path %>">
     <header class="panel-topbar">
       <a class="panel-icon-btn" href="<%= manage_agenda_path %>" aria-label="Settings">‹</a>

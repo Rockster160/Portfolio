@@ -3,6 +3,7 @@
 # Table name: agendas
 #
 #  id                 :bigint           not null, primary key
+#  chore_color        :string
 #  color              :string
 #  name               :string           not null
 #  parameterized_name :string           not null
@@ -23,12 +24,15 @@
 #  watch_resource_id  :text
 #
 class Agenda < ApplicationRecord
-  include Castable, Orderable
+  include Castable, Orderable, Dispellable
 
   orderable_by(sort_order: :asc)
   orderable_scope(:user_agendas)
 
   DEFAULT_COLOR = "#0160FF".freeze
+
+  # Only the chore color, the one setting a familiar changes on a calendar.
+  dispellable label: ->(agenda) { "#{agenda.name} calendar" }, only: [:chore_color]
 
   # Re-subscribe a Google push channel this many days before it expires.
   # Google caps channel TTL at ~7 days; we leave a buffer so a worker hiccup
@@ -87,6 +91,8 @@ class Agenda < ApplicationRecord
 
   before_validation :set_parameterized_name
   before_validation :set_color, on: :create
+  before_save :follow_color_for_chores
+  after_update_commit :recolor_chores, if: :saved_change_to_chore_color?
   # Prune our id out of every user's hidden_agenda_ids preference so the
   # column doesn't grow stale dangling references to deleted agendas.
   after_destroy :prune_from_user_preferences!
@@ -361,6 +367,13 @@ class Agenda < ApplicationRecord
     end
   end
 
+  # Chore entries on this calendar take this color, or the calendar's own when
+  # none is set. Picking the calendar's own color clears it, so the chores
+  # follow the calendar again when its color changes later.
+  def chore_paint_color
+    chore_color.presence || color
+  end
+
   private
 
   # Cheap pruning — jsonb `@>` lets Postgres find the matching rows via a
@@ -384,6 +397,16 @@ class Agenda < ApplicationRecord
 
   def set_color
     self.color ||= DEFAULT_COLOR
+  end
+
+  def follow_color_for_chores
+    self.chore_color = chore_color.presence
+    self.chore_color = nil if chore_color&.casecmp?(color.to_s)
+  end
+
+  def recolor_chores
+    chores = ::Chore.where(id: agenda_items.where.not(chore_id: nil).select(:chore_id))
+    chores.distinct.pluck(:chore_household_id).each { |id| ::ChoreAgenda.enqueue(id) }
   end
 
   def day_range(date)

@@ -42,6 +42,8 @@ Familiar::Talents.register(
                  it's done.
       times_a_day - how many times a day it's done before it counts as
                  done ("apply to 5 jobs a day" is 5). Leave it out for once.
+      show_on_agenda - "true" to put it on the calendar as an all-day event
+                 on the day it's due ("and put it on the calendar").
     An icon is chosen automatically from the name.
   TXT
   feature:     :chores,
@@ -58,6 +60,7 @@ Familiar::Talents.register(
     priority:    { type: :string, required: false, description: "Urgency: critical, high, normal, low, or none. Omit for normal" },
     groups:      { type: :string, required: false, description: "Comma-separated groups to file it under. \"A household chore\" is a shared one, filed under no group" },
     times_a_day: { type: :integer, required: false, description: "Times a day it's done before it counts as done (1-99); omit for once" },
+    show_on_agenda: { type: :string, required: false, description: "'true' to show it on the calendar on the day it's due" },
   },
   confirm:     ->(payload, ctx) {
     household = ctx.user.chore_household
@@ -144,6 +147,7 @@ Familiar::Talents.register(
     subs << "#{payload[:priority]} priority" if payload[:priority].present?
     subs << "in #{Array(payload[:tags]).join(", ")}" if payload[:tags].present?
     subs << "#{payload[:times_a_day]}× a day" if payload[:times_a_day].to_i > 1
+    subs << "on the calendar" if payload[:show_on_agenda].to_s == "true"
     subs << "#{payload[:reward_pebbles]}p" if payload[:reward_pebbles].present?
     if payload[:marked_due_at_iso].present?
       subs << "due #{ctx.friendly_future(Time.zone.parse(payload[:marked_due_at_iso].to_s))}"
@@ -178,6 +182,7 @@ Familiar::Talents.register(
       tags:                Array(payload[:tags]),
       notes:               payload[:notes].presence,
       target_count:        payload[:times_a_day].presence || 1,
+      show_on_agenda:      payload[:show_on_agenda].to_s == "true",
       marked_due_at:       (Time.zone.parse(payload[:marked_due_at_iso].to_s) if payload[:marked_due_at_iso].present?),
     )
     { chore_id: chore.id }

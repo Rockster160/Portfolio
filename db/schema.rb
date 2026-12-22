@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_22_011354) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_22_024707) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -247,6 +247,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_011354) do
     t.bigint "google_account_id"
     t.string "sync_reason"
     t.boolean "read_only", default: false, null: false
+    t.string "chore_color"
     t.index ["google_account_id"], name: "index_agendas_on_google_account_id"
     t.index ["user_id", "parameterized_name"], name: "index_agendas_on_user_id_and_parameterized_name", unique: true
     t.index ["user_id", "source", "google_account_id", "external_id"], name: "index_agendas_on_user_source_account_external", unique: true, where: "(source <> 0)"

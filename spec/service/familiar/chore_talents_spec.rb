@@ -297,6 +297,62 @@ RSpec.describe "Familiar chore talents" do
       expect(ChoreDay.current(user, at: chore.marked_due_at)).to eq(today + 1)
       expect(chore.recurrence).to eq("freq" => "relative", "unit" => "week", "interval" => 2)
     end
+
+    it "puts a chore on the calendar, new or edited, and a dispel takes it back off" do
+      allow(ChoreAgendaSyncWorker).to receive(:perform_async)
+      expect(created(name: "Mop", show_on_agenda: "true").show_on_agenda).to be(true)
+      chore = created(name: "Sweep")
+      expect(chore.show_on_agenda).to be(false)
+
+      Interaction.start(user, source: :familiar) {
+        run(:edit_chore, { chore: "Sweep", show_on_agenda: "true" })
+      }
+      expect(chore.reload.show_on_agenda).to be(true)
+
+      Dispel.call(user)
+      expect(chore.reload.show_on_agenda).to be(false)
+    end
+  end
+
+  describe "edit_chore_calendar" do
+    let!(:ours) { create(:agenda, user: user, name: "Ours", color: "#be38f3") }
+
+    before { allow(ChoreAgendaSyncWorker).to receive(:perform_async) }
+
+    it "makes it the Household calendar and colors its chores, and a dispel puts both back" do
+      Interaction.start(user, source: :familiar) {
+        run(:edit_chore_calendar, { calendar: "Ours", household: "true", chore_color: "#22AA44" })
+      }
+      expect(household.reload.agenda).to eq(ours)
+      expect(ours.reload.chore_color).to eq("#22aa44")
+
+      Dispel.call(user)
+      expect(household.reload.agenda).to be_nil
+      expect(ours.reload.chore_color).to be_nil
+    end
+
+    it "puts chores back in the calendar's color, and reads an empty 'none' as no change" do
+      ours.update!(chore_color: "#22aa44")
+      expect {
+        run(:edit_chore_calendar, { calendar: "Ours", chore_color: "none" })
+      }.to raise_error(/nothing to change/)
+
+      run(:edit_chore_calendar, { calendar: "Ours", chore_color: "calendar" })
+      expect(ours.reload.chore_color).to be_nil
+    end
+
+    it "takes only a hex color, on a calendar of their own" do
+      expect {
+        run(:edit_chore_calendar, { calendar: "Ours", chore_color: "green" })
+      }.to raise_error(/hex color/)
+
+      partner = create(:user)
+      shared = create(:agenda, user: partner, name: "Theirs")
+      AgendaShare.create!(agenda: shared, user: user, permission: :editor)
+      expect {
+        run(:edit_chore_calendar, { calendar: "Theirs", household: "true" })
+      }.to raise_error(/someone else/)
+    end
   end
 
   describe "priority" do

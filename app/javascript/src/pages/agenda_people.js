@@ -6,6 +6,7 @@
 // picking one sends the contact, and anything typed that isn't one is sent as
 // the email or username it is.
 import { createSearchPicker } from "../summons_search";
+import { onAgendaScreen } from "../agenda/screens";
 
 (function () {
   function csrf() {
@@ -120,8 +121,5 @@ import { createSearchPicker } from "../summons_search";
     });
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    const page = document.querySelector("[data-agenda-people]");
-    if (page) init(page);
-  });
+  onAgendaScreen("[data-agenda-people]", init);
 })();

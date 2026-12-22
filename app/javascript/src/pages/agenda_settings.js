@@ -1,3 +1,5 @@
+import { onAgendaScreen } from "../agenda/screens"
+
 // Agenda's settings pages: a calendar's name and color, and the account's
 // email and appearance. Each saves as it changes, greyed out until the server answers, and a
 // refused change goes back to what was saved. Inside the app, signing out or
@@ -20,21 +22,19 @@ function showTheme(choice) {
 }
 
 $(document).ready(function() {
-  if (document.querySelector("[data-agenda-account-deleted]")) {
-    if (FamiliarApp.native()) FamiliarApp.call("signOut")
-    return
-  }
+  if (document.querySelector("[data-agenda-account-deleted]") && FamiliarApp.native()) FamiliarApp.call("signOut")
+})
 
-  document.querySelector("[data-agenda-sign-out]")?.addEventListener("submit", function(evt) {
+onAgendaScreen("[data-agenda-sign-out]", function(form) {
+  form.addEventListener("submit", function(evt) {
     if (!FamiliarApp.native()) return
 
     evt.preventDefault()
     FamiliarApp.call("signOut")
   })
+})
 
-  const page = document.querySelector("[data-agenda-settings]")
-  if (!page) return
-
+onAgendaScreen("[data-agenda-settings]", function(page) {
   const title = page.querySelector("[data-agenda-settings-title]")
   page.querySelectorAll("[data-agenda-setting]").forEach(function(input) {
     const [, model, field] = input.name.match(/^(\w+)\[(\w+)\]$/)

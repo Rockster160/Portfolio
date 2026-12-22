@@ -2,7 +2,7 @@ Familiar::Talents.register(
   name:        :edit_chore,
   summary:     "Mark a chore DUE - still to do (\"mark X as due\", \"we need to do X today\"/" \
                "\"tomorrow\") - or change one: rename, schedule, assignee, urgency, a bump until " \
-               "it's done, groups, notes, daily count, archive.",
+               "it's done, groups, notes, daily count, showing it on the calendar, archive.",
   description: <<~TXT,
     Edit an existing chore. Use to rename, change the schedule, reassign, set
     when it's next due, change how urgent it is, or archive/unarchive a chore
@@ -45,6 +45,11 @@ Familiar::Talents.register(
     `times_a_day` is how many times a day it's done before it counts as
     done - "make it 5 a day" is `times_a_day: 5`, and 1 puts it back to once.
 
+    `show_on_agenda` "true" puts the chore on the calendar as an all-day event
+    on the day it's next due, and "false" takes it off: "put the litter box on
+    the calendar", "stop showing the gutters on our calendar". Moving it to
+    another day is `due`.
+
     `groups` REPLACES the groups the chore is filed under (comma-separated);
     a hearth shows the chores in the groups it watches. To add one, include
     the ones it already has. Pass "none" to clear them.
@@ -58,6 +63,7 @@ Familiar::Talents.register(
     assignee:                 { type: :string, required: false, description: "New assignee (household member first name)" },
     priority:                 { type: :string, required: false, description: "New urgency: critical, high, normal, low, or none" },
     disabled:                 { type: :string, required: false, description: "'true' to archive, 'false' to unarchive" },
+    show_on_agenda:           { type: :string, required: false, description: "'true' to show it on the calendar on the day it's due, 'false' to take it off" },
     groups:                   { type: :string, required: false, description: "The FULL comma-separated list of groups, or 'none'" },
     notes:                    { type: :string, required: false, description: "The chore's notes in full, or 'none' to clear" },
     times_a_day:              { type: :integer, required: false, description: "Times a day it's done before it counts as done (1-99)" },
@@ -96,6 +102,7 @@ Familiar::Talents.register(
     given = payload.values_at(
       :name, :schedule, :due, :assignee, :priority, :disabled, :groups, :notes, :times_a_day,
       :bump_priority, :escalate_after_days, :escalate_to, :skip_if_done_within_days,
+      :show_on_agenda,
     )
     if given.all? { |v| v.to_s.strip.blank? }
       raise "nothing to change on #{chore.name} - say what should be different"
@@ -170,6 +177,9 @@ Familiar::Talents.register(
     diffs << "#{payload[:times_a_day]}× a day" if payload[:times_a_day].present?
     diffs.concat(Familiar::ChoreRules.label_lines(payload))
     diffs << (payload[:disabled] == "true" ? "archive" : "unarchive") if payload.key?(:disabled)
+    if payload[:show_on_agenda].present?
+      diffs << (payload[:show_on_agenda].to_s == "true" ? "on the calendar" : "off the calendar")
+    end
     { title: base, sub: diffs.join("\n").presence }
   },
   # Level 2: the edit lands as a pre-checked row that unticks back off, putting
@@ -192,6 +202,9 @@ Familiar::Talents.register(
     end
     if payload.key?(:disabled)
       attrs[:archived_at] = payload[:disabled] == "true" ? Time.current : nil
+    end
+    if payload[:show_on_agenda].present?
+      attrs[:show_on_agenda] = payload[:show_on_agenda].to_s == "true"
     end
     attrs.merge!(Familiar::ChoreRules.attrs(payload))
     chore.update!(attrs) unless attrs.empty?

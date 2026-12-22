@@ -106,6 +106,10 @@ if (typeof document !== "undefined") {
       if (updateWanted(version, mine)) countdown.start();
     }
 
+    // A tablet app that missed a release while off this page picks it up from here, without
+    // waiting for the next deploy to ask.
+    checkForUpdate();
+
     window.Monitor?.subscribe("calendar-wall", { connected: checkDeploy });
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") checkDeploy();

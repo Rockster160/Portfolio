@@ -10,6 +10,11 @@
 #  owner_user_id :bigint           not null
 #
 class ChoreHousehold < ApplicationRecord
+  include Dispellable
+
+  # Only the Household calendar, the one setting a familiar changes here.
+  dispellable label: ->(_household) { "Household calendar" }, only: [:agenda_id]
+
   belongs_to :owner_user, class_name: "User"
   # The calendar its household chores show on, picked on that calendar's
   # settings. None picked keeps them off every calendar.

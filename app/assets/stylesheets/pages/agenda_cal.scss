@@ -877,7 +877,10 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   font-weight: 600;
   color: #FFF;
   border-radius: 3px;
-  background: var(--agenda-color, #888);
+  // `!important` keeps the global `button:hover` / `:active` blue from
+  // repainting the chip, which on a touch screen sticks after a tap.
+  background: var(--agenda-color, #888) !important;
+  background-image: none !important;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1669,7 +1672,7 @@ body.cal-event-drag-blocked * {
   }
   &.is-cut {
     opacity: 0.55;
-    background: transparent;
+    background: transparent !important;
     color: var(--agenda-color, #888);
     outline: 1.5px dashed var(--agenda-color, #888);
     outline-offset: -1.5px;

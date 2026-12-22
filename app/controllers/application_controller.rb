@@ -7,11 +7,11 @@ class ApplicationController < ActionController::Base
     !current_user&.perma_safe?
   } # Hack- skip CSRF for trusted household members (User::PERMA_SAFE_IDS)
   helper_method :current_user, :user_signed_in?, :guest_account?, :impersonating?, :impersonator,
-    :feature?, :viewing_app, :agenda_app?, :dark_mode_class, :follows_device_theme?
+    :feature?, :viewing_app, :agenda_app?, :agenda_tablet?, :dark_mode_class, :follows_device_theme?
 
   # skip_before_action :pretty_logit # Defined by gem
   # before_action :pretty_logit, if: -> { user_signed_in? } # Only log for signed in users
-  before_action :tracker, :see_current_user
+  before_action :tracker, :see_current_user, :remember_agenda_app
   before_action :show_guest_banner, if: :guest_account?
   prepend_before_action :block_banned_ip
 
@@ -65,8 +65,24 @@ class ApplicationController < ActionController::Base
     @viewing_app = AppDevice.app_from_user_agent(request.user_agent)
   end
 
-  # Inside the Agenda app, a page shows only what belongs to a calendar.
-  def agenda_app? = viewing_app == :agenda
+  # Inside the Agenda app, a page shows only what belongs to a calendar. On a wall tablet it's the
+  # Android app, which signs in through the tablet's setup rather than as a phone app.
+  #
+  # The app's web view also remembers it in a cookie (`remember_agenda_app`): the service worker
+  # fetches the pages it keeps with the web view's cookies but not the app's user agent, which
+  # Android gives no way to set for it, and a page kept from such a fetch must still be the app's.
+  def agenda_app?
+    viewing_app == :agenda || agenda_tablet? || cookies[:agenda_app].present?
+  end
+
+  def agenda_tablet? = request.user_agent.to_s.include?("ArcanaAgenda/")
+
+  def remember_agenda_app
+    return if cookies[:agenda_app].present?
+    return unless viewing_app == :agenda || agenda_tablet?
+
+    cookies.permanent[:agenda_app] = { value: "1", httponly: true, same_site: :lax }
+  end
 
   # Refuses the request outright, for an action that only exists behind a flag.
   def require_feature!(flag)

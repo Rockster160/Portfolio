@@ -1,5 +1,6 @@
 <%= meta_title "People on #{@agenda.name}", include_name: false %>
-<div class="panel-app" data-agenda-people data-people-url="<%= agenda_people_path(@agenda) %>">
+<% content_for(:favicon) { render "agendas/favicon" } %>
+<div class="panel-app" data-agenda-screen data-agenda-people data-people-url="<%= agenda_people_path(@agenda) %>">
   <div class="panel-page">
     <header class="panel-topbar">
       <a class="panel-icon-btn" href="<%= edit_agenda_path(@agenda) %>" aria-label="Calendar settings">‹</a>

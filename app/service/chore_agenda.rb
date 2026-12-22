@@ -1,11 +1,12 @@
 # Puts each chore marked "Show on Agenda" on a calendar as one all-day event, on
 # the day it is next due.
 #
-# Which calendar follows who can see the chore. A household chore is everyone's,
-# so it goes on the calendar the household picked as its own
-# (`ChoreHousehold#agenda`), and nowhere when none is picked. A personal one goes
-# on its assignee's own calendar, or with nobody assigned on every member's,
-# each at the day it is due for them, since each of them keeps their own cycle.
+# Which calendar follows who the chore is for. One assigned to someone goes on
+# their own calendar, whatever its sharing. One nobody is assigned goes, when it
+# is the household's, on the calendar the household picked as its own
+# (`ChoreHousehold#agenda`), and nowhere when none is picked; when it is
+# personal, on every member's own, each at the day it is due for them, since
+# each of them keeps their own cycle.
 #
 # The entries are derived: `sync!` works out what every calendar should hold for
 # a household and makes the rows match, so any run puts right whatever an
@@ -84,18 +85,29 @@ module ChoreAgenda
 
   # [calendar, person whose cycle dates it] for each place the chore shows.
   def spots(chore, household, members)
-    if (chore.parent_chore || chore).share_household?
-      agenda = household.agenda
-      return [] if agenda.nil? || agenda.managed_externally?
+    shared = (chore.parent_chore || chore).share_household?
+    assignee = chore.assigned_to_user if chore.assigned?
+    if assignee
+      agenda = own_agenda(assignee)
+      return [[agenda, assignee]] if agenda
+      # An assignee with no calendar of their own still sees the household's.
+      return household_spot(household, assignee) if shared
 
-      return [[agenda, chore.assigned_to_user || agenda.user]]
+      return []
     end
+    return household_spot(household, nil) if shared
 
-    people = chore.assigned? ? [chore.assigned_to_user].compact : members
-    people.filter_map { |user|
+    members.filter_map { |user|
       agenda = own_agenda(user)
       [agenda, user] if agenda
     }
+  end
+
+  def household_spot(household, user)
+    agenda = household.agenda
+    return [] if agenda.nil? || agenda.managed_externally?
+
+    [[agenda, user || agenda.user]]
   end
 
   # A person's own calendar: the default they picked when it is theirs, or else
@@ -163,6 +175,7 @@ module ChoreAgenda
       start_at: starts,
       end_at:   zone.local((date + 1).year, (date + 1).month, (date + 1).day),
       status:   :confirmed,
+      color:    agenda.chore_color,
     }
     return ::AgendaItem.create!(attrs.merge(agenda: agenda, chore: chore)) if item.nil?
 

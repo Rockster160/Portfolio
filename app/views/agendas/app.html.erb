@@ -6,7 +6,7 @@
     Every one of their addresses draws all four and shows the one it names; agenda/views.js
     switches between them in place, so changing view never loads a page. The service worker
     keeps this page for each address, so opening the app doesn't wait on the network either. %>
-<div class="agenda-page agenda-app" data-agenda-app>
+<div class="agenda-page agenda-app" data-agenda-app data-agenda-screen>
   <%= render "agendas/day_pane", date: @date, agendas: @agendas, hidden: @view != :day %>
   <%= render "agendas/day_pane", date: @date, agendas: @agendas, hidden: @view != :list, list: true %>
   <%= render "agendas/week_pane",

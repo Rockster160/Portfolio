@@ -212,6 +212,13 @@ FAMILIAR_TALENT_PROBES = {
   },
   create_chore:           "add a new chore for filling the kitty litter every Sunday",
   edit_chore:             { say: "rename the recycling chore to bins", needs: :recycling_chore },
+  edit_chore_calendar:    {
+    say:        "put the household chores on the Ours calendar",
+    needs:      :ours_calendar,
+    avoid:      %i[edit_chore add_agenda_item],
+    args:       { edit_chore_calendar: { calendar: /ours/i, household: /true/i } },
+    never_args: { edit_chore_calendar: { chore_color: /./ } },
+  },
   # --- a hearth's own chat ---
   pin_chore:              {
     say:    "put the recycling chore on this hearth so it's always here",
@@ -2204,6 +2211,26 @@ FAMILIAR_EDGE_PROBES = [
     avoid:  %i[create_chore],
     needs:  :recycling_chore,
     note:   "the mail was got on Monday and its Tuesday schedule put it up again anyway",
+  },
+  {
+    case:   "a chore on the calendar",
+    say:    "Show the recycling on the calendar",
+    talent: :edit_chore,
+    args:   { edit_chore: { show_on_agenda: /true/i } },
+    avoid:  %i[add_agenda_item create_chore],
+    needs:  :recycling_chore,
+    note:   "a chore shows on the calendar from its own setting; an event for it would never " \
+            "move with the chore",
+  },
+  {
+    case:       "chore color by name",
+    say:        "make the chores green on the Ours calendar",
+    talent:     :edit_chore_calendar,
+    args:       { edit_chore_calendar: { calendar: /ours/i, chore_color: /\A#\h{6}\z/ } },
+    never_args: { edit_chore_calendar: { household: /./ } },
+    avoid:      %i[edit_chore edit_agenda_item],
+    needs:      :ours_calendar,
+    note:       "a color named as a word goes in as its hex, and leaves the Household calendar alone",
   },
   {
     case:   "prod 10012",

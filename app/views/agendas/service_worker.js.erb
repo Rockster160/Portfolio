@@ -49,6 +49,30 @@ const SHELL_PATHS = [
   "<%= cal_week_path %>",
 ];
 
+// The rest of the app's pages, kept the same way so each opens without the network
+// (agenda/pages.js swaps them in place). Settings, Account and New calendar are fetched with the
+// calendar views; each calendar's settings come from Settings' links, and its People from those.
+const SETTINGS_PATHS = [
+  "<%= manage_agenda_path %>",
+  "<%= agenda_account_path %>",
+  "<%= new_agenda_path %>",
+];
+const CALENDAR_PAGE = /^\/agenda\/[^/]+\/(edit|people)$/;
+const EDIT_LINK = /href="(\/agenda\/[^/"]+\/edit)"/g;
+const PEOPLE_LINK = /href="(\/agenda\/[^/"]+\/people)"/g;
+
+// Every page a full update must have before it takes over (verifyShellReady).
+const REQUIRED_PATHS = SHELL_PATHS.concat(SETTINGS_PATHS);
+
+function isPagePath(pathname) {
+  return SHELL_PATHS.includes(pathname) || SETTINGS_PATHS.includes(pathname) ||
+    CALENDAR_PAGE.test(pathname);
+}
+
+// A page asks for its current copy with this header after showing the kept one: the network's
+// answer, kept, or the kept copy when there's no network.
+const FRESH_HEADER = "X-Agenda-Fresh";
+
 // Validity marker every agenda shell carries in its <head>. The SW refuses
 // to `cache.put` any response missing this exact substring, which guards
 // the cache from being poisoned by a 200 OK error page, a wrong-controller
@@ -69,7 +93,7 @@ const SHELL_PASSTHROUGH_PARAMS = new Set([
 ]);
 
 function isShellRequest(url) {
-  if (!SHELL_PATHS.includes(url.pathname)) return false;
+  if (!isPagePath(url.pathname)) return false;
   for (const k of url.searchParams.keys()) {
     if (!SHELL_PASSTHROUGH_PARAMS.has(k)) return false;
   }
@@ -127,44 +151,58 @@ async function warmShellAssets(cache, shellHtml, baseUrl) {
   return results.every(Boolean);
 }
 
-// Background shell refresh — fired by install, by activate's re-verify
-// path, and by the page-script on focus/Monitor broadcast. `cache:
-// "no-store"` is critical: without it, fetch() inside a service worker
-// still respects the browser's HTTP cache, which can serve stale HTML
-// and re-poison our SW cache with it.
+// Fetches one page and keeps it once every asset it names is kept too, telling open pages either
+// way. `cache: "no-store"` is critical: without it, fetch() inside a service worker still respects
+// the browser's HTTP cache, which can serve stale HTML and re-poison our cache with it. Answers
+// the page's HTML when it was kept, null otherwise.
+async function refreshPage(cache, path) {
+  try {
+    const r = await fetch(path, {
+      credentials: "same-origin",
+      redirect:    "manual",
+      cache:       "no-store",
+    });
+    if (!r || !r.ok || r.type === "opaqueredirect") {
+      await broadcastToClients({ kind: "shell_sync_failed", path });
+      return null;
+    }
+    const html = await r.clone().text();
+    if (!isValidShellBody(html)) {
+      await broadcastToClients({ kind: "shell_sync_failed", path });
+      return null;
+    }
+    const baseUrl = new URL(path, self.location.origin).toString();
+    if (!(await warmShellAssets(cache, html, baseUrl))) {
+      await broadcastToClients({ kind: "shell_sync_failed", path });
+      return null;
+    }
+    await cache.put(path, r);
+    await broadcastToClients({ kind: "shell_synced", path });
+    return html;
+  } catch (e) {
+    await broadcastToClients({ kind: "shell_sync_failed", path });
+    return null;
+  }
+}
+
+function linksIn(htmls, pattern) {
+  const found = new Set();
+  htmls.forEach((html) => {
+    if (!html) return;
+    for (const m of html.matchAll(pattern)) found.add(m[1]);
+  });
+  return Array.from(found);
+}
+
+// Every page of the app, fired by install, by verify's retry and by a page asking. Each calendar's
+// settings are found from Settings' links, and its People from those, so the copy holds every
+// page someone can reach.
 async function refreshAllShells() {
   const cache = await caches.open(CACHE);
-  await Promise.all(
-    SHELL_PATHS.map(async (p) => {
-      try {
-        const r = await fetch(p, {
-          credentials: "same-origin",
-          redirect:    "manual",
-          cache:       "no-store",
-        });
-        if (!r || !r.ok || r.type === "opaqueredirect") {
-          await broadcastToClients({ kind: "shell_sync_failed", path: p });
-          return;
-        }
-        const clone = r.clone();
-        const html = await clone.text();
-        if (!isValidShellBody(html)) {
-          await broadcastToClients({ kind: "shell_sync_failed", path: p });
-          return;
-        }
-        const baseUrl = new URL(p, self.location.origin).toString();
-        const assetsOk = await warmShellAssets(cache, html, baseUrl);
-        if (!assetsOk) {
-          await broadcastToClients({ kind: "shell_sync_failed", path: p });
-          return;
-        }
-        await cache.put(p, r.clone());
-        await broadcastToClients({ kind: "shell_synced", path: p });
-      } catch (e) {
-        await broadcastToClients({ kind: "shell_sync_failed", path: p });
-      }
-    }),
-  );
+  const top = await Promise.all(REQUIRED_PATHS.map((p) => refreshPage(cache, p)));
+  const manage = top[REQUIRED_PATHS.indexOf("<%= manage_agenda_path %>")];
+  const edits = await Promise.all(linksIn([manage], EDIT_LINK).map((p) => refreshPage(cache, p)));
+  await Promise.all(linksIn(edits, PEOPLE_LINK).map((p) => refreshPage(cache, p)));
 }
 
 // Hard verification that every shell + every asset referenced inside
@@ -174,7 +212,10 @@ async function refreshAllShells() {
 // half-cached deploy. Returns { ok: true } or { ok: false, reason }.
 async function verifyShellReady() {
   const cache = await caches.open(CACHE);
-  for (const p of SHELL_PATHS) {
+  const kept = (await cache.keys())
+    .map((req) => new URL(req.url).pathname)
+    .filter((path) => isPagePath(path) && !REQUIRED_PATHS.includes(path));
+  for (const p of REQUIRED_PATHS.concat(kept)) {
     const shellResp = await cache.match(p);
     if (!shellResp) return { ok: false, reason: `missing shell ${p}` };
     const html = await shellResp.clone().text();
@@ -324,6 +365,10 @@ self.addEventListener("fetch", (event) => {
   // warmShellAssets so the previous good shell stays live until the
   // new one is fully cacheable.
   if (isShellRequest(url)) {
+    if (req.headers.get(FRESH_HEADER)) {
+      event.respondWith(handleFreshFetch(url));
+      return;
+    }
     event.respondWith(handleShellFetch(event, req, url));
     return;
   }
@@ -361,39 +406,9 @@ async function handleShellFetch(event, req, url) {
   let cached = await cache.match(url.pathname);
   if (!cached) cached = await matchFromOldCaches(url.pathname);
 
-  const revalidate = (async () => {
-    try {
-      // Revalidate against the PLAIN pathname, not the incoming request.
-      // Otherwise a `/agenda?date=Aug15` request would cache the Aug-15
-      // shell HTML under the `/agenda` key, and every subsequent shell
-      // fetch (regardless of query) would render Aug 15 until the next
-      // revalidate against another dated URL rewrote it again. The FE
-      // reads its date from `window.location.search` at boot; the
-      // cached HTML only needs to be a valid shell for the pathname.
-      const fresh = await fetch(url.pathname, {
-        credentials: "same-origin",
-        redirect:    "manual",
-        cache:       "no-store",
-      });
-      if (!fresh || !fresh.ok || fresh.type === "opaqueredirect") return;
-      const clone = fresh.clone();
-      const html = await clone.text();
-      if (!isValidShellBody(html)) {
-        await broadcastToClients({ kind: "shell_sync_failed", path: url.pathname });
-        return;
-      }
-      const baseUrl = new URL(url.pathname, self.location.origin).toString();
-      const assetsOk = await warmShellAssets(cache, html, baseUrl);
-      if (!assetsOk) {
-        await broadcastToClients({ kind: "shell_sync_failed", path: url.pathname });
-        return;
-      }
-      await cache.put(url.pathname, fresh.clone());
-      await broadcastToClients({ kind: "shell_synced", path: url.pathname });
-    } catch (e) {
-      await broadcastToClients({ kind: "shell_sync_failed", path: url.pathname });
-    }
-  })();
+  // Against the plain pathname, not the incoming request: a `/agenda?date=Aug15` request would
+  // otherwise keep the Aug-15 page under `/agenda`. The page reads its date from the address.
+  const revalidate = refreshPage(cache, url.pathname);
   event.waitUntil(revalidate);
 
   if (cached) return cached;
@@ -414,6 +429,17 @@ async function handleShellFetch(event, req, url) {
   // Truly nothing cached. Let the browser show its native "no internet"
   // page rather than a synthetic placeholder we'd have to invent.
   return fetch(req);
+}
+
+// The page's current copy, kept for next time; the kept one when the network can't answer.
+async function handleFreshFetch(url) {
+  const cache = await caches.open(CACHE);
+  const html = await refreshPage(cache, url.pathname);
+  if (html !== null) {
+    return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
+  const kept = (await cache.match(url.pathname)) || (await matchFromOldCaches(url.pathname));
+  return kept || new Response("offline", { status: 503 });
 }
 
 async function handleStaticAsset(req) {

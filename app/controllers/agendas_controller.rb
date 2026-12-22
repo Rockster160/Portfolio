@@ -76,10 +76,11 @@ class AgendasController < ApplicationController
   # /calendar is the week grid on its own for a calendar on the wall: its week arrows stay on
   # /calendar, it can be kept offline by the Hearth app, and it reloads itself after a deploy
   # (calendar_wall.js). In the Agenda app it opens the day instead, the week being too narrow to
-  # read on a phone. /agenda/grid is the app's Week.
+  # read on a phone, and on a tablet the app's own Week. /agenda/grid is the app's Week.
   def cal_week
     @date = parse_date(params[:date]) || current_user.perceived_today
     return render_app(:week) unless request.path == calendar_path
+    return redirect_to(cal_week_path(request.query_parameters)) if agenda_tablet?
     return redirect_to(day_path(request.query_parameters)) if agenda_app?
 
     # The week grid is drawn for a dark page, and the people a wall calendar is
@@ -268,7 +269,7 @@ class AgendasController < ApplicationController
   end
 
   def agenda_params
-    params.require(:agenda).permit(:name, :color, :sort_order)
+    params.require(:agenda).permit(:name, :color, :chore_color, :sort_order)
   end
 
   # Source-flipping (user → google or vice versa) is never legitimate via

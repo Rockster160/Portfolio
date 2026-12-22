@@ -16,8 +16,11 @@ import java.util.concurrent.TimeUnit
 
 // The app's own offline copy of its pages, so a tablet switched on with no
 // internet opens the last complete version every time, whatever state the
-// browser's caches are in. Pages inside the app don't register service workers
-// (support/hearth_app.js), so this is the only offline layer.
+// browser's caches are in. The Hearth pages inside the app don't register
+// service workers (support/hearth_app.js), so for them this is the only offline
+// layer. The Agenda app's pages are the exception: they run the site's own
+// worker, the same one the iPhone and Mac apps use, which keeps every page and
+// takes updates (agenda/app_update.js), so none of them is a page here.
 //
 // It answers the web view's GETs to the site (see OfflineRoutes for which):
 //   * a page: the network within SHELL_WAIT_S, kept once every asset it names

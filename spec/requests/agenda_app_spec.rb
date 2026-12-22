@@ -79,11 +79,11 @@ RSpec.describe "The Agenda app's pages", type: :request do
     it "goes to the day from the week's address, which stays the wall's", :aggregate_failures do
       sign_in(owner)
 
-      get calendar_path(date: "2026-12-21", add: 1), headers: in_app
-      expect(response).to redirect_to(day_path(date: "2026-12-21", add: 1))
-
       get calendar_path
       expect(response).to have_http_status(:ok)
+
+      get calendar_path(date: "2026-12-21", add: 1), headers: in_app
+      expect(response).to redirect_to(day_path(date: "2026-12-21", add: 1))
     end
 
     it "goes to the app's month from the wall's month" do
@@ -142,7 +142,7 @@ RSpec.describe "The Agenda app's pages", type: :request do
       expect(Agenda.exists?(agenda.id)).to be(false)
     end
 
-    it "mark one as the Household calendar, for someone in a household", :aggregate_failures do
+    it "mark one as the Household calendar and color its chores, for someone in a household", :aggregate_failures do
       allow(ChoreAgendaSyncWorker).to receive(:perform_async)
       household = create(:chore_household, owner_user: owner)
       sign_in(owner)
@@ -158,6 +158,11 @@ RSpec.describe "The Agenda app's pages", type: :request do
       patch agenda_path(agenda), params: { agenda: { household: false } }, as: :json
       expect(response.parsed_body["household"]).to be(false)
       expect(household.reload.agenda).to be_nil
+
+      get edit_agenda_path(agenda)
+      expect(response.body).to include("name=\"agenda[chore_color]\"")
+      patch agenda_path(agenda), params: { agenda: { chore_color: "#22aa44" } }, as: :json
+      expect(agenda.reload.chore_color).to eq("#22aa44")
     end
 
     it "offer no Household calendar to someone in no household" do
@@ -241,6 +246,73 @@ RSpec.describe "The Agenda app's pages", type: :request do
       expect(page.at_css(".panel-topbar h1").text).to eq("Agenda Privacy Policy")
       expect(page.at_css(".panel-topbar a[data-back]")["href"]).to eq(app_login_path)
       expect(page.css(".wide-container")).to be_empty
+    end
+  end
+
+  describe "on a wall tablet" do
+    let(:tablet) { { "User-Agent" => "Mozilla/5.0 (Linux; Android 15) Chrome/126 ArcanaAgenda/1.0.9" } }
+
+    before { sign_in(owner) }
+
+    it "opens the app's own Week and Month from the wall's addresses", :aggregate_failures do
+      get calendar_path(date: "2026-12-21"), headers: tablet
+      expect(response).to redirect_to(cal_week_path(date: "2026-12-21"))
+
+      get calendar_month_path(month: "2027-01"), headers: tablet
+      expect(response).to redirect_to(cal_month_path(month: "2027-01"))
+    end
+
+    it "is the Agenda app, so Settings leaves out what only a browser can do" do
+      get manage_agenda_path, headers: tablet
+
+      expect(response.body).not_to include("Connect Google Calendar")
+    end
+
+    it "stays the app's page for the service worker, which sends its cookies but not its name" do
+      get cal_month_path, headers: tablet
+      get manage_agenda_path, headers: { "User-Agent" => "Mozilla/5.0 (Linux; Android 15) Chrome/126" }
+
+      expect(response.body).not_to include("Connect Google Calendar")
+    end
+  end
+
+  describe "every page the app keeps" do
+    before { sign_in(owner) }
+
+    it "is one screen the service worker will keep", :aggregate_failures do
+      pages = [
+        day_path,
+        week_path,
+        cal_week_path,
+        cal_month_path,
+        manage_agenda_path,
+        agenda_account_path,
+        new_agenda_path,
+        edit_agenda_path(agenda),
+        agenda_people_path(agenda),
+      ]
+      pages.each { |path|
+        get path
+
+        expect(Nokogiri::HTML(response.body).css("[data-agenda-screen]").size).to eq(1), path
+        expect(response.body).to include('<meta name="agenda-shell" content="ok">'), path
+      }
+    end
+
+    it "is fetched by the service worker, each calendar's from Settings' links", :aggregate_failures do
+      agenda
+      get agenda_service_worker_path
+      expect(response.body).to include(
+        %("#{manage_agenda_path}"),
+        %("#{agenda_account_path}"),
+        %("#{new_agenda_path}"),
+      )
+
+      get manage_agenda_path
+      expect(response.body).to include(%(href="#{edit_agenda_path(agenda)}"))
+
+      get edit_agenda_path(agenda)
+      expect(response.body).to include(%(href="#{agenda_people_path(agenda)}"))
     end
   end
 end

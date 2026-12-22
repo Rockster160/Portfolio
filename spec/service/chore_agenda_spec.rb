@@ -1,9 +1,9 @@
 require "rails_helper"
 
 # A chore marked "Show on Agenda" is one all-day event on the day it is next
-# due: on the Household calendar when it is the household's, and on a person's
-# own calendar when it is theirs. Moving the event to another day reschedules
-# the chore.
+# due: on its assignee's own calendar, and with nobody assigned on the Household
+# calendar when it is the household's or on each person's own when it is theirs.
+# Moving the event to another day reschedules the chore.
 RSpec.describe ChoreAgenda do
   let(:owner)     { create(:user) }
   let(:partner)   { create(:user) }
@@ -74,6 +74,32 @@ RSpec.describe ChoreAgenda do
 
     household.update!(agenda: nil)
     expect(days(chore)).to be_empty
+  end
+
+  it "puts a household chore assigned to someone on their own calendar, not the Household one" do
+    household.update!(agenda: home)
+    chore = chore!(assigned_to_user: partner)
+    expect(days(chore)).to eq([[own(partner), today]])
+
+    own(partner).destroy!
+    ChoreAgenda.sync!(household)
+    expect(days(chore)).to eq([[home, today]])
+  end
+
+  it "paints a chore's entry in its calendar's chore color, or the calendar's own without one" do
+    home.update!(color: "#ff7b00")
+    household.update!(agenda: home)
+    chore = chore!
+    paint = -> { AgendaItem.find_by(chore: chore).presentation_attrs["agenda-color"] }
+    expect(paint.call).to eq("#ff7b00")
+
+    home.update!(chore_color: "#22aa44")
+    expect(paint.call).to eq("#22aa44")
+    expect(AgendaItem.find_by(chore: chore).serialize[:agenda_color]).to eq("#22aa44")
+
+    home.update!(chore_color: "#FF7B00")
+    expect(home.reload.chore_color).to be_nil
+    expect(paint.call).to eq("#ff7b00")
   end
 
   it "leaves a missed day where it was until it's done, then moves to the next" do

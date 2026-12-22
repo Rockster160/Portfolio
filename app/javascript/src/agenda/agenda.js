@@ -2302,6 +2302,13 @@
     });
   }
 
+  // The calendar lists come back drawn from a fresh copy after another of the app's pages
+  // (agenda/pages.js), every box checked; this puts the person's choices back on them.
+  document.addEventListener("agenda:calendars-redrawn", () => {
+    syncFilterPanelToPrefs();
+    applyAgendaVisibility();
+  });
+
   function initAgendaFilter() {
     const btn = document.querySelector(".agenda-filter-btn");
     const panel = document.querySelector(".agenda-filter-panel");

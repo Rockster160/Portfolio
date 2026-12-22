@@ -1,7 +1,7 @@
 <%= meta_title "New calendar", include_name: false %>
 <% content_for(:favicon) { render "agendas/favicon" } %>
 
-<div class="panel-app">
+<div class="panel-app" data-agenda-screen>
   <div class="panel-page">
     <header class="panel-topbar">
       <a class="panel-icon-btn" href="<%= manage_agenda_path %>" aria-label="Settings">‹</a>

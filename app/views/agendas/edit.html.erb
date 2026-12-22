@@ -5,7 +5,7 @@
 <% name_note = "Only the owner can rename or recolor it." unless can_own %>
 <% name_note ||= "Renaming or recoloring also changes it in Google Calendar." if @agenda.managed_externally? %>
 
-<div class="panel-app">
+<div class="panel-app" data-agenda-screen>
   <div class="panel-page" data-agenda-settings="<%= agenda_path(@agenda) %>">
     <header class="panel-topbar">
       <a class="panel-icon-btn" href="<%= manage_agenda_path %>" aria-label="Settings">‹</a>
@@ -32,10 +32,17 @@
       <div class="panel-settings panel-gap">
         <label class="panel-setting">
           <span class="panel-setting-text">
-            <span class="panel-setting-title">Household calendar<%= render "app_devices/info", label: "Household calendar", text: "Household chores set to show on the agenda go on this calendar. Personal ones go on each person's own." %></span>
+            <span class="panel-setting-title">Household calendar<%= render "app_devices/info", label: "Household calendar", text: "Household chores set to show on the agenda go on this calendar. A chore assigned to someone goes on their own." %></span>
           </span>
           <input type="checkbox" class="panel-switch" name="agenda[household]" data-agenda-setting
             <%= "checked" if household.agenda_id == @agenda.id %>>
+        </label>
+        <label class="panel-setting">
+          <span class="panel-setting-text">
+            <span class="panel-setting-title">Chore color<%= render "app_devices/info", label: "Chore color", text: "Chores shown on this calendar take this color. Set it to the calendar's color to have them follow it." %></span>
+          </span>
+          <input type="color" class="panel-color" name="agenda[chore_color]"
+            value="<%= @agenda.chore_paint_color %>" aria-label="Chore color" data-agenda-setting>
         </label>
       </div>
     <% end %>

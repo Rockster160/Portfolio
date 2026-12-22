@@ -296,6 +296,15 @@ class AgendaItem < ApplicationRecord
       Agenda::DEFAULT_COLOR
   end
 
+  # The color the calendars paint a block in. They color by calendar, so an
+  # event's own color stays out of it, except a chore entry's, which carries its
+  # calendar's chore color.
+  def paint_color
+    return color.presence || agenda&.color if chore_id.present?
+
+    agenda&.color
+  end
+
   def occurrence_date
     start_at.in_time_zone(user.timezone).to_date
   end
@@ -790,7 +799,7 @@ class AgendaItem < ApplicationRecord
       status:                status,
       color:                 display_color,
       agenda_name:           agenda&.name,
-      agenda_color:          agenda&.color,
+      agenda_color:          paint_color,
       agenda_slug:           agenda&.parameterized_name,
       phantom:               phantom?,
       crossed_out:           crossed_out?,
@@ -847,7 +856,7 @@ class AgendaItem < ApplicationRecord
       "color"                 => display_color,
       "agenda-id"             => agenda_id,
       "agenda-name"           => agenda&.name,
-      "agenda-color"          => agenda&.color,
+      "agenda-color"          => paint_color,
       "agenda-source"         => agenda&.source,
       "all-day"               => all_day?,
       # Inclusive last-day midnight, anchored in the user's timezone — NOT

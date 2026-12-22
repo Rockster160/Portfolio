@@ -3,6 +3,7 @@
 # Table name: agendas
 #
 #  id                 :bigint           not null, primary key
+#  chore_color        :string
 #  color              :string
 #  name               :string           not null
 #  parameterized_name :string           not null
