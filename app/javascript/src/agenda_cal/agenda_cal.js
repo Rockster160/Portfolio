@@ -3279,16 +3279,26 @@ import { hasKeyboard } from "../support/keyboard";
   //   - Months are only ever ADDED ABOVE the viewport while the grid is at
   //     rest: no finger down and no scroll event for IDLE_MS. Moving
   //     scrollTop during a fling kills WebKit's momentum and jumps the page,
-  //     which is the finicky, place-losing scroll this replaces. With
-  //     PREPEND_RUNWAY_PX of months kept above, a fling runs out of earlier
-  //     months only at the very top, where it would have stopped anyway.
+  //     which is the finicky, place-losing scroll this replaces. The
+  //     months kept above are several flings deep, so scrolling back
+  //     rarely reaches the top, and they're topped up in one pass, so a
+  //     rest moves the page once rather than once per month.
+  //   - At the top edge the grid bounces, and a correction mid-bounce
+  //     shows as a jump, so a rest there waits TOP_SETTLE_MS first.
   //   - Months added BELOW never move anything on screen, so they load as
   //     the user scrolls, gated on a real gesture and a cooldown so a
   //     backlog of scroll events can't cascade into runaway loads.
   const MOBILE_INITIAL_PRIOR = 2;
   const MOBILE_INITIAL_NEXT = 3;
   const EDGE_THRESHOLD_PX = 1500;
-  const PREPEND_RUNWAY_PX = 2500;
+  // Earlier months kept above the viewport: whichever is more, a fixed
+  // floor or this many screens.
+  const PREPEND_RUNWAY_PX = 6000;
+  const PREPEND_RUNWAY_SCREENS = 10;
+  // Most months one pass adds. A grid that can't scroll never reaches the
+  // runway, so this is what stops it at a couple of years.
+  const MAX_PREPEND_MONTHS = 24;
+  const TOP_SETTLE_MS = 600;
   const LOAD_COOLDOWN_MS = 250;
   const IDLE_MS = 180;
 
@@ -3420,25 +3430,31 @@ import { hasKeyboard } from "../support/keyboard";
     return block;
   }
 
-  // Backward counterpart. Everything the user is reading sits BELOW the
-  // insertion point, so pin the old first block and correct scrollTop by
-  // exactly how far it moved. Only ever called with the grid at rest (see
-  // bindMobileObservers), and exact because rows are a fixed height.
-  function prependMonthBlock(grid, monthISO) {
+  // Backward counterpart: adds earlier months until `heightPx` of them
+  // sit above the old first block, or MAX_PREPEND_MONTHS. Everything the
+  // user is reading sits BELOW the insertion point, so pin the old first
+  // block and correct scrollTop once, by exactly how far it moved. Only
+  // ever called with the grid at rest (see bindMobileObservers), and exact
+  // because rows are a fixed height.
+  function prependMonthBlocks(grid, heightPx) {
     const stack = grid.querySelector("[data-month-stack]");
-    if (!stack) return null;
-    if (stack.querySelector(`[data-month-block][data-month-iso="${cssEscape(monthISO)}"]`)) return null;
-    const first = stack.querySelector("[data-month-block]");
-    if (!first) return null;
-    const block = buildMonthBlockNode(monthISO);
-    if (!block) return null;
+    const first = stack?.querySelector("[data-month-block]");
+    if (!first) return;
 
     const restore = keepInPlace(grid, first);
-    stack.insertBefore(block, first);
+    const startTop = first.getBoundingClientRect().top;
+    let top = first;
+    for (let added = 0; added < MAX_PREPEND_MONTHS; added++) {
+      if (first.getBoundingClientRect().top - startTop >= heightPx) break;
+      const block = buildMonthBlockNode(addMonthsISO(top.dataset.monthIso, -1));
+      if (!block) break;
+      stack.insertBefore(block, top);
+      top = block;
+    }
+    if (top === first) return;
     restore();
     expandGridRangeMarkers(grid);
     repaintAfterMutation(grid);
-    return block;
   }
 
   // After bulk-inserting blocks at activate, extend the grid's
@@ -3562,23 +3578,25 @@ import { hasKeyboard } from "../support/keyboard";
       } finally { mobileInfinite.loading = false; }
     };
 
-    // At rest, keep PREPEND_RUNWAY_PX of earlier months above the
-    // viewport, one month per pass so each pass stays short.
+    // At rest, top the earlier months above the viewport back up to the
+    // runway in one pass. Its correction fires a scroll event, which runs
+    // this again to find the runway full; a grid that can't scroll fires
+    // none, so it stops after one pass.
+    let lastScrollAt = 0;
     const prependWhileIdle = () => {
       idleTimer = null;
       if (touching || mobileInfinite.scrollGrid !== grid) return;
       // A hidden pane has no height to scroll, so its scrollTop never
       // reaches the runway. The next scroll after it's shown resumes this.
       if (root.hidden || !grid.clientHeight) return;
-      if (grid.scrollTop >= PREPEND_RUNWAY_PX) return;
-      const first = stack.querySelector("[data-month-block]");
-      if (!first) return;
-      const before = grid.scrollTop;
-      prependMonthBlock(grid, addMonthsISO(first.dataset.monthIso, -1));
-      // A month added above that didn't push the reading spot down means
-      // the grid isn't scrolling, and another month would add years of them.
-      if (grid.scrollTop <= before) return;
-      scheduleIdle();
+      const runway = Math.max(PREPEND_RUNWAY_PX, grid.clientHeight * PREPEND_RUNWAY_SCREENS);
+      if (grid.scrollTop >= runway) return;
+      const sinceScroll = performance.now() - lastScrollAt;
+      if (grid.scrollTop <= 0 && sinceScroll < TOP_SETTLE_MS) {
+        idleTimer = setTimeout(prependWhileIdle, TOP_SETTLE_MS - sinceScroll);
+        return;
+      }
+      prependMonthBlocks(grid, runway - grid.scrollTop);
     };
     function scheduleIdle() {
       if (idleTimer) clearTimeout(idleTimer);
@@ -3587,6 +3605,7 @@ import { hasKeyboard } from "../support/keyboard";
 
     let scrollScheduled = false;
     const onScroll = () => {
+      lastScrollAt = performance.now();
       // Title tracker first, and the loader in a try, so a throw while
       // loading a month never leaves the title stale.
       if (!scrollScheduled) {
