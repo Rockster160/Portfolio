@@ -31,7 +31,7 @@
     <span class="agenda-pick-label"><%= picked&.name %></span>
     <i class="fa fa-caret-down agenda-pick-caret" aria-hidden="true"></i>
   </button>
-  <ul class="agenda-pick-menu hidden" role="listbox" data-agenda-calendars>
+  <ul class="agenda-pick-menu hidden" role="listbox" data-agenda-calendars="picker">
     <% agendas.each do |a| %>
       <li role="option"
           data-id="<%= a.id %>"

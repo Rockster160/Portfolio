@@ -74,7 +74,8 @@ export function isAgendaPage(pathname) {
 
   function showPage(html, href, { push }) {
     const { doc, next } = parse(html);
-    if (!next) return false;
+    // The calendar only ever comes back as itself, never as a second copy.
+    if (!next || isCalendar(next)) return false;
     if (push) history.pushState({ agendaPage: true }, "", href);
     swapTo(next, {
       title:       doc.title,
@@ -118,8 +119,10 @@ export function isAgendaPage(pathname) {
   }
 
   // Calendars can be added, renamed or removed on the other pages, and the calendar's lists of
-  // them are drawn into its markup, so they're drawn again from a fresh copy. Their clicks are
-  // handled on the lists themselves, which stay.
+  // them are drawn into its markup, so they're drawn again from a fresh copy, each from the one
+  // of its kind (`data-agenda-calendars`). Their clicks are handled on the lists themselves, which
+  // stay. The calendar is the only screen by now, and some of its lists (the filter's) live
+  // outside it while open, so they're looked for in the whole page.
   async function redrawCalendars(pathname) {
     let html;
     try {
@@ -132,13 +135,12 @@ export function isAgendaPage(pathname) {
     } catch (_) {
       return;
     }
-    const showing = screen();
-    if (!isCalendar(showing)) return;
-    const fresh = parse(html).doc.querySelectorAll("[data-agenda-calendars]");
-    const lists = showing.querySelectorAll("[data-agenda-calendars]");
-    if (fresh.length !== lists.length) return;
-    lists.forEach((list, index) => {
-      if (list.innerHTML !== fresh[index].innerHTML) list.innerHTML = fresh[index].innerHTML;
+    if (!isCalendar(screen())) return;
+    const fresh = parse(html).doc;
+    document.querySelectorAll("[data-agenda-calendars]").forEach((list) => {
+      const kind = list.dataset.agendaCalendars;
+      const drawn = fresh.querySelector(`[data-agenda-calendars="${kind}"]`);
+      if (drawn && list.innerHTML !== drawn.innerHTML) list.innerHTML = drawn.innerHTML;
     });
     document.dispatchEvent(new CustomEvent("agenda:calendars-redrawn"));
   }

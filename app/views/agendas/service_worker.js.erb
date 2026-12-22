@@ -63,6 +63,7 @@ const PEOPLE_LINK = /href="(\/agenda\/[^/"]+\/people)"/g;
 
 // Every page a full update must have before it takes over (verifyShellReady).
 const REQUIRED_PATHS = SHELL_PATHS.concat(SETTINGS_PATHS);
+const MANAGE_PATH = "<%= manage_agenda_path %>";
 
 function isPagePath(pathname) {
   return SHELL_PATHS.includes(pathname) || SETTINGS_PATHS.includes(pathname) ||
@@ -157,10 +158,13 @@ async function warmShellAssets(cache, shellHtml, baseUrl) {
 // the page's HTML when it was kept, null otherwise.
 async function refreshPage(cache, path) {
   try {
+    // Asked for as a page: a worker's fetch otherwise accepts anything, and Day and Week answer
+    // that with their JSON.
     const r = await fetch(path, {
       credentials: "same-origin",
       redirect:    "manual",
       cache:       "no-store",
+      headers:     { Accept: "text/html" },
     });
     if (!r || !r.ok || r.type === "opaqueredirect") {
       await broadcastToClients({ kind: "shell_sync_failed", path });
@@ -194,15 +198,38 @@ function linksIn(htmls, pattern) {
   return Array.from(found);
 }
 
-// Every page of the app, fired by install, by verify's retry and by a page asking. Each calendar's
-// settings are found from Settings' links, and its People from those, so the copy holds every
-// page someone can reach.
+// Each calendar's settings and People, found from Settings' links, so the copy holds every page
+// someone can reach. A calendar renamed or removed leaves its pages under an address nothing links
+// to any more; only those kept before this Settings was fetched go, so a page kept since by
+// another fetch stays.
+async function keepCalendarPages(cache, manage, before) {
+  const editPaths = linksIn([manage], EDIT_LINK);
+  const edits = await Promise.all(editPaths.map((p) => refreshPage(cache, p)));
+  const peoplePaths = linksIn(edits, PEOPLE_LINK);
+  await Promise.all(peoplePaths.map((p) => refreshPage(cache, p)));
+  const linked = new Set(editPaths.concat(peoplePaths));
+  await Promise.all(before.map((req) => {
+    const path = new URL(req.url).pathname;
+    return CALENDAR_PAGE.test(path) && !linked.has(path) ? cache.delete(req) : null;
+  }));
+}
+
+// A page fetched fresh and kept, and Settings brings the calendars' pages with it, so a calendar
+// added or renamed is kept as soon as Settings is next seen. `settle` holds the worker open for
+// that, which outlasts the page's own answer.
+async function keepPage(cache, path, settle) {
+  const before = path === MANAGE_PATH ? await cache.keys() : [];
+  const html = await refreshPage(cache, path);
+  if (html !== null && path === MANAGE_PATH) settle(keepCalendarPages(cache, html, before));
+  return html;
+}
+
+// Every page of the app, fired by install, by verify's retry and by a page asking.
 async function refreshAllShells() {
   const cache = await caches.open(CACHE);
-  const top = await Promise.all(REQUIRED_PATHS.map((p) => refreshPage(cache, p)));
-  const manage = top[REQUIRED_PATHS.indexOf("<%= manage_agenda_path %>")];
-  const edits = await Promise.all(linksIn([manage], EDIT_LINK).map((p) => refreshPage(cache, p)));
-  await Promise.all(linksIn(edits, PEOPLE_LINK).map((p) => refreshPage(cache, p)));
+  const following = [];
+  await Promise.all(REQUIRED_PATHS.map((p) => keepPage(cache, p, (work) => following.push(work))));
+  await Promise.all(following);
 }
 
 // Hard verification that every shell + every asset referenced inside
@@ -366,7 +393,7 @@ self.addEventListener("fetch", (event) => {
   // new one is fully cacheable.
   if (isShellRequest(url)) {
     if (req.headers.get(FRESH_HEADER)) {
-      event.respondWith(handleFreshFetch(url));
+      event.respondWith(handleFreshFetch(event, url));
       return;
     }
     event.respondWith(handleShellFetch(event, req, url));
@@ -408,7 +435,7 @@ async function handleShellFetch(event, req, url) {
 
   // Against the plain pathname, not the incoming request: a `/agenda?date=Aug15` request would
   // otherwise keep the Aug-15 page under `/agenda`. The page reads its date from the address.
-  const revalidate = refreshPage(cache, url.pathname);
+  const revalidate = keepPage(cache, url.pathname, (work) => event.waitUntil(work));
   event.waitUntil(revalidate);
 
   if (cached) return cached;
@@ -420,10 +447,16 @@ async function handleShellFetch(event, req, url) {
   await revalidate;
   const afterRevalidate = await cache.match(url.pathname);
   if (afterRevalidate) return afterRevalidate;
+  let net = null;
   try {
-    const net = await fetch(req);
+    net = await fetch(req);
     if (net && (net.ok || net.type === "opaque")) return net;
   } catch (e) {}
+  // Only a calendar view can stand in for another (the page reads its view from the address).
+  // Any other page's own answer, a 404 included, is the truth about it.
+  if (!SHELL_PATHS.includes(url.pathname)) {
+    return net || new Response("offline", { status: 503 });
+  }
   const anyShell = await anyCachedShell();
   if (anyShell) return anyShell;
   // Truly nothing cached. Let the browser show its native "no internet"
@@ -432,9 +465,9 @@ async function handleShellFetch(event, req, url) {
 }
 
 // The page's current copy, kept for next time; the kept one when the network can't answer.
-async function handleFreshFetch(url) {
+async function handleFreshFetch(event, url) {
   const cache = await caches.open(CACHE);
-  const html = await refreshPage(cache, url.pathname);
+  const html = await keepPage(cache, url.pathname, (work) => event.waitUntil(work));
   if (html !== null) {
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
