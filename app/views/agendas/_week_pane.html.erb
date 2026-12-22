@@ -28,11 +28,17 @@
 
   <%# `data-day-start-hour` mirrors `User#perceived_today`'s rollover so a
       2am event renders on the *previous* logical day (matching the user's
-      mental model of "still last night"). %>
+      mental model of "still last night").
+
+      The hour rows stretch to fit the shown hours (7am to midnight) into the grid, never
+      shorter than the minimum, and the grid opens scrolled to them. agenda_cal.js widens them
+      for an event outside them. %>
   <div class="cal-week-grid"
        data-week-start="<%= week_start.iso8601 %>"
        data-week-end="<%= week_end.iso8601 %>"
-       data-px-per-hour="20"
+       data-min-px-per-hour="20"
+       data-shown-from-hour="7"
+       data-shown-until-hour="24"
        data-snap-min="15"
        data-day-start-hour="3">
 

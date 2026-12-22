@@ -981,7 +981,7 @@ class ChoresController < ApplicationController
       :one_off, :starts_on, :show_on_today_view, :hot_eligibility, :priority,
       :sharing_mode, :assigned_to_user_id, :notes_template, :notes,
       :marked_due_at, :parent_chore_id, :priority_bump, :escalate_after_days, :escalate_to,
-      :skip_if_done_within_days,
+      :skip_if_done_within_days, :show_on_agenda,
       aliases:    [],
       tags:       [],
       recurrence: {}

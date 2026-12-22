@@ -22,6 +22,7 @@
 #  reward_pebbles           :integer          default(0), not null
 #  sharing_mode             :integer          default("personal"), not null
 #  short_name               :text
+#  show_on_agenda           :boolean          default(FALSE), not null
 #  show_on_today_view       :integer          default("when_scheduled"), not null
 #  skip_if_done_within_days :integer
 #  sort_order               :integer

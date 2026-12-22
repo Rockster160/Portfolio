@@ -22,6 +22,7 @@
 #  reward_pebbles           :integer          default(0), not null
 #  sharing_mode             :integer          default("personal"), not null
 #  short_name               :text
+#  show_on_agenda           :boolean          default(FALSE), not null
 #  show_on_today_view       :integer          default("when_scheduled"), not null
 #  skip_if_done_within_days :integer
 #  sort_order               :integer
@@ -42,13 +43,14 @@ class Chore < ApplicationRecord
   # it — `tagged`, `tag_names`, and write-time normalization of the `tags` array.
   include Castable, Orderable, GroupTaggable, Dispellable
 
-  # A hot pick is the daily draw's and a streak is counted from completions,
-  # so both go with the chore; anything else pointing at one (a completion, a
+  # A hot pick is the daily draw's, a streak is counted from completions and a
+  # calendar entry is drawn from its schedule, so all three go with the chore;
+  # anything else pointing at one (a completion, a
   # credit button, a pin to the dailies) stops a dispel from deleting it.
   # Reordering renumbers its neighbors.
   dispellable label: ->(chore) { "#{chore.name} chore" },
     ignore: [:sort_order],
-    owns:   [:chore_hot_picks, :chore_streaks]
+    owns:   [:chore_hot_picks, :chore_streaks, :agenda_items]
 
   orderable_by(sort_order: :asc)
   orderable_scope ->(chore) { Chore.where(chore_household_id: chore.chore_household_id) }
@@ -73,6 +75,12 @@ class Chore < ApplicationRecord
   # what the "Chores" list should say. Enqueued rather than run inline — the
   # reconcile walks every chore the household can see.
   after_commit :sync_chore_list, on: [:create, :update, :destroy]
+  # Its entry on the calendar follows the same changes. A destroy takes the
+  # entries with it, so only a chore that is, or just stopped being, on the
+  # calendar has anything to move.
+  after_commit :sync_agenda, on: [:create, :update], if: -> {
+    show_on_agenda? || saved_change_to_show_on_agenda?
+  }
 
   WEEKDAY_KEYS = AgendaSchedule::WEEKDAY_KEYS
   FREQUENCIES = [:never, :daily, :weekdays, :weekly, :monthly, :yearly, :custom, :relative, :after_chore].freeze
@@ -188,6 +196,8 @@ class Chore < ApplicationRecord
   has_many :chore_hot_picks, dependent: :destroy
   has_many :chore_streaks, dependent: :destroy
   has_many :chore_dailies, dependent: :destroy
+  # The all-day events ChoreAgenda keeps on the calendar for it.
+  has_many :agenda_items, dependent: :destroy
 
   # Query syntax accepted by ApplicationRecord.query_by_node — same shape
   # as chore_completion (see there for examples). Bare keywords match
@@ -822,6 +832,10 @@ class Chore < ApplicationRecord
 
   def sync_chore_list
     ChoreListSync.enqueue_for_household(chore_household_id)
+  end
+
+  def sync_agenda
+    ChoreAgenda.enqueue(chore_household_id)
   end
 
   # Sub-chore rules:

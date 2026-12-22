@@ -33,6 +33,7 @@
 #  updated_at            :datetime         not null
 #  agenda_id             :bigint           not null
 #  agenda_schedule_id    :bigint
+#  chore_id              :bigint
 #  client_mutation_id    :string
 #
 class AgendaItem < ApplicationRecord
@@ -79,6 +80,8 @@ class AgendaItem < ApplicationRecord
 
   belongs_to :agenda
   belongs_to :agenda_schedule, optional: true
+  # Set on the all-day event ChoreAgenda keeps for a chore shown on the calendar.
+  belongs_to :chore, optional: true
   # Derived Vows — automations whose execute_at is computed
   # from this item's start_at. The FK has `ON DELETE CASCADE` so source
   # destroys clean up automatically at the DB layer; the Rails-level
@@ -108,6 +111,10 @@ class AgendaItem < ApplicationRecord
   after_commit :broadcast_agenda_refresh, on: [:create, :update]
   after_commit :broadcast_agenda_removal, on: :destroy, unless: :agenda_gone?
   after_commit :enqueue_travel_chain_sync, on: [:create, :update, :destroy], unless: :agenda_gone?
+  # Moving a chore's entry to another day is rescheduling the chore.
+  after_update_commit :reschedule_chore, if: -> {
+    chore_id.present? && saved_change_to_start_at? && !::ChoreAgenda.writing?
+  }
 
   # State filters are mandatory `is:<state>` markers (or the `kind:` filter for
   # type). Bare words like "upcoming" or "today" are treated as ordinary text
@@ -920,6 +927,9 @@ class AgendaItem < ApplicationRecord
   # second, noisier :agenda_item event for the same row.
   def invoke_arcana
     return if invocation?
+    # A chore's entry is redrawn whenever the chore is done; the chore invokes
+    # its own scope for that.
+    return if chore_id.present?
     # Suppressed mid-sync: GoogleCalendar::Sync fans out one invocation + one
     # broadcast at the tail of a sync rather than per-row. Avoids
     # invocation storms on initial backfill of a busy calendar.
@@ -983,6 +993,7 @@ class AgendaItem < ApplicationRecord
 
   def invoke_destroyed
     return if invocation?
+    return if chore_id.present?
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]
 
     # Same reach as create/update: a spell that schedules something off a
@@ -1005,6 +1016,10 @@ class AgendaItem < ApplicationRecord
     kind
     all_day
   ].freeze
+
+  def reschedule_chore
+    ::ChoreAgenda.reschedule!(self)
+  end
 
   def enqueue_travel_chain_sync
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]

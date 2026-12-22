@@ -1,0 +1,21 @@
+<%# A new build on the wall calendar: the wall screens' countdown, held until nobody is using the %>
+<%# calendar. Run by calendar_wall.js. %>
+<div class="familiar-reload-countdown" data-reload-countdown hidden>
+  <button type="button" class="familiar-reload-countdown-btn" data-reload-now
+          title="Reload now" aria-label="Reload now">
+    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+      <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor"
+            stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path>
+    </svg>
+  </button>
+  <span class="familiar-reload-countdown-count" data-reload-count></span>
+  <button type="button" class="familiar-reload-countdown-btn" data-reload-pause>
+    <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
+      <g class="familiar-reload-countdown-pause" fill="currentColor">
+        <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+        <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+      </g>
+      <path class="familiar-reload-countdown-play" d="M7 5l12 7-12 7z" fill="currentColor"></path>
+    </svg>
+  </button>
+</div>

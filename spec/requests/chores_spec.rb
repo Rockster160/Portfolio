@@ -309,6 +309,16 @@ RSpec.describe "Chores", type: :request do
     expect(chore.cooldown_until_day_reset?).to be(true)
   end
 
+  it "PATCH /chores/items puts a chore on the agenda" do
+    allow(ChoreAgendaSyncWorker).to receive(:perform_async)
+    chore = create(:chore, created_by_user: user)
+    patch "/chores/items/#{chore.id}",
+      params:  { chore: { show_on_agenda: true } }.to_json,
+      headers: { "CONTENT_TYPE" => "application/json", "Accept" => "application/json" }
+    expect(response.parsed_body.dig("chore", "show_on_agenda")).to be(true)
+    expect(ChoreAgendaSyncWorker).to have_received(:perform_async).with(chore.chore_household_id)
+  end
+
   it "PATCH /chores/items updates target_count" do
     chore = create(:chore, created_by_user: user, target_count: 1)
     patch "/chores/items/#{chore.id}",

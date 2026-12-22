@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_22_011354) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -127,6 +127,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
     t.string "client_mutation_id"
     t.string "travel_nav_address"
     t.string "travel_by", default: "car", null: false
+    t.bigint "chore_id"
     t.index ["agenda_id", "external_uid"], name: "index_agenda_items_on_agenda_external_uid", unique: true, where: "(external_uid IS NOT NULL)"
     t.index ["agenda_id", "start_at"], name: "index_agenda_items_on_agenda_id_and_start_at"
     t.index ["agenda_id", "updated_at"], name: "index_agenda_items_on_agenda_id_and_updated_at"
@@ -134,6 +135,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
     t.index ["agenda_schedule_id", "start_at"], name: "index_agenda_items_on_agenda_schedule_id_and_start_at"
     t.index ["agenda_schedule_id"], name: "index_agenda_items_on_agenda_schedule_id"
     t.index ["cancelled_at"], name: "index_agenda_items_on_cancelled_at", where: "(cancelled_at IS NOT NULL)"
+    t.index ["chore_id", "agenda_id"], name: "index_agenda_items_on_chore_id_and_agenda_id", unique: true
     t.index ["client_mutation_id"], name: "index_agenda_items_on_client_mutation_id", unique: true, where: "(client_mutation_id IS NOT NULL)"
     t.index ["completed_at"], name: "index_agenda_items_on_completed_at"
     t.index ["fired_at"], name: "index_agenda_items_on_fired_at", where: "(fired_at IS NOT NULL)"
@@ -775,6 +777,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
     t.text "name", default: "", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "agenda_id"
+    t.index ["agenda_id"], name: "index_chore_households_on_agenda_id"
     t.index ["owner_user_id"], name: "index_chore_households_on_owner_user_id"
   end
 
@@ -862,6 +866,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
     t.integer "escalate_after_days"
     t.integer "escalate_to"
     t.integer "skip_if_done_within_days"
+    t.boolean "show_on_agenda", default: false, null: false
     t.index ["archived_at"], name: "index_chores_on_archived_at"
     t.index ["assigned_to_user_id"], name: "index_chores_on_assigned_to_user_id"
     t.index ["chore_household_id", "archived_at"], name: "index_chores_on_chore_household_id_and_archived_at"
@@ -2643,6 +2648,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
   add_foreign_key "agenda_invitations", "users", on_delete: :cascade
   add_foreign_key "agenda_items", "agenda_schedules"
   add_foreign_key "agenda_items", "agendas"
+  add_foreign_key "agenda_items", "chores", on_delete: :cascade
   add_foreign_key "agenda_notification_settings", "agendas"
   add_foreign_key "agenda_notification_settings", "users"
   add_foreign_key "agenda_preferences", "agendas", column: "default_agenda_id", on_delete: :nullify
@@ -2686,6 +2692,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_004654) do
   add_foreign_key "chore_hot_picks", "chores"
   add_foreign_key "chore_household_memberships", "chore_households", on_delete: :cascade
   add_foreign_key "chore_household_memberships", "users"
+  add_foreign_key "chore_households", "agendas", on_delete: :nullify
   add_foreign_key "chore_households", "users", column: "owner_user_id"
   add_foreign_key "chore_streak_bonuses", "chore_households"
   add_foreign_key "chore_streak_bonuses", "chores"

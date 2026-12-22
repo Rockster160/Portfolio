@@ -40,6 +40,9 @@ class ChoreDailyResetWorker
     archive_completed_one_offs!(day)
     clear_completed_marked_due!
     resync_chore_lists!
+    # The sweeps above archive and clear Due Dates without callbacks, and those
+    # move entries on the calendar as much as rows on the list.
+    ChoreAgenda.enqueue_everywhere
   end
 
   # The rollover is the one moment the due set changes with nothing writing a

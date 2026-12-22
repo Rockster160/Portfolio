@@ -58,4 +58,11 @@ RSpec.describe "Wall screen reload countdown" do
   it "tries the reload again when it doesn't land" do
     expect(result["after_stall_reloads"]).to eq(result["at_zero_reloads"] + 1)
   end
+
+  it "counts again instead of retrying once someone is using the screen" do
+    expect(result["stall_while_used_reloads"]).to eq(result["after_stall_reloads"])
+    expect(result["stall_while_used_text"]).to eq("10")
+    expect(result["stall_while_used_held_reloads"]).to eq(result["after_stall_reloads"])
+    expect(result["stall_after_use_reloads"]).to eq(result["after_stall_reloads"] + 1)
+  end
 end

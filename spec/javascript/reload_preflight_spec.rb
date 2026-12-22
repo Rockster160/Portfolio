@@ -15,6 +15,11 @@ RSpec.describe "Reload preflight" do
     expect(result["refused"]).to be(false)
   end
 
+  it "looks for the marker of the page being reloaded when it has its own" do
+    expect(result["calendar"]).to be(true)
+    expect(result["calendar_other"]).to be(false)
+  end
+
   it "holds when the answer is some other page" do
     expect(result["login_page"]).to be(false)
   end

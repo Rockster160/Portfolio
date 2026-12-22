@@ -6,10 +6,14 @@
 #  name          :text             default(""), not null
 #  created_at    :datetime         not null
 #  updated_at    :datetime         not null
+#  agenda_id     :bigint
 #  owner_user_id :bigint           not null
 #
 class ChoreHousehold < ApplicationRecord
   belongs_to :owner_user, class_name: "User"
+  # The calendar its household chores show on, picked on that calendar's
+  # settings. None picked keeps them off every calendar.
+  belongs_to :agenda, optional: true
 
   has_many :memberships,
     class_name: "ChoreHouseholdMembership",
@@ -24,6 +28,7 @@ class ChoreHousehold < ApplicationRecord
   validates :name, presence: true
 
   after_create :ensure_owner_membership
+  after_update_commit :sync_agenda, if: :saved_change_to_agenda_id?
 
   def member_user_ids
     memberships.pluck(:user_id)
@@ -62,6 +67,10 @@ class ChoreHousehold < ApplicationRecord
   end
 
   private
+
+  def sync_agenda
+    ChoreAgenda.enqueue(id)
+  end
 
   def ensure_owner_membership
     return if memberships.where(user_id: owner_user_id).exists?

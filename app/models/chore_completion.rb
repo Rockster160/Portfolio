@@ -60,6 +60,8 @@ class ChoreCompletion < ApplicationRecord
   # above: an anonymous completion (and a skip, which is one) invokes nothing
   # at all, and those are exactly the two that take a chore off the list.
   after_commit :sync_chore_list, on: [:create, :update, :destroy]
+  # And moves the chore's calendar entry on to its next day, or back.
+  after_commit :sync_agenda, on: [:create, :update, :destroy]
   # Note: marked_due_at is NOT cleared here on completion. Same-day
   # mutations would shift the chore's slot in the Today tab, violating
   # the "locked at 4am" contract. ChoreDailyResetWorker clears it at
@@ -269,5 +271,9 @@ class ChoreCompletion < ApplicationRecord
 
   def sync_chore_list
     ChoreListSync.enqueue_for_household(chore&.chore_household_id)
+  end
+
+  def sync_agenda
+    ChoreAgenda.enqueue_if_shown(chore&.chore_household_id)
   end
 end

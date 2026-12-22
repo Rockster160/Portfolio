@@ -402,6 +402,18 @@
           <input type="hidden" data-field="show_on_today_view" value="when_scheduled">
         </div>
 
+        <%# ----- Show on Agenda — an all-day event on the day it's next due,
+          on the Household calendar for a household chore and on each
+          person's own calendar for a personal one (ChoreAgenda). ----- %>
+        <div class="form-section">
+          <label class="field-label">Show on Agenda</label>
+          <div class="pill-group" data-pill-group="show_on_agenda">
+            <button type="button" class="pill active" data-value="false">Off</button>
+            <button type="button" class="pill" data-value="true">On</button>
+          </div>
+          <input type="hidden" data-field="show_on_agenda" value="false">
+        </div>
+
         <%# ----- Hot-pick eligibility — overrides the default rule for
           when this chore can be selected as a daily Hot Pick. ----- %>
         <div class="form-section">

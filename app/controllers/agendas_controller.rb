@@ -143,6 +143,7 @@ class AgendasController < ApplicationController
 
   def update
     return refuse_source_change! if attempt_to_change_source?
+    return update_household! if params[:agenda]&.key?(:household)
 
     apply_google_rename_color! if @agenda.managed_externally?
 
@@ -240,6 +241,27 @@ class AgendasController < ApplicationController
   end
 
   # Owner-scoped — shared editors can't rename or delete someone else's agenda.
+  # Marking a calendar the Household one moves the household's chores onto it
+  # from whichever had them; unmarking it leaves them off every calendar until
+  # another is picked.
+  def update_household!
+    household = current_user.chore_household
+    refusal = "Only a calendar of a household member can be its Household calendar." if household.nil?
+    refusal ||= "A Google calendar can't be the Household calendar." if @agenda.managed_externally?
+    return render(json: { message: refusal }, status: :unprocessable_entity) if refusal
+
+    if ::ActiveModel::Type::Boolean.new.cast(params.dig(:agenda, :household))
+      household.update!(agenda: @agenda)
+    elsif household.agenda_id == @agenda.id
+      household.update!(agenda: nil)
+    end
+    render json: {
+      id:        @agenda.id,
+      slug:      @agenda.parameterized_name,
+      household: household.agenda_id == @agenda.id,
+    }
+  end
+
   def set_agenda
     @agenda = current_user.agendas.find_by(id: params[:id]) || current_user.agendas.by_param(params[:id]).first
     raise ActionController::RoutingError, "Not Found" if @agenda.blank?

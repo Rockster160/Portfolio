@@ -25,6 +25,8 @@ class AgendaPreference < ApplicationRecord
   validates :user_id, uniqueness: true
   validate :validate_pattern_compiles
   validate :validate_default_agenda_writable
+  # Their personal chores go on their default calendar when it is their own.
+  after_commit :sync_chore_agenda, if: :saved_change_to_default_agenda_id?
 
   def self.for(user)
     find_or_initialize_by(user: user).tap { |pref|
@@ -159,6 +161,10 @@ class AgendaPreference < ApplicationRecord
   end
 
   private
+
+  def sync_chore_agenda
+    ChoreAgenda.enqueue_if_shown(user.chore_household_id)
+  end
 
   # Names keyed by id so the filter panel can render an "unhide" list even
   # for schedules whose only items have already been filtered out of view.

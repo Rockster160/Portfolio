@@ -1680,12 +1680,12 @@ import { hasKeyboard } from "../support/keyboard";
     }
 
     buildWeekBlocks(root);
-    // Defer scroll-to-now until after the layout has settled — measuring
-    // before stylesheet apply gives stale column rects and the scroll
-    // lands at the wrong spot.
+    // Measured again once the layout has settled: before the stylesheet applies, the grid's
+    // height and the header above the hours are stale, so the rows fit the wrong space.
     requestAnimationFrame(() => {
       updateStickyOffsets(root);
-      scrollWeekToEarliestEvent(root);
+      buildWeekBlocks(root);
+      scrollWeekToShownHours(root);
     });
   }
 
@@ -2209,7 +2209,8 @@ import { hasKeyboard } from "../support/keyboard";
     });
   }
 
-  function weekPxPerHour(grid) { return Number(grid.dataset.pxPerHour) || 56; }
+  function weekMinPxPerHour(grid) { return Number(grid.dataset.minPxPerHour) || 20; }
+  function weekPxPerHour(grid) { return Number(grid.dataset.pxPerHour) || weekMinPxPerHour(grid); }
   function weekPxPerMin(grid) { return weekPxPerHour(grid) / 60; }
   function weekSnapMin(grid) { return Number(grid.dataset.snapMin) || 15; }
   function weekSnapPx(grid) { return weekPxPerMin(grid) * weekSnapMin(grid); }
@@ -2226,8 +2227,6 @@ import { hasKeyboard } from "../support/keyboard";
     rehydrateSeedsFromStore(grid);
 
     const dayStart = Number(grid.dataset.dayStartHour) || 0;
-    const pxPerMin = weekPxPerMin(grid);
-    const snapPx = weekSnapPx(grid);
     const weekStart = grid.dataset.weekStart;
     const weekEnd = grid.dataset.weekEnd;
 
@@ -2261,6 +2260,7 @@ import { hasKeyboard } from "../support/keyboard";
     // gutter breadcrumbs WITHOUT participating in lane layout. That's the
     // whole point of hiding: free up horizontal room for the rest.
     const hiddenTimedSegs = [];
+    const timedSegs = [];
 
     seeds.forEach((seed) => {
       const d = seed.dataset;
@@ -2278,7 +2278,7 @@ import { hasKeyboard } from "../support/keyboard";
       }
       const endEpoch = Number(d.endAt) || (startEpoch + 3600);
       const segs = splitTimedIntoLogicalDays(startEpoch, endEpoch, dayStart);
-      segs.forEach((seg) => {
+      segs.forEach((seg, index) => {
         if (compareISO(seg.dateISO, weekStart) < 0) return;
         if (compareISO(seg.dateISO, weekEnd) > 0) return;
         const col = columns[seg.dateISO];
@@ -2287,23 +2287,31 @@ import { hasKeyboard } from "../support/keyboard";
           hiddenTimedSegs.push({ seed, seg, col });
           return;
         }
-        // Pass `dayStart` explicitly — earlier versions tried to read
-        // it via `node.closest(".cal-week-grid")` inside
-        // `buildTimedEventNode`, but the node hasn't been appended to
-        // the DOM yet so `closest()` returned null and the lookup
-        // silently fell back to 0. That made every event's *label*
-        // off by `dayStart` hours while the *position* (computed from
-        // `seg.startMin` which already accounts for `dayStart`) stayed
-        // correct — exactly the "4am Focus on the 7 AM gridline"
-        // symptom in the screenshot.
-        const ev = buildTimedEventNode(seed, seg, pxPerMin, dayStart);
-        col.appendChild(ev.node);
-        (timedByDate[seg.dateISO] = timedByDate[seg.dateISO] || []).push(ev);
+        // Only the event's own start and end widen the shown hours. The edges where an
+        // overnight event is cut at the day boundary would otherwise stretch them to all 24.
+        const bounds = {
+          startMin: index === 0 ? seg.startMin : null,
+          endMin:   index === segs.length - 1 ? seg.endMin : null,
+        };
+        timedSegs.push({ seed, seg, col, bounds });
       });
     });
 
-    Object.keys(timedByDate).forEach((date) => layoutLanes(timedByDate[date]));
+    // The all-day band goes first: its height is part of what the hour rows are fitted under,
+    // and the rows' height is what places every timed event.
     layoutAllDayChips(alldaySpecs, alldayCells, alldayWrap);
+    fitWeekRows(root, timedSegs.map(({ bounds }) => bounds));
+    const pxPerMin = weekPxPerMin(grid);
+
+    timedSegs.forEach(({ seed, seg, col }) => {
+      // `dayStart` is passed in because the node isn't in the DOM yet, so it can't look it up
+      // from the grid, and its label would be off by that many hours.
+      const ev = buildTimedEventNode(seed, seg, pxPerMin, dayStart);
+      col.appendChild(ev.node);
+      (timedByDate[seg.dateISO] = timedByDate[seg.dateISO] || []).push(ev);
+    });
+
+    Object.keys(timedByDate).forEach((date) => layoutLanes(timedByDate[date]));
     updateNowLine(root);
     // After lane widths are settled, hide the time on any tile whose
     // title can't fit. The title is the most important info on the
@@ -2809,7 +2817,11 @@ import { hasKeyboard } from "../support/keyboard";
     const now = new Date();
     const dayBoundary = logicalDayStart(now, dayStart);
     const offsetMin = (now - dayBoundary) / 60000;
-    const top = offsetMin * pxPerMin;
+    // Before or after the shown hours, the line waits at their top or bottom edge, still
+    // reading the real time, and starts moving once the time is inside them.
+    const firstMin = Number(grid.dataset.shownFromRow || 0) * 60;
+    const lastMin = Number(grid.dataset.shownUntilRow || 24) * 60;
+    const top = Math.min(Math.max(offsetMin, firstMin), lastMin) * pxPerMin;
     const parent = nowLine.parentElement;
     const parentRect = parent.getBoundingClientRect();
     const colRect = todayCol.getBoundingClientRect();
@@ -2845,43 +2857,46 @@ import { hasKeyboard } from "../support/keyboard";
     }, 60_000);
   }
 
-  // Scrolls so the row one hour before the visible week's earliest timed
-  // event sits at the top of the body, clamped to the bottom of the
-  // grid. Prioritizes showing the later part of the day, which matches
-  // how the user mentally weights the schedule. Falls back to bottom
-  // when there are no timed events.
-  function scrollWeekToEarliestEvent(root) {
+  // The hour rows stretch so the shown hours (7am to midnight, from the grid's data) fill the
+  // space under the header, never shorter than the minimum. An event starting or ending outside
+  // those hours widens them to take it in; `bounds` holds each one's start and end minutes, null
+  // where the event carries on past the day. Earlier and later hours stay reachable by scrolling.
+  //
+  // A rebuild keeps the hour that was at the top in place, unless the grid sat at the start of
+  // the shown hours, which it then follows.
+  function fitWeekRows(root, bounds) {
     const grid = $(".cal-week-grid", root);
     const body = $(".cal-week-body", root);
     if (!grid || !body) return;
     const dayStart = Number(grid.dataset.dayStartHour) || 0;
-    const pxPerHour = weekPxPerHour(grid);
-    // Header + all-day are sticky inside the grid; the body content
-    // starts past them. Use the body's own offsetTop (within the grid)
-    // as the base so scrolling lands at the right hour regardless of
-    // sticky-header height variations.
-    const bodyOffsetTop = body.offsetTop;
-    const maxScroll = Math.max(0, grid.scrollHeight - grid.clientHeight);
-
-    // All-day items live in the sticky band above the body so they're
-    // excluded from "earliest" — they have no Y position in the grid.
-    const seeds = grid.querySelectorAll(".cal-week-seed");
-    let earliestOffsetMin = Infinity;
-    seeds.forEach((seed) => {
-      if (seed.dataset.allDay === "true") return;
-      const startAt = Number(seed.dataset.startAt);
-      if (!startAt) return;
-      const start = new Date(startAt * 1000);
-      const offsetMin = (start - logicalDayStart(start, dayStart)) / 60000;
-      if (offsetMin < earliestOffsetMin) earliestOffsetMin = offsetMin;
+    const rowOf = (clockHour) => ((clockHour - dayStart) % 24 + 24) % 24;
+    let fromRow = rowOf(Number(grid.dataset.shownFromHour) || 7);
+    let untilRow = rowOf(Number(grid.dataset.shownUntilHour) || 24) || 24;
+    bounds.forEach(({ startMin, endMin }) => {
+      if (startMin !== null) fromRow = Math.min(fromRow, Math.floor(startMin / 60));
+      if (endMin !== null) untilRow = Math.max(untilRow, Math.ceil(endMin / 60));
     });
 
-    const desired = (
-      earliestOffsetMin === Infinity
-        ? maxScroll
-        : bodyOffsetTop + (earliestOffsetMin / 60 - 1) * pxPerHour
-    );
-    grid.scrollTop = Math.max(0, Math.min(desired, maxScroll));
+    const oldPx = weekPxPerHour(grid);
+    const oldFromRow = Number(grid.dataset.shownFromRow);
+    const atStart = Math.abs(grid.scrollTop - oldFromRow * oldPx) < 2;
+    const topHour = grid.scrollTop / oldPx;
+
+    const space = grid.clientHeight - body.offsetTop;
+    const px = Math.max(weekMinPxPerHour(grid), Math.floor(space / (untilRow - fromRow)));
+    grid.dataset.shownFromRow = fromRow;
+    grid.dataset.shownUntilRow = untilRow;
+    grid.dataset.pxPerHour = px;
+    grid.style.setProperty("--cal-week-px-per-hour", `${px}px`);
+    if (px === oldPx && fromRow === oldFromRow) return;
+    grid.scrollTop = atStart ? fromRow * px : topHour * px;
+  }
+
+  // Puts the start of the shown hours just under the sticky header and all-day band.
+  function scrollWeekToShownHours(root) {
+    const grid = $(".cal-week-grid", root);
+    if (!grid) return;
+    grid.scrollTop = Number(grid.dataset.shownFromRow || 0) * weekPxPerHour(grid);
   }
 
   // Sets a CSS variable so the all-day band's `position: sticky; top: …`
@@ -3051,6 +3066,7 @@ import { hasKeyboard } from "../support/keyboard";
     if (nextLink) nextLink.href = `${weekPath()}?date=${addDaysISO(weekStartISO, 7)}`;
 
     buildWeekBlocks(root);
+    scrollWeekToShownHours(root);
     updateNowLine(root);
     // After an in-page jump (prev/next/Today), update the Today-pill
     // state + the anchored flag so a future midnight rollover behaves as
@@ -4440,8 +4456,9 @@ import { hasKeyboard } from "../support/keyboard";
         renderWeekFor(root, target);
         return;
       }
-      buildWeekBlocks(root);
       updateStickyOffsets(root);
+      buildWeekBlocks(root);
+      scrollWeekToShownHours(root);
       updateTodayBtnState(root, dayStart);
       return;
     }

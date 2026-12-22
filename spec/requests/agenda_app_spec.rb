@@ -141,6 +141,34 @@ RSpec.describe "The Agenda app's pages", type: :request do
       expect(response).to redirect_to(manage_agenda_path)
       expect(Agenda.exists?(agenda.id)).to be(false)
     end
+
+    it "mark one as the Household calendar, for someone in a household", :aggregate_failures do
+      allow(ChoreAgendaSyncWorker).to receive(:perform_async)
+      household = create(:chore_household, owner_user: owner)
+      sign_in(owner)
+
+      get edit_agenda_path(agenda)
+      expect(response.body).to include("name=\"agenda[household]\"")
+
+      patch agenda_path(agenda), params: { agenda: { household: true } }, as: :json
+      expect(response.parsed_body["household"]).to be(true)
+      expect(household.reload.agenda).to eq(agenda)
+      expect(ChoreAgendaSyncWorker).to have_received(:perform_async).with(household.id)
+
+      patch agenda_path(agenda), params: { agenda: { household: false } }, as: :json
+      expect(response.parsed_body["household"]).to be(false)
+      expect(household.reload.agenda).to be_nil
+    end
+
+    it "offer no Household calendar to someone in no household" do
+      sign_in(owner)
+
+      get edit_agenda_path(agenda)
+      expect(response.body).not_to include("agenda[household]")
+
+      patch agenda_path(agenda), params: { agenda: { household: true } }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
   end
 
   describe "the account page" do

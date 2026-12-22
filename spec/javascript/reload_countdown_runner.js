@@ -134,6 +134,19 @@ out.touched_while_reloading = count();
 stallFn?.();
 await Promise.resolve();
 out.after_stall_reloads = reloads;
+// It didn't land again, and by now someone is using the screen: back to a
+// held countdown, not another reload.
+held = true;
+stallFn?.();
+await Promise.resolve();
+out.stall_while_used_reloads = reloads;
+out.stall_while_used_text = count();
+tick(20);
+out.stall_while_used_held_reloads = reloads;
+held = false;
+tick(COUNTDOWN_S);
+await Promise.resolve();
+out.stall_after_use_reloads = reloads;
 
 // Which updates a tab takes: one it has never had, once. The deploy that
 // served old and new pages alternately had a page on B hear A as an update.

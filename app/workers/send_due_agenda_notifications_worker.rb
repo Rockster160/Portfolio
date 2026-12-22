@@ -21,9 +21,11 @@ class SendDueAgendaNotificationsWorker
     # A cancelled row is a tombstone kept for sync, not something happening.
     # Stamping it here would also be an update, which re-fires :agenda_item
     # and lets a spell re-arm the vows the cancel just purged.
+    # A chore's entry is the chore's own reminder, which the chore's notifier
+    # already sends to whoever wants it.
     AgendaItem
       .not_cancelled
-      .where(kind: [:task, :event])
+      .where(kind: [:task, :event], chore_id: nil)
       .incomplete
       .where(notified_at: nil)
       .where(start_at: cutoff..now)
@@ -45,7 +47,7 @@ class SendDueAgendaNotificationsWorker
     AgendaItem
       .not_cancelled
       .event
-      .where(ended_fired_at: nil)
+      .where(ended_fired_at: nil, chore_id: nil)
       .where(end_at: cutoff..now)
       .find_each { |item| fire_ended!(item) }
 

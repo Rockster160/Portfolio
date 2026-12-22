@@ -38,23 +38,30 @@ $(document).ready(function() {
   const title = page.querySelector("[data-agenda-settings-title]")
   page.querySelectorAll("[data-agenda-setting]").forEach(function(input) {
     const [, model, field] = input.name.match(/^(\w+)\[(\w+)\]$/)
-    let saved = input.value
+    // A switch saves whether it's on; everything else saves its text.
+    const switched = input.type === "checkbox"
+    const read = function() { return switched ? input.checked : input.value.trim() }
+    const show = function(value) {
+      if (switched) input.checked = !!value
+      else input.value = value
+    }
+    let saved = read()
 
     input.addEventListener("change", function() {
-      const value = input.value.trim()
+      const value = read()
       if (value === "" && input.required) {
-        input.value = saved
+        show(saved)
         return
       }
 
       input.disabled = true
       FamiliarApp.request(page.dataset.agendaSettings, "PATCH", { [model]: { [field]: value } }).then(function(reply) {
         saved = reply[field] ?? value
-        input.value = saved
+        show(saved)
         if (field === "name" && title) title.textContent = saved
         if (field === "dark_mode") showTheme(saved)
       }).catch(function(error) {
-        input.value = saved
+        show(saved)
         addFlashAlert(error.message)
       }).finally(function() {
         input.disabled = false

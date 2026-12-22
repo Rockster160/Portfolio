@@ -28,11 +28,17 @@ class ChoreHouseholdMembership < ApplicationRecord
   # Boxes open to the household open and close along with who is in it.
   after_save :refresh_box_access, if: -> { saved_change_to_chore_household_id? || saved_change_to_user_id? }
   after_destroy :refresh_box_access
+  # A personal chore nobody is assigned goes on every member's calendar.
+  after_commit :sync_agenda, on: [:create, :destroy]
 
   private
 
   def refresh_box_access
     BoxAccess.refresh_household!([chore_household_id, chore_household_id_before_last_save].compact.uniq, [user_id])
+  end
+
+  def sync_agenda
+    ChoreAgenda.enqueue_if_shown(chore_household_id)
   end
 
   def sync_crystal

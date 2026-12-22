@@ -115,13 +115,23 @@ export function initReloadCountdown({ el, reload, held }) {
     paint();
     Promise.resolve().then(reload).catch(() => {});
     // Still here: try again, or wait while there's no network to land on.
+    // Someone who has started using the screen meanwhile gets the countdown
+    // back, held for as long as they're there.
     stallTimer = setTimeout(function retry() {
       if (navigator.onLine === false) {
         stallTimer = setTimeout(retry, STALL_MS);
         return;
       }
+      if (held?.()) return countAgain();
       go();
     }, STALL_MS);
+  }
+
+  function countAgain() {
+    reloading = false;
+    remaining = COUNTDOWN_S;
+    paint();
+    timer = setInterval(tick, 1000);
   }
 
   function tick() {

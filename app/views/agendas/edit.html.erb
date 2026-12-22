@@ -27,6 +27,19 @@
       </label>
     </div>
 
+    <% household = current_user.chore_household %>
+    <% if can_own && household && !@agenda.managed_externally? %>
+      <div class="panel-settings panel-gap">
+        <label class="panel-setting">
+          <span class="panel-setting-text">
+            <span class="panel-setting-title">Household calendar<%= render "app_devices/info", label: "Household calendar", text: "Household chores set to show on the agenda go on this calendar. Personal ones go on each person's own." %></span>
+          </span>
+          <input type="checkbox" class="panel-switch" name="agenda[household]" data-agenda-setting
+            <%= "checked" if household.agenda_id == @agenda.id %>>
+        </label>
+      </div>
+    <% end %>
+
     <nav class="panel-settings panel-nav panel-gap">
       <a class="panel-nav-row" href="<%= agenda_people_path(@agenda) %>">People</a>
     </nav>

@@ -4098,6 +4098,7 @@
     setField("skip_if_done_within_days", "");
     setPillValue("show_on_today_view", "when_scheduled");
     setPillValue("hot_eligibility", "when_available");
+    setPillValue("show_on_agenda", "false");
     setPillValue("sharing_mode", "household");
     setPillValue("after_chore_when", "today");
     const oneOffCb = editForm.querySelector('[data-field="one_off"]');
@@ -4236,6 +4237,7 @@
     setPillValue("assigned_to_user_id", c.assigned_to_user_id || "");
     setPillValue("show_on_today_view", c.show_on_today_view || "when_scheduled");
     setPillValue("hot_eligibility", c.hot_eligibility || "when_available");
+    setPillValue("show_on_agenda", String(!!c.show_on_agenda));
     setCooldownSeconds(c.threshold_seconds || 0);
     setField("target_count", c.target_count || 1);
     setField("starts_on", c.starts_on || "");
@@ -4700,6 +4702,7 @@
         skip_if_done_within_days: getField("skip_if_done_within_days") || "",
         show_on_today_view: getField("show_on_today_view") || "when_scheduled",
         hot_eligibility: getField("hot_eligibility") || "when_available",
+        show_on_agenda: getField("show_on_agenda") === "true",
         sharing_mode: sharingMode,
         assigned_to_user_id: getField("assigned_to_user_id") || null,
         parent_chore_id: getField("parent_chore_id") || null,

@@ -1,66 +1,115 @@
 // The calendar on a wall tablet (/calendar) stays open for weeks and is never
 // navigated, so it never fetches its own page again. Like the hearth pages, it
 // asks which build a fresh page would carry whenever its socket connects (a
-// deploy restarts the server) or the screen comes back, and reloads into that
-// build when it differs from its own. Once per version per tab, so a reload
-// that still lands on the old page can't loop.
+// deploy restarts the server) or the screen comes back, and takes a build it
+// has never run, once.
 //
-// In the Calendar tablet app it also says when nobody has touched the screen
-// for a while, which is when the app installs an update of itself.
-import { checkForUpdate, reportIdleAfter } from "../support/hearth_app";
+// It never reloads out from under someone using it. A new build starts the wall
+// screens' countdown, which is held until the calendar is idle: untouched for
+// IDLE_MS, nothing open over it, and no edit still waiting to reach the server.
+// It then reloads only onto a page the server is already serving.
+//
+// In the Agenda tablet app the same idle is what lets the app install an
+// update of itself, which restarts it.
+import { checkForUpdate, setIdle } from "../support/hearth_app";
+import { initReloadCountdown, updateWanted } from "../pages/familiar/reload_countdown";
+import { pageReady } from "../pages/familiar/reload_preflight";
 
-(function () {
-  const RELOADED_KEY = "calendar-wall-reloaded-for";
-  const IDLE_AFTER = 2 * 60 * 1000;
+export const IDLE_MS = 2 * 60 * 1000;
+const CHECK_MS = 5000;
+const CALENDAR_MARKER = '<meta name="calendar-shell" content="ok">';
 
-  function page() {
-    return document.querySelector(".agenda-cal-page[data-version-url]");
-  }
+// Anything a person does with their hands. Scrolling isn't here: the calendar
+// scrolls itself to the current time.
+const ACTIVITY = ["pointerdown", "touchstart", "keydown", "wheel", "input"];
 
-  async function reloadIfDeployed() {
-    const el = page();
-    const mine = document.querySelector('meta[name="familiar-version"]')?.content;
-    if (!el || !mine) return;
+export function wallIdle({ now, lastTouchAt, modalOpen, pendingEdits, idleMs = IDLE_MS }) {
+  if (modalOpen || pendingEdits > 0) return false;
+  return now - lastTouchAt >= idleMs;
+}
 
-    let version = null;
-    try {
-      const res = await fetch(el.dataset.versionUrl, {
-        credentials: "same-origin",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      });
-      if (!res.ok) return;
-      version = (await res.json())?.version;
-    } catch (_) {
-      return;
-    }
-    if (!version || version === mine) return;
-
-    // A deploy is when a new tablet app is published too; the app checks for
-    // one and installs it once the screen is idle.
-    checkForUpdate();
-    if (sessionStorage.getItem(RELOADED_KEY) === version) return;
-    sessionStorage.setItem(RELOADED_KEY, version);
-    const url = new URL(window.location.href);
-    url.searchParams.set("_bust", String(Date.now()));
-    window.location.replace(url.toString());
-  }
-
-  function stripBuster() {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("_bust")) return;
-    url.searchParams.delete("_bust");
-    window.history.replaceState(window.history.state, "", url.toString());
-  }
-
+if (typeof document !== "undefined") {
   document.addEventListener("DOMContentLoaded", () => {
-    if (!page()) return;
-    stripBuster();
-    reportIdleAfter(IDLE_AFTER);
-    window.Monitor?.subscribe("calendar-wall", { connected: reloadIfDeployed });
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") reloadIfDeployed();
+    const page = document.querySelector(".agenda-cal-page[data-version-url]");
+    if (!page) return;
+
+    let lastTouchAt = Date.now();
+    let reportedIdle = null;
+
+    function idleNow() {
+      return wallIdle({
+        now:          Date.now(),
+        lastTouchAt,
+        modalOpen:    !!document.querySelector(".modal.shown"),
+        pendingEdits: window.AgendaMutationQueue?.loadQueue()?.length || 0,
+      });
+    }
+
+    function reportIdle() {
+      const idle = idleNow();
+      if (idle === reportedIdle) return;
+      reportedIdle = idle;
+      setIdle(idle);
+    }
+
+    ACTIVITY.forEach((type) => {
+      window.addEventListener(type, () => {
+        lastTouchAt = Date.now();
+        reportIdle();
+      }, { capture: true, passive: true });
     });
-    window.addEventListener("hearth:resume", reloadIfDeployed);
+    setInterval(reportIdle, CHECK_MS);
+    reportIdle();
+
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("_bust")) {
+      url.searchParams.delete("_bust");
+      window.history.replaceState(window.history.state, "", url.toString());
+    }
+
+    async function reload() {
+      const target = new URL(window.location.href);
+      target.searchParams.set("_bust", Date.now().toString(36));
+      if (!(await pageReady(target.toString(), fetch, CALENDAR_MARKER))) {
+        throw new Error("server not ready");
+      }
+      window.location.replace(target.toString());
+    }
+
+    const countdown = initReloadCountdown({
+      el:   document.querySelector("[data-reload-countdown]"),
+      reload,
+      held: () => !idleNow(),
+    });
+
+    async function checkDeploy() {
+      const mine = document.querySelector('meta[name="familiar-version"]')?.content;
+      if (!mine) return;
+
+      let version = null;
+      try {
+        const res = await fetch(page.dataset.versionUrl, {
+          credentials: "same-origin",
+          cache:       "no-store",
+          headers:     { Accept: "application/json" },
+        });
+        if (!res.ok) return;
+        version = (await res.json())?.version;
+      } catch (_) {
+        return;
+      }
+      if (!version || version === mine) return;
+
+      // A deploy is when a new tablet app is published too; the app checks for
+      // one and installs it once the screen is idle.
+      checkForUpdate();
+      if (updateWanted(version, mine)) countdown.start();
+    }
+
+    window.Monitor?.subscribe("calendar-wall", { connected: checkDeploy });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") checkDeploy();
+    });
+    window.addEventListener("hearth:resume", checkDeploy);
   });
-})();
+}

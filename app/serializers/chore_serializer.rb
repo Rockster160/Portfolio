@@ -119,6 +119,7 @@ class ChoreSerializer
       parent_chore_id:          chore.parent_chore_id,
       assigned_to_user_id:      chore.assigned_to_user_id,
       show_on_today_view:       chore.show_on_today_view,
+      show_on_agenda:           chore.show_on_agenda,
       hot_eligibility:          chore.hot_eligibility,
       starts_on:                chore.starts_on&.iso8601,
       recurrence:               chore.recurrence || {},
