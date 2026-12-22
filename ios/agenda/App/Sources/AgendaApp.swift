@@ -67,8 +67,10 @@ struct AgendaApp: App {
       Divider()
     }
     CommandGroup(after: .toolbar) {
-      Button("Reload Page") { model.reloadPage() }
+      Button("Reload Page") { model.reloadShowing() }
         .keyboardShortcut("r")
+      Button("Reload From Server") { model.reloadShowing(fromServer: true) }
+        .keyboardShortcut("r", modifiers: [.command, .shift])
     }
   }
   #endif
@@ -203,6 +205,21 @@ final class AppModel: ObservableObject {
 
   func reloadPage() {
     shell.load(shell.lastPath ?? Self.indexPath)
+  }
+
+  /// The page on screen asked for again, as a browser's reload, so the service worker fetches the
+  /// newest copy rather than answering with the kept one. The page switches views in place, so
+  /// only the web view knows which one is showing. With no page up yet, the last one loads.
+  func reloadShowing(fromServer: Bool = false) {
+    guard signedIn, !unreachable, shell.webView.url != nil else {
+      retry()
+      return
+    }
+    if fromServer {
+      shell.webView.reloadFromOrigin()
+    } else {
+      shell.webView.reload()
+    }
   }
 
   /// One of the calendar's pages, chosen from the Mac's menus.

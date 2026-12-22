@@ -157,6 +157,25 @@ module Familiar
 
     # Words about holding a button, and the ones that say the tap should stop
     # doing what it does.
+    # Words that set what a button does from now on rather than asking for
+    # something now: "btn 7 should flash ...", "program button 7 to ...",
+    # "when I hold button 7, ...".
+    PROGRAMMING_RX = /
+      \b(?:program|set|make)\s+(?:the\s+|my\s+)?(?:btn|button)\b |
+      \b(?:btn|button)\s*\#?\s*\d+\s+(?:should|will|is\s+to|to)\b |
+      \bwhen\s+(?:I\s+)?(?:press|hold|tap|click)\b
+    /ix
+
+    # A spell run now, in a turn that is programming a button, is a test
+    # nobody asked for: the light flashes or the door moves before the button
+    # is even saved. The button runs it when pressed.
+    def check_not_programming!(said)
+      return unless said.to_s.match?(PROGRAMMING_RX)
+
+      raise "they're setting what a button does from now on, so nothing runs now - save it to " \
+            "the button with set_command, and they press it to try it"
+    end
+
     HOLD_RX = /\b(?:hold|holds|holding|held|long[- ]?press)/i
     DROP_TAP_RX = /\b(?:instead|any ?more|no longer|stop)\b/i
 

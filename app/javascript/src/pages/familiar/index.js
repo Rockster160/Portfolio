@@ -82,8 +82,14 @@ function notesLabel(seconds) {
 }
 
 // Messages whose buttons are drawn by renderMessageButtons: each one's server
-// side settles its own presses (Familiar::MessageButtons, FeatureRequests, CallAsk).
-const BUTTON_TALENTS = ["familiar_message_buttons", "familiar_feature_request", "familiar_call_ask"];
+// side settles its own presses (Familiar::MessageButtons, FeatureRequests, CallAsk,
+// FeatureBuilder::QuestionCard).
+const BUTTON_TALENTS = [
+  "familiar_message_buttons",
+  "familiar_feature_request",
+  "familiar_call_ask",
+  "familiar_build_question",
+];
 
 // The hint under the Settings notifications button, by state. Four states, and
 // only two of them are a preference: `denied` and `unsupported` are the

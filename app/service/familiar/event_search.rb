@@ -158,11 +158,26 @@ module Familiar
       return "" unless data.is_a?(Hash)
 
       data.filter_map { |key, value|
+        parts = breakdown(value)
+        next "#{key}: #{parts}" if parts
         next if value.is_a?(Hash) || value.is_a?(Array)
         next if value.to_s.strip.blank? || value.to_s.length > DATA_VALUE_MAX
 
         "#{key} #{value}"
       }.join(", ")
+    end
+
+    # A small set of named whole numbers, like a meal's Items with each one's
+    # calories, is what an edit to that meal has to send back whole, so it
+    # is shown in brackets after its key. Coordinates are fractions, and stay
+    # out.
+    BREAKDOWN_MAX = 8
+
+    def breakdown(value)
+      return unless value.is_a?(Hash) && value.any? && value.length <= BREAKDOWN_MAX
+      return unless value.values.all? { |amount| amount.is_a?(Integer) || amount.to_s.match?(/\A\d+\z/) }
+
+      "(#{value.map { |item, amount| "#{item} #{amount}" }.join(", ")})"
     end
 
     def when_phrase(time, user)

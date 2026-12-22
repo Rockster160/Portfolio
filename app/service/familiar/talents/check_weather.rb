@@ -83,8 +83,11 @@ Familiar::Talents.register(
       reading:  summary,
       today:    today.strftime("%A %-d %B"),
       next_dry: dry ? "#{dry[:date].strftime("%A")} #{dry[:date].iso8601}" : "none this week",
+      # A weekday name alone let one reply say "tomorrow's the big one" and then
+      # "Tuesday looks the same" about the same day.
       days:     days.map { |day|
-        { day: day[:date].strftime("%A"), date: day[:date].iso8601 }.merge(
+        relative = { today => "today", today + 1 => "tomorrow" }[day[:date]]
+        { day: day[:date].strftime("%A"), date: day[:date].iso8601, when: relative }.compact.merge(
           day.slice(:high, :low, :rain, :sky, :notable).compact,
         )
       },

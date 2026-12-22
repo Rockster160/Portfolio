@@ -243,6 +243,24 @@ RSpec.describe "Feature Builder webhooks", type: :request do
       expect(build.user).to eq(user)
     end
 
+    it "takes a Claude Code prompt's choices along with its question, as buttons on the card" do
+      thread = user.conversations.create!(mode: :familiar, last_message_at: Time.current)
+      build.update!(conversation: thread)
+
+      params = {
+        waiting_at: Time.current.iso8601,
+        question:   "Do you want to proceed?",
+        choices:    ["Yes", "No"],
+      }
+      patch "/webhooks/familiar/builds/#{build.id}",
+        params:  params,
+        as:      :json,
+        headers: { "X-Mac-Agent-Secret" => "shh" }
+
+      card = thread.messages.order(:id).last
+      expect(card.metadata["buttons"].pluck("label")).to eq(["Yes", "No"])
+    end
+
     it "is turned away without the Mac's secret" do
       patch "/webhooks/familiar/builds/#{build.id}", params: { status: "failed" }, as: :json
 

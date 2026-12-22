@@ -531,6 +531,12 @@ module Familiar
         return resolve_failure(outcome[:error]) unless outcome[:ok]
         return resolve_failure("#{talent[:name]} returned nothing readable") unless outcome[:data].is_a?(Hash)
 
+        Familiar::Disambiguation.settle!(
+          conversation: ctx.conversation,
+          talent:       talent[:name],
+          payload:      payload,
+          since:        ctx.turn_began,
+        )
         # A revert descriptor is for Dispel, which dispatch has already handed it
         # to, and holds a whole row the model has no use for.
         outcome[:data].except(:revert, :reverts).merge(status: :answered, note: ANSWER_NOTE)
@@ -1699,7 +1705,12 @@ module Familiar
       # never put a checkbox in front of anyone.
       def read_talents
         @read_talents ||= {
-          ContextTalent::NAME    => ContextTalent.new(@user, @conversation, briefing: today_briefing?),
+          ContextTalent::NAME    => ContextTalent.new(
+            @user,
+            @conversation,
+            briefing: today_briefing?,
+            seeded:   self_initiated?.present?,
+          ),
           SummonsTalent::NAME    => SummonsTalent.new(@user, @conversation),
           ImageTalent::NAME      => ImageTalent.new(@user, @conversation),
           AttunementTalent::NAME => AttunementTalent.new(@user, @conversation),

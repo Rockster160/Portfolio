@@ -210,12 +210,18 @@ Familiar::Talents.register(
     # A command answering `false` is reporting that it didn't do the thing: a
     # car it couldn't read, a refusal, a call that failed. A lookup's `false` is
     # its reading, which RawOutput already leaves to the model.
-    failed = raw == false && !lookup
+    #
+    # A cast that raised returns nil, the same as a command with nothing to
+    # report, so the error Casting caught is the only sign it crashed. That is a
+    # failure for a lookup too: there is no reading to give.
+    crashed = (casting.ctx[:error] if casting.respond_to?(:ctx)).presence
+    failed  = crashed.present? || (raw == false && !lookup)
 
     # An answering talent never reaches ProposalBuilder, so it files its own trace
     # (see Familiar::ActivityChip). A declared lookup skips it: Familiar is about to
-    # speak the state itself, and a "Called X ✓" pill above that is noise.
-    if ctx.conversation && !lookup
+    # speak the state itself, and a "Called X ✓" pill above that is noise. A crash
+    # still gets one, since there is no state to speak.
+    if ctx.conversation && (!lookup || crashed)
       Familiar::ActivityChip.post!(
         conversation: ctx.conversation,
         user:         ctx.user,
@@ -224,7 +230,11 @@ Familiar::Talents.register(
         ok:           !failed,
         # What went out AND what came back. The prose above the chip is the
         # model's reading of the answer; this is the answer.
-        detail:       [sigil_args.map { |k, v| "#{k}: #{v}" }.join("\n").presence, answer.presence].compact.join("\n"),
+        detail:       [
+          sigil_args.map { |k, v| "#{k}: #{v}" }.join("\n").presence,
+          answer.presence,
+          crashed,
+        ].compact.join("\n"),
         payload:      sigil_args.merge("spell_name" => spell.name),
       )
     end
@@ -235,7 +245,10 @@ Familiar::Talents.register(
       spell_name: spell.name,
       answer:     answer,
       how:        (
-        if failed
+        if crashed
+          "It crashed partway through, so it may have done nothing or only part of it. Tell " \
+            "them plainly it failed, never that it's done, and don't ask them to try it to check."
+        elsif failed
           "It ran and reported that it did NOT work, so nothing happened. Tell them plainly it " \
             "didn't go through, never that it's done or on its way, and don't guess at why."
         elsif answer.blank?

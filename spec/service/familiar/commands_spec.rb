@@ -61,6 +61,26 @@ RSpec.describe Familiar::Commands do
     end
   end
 
+  describe "running a spell while a button is being programmed" do
+    let(:cast) { Familiar::Talents[:cast_spell] }
+
+    def guard(said)
+      cast[:guard].call({}, Familiar::TalentContext.new(user, said: said))
+    end
+
+    it "is refused, since the button runs it when pressed", :aggregate_failures do
+      expect { guard("btn 7 should flash my desk light blue") }.to raise_error(/press it to try it/)
+      expect { guard("Program button 9 to flash the desk light blue") }.to raise_error(/set_command/)
+      expect { guard("when I hold the hall button, turn on chill mode") }.to raise_error(/set_command/)
+    end
+
+    it "goes ahead when they want it to happen now", :aggregate_failures do
+      expect { guard("flash my desk light blue") }.not_to raise_error
+      expect { guard("turn on chill mode") }.not_to raise_error
+      expect { guard(nil) }.not_to raise_error
+    end
+  end
+
   describe "set_command" do
     it "saves the items in the crystal under the key's own spelling" do
       set!("hall button", [chill_item, ask_item])
@@ -185,6 +205,15 @@ RSpec.describe Familiar::Commands do
       expect(described_class.buttons(user)).to eq(["Btn#9", "Remote"])
       expect(described_class.button(user, "button 9")).to eq("Btn#9")
       expect(described_class.roster(user)).to include("button Btn#9 (nothing on it yet)")
+    end
+
+    it "names the press that runs the key in its summary, new key or existing", :aggregate_failures do
+      fresh = talent[:confirm].call({ key: "Button", items: JSON.generate([chill_item]), button: "button 9" }, ctx)
+      expect(fresh[:summary]).to eq("Set **Button** (pressing Btn#9)?")
+
+      program!("Button", [chill_item], button: "button 9")
+      again = talent[:confirm].call({ key: "Button", items: JSON.generate([chill_item]) }, ctx)
+      expect(again[:summary]).to eq("Set **Button** (pressing Btn#9)?")
     end
 
     it "makes a spell that runs the key on that button's press, and fills it", :aggregate_failures do

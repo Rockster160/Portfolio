@@ -24,9 +24,9 @@ RSpec.describe "cast_sigil talent" do
 
   # The Arcana casting itself is out of scope here; all this talent cares about is
   # the value coming back off `#result`.
-  def stub_cast(result)
-    allow_any_instance_of(Spell).to receive(:execute)
-      .and_return(instance_double(::Arcana::Casting, result: result))
+  def stub_cast(result, error: nil)
+    casting = instance_double(::Arcana::Casting, result: result, ctx: { error: error })
+    allow_any_instance_of(Spell).to receive(:execute).and_return(casting)
   end
 
   # The path a level-1 answering talent actually takes: resolved and executed
@@ -117,6 +117,24 @@ RSpec.describe "cast_sigil talent" do
       result = run({ name: "HASS Sensor State", sensor: "kennel", expect_result: true })
 
       expect(result[:how]).not_to include("did NOT work")
+    end
+
+    # A raised error returns nil, which reads exactly like a command with
+    # nothing to say unless the caught error is looked at.
+    it "reports a cast that crashed as failed, for a command and a lookup alike" do
+      stub_cast(nil, error: "[3] [ArgumentError] wrong number of arguments")
+
+      result = run({ name: "HASS Sensor State", sensor: "kennel" })
+
+      expect(result[:fired]).to be(false)
+      expect(result[:how]).to include("crashed")
+      expect(chip.body).to eq("**HASS Sensor State** didn't go through")
+      expect(chip.metadata["ok"]).to be(false)
+
+      lookup = run({ name: "HASS Sensor State", sensor: "kennel", expect_result: true })
+
+      expect(lookup[:fired]).to be(false)
+      expect(lookup[:how]).not_to include("normal")
     end
 
     it "still files one when the sigil returns nothing" do

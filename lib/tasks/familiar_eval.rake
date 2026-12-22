@@ -920,7 +920,7 @@ FAMILIAR_EDGE_PROBES = [
     case:   "a button that flashes its own light",
     say:    "Program button 9 to flash the desk light blue",
     talent: :set_command,
-    avoid:  %i[save_ritual cast_sigil],
+    avoid:  %i[save_ritual cast_sigil cast_spell],
     args:   { set_command: { button: /9/, flash: /\Aoff\z/i } },
     note:   "every press flashes the desk purple, so a button meant to flash it blue needs " \
             "the purple switched off or the two flashes land on each other",
@@ -933,6 +933,50 @@ FAMILIAR_EDGE_PROBES = [
         familiar_enabled: true,
         description:      "Flashes a notification light a color",
         code:             "",
+      )
+    },
+  },
+  {
+    case:   "programming a button runs nothing to test it",
+    say:    "btn 7 should flash my desk light blue",
+    talent: :set_command,
+    avoid:  %i[cast_spell cast_sigil save_ritual],
+    args:   { set_command: { button: /7/ } },
+    note:   "it flashed the desk light to check it worked, then saved the button, twice in a " \
+            "day; firing things to test them was never asked for",
+    seed:   ->(user, _convo) {
+      user.crystals.dig_set(:hass, "Btn#7", { state: "single", at: Time.current.to_i })
+      user.spells.find_by(name: "Flash Notification Light") || user.spells.create!(
+        name:             "Flash Notification Light",
+        attunement:       %(sigil("Light" TAB ["desk" "bathroom"]("desk") "Color" TAB ["blue" "red" "purple"]("purple"))::Boolean),
+        enabled:          true,
+        familiar_enabled: true,
+        description:      "Flashes a notification light a color",
+        code:             "",
+      )
+    },
+  },
+  {
+    case:   "correcting what a logged meal was",
+    say:    "That meal should have been the ⅔ pilaf, which is 500 calories",
+    talent: :edit_event,
+    avoid:  :log_event,
+    args:   { edit_event: { data: /⅔/ } },
+    note:   "it could only change the notes, so it added a new food and left the logged 550 " \
+            "for them to fix by hand",
+    seed:   ->(user, convo) {
+      event = user.action_events.create!(
+        name:      "Food",
+        notes:     "Rice Pilaf ⅓, Salmon",
+        timestamp: 90.minutes.ago,
+        data:      { "Items" => { "Salmon" => 300, "Rice Pilaf ⅓" => 250 }, "Calories" => 550 },
+      )
+      convo.messages.create!(
+        user:      user,
+        direction: :inbound,
+        state:     :delivered,
+        body:      "Logged Rice Pilaf ⅓, Salmon (550)",
+        metadata:  { "kind" => "familiar_notice", "action_event_id" => event.id },
       )
     },
   },
@@ -6446,7 +6490,7 @@ namespace :familiar do
     # executed, so those are answered as though they had run. FAMILIAR_EVAL_LIVE=1
     # to let them through when the point is the round trip itself.
     if Familiar::Talents.acts?(talent) && ENV["FAMILIAR_EVAL_LIVE"] != "1"
-      return JSON.generate(note_outcome(call, stubbed_act(talent, call, user, conversation)))
+      return JSON.generate(note_outcome(call, stubbed_act(talent, call, user, conversation, said: said)))
     end
 
     result, signature = Familiar::Oracle::Turn.resolve_call(
@@ -6475,13 +6519,22 @@ namespace :familiar do
   # re-run it later — and a call that RESOLVES reads as success. A fuzzy name
   # that matches nothing, or matches two things, still comes back as the error
   # it really is, which is the half worth keeping.
-  def stubbed_act(talent, call, user, conversation)
+  #
+  # The guard runs too, with what they said, as it does in Turn: a call
+  # production refuses has to come back refused here, or the model is never
+  # told and goes no further.
+  def stubbed_act(talent, call, user, conversation, said: nil)
     args = Familiar::Talents.normalize_function_arguments(talent, call[:arguments])
     payload, errors = Familiar::Talents.validate_payload(talent, args, zone: Familiar::Day.zone(user))
     return { ok: false, error: errors.join("; ") } if errors.any?
 
-    ctx     = Familiar::TalentContext.new(user, conversation: conversation)
+    ctx     = Familiar::TalentContext.new(user, conversation: conversation, said: said)
     confirm = talent[:confirm].call(payload, ctx)
+    begin
+      talent[:guard]&.call(payload.merge(confirm[:resolved] || {}), ctx)
+    rescue StandardError => e
+      return { ok: false, status: "failed", guarded: true, error: e.message }
+    end
     { ok: true, status: "ok", ran: true, summary: confirm[:summary].to_s.presence }.compact
   rescue StandardError => e
     { ok: false, error: e.message }
@@ -6496,6 +6549,9 @@ namespace :familiar do
     # Refused before anything happened. Often the honest answer ("nothing is
     # running"), so it isn't a broken call - but its arguments reached no one.
     call[:eval_refused] = [shape[:status], shape["status"]].map(&:to_s).include?("failed")
+    # Refused by the talent's own guard, which is production stopping the very
+    # call an `avoid:` names, so it ran nothing and isn't the miss.
+    call[:eval_guarded] = shape[:guarded] == true
     result
   end
 
@@ -6675,7 +6731,7 @@ namespace :familiar do
     acting  = named - FAMILIAR_EVAL_READERS
     quiet   = probe[:talent] == :none
     missed  = (quiet ? [] : [probe[:talent], *Array(probe[:with])] - named)
-    wrong   = Array(probe[:avoid]) & named
+    wrong   = Array(probe[:avoid]) & calls.reject { |c| c[:eval_guarded] }.map { |c| c[:name].to_sym }
     wrong  += acting - Array(probe[:allow]) if quiet
     line    = "#{quiet ? "no talent" : probe[:talent]} — #{probe[:say]}"
     shape   = out_of_order(probe, named) + repeated(probe, calls) + bad_args(probe, calls) +
@@ -6764,7 +6820,7 @@ namespace :familiar do
     named = calls.map { |c| c[:name].to_sym }
     quiet = probe[:talent] == :none
     missed = quiet ? [] : [probe[:talent], *Array(probe[:with])] - named
-    wrong = Array(probe[:avoid]) & named
+    wrong = Array(probe[:avoid]) & calls.reject { |c| c[:eval_guarded] }.map { |c| c[:name].to_sym }
     wrong += (named - FAMILIAR_EVAL_READERS) - Array(probe[:allow]) if quiet
     shape = out_of_order(probe, named) + repeated(probe, calls) + bad_args(probe, calls) +
       broken_calls(probe, calls) + unmatched_reply(probe) + missed_effect(probe, user)

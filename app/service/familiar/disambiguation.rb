@@ -75,6 +75,28 @@ module Familiar
       false
     end
 
+    # A later try in the same turn went through for one of the records a
+    # pick offered, or for the name it was asked about, so the question is
+    # answered and its card is put away. A call for some other record leaves
+    # it up.
+    def settle!(conversation:, talent:, payload:, since:)
+      return if conversation.nil? || since.nil?
+
+      picks = ConversationAction.pending.where(conversation: conversation, talent_name: TALENT_NAME)
+      picks = picks.where(created_at: since..)
+      picks.each { |pick|
+        input = pick.talent_input.to_h
+        next unless input["talent"].to_s == talent.to_s
+
+        given   = payload.to_h.with_indifferent_access[input["arg"]].to_s.strip.downcase
+        offered = Array(pick.buttons).map { |button| button["value"].to_s.strip.downcase }
+        asked   = input.dig("payload", input["arg"]).to_s.strip.downcase
+        pick.dismiss! if given.present? && (offered.include?(given) || given == asked)
+      }
+    rescue StandardError => e
+      Familiar::Errors.report(section: "disambiguation.settle", exception: e, user: conversation&.user)
+    end
+
     def buttons_for(options)
       options.each_with_index.map { |option, i|
         {

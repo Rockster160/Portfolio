@@ -199,7 +199,8 @@ module FeatureBuilder
 
   # `waiting_at` isn't kept: it's the Mini saying a turn just ended with
   # nothing announced in it, so the session is waiting on an answer.
-  # `question` comes with it: the last thing that turn said.
+  # `question` comes with it: the last thing that turn said. `choices` come
+  # with a prompt of Claude Code's own, and are buttons on its card, not kept.
   MINI_FIELDS = %w[
     status
     branch
@@ -211,6 +212,7 @@ module FeatureBuilder
     planned_at
     waiting_at
     question
+    choices
     closed_reason
     rereview
   ].freeze
@@ -241,6 +243,7 @@ module FeatureBuilder
 
     waiting = attributes.delete("waiting_at").present?
     question = attributes.delete("question")
+    choices = Array(attributes.delete("choices"))
     if question
       attributes.merge!("question" => question.first(QUESTION_LIMIT), "asked_at" => Time.current)
     elsif waiting && build.kind_quick?
@@ -254,7 +257,7 @@ module FeatureBuilder
     build.update!(attributes)
     repaint!(build)
     announce_pr!(build) if announce_pr
-    announce_waiting!(build) if waiting && !announce_pr
+    announce_waiting!(build, choices: choices) if waiting && !announce_pr
     MergeQueue.enqueue!(build) if announce_pr
     # Handed the merge, it stopped without merging, closing or asking for a
     # review: whatever it said is for the owner, and it needs approving again.
@@ -409,18 +412,26 @@ module FeatureBuilder
     })
   end
 
-  def announce_waiting!(build)
+  def announce_waiting!(build, choices: [])
     return if build.status_finished? || build.status_failed?
     return announce_answer!(build) if build.kind_quick?
 
-    step = (
-      if build.question.present?
-        "Asking, reply to this to answer:\n#{build.question}"
-      else
-        "Waiting on you"
-      end
+    push_title = "Waiting on you: #{build.full_title}"
+    if build.question.blank?
+      return announce!(build, waiting_card(build, "Waiting on you"), push_title)
+    end
+
+    step = "Asking, reply to this to answer:\n#{build.question}"
+    buttons = QuestionCard.buttons(choices).any?
+    message = announce!(
+      build,
+      waiting_card(build, step),
+      push_title,
+      metadata: { QuestionCard::MARK => true },
+      push:     !buttons,
     )
-    announce!(build, waiting_card(build, step), "Waiting on you: #{build.full_title}")
+    QuestionCard.attach!(message, build, choices, push_title: push_title) if message && buttons
+    message
   end
 
   # A `/q` turn's last message is its answer, so that is the step, word for
@@ -453,7 +464,7 @@ module FeatureBuilder
     scope.where(status: [:pending, :approved, :failed]).order(:created_at).last
   end
 
-  def announce!(build, text, push_title)
+  def announce!(build, text, push_title, metadata: {}, push: true)
     target = build.conversation
     target = Conversation.for_self_initiated(build.user) if target.nil? || target.archived?
     return if target.nil?
@@ -462,8 +473,13 @@ module FeatureBuilder
       user:         build.user,
       conversation: target,
       text:         text,
-      metadata:     { "kind" => "system", "source" => "feature_builder", "feature_build_id" => build.id },
+      metadata:     {
+        "kind"             => "system",
+        "source"           => "feature_builder",
+        "feature_build_id" => build.id,
+      }.merge(metadata.stringify_keys),
       push_title:   push_title,
+      push:         push,
     )
   end
 
@@ -525,11 +541,14 @@ module FeatureBuilder
 
   # Types `text` into the build's session as its owner's next message, with
   # `images` ({filename, content_type, url}) downloaded on the Mini and listed
-  # under it. False when the Mini didn't take it, and the question stays open.
+  # under it. `choice` is the number of one of a Claude Code prompt's choices
+  # instead, which the Mini presses rather than typing anything. False when
+  # the Mini didn't take it, and the question stays open.
   # rubocop:disable Naming/PredicateMethod -- these send; the boolean is whether it got there
-  def answer!(build, text, images: [])
+  def answer!(build, text, images: [], choice: nil)
     fields = { build_id: build.id, text: text.to_s }
     fields[:attachments] = images if images.any?
+    fields[:choice] = choice.to_i if choice
     return false unless MacAgent.builder(:message, **fields)
 
     build.update!(question: nil, asked_at: nil)

@@ -11,6 +11,12 @@ module AppDevices
     # iOS shows at most this many actions under a notification.
     MAX = 4
     SINGLE_TAP_SUMMONS_TYPES = %w[choices select chips scale checkbox].freeze
+    # Cards whose buttons are pressed by id (AppDevices::Answer::BUTTON_HANDLERS).
+    BY_ID = [
+      Familiar::MessageButtons::TALENT_NAME,
+      Familiar::CallAsk::TALENT_NAME,
+      FeatureBuilder::QuestionCard::TALENT_NAME,
+    ].freeze
 
     def for_message(message)
       meta = message.metadata.is_a?(Hash) ? message.metadata : {}
@@ -20,7 +26,7 @@ module AppDevices
       buttons = Array(meta["buttons"]).first(MAX)
       return {} if buttons.empty?
 
-      by_id = [Familiar::MessageButtons::TALENT_NAME, Familiar::CallAsk::TALENT_NAME].include?(meta["talent_name"])
+      by_id = BY_ID.include?(meta["talent_name"])
       return {} unless by_id || meta["kind"] == "action-request"
 
       actions = buttons.map { |button|

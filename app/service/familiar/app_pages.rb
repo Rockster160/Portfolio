@@ -37,6 +37,8 @@ module Familiar
       { name: :spells,         path: "/arcana",          feature: :arcana,     about: "Arcana spells - the editor" },
       { name: :arcana_logs,    path: "/arcana/logs",     feature: :arcana,     about: "Recent Arcana spell casts" },
       { name: :briefing,       path: "/app/briefing",    about: "What their Today briefing includes, and their own prompt added to every one" },
+      { name: :kitchen,        path: "/kitchen",          subdomain: :familiar, about: "The kitchen screen - quick timers, recipes and its buttons" },
+      { name: :kitchen_manage, path: "/kitchen/settings", subdomain: :familiar, about: "Managing the kitchen screen - what it shows and its buttons" },
       { name: :system,         path: "/system",          about: "System dashboards - connections, GPT spend, Sidekiq, PgHero", owner_only: true },
     ].freeze
 
@@ -48,11 +50,15 @@ module Familiar
       # owner-only one: the talent and the context section behind it are already
       # gone, so a link to it is an invitation to a page that can only be empty.
       pages = pages.reject { |page| page[:feature] && !Familiar::Features.enabled?(user, page[:feature]) }
-      pages.map { |page| { name: page[:name], url: url_for(page[:path]), about: page[:about] } }
+      pages.map { |page|
+        { name: page[:name], url: url_for(page[:path], subdomain: page[:subdomain]), about: page[:about] }
+      }
     end
 
-    def url_for(path)
-      "#{host}#{path}"
+    # A page routed only on the Familiar's own host (the kitchen) 404s on the
+    # main one, so it carries its subdomain.
+    def url_for(path, subdomain: nil)
+      "#{host(subdomain:)}#{path}"
     end
 
     def owner?(user)
@@ -64,12 +70,12 @@ module Familiar
     # Built from the same options the mailers and URL helpers use, so this
     # tracks the environment rather than hardcoding a domain that would be
     # wrong in development.
-    def host
+    def host(subdomain: nil)
       opts = Rails.application.routes.default_url_options
       protocol = opts[:protocol].presence || "https://"
       protocol = "#{protocol}://" unless protocol.include?("//")
       port = (":#{opts[:port]}" if opts[:port].present?)
-      "#{protocol}#{opts[:host] || "ardesian.com"}#{port}"
+      "#{protocol}#{"#{subdomain}." if subdomain}#{opts[:host] || "ardesian.com"}#{port}"
     end
   end
 end

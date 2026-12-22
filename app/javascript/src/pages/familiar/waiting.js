@@ -18,7 +18,7 @@ const SETTLE_MS = 400;
 
 export function carriesQuestion(message) {
   const meta = message?.metadata || {};
-  return Boolean(meta.action_request_id) || CARD_KINDS.has(meta.kind);
+  return Boolean(meta.action_request_id || meta.build_question) || CARD_KINDS.has(meta.kind);
 }
 
 export function waitingLabel(count) {

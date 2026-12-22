@@ -30,6 +30,16 @@ RSpec.describe Familiar::AppPages do
     end
   end
 
+  # The kitchen is routed on the Familiar's host only, so a link on the main
+  # host would 404.
+  it "links the kitchen pages on the Familiar's own host" do
+    pages = described_class.for_user(other).index_by { |page| page[:name] }
+
+    expect(URI.parse(pages[:kitchen_manage][:url]).host).to start_with("familiar.")
+    expect(pages[:kitchen_manage][:url]).to end_with("/kitchen/settings")
+    expect(URI.parse(pages[:links][:url]).host).not_to start_with("familiar.")
+  end
+
   # /system is behind MeConstraint. Offering it to someone who'd be bounced is
   # worse than not mentioning it, because they can see it and can't use it.
   it "offers system dashboards to the owner only, and nothing to nobody", :aggregate_failures do

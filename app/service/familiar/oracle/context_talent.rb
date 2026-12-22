@@ -205,10 +205,14 @@ module Familiar
         }
       end
 
-      def initialize(user, conversation, briefing: false)
+      # `seeded` is a turn nobody typed: a reminder or a spell set it off with
+      # one job to do. It gets the briefing's cut of the reminders, since a
+      # standing nudge in front of it reads as something to answer too.
+      def initialize(user, conversation, briefing: false, seeded: false)
         @user         = user
         @conversation = conversation
         @briefing     = briefing
+        @seeded       = seeded
         @served       = {}
       end
 
@@ -283,7 +287,7 @@ module Familiar
         payload
       end
 
-      # The standing daily nudges, on a briefing turn only.
+      # The standing daily nudges, on a briefing or seeded turn only.
       #
       # Every-day reminders fill a briefing with text that carries nothing: a
       # reminder that goes off every single day is the shape of an
@@ -305,7 +309,7 @@ module Familiar
       # A weekly or monthly one is exactly the thing somebody doesn't have top
       # of mind, which is what makes it worth a line.
       def without_routine_reminders(payload)
-        return payload unless @briefing
+        return payload unless @briefing || @seeded
         return payload unless payload[:upcoming_reminders].is_a?(Array)
 
         kept = payload[:upcoming_reminders].reject { |r|
@@ -317,7 +321,7 @@ module Familiar
         payload
       end
 
-      # Reminders belonging to another day, on a briefing turn only.
+      # Reminders belonging to another day, on a briefing or seeded turn only.
       #
       # `upcoming_reminders` runs a 48-hour window and stamps each row "%a %-I:%M
       # %p" - so tomorrow's arrives as "Fri 10:00 AM" and there is nothing in it
@@ -334,7 +338,7 @@ module Familiar
       # read out. Briefing only - "what have I got coming up" is a question about
       # the window, and everywhere else keeps all 48 hours.
       def without_other_days(payload)
-        return payload unless @briefing
+        return payload unless @briefing || @seeded
         return payload unless payload[:upcoming_reminders].is_a?(Array)
 
         payload.merge(upcoming_reminders: payload[:upcoming_reminders].reject { |r| r[:not_today] })

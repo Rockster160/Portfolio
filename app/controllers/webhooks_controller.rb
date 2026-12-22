@@ -632,7 +632,8 @@ class WebhooksController < ApplicationController
     build = FeatureBuild.find_by(id: params[:id])
     return head :not_found if build.nil?
 
-    FeatureBuilder.update_from_mini!(build, params.permit(*FeatureBuilder::MINI_FIELDS).to_h)
+    fields = params.permit(*FeatureBuilder::MINI_FIELDS, choices: []).to_h
+    FeatureBuilder.update_from_mini!(build, fields)
     render json: { ok: true, status: build.status }
   end
 

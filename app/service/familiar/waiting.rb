@@ -33,6 +33,7 @@ module Familiar
     def messages(user)
       threads = open_threads(user)
       found = questions(user, threads) + scripts(user, threads) + drafts(user, threads)
+      found += builds(user, threads)
       found.uniq(&:id).sort_by { |message| [message.created_at, message.id] }
     end
 
@@ -83,6 +84,14 @@ module Familiar
       cards(user.spell_drafts.status_proposed, ::Scribe::Card, threads)
     end
 
+    # A build's question is a system message, with buttons only when it's one
+    # of Claude Code's own prompts: it waits for as long as the build is asking.
+    def builds(user, threads)
+      ::FeatureBuilder.asking(user).filter_map { |build|
+        ::FeatureBuilder::QuestionCard.open_card(build, threads: threads)
+      }
+    end
+
     # The newest card for each record; an earlier one only points down to it.
     def cards(records, card, threads)
       records.filter_map { |record|
@@ -93,12 +102,14 @@ module Familiar
     # ---- the screen ----------------------------------------------------------
 
     # The action to dismiss for a card with no way of its own to say no. A
-    # request card draws its own × (or a Deny), a call has Not now, and most
-    # forms carry a Skip that does more than put the card away.
+    # request card draws its own × (or a Deny), a call has Not now, a build
+    # stays stopped until its question is answered, and most forms carry a Skip
+    # that does more than put the card away.
     def skip_id(message)
       meta = message.metadata.to_h
       return nil if meta["action_request_id"].blank? || meta["kind"] == REQUEST
       return nil if meta["talent_name"] == ::Familiar::CallAsk::TALENT_NAME
+      return nil if meta["talent_name"] == ::FeatureBuilder::QuestionCard::TALENT_NAME
       return nil if Array(meta.dig("form", "actions")).any? { |action| action["key"].to_s == "skip" }
 
       meta["action_request_id"]

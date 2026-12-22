@@ -51,6 +51,44 @@ RSpec.describe Familiar::Disambiguation do
     end
   end
 
+  # The model asked which Paint Supplies, then printed the right one itself on
+  # a second try; the question stayed up until it was dismissed by hand.
+  describe "a later try in the same turn that goes through" do
+    let(:began) { 1.minute.ago }
+
+    def pick!(name, codes=["#CSJ6", "#GJPS"])
+      ConversationAction.create_request!(
+        user:         user,
+        conversation: conversation,
+        kind:         :question,
+        talent_name:  described_class::TALENT_NAME,
+        title:        "Which one?",
+        body:         "Which one?",
+        buttons:      described_class.buttons_for(codes.map { |code| { label: name, value: code } }),
+        talent_input: { "talent" => "print_label", "arg" => "name", "payload" => { "name" => name } },
+      )
+    end
+
+    it "puts the question away when it was for one of the records it offered", :aggregate_failures do
+      paint = pick!("Paint Supplies")
+      photo = pick!("Photo Books", ["#TQPZ", "#TQPA"])
+
+      described_class.settle!(conversation: conversation, talent: :print_label, payload: { name: "#GJPS" }, since: began)
+
+      expect(paint.reload).to be_aborted
+      expect(photo.reload).to be_pending
+    end
+
+    it "leaves it for a different talent, or one asked before this turn" do
+      paint = pick!("Paint Supplies")
+
+      described_class.settle!(conversation: conversation, talent: :edit_inventory_item, payload: { name: "#GJPS" }, since: began)
+      described_class.settle!(conversation: conversation, talent: :print_label, payload: { name: "#GJPS" }, since: 1.second.from_now)
+
+      expect(paint.reload).to be_pending
+    end
+  end
+
   it "offers the one candidate as a button rather than making them retype it" do
     chore!("Light Load Dishes")
     resolve(:complete_chore, { chore: "load dishwasher" })

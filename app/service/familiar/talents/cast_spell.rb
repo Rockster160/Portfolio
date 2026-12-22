@@ -188,6 +188,7 @@ Familiar::Talents.register(
     lookup = ActiveModel::Type::Boolean.new.cast(payload[:expect_result])
     { summary: fired[:summary], resolved: resolved.merge(kind: :invocation, expect_result: lookup) }
   },
+  guard:            ->(_payload, ctx) { Familiar::Commands.check_not_programming!(ctx.said) },
   label:            ->(payload, ctx) {
     talent = payload[:kind].to_s == "invocation" ? :invoke_spell : :cast_sigil
     Familiar::Talents[talent][:label].call(payload, ctx)

@@ -182,6 +182,13 @@ RSpec.describe Familiar::EventSearch do
 
         expect(described_class.data_phrase(event)).to eq("status success")
       end
+
+      it "shows a meal's items with their calories, since an edit sends them back whole" do
+        event = event!("Food", notes: "Rice Pilaf ⅓, Salmon")
+        event.update!(data: { Items: { "Salmon" => 300, "Rice Pilaf ⅓" => 250 }, Calories: 550 })
+
+        expect(described_class.data_phrase(event)).to eq("Items: (Salmon 300, Rice Pilaf ⅓ 250), Calories 550")
+      end
     end
   end
 

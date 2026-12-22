@@ -131,6 +131,7 @@ class ConversationAction < ApplicationRecord
     Familiar::MessageButtons::TALENT_NAME,
     Familiar::FeatureRequests::TALENT_NAME,
     Familiar::CallAsk::TALENT_NAME,
+    FeatureBuilder::QuestionCard::TALENT_NAME,
   ].freeze
 
   def dismissable?

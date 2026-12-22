@@ -135,6 +135,41 @@ RSpec.describe "Conversation action cards", type: :request do
     end
   end
 
+  # A choice under a Claude Code prompt a build stopped on is pressed on the Mini.
+  describe "a build's prompt card" do
+    let(:thread) {
+      user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)
+    }
+    let(:build) {
+      allow(FeatureBuildStartWorker).to receive(:perform_async)
+      message = FeatureBuilder.start!(user: user, conversation: thread, text: "add dark mode")
+      FeatureBuild.find(message.metadata["feature_build_id"])
+    }
+    let(:card) { thread.messages.order(:id).last }
+
+    before do
+      FeatureBuilder.update_from_mini!(build, {
+        "waiting_at" => Time.current.iso8601,
+        "question"   => "Bash command\n\nDo you want to proceed?",
+        "choices"    => ["Yes", "No, and tell Claude what to do differently"],
+      })
+      sign_in(user)
+    end
+
+    it "sends the choice's number to the Mini and settles the card", :aggregate_failures do
+      pressed = stub_request(:post, %r{/familiar/builder\z}).with(
+        body: hash_including("build_id" => build.id, "choice" => 2),
+      ).to_return(status: 200, body: "{}")
+
+      respond!(card.metadata["action_request_id"], 2)
+
+      expect(response).to have_http_status(:ok)
+      expect(pressed).to have_been_requested
+      expect(card.reload.metadata).to include("action_state" => "decided")
+      expect(build.reload.question).to be_nil
+    end
+  end
+
   describe "the card itself" do
     let(:conversation) {
       user.conversations.create!(mode: :familiar, name: "Byte", last_message_at: Time.current)

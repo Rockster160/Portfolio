@@ -6,8 +6,9 @@ module AppDevices
 
     # Messages whose buttons are pressed by id and settled by their own code.
     BUTTON_HANDLERS = {
-      ::Familiar::MessageButtons::TALENT_NAME => ::Familiar::MessageButtons,
-      ::Familiar::CallAsk::TALENT_NAME        => ::Familiar::CallAsk,
+      ::Familiar::MessageButtons::TALENT_NAME     => ::Familiar::MessageButtons,
+      ::Familiar::CallAsk::TALENT_NAME            => ::Familiar::CallAsk,
+      ::FeatureBuilder::QuestionCard::TALENT_NAME => ::FeatureBuilder::QuestionCard,
     }.freeze
 
     def call(user:, data:)

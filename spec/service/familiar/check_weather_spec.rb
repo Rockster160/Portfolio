@@ -46,6 +46,18 @@ RSpec.describe "check_weather talent" do
     expect(days.first).to include(high: 36, low: 27, rain: 60, sky: "Snow")
   end
 
+  it "marks which day is today and which is tomorrow" do
+    today = Familiar::Day.today(user)
+    allow(WeatherService).to receive_messages(
+      summary:   "currently 38°F, snow.",
+      week_days: [today, today + 1, today + 2].map { |date| { date: date, high: 40, low: 30, rain: 0, sky: "Clear" } },
+    )
+
+    days = read({})[:days]
+
+    expect(days.pluck(:when)).to eq(["today", "tomorrow", nil])
+  end
+
   # Read off the list, a reply offered "Friday morning before the rain" for a
   # Friday it had just called 100% rain, and a Sunday that was snow.
   it "names the first day from today that is dry" do

@@ -1161,6 +1161,11 @@ class FamiliarController < ApplicationController
     # How to listen to a call the Mac noticed: the answer goes back to it.
     return respond_familiar_message_buttons(action, Familiar::CallAsk) if action.talent_name == Familiar::CallAsk::TALENT_NAME
 
+    # A choice on a Claude Code prompt a build stopped on: the Mini presses it.
+    if action.talent_name == FeatureBuilder::QuestionCard::TALENT_NAME
+      return respond_familiar_message_buttons(action, FeatureBuilder::QuestionCard)
+    end
+
     return head(:conflict) unless action.pending?
 
     value = params[:value]

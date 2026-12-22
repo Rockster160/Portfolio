@@ -394,6 +394,15 @@ RSpec.describe Familiar::Oracle::ContextTalent do
           "Do Dishes.", "Stand up and stretch.", "Water the ferns.", "Call the vet back."
         )
       end
+
+      # A reminder's own prompt ringing at 9 with another daily nudge rung the
+      # same minute: the reply did both jobs, then read out the day.
+      it "leaves them out of a turn a reminder set off as well" do
+        seeded = described_class.new(user, convo, seeded: true)
+
+        expect(reminder_bodies(seeded)).not_to include("Do Dishes.", "Stand up and stretch.")
+        expect(reminder_bodies(seeded)).to include("Water the ferns.", "Call the vet back.")
+      end
     end
 
     # Prod 3954: "a very open day ahead, with nothing pressing" at 8:30, with

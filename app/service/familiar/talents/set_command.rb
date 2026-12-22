@@ -1,7 +1,8 @@
 Familiar::Talents.register(
   name:        :set_command,
-  summary:     "\"Set <button> to <something>\", \"program button 9 to ...\", \"when I say X, do Y\": " \
-               "choose what one of their buttons, phrases or automations does when it runs.",
+  summary:     "\"Set <button> to <something>\", \"btn 9 should ...\", \"program button 9 to ...\", " \
+               "\"when I say X, do Y\": choose what one of their buttons, phrases or automations " \
+               "does from now on, each time it runs. Saving it runs nothing.",
   roster:      ->(user) { Familiar::Commands.roster(user) },
   description: <<~TXT,
     Some of their automations leave a key for you to fill: the spell calls
@@ -18,6 +19,11 @@ Familiar::Talents.register(
     that have been pressed are listed after the summary as "button <name>":
     "button 9" is the one named Btn#9. A button not listed has never been
     pressed, and has to be pressed once before it can be set.
+
+    **Saving is the whole job.** Nothing on the key runs until the button is
+    pressed or the words are said, and that is how they try it. Don't run any
+    of the items now to check them: it moves or switches real things nobody
+    asked to have done yet. The reply says what's set and what to press.
 
     `items` is a JSON array, in order, of `{"talent_name": "...", "payload": {...}}`
     exactly as `save_ritual` takes steps. Build it from their real spells and
@@ -146,8 +152,12 @@ Familiar::Talents.register(
       raise "the press flash belongs to a button, and #{key} doesn't run from one" if device.nil?
     end
     retire = Familiar::Commands.made_spell(ctx.user, key) if items.empty?
+    # Several keys can share a name like "Button", so the summary says what
+    # runs it; it is the line the model reads back when asked what it set.
+    runs_on = attunement || Familiar::Commands.slots(ctx.user).to_h[key]
+    trigger = Familiar::Commands.invocation_phrase(runs_on.to_s) if runs_on
     {
-      summary:  "#{retire ? "Clear" : "Set"} **#{key}**?",
+      summary:  "#{retire ? "Clear" : "Set"} **#{key}**#{" (#{trigger})" if trigger}?",
       resolved: {
         key:            key,
         items:          items,

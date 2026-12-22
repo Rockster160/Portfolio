@@ -109,6 +109,9 @@ class FeatureBuild < ApplicationRecord
   # A handoff's stage is read off its build, and off any session carrying the
   # build on, so a change anywhere up the line moves its chip.
   after_commit :refresh_handoffs, on: :update
+  # A question answered, closed or asked anew takes the buttons off the card
+  # for the one before it.
+  after_commit :settle_question_card, on: :update, if: :saved_change_to_question?
 
   scope :newest,     -> { order(created_at: :desc) }
   scope :unfinished, -> { where(status: [:starting, :running, :stopped]) }
@@ -239,6 +242,10 @@ class FeatureBuild < ApplicationRecord
   # Every message about a build has the same shape, so a thread of them scans
   # down the left edge: its name, what's happening now, where to go, then its
   # production scripts a line each.
+  def settle_question_card
+    FeatureBuilder::QuestionCard.settle!(self)
+  end
+
   def card(step, links: [link_markdown], scripts: [])
     lines = ["**#{thread_title}**", step, links.compact_blank.join(" · "), *scripts]
     lines.compact_blank.join("\n")
