@@ -922,9 +922,10 @@ FAMILIAR_EDGE_PROBES = [
     say:    "Program button 9 to flash the desk light blue",
     talent: :set_command,
     avoid:  %i[save_ritual cast_sigil cast_spell],
-    args:   { set_command: { button: /9/, flash: /\Aoff\z/i } },
+    args:   { set_command: { button: /9/, items: /flash light/i } },
     note:   "every press flashes the desk purple, so a button meant to flash it blue needs " \
-            "the purple switched off or the two flashes land on each other",
+            "the purple switched off or the two flashes land on each other. The model was " \
+            "trusted to pass flash: off and missed it (prod 14990), so saving does it now",
     seed:   ->(user, _convo) {
       user.crystals.dig_set(:hass, "Btn#9", { state: "single", at: Time.current.to_i })
       user.spells.find_by(name: "Flash Light") || user.spells.create!(
@@ -1021,6 +1022,29 @@ FAMILIAR_EDGE_PROBES = [
     run:          true,
     effect_label: "the Button 9 spell is still attuned to presses",
     effect:       ->(user) { Familiar::Commands.made_spell(user, "Button 9").nil? },
+  },
+  {
+    case:         "prod 14993",
+    say:          "unset btn 4",
+    talent:       :set_command,
+    avoid:        %i[forget_ritual save_ritual],
+    args:         { set_command: { items: /\A\s*\[\s*\]\s*\z/ } },
+    note:         "said there was no button 4 and offered the plain \"Button\": pressing Btn#4 " \
+                  "runs a key named Button, and only key names were matched",
+    # The buttons as they were set up then: two keys named for their button,
+    # two named "Button N", and button 4's named plain "Button".
+    seed:         ->(user, _convo) {
+      { "Button" => 4, "Btn#5" => 5, "Btn#6" => 6, "Button 7" => 7, "Button 8" => 8 }.each { |key, number|
+        user.crystals.dig_set(:hass, "Btn##{number}", { state: "single", at: Time.current.to_i })
+        Familiar::Commands.create!(user, key, %(hass-button:device_name::"Btn##{number}"))
+        Familiar::Commands.save!(user, key, [
+          { "talent_name" => "ask_familiar", "payload" => { "text" => "flash the desk light blue" } },
+        ])
+      }
+    },
+    run:          true,
+    effect_label: "the Button key still has its items",
+    effect:       ->(user) { Familiar::Commands.items(user, "Button").empty? },
   },
   {
     case:         "stop a programmed phrase",

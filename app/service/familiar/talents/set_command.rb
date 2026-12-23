@@ -71,10 +71,10 @@ Familiar::Talents.register(
     argument shown for them after the summary.
 
     Every button press also flashes a purple notification light. Leave
-    `flash` out unless they ask about it or the items flash a light
-    themselves. Pass `flash: "off"` when they ask for no flash, or when the button's
-    items flash a light themselves (flashing the desk light blue), so the
-    purple doesn't flash over it. Pass the places or light entity ids to flash
+    `flash` out unless they ask about it. A button whose items flash a light
+    themselves (flashing the desk light blue) has the purple turned off when
+    it's saved, so it doesn't flash over theirs. Pass `flash: "off"` when they
+    ask for no flash. Pass the places or light entity ids to flash
     instead when they say it should flash somewhere else ("bathroom",
     "light.desk"), and `"usual"` to put it back. Only the flash changing, with
     what the button does left alone, leaves `items` out. The flash belongs to
@@ -128,7 +128,9 @@ Familiar::Talents.register(
       none = "no automation calls Familiar.command(#{payload[:key].to_s.inspect})"
       raise "#{none} - name a button, phrase or attunement to make one" if keys.empty?
 
-      raise "#{payload[:key].to_s.inspect} isn't a key - the ones their automations have are #{keys.to_sentence}"
+      known = Familiar::Commands.described_keys(ctx.user).to_sentence
+      raise "#{payload[:key].to_s.inspect} isn't a key - the ones their automations have are " \
+            "#{known}"
     end
 
     rows = Familiar::Rituals.parse_rows(payload[:items]).map { |row| row.to_h.deep_stringify_keys }
@@ -147,10 +149,17 @@ Familiar::Talents.register(
       raise "#{Familiar::Commands.invocation_phrase(created) || created} has nothing on it to clear"
     end
 
-    if flash
-      device = Familiar::ButtonFlash.device(attunement || Familiar::Commands.slots(ctx.user).to_h[key])
-      raise "the press flash belongs to a button, and #{key} doesn't run from one" if device.nil?
+    runs_from = attunement || Familiar::Commands.slots(ctx.user).to_h[key]
+    device = Familiar::ButtonFlash.device(runs_from)
+    if flash && device.nil?
+      raise "the press flash belongs to a button, and #{key} doesn't run from one"
     end
+
+    # A button whose items flash a light of their own would have the purple
+    # press flash land on top of it.
+    own_light = device && Familiar::ButtonFlash.flashes?(ctx.user, items)
+    flash ||= Familiar::ButtonFlash::OFF_SETTING if own_light
+    device = nil if flash.nil?
     retire = Familiar::Commands.made_spell(ctx.user, key) if items.empty?
     # Several keys can share a name like "Button", so the summary says what
     # runs it; it is the line the model reads back when asked what it set.

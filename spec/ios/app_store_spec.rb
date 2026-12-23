@@ -429,4 +429,19 @@ RSpec.describe AppStore do
     expect(details[:notes]).to eq("#{config.review_notes} #{AppStore::Release::UNLISTED_NOTE}")
     expect(connect.writes).to include([:update, :appStoreVersions, "v1", { releaseType: "MANUAL" }, {}])
   end
+
+  it "takes the unlisted request out of a listed app's review notes" do
+    listed = AppStore::AGENDA
+    detail = { id: "detail1", attributes: { notes: "Sign in. #{AppStore::Release::UNLISTED_NOTE}" } }
+    connect = fake_connect.new("/v1/appStoreVersions/v2/appStoreReviewDetail" => detail)
+    release = AppStore::Release.new(listed)
+    release.instance_variable_set(:@connect, connect)
+    version = { id: "v2", type: "appStoreVersions" }
+
+    review = ["Pat", "Lee", "+1 555 555 5555", "pat@example.com", "demo@example.com", "secret", ""]
+    talk(review) { release.send(:review_details, version, [version]) }
+
+    details = connect.writes.find { |write| write[1] == :appStoreReviewDetails }
+    expect(details[3][:notes]).to eq("Sign in.")
+  end
 end

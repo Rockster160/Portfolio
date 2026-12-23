@@ -94,7 +94,7 @@ module AppStore
       review_details(version, versions)
       once_on_the_website
       submit(version, build)
-      unlisted_request
+      unlisted_request if config.unlisted
     end
 
     private
@@ -399,8 +399,8 @@ module AppStore
         [field, ask(question, default: default, secret: field == :demoAccountPassword)]
       }
       attributes[:demoAccountRequired] = true
-      notes = attributes[:notes].to_s
-      attributes[:notes] = "#{notes} #{UNLISTED_NOTE}".strip unless notes.include?(UNLISTED_NOTE)
+      notes = attributes[:notes].to_s.sub(UNLISTED_NOTE, "").strip
+      attributes[:notes] = config.unlisted ? "#{notes} #{UNLISTED_NOTE}".strip : notes
       if detail
         connect.update(:appStoreReviewDetails, detail[:id], attributes)
       else

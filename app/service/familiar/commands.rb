@@ -141,10 +141,27 @@ module Familiar
       %(saying "#{words.gsub("\\s+", " ")}") if words
     end
 
-    # The key they meant: in any case, or the same words in any order.
+    # The key they meant: in any case, or the same words in any order. Failing
+    # that, the key a button runs by the button's own name, so "btn 4" finds
+    # the key called "Button" that pressing Btn#4 runs.
     def key(user, said)
       wanted = words(said)
-      keys(user).find { |key| words(key) == wanted }
+      found = slots(user)
+      named = found.find { |key, _| words(key) == wanted }
+      named ||= found.find { |_, attunement|
+        device = attunement[/device_name::"([^"]+)"/, 1]
+        device && words(device) == wanted
+      }
+      named&.first
+    end
+
+    # Each key with what runs it, for telling them which keys there are:
+    # "Button (pressing Btn#4)".
+    def described_keys(user)
+      slots(user).map { |key, attunement|
+        trigger = invocation_phrase(attunement)
+        trigger ? "#{key} (#{trigger})" : key
+      }
     end
 
     def items(user, key)

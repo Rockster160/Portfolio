@@ -14,6 +14,10 @@ module Familiar
     OFF = %w[off none no false].freeze
     USUAL = %w[on usual default normal purple true].freeze
     DEVICE_RX = /\Ahass-button:device_name::"([^"]+)"/
+    OFF_SETTING = { enabled: false }.freeze
+    # A spell that lights a notification light: one of the notification
+    # lights by entity, or the house's notification flash script.
+    LIGHTS_RX = /light\.\w*notification|notification_flash/
 
     # What `set_command`'s `flash` asks for, as the keys the script takes:
     # "off", "usual", or the places and light ids it should flash instead.
@@ -24,6 +28,17 @@ module Familiar
       return { enabled: true, flash: nil } if USUAL.include?(words.downcase)
 
       { enabled: true, flash: words.split(/\s*,\s*|\s+and\s+/i).compact_blank }
+    end
+
+    # Whether any of a key's items casts a spell that flashes a light.
+    def flashes?(user, items)
+      names = Array(items).filter_map { |item|
+        item.to_h.deep_stringify_keys.dig("payload", "name").to_s.downcase.presence
+      }
+      return false if names.empty?
+
+      spells = user.spells.active.where("LOWER(name) IN (?)", names)
+      spells.pluck(:code).any? { |code| code.to_s.match?(LIGHTS_RX) }
     end
 
     # The device a button key's presses arrive under, from its attunement.

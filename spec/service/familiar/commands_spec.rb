@@ -52,6 +52,27 @@ RSpec.describe Familiar::Commands do
       expect(described_class.key(user, "porch button")).to be_nil
     end
 
+    it "are found by the button that runs them, when the key has a name of its own", :aggregate_failures do
+      Spell.create!(
+        user: user, name: "Button", attunement: %(hass-button:device_name::"Btn#4"), enabled: true,
+        code: %(ran = Familiar.command("Button")::Boolean)
+      )
+      described_class.save!(user, "Button", [chill_item])
+
+      expect(described_class.key(user, "btn 4")).to eq("Button")
+      set!("btn 4", [])
+      expect(described_class.items(user, "Button")).to be_empty
+    end
+
+    it "are named with what runs them when the one asked for isn't there" do
+      Spell.create!(
+        user: user, name: "Button", attunement: %(hass-button:device_name::"Btn#4"), enabled: true,
+        code: %(ran = Familiar.command("Button")::Boolean)
+      )
+
+      expect { set!("porch light", []) }.to raise_error(/Button \(pressing Btn#4\) and Hall Button/)
+    end
+
     it "are listed for the model with what each does now" do
       set!("hall button", [chill_item, ask_item])
 
@@ -341,6 +362,20 @@ RSpec.describe Familiar::Commands do
       program!("Button 9", [chill_item], button: "button 9")
 
       expect(a_request(:post, flash_url)).not_to have_been_made
+    end
+
+    it "turns it off when what the button does flashes a light of its own", :aggregate_failures do
+      Spell.create!(
+        user: user, name: "Flash Notification Light", attunement: "flash-light", enabled: true, familiar_enabled: true,
+        code: %(flash = Spellbook.HASSPOST("light.desk_notification_light", "light/turn_on", {})::Any)
+      )
+      blue = { talent_name: :cast_spell, payload: { name: "Flash Notification Light" } }
+
+      label, receipt = program!("Button 9", [blue], button: "button 9")
+
+      expect(sent).to eq([{ "device" => "Btn#9", "enabled" => false }])
+      expect(label[:sub]).to include("no press flash")
+      expect(receipt).to eq("Set **Button 9**, no press flash ✓")
     end
 
     it "turns it off for the button while programming it", :aggregate_failures do

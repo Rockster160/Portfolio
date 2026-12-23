@@ -29,6 +29,7 @@ module AppStore
       :age_rating_steps,
       :app_privacy_steps,
       :audience,
+      :unlisted,
       :external_group,
       :site_app,
       :beta_description,
@@ -62,7 +63,10 @@ module AppStore
       @third_party_hint = options.fetch(:third_party_hint, nil)
       @age_rating_steps = options.fetch(:age_rating_steps)
       @app_privacy_steps = options.fetch(:app_privacy_steps)
-      @audience = options.fetch(:audience)
+      # Unlisted: kept out of search, reached only by its link, which Apple has to agree to.
+      # An app that isn't has no audience to describe to Apple.
+      @unlisted = options.fetch(:unlisted, true)
+      @audience = @unlisted ? options.fetch(:audience) : options.fetch(:audience, nil)
       # A TestFlight group for people outside the team, who join by its public
       # link. Each build is sent to Beta App Review for it.
       @external_group = options.fetch(:external_group, nil)
