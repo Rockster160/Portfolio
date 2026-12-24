@@ -8,11 +8,13 @@
 class AccountSignup
   attr_reader :user, :email
 
-  def initialize(username:, password:, email: nil, invited: nil)
+  # timezone: the zone of the phone or browser making the account, which its times are shown in.
+  def initialize(username:, password:, email: nil, invited: nil, timezone: nil)
     @username = username.to_s.squish
     @password = password.to_s
     @email = email.to_s.strip.downcase.presence
     @invited = invited
+    @timezone = timezone
     @user = invited || User.new
   end
 
@@ -20,6 +22,7 @@ class AccountSignup
   # `invite_resent?` says the invite went out again.
   def save
     user.assign_attributes(username: @username, password: @password, password_confirmation: @password)
+    user.timezone = @timezone if @timezone.present?
     return claim_invite if @invited
 
     return false unless email_free?

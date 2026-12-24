@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_22_165809) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_23_205515) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2625,6 +2625,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_22_165809) do
     t.jsonb "app_installs", default: [], null: false
     t.jsonb "feature_flags", default: [], null: false
     t.integer "household_box_access", default: 2, null: false
+    t.string "timezone"
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 

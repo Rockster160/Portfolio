@@ -29,4 +29,43 @@ RSpec.describe ListBuilder do
       expect(builder.items).to eq([{ name: "Disney+", img: "", stock: 0 }])
     end
   end
+
+  describe "undoing a log that moved the stock" do
+    before {
+      builder.items = "Cherry Pepsi Zero (6)\nSprite Zero (0)"
+      builder.save!
+    }
+
+    def log!(name)
+      Interaction.open(user, source: :app, label: "log #{name}") {
+        ActionEvent.create!(user: user, name: "Drink", notes: name, timestamp: Time.current, data: {})
+        builder.adjust_stock!(name, -1)
+      }
+      Interaction.find_by!(label: "log #{name}")
+    end
+
+    def stock(name)
+      builder.reload.item_named(name)[:stock]
+    end
+
+    it "puts back what the log took and keeps what changed since", :aggregate_failures do
+      logged = log!("Cherry Pepsi Zero")
+      builder.adjust_stock!("Cherry Pepsi Zero", 10)
+
+      Dispel.revert!(logged)
+      expect(stock("Cherry Pepsi Zero")).to eq(16)
+
+      Dispel.recast(user)
+      expect(stock("Cherry Pepsi Zero")).to eq(15)
+    end
+
+    it "puts back nothing when the stock was already empty" do
+      logged = log!("Sprite Zero")
+      builder.adjust_stock!("Sprite Zero", 3)
+
+      Dispel.revert!(logged)
+
+      expect(stock("Sprite Zero")).to eq(3)
+    end
+  end
 end

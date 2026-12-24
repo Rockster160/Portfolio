@@ -70,11 +70,22 @@ RSpec.describe "Familiar app login page", type: :request do
     expect(response.body).to include("data-familiar-signed-in")
   end
 
+  it "signs in by the account's email as well as its username", :aggregate_failures do
+    jamie = create(:user, email: "jamie@example.com")
+
+    post app_login_path,
+      params:  { user: { username: "Jamie@Example.com", password: "password123" }, device: device },
+      headers: in_app
+
+    expect(response.body).to include("data-familiar-signed-in")
+    expect(AppDevice.last.user_id).to eq(jamie.id)
+  end
+
   it "refuses a wrong password", :aggregate_failures do
     log_in!(password: "nope")
 
     expect(response).to have_http_status(:unprocessable_entity)
-    expect(response.body).to include("Username and password combination not found.")
+    expect(response.body).to include("don&#39;t match an account")
     expect(AppDevice.count).to eq(0)
   end
 end

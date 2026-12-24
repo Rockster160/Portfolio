@@ -135,6 +135,13 @@ class MessageIntake
     @reply_to              = reply_to
   end
 
+  # Whether `call` handed the message on to a turn whose reply is still to come. False for
+  # everything answered on the spot (a timer, the alarm, a filing, the stash) and for a message
+  # held or failed while Familiar sleeps, so a caller waiting on the reply knows there is none.
+  def turn?
+    @turn == true
+  end
+
   def call
     # An image with no caption is a real message — only a genuinely empty send
     # (no text AND no attachments) is a no-op.
@@ -438,6 +445,7 @@ class MessageIntake
     # Sidekiq owns the Mac round-trip: inline it held a web-sized AR connection
     # for the whole 5-30s and starved the pool.
     FamiliarDeliverWorker.deliver_after_commit(message.id)
+    @turn = true
   end
 
   def broadcast(message)

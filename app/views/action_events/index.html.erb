@@ -36,7 +36,12 @@
 
   <% @events.each do |event| %>
     <div class="trow live-edit-events">
-      <%= link_to "X", action_event_path(event), method: :delete, class: "tcell text-center" %>
+      <div class="tcell text-center">
+        <%= link_to "X", action_event_path(event), method: :delete %>
+        <% if (logged = @undo[event.id]) %>
+          <%= link_to "Undo", interaction_dispel_path(logged), method: :post, title: "Removes it and puts back what logging it changed" %>
+        <% end %>
+      </div>
       <div class="tcell">
         <input data-update-url="<%= action_event_path(event) %>" name="name" value="<%= event.name %>" class="invisi-field" style="width: 100%;" type="text">
       </div>

@@ -546,6 +546,7 @@ Rails.application.routes.draw do
   post  "webhooks/familiar"                  => "webhooks#familiar_create"
   # Above the `:id` patch/post pair so "say" can't be read as a message id.
   post  "webhooks/familiar/say"              => "webhooks#familiar_say"
+  get   "webhooks/familiar/replies/:id"      => "webhooks#familiar_replies"
   post  "webhooks/familiar/photo"            => "webhooks#familiar_photo"
   post  "webhooks/familiar/job_mail"         => "webhooks#familiar_job_mail"
   post  "webhooks/familiar/mail"             => "webhooks#familiar_mail"

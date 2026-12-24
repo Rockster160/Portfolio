@@ -18,6 +18,7 @@ class CalendarJoinsController < ApplicationController
       username: params.dig(:user, :username),
       password: params.dig(:user, :password),
       invited:  @invited,
+      timezone: @device_params[:timezone].presence || params.dig(:user, :timezone),
     )
     @user = signup.user
     return render(:show, status: :unprocessable_entity) unless signup.save

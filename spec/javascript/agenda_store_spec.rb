@@ -22,6 +22,10 @@ RSpec.describe "AgendaStore (JS-side)" do
       end
     end
 
+    it "takes up the account's zone from a delta, and keeps it when one doesn't say" do
+      expect(result[:timezone]).to eq({ changed: "America/New_York", kept: "America/New_York" })
+    end
+
     it "accepts a well-formed bootstrap, delta and page" do
       %i[bootstrap_accepts_valid delta_accepts_valid page_accepts_valid].each do |name|
         expect(envelopes[name][:accepted]).to be(true), name.to_s

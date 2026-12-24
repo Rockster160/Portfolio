@@ -1,0 +1,8 @@
+<%# The browser's own zone, sent with a sign-up so the new account's times are shown in it.
+    locals: f, the form builder %>
+<%= f.hidden_field :timezone, value: nil, data: { browser_timezone: true } %>
+<script>
+  document.querySelectorAll("[data-browser-timezone]").forEach(function(input) {
+    try { input.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "" } catch (error) {}
+  })
+</script>

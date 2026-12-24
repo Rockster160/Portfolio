@@ -52,6 +52,7 @@ class AgendaSyncController < ApplicationController
     render json: {
       server_ts: current_server_ts,
       day_key:   current_user.perceived_today.iso8601,
+      timezone:  current_user.timezone,
       since:     since.iso8601,
       agendas:   serialized_agendas, # cheap; broadcast misses are rare but real
       schedules: serialized_schedules(updated_since: since),

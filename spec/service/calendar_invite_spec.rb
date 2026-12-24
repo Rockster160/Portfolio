@@ -31,6 +31,12 @@ RSpec.describe CalendarInvite do
     expect(body).not_to include("TestFlight")
   end
 
+  it "doesn't promise someone who can only look that they can add events" do
+    share.update!(permission: :viewer)
+
+    expect(described_class.new(share).mail[:body]).not_to include("You can add events")
+  end
+
   it "leaves the app out until there's a link for it" do
     expect(described_class.new(share).mail[:body]).not_to include("TestFlight")
   end

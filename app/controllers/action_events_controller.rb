@@ -7,6 +7,7 @@ class ActionEventsController < ApplicationController
     @events = @events.query(params[:q]) if params[:q].present?
     @events = @events.where(user: current_user)
     @events = @events.order(timestamp: :desc).page(params[:page]).per(50)
+    @undo = undoable(@events)
 
     serialize @events
   end
@@ -186,6 +187,22 @@ class ActionEventsController < ApplicationController
   end
 
   private
+
+  # The interaction that logged each event, while it can still be undone.
+  # Undoing it walks back everything the log set off (stock taken, a list
+  # item added), where the X only removes the row.
+  def undoable(events)
+    logged = InteractionEffect.joins(:interaction).where(
+      kind:        :record,
+      op:          :created,
+      target_type: ActionEvent.name,
+      target_id:   events.map { |event| event.id.to_s },
+    ).where(
+      interactions: { user_id: current_user.id, dispelled_at: nil, kind: :direct },
+    )
+    logged = logged.where("interactions.created_at > ?", Interaction::EFFECTS_KEPT_FOR.ago)
+    logged.pluck(:target_id, :interaction_id).to_h.transform_keys(&:to_i)
+  end
 
   # Same side effects as a spell or familiar mutation — the :event invocation, the
   # streak, and the dashboard caches a drink or a purchase moves. A delete from

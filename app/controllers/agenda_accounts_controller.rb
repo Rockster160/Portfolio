@@ -10,6 +10,7 @@ class AgendaAccountsController < ApplicationController
 
   def update
     return update_theme if params[:user]&.key?(:dark_mode)
+    return update_timezone if params[:user]&.key?(:timezone)
 
     email = params.dig(:user, :email).to_s.strip.downcase.presence
     refusal = email_refusal(email)
@@ -36,6 +37,17 @@ class AgendaAccountsController < ApplicationController
   def update_theme
     current_user.update!(dark_mode: params.dig(:user, :dark_mode).presence)
     render json: { dark_mode: current_user.dark_mode.to_s }
+  end
+
+  # The calendar redraws in the new zone when it next syncs, which going back to it does.
+  def update_timezone
+    zone = params.dig(:user, :timezone).to_s
+    unless ActiveSupport::TimeZone[zone]
+      return render(json: { message: "That isn't a time zone" }, status: :unprocessable_entity)
+    end
+
+    current_user.update!(timezone: zone)
+    render json: { timezone: current_user.timezone }
   end
 
   # An account that has already gone has nothing to delete.

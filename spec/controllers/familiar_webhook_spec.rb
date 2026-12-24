@@ -25,6 +25,7 @@ RSpec.describe WebhooksController, type: :controller do
       -> { post :familiar_create, params: { user_id: user.id, body: "nope" } },
       -> { patch :familiar_update, params: { id: message.id, body: "x" } },
       -> { post :familiar_say, params: { user_id: user.id, body: "nope" } },
+      -> { get :familiar_replies, params: { user_id: user.id, id: message.id } },
       -> { get :familiar_agenda, params: { user_id: user.id, range: "today" } },
       -> { get :familiar_weather, params: { user_id: user.id } },
       -> { patch :familiar_update_conversation, params: { id: convo.id, metadata: {} } },
@@ -306,6 +307,75 @@ RSpec.describe WebhooksController, type: :controller do
 
       expect(familiar_convo.messages.outbound.last).to be_queued
       expect(FamiliarDeliverWorker).not_to have_received(:perform_async)
+    end
+
+    # What `tell --wait` decides on: a turn has a reply to wait for, a fast path and a held
+    # message don't.
+    it "says whether a turn's reply is on its way" do
+      allow(::Familiar::Timers).to receive(:quick_set!)
+
+      post :familiar_say, params: { user_id: user.id, body: "what's on my agenda?" }
+      expect(response.parsed_body["turn"]).to be(true)
+
+      post :familiar_say, params: { user_id: user.id, body: "5m pasta" }
+      expect(response.parsed_body["turn"]).to be(false)
+
+      allow(::Familiar::SleepGuard).to receive(:sleeping?).and_return(true)
+      post :familiar_say, params: { user_id: user.id, body: "you awake?" }
+      expect(response.parsed_body["turn"]).to be(false)
+    end
+  end
+
+  describe "GET #familiar_replies" do
+    let(:convo) { user.conversations.create!(mode: :familiar, name: "Familiar") }
+    let(:asked) { convo.messages.create!(user: user, direction: :outbound, state: :sent, body: "hi") }
+
+    def reply(state: :delivered, **metadata)
+      convo.messages.create!(
+        user:      user,
+        direction: :inbound,
+        state:     state,
+        body:      "said #{metadata}",
+        metadata:  metadata.stringify_keys,
+      )
+    end
+
+    def fetch
+      get :familiar_replies, params: { user_id: user.id, id: asked.id }
+      response.parsed_body
+    end
+
+    it "is answered once the turn's reply lands, not while it streams", :aggregate_failures do
+      streaming = reply(state: :streaming, in_reply_to: asked.id)
+      expect(fetch["answered"]).to be(false)
+      expect(fetch["replies"].pluck("id")).to eq([streaming.id])
+
+      streaming.update!(state: :delivered)
+      expect(fetch["answered"]).to be(true)
+      expect(fetch["message"]["id"]).to eq(asked.id)
+    end
+
+    it "leaves out another message's reply, hidden rows and anything earlier" do
+      reply
+      asked
+      card = reply
+      mine = reply(in_reply_to: asked.id)
+      reply(in_reply_to: asked.id + 100)
+      reply(hidden: true)
+
+      expect(fetch["replies"].pluck("id")).to eq([card.id, mine.id])
+    end
+
+    it "counts a reply the turn hid as the end of the wait" do
+      reply(in_reply_to: asked.id, hidden: true, silent: true)
+
+      expect(fetch).to include("answered" => true, "replies" => [])
+    end
+
+    it "404s a message that isn't there" do
+      get :familiar_replies, params: { user_id: user.id, id: 0 }
+
+      expect(response).to have_http_status(:not_found)
     end
   end
 

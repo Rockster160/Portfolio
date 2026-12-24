@@ -18,6 +18,7 @@
 #  password_digest      :string
 #  phone                :string
 #  role                 :integer          default("standard")
+#  timezone             :string
 #  username             :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
@@ -597,8 +598,10 @@ class User < ApplicationRecord
     attempt_login(username, password)
   end
 
+  # `username` may be the account's email instead, which is what many people reach for.
   def self.attempt_login(username, password)
     user = by_username(username).first
+    user ||= by_email(username).first if username.to_s.include?("@")
 
     return if user.blank?
     return user if user.authenticate(password)
@@ -659,12 +662,32 @@ class User < ApplicationRecord
     }
   end
 
+  # The zone picked at sign-up from the device or browser that made the account, or on the
+  # Agenda's Account page. Accounts from before there was one are on Denver time.
   def timezone(&block)
-    return "America/Denver" unless block_given?
+    zone = self[:timezone].presence || User.timezone
+    return zone unless block_given?
 
-    Time.use_zone(timezone) {
+    Time.use_zone(zone) {
       block.call
     }
+  end
+
+  # Only a zone the clock knows is kept, so a device reporting something odd at sign-up leaves
+  # the account on the default rather than refusing it.
+  def timezone=(zone)
+    self[:timezone] = ActiveSupport::TimeZone[zone.to_s.strip] ? zone.to_s.strip : nil
+  end
+
+  # The zones to pick from, as [name, zone], with the account's own included when it's one the
+  # list doesn't name.
+  def timezone_options
+    options = ActiveSupport::TimeZone.all.group_by { |zone| zone.tzinfo.name }.map { |name, zones|
+      ["(GMT#{zones.first.formatted_offset}) #{zones.map(&:name).join(", ")}", name]
+    }
+    return options if options.any? { |_name, zone| zone == timezone }
+
+    [[timezone, timezone], *options]
   end
 
   def parse_time(time_str, format=nil)

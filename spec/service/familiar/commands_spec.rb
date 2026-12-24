@@ -355,7 +355,8 @@ RSpec.describe Familiar::Commands do
       resolved = talent[:confirm].call(payload, ctx)
       merged = payload.merge(resolved[:resolved])
       talent[:guard].call(merged, ctx)
-      [talent[:label].call(merged, ctx), talent[:receipt].call(talent[:execute].call(merged, ctx), ctx)]
+      result = talent[:execute].call(merged, ctx)
+      [talent[:label].call(merged, ctx), talent[:receipt].call(result, ctx), result]
     end
 
     it "leaves it alone when nothing asks about it" do
@@ -406,6 +407,13 @@ RSpec.describe Familiar::Commands do
       expect(described_class.items(user, "Button 9").pluck("talent_name")).to eq(["cast_spell"])
       expect(user.spells.where(name: "Hold Btn#9")).to be_empty
       expect(receipt).to eq("Set **Button 9**, no press flash ✓")
+    end
+
+    it "says what a press still runs when only the flash changes" do
+      program!("Button 9", [chill_item], button: "button 9")
+      _, _, result = program!("button 9", nil, flash: "off")
+
+      expect(result[:press_still_runs]).to contain_exactly(a_string_including("Chill Mode"))
     end
 
     it "passes on why Home Assistant kept a flash off" do

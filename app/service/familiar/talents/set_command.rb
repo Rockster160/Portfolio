@@ -206,7 +206,15 @@ Familiar::Talents.register(
     if payload[:flash_device].present?
       reply = Familiar::ButtonFlash.set!(ctx.user, payload[:flash_device].to_s, payload[:flash_setting])
       flash = { flash: Familiar::ButtonFlash.phrase(payload[:flash_setting]), note: reply["note"].presence }
-      return { key: payload[:key].to_s, **flash } if payload[:flash_only]
+      if payload[:flash_only]
+        # The flash is separate from what a press does, and a press that flashes
+        # a light of its own still does. Said outright, so the change to one
+        # isn't reported as the other stopping.
+        runs = Familiar::Commands.items(ctx.user, payload[:key].to_s).map { |item|
+          Familiar::Commands.phrase(item)
+        }
+        return { key: payload[:key].to_s, **flash, press_still_runs: runs.presence || "nothing" }
+      end
     end
     if payload[:new_attunement].present?
       Familiar::Commands.create!(ctx.user, payload[:key].to_s, payload[:new_attunement])

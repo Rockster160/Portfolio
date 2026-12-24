@@ -282,6 +282,17 @@ async function historyCases() {
   return out;
 }
 
+// The zone a delta names replaces the bootstrap's, as an account's zone changes while it's open.
+function timezoneCase() {
+  AgendaStore.reset();
+  AgendaStore.applyBootstrap(Object.assign({}, VALID_BOOTSTRAP, { timezone: "America/Denver" }));
+  AgendaStore.applyDelta(Object.assign({}, VALID_DELTA, { timezone: "America/New_York" }));
+  const changed = AgendaStore.getTimezone();
+  AgendaStore.applyDelta(VALID_DELTA);
+  return { changed, kept: AgendaStore.getTimezone() };
+}
+const timezone = timezoneCase();
+
 historyCases().then((history) => {
-  console.log(JSON.stringify({ envelopes, occurrences, history }));
+  console.log(JSON.stringify({ envelopes, occurrences, history, timezone }));
 });

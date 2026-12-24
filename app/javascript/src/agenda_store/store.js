@@ -243,6 +243,8 @@ function applyDelta(payload) {
   }
   if (payload.server_ts >= state.serverTs) state.serverTs = payload.server_ts;
   state.dayKey = payload.day_key;
+  // The account's zone changes from its Account page, and every view reads it from here.
+  if (payload.timezone)  state.timezone  = payload.timezone;
   if (payload.agendas)   state.agendas   = indexById(payload.agendas);
   (payload.schedules || []).forEach((s) => upsertSchedule(s));
   (payload.items     || []).forEach((i) => upsertItem(i));

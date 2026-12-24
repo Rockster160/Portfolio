@@ -5,6 +5,8 @@
   <% (local_assigns[:device_params] || {}).each do |key, value| %>
     <%= hidden_field_tag "device[#{key}]", value %>
   <% end %>
+  <%# The app says its zone in device[timezone]; a browser says it here. %>
+  <%= render "shared/browser_timezone", f: f %>
 
   <% if user.errors.any? %>
     <div class="panel-errors" role="alert"><%= user.errors.full_messages.to_sentence %></div>

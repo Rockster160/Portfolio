@@ -28,7 +28,7 @@ class CalendarInvite
     <<~TEXT
       Hi,
 
-      #{inviter} added you to the #{@agenda.name} calendar. Everyone on it can add events and ask the others to them, and they show up for everyone straight away.
+      #{inviter} added you to the #{@agenda.name} calendar. #{what_they_can_do}
 
       #{account_step}
 
@@ -37,6 +37,15 @@ class CalendarInvite
   end
 
   private
+
+  # Someone who can only look is told so, rather than promised the adding the others can do.
+  def what_they_can_do
+    if @share.viewer?
+      return "You can see everything on it, and answer the events you're asked to."
+    end
+
+    "You can add events and ask the others to them, and they show up for everyone straight away."
+  end
 
   def app_step
     link = AppDevice.install_url(:agenda)

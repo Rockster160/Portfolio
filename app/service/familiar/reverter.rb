@@ -136,6 +136,7 @@ module Familiar
       when "updated"   then revert_update(r)
       when "recreated" then recreate(r)
       when "reattached" then reattach(r)
+      when "stock" then restock(r)
       else raise "nothing here to dispel"
       end
       r[:summary].to_s.presence || "Dispelled."
@@ -214,6 +215,13 @@ module Familiar
     def find_record(r)
       model = klass(r[:model])
       model.find_by(model.primary_key => r[:id])
+    end
+
+    # A move of one item's stock on a builder, put back by moving it the other
+    # way, so anything that changed the stock since is kept.
+    def restock(r)
+      moved = find!(r).adjust_stock!(r[:name], -r[:by].to_i)
+      raise "#{r[:name]} isn't on that list anymore" if moved.nil?
     end
 
     # Dispel a create → remove what was just added (soft where the model allows).

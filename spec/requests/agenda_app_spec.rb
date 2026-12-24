@@ -2,7 +2,15 @@ require "rails_helper"
 
 RSpec.describe "The Agenda app's pages", type: :request do
   let(:in_app) { { "User-Agent" => "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 AgendaiOS/1.0" } }
-  let(:device) { { name: "Jamie's iPhone", platform: "ios", model: "iPhone18,1", os_version: "27.2" } }
+  let(:device) {
+    {
+      name:       "Jamie's iPhone",
+      platform:   "ios",
+      model:      "iPhone18,1",
+      os_version: "27.2",
+      timezone:   "America/New_York",
+    }
+  }
   let(:owner) { create(:user) }
   let(:agenda) { create(:agenda, user: owner, name: "Lopez") }
 
@@ -21,6 +29,15 @@ RSpec.describe "The Agenda app's pages", type: :request do
       expect(user).to have_attributes(email: "jamie@example.com", role: "standard")
       expect(AppDevice.last).to have_attributes(user_id: user.id, app: "agenda", name: "Jamie's iPhone")
       expect(response.body).to include("data-familiar-signed-in")
+    end
+
+    it "puts the account on the phone's time zone, and Denver's when the phone's isn't one" do
+      sign_up!(username: "jamie")
+      device[:timezone] = "Mars/Olympus"
+      sign_up!(username: "pat")
+
+      zones = User.where(username: %w[jamie pat]).order(:username).map(&:timezone)
+      expect(zones).to eq(%w[America/New_York America/Denver])
     end
 
     it "is linked from the app's login page, which keeps what the phone is" do
@@ -75,6 +92,17 @@ RSpec.describe "The Agenda app's pages", type: :request do
     end
   end
 
+  describe "an invite's link opened in a browser" do
+    it "puts the account on the browser's time zone" do
+      invited = AgendaMembers.new(agenda, by: owner).add!("jamie@example.com").user
+
+      post calendar_join_path(token: invited.invitation_token),
+        params: { user: { username: "jamie", password: "password123", timezone: "Europe/London" } }
+
+      expect(invited.reload.timezone).to eq("Europe/London")
+    end
+  end
+
   describe "opening" do
     it "goes to the day from the week's address, which stays the wall's", :aggregate_failures do
       sign_in(owner)
@@ -101,6 +129,15 @@ RSpec.describe "The Agenda app's pages", type: :request do
 
       expect(response.body).not_to include("Connect Google Calendar", "class=\"agenda-push-status", "Service worker")
       expect(response.body).to include(agenda_account_path, agenda_support_path)
+    end
+
+    it "open a calendar's people in one tap, with the way back to them", :aggregate_failures do
+      sign_in(owner)
+      get manage_agenda_path, headers: in_app
+      expect(response.body).to include(agenda_people_path(agenda, from: :calendars))
+
+      get agenda_people_path(agenda, from: :calendars), headers: in_app
+      expect(Nokogiri::HTML(response.body).at(".panel-topbar a")["href"]).to eq(manage_agenda_path)
     end
 
     it "keep invocations to those who have them" do
@@ -193,6 +230,20 @@ RSpec.describe "The Agenda app's pages", type: :request do
       patch agenda_account_path, params: { user: { email: "nope" } }, as: :json
       expect(response.parsed_body["message"]).to eq("That isn't an email address")
       expect(user.reload.email).to eq("new@example.com")
+    end
+
+    it "saves a time zone, which the calendar's syncs then carry, and refuses one that isn't", :aggregate_failures do
+      get agenda_account_path
+      expect(response.body).to include("(GMT-07:00) Mountain Time (US &amp; Canada)")
+
+      patch agenda_account_path, params: { user: { timezone: "America/Chicago" } }, as: :json
+      expect(response.parsed_body["timezone"]).to eq("America/Chicago")
+      get agenda_sync_delta_path, params: { since: 1.hour.ago.iso8601 }
+      expect(response.parsed_body["timezone"]).to eq("America/Chicago")
+
+      patch agenda_account_path, params: { user: { timezone: "Mars/Olympus" } }, as: :json
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(user.reload.timezone).to eq("America/Chicago")
     end
 
     it "follows the device until Light or Dark is picked, and goes back to it", :aggregate_failures do

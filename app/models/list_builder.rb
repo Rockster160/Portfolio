@@ -135,10 +135,31 @@ class ListBuilder < ApplicationRecord
       item = item_named(name)
       next nil if item.nil?
 
-      item[:stock] = [yield(item[:stock].to_i), 0].max
+      before = item[:stock].to_i
+      item[:stock] = [yield(before), 0].max
       save!
       broadcast!
+      record_stock_effect(item[:name], item[:stock] - before)
       item[:stock]
     }
+  end
+
+  # The builder isn't Dispellable: putting its whole `items` back would undo
+  # every other stock change made since. The move is recorded instead, so an
+  # undo moves this one item back by the same amount and leaves the rest.
+  def record_stock_effect(name, by)
+    return if by.zero? || ::Interaction.current.nil?
+
+    ::Dispel::Descriptors.write(
+      ::Interaction.current,
+      {
+        op:      :stock,
+        model:   :ListBuilder,
+        id:      id,
+        name:    name,
+        by:      by,
+        summary: "#{name} stock on #{self.name}",
+      },
+    )
   end
 end

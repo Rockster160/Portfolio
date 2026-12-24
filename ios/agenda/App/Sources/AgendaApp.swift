@@ -182,6 +182,16 @@ final class AppModel: ObservableObject {
     PushService.shared.register()
     shell.load(Self.indexPath)
     didBecomeActive()
+    Task { await askForNotifications() }
+  }
+
+  /// Reminders and invitations are most of what the calendar does for someone away from it, so a
+  /// device signing in asks to show them, once. Allowed, it starts getting them; an answer given
+  /// before stands, and can be changed from the device's page.
+  private func askForNotifications() async {
+    guard await PushService.shared.permission() == "undetermined" else { return }
+    let granted = await PushService.shared.enable()
+    await DeviceSync.push(turnOn: granted ? ["push"] : [])
   }
 
   func signOut() async {

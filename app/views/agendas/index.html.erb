@@ -133,6 +133,8 @@
               <% end %>
             </span>
           </span>
+          <%# Sharing is the way into a calendar for everyone else, so it's one tap from here. %>
+          <a href="<%= agenda_people_path(agenda, from: :calendars) %>" class="agenda-card-edit" aria-label="People on <%= agenda.name %>" title="People"><i class="fa fa-users"></i></a>
           <% if mine %>
             <a href="<%= edit_agenda_path(agenda) %>" class="agenda-card-edit" aria-label="Edit <%= agenda.name %>"><i class="fa fa-pencil"></i></a>
           <% end %>

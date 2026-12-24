@@ -21,6 +21,14 @@
           data-agenda-setting>
       </div>
       <div>
+        <label class="panel-setting-label" for="account-timezone">
+          Time zone<%= render "app_devices/info", label: "Time zone", text: "Times are shown in it, and reminders go off by it. Set from the phone or computer the account was made on." %>
+        </label>
+        <%= select_tag "user[timezone]",
+          options_for_select(@user.timezone_options, @user.timezone),
+          id: "account-timezone", data: { agenda_setting: true } %>
+      </div>
+      <div>
         <label class="panel-setting-label" for="account-theme">
           Appearance<%= render "app_devices/info", label: "Appearance", text: "Match device turns dark when this phone or computer does." %>
         </label>

@@ -23,7 +23,12 @@ class AppSignupsController < ApplicationController
   private
 
   def signup_params
-    fields = params.expect(user: [:username, :email, :password])
-    { username: fields[:username], email: fields[:email], password: fields[:password] }
+    fields = params.expect(user: [:username, :email, :password, :timezone])
+    {
+      username: fields[:username],
+      email:    fields[:email],
+      password: fields[:password],
+      timezone: @device_params[:timezone].presence || fields[:timezone],
+    }
   end
 end

@@ -866,15 +866,48 @@ class WebhooksController < ApplicationController
     return render json: { error: :"no familiar conversation" }, status: :not_found if conversation.nil?
     return render json: { error: :"not a familiar conversation" }, status: :unprocessable_entity unless conversation.familiar?
 
-    message = MessageIntake.call(
+    intake = MessageIntake.new(
       user:         user,
       conversation: conversation,
       body:         params[:body].to_s,
       metadata:     familiar_metadata(params).symbolize_keys.reverse_merge(source: :cli),
     )
+    message = intake.call
     return render json: { error: :"empty body" }, status: :bad_request if message.nil?
 
-    render json: message.as_wire, status: :created
+    # `turn` tells the CLI whether a reply is on its way, so it waits for one only when there is.
+    render json: message.as_wire.merge(turn: intake.turn?), status: :created
+  end
+
+  # GET /webhooks/familiar/replies/:id — what Familiar has said since message :id, for `tell
+  # --wait` to show in the terminal. The turn's own reply is the row carrying `in_reply_to`;
+  # rows with no `in_reply_to` come along too, because a fast path's answer (the timer it set)
+  # and a card a turn posts beside its reply carry none. Another message's reply is left out.
+  #
+  # `answered` comes from the turn's reply whether or not it is readable: a turn that settles
+  # on saying nothing hides its reply, and the wait is over all the same.
+  def familiar_replies
+    return head :unauthorized unless familiar_authorized?
+
+    user  = User.find_by(id: params[:user_id].presence || User.me.id)
+    asked = user&.messages&.find_by(id: params[:id])
+    return head :not_found if asked.nil?
+
+    after   = asked.conversation.messages.inbound.where("messages.id > ?", asked.id)
+    reply   = after.where("messages.metadata ->> 'in_reply_to' = ?", asked.id.to_s)
+    replies = after.not_hidden.not_silent.where(
+      "messages.metadata ->> 'in_reply_to' IS NULL OR messages.metadata ->> 'in_reply_to' = ?",
+      asked.id.to_s,
+    )
+
+    # Answered is read before the replies, so a reply settling between the two queries is
+    # always in the list as settled rather than ending the wait unseen.
+    answered = reply.exists?(state: Message::SETTLED_STATES)
+    render json: {
+      message:  asked.as_wire,
+      replies:  replies.order(:id).limit(20).map(&:as_wire),
+      answered: answered,
+    }
   end
 
   # POST /webhooks/familiar/job_mail — job mail the Mac watcher found, handed over

@@ -15,7 +15,7 @@ class AppSessionsController < ApplicationController
     @user = User.attempt_login(params.dig(:user, :username).to_s, params.dig(:user, :password).to_s)
     if @user.nil? || @user.guest?
       @user = User.new(username: params.dig(:user, :username))
-      @user.errors.add(:base, "Username and password combination not found.")
+      @user.errors.add(:base, "That username or email and password don't match an account.")
       return render(:new, status: :unprocessable_entity)
     end
 
