@@ -62,6 +62,37 @@ RSpec.describe ChoreWhoDidIt do
     end
   end
 
+  # The press waits on the rows alone, so a hearth redraws before the form
+  # reaches anyone.
+  describe "sending the question" do
+    let(:chore) { chore!("Dishes", who_did_it: { ask: "household" }) }
+
+    before { allow(Familiar::SummonsDelivery).to receive(:post!) }
+
+    around { |example| Sidekiq::Testing.fake! { example.run } }
+
+    it "marks the chore done and writes each copy before any is sent", :aggregate_failures do
+      summons = described_class.ask!(user, chore, at: 5.minutes.ago)
+
+      expect(described_class.waiting?(ChoreCompletion.find(summons.params["completion_id"]))).to be(true)
+      expect(Summons.where(user: [user, partner]).count).to eq(2)
+      expect(Familiar::SummonsDelivery).not_to have_received(:post!)
+
+      ChoreWhoDidItAskWorker.drain
+
+      expect(Familiar::SummonsDelivery).to have_received(:post!).twice
+    end
+
+    it "leaves alone a copy answered before it was sent" do
+      summons = described_class.ask!(user, chore, at: 5.minutes.ago)
+      answer!(summons, partner)
+
+      ChoreWhoDidItAskWorker.drain
+
+      expect(Familiar::SummonsDelivery).not_to have_received(:post!)
+    end
+  end
+
   describe "answering for one item of several under a heading" do
     let!(:heading) { chore!("Refill Item") }
     let!(:food) { chore!("Refill Kitty Food", parent_chore: heading) }

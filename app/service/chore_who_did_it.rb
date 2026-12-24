@@ -67,12 +67,9 @@ module ChoreWhoDidIt
     # A press, rather than a logged event, is the chore done with no event
     # behind it yet.
     ::RecordLinks::Propagator.log_stand_in_event(user, stand_in, summonses) if extra[:event_id].blank?
-    summonses.each { |summons|
-      ::Arcana.invoke(summons.user, :summons, summons.with_arcana_attrs(state: :create), auth: :link)
-      # Asked where they already are, too: the question is one dropdown over a
-      # time that's already right, and the app's summons page is four steps away.
-      ::Familiar::SummonsDelivery.post!(summons.user, summons)
-    }
+    # Sending runs the summons spells and posts a form per person, which takes
+    # seconds; the press needs only the rows above, so it doesn't wait on that.
+    ::ChoreWhoDidItAskWorker.ask_after_commit(summonses.map(&:id))
     summonses.first
   end
 
