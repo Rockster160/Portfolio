@@ -1,6 +1,5 @@
 require "open-uri"
 require "selenium-webdriver"
-require "webdrivers"
 
 module Scraper
   module_function

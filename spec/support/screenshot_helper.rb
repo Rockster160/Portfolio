@@ -9,22 +9,8 @@
 # spec's shared connection is what lets the Puma thread see the example's
 # unsaved-to-disk records.
 require "selenium-webdriver"
-require "capybara/selenium/logger_suppressor"
-
-# Capybara 3.37 wraps Selenium's logger with `initialize(*)` and a bare
-# `super`, which hands Selenium 4.10's keyword arguments over as one extra
-# positional hash, and starting chromedriver dies on "wrong number of
-# arguments". This goes around the wrapper to Selenium's own initialize with
-# the keywords intact, and sets the one flag the wrapper existed to set.
-module SeleniumLoggerKeywords
-  def initialize(*, **)
-    @suppress_for_capybara = false
-    original = ::Selenium::WebDriver::Logger.instance_method(:initialize)
-    original = original.super_method until original.owner == ::Selenium::WebDriver::Logger
-    original.bind_call(self, *, **)
-  end
-end
-Selenium::WebDriver::Logger.prepend(SeleniumLoggerKeywords)
+require "capybara/selenium/driver"
+require "capybara/selenium/driver_specializations/chrome_driver"
 
 module ScreenshotHelper
   # Where the PNGs land. The builder points this at a folder of its own so a
@@ -36,15 +22,6 @@ module ScreenshotHelper
   # The phone the app is mostly used on, at its CSS size. Chrome draws it at
   # twice that, so the image stays sharp on a retina screen reviewing the PR.
   PHONE = [430, 932].freeze
-
-  # The `webdrivers` gem fetches a chromedriver to match the installed Chrome
-  # over Net::HTTP, which the suite's WebMock refuses. These are the only hosts
-  # it reads from, and only a screenshot example is let through to them.
-  CHROMEDRIVER_HOSTS = [
-    "googlechromelabs.github.io",
-    "storage.googleapis.com",
-    "edgedl.me.gvt1.com",
-  ].freeze
 
   # Every page is served from a name under `localhost`, which Chrome always
   # resolves to this machine, so no hosts file or DNS is involved. It takes two
@@ -88,11 +65,30 @@ module ScreenshotHelper
   end
 end
 
+# Capybara clears the browser between examples with Storage.clearDataForOrigin
+# for the origin "*", which Chrome now refuses as not a URL, so every example
+# ended in an error after it had passed. Cookies are cleared for every origin
+# through the Network domain instead, and storage for the two hosts the pages
+# are served from.
+module ChromeStorageReset
+  private
+
+  def execute_cdp(command, **params)
+    return super unless command == "Storage.clearDataForOrigin" && params[:origin] == "*"
+
+    super("Network.clearBrowserCookies")
+    port = Capybara.current_session.server&.port
+    [ScreenshotHelper::HOST, ScreenshotHelper::FAMILIAR_HOST].each { |host|
+      super(command, **params, origin: [host, port].compact.join(":"))
+    }
+  end
+end
+Capybara::Selenium::Driver::ChromeDriver.prepend(ChromeStorageReset)
+
 RSpec.configure do |config|
   config.include ScreenshotHelper, :screenshot
 
   config.before(:each, :screenshot) {
-    WebMock.disable_net_connect!(allow_localhost: true, allow: ScreenshotHelper::CHROMEDRIVER_HOSTS)
     Capybara.app_host = ScreenshotHelper::HOST
     Capybara.always_include_port = true
     driven_by(:selenium, using: :headless_chrome, screen_size: ScreenshotHelper::PHONE) { |options|
@@ -104,6 +100,5 @@ RSpec.configure do |config|
   config.after(:each, :screenshot) {
     Capybara.app_host = nil
     Capybara.always_include_port = false
-    WebMock.disable_net_connect!(allow_localhost: true)
   }
 end

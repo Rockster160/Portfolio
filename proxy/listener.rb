@@ -1,6 +1,23 @@
 REAL_TESLA_ENDPOINTS = true
 DEBUG_LOGGING = true
 
+require "bundler/inline"
+
+# The relay runs on its own, outside the app's bundle, so it names its own gems
+# (any missing are installed on the first start). Sinatra 4 needs Rack 3, which
+# the app can't take while it's on Sidekiq 6.
+gemfile {
+  source "https://rubygems.org"
+
+  gem "activesupport", "~> 8.0"
+  gem "coderay"
+  gem "pry-rails"
+  gem "puma", "~> 7.2"
+  gem "rackup", "~> 2.2"
+  gem "rest-client", "~> 2.1"
+  gem "sinatra", "~> 4.2"
+}
+
 require "sinatra"
 
 require "rest-client"
@@ -65,6 +82,10 @@ end
 class ProxyServer < Sinatra::Base
   set :port, 3142
   set :bind, "0.0.0.0"
+  # Production reaches the relay at the home address it last saw, through a
+  # port forward, so the Host header is whatever that address is. Sinatra
+  # would otherwise answer any name but localhost with a 403.
+  set :host_authorization, { permitted_hosts: [] }
 
   before do
     # define routes to skip
