@@ -264,11 +264,27 @@ module RecordLinks
       # Idempotent: the completion may itself have been MADE by logging this event
       # (the downhill direction), in which case the event is already in the window
       # and logging a second one would be a phantom duplicate.
-      return false unless event_partner(user, link.source_name, link.source_scope, at).nil?
+      return false if logged_already?(user, completion.chore, link, at)
 
       event = user.action_events.create!(uphill_event_attrs(user, link).merge(timestamp: at))
       ::ActionEventNotifier.notify(user, event, :added, auth: :link)
       true
+    end
+
+    # Whether the doing a completion stands for is already on record: an event in
+    # its window through ANY pairing into the chore, not only the one an uphill
+    # log would write. A chore several events complete is otherwise logged twice
+    # when the event that made it isn't the lowest-id pairing.
+    def logged_already?(user, chore, link, at)
+      return true if event_partner(user, link.source_name, link.source_scope, at)
+      return false if at.blank? || chore.nil?
+
+      names = [chore.name, chore.parent_chore&.name].compact.map(&:to_s)
+      into = RecordLink.live.source_event.target_chore.where(user_id: user.id).select { |l|
+        names.any? { |n| l.target_name.to_s.casecmp?(n) }
+      }
+      nearby = user.action_events.where(timestamp: (at - WINDOW)..(at + WINDOW))
+      nearby.any? { |e| into.any? { |l| l.matches?(e.name, e.notes) } }
     end
 
     # A "who did it?" stand-in is the chore done, so its event is logged as soon
@@ -281,7 +297,7 @@ module RecordLinks
       return nil if link.nil?
 
       at = completion.completed_at
-      return nil unless event_partner(user, link.source_name, link.source_scope, at).nil?
+      return nil if logged_already?(user, completion.chore, link, at)
 
       event = user.action_events.create!(uphill_event_attrs(user, link).merge(timestamp: at))
       Array(summonses).each { |summons|

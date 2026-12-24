@@ -59,7 +59,6 @@ module RecordLinks
       { event: "Laundry", chore: "Laundry", ask: true },
       { event: "Whisper", chore: "Whisper training", notes: "Training", ask: true },
       { event: "Whisper", chore: "Puppy Up",         notes: "Up",       ask: true },
-      { event: "Whisper", chore: "Puppy Down",       notes: "Down",     ask: true },
       { event: "Whisper", chore: "Puppy Down",       notes: "Nap",      ask: true },
       { event: "Whisper", chore: "Puppy Down",       notes: "Sleep",    ask: true },
       { event: "Whisper", chore: "Puppy Fed",        notes: "Fed",      ask: true },

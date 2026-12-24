@@ -1272,6 +1272,20 @@ RSpec.describe RecordLinks::Propagator do
       expect(ActionEvent.find_by(id: event.id)).to be_present
       expect(event.reload.timestamp).to be_within(1.second).of(at)
     end
+
+    # A completion logs through the lowest-id pairing, here `Down`, so the answer
+    # about a nap must still find the Nap as the event already on record.
+    describe "when the pairings run both ways" do
+      before { RecordLink.find_each { |link| link.update!(reverse: true) } }
+
+      it "logs nothing beside the nap the answer was about", :aggregate_failures do
+        log_event!("Whisper", notes: "Nap")
+        answer!(user.summonses.last, partner.username, 1.hour.ago.change(usec: 0))
+
+        expect(user.action_events.where(name: "Whisper").pluck(:notes)).to eq(["Nap"])
+        expect(chore.reload.chore_completions.pluck(:user_id)).to eq([partner.id])
+      end
+    end
   end
 
   describe "scoping and resilience" do
