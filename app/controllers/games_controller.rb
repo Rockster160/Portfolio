@@ -71,8 +71,11 @@ class GamesController < ApplicationController
 
   # GET /games/plays/:id/finish - the end-of-game form. A real page, a real
   # <form>, posts to #finish below and redirects back to #show on success.
+  # A finished play opens with the scores saved on it, which may have been
+  # corrected by hand; otherwise they're the points added during play.
   def edit_finish
-    @score_totals = @play.game_score_entries.live.group(:player_name).sum(:delta)
+    @scores = @play.final_scores if @play.finished?
+    @scores ||= @play.game_score_entries.live.group(:player_name).sum(:delta)
     @stats = GamePlay::Stats.for_play(@play)
     render :finish
   end

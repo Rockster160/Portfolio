@@ -12,19 +12,17 @@
     weeks later) produces nonsense: months of "elapsed" minutes. %>
 <% elapsed_minutes = (@play.active? && @play.started_at) ? ((Time.current - @play.started_at) / 60).round : nil %>
 <% duration_value = @play.duration_minutes || @play.duration || elapsed_minutes %>
-<%# Live score entries exist only for a play tracked through the app; a
-    backfilled play falls back to the final_scores already saved on it. %>
 <% rows = (
   case scoring
   when :table
-    [{ key: "table", label: "Table score", color: nil, value: @score_totals.values.sum.presence || @play.final_scores.values.compact.first }]
+    [{ key: "table", label: "Table score", color: nil, value: @scores.values.compact.sum }]
   when :teams
     Array(@play.players).group_by { |p| p["team"].presence || p["name"] }.map { |team, members|
-      { key: team, label: team, color: members.first["color"], value: @score_totals[team] || @play.final_scores[team] }
+      { key: team, label: team, color: members.first["color"], value: @scores[team] }
     }
   else
     Array(@play.players).map { |p|
-      { key: p["name"], label: p["name"], color: p["color"], value: @score_totals[p["name"]] || @play.final_scores[p["name"]] }
+      { key: p["name"], label: p["name"], color: p["color"], value: @scores[p["name"]] }
     }
   end
 ) %>

@@ -270,6 +270,16 @@ RSpec.describe GamesController do
       expect(response.body).to include('value="140"')
     end
 
+    it "opens a finished play with the scores saved on it, not the points added during play", :aggregate_failures do
+      play = build_play(status: :finished, final_scores: { "Rocco" => 39 })
+      play.game_score_entries.create!(player_name: "Rocco", delta: 31, entered_at: Time.current, client_uuid: SecureRandom.uuid)
+
+      get edit_finish_game_play_path(play.id)
+
+      expect(response.body).to include('value="39"')
+      expect(response.body).not_to include('value="31"')
+    end
+
     # The winner is computed from the scores, never picked by hand.
     it "offers no winner control and never computes duration against Time.current for a finished play" do
       play = build_play(status: :finished, winner_names: ["Chelsea"], started_at: 3.months.ago, duration_minutes: nil)

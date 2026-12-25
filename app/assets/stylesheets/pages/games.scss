@@ -678,7 +678,14 @@ html.html-ctr-games body {
     display: flex; align-items: center; justify-content: center; gap: 10px; height: 64px; border-radius: 14px;
     background: var(--g-surface-2); font-size: 36px; font-weight: 800; margin-bottom: 10px;
     &.is-empty { color: var(--g-text-3); font-size: 18px; font-weight: 600; }
+    // A long string of numbers wraps rather than running off the side.
+    &.is-sum { height: auto; min-height: 64px; padding: 8px 14px; margin-bottom: 6px; text-align: center; line-height: 1.2;
+      &:not(.is-empty) { font-size: 28px; } }
   }
+  .games-keypad-sum { text-align: center; font-size: 17px; font-weight: 650; color: var(--g-text-2); margin-bottom: 10px; }
+  .games-keypad.is-sum { grid-template-columns: repeat(4, 1fr); }
+  .games-keypad .is-tall { grid-row: span 2; }
+  .games-keypad .is-wide { grid-column: span 2; }
   .games-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .games-keypad button {
     min-height: 56px; border-radius: 14px; background: var(--g-surface-2); font-size: 24px; font-weight: 700; --btn-fg: var(--g-text);

@@ -7,11 +7,11 @@
 import { GameStore } from "./store";
 import { makeActions } from "./actions";
 import { api } from "./api";
-import { flushQueue, loadStoreSnapshot, saveStoreSnapshot, stuckCount } from "./offline_queue";
+import { flushQueue, loadStoreSnapshot, pendingCount, saveStoreSnapshot, stuckCount } from "./offline_queue";
 import { valuesFor, rollDice, parseDice, MAX_GRID_VALUES } from "./dice";
 import { textColorFor } from "./colors";
 import { openSheet, closeSheet } from "./sheet";
-import { keypadHtml, wireKeypad } from "./keypad";
+import { keypadHtml, sumPadHtml, wireKeypad, wireSumPad } from "./keypad";
 import { mountPlayerEditor } from "./player_editor";
 import { NOTES, notesHtml as drawnNotes, playerCountShown as countShown, playerCountHtml as countHtml, helpButtonHtml, makeNotesEditor } from "./notes_editor";
 import { parsePhases, phasesText, positionOf, playerIndexAt, advance, pickLead } from "./phases";
@@ -627,7 +627,7 @@ function boot() {
       ` : `<div class="games-sheet-section games-sheet-label">Total: <span class="games-num">${sums[target] || 0}</span></div>`;
 
       if (mode === "keypad") {
-        return `${picker}<div class="games-sheet-section">${keypadHtml({ goLabel: "Add", allowNegative: true, placeholder: "Amount" })}</div>`;
+        return `${picker}<div class="games-sheet-section">${sumPadHtml()}</div>`;
       }
       return `
         ${picker}
@@ -660,9 +660,14 @@ function boot() {
       title: scoring() === "table" ? "Table score" : "Add points",
       body: body("presets"),
       onMount(panel) {
+        const pad = panel.querySelector("[data-sum]") && wireSumPad(panel, {
+          currentTotal: () => totals()[target] || 0,
+          onSubmit: add,
+        });
         panel.querySelectorAll("[data-target]").forEach((btn) => {
           btn.addEventListener("click", () => {
             target = btn.dataset.target;
+            pad?.show();
             panel.querySelectorAll("[data-target]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.target === target));
           });
         });
@@ -671,7 +676,6 @@ function boot() {
         });
         panel.querySelector("[data-keypad]")?.addEventListener("click", () => sheet.refresh(body("keypad")));
         panel.querySelector("[data-score-done]")?.addEventListener("click", closeSheet);
-        if (panel.querySelector("[data-display]")) wireKeypad(panel, (n) => { if (n !== 0) add(n); });
       },
     });
   }
@@ -806,8 +810,15 @@ function boot() {
         panel.querySelector("[data-phases]").addEventListener("click", openPhasesSheet);
         panel.querySelector("[data-setup-notes]")?.addEventListener("click", openSetupNotesSheet);
         panel.querySelector("[data-end]").addEventListener("click", async (e) => {
-          e.currentTarget.disabled = true;
+          const button = e.currentTarget;
+          button.disabled = true;
           await actions.flushNow();
+          // The final scores are filled in from the server's copy.
+          const unsent = pendingCount(play().client_uuid);
+          if (unsent > 0 && !window.confirm(`${unsent} ${unsent === 1 ? "change hasn't" : "changes haven't"} synced, so the final scores may be off. End anyway?`)) {
+            button.disabled = false;
+            return;
+          }
           window.location.href = finishUrl;
         });
         panel.querySelector("[data-abandon]").addEventListener("click", async () => {
