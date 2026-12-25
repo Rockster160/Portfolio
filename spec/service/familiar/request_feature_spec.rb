@@ -285,4 +285,42 @@ RSpec.describe "request_feature" do
       end
     end
   end
+
+  describe "a request to be told when something happens" do
+    def resolve(said, called: [])
+      output, = Familiar::Oracle::Turn.resolve_call(
+        talent,
+        {
+          name:      :request_feature,
+          arguments: { "title" => "Alert at 200", "body" => "Tell them when the nozzle hits 200" },
+        },
+        user:         owner,
+        conversation: owner_convo,
+        said:         said,
+        called:       Set.new(called),
+      )
+      output.is_a?(String) ? JSON.parse(output) : output.deep_stringify_keys
+    end
+
+    it "isn't filed until the attunement guide has been read, since most things report in" do
+      result = resolve("Preheat the printer and let me know when it gets to 200")
+
+      expect(result["status"]).to eq("failed")
+      expect(result["error"]).to end_with("file only if nothing does.")
+    end
+
+    it "is filed once the guide has been read and showed nothing" do
+      result = resolve(
+        "Preheat the printer and let me know when it gets to 200",
+        called: [:cast_spell, :read_attunement_guide],
+      )
+
+      expect(result["status"]).not_to eq("failed")
+    end
+
+    it "leaves a request that isn't about watching for something alone" do
+      expect(resolve("Can you order me a pizza?")["status"]).not_to eq("failed")
+      expect(resolve("Tell me a joke about printers")["status"]).not_to eq("failed")
+    end
+  end
 end

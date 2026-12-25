@@ -9,40 +9,7 @@ import { api } from "./api";
 import { parseDice } from "./dice";
 import { esc, uuid, keepAboveKeyboard, matchesQuery } from "./util";
 import { notesHtml, playerCountHtml, playerCountShown } from "./notes_editor";
-
-const DICE_CHOICES = [
-  { value: "", label: "None" },
-  { value: "1d6", label: "1d6" },
-  { value: "2d6", label: "2d6" },
-  { value: "1d20", label: "1d20" },
-];
-const SCORINGS = [
-  { value: "individual", label: "Each player" },
-  { value: "teams", label: "Teams" },
-  { value: "table", label: "One table score" },
-];
-const WINS = [
-  { value: "high", label: "Highest" },
-  { value: "low", label: "Lowest" },
-  { value: "none", label: "No winner" },
-];
-
-function summarize(s, diceMode) {
-  const parts = [];
-  if (s.dice) {
-    parts.push(`${s.dice}${diceMode === "virtual" ? " rolled in the app" : ""}`);
-    if (s.auto_advance === false) parts.push("manual Next");
-  } else {
-    parts.push("No dice");
-  }
-  if (s.scoring === "teams") parts.push("teams");
-  if (s.scoring === "table") parts.push("one table score");
-  if (s.win === "low") parts.push("lowest wins");
-  if (s.win === "high" && s.scoring !== "table") parts.push("highest wins");
-  if (s.win === "none" && s.scoring !== "table") parts.push("no score");
-  if (s.phases?.length) parts.push(`${s.phases.length} phase${s.phases.length === 1 ? "" : "s"}`);
-  return parts.join(" · ");
-}
+import { mountRules, summarize } from "./rules";
 
 // Phases and quick point buttons ride along from the game untouched - they're
 // edited on the game's settings page, never here.
@@ -68,7 +35,6 @@ function boot() {
     settings: { dice: "2d6", scoring: "individual", win: "high", auto_advance: true },
     diceMode: "manual",
     settingsOpen: false,
-    diceOther: false,
     players: [],
     setupCount: null,
   };
@@ -139,7 +105,6 @@ function boot() {
     state.settings = settingsFrom(t);
     fillPlayersFrom(t);
     state.settingsOpen = false;
-    state.diceOther = !!t.dice && !DICE_CHOICES.some((d) => d.value === t.dice);
     nameInput.blur();
     refresh();
   }
@@ -172,21 +137,12 @@ function boot() {
 
   // ---------- settings ----------
 
-  function segmented(name, options, value) {
-    return `
-      <div class="games-segmented" data-seg="${name}">
-        ${options.map((o) => `<button type="button" data-v="${esc(o.value)}" aria-pressed="${o.value === value}">${esc(o.label)}</button>`).join("")}
-      </div>
-    `;
-  }
-
   function drawSettings() {
-    const s = state.settings;
     if (!state.settingsOpen) {
       settingsEl.innerHTML = `
         <div class="games-field-label">Rules</div>
         <button type="button" class="games-settings-summary" data-open-settings>
-          <span class="games-settings-summary-text">${esc(summarize(s, state.diceMode))}</span>
+          <span class="games-settings-summary-text">${esc(summarize(state.settings, state.diceMode))}</span>
           <span class="games-settings-summary-edit">Change</span>
         </button>
       `;
@@ -194,73 +150,14 @@ function boot() {
       return;
     }
 
-    const standard = !state.diceOther && DICE_CHOICES.some((d) => d.value === s.dice);
-    const diceValue = standard ? s.dice : "other";
-    settingsEl.innerHTML = `
-      <div class="games-field-label">Rules</div>
-      <div class="games-settings-panel">
-        <div>
-          <div class="games-setting-label">Dice rolled each turn</div>
-          ${segmented("dice", [...DICE_CHOICES, { value: "other", label: "Other" }], diceValue)}
-          <input type="text" class="games-dice-other" data-dice-other value="${standard ? "" : esc(s.dice)}"
-            placeholder="e.g. 3d6 or 1d8" autocomplete="off" autocapitalize="off" spellcheck="false" ${standard ? "hidden" : ""}>
-        </div>
-        ${s.dice ? `
-          <div>
-            <div class="games-setting-label">Rolling</div>
-            ${segmented("mode", [{ value: "manual", label: "Real dice" }, { value: "virtual", label: "Roll in the app" }], state.diceMode)}
-          </div>
-          <div class="games-setting-inline">
-            <span class="games-setting-text">Next player after each roll<br><span class="games-setting-sub">Turn it off to score before passing the turn</span></span>
-            <button type="button" class="games-switch" role="switch" aria-checked="${s.auto_advance !== false}" data-auto aria-label="Next player after each roll"></button>
-          </div>
-        ` : ""}
-        <div>
-          <div class="games-setting-label">Scoring</div>
-          ${segmented("scoring", SCORINGS, s.scoring)}
-        </div>
-        ${s.scoring !== "table" ? `
-          <div>
-            <div class="games-setting-label">Who wins</div>
-            ${segmented("win", WINS, s.win)}
-          </div>
-        ` : ""}
-      </div>
-    `;
-
-    settingsEl.querySelectorAll("[data-seg]").forEach((seg) => {
-      seg.querySelectorAll("[data-v]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const v = btn.dataset.v;
-          const key = seg.dataset.seg;
-          if (key === "dice") {
-            state.diceOther = v === "other";
-            if (state.diceOther) {
-              if (DICE_CHOICES.some((d) => d.value === s.dice)) s.dice = "";
-              drawSettings();
-              validate();
-              settingsEl.querySelector("[data-dice-other]").focus();
-              return;
-            }
-            s.dice = v;
-          } else if (key === "mode") {
-            state.diceMode = v;
-          } else {
-            s[key] = v;
-          }
-          drawSettings();
-          validate();
-        });
-      });
-    });
-    settingsEl.querySelector("[data-dice-other]")?.addEventListener("input", (e) => {
-      s.dice = e.target.value.trim().toLowerCase().replace(/^d/, "1d");
-      validate();
-    });
-    settingsEl.querySelector("[data-dice-other]")?.addEventListener("change", () => drawSettings());
-    settingsEl.querySelector("[data-auto]")?.addEventListener("click", () => {
-      s.auto_advance = !(s.auto_advance !== false);
-      drawSettings();
+    settingsEl.innerHTML = '<div class="games-field-label">Rules</div><div data-rules></div>';
+    mountRules(settingsEl.querySelector("[data-rules]"), {
+      settings: state.settings,
+      diceMode: state.diceMode,
+      onChange: ({ diceMode }) => {
+        state.diceMode = diceMode;
+        validate();
+      },
     });
   }
 

@@ -112,6 +112,17 @@ class GamePlay < ApplicationRecord
     end
   end
 
+  # A rule changed on the game. A play still going takes all of it. A finished
+  # one keeps the scoring its scores were entered under, since a player's
+  # total can't become a team's, and works out who won again under the rest.
+  def take_rules!(rules)
+    rules = rules.stringify_keys
+    rules = rules.except("scoring") unless active?
+    self.settings = settings.merge(rules)
+    self.winner_names = compute_winner_names(final_scores) if finished?
+    save! if changed?
+  end
+
   # No winner for :table (a single shared score has nothing to compare
   # against) or :none (the template says there's no score to judge by).
   def compute_winner_names(scores)

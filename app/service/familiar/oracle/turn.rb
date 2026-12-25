@@ -419,7 +419,16 @@ module Familiar
       #
       # The fourth element is the payload the call resolved to, for a call
       # Turn runs on the spot (see #run_now!).
-      def self.resolve_call(talent, call, user:, conversation:, gate: nil, said: nil, behind_tap: false, turn_began: nil)
+      def self.resolve_call(
+        talent,
+        call,
+        user:,
+        conversation:,
+        gate: nil,
+        said: nil,
+        behind_tap: false,
+        turn_began: nil,
+        called: Set.new)
         # The schema was never offered, so getting here means the model invented
         # the name. Reads as "doesn't exist" rather than "you're not allowed",
         # because for this person it doesn't.
@@ -441,7 +450,13 @@ module Familiar
           return [resolve_failure("#{talent[:name]} can't watch for `#{gated.first}: #{payload[gated.first]}` - that isn't part of this person's setup"), nil, nil]
         end
 
-        ctx = Familiar::TalentContext.new(user, conversation: conversation, said: said, turn_began: turn_began)
+        ctx = Familiar::TalentContext.new(
+          user,
+          conversation: conversation,
+          said:         said,
+          turn_began:   turn_began,
+          called:       called,
+        )
         opens = gate_kind_for(talent, payload, user: user)
         # A form talent's confirm is its PRE-SUBMIT gate and runs when they send,
         # so running it here would reject a form for being incomplete — which is
@@ -1210,6 +1225,9 @@ module Familiar
         # Whether this turn went and LOOKED something up - a read talent, or an
         # answering talent that changes nothing. See answered_from_record?.
         @looked_up = false
+        # Every talent this turn has called so far, for a guard whose answer
+        # depends on what was already looked at. See Familiar::TalentContext.
+        @called_names = Set.new
         # Whether any round reached for `run_ritual`. See forced_ritual.
         @asked_ritual = false
         # Whether anything got put on the clock this turn. See talent_output.
@@ -1736,6 +1754,7 @@ module Familiar
         @read_context ||= name == ContextTalent::NAME
         @read_actions ||= name == ContextTalent::NAME && ContextTalent.serves?(call[:arguments], :recent_actions)
         @looked_up ||= lookup?(name)
+        @called_names << name
         reader = read_talents[name]
         return reader.call(call[:arguments]) if reader
         # Silent talents already ran as their call arrived (see run_round).
@@ -1768,6 +1787,7 @@ module Familiar
           said:         @inbound.body,
           behind_tap:   @gate_kind == :rows,
           turn_began:   @turn_began,
+          called:       @called_names,
         )
 
         if signature && @prior.include?(signature)

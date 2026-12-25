@@ -83,6 +83,20 @@ export function makeActions({ store }) {
     scheduleFlush();
   }
 
+  // Picking who goes first before the first turn. Not on the undo log: undo
+  // reverses what happened at the table, and play hasn't started. A round's
+  // lead falls back to the current player, so a stale one is dropped.
+  function setFirstPlayer(index) {
+    const play = store.activePlay;
+    const { lead, ...phaseState } = play.phase_state || {};
+    const patch = { current_player_index: index };
+    if (lead !== undefined) patch.phase_state = phaseState;
+    store.patchActivePlay(patch);
+    pushPlayPatch(patch);
+    save();
+    scheduleFlush();
+  }
+
   // Next step, a jump to another phase, or a new round - the position and
   // the player it lands on move together, and undo puts both back.
   function movePhase(phaseState, playerIndex) {
@@ -228,7 +242,7 @@ export function makeActions({ store }) {
   }
 
   return {
-    recordRoll, advanceTurn, setTurn, movePhase, addScore, undoLast, setPlayers, editRoll, deleteRoll,
+    recordRoll, advanceTurn, setTurn, setFirstPlayer, movePhase, addScore, undoLast, setPlayers, editRoll, deleteRoll,
     updateSettings, setDiceMode, setStartedAt, flushNow,
   };
 }

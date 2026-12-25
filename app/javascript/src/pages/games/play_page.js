@@ -7,7 +7,7 @@
 import { GameStore } from "./store";
 import { makeActions } from "./actions";
 import { api } from "./api";
-import { flushQueue, loadStoreSnapshot, pendingCount, saveStoreSnapshot, stuckCount } from "./offline_queue";
+import { flushQueue, loadStoreSnapshot, pendingCount, pendingSettings, saveStoreSnapshot, stuckCount } from "./offline_queue";
 import { valuesFor, rollDice, parseDice, MAX_GRID_VALUES } from "./dice";
 import { textColorFor } from "./colors";
 import { openSheet, closeSheet } from "./sheet";
@@ -15,6 +15,7 @@ import { keypadHtml, sumPadHtml, wireKeypad, wireSumPad } from "./keypad";
 import { mountPlayerEditor } from "./player_editor";
 import { NOTES, notesHtml as drawnNotes, playerCountShown as countShown, playerCountHtml as countHtml, helpButtonHtml, makeNotesEditor } from "./notes_editor";
 import { parsePhases, phasesText, positionOf, playerIndexAt, advance, pickLead } from "./phases";
+import { mountRules, summarize } from "./rules";
 import { esc, clock, ago, buzz, localInputValue } from "./util";
 
 const ONE_OFF_DICE = ["d4", "d6", "d8", "d10", "d12", "d20", "2d6", "d100"];
@@ -52,11 +53,14 @@ function boot() {
   const cached = loadStoreSnapshot();
   // The device's copy of the play wins, since it can hold moves not yet synced.
   // The notes belong to the game and can change on its own page, so those
-  // always come from the server.
+  // always come from the server, and so do the rules, which a change on the
+  // game's page carries to every play of it. Rule changes made here and not
+  // yet synced still go on top.
   const noteKeys = ["setup_notes", "setup_html", "setup_html_by_players", "order_notes", "order_html", "order_html_by_players"];
   const notes = Object.fromEntries(noteKeys.map((key) => [key, bootstrap[key]]));
+  const rules = { ...(bootstrap.settings || {}), ...pendingSettings(bootstrap.client_uuid) };
   store.activePlay = (cached?.active_play?.client_uuid === bootstrap.client_uuid)
-    ? { ...cached.active_play, ...notes }
+    ? { ...cached.active_play, ...notes, settings: rules }
     : bootstrap;
   store.activePlay.rolls = store.activePlay.rolls || [];
   store.activePlay.scores = store.activePlay.scores || [];
@@ -295,6 +299,10 @@ function boot() {
       teams: () => scoring() === "teams",
       getPlayerColors: () => playerColors,
       onChange: (list) => { if (list.length) actions.setPlayers(list); },
+      first: {
+        index: () => play().current_player_index || 0,
+        onPick: (index) => actions.setFirstPlayer(index),
+      },
     });
     if (players().length === 0) editor.focus();
   }
@@ -746,27 +754,14 @@ function boot() {
   }
 
   function openMenuSheet() {
-    const auto = settings().auto_advance !== false;
-    const virtual = play().dice_mode === "virtual";
     openSheet({
       title: play().name,
       body: `
-        ${hasDice() ? `
-          <div class="games-sheet-section games-rows">
-            <button type="button" class="games-row" data-toggle-auto>
-              <span class="games-row-label">Next player after each roll</span>
-              <span class="games-switch" role="switch" aria-checked="${auto}"></span>
-            </button>
-            <div class="games-row games-row-stack">
-              <span class="games-row-label">Dice (${esc(dice())})</span>
-              <div class="games-segmented">
-                <button type="button" data-mode="manual" aria-pressed="${!virtual}">Real dice</button>
-                <button type="button" data-mode="virtual" aria-pressed="${virtual}">Roll in the app</button>
-              </div>
-            </div>
-          </div>
-        ` : ""}
         <div class="games-sheet-section games-rows">
+          <button type="button" class="games-row" data-rules>
+            <span class="games-row-label">Rules</span>
+            <span class="games-row-hint">${esc(summarize(settings(), play().dice_mode))} ›</span>
+          </button>
           <button type="button" class="games-row" data-started>
             <span class="games-row-label">Started</span>
             <span class="games-row-hint">${esc(startedLabel())} ›</span>
@@ -792,19 +787,7 @@ function boot() {
         </div>
       `,
       onMount(panel) {
-        panel.querySelector("[data-toggle-auto]")?.addEventListener("click", () => {
-          actions.updateSettings({ auto_advance: !(settings().auto_advance !== false) });
-          render();
-          openMenuSheet();
-        });
-        panel.querySelectorAll("[data-mode]").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            actions.setDiceMode(btn.dataset.mode);
-            ui.virtual = null;
-            closeSheet();
-            render();
-          });
-        });
+        panel.querySelector("[data-rules]").addEventListener("click", openRulesSheet);
         panel.querySelector("[data-started]").addEventListener("click", openStartedSheet);
         panel.querySelector("[data-players]").addEventListener("click", openPlayersSheet);
         panel.querySelector("[data-phases]").addEventListener("click", openPhasesSheet);
@@ -867,6 +850,47 @@ function boot() {
         });
       },
     });
+  }
+
+  // The rules change as they're tapped, for this play and, saved to the game,
+  // for every play of it. Rolls already made keep the dice they were made with. A typed die waits until it reads as dice. The game only takes
+  // the keys New game sends, so its phases and point buttons stay as they are.
+  function openRulesSheet() {
+    const editing = { ...settings(), dice: settings().dice || "" };
+    let saveTimer = null;
+    openSheet({
+      title: "Rules",
+      body: '<div data-rules-panel></div><div class="games-sheet-actions" style="margin-top:16px"><button type="button" class="games-btn games-btn-primary games-btn-block" data-done>Done</button></div>',
+      onClose: render,
+      onMount(panel) {
+        mountRules(panel.querySelector("[data-rules-panel]"), {
+          settings: editing,
+          diceMode: play().dice_mode,
+          onChange: ({ settings: rules, diceMode, typedDice }) => {
+            if ((rules.dice || typedDice) && !parseDice(rules.dice)) return;
+            const patch = {
+              dice:         rules.dice || null,
+              scoring:      rules.scoring,
+              win:          rules.win,
+              auto_advance: rules.auto_advance !== false,
+            };
+            if (patch.dice !== dice() || diceMode !== play().dice_mode) ui.virtual = null;
+            actions.updateSettings(patch);
+            if (diceMode !== play().dice_mode) actions.setDiceMode(diceMode);
+            render();
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => saveRulesToGame(patch), 600);
+          },
+        });
+        panel.querySelector("[data-done]").addEventListener("click", closeSheet);
+      },
+    });
+  }
+
+  function saveRulesToGame(rules) {
+    const templateId = play().game_template_id;
+    if (!templateId) return;
+    api.upsertTemplate({ id: templateId, ...rules, dice: rules.dice || "" }).catch(() => {});
   }
 
   // This play's phases only - the game's own setup is changed on its

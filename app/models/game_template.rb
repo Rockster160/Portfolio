@@ -36,6 +36,9 @@ class GameTemplate < ApplicationRecord
   # "3 Assimilate" or "Assimilate 3" - an amount, and the name on its button.
   PRESET_AMOUNT_FIRST = /\A\+?(\d+)\s*(.*)\z/
   PRESET_AMOUNT_LAST = /\A(.*?)\s*\+?(\d+)\z/
+  # The rules every play keeps its own copy of, under the same keys in its
+  # settings.
+  RULES = [:dice, :scoring, :win, :auto_advance, :phases, :first_player, :score_presets].freeze
 
   enum :scoring, SCORINGS, scopes: false
   enum :win, WINS, scopes: false
@@ -55,6 +58,7 @@ class GameTemplate < ApplicationRecord
   # alias.
   before_save :keep_old_name_as_alias, if: -> { persisted? && will_save_change_to_name? }
   before_create :set_short_key
+  after_update :carry_rules_to_plays, if: -> { saved_changes.keys.map(&:to_sym).intersect?(RULES) }
 
   # Every game a person can see and play: the ones saved by anybody in their
   # household, their own included.
@@ -257,6 +261,13 @@ class GameTemplate < ApplicationRecord
   end
 
   private
+
+  # A rule changed on the game reaches every play of it, the one going and
+  # the finished ones alike, so its history reads under the rules as they are.
+  def carry_rules_to_plays
+    rules = saved_changes.slice(*RULES.map(&:to_s)).transform_values(&:last)
+    game_plays.find_each { |play| play.take_rules!(rules) }
+  end
 
   def notes_html(notes, players)
     Markdown.new(GameNotes.render(notes, players: players), user: user).to_html

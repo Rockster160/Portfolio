@@ -127,6 +127,9 @@ Familiar::Talents.register(
   # The whole value is one particular thing somebody couldn't have. Replaying it
   # inside a ritual would file the same gap over and over.
   ritual_step: false,
+  # A request to be told when something happens is a lookout far more often
+  # than a missing feature. See Familiar::WatchRequest.
+  guard:       ->(_payload, ctx) { Familiar::WatchRequest.check!(ctx) },
   execute:     ->(payload, ctx) {
     title = payload[:title].to_s.strip.first(120)
     body  = payload[:body].to_s.strip.first(2000)

@@ -35,6 +35,13 @@ export function pendingCount(playUuid) {
   return readQueue().filter((e) => e.play_client_uuid === playUuid).length;
 }
 
+// The rule changes this phone has made to a play and not yet synced, merged
+// in the order they were made.
+export function pendingSettings(playUuid) {
+  return readQueue().filter((entry) => entry.kind === "play" && entry.play_client_uuid === playUuid)
+    .reduce((settings, entry) => ({ ...settings, ...(entry.payload.settings || {}) }), {});
+}
+
 // Entries that have been waiting longer than a normal flush takes. Every
 // tap is queued and synced ~half a second later, so counting ALL of them
 // would flash a "to sync" badge after every single tap.

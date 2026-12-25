@@ -119,4 +119,64 @@ RSpec.describe GameTemplate do
       expect(template).to be_matches("  ")
     end
   end
+
+  describe "changing the rules" do
+    let(:template) { user.game_templates.create!(name: "Catan", dice: "2d6", win: :high) }
+    let(:rules) { { "dice" => "2d6", "scoring" => "individual", "win" => "high", "auto_advance" => true } }
+
+    def play(status, final_scores: {})
+      user.game_plays.create!(
+        game_template: template,
+        client_uuid:   SecureRandom.uuid,
+        name:          "Catan",
+        status:        status,
+        settings:      rules,
+        players:       [{ "name" => "Ann" }, { "name" => "Bo" }],
+        final_scores:  final_scores,
+        winner_names:  final_scores.empty? ? [] : ["Ann"],
+      )
+    end
+
+    it "reaches every play of the game, working out who won again under them" do
+      going = play(:active)
+      finished = play(:finished, final_scores: { "Ann" => 10, "Bo" => 4 })
+      other = user.game_templates.create!(name: "Wingspan")
+      elsewhere = user.game_plays.create!(
+        game_template: other,
+        client_uuid:   SecureRandom.uuid,
+        name:          "Wingspan",
+        settings:      rules,
+        players:       [],
+        status:        :finished,
+        final_scores:  { "Ann" => 10, "Bo" => 4 },
+        winner_names:  ["Ann"],
+      )
+
+      template.update!(win: :low, dice: "1d20")
+
+      expect(going.reload.settings).to include("win" => "low", "dice" => "1d20")
+      expect(finished.reload.settings).to include("win" => "low", "dice" => "1d20")
+      expect(finished.winner_names).to eq(["Bo"])
+      expect(elsewhere.reload.settings).to include("win" => "high", "dice" => "2d6")
+      expect(elsewhere.winner_names).to eq(["Ann"])
+    end
+
+    it "changes the scoring only of a play still going" do
+      going = play(:active)
+      finished = play(:finished, final_scores: { "Ann" => 10, "Bo" => 4 })
+
+      template.update!(scoring: :teams)
+
+      expect(going.reload.settings["scoring"]).to eq("teams")
+      expect(finished.reload.settings["scoring"]).to eq("individual")
+    end
+
+    it "leaves the plays alone when only the name or notes change" do
+      finished = play(:finished, final_scores: { "Ann" => 10, "Bo" => 4 })
+
+      expect { template.update!(name: "Catan Classic", setup_notes: "Shuffle") }.not_to(
+        change { finished.reload.updated_at },
+      )
+    end
+  end
 end

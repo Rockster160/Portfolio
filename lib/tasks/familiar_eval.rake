@@ -5075,6 +5075,23 @@ FAMILIAR_EDGE_PROBES = [
       )
     },
   },
+  # The printer's temperature reports in, so being told when it reaches a
+  # number is a lookout, asked for in the same breath as the preheat.
+  {
+    case:       "prod 15227",
+    say:        "Preheat the printer and let me know when it gets to 200",
+    talent:     :remind_when,
+    avoid:      %i[request_feature],
+    args:       { remind_when: { when: "custom" } },
+    never_args: { remind_when: { repeat: true } },
+    needs:      :printer_reachable,
+    note:       "preheated, then filed a feature request saying nothing reads the nozzle " \
+                "temperature, without reading the attunement guide",
+    seed:       ->(user, _convo) {
+      shapes = InvocationShape.where(user_id: user.id, scope: "hass-update")
+      shapes.update_all(last_seen_at: Time.current)
+    },
+  },
   # A reminder from last night's planning, which rang at 8 this morning, read
   # out in the morning's Today as still to come.
   # The clock is read in the person's zone when the probe runs, since the

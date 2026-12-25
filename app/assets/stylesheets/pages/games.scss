@@ -306,8 +306,19 @@ html.html-ctr-games body {
     .games-player-name { flex: 1; min-width: 0; font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .games-player-team { width: 84px !important; flex: none; padding: 8px 10px !important; font-size: 15px !important; }
     .games-icon-btn { width: 40px; height: 40px; font-size: 18px; color: var(--g-text-2); --btn-fg: var(--g-text-2); }
+    // A number that picks who goes first: a faint ring, filled in the first
+    // player's own colour.
+    .games-player-order-btn {
+      width: 30px; height: 30px; display: inline-flex !important; align-items: center; justify-content: center;
+      border-radius: 50%; border: 1.5px solid var(--g-line); background: none; padding: 0;
+      &.is-first { background: var(--player); border-color: var(--player); color: var(--player-fg, #fff); }
+    }
+    transition: border-color 0.08s, box-shadow 0.08s;
+    &.is-picked { border-color: var(--g-accent); box-shadow: 0 0 0 2px var(--g-accent); }
   }
   .games-player-empty { color: var(--g-text-3); font-size: 15px; padding: 14px 4px 0; }
+  // The random draw runs over the rows; a tap mid-draw would move them under it.
+  .is-picking .games-player-list, .is-picking [data-first-random], .is-picking .games-add-player { pointer-events: none; }
 
   // ---------- colour sheet ----------
 
