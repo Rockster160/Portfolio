@@ -549,7 +549,7 @@ RSpec.describe Enchantments::Engine do
       expect(timers_fired.count("ring")).to eq(2)
     end
 
-    it "passes over the next slot of a schedule that already went off, adding no fire" do
+    it "moves an overdue slot of a schedule on to the next one ahead, which goes off", :aggregate_failures do
       at("07:00")
       kit = instance(chime, "Kit", forms: { food: "hungry" })
       live(kit).shift!(:eat)
@@ -557,9 +557,45 @@ RSpec.describe Enchantments::Engine do
       live(kit).refresh!
       at("10:00")
       live(kit).skip_timer!(:meal)
+      expect(live(kit).timer_due(:meal)).to eq(Time.zone.parse("2026-12-09 12:00"))
+      expect(kit.reload.data["skip_next"]).to be_empty
+      live(kit).skip_timer!(:meal)
+      expect(live(kit).timer_due(:meal)).to eq(Time.zone.parse("2026-12-09 17:00"))
       at("12:00")
       live(kit).refresh!
       expect(timers_fired.count("meal")).to eq(1)
+      at("17:00")
+      live(kit).refresh!
+      expect(timers_fired.count("meal")).to eq(2)
+    end
+
+    it "stops what was ringing for an overdue slot until the next one" do
+      definition = chime.definition.deep_dup
+      definition["timers"] << { "name" => "nag", "while" => "fed", "at" => { "from" => "meal" }, "every" => "5m" }
+      chime.update!(definition: definition)
+      at("07:00")
+      kit = instance(chime, "Kit", forms: { food: "hungry" })
+      live(kit).shift!(:eat)
+      at("09:00")
+      live(kit).refresh!
+      at("09:02")
+      live(kit).skip_timer!(:meal)
+      at("09:05")
+      live(kit).refresh!
+      expect(timers_fired.count("nag")).to eq(1)
+      at("12:00")
+      live(kit).refresh!
+      expect(timers_fired.count("nag")).to eq(2)
+    end
+
+    it "leaves a one-time timer that already went off for its next run" do
+      at("08:00")
+      kit = instance(chime, "Kit")
+      live(kit).shift!(:toggle)
+      at("09:00")
+      live(kit).refresh!
+      live(kit).skip_timer!(:wake)
+      expect(kit.reload.data["skip_next"]).to eq("wake" => 1)
     end
   end
 

@@ -98,7 +98,7 @@ module Enchantments
         "  .timer(#{opts})::Date // When this timer next comes due, or nothing when it isn't running.",
         "  .setTimer!(#{opts} BR Date)::Boolean // Moves this run of the timer to the given time.",
         "  .moveTimer!(#{opts} BR Numeric:Minutes)::Boolean // Moves this run of the timer later (or earlier, negative).",
-        "  .skipTimer!(#{opts})::Boolean // Passes over its next time; a timer that isn't running passes over its first.",
+        "  .skipTimer!(#{opts})::Boolean // Passes over its next time, or a scheduled one that's overdue; a timer that isn't running passes over its first.",
         "  .restartTimer!(#{opts})::Boolean // Measures the timer from now, as if what it waits on had just begun.",
       ]
     end

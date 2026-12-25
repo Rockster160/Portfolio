@@ -1708,8 +1708,9 @@ module Familiar
           ContextTalent::NAME    => ContextTalent.new(
             @user,
             @conversation,
-            briefing: today_briefing?,
-            seeded:   self_initiated?.present?,
+            briefing:  today_briefing?,
+            seeded:    self_initiated?.present?,
+            leave_out: leave_out,
           ),
           SummonsTalent::NAME    => SummonsTalent.new(@user, @conversation),
           ImageTalent::NAME      => ImageTalent.new(@user, @conversation),
@@ -3519,6 +3520,7 @@ module Familiar
           at_glance:    at_glance,
           recap:        recap,
           briefing:     today_briefing?,
+          held_ideas:   leave_out.exclude?(:stashed_ideas),
           hands_free:   Familiar::ListeningMode.block(hands_free_glance, name: @conversation.familiar_name),
         )
       end
@@ -3751,6 +3753,12 @@ module Familiar
         return nil unless meta.is_a?(Hash) && meta["kind"].to_s == "familiar_invocation"
 
         true
+      end
+
+      # Sections of their state this turn does without, named by whatever
+      # started it (Familiar::ReminderFirer).
+      def leave_out
+        Array(@inbound.metadata.to_h.stringify_keys["leave_out"]).map(&:to_sym)
       end
 
       # ---- message lifecycle -------------------------------------------------

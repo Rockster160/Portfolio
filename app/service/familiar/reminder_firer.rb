@@ -14,8 +14,17 @@ module Familiar
     # reads as "don't set this reminder up again", and leaves any other
     # reminder the turn thinks of fair game.
     STANDING_NOTE = "(One of their standing reminders: it already comes %<cadence>s on its " \
-                    "own. Do what it says this once, and set nothing up: no reminders, timers " \
-                    "or lookouts. If something looks worth setting, offer it.)".freeze
+                    "own. Do only what it says, this once: their agenda, other reminders and " \
+                    "held ideas stay out of the reply unless it asks for them. Set nothing up: " \
+                    "no reminders, timers or lookouts. If something looks worth setting, offer it.)".freeze
+
+    # What a standing reminder's turn isn't shown unless its own words ask for
+    # it, by the word that asks: in front of a turn with one small job, each of
+    # these gets read out as well.
+    ONLY_IF_ASKED = {
+      stashed_ideas:      /\b(?:ideas?|stash\w*|holding|held|pile|on (?:my|their) mind)\b/i,
+      upcoming_reminders: /\bremind/i,
+    }.freeze
 
     def fire!(reminder)
       return if reminder.fired_at.present? || reminder.cancelled_at.present?
@@ -323,8 +332,15 @@ module Familiar
             hidden:      true,
             source:      "reminder",
             reminder_id: reminder.id,
-          },
+            leave_out:   leave_out(reminder).presence,
+          }.compact,
         )
+      end
+
+      def leave_out(reminder)
+        return [] unless reminder.recurring?
+
+        ONLY_IF_ASKED.filter_map { |section, asked| section unless reminder.body.to_s.match?(asked) }
       end
 
       # A standing reminder's text is the instruction it was set up with, and

@@ -274,6 +274,23 @@ RSpec.describe Familiar::ReminderFirer do
       expect(seed_for(reminder)).to include("already comes every day at 9pm")
     end
 
+    def left_out(reminder)
+      handed = nil
+      allow(Familiar::CompanionDelivery).to receive(:deliver_prompt) { |metadata:, **| handed = metadata }
+      described_class.fire!(reminder)
+      handed[:leave_out]
+    end
+
+    it "is kept from the held ideas and other reminders its words don't ask for", :aggregate_failures do
+      daily = { kind: :prompt, recurrence: { "freq" => "daily", "at" => "09:00" } }
+
+      countdown = remind!("Tell them how many days are left until Memorial Day.", **daily)
+      expect(left_out(countdown)).to eq(%i[stashed_ideas upcoming_reminders])
+      expect(left_out(remind!("Pick one of my stashed ideas.", **daily))).to eq(%i[upcoming_reminders])
+      expect(left_out(remind!("Read me today's reminders.", **daily))).to eq(%i[stashed_ideas])
+      expect(left_out(remind!("Check whether the package came.", kind: :prompt))).to be_nil
+    end
+
     it "hands a one-off its text alone" do
       reminder = remind!("Check whether the package came.", kind: :prompt)
 
