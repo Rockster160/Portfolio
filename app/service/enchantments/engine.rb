@@ -168,15 +168,22 @@ module Enchantments
     # after it stay. A timer that isn't running, or has gone off and has
     # nothing more to do this time round, passes over its first time once it
     # runs again.
+    #
+    # A schedule timer that went off and is still running is the exception:
+    # what it was for never happened, so that slot is the one being passed
+    # over, and the timer takes up the first slot still ahead.
     def skip_timer!(name)
-      raise Error, "#{@object.archetype_name} has no timer `#{name}`" if spec.timer(name).nil?
+      timer = spec.timer(name)
+      raise Error, "#{@object.archetype_name} has no timer `#{name}`" if timer.nil?
 
       change {
         name = name.to_s
         record = @data["timers"][name]
-        if record.nil? || (record["fired_at"].present? && record["due"].blank?)
+        spent = record.present? && record["fired_at"].present? && record["due"].blank?
+        if record.nil? || (spent && !scheduled?(timer))
           @data["skip_next"][name] = @data["skip_next"][name].to_i + 1
         else
+          record.delete("fired_at") if spent
           # Worked out in sync_timers, where the clock says what "next" is.
           record["skip_pending"] = true
         end

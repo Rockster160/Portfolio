@@ -21,7 +21,9 @@ Familiar::Talents.register(
       earlier - "bring it forward 10" is -10.
     - `set_timer` with `name` and `at`: puts a running timer at a clock time.
     - `skip_timer` with `name`: passes over its next time - "skip the next
-      nap" skips the timer for the next nap, and the one after stays.
+      nap" skips the timer for the next nap, and the one after stays. A
+      scheduled one that is overdue is the one skipped, and the timer moves
+      to the next time still ahead.
     - `restart_timer` with `name`: counts it again from now.
     - `set_trait` with `name` and `value`: changes a setting, and it STAYS
       changed until it's set again or reset. A length is written like 30m,
