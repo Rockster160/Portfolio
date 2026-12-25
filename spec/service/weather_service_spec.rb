@@ -8,7 +8,7 @@ RSpec.describe WeatherService do
         "daily"   => [{ "temp" => { "max" => 88.6, "min" => 61.2 }, "pop" => 0.2 }],
       }
       expect(described_class.format_summary(payload)).to(
-        eq("currently 72°F, clear sky. today high 89°F / low 61°F. chance of rain 20%."),
+        eq("currently 72°F, clear sky. today high 89°F / low 61°F. 20% chance of rain today."),
       )
     end
 
@@ -19,7 +19,43 @@ RSpec.describe WeatherService do
       }
       out = described_class.format_summary(payload)
       expect(out).to include("feels like 21°F")
-      expect(out).not_to include("chance of rain")
+      expect(out).not_to include("chance of")
+    end
+
+    # Read at 9 PM, the day's 91% was the morning's snow, and it came out as
+    # snow on its way tonight.
+    describe "the hours left today" do
+      let(:now) { Time.utc(2026, 12, 24, 4, 0) }
+      let(:payload) {
+        {
+          "timezone_offset" => -7 * 3600,
+          "current"         => { "dt" => now.to_i, "temp" => 13.0, "feels_like" => 13.0 },
+          "daily"           => [{
+            "temp"    => { "max" => 30.0, "min" => 12.0 },
+            "pop"     => 0.91,
+            "weather" => [{ "main" => "Snow" }],
+          }],
+          "hourly"          => [
+            { "dt" => (now - 1.hour).to_i, "pop" => 0.9 },
+            { "dt" => now.to_i, "pop" => 0.2 },
+            { "dt" => (now + 1.hour).to_i, "pop" => 0.34 },
+            { "dt" => (now + 3.hours).to_i, "pop" => 0.95 },
+          ],
+        }
+      }
+
+      it "gives the chance still to come tonight, not the day's" do
+        out = described_class.format_summary(payload)
+
+        expect(out).to include("34% chance of snow for the rest of today")
+        expect(out).not_to include("91%")
+      end
+
+      it "says nothing about the odds once today has no hours left" do
+        payload["hourly"] = [{ "dt" => (now + 3.hours).to_i, "pop" => 0.95 }]
+
+        expect(described_class.format_summary(payload)).not_to include("chance of")
+      end
     end
   end
 
@@ -110,6 +146,19 @@ RSpec.describe WeatherService do
       allow(described_class).to receive(:data).and_return(nil)
 
       expect(described_class.today_notable).to be_nil
+    end
+
+    # A cloudy 16-36°F day with a 35% chance read as "rain, around 35°F".
+    it "calls a day's chance snow when the day is below freezing" do
+      day = { "weather" => [{ "main" => "Clouds" }], "pop" => 0.35, "temp" => { "max" => 36, "min" => 16 } }
+
+      expect(notable(day)).to eq("snow")
+    end
+
+    it "keeps a chance on a day warm enough for it as rain" do
+      day = { "weather" => [{ "main" => "Clouds" }], "pop" => 0.35, "temp" => { "max" => 55, "min" => 28 } }
+
+      expect(notable(day)).to eq("rain")
     end
   end
 

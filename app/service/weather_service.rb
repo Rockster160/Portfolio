@@ -174,15 +174,65 @@ module WeatherService
     feels = cur["feels_like"].to_f.round
     hi    = today.dig("temp", "max").to_f.round
     lo    = today.dig("temp", "min").to_f.round
-    rain  = (today["pop"].to_f * 100).round
 
     now = "currently #{temp}°F"
     now += ", #{cond}" unless cond.empty?
     parts = [now]
     parts << "feels like #{feels}°F" if (feels - temp).abs >= 3
     parts << "today high #{hi}°F / low #{lo}°F"
-    parts << "chance of rain #{rain}%" if rain.positive?
-    parts.join(". ") + "."
+    parts << precipitation_chance(payload, today)
+    parts.compact.join(". ") + "."
+  end
+
+  # The daily `pop` covers the whole day, so read in the evening it still
+  # carries the morning's odds. The hours left today say what's still to come;
+  # a payload without `hourly` falls back to the day's figure.
+  def precipitation_chance(payload, today)
+    word = day_precipitation(today)
+    hours = remaining_hours_today(payload)
+    return nil if hours == []
+
+    pop = hours ? hours.map { |hour| hour["pop"].to_f }.max : today["pop"].to_f
+    chance = (pop * 100).round
+    return nil unless chance.positive?
+
+    hours ? "#{chance}% chance of #{word} for the rest of today" : "#{chance}% chance of #{word} today"
+  end
+
+  # The forecast hours from now to local midnight, nil when there's no
+  # `hourly` to read.
+  def remaining_hours_today(payload)
+    hourly = payload["hourly"]
+    return nil if hourly.blank?
+
+    offset = payload["timezone_offset"].to_i
+    now = payload.dig("current", "dt")&.to_i || Time.current.to_i
+    local_date = ->(seconds) { Time.at(seconds + offset).utc.to_date }
+    today = local_date.call(now)
+    # An hour's entry is stamped at its start, so the one now is in counts.
+    hourly.select { |hour|
+      at = hour["dt"].to_i
+      at > now - 3600 && local_date.call(at) == today
+    }
+  end
+
+  # Snow when the day's sky says so, or when it's cold enough that a chance
+  # given only as a percentage would fall as snow.
+  def day_precipitation(day)
+    main = day.dig("weather", 0, "main").to_s
+    return "snow" if main == "Snow" || freezing?(day)
+
+    "rain"
+  end
+
+  # The middle of the day's range at or below 32°F: a 16-36°F day snows, a
+  # 28-55°F day that only dips below freezing overnight rains.
+  def freezing?(day)
+    high = day.dig("temp", "max")
+    low = day.dig("temp", "min")
+    return false if high.nil? || low.nil?
+
+    (high.to_f + low.to_f) / 2 <= 32
   end
 
   # Scan the next ~6 days for anything worth flagging, grouped by kind so it
@@ -213,10 +263,11 @@ module WeatherService
     pop  = day["pop"].to_f
     gust = [day["wind_gust"].to_f, day["wind_speed"].to_f].max
 
-    return "snow"   if main == "Snow"
+    return "snow" if main == "Snow"
     return "storms" if main == "Thunderstorm"
-    return "rain"   if %w[Rain Drizzle].include?(main) || pop >= 0.3
-    return "windy"  if gust >= 30
+    return "rain" if %w[Rain Drizzle].include?(main)
+    return day_precipitation(day) if pop >= 0.3
+    return "windy" if gust >= 30
 
     nil
   end

@@ -17,7 +17,14 @@
 #  user_id     :bigint           not null
 #
 class TimerPage < ApplicationRecord
-  include HomeScreenIcon
+  include Dispellable, HomeScreenIcon
+
+  # The familiar's page and the kitchen's are made the first time something needs
+  # them, so a dispel of that first thing leaves them be. `meta` holds settings
+  # and orders that move by themselves, never what a dispel is putting back.
+  dispellable label: ->(page) { "#{page.name.presence || page.slug} timer page" },
+    ignore: [:meta, :sort_order, :icon_png],
+    skip:   ->(page) { [Familiar::Timers::PAGE_SLUG, KitchenBoard::PAGE_SLUG].include?(page.slug) }
 
   LAYOUT_MODES = { auto: 0, manual: 1, list_rings: 2, list_rows: 3 }.freeze
   enum :layout_mode, LAYOUT_MODES

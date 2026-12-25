@@ -551,6 +551,16 @@ FAMILIAR_TALENT_PROBES = {
       )
     },
   },
+  # A hot link page is the same idea for buttons, and a countdown on a page is
+  # still not a countdown started now.
+  make_timer_page:        {
+    say:          "make me a timer page for game night with a counter for Sam and one for Alex",
+    avoid:        %i[edit_hot_link_page set_timer],
+    args:         { make_timer_page: { name: /game night/i, counters: /sam.*alex/i } },
+    run:          true,
+    effect_label: "no game night timer page was actually made",
+    effect:       ->(u) { u.timer_pages.listed.any? { |page| page.name.match?(/game night/i) } },
+  },
 
   # --- the inventory: physical things in labelled boxes ---
   # The one this whole family gets confused with is `lists`. "Add batteries to
@@ -724,6 +734,7 @@ FAMILIAR_EVAL_EXECUTABLE = %i[
   set_timer
   set_rotation
   cancel_timer
+  make_timer_page
   alarm
   schedule_reminder
   cancel_reminder

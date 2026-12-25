@@ -35,13 +35,16 @@ module Dispellable
     # associations whose rows the record draws by itself (a series' dates, an
     # item's reminders): they go with it on a dispel instead of blocking it
     # (Dispel::Dependents). A lambda narrows one to the rows still its own.
-    def dispellable(label:, only: nil, ignore: [], owns: [])
+    # `skip` names rows the app makes for itself the first time something needs
+    # them, which a dispel of whatever needed them first must keep.
+    def dispellable(label:, only: nil, ignore: [], owns: [], skip: nil)
       owns = owns.is_a?(Hash) ? owns : owns.index_with { nil }
       self.dispel_options = {
         label:  label,
         only:   only&.map(&:to_s),
         ignore: ignore.map(&:to_s),
         owns:   owns.transform_keys(&:to_sym),
+        skip:   skip,
       }
     end
 
@@ -71,6 +74,7 @@ module Dispellable
     interaction = ::Interaction.current
     return if interaction.nil? || !allowed?(record.class)
     return if record.class.dispel_options[:only] && op != :updated
+    return if record.class.dispel_options[:skip]&.call(record)
 
     before, after = snapshot(record, op)
     return if op == :updated && before.empty?
