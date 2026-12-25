@@ -7,7 +7,7 @@
 import { GameStore } from "./store";
 import { makeActions } from "./actions";
 import { api } from "./api";
-import { flushQueue, loadStoreSnapshot, saveStoreSnapshot, stuckCount } from "./offline_queue";
+import { flushQueue, loadStoreSnapshot, pendingCount, saveStoreSnapshot, stuckCount } from "./offline_queue";
 import { valuesFor, rollDice, parseDice, MAX_GRID_VALUES } from "./dice";
 import { textColorFor } from "./colors";
 import { openSheet, closeSheet } from "./sheet";
@@ -806,8 +806,15 @@ function boot() {
         panel.querySelector("[data-phases]").addEventListener("click", openPhasesSheet);
         panel.querySelector("[data-setup-notes]")?.addEventListener("click", openSetupNotesSheet);
         panel.querySelector("[data-end]").addEventListener("click", async (e) => {
-          e.currentTarget.disabled = true;
+          const button = e.currentTarget;
+          button.disabled = true;
           await actions.flushNow();
+          // The final scores are filled in from the server's copy.
+          const unsent = pendingCount(play().client_uuid);
+          if (unsent > 0 && !window.confirm(`${unsent} ${unsent === 1 ? "change hasn't" : "changes haven't"} synced, so the final scores may be off. End anyway?`)) {
+            button.disabled = false;
+            return;
+          }
           window.location.href = finishUrl;
         });
         panel.querySelector("[data-abandon]").addEventListener("click", async () => {
