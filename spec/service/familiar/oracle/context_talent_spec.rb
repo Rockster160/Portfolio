@@ -403,6 +403,15 @@ RSpec.describe Familiar::Oracle::ContextTalent do
         expect(reminder_bodies(seeded)).not_to include("Do Dishes.", "Stand up and stretch.")
         expect(reminder_bodies(seeded)).to include("Water the ferns.", "Call the vet back.")
       end
+
+      it "gives a turn none of a section it was told to leave out, asked for or not", :aggregate_failures do
+        narrowed = described_class.new(user, convo, seeded: true, leave_out: %i[stashed_ideas upcoming_reminders])
+
+        expect(JSON.parse(narrowed.call({ "sections" => ["stashed_ideas"] }))).not_to have_key("stashed_ideas")
+        everything = JSON.parse(narrowed.call({ "sections" => [] }))
+        expect(everything.keys).to include("chores_all")
+        expect(everything.keys).not_to include("stashed_ideas", "upcoming_reminders")
+      end
     end
 
     # Prod 3954: "a very open day ahead, with nothing pressing" at 8:30, with

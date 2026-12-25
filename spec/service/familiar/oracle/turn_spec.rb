@@ -4,6 +4,38 @@ require_relative "turn_helpers"
 RSpec.describe Familiar::Oracle::Turn do
   include_context "a Familiar turn"
 
+  # A standing reminder has one small job, and a held idea in front of the turn
+  # gets read out beside it.
+  describe "a turn told to leave the held ideas out", :request do
+    before {
+      user.lore.create!(kind: :stash, content: "Cut the pantry clutter", category: :home, status: :active)
+    }
+
+    def asked_with(**metadata)
+      answer(
+        seed_says("Tell them how many days are left.", source: "reminder", **metadata),
+        [
+          { tool_calls: [{ name: :get_context, arguments: { "sections" => ["stashed_ideas"], "list" => nil } }] },
+          { text: "158 days!" },
+        ],
+      ).calls
+    end
+
+    it "has them in neither the prompt nor the lookup" do
+      requests = asked_with(leave_out: %w[stashed_ideas])
+
+      expect(requests.length).to eq(2)
+      expect(requests.map { |sent| [sent.instructions, sent.input].to_s }.join).not_to include("pantry clutter")
+    end
+
+    it "still has them on any other turn it starts itself, like What now" do
+      requests = asked_with
+
+      expect(requests.first.instructions).to include("pantry clutter")
+      expect(requests.last.input.to_s).to include("pantry clutter")
+    end
+  end
+
   # The reminder a reply answers rides on the prompt with its id, so moving or
   # snoozing "it" never has to guess between reminders named in the transcript.
   describe "the reminder they are answering", :request do

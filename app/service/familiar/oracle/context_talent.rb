@@ -208,11 +208,15 @@ module Familiar
       # `seeded` is a turn nobody typed: a reminder or a spell set it off with
       # one job to do. It gets the briefing's cut of the reminders, since a
       # standing nudge in front of it reads as something to answer too.
-      def initialize(user, conversation, briefing: false, seeded: false)
+      #
+      # `leave_out` names sections this one turn doesn't get at all
+      # (Familiar::ReminderFirer::ONLY_IF_ASKED).
+      def initialize(user, conversation, briefing: false, seeded: false, leave_out: [])
         @user         = user
         @conversation = conversation
         @briefing     = briefing
         @seeded       = seeded
+        @leave_out    = leave_out
         @served       = {}
       end
 
@@ -254,7 +258,7 @@ module Familiar
         # there is, which is the opposite of withholding one.
         payload = sections.nil? ? context : context.slice(*sections)
         # Applied to the everything path too, which is the one a briefing takes.
-        payload = payload.except(*self.class.withheld(@user, briefing: @briefing))
+        payload = payload.except(*self.class.withheld(@user, briefing: @briefing), *@leave_out)
         payload = without_other_days(without_routine_reminders(payload))
         payload = without_settled_items(without_uninvolved_partner_items(without_own_reminder(payload)))
         without_empty_chores(payload)

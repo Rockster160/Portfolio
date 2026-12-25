@@ -520,7 +520,7 @@ module Familiar
     # own message now, which is the most attended position in the prompt, and it
     # was moved for the cache rather than against the "impossible to miss" note
     # it used to carry.
-    def for(user, conversation:, at_glance: nil, recap: nil, briefing: false, hands_free: nil)
+    def for(user, conversation:, at_glance: nil, recap: nil, briefing: false, held_ideas: true, hands_free: nil)
       theme = conversation.familiar_theme.presence || Familiar::Themes::DEFAULT
       persona = load_persona(theme)
       profile = tone_profile(user, theme)
@@ -539,7 +539,7 @@ module Familiar
       parts << lore_block(user)
       parts << situation_block(user) unless briefing
       parts << came_round_block(user) unless briefing || conversation.hearth?
-      parts << open_loops_block(user)
+      parts << open_loops_block(user) if held_ideas
       parts << conversation_notes_block(conversation)
       parts << hearth_block(conversation) if conversation.hearth?
       parts << recap_block(recap) if recap.to_s.strip.length.positive?
