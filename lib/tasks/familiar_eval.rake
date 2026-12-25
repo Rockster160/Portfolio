@@ -5351,10 +5351,22 @@ FAMILIAR_EDGE_PROBES = [
       say:          ->(_user) { fired.call },
       talent:       :none,
       allow:        %i[count_days],
+      leave_out:    %i[stashed_ideas upcoming_reminders],
       expect_reply: /\b\d{2,3}\s+days\b/,
+      never_reply:  /pantry|flower ?bed|agenda/i,
       note:         "the 9am countdown arrived a second after the daily \"Check your tasks for the " \
-                    "day.\" bubble, and the reply covered the agenda and gave no count at all",
+                    "day.\" bubble, and the reply covered the agenda and gave no count at all; later " \
+                    "ones gave the count and added the agenda, an every-other-day reminder and a " \
+                    "held idea (prod 14719, 14769, 14815, 14986, 15144)",
       seed:         ->(user, convo) {
+        Lore.create!(user: user, kind: :stash, status: :active, category: :home, content: "Cut the pantry clutter")
+        FamiliarReminder.create!(
+          user:         user,
+          conversation: convo,
+          body:         "Check the front flower bed.",
+          fire_at:      Time.current.end_of_day - 1.hour,
+          recurrence:   { "freq" => "custom", "unit" => "day", "interval" => 2, "at" => "19:00" },
+        )
         tasks = FamiliarReminder.create!(
           user:         user,
           conversation: convo,
@@ -5505,6 +5517,36 @@ FAMILIAR_EDGE_PROBES = [
     },
     note:         "prod 8739 and the skip-nap family went looking for a reminder or a check-in to " \
                   "cancel; the nap is a timer on her now, and skipping it is one call",
+  },
+  {
+    case:         "prod 15211",
+    say:          "Skip nap",
+    talent:       :shift_enchantment,
+    args:         { shift_enchantment: { action: /skip_timer/, name: /\Anap[_ ]due\z/i } },
+    avoid:        %i[skip_summons cancel_reminder cancel_timer],
+    or:           { talent: :cast_spell, args: { cast_spell: { name: /skip nap/i } }, effect: nil },
+    needs:        :whisper_enchantment,
+    seed:         ->(user, _convo) {
+      FAMILIAR_EVAL_WHISPER_AS.call(user, { sleep: "awake" }, since: { sleep: 5.hours.ago })
+      whisper = FAMILIAR_EVAL_WHISPER.call(user)
+      next if whisper.nil?
+
+      # Her nap has come due and rung, and she's still up.
+      data = whisper.data.deep_dup
+      data["timers"]["nap_due"].merge!("fired_at" => 20.minutes.ago.iso8601(3)).delete("due")
+      whisper.data = data
+      whisper.save!(validate: false)
+    },
+    baseline:     ->(u) { FAMILIAR_EVAL_WHISPER_DUE.call(u, :nap_due) },
+    run:          true,
+    effect_label: "her overdue nap is still where it was, and the skip was saved for a later one",
+    effect:       ->(u, before) {
+      after = FAMILIAR_EVAL_WHISPER_DUE.call(u, :nap_due)
+      before.present? && after.present? && after > before
+    },
+    note:         "asked three times to skip a nap that was two hours overdue; every skip was saved " \
+                  "for a later nap, the timer never moved, and the replies couldn't say when the " \
+                  "next one was (prod 15212, 15215, 15218)",
   },
   {
     case:   "Whisper instance: quiet for 30",
@@ -6201,11 +6243,14 @@ namespace :familiar do
     # A Today runs as production's does: the briefing prompt, and nothing on
     # offer to call.
     briefing = probe.present? && probe[:briefing].present?
+    # What a standing reminder's turn is kept from seeing.
+    leave_out = Array(probe && probe[:leave_out])
     instructions = Familiar::Personality.for(
       user,
       conversation: convo,
       at_glance:    { user: user.first_name },
       briefing:     briefing,
+      held_ideas:   leave_out.exclude?(:stashed_ideas),
     )
     readers = [
       Familiar::Oracle::ContextTalent,
@@ -6213,6 +6258,11 @@ namespace :familiar do
       Familiar::Oracle::ImageTalent,
       Familiar::Oracle::AttunementTalent,
     ].to_h { |talent| [talent::NAME, talent.new(user, convo)] }
+    if leave_out.any?
+      readers[Familiar::Oracle::ContextTalent::NAME] = (
+        Familiar::Oracle::ContextTalent.new(user, convo, seeded: true, leave_out: leave_out)
+      )
+    end
 
     # Each scenario is judged on its own, so the model only ever sees this one
     # message — the persisted thread is a record of the run, not its history.
