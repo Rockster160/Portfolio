@@ -9,7 +9,8 @@ const modulePath = new URL(
   "../../app/javascript/src/pages/timers/counter_bulk_modal.js",
   import.meta.url,
 );
-const { setupCounterBulkModal, parseAmounts } = await import(modulePath);
+const { setupCounterBulkModal } = await import(modulePath);
+const { parseAmounts } = await import(new URL("../../app/javascript/src/support/amounts.js", import.meta.url));
 
 globalThis.requestAnimationFrame = (fn) => fn();
 
