@@ -72,6 +72,7 @@ module Familiar
 
       # The printer
       print_again:             "Asking the printer",
+      print_model:             "Getting the model",
 
       # Chores + events
       complete_chore:          "Marking that done",
