@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_26_220007) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -1895,6 +1895,27 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
     t.index ["user_id"], name: "index_messages_on_user_id"
   end
 
+  create_table "model_prints", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id"
+    t.string "name", null: false
+    t.integer "timing", default: 0, null: false
+    t.integer "copies", default: 1, null: false
+    t.jsonb "settings", default: {}, null: false
+    t.integer "status", default: 0, null: false
+    t.string "path"
+    t.integer "seconds"
+    t.string "queue_item"
+    t.string "error"
+    t.datetime "started_at"
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["conversation_id"], name: "index_model_prints_on_conversation_id"
+    t.index ["status"], name: "index_model_prints_on_status"
+    t.index ["user_id"], name: "index_model_prints_on_user_id"
+  end
+
   create_table "money_buckets", id: :serial, force: :cascade do |t|
     t.integer "user_id"
     t.text "bucket_json"
@@ -2825,6 +2846,8 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
   add_foreign_key "message_shares", "users"
   add_foreign_key "messages", "conversations"
   add_foreign_key "messages", "users"
+  add_foreign_key "model_prints", "conversations", on_delete: :nullify
+  add_foreign_key "model_prints", "users"
   add_foreign_key "oauth_access_grants", "oauth_applications", column: "application_id"
   add_foreign_key "oauth_access_grants", "users", column: "resource_owner_id"
   add_foreign_key "oauth_access_tokens", "oauth_applications", column: "application_id"
