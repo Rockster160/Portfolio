@@ -42,6 +42,7 @@ class User < ApplicationRecord
   has_many :recording_skips, dependent: :destroy
   has_many :job_transcripts, dependent: :destroy
   has_many :voice_note_audios, dependent: :destroy
+  has_many :model_prints, dependent: :destroy
   has_many :bowling_leagues, dependent: :destroy
   has_many :climbs, dependent: :destroy
   has_many :device_login_tokens, dependent: :delete_all

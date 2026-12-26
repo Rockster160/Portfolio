@@ -8,6 +8,8 @@ module PrinterCommand
   TIMEOUT = 10
 
   class Unreachable < StandardError; end
+  # It was asked and nothing came back in time, so it may or may not have happened.
+  class NoAnswer < Unreachable; end
 
   def command(user, msg)
     num = (msg[/\d+/] || 10).to_i
@@ -70,10 +72,18 @@ module PrinterCommand
   # Returns as soon as the script is running. Preheat waits up to 45s for a
   # cold printer to connect, which nothing asking for it should sit through.
   def start(user, script)
-    post(user, "script/turn_on", entity_id: "script.#{script}")
+    post(user, "script/turn_on", { entity_id: "script.#{script}" })
   end
 
-  def post(user, service, payload)
+  # Runs a script and hands back what it answered, as a Hash.
+  def ask(user, script, variables={}, timeout: TIMEOUT)
+    response = post(user, "script/#{script}?return_response", variables, timeout: timeout)
+    ::JSON.parse(response.body)["service_response"].to_h
+  rescue ::JSON::ParserError
+    raise NoAnswer, "Home Assistant didn't say how that went"
+  end
+
+  def post(user, service, payload, timeout: TIMEOUT)
     base, headers = connection(user)
     raise Unreachable, "Home Assistant isn't set up, so the printer can't be reached" if base.nil?
 
@@ -84,8 +94,10 @@ module PrinterCommand
       payload:      payload.to_json,
       headers:      headers,
       open_timeout: TIMEOUT,
-      timeout:      TIMEOUT,
+      timeout:      timeout,
     )
+  rescue ::RestClient::Exceptions::ReadTimeout
+    raise NoAnswer, "Home Assistant didn't answer in time"
   rescue ::RestClient::Exception, ::SocketError, ::SystemCallError => e
     raise Unreachable, "Couldn't reach the printer through Home Assistant (#{e.message})"
   end
@@ -93,12 +105,16 @@ module PrinterCommand
   # The household member whose Home Assistant connection is set up, the
   # asking person's own first.
   def connection(user)
+    ::Dispel::Devices::Hass.connection(owner(user))
+  end
+
+  # Whose Home Assistant that is.
+  def owner(user)
     return if user.nil?
 
-    [user.id, *user.chore_household_user_ids].uniq.each { |id|
-      found = ::Dispel::Devices::Hass.connection(::User.find_by(id: id))
-      return found if found
+    ids = [user.id, *user.chore_household_user_ids].uniq
+    ids.lazy.map { |id| ::User.find_by(id: id) }.detect { |member|
+      ::Dispel::Devices::Hass.connection(member)
     }
-    nil
   end
 end
