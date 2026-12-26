@@ -1,8 +1,9 @@
 # A calendar's People page: who is on it and where each of them stands, and,
 # for whoever manages it, adding someone by email or username, changing what
 # they can do, sending their invites again, getting them into the iPhone
-# app's TestFlight, taking them off and handing the calendar over. Every change answers with the list drawn again, which the page
-# swaps in. See AgendaMembers.
+# app's TestFlight, taking them off and handing the calendar over, and the
+# sign-up link anyone can join with. Every change answers with the list drawn
+# again, which the page swaps in. See AgendaMembers.
 class AgendaPeopleController < ApplicationController
   skip_before_action :verify_authenticity_token
   before_action :authorize_user
@@ -55,6 +56,20 @@ class AgendaPeopleController < ApplicationController
     invite = @agenda.agenda_share_invites.find(params[:invite_id])
     members.withdraw!(invite)
     render_list(notice: "Took back #{members.label(invite.user)}'s invite")
+  end
+
+  # The sign-up link, or a new one in place of it, so the old one stops working.
+  def link
+    renewing = @agenda.join_token.present?
+    @agenda.renew_join_token!
+    return render_list(notice: "Made a new sign-up link. The old one doesn't work anymore") if renewing
+
+    render_list(notice: "Made a sign-up link")
+  end
+
+  def unlink
+    @agenda.join_link_off!
+    render_list(notice: "Turned the sign-up link off")
   end
 
   def testflight

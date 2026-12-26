@@ -277,6 +277,15 @@ class Arcana::Casting
     @ctx[:return_val]
   end
 
+  # A spell this one called ended in an error. It rides up onto this cast, which
+  # then finishes as failed, so whatever reads this cast's outcome sees it. The
+  # lines after the call still run, and the error was already reported where it
+  # was raised, so nothing reports it again.
+  def inner_failure!(error)
+    @ctx[:error] ||= error
+    @inner_failed = true
+  end
+
   def store_progress(attrs={})
     @cast_log.payload&.update(ctx: @ctx.except(:vars))
     @cast_log.update(attrs) if attrs.any?
@@ -316,7 +325,7 @@ class Arcana::Casting
         state = :started
         begin
           execute_block(@lines)
-          state = :success
+          state = @inner_failed ? :failed : :success
         rescue StandardError => e
           @ctx[:error] = "[#{@ctx[:line]}] [#{e.class}] #{e.message}"
           @ctx[:error_line] = e.backtrace.find { |l| l.include?("/app/") }

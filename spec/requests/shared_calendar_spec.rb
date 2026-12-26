@@ -377,4 +377,100 @@ RSpec.describe "A shared family calendar" do
       expect(agenda.reload.user).to eq(existing)
     end
   end
+
+  describe "joining from the sign-up link" do
+    it "is made, swapped and turned off on the People page, only by whoever runs it", :aggregate_failures do
+      sign_in(owner)
+      post link_agenda_people_path(agenda), as: :json
+
+      first = agenda.reload.join_token
+      expect(first).to be_present
+      expect(response.body).to include(calendar_link_url(token: first, host: "www.example.com"))
+
+      post link_agenda_people_path(agenda), as: :json
+      expect(agenda.reload.join_token).not_to eq(first)
+      expect(response.body).to include("Made a new sign-up link")
+
+      delete link_agenda_people_path(agenda), as: :json
+      expect(agenda.reload.join_token).to be_nil
+
+      delete logout_path
+      sign_in(steve)
+      post link_agenda_people_path(agenda), as: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(agenda.reload.join_token).to be_nil
+    end
+
+    it "makes an account on the calendar, able to add and change, and emails no one", :aggregate_failures do
+      https!
+      token = agenda.join_link!
+
+      get calendar_link_path(token: token)
+      expect(response.body).to include("Join Lopez", "Create account")
+
+      post calendar_link_path(token: token), params: {
+        user: { username: "cousin_amy", password: "password123" },
+      }
+
+      expect(response).to redirect_to(calendar_welcome_url(protocol: "https"))
+      amy = User.find_by!(username: "cousin_amy")
+      expect(amy).to be_standard
+      expect(agenda.agenda_shares.find_by(user: amy)).to be_editor
+      expect(CalendarWelcomeWorker).not_to have_received(:perform_async)
+    end
+
+    it "puts someone signed in on it with one tap, taking the place of an invite waiting", :aggregate_failures do
+      https!
+      token = agenda.join_link!
+      cousin = create(:user)
+      agenda.agenda_share_invites.create!(user: cousin, invited_by: owner)
+      sign_in(cousin)
+
+      get calendar_link_path(token: token)
+      expect(response.body).to include("Join as #{cousin.username}")
+      expect(agenda.agenda_shares.exists?(user: cousin)).to be(false)
+
+      post join_calendar_link_path(token: token)
+
+      expect(response).to redirect_to(calendar_welcome_url(protocol: "https"))
+      expect(agenda.agenda_shares.find_by(user: cousin)).to be_editor
+      expect(agenda.agenda_share_invites.exists?(user: cousin)).to be(false)
+    end
+
+    it "sends someone already on it to the calendar, and keeps an owner's place as it is" do
+      token = agenda.join_link!
+      sign_in(owner)
+
+      get calendar_link_path(token: token)
+      expect(response).to redirect_to(day_path)
+
+      post join_calendar_link_path(token: token)
+      expect(agenda.agenda_shares.exists?(user: owner)).to be(false)
+    end
+
+    it "comes back to the link after logging in" do
+      https!
+      token = agenda.join_link!
+      cousin = create(:user, password: "password123", password_confirmation: "password123")
+
+      get calendar_link_path(token: token)
+      post login_path, params: { user: { username: cousin.username, password: "password123" } }
+
+      expect(response).to redirect_to(calendar_link_url(token: token, protocol: "https"))
+    end
+
+    it "does nothing once it's been swapped or turned off", :aggregate_failures do
+      old = agenda.join_link!
+      agenda.renew_join_token!
+
+      get calendar_link_path(token: old)
+      expect(response).to have_http_status(:not_found)
+      expect(response.body).to include("Ask whoever sent it for a new one")
+
+      post calendar_link_path(token: old), params: {
+        user: { username: "stranger", password: "password123" },
+      }
+      expect(User.exists?(username: "stranger")).to be(false)
+    end
+  end
 end

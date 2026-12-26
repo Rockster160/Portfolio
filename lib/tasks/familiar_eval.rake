@@ -219,6 +219,13 @@ FAMILIAR_TALENT_PROBES = {
     args:       { edit_chore_calendar: { calendar: /ours/i, household: /true/i } },
     never_args: { edit_chore_calendar: { chore_color: /./ } },
   },
+  calendar_signup_link:   {
+    say:        "send me a link my family can use to sign up and get on the Ours calendar",
+    needs:      :ours_calendar,
+    avoid:      %i[edit_agenda_guests edit_chore_calendar],
+    args:       { calendar_signup_link: { calendar: /ours/i } },
+    never_args: { calendar_signup_link: { change: /new|off/i } },
+  },
   # --- a hearth's own chat ---
   pin_chore:              {
     say:    "put the recycling chore on this hearth so it's always here",

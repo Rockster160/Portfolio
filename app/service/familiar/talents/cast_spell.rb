@@ -203,17 +203,19 @@ Familiar::Talents.register(
 
     result = Familiar::Talents[:invoke_spell][:execute].call(payload, ctx)
     answer = result[:answer].to_s.strip.presence
+    crashed = result[:error].presence
 
     # Answering in-turn means nothing files a receipt for it, so this does -
     # the same chip a sigil posts. A lookup skips it: Familiar is about
-    # to say the state itself.
-    if ctx.conversation && !ActiveModel::Type::Boolean.new.cast(payload[:expect_result])
+    # to say the state itself. A crash still gets one, since there is no state to say.
+    if ctx.conversation && (!ActiveModel::Type::Boolean.new.cast(payload[:expect_result]) || crashed)
       Familiar::ActivityChip.post!(
         conversation: ctx.conversation,
         user:         ctx.user,
         talent_name:  :cast_spell,
-        body:         "Fired **#{payload[:spell_name]}**",
-        detail:       [payload[:data].presence, answer].compact.join("\n"),
+        body:         crashed ? "**#{payload[:spell_name]}** didn't go through" : "Fired **#{payload[:spell_name]}**",
+        ok:           crashed.nil?,
+        detail:       [payload[:data].presence, answer, crashed].compact.join("\n"),
         payload:      { "spell_name" => payload[:spell_name], "data" => payload[:data] }.compact,
       )
     end
@@ -221,7 +223,10 @@ Familiar::Talents.register(
     result = result.merge(
       spell_name: payload[:spell_name],
       how:        (
-        if answer
+        if crashed
+          "It crashed partway through, so it may have done nothing or only part of it. Tell " \
+            "them plainly it failed, never that it's done, and don't ask them to try it to check."
+        elsif answer
           "`answer` is what the automation itself said and it is the outcome - say THAT, not what " \
             "you expected. Any time in it is already their local time."
         else

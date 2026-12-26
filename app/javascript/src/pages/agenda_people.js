@@ -55,6 +55,7 @@ import { onAgendaScreen } from "../agenda/screens";
       const current = page.querySelector("[data-people-list]");
       if (!fresh || !current) return;
       current.replaceWith(fresh);
+      showShare();
       if (fresh.dataset.canManage !== "true" && form) form.hidden = true;
     };
 
@@ -102,12 +103,55 @@ import { onAgendaScreen } from "../agenda/screens";
       run(select, "PATCH", `${baseUrl}/${row.dataset.shareId}`, { permission: select.value });
     });
 
+    // The sign-up link: copied, or handed to the phone's share sheet where
+    // there is one. It's drawn again with the list, so it's looked up on each tap.
+    const linkUrl = () => page.querySelector("[data-people-link-url]");
+    const showShare = () => {
+      const share = page.querySelector("[data-people-link-share]");
+      if (share) share.hidden = typeof navigator.share !== "function";
+    };
+    showShare();
+
+    page.addEventListener("click", (e) => {
+      const copy = e.target.closest("[data-people-link-copy]");
+      if (!copy) return;
+      const input = linkUrl();
+      const copied = () => {
+        copy.textContent = "Copied ✓";
+        setTimeout(() => { copy.textContent = "Copy"; }, 1500);
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(input.value).then(copied, () => {
+          input.select();
+          if (document.execCommand("copy")) copied();
+        });
+      } else {
+        input.select();
+        if (document.execCommand("copy")) copied();
+      }
+    });
+
+    page.addEventListener("click", (e) => {
+      const share = e.target.closest("[data-people-link-share]");
+      if (!share) return;
+      const name = page.querySelector("h1")?.textContent.replace(/^People on /, "") || "the calendar";
+      navigator.share({ title: `Join ${name}`, url: linkUrl().value }).catch(() => {});
+    });
+
     page.addEventListener("click", (e) => {
       const button = e.target.closest("[data-people-action]");
       if (!button) return;
       if (button.dataset.confirm && !window.confirm(button.dataset.confirm)) return;
       if (button.dataset.peopleAction === "withdraw") {
         run(button, "DELETE", button.dataset.url);
+        return;
+      }
+      if (button.dataset.peopleAction === "link") {
+        run(button, "POST", `${baseUrl}/link`);
+        return;
+      }
+      if (button.dataset.peopleAction === "unlink") {
+        run(button, "DELETE", `${baseUrl}/link`);
         return;
       }
       const row = button.closest("[data-share-id]");

@@ -114,16 +114,22 @@ Familiar::Talents.register(
     # reads exactly this). A ritual has no model turn to read it, so passing it
     # up is the only way it reaches the person — see ProposalBuilder#run_markers!.
     answer = Array(spells).filter_map { |spell| spell.try(:last_message).presence }.last
+    # A spell that ran into an error, its own or one in a spell it called, has
+    # still "run", so its error is the only sign the thing didn't happen.
+    error = Array(spells).filter_map { |spell| spell.try(:last_error).presence }.first
     {
-      fired:    true,
+      fired:    error.nil?,
       spell_id: payload[:spell_id],
       scope:    payload[:scope],
       data:     payload[:data],
       answer:   (::Familiar::RawOutput.localize(answer, ctx.user) if answer),
+      error:    error,
     }.compact
   },
-  receipt:     ->(_result, ctx) {
+  receipt:     ->(result, ctx) {
     name = ctx.proposal["payload"]&.dig("spell_name") || "spell"
+    next "**#{name}** didn't go through" if result.is_a?(Hash) && result.with_indifferent_access[:error]
+
     "Fired **#{name}** ✓"
   },
 )

@@ -5,6 +5,7 @@
 #  id                 :bigint           not null, primary key
 #  chore_color        :string
 #  color              :string
+#  join_token         :string
 #  name               :string           not null
 #  parameterized_name :string           not null
 #  read_only          :boolean          default(FALSE), not null
@@ -31,8 +32,8 @@ class Agenda < ApplicationRecord
 
   DEFAULT_COLOR = "#0160FF".freeze
 
-  # Only the chore color, the one setting a familiar changes on a calendar.
-  dispellable label: ->(agenda) { "#{agenda.name} calendar" }, only: [:chore_color]
+  # The settings a familiar changes on a calendar: the chore color and the sign-up link.
+  dispellable label: ->(agenda) { "#{agenda.name} calendar" }, only: [:chore_color, :join_token]
 
   # Re-subscribe a Google push channel this many days before it expires.
   # Google caps channel TTL at ~7 days; we leave a buffer so a worker hiccup
@@ -138,6 +139,20 @@ class Agenda < ApplicationRecord
   # Can rename/recolor the agenda itself, manage shares, destroy. The
   # primary user_id is always an owner; additional shared users with the
   # :owner permission qualify too.
+  # The link anyone can open to join this calendar (CalendarLinksController).
+  # No token means the link is off.
+  def join_link! = join_token.presence || renew_join_token!
+
+  # A new link in place of the old one, which stops working.
+  def renew_join_token!
+    update!(join_token: SecureRandom.urlsafe_base64(9))
+    join_token
+  end
+
+  def join_link_off!
+    update!(join_token: nil)
+  end
+
   def owned_by?(other_user)
     return false if other_user.blank?
     return true if user_id == other_user.id

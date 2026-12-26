@@ -794,6 +794,10 @@ Rails.application.routes.draw do
   get "/calendar/join/:token" => "calendar_joins#show", as: :calendar_join
   post "/calendar/join/:token" => "calendar_joins#create"
   get "/calendar/welcome"     => "calendar_joins#welcome", as: :calendar_welcome
+  # A calendar's sign-up link, which anyone who has it can open (Agenda#join_token).
+  get "/calendar/link/:token"       => "calendar_links#show", as: :calendar_link
+  post "/calendar/link/:token"      => "calendar_links#create"
+  post "/calendar/link/:token/join" => "calendar_links#join", as: :join_calendar_link
   post "/agenda/test_push" => "agendas#test_push", as: :test_push_agenda
 
   # PWA service worker source. Must live at the scope root (/agenda_sw.js)
@@ -830,6 +834,11 @@ Rails.application.routes.draw do
         post :resend
         post :transfer
         post :testflight
+      }
+      # The calendar's sign-up link: made, or swapped for a new one, and turned off.
+      collection {
+        post :link
+        delete :link, action: :unlink
       }
     end
     # Taking back an invite nobody has answered, from the People page.

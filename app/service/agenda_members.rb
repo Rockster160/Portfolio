@@ -58,6 +58,18 @@ class AgendaMembers
     share
   end
 
+  # Someone who opened the calendar's sign-up link joins by themselves, so
+  # there is nobody to ask and nothing to email. The link is all the
+  # permission they have, so they come in able to add and change events.
+  def join!(user)
+    return if user.id == @agenda.user_id
+
+    share = @agenda.agenda_shares.find_or_create_by!(user: user) { |made| made.permission = :editor }
+    @agenda.agenda_share_invites.where(user: user).destroy_all
+    @agenda.broadcast! if share.previously_new_record?
+    share
+  end
+
   # The welcome email, with their account link and the app's link.
   def welcome!(share)
     CalendarWelcomeWorker.perform_async(share.id, @by&.id) if share.user.email.present?

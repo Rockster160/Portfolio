@@ -43,10 +43,13 @@ class Arcana::Runes::Spellbook < Arcana::Runes::Base
     raise ::Arcana::CastError, "Undefined Method #{line.methodname}" if spell.blank?
 
     input_data = build_sigil_params(line.args)
-    spell.execute(
+    called = spell.execute(
       input_data, broadcast_spell: @casting.broadcast_spell,
       auth: :exec, auth_id: @casting.spell&.id, invoked_scope: :exec
-    )&.result
+    )
+    error = called&.ctx&.dig(:error).presence
+    @casting.inner_failure!(error) if error
+    called&.result
   end
 
   # Force a re-resolve of an event's location + drive time and re-run the

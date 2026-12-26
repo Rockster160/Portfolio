@@ -1,0 +1,30 @@
+<%= meta_title "Join #{@agenda.name}", include_name: false %>
+<div class="panel-app">
+  <div class="panel-page">
+    <header class="panel-topbar">
+      <h1>Join <%= @agenda.name %></h1>
+    </header>
+    <p class="panel-static panel-gap">Shared by <%= @agenda.user.username.presence || "its owner" %></p>
+
+    <% if current_user.present? && !current_user.guest? %>
+      <%= button_to "Join as #{current_user.username}", join_calendar_link_path(token: params[:token]),
+        class: "panel-btn panel-btn-primary panel-btn-block panel-btn-lg" %>
+    <% else %>
+      <% if @resent_to %>
+        <p class="panel-notice panel-gap" role="status">
+          <%= @resent_to %> has a calendar invite waiting, so it's been sent again. Sign up from the
+          link in that email.
+        </p>
+      <% end %>
+
+      <%= render "app_signups/form",
+        user:          @user,
+        url:           calendar_link_path(token: params[:token]),
+        device_params: @device_params %>
+
+      <div class="panel-links">
+        <%= link_to "Already have an account? Log in", login_path %>
+      </div>
+    <% end %>
+  </div>
+</div>

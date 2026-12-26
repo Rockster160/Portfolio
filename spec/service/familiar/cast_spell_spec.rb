@@ -162,6 +162,23 @@ RSpec.describe "cast_spell talent" do
       expect(result[:how]).to include("read_summons", "`answer` is what the automation itself said")
     end
 
+    it "says it didn't go through when a spell it calls fails underneath it", :aggregate_failures do
+      allow(::Arcana::Errors).to receive(:report)
+      Spell.create!(
+        user: user, name: "Broken Script", attunement: "sigil()", enabled: true,
+        code: "x = Spellbook.NothingByThisName()::Any\n"
+      )
+      chill.update!(code: "result = Spellbook.BrokenScript({})::Any\n")
+
+      result = run({ name: "Chill Mode" })
+
+      expect(result[:fired]).to be(false)
+      expect(result[:how]).to include("crashed partway through")
+      expect(chip.body).to eq("**Chill Mode** didn't go through")
+      expect(chip.metadata["ok"]).to be(false)
+      expect(chip.metadata["detail"]).to include("Undefined Method NothingByThisName")
+    end
+
     it "invokes a bare scope with no data at all" do
       expect(Arcana).to receive(:invoke).with(user, :"chill-mode", {}, anything).and_return([])
 

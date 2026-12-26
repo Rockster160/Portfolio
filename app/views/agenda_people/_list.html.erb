@@ -76,4 +76,26 @@
       <% end %>
     </div>
   </div>
+  <% if can_manage %>
+    <h2 class="panel-section-title">Sign-up link<%= render "app_devices/info", label: "Sign-up link", text: "Anyone who opens it can make an account, or log in to theirs, and be on #{agenda.name}, able to add and change events. Then they're shown where to get the iPhone app. Make a new link to stop the old one working." %></h2>
+    <div class="panel-card panel-gap" data-people-link>
+      <% if agenda.join_token.present? %>
+        <div class="panel-settings">
+          <input type="url" readonly value="<%= calendar_link_url(token: agenda.join_token) %>" aria-label="Sign-up link" data-people-link-url>
+          <div class="panel-buttons">
+            <button type="button" class="panel-btn panel-btn-primary" data-people-link-copy>Copy</button>
+            <button type="button" class="panel-btn" data-people-link-share hidden>Share</button>
+            <button type="button" class="panel-btn" data-people-action="link"
+                    data-confirm="Make a new sign-up link for <%= agenda.name %>? The one already sent stops working.">New link</button>
+            <button type="button" class="panel-btn panel-btn-danger" data-people-action="unlink"
+                    data-confirm="Turn off the sign-up link for <%= agenda.name %>? Nobody can join with it after this.">Turn off</button>
+          </div>
+        </div>
+      <% else %>
+        <div class="panel-settings">
+          <button type="button" class="panel-btn panel-btn-block" data-people-action="link">Make a sign-up link</button>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
 </div>

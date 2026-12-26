@@ -56,6 +56,35 @@ RSpec.describe Arcana::Runes::Spellbook do
     end
   end
 
+  # ── A called spell that fails ─────────────────────────────────
+
+  describe "a called spell that ends in an error" do
+    let!(:broken) {
+      user.spells.create!(
+        name:       "TestBrokenSigil",
+        attunement: "sigil()",
+        enabled:    true,
+        code:       "x = Spellbook.NothingByThisName()::Any\n",
+      )
+    }
+
+    after { broken.destroy }
+
+    it "fails the calling cast with its error, still runs the rest, and reports it once", :aggregate_failures do
+      allow(::Arcana::Errors).to receive(:report)
+
+      exe = arcana(<<-'ARCANA')
+        result = Spellbook.TestBrokenSigil({})::Any
+        after = Universal.print("still ran")::String
+      ARCANA
+
+      expect(exe.ctx[:error]).to include("Undefined Method NothingByThisName")
+      expect(exe.cast_log.reload.status).to eq("failed")
+      expect(exe.ctx[:output]).to include("still ran")
+      expect(::Arcana::Errors).to have_received(:report).once
+    end
+  end
+
   # ── Positional args still work ─────────────────────────────────
 
   describe "positional args in sigil casts" do
