@@ -2429,6 +2429,12 @@ html.html-ctr-familiar.html-act-hearth_index body {
 
       // Uploaded but still waiting on its send, with no local preview left
       // (page was reloaded). Stands in so the bubble isn't empty.
+      > a[download] {
+        display: block;
+        padding: 8px 12px;
+        overflow-wrap: anywhere;
+      }
+
       &.familiar-attachment-pending {
         padding: 8px 12px;
         font-size: 13px;

@@ -400,8 +400,9 @@ class MessageIntake
     # Here rather than in a model callback: this is the one place a chat photo
     # is attached, so it can't fire for a message with no images and can't race
     # the attach.
+    pictures = blobs.reject { |blob| ModelFiles.accepts?(blob.filename.to_s) }
     DescribeImageWorker.enqueue_for(
-      user: @user, blobs: blobs, taken_at: message.created_at, message: message,
+      user: @user, blobs: pictures, taken_at: message.created_at, message: message,
     )
   end
 
