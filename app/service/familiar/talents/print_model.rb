@@ -3,7 +3,7 @@
 Familiar::Talents.register(
   name:        :print_model,
   summary:     "Print a NEW 3D model from a link or a model file they sent (STL, 3MF, zip): slices " \
-               "it, then queues it or starts it. For \"print this\" with a link or file.",
+               "it, then starts it, or queues it if the printer is busy. For \"print this\" with a link or file.",
   description: <<~TXT,
     Slice a 3D model and put it on the 3D printer. For a model that has not been
     on the printer before: a link they pasted, or a model file they attached,
@@ -12,10 +12,10 @@ Familiar::Talents.register(
     Call it straight away with what they gave you. Leave `url` out to use the
     file they attached most recently. Never make up a link.
 
-    `when` is `queue` unless they say otherwise. `next` puts it at the front of
-    the queue. `now` is only for when they ask for it to start: "print it now",
-    "start it right away". It starts if the printer is free and the bed is
-    clear, and otherwise goes to the front of the queue.
+    `when` is `queue` unless they say otherwise, and that already starts it by
+    itself when nothing is printing or in line and the bed is clear. `next` is the
+    same, but goes to the front of the line. `now` is only for when they ask to
+    skip the line: "print it now", "start it before the others".
 
     What comes back, in this same turn:
 
@@ -41,7 +41,7 @@ Familiar::Talents.register(
       required:    false,
       default:     :queue,
       values:      [:queue, :next, :now],
-      description: "queue, front of the queue, or start now",
+      description: "queue (starts if nothing is ahead), front of the queue, or now",
     },
     copies:   { type: :integer, required: false, default: 1, description: "How many of each" },
     quality:  {

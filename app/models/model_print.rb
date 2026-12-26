@@ -42,7 +42,8 @@ class ModelPrint < ApplicationRecord
 
   has_one_attached :file
 
-  # `queued` goes last, `up_next` goes first, `now` starts it if the printer is free.
+  # Each one starts right away when nothing is printing or in line. Otherwise `queued`
+  # goes last, `up_next` goes first, and `now` starts ahead of the line if it can.
   enum :timing, { queued: 0, up_next: 1, now: 2 }, prefix: :print
   enum :status, { waiting: 0, sliced: 1, placing: 2, done: 3, failed: 4 }, default: :waiting
 

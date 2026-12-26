@@ -5,6 +5,7 @@ RSpec.describe ModelPrints::Placement do
   let(:conversation) { Conversation.create!(user: user, familiar_theme: :kumoko) }
   let(:base) { "http://hass.local:8123" }
   let(:bed) { "clear" }
+  let(:line) { { ok: true, items: [{ id: "f0f0f0" }], current: nil, paused: false } }
   let(:sent) { [] }
 
   before do
@@ -12,6 +13,8 @@ RSpec.describe ModelPrints::Placement do
     allow(Dispel::Devices::Hass).to receive(:connection).and_return([base, {}])
     allow(Instance).to receive(:named).and_return(instance_double(Instance, form_of: bed))
     answers(:print_queue_add, { ok: true, item: { id: "a1b2c3" } })
+    answers(:print_queue_list, line)
+    answers(:octoprint_print_path, { started: true })
   end
 
   def answers(script, response)
@@ -19,6 +22,11 @@ RSpec.describe ModelPrints::Placement do
       sent << [script, JSON.parse(request.body, symbolize_names: true)]
       { body: { service_response: response }.to_json }
     }
+  end
+
+  # What was changed, leaving out the look at the queue.
+  def changes
+    sent.reject { |script, _| script == :print_queue_list }
   end
 
   def print(**attributes)
@@ -42,15 +50,75 @@ RSpec.describe ModelPrints::Placement do
     conversation.messages.order(:id).last.body
   end
 
-  it "queues it last, and says how long it is and when it prints", :aggregate_failures do
+  it "queues it last behind the others, and says how long it is and when it prints", :aggregate_failures do
     place(copies: 2)
 
-    expect(sent).to eq([
+    expect(changes).to eq([
       [:print_queue_add, { file: "clip-1H26M.gcode", copies: 2, position: "bottom", source: user.username }],
     ])
     expect(print).to have_attributes(status: "done", queue_item: "a1b2c3", started_at: nil)
     expect(said).to eq("**clip** ×2 is in the queue (1h 26m). It prints once the bed is cleared.")
     expect(WebPushNotifications).to have_received(:send_to_familiar).with(hash_including(users: [user]))
+  end
+
+  context "with nothing in line" do
+    let(:line) { { ok: true, items: [], current: nil, paused: false } }
+
+    it "starts it without being asked to", :aggregate_failures do
+      place
+
+      expect(changes).to eq([[:octoprint_print_path, { path: "clip-1H26M.gcode" }]])
+      expect(print.started_at).to be_present
+      expect(said).to eq("**clip** is printing (1h 26m).")
+    end
+
+    it "queues it when something is already printing", :aggregate_failures do
+      answers(:octoprint_print_path, { started: false, reason: "busy", message: "The printer is printing." })
+
+      place
+
+      expect(changes.last).to match([:print_queue_add, hash_including(position: "bottom")])
+      expect(print.started_at).to be_nil
+      expect(said).to eq("**clip** is in the queue (1h 26m). It prints once the bed is cleared.")
+    end
+
+    it "queues a second one that arrives as the first is starting", :aggregate_failures do
+      first = print.dup.tap { |other| other.update!(name: "lid") }
+      described_class.call(first)
+      place
+
+      expect(changes.map(&:first)).to eq([:octoprint_print_path, :print_queue_add])
+      expect(print).to have_attributes(status: "done", started_at: nil)
+    end
+
+    it "queues it when the line can't be checked" do
+      stub_request(:post, /print_queue_list/).to_raise(RestClient::Exceptions::ReadTimeout)
+
+      place
+
+      expect(changes.map(&:first)).to eq([:print_queue_add])
+    end
+
+    context "when the bed isn't marked clear" do
+      let(:bed) { "occupied" }
+
+      it "queues it and says why", :aggregate_failures do
+        place
+
+        expect(changes.map(&:first)).to eq([:print_queue_add])
+        expect(said).to include("the bed isn't marked clear")
+      end
+    end
+
+    context "when the queue is paused" do
+      let(:line) { { ok: true, items: [], current: nil, paused: true } }
+
+      it "leaves it in the queue" do
+        place
+
+        expect(changes.map(&:first)).to eq([:print_queue_add])
+      end
+    end
   end
 
   it "starts it when asked for now and the bed is clear", :aggregate_failures do
@@ -89,7 +157,7 @@ RSpec.describe ModelPrints::Placement do
     it "never starts it", :aggregate_failures do
       place(timing: :now)
 
-      expect(sent.map(&:first)).to eq([:print_queue_add])
+      expect(changes.map(&:first)).to eq([:print_queue_add])
       expect(said).to include("next in the queue", "the bed isn't marked clear")
     end
   end
@@ -98,7 +166,7 @@ RSpec.describe ModelPrints::Placement do
     print(timing: :now).update!(created_at: 2.hours.ago)
     place
 
-    expect(sent.map(&:first)).to eq([:print_queue_add])
+    expect(changes.map(&:first)).to eq([:print_queue_add])
   end
 
   it "doesn't queue it too when the printer never says whether it started", :aggregate_failures do
@@ -106,7 +174,7 @@ RSpec.describe ModelPrints::Placement do
 
     place(timing: :now)
 
-    expect(sent).to eq([])
+    expect(changes).to eq([])
     expect(print).to be_failed
     expect(said).to include("Check it before sending it again")
   end
@@ -124,6 +192,6 @@ RSpec.describe ModelPrints::Placement do
     place
     described_class.call(print)
 
-    expect(sent.size).to eq(1)
+    expect(changes.size).to eq(1)
   end
 end
