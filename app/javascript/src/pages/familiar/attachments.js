@@ -18,11 +18,18 @@ export function initComposerAttachments({
   attachBtn,
   onNotice,
 }) {
-  const attach = createImageAttach({ tray, onNotice });
+  // Only a companion can print one, so the other kinds of thread take images alone.
+  const takesModels = () => composer.dataset.mode === "familiar";
+  const attach = createImageAttach({ tray, onNotice, takesModels });
 
   wirePicker(attachBtn, fileInput, attach.addFiles);
   wirePaste(input, attach.addFiles);
-  wireDrop({ zones: [composer, thread], target: composer, onImages: attach.addFiles });
+  wireDrop({
+    zones: [composer, thread],
+    target: composer,
+    onImages: attach.addFiles,
+    models: true,
+  });
 
   return {
     hasReady: attach.hasReady,

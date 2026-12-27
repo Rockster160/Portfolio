@@ -717,7 +717,7 @@ class FamiliarController < ApplicationController
   end
 
   # Two-phase image send, phase one: the client POSTs each picked/pasted/dropped
-  # image here (multipart) BEFORE the message send. We stash it as a loose
+  # image, or 3D model file (ModelFiles), here (multipart) BEFORE the message send. We stash it as a loose
   # ActiveStorage blob and hand back a signed id; the subsequent JSON
   # create_message carries those ids in `attachment_signed_ids`, which keeps the
   # offline outbound queue a plain-JSON contract (signed ids are strings; File
@@ -725,10 +725,19 @@ class FamiliarController < ApplicationController
   # message claims it — a picked-then-removed image, or a send that's abandoned
   # or fails, leaves one behind, and ActiveStorageSweepWorker reclaims those.
   def uploads
-    images = ImageIntake.call(params[:files])
-    return render(json: { error: images.error }, status: :unprocessable_entity) unless images.ok?
+    models, pictures = Array(params[:files]).compact_blank.partition { |file|
+      ModelFiles.accepts?(file.original_filename)
+    }
+    refused = models.filter_map { |file| ModelFiles.rejection(file) }.first
+    return render(json: { error: refused }, status: :unprocessable_entity) if refused
 
-    render json: { attachments: images.blobs.map { |b| blob_wire(b) } }, status: :created
+    # With nothing at all, the image door is the one that says so.
+    images = ImageIntake.call(pictures) if pictures.any? || models.empty?
+    return render(json: { error: images.error }, status: :unprocessable_entity) if images && !images.ok?
+
+    blobs = models.map { |file| ModelFiles.store(io: file, name: file.original_filename) }
+    blobs = images.blobs + blobs if images
+    render json: { attachments: blobs.map { |b| blob_wire(b) } }, status: :created
   end
 
   # Paginated history.

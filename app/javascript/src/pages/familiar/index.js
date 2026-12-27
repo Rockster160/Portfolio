@@ -1757,7 +1757,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       // Uploaded, still waiting on its send — no local preview survived the
       // reload, so stand in for it until the server bubble arrives.
       wrap.classList.add("familiar-attachment-pending");
-      wrap.textContent = "image";
+      wrap.textContent = "file";
     } else if (type === "image") {
       // An <img> carries no size of its own until its bytes land, so the
       // picture is invisible for as long as the network takes and then the

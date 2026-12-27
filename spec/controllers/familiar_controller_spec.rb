@@ -772,6 +772,22 @@ RSpec.describe FamiliarController, type: :controller do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
+    it "keeps a 3D model by its name, whatever type the phone gave it", :aggregate_failures do
+      post :uploads, params: { files: [image(type: "application/octet-stream", name: "Clip.STL")] }
+
+      expect(response).to have_http_status(:created)
+      att = JSON.parse(response.body)["attachments"].first
+      expect(att).to include("content_type" => "model/stl", "filename" => "Clip.STL")
+    end
+
+    it "rejects an oversized model" do
+      stub_const("ModelFiles::MAX_UPLOAD_BYTES", 1)
+
+      post :uploads, params: { files: [image(name: "clip.3mf", bytes: "several-bytes")] }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
     it "rejects an oversized image" do
       stub_const("Message::MAX_UPLOAD_BYTES", 1)
 

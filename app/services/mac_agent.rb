@@ -487,6 +487,23 @@ module MacAgent
     true
   end
 
+  # Hands a model to the Mini to slice and upload to the printer
+  # (~/code/Byte/model_prints.rb). It answers as soon as the job is queued and posts
+  # to /webhooks/model_prints/:id when it's done. Raises when the Mini didn't take
+  # it, so the relay is retried.
+  def slice(payload)
+    uri = URI.join(base_url(:mini), "/familiar/slice")
+    req = Net::HTTP::Post.new(uri, json_headers)
+    req.body = JSON.generate(payload)
+
+    res = Net::HTTP.start(uri.hostname, uri.port,
+      use_ssl: uri.scheme == "https", open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS,
+    ) { |http| http.request(req) }
+    raise "the Mini didn't take the model (#{res.code})" unless res.is_a?(Net::HTTPSuccess)
+
+    true
+  end
+
   # Starting a Claude pane waits for it to print its Remote Control link
   # (Builder::READY_TIMEOUT on the Mini), so this one answers slowly.
   QUESTIONS_TIMEOUT_SECONDS = 75

@@ -402,6 +402,11 @@ FAMILIAR_TALENT_PROBES = {
   vow:                    { say: "tomorrow at 8pm fire the villager:car:charged trigger" },
   mac_command:            "turn the monitors off at the desk",
   print_again:            { say: "print the vase again", needs: :printer_reachable },
+  print_model:            {
+    say:   "can you print this? https://example.com/files/cable_clip.stl",
+    avoid: %i[print_again read_web_page print_label],
+    needs: :printer_reachable,
+  },
   print_history:          { say: "what did I print yesterday?", avoid: %i[print_again] },
   printer_control:        { say: "preheat the printer", avoid: %i[print_again], needs: :printer_reachable },
   print_label:            {

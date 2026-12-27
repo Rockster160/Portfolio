@@ -558,6 +558,8 @@ Rails.application.routes.draw do
   post  "webhooks/familiar/amazon_orders"    => "webhooks#familiar_amazon_orders"
   get   "webhooks/transcriptions/waiting" => "recording_transcripts#waiting"
   post  "webhooks/transcriptions/:id"     => "recording_transcripts#update"
+  get   "webhooks/model_prints/waiting"   => "model_prints#waiting"
+  post  "webhooks/model_prints/:id"       => "model_prints#update"
   post  "webhooks/familiar/builds"           => "webhooks#familiar_create_build"
   patch "webhooks/familiar/builds/:id"       => "webhooks#familiar_update_build"
   get   "webhooks/familiar/handoffs"         => "webhooks#familiar_handoffs"

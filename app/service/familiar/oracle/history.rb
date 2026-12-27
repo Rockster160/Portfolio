@@ -391,6 +391,7 @@ module Familiar
 
         if message.direction == "outbound"
           said = dated_weather(message, outbound_body(message, body), today)
+          said = with_model_files(message, said)
           return user_item(message, said, replay_images, described)
         end
 
@@ -647,6 +648,14 @@ module Familiar
         content << { type: :input_text, text: body } unless body.empty?
         images.each { |img| content << { type: :input_image, image_url: img[:url] } }
         { role: :user, content: content }
+      end
+
+      # A 3D model can't be shown to the model, so its name is what says it's there.
+      def with_model_files(message, body)
+        names = ModelFiles.on(message).map { |file|
+          "[attached model file: #{safe_in_marker(file.filename, MAX_MARKER_NAME)}]"
+        }
+        [body, *names].compact_blank.join(" ")
       end
 
       # Already parsed on the turn it arrived, so the pixels aren't worth

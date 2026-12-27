@@ -30,6 +30,16 @@ const ACCEPT = [
 ];
 const MAX_BYTES = 25 * 1024 * 1024;
 
+// Mirrors ModelFiles: 3D models for the printer, and zips of them. Told apart by
+// name, since a phone gives most of them no type at all. Only a caller that asks
+// for them (`models`) takes them.
+const MODEL_FILE = /\.(stl|3mf|obj|step|stp|zip)$/i;
+const MAX_MODEL_BYTES = 20 * 1024 * 1024;
+
+export function isModelFile(file) {
+  return MODEL_FILE.test(file?.name || "");
+}
+
 // Formats nothing downstream reads: not OpenAI, not Claude, and no browser but
 // Safari. They have to become JPEG before they're any use.
 //
@@ -63,17 +73,23 @@ export function pastedImages(event) {
     .filter(Boolean);
 }
 
-// The images on a drop, or none.
-export function droppedImages(event) {
-  return Array.from(event.dataTransfer?.files || []).filter((f) =>
-    f.type.startsWith("image/"),
+// The images on a drop, or none. Model files too, when they're taken.
+export function droppedImages(event, { models = false } = {}) {
+  return Array.from(event.dataTransfer?.files || []).filter(
+    (f) => f.type.startsWith("image/") || (models && isModelFile(f)),
   );
 }
 
 // Lights `target` while files are dragged over any of `zones`, and hands the
 // dropped images to `onImages`. A depth counter keeps the highlight steady as
 // the drag crosses child elements, each of which fires its own leave.
-export function wireDrop({ zones, target, onImages, overClass = "is-dragover" }) {
+export function wireDrop({
+  zones,
+  target,
+  onImages,
+  overClass = "is-dragover",
+  models = false,
+}) {
   let depth = 0;
   const setOver = (on) => target?.classList.toggle(overClass, on);
 
@@ -96,7 +112,7 @@ export function wireDrop({ zones, target, onImages, overClass = "is-dragover" })
       e.preventDefault();
       depth = 0;
       setOver(false);
-      const files = droppedImages(e);
+      const files = droppedImages(e, { models });
       if (files.length) onImages(files);
     });
   });
@@ -122,7 +138,8 @@ export function wirePicker(button, fileInput, onImages) {
   });
 }
 
-export function createImageAttach({ tray, onNotice, onChange } = {}) {
+// `takesModels` says whether a 3D model file is welcome right now.
+export function createImageAttach({ tray, onNotice, onChange, takesModels } = {}) {
   // Each item: { id, file, content_type, filename, byte_size, objectUrl,
   //              signed_id, state: "uploading"|"ready"|"failed", chip }
   const pending = [];
@@ -166,6 +183,11 @@ export function createImageAttach({ tray, onNotice, onChange } = {}) {
 
   function addFiles(files) {
     for (const file of files) {
+      if (takesModels?.() && isModelFile(file)) {
+        if (file.size > MAX_MODEL_BYTES) notice(`${file.name} is too big (max 20MB).`);
+        else addOne(file);
+        continue;
+      }
       if (!ACCEPT.includes(file.type)) {
         notice(`Can't attach ${file.name || "that file"} — images only.`);
         continue;
@@ -256,10 +278,17 @@ export function createImageAttach({ tray, onNotice, onChange } = {}) {
     chip.className = "image-attach-chip is-uploading";
     chip.dataset.attachId = item.id;
 
-    const img = document.createElement("img");
-    img.src = item.objectUrl;
-    img.alt = item.filename;
-    chip.appendChild(img);
+    if (isModelFile(item.file)) {
+      const name = document.createElement("span");
+      name.className = "image-attach-name";
+      name.textContent = item.filename;
+      chip.appendChild(name);
+    } else {
+      const img = document.createElement("img");
+      img.src = item.objectUrl;
+      img.alt = item.filename;
+      chip.appendChild(img);
+    }
 
     const spin = document.createElement("span");
     spin.className = "image-attach-spin";
@@ -316,7 +345,7 @@ export function createImageAttach({ tray, onNotice, onChange } = {}) {
     item.chip?.classList.remove("is-uploading");
     item.chip?.classList.add("is-failed");
     changed();
-    let msg = "Couldn't upload that image.";
+    let msg = "Couldn't upload that file.";
     if (res) {
       // Surface the server's rejection reason (type / size) when it gave one.
       // Best-effort; the chip already shows the failed state regardless.
