@@ -231,9 +231,13 @@ class Agenda < ApplicationRecord
   # `preloaded_agendas` lets the caller hand in agenda objects (with
   # `.user` already loaded) so the phantom-building loop's `user_zone`
   # call doesn't fire `schedule.agenda → agenda.user` per row.
-  def self.items_for_range_in(agenda_ids, from, to, reference_user:, preloaded_agendas: nil)
+  #
+  # `invited_item_ids` adds events from other calendars that the person was asked to.
+  def self.items_for_range_in(
+    agenda_ids, from, to, reference_user:, preloaded_agendas: nil, invited_item_ids: []
+  )
     ids = Array(agenda_ids).compact
-    return [] if ids.empty?
+    return [] if ids.empty? && invited_item_ids.empty?
 
     from_date = from.to_date
     to_date = to.to_date
@@ -243,6 +247,7 @@ class Agenda < ApplicationRecord
 
     real_items = AgendaItem
       .where(agenda_id: ids)
+      .or(AgendaItem.where(id: invited_item_ids))
       .not_cancelled
       .where("start_at <= ? AND COALESCE(end_at, start_at) >= ?", range_end, range_start)
       .order(:start_at)
@@ -377,6 +382,25 @@ class Agenda < ApplicationRecord
         data:      {
           changed:            accessible.map { |a| { agenda_id: a.id, slug: a.parameterized_name } },
           destroyed_item_ids: destroyed_ids,
+        },
+      })
+    end
+  end
+
+  # Tells people's open pages that something they can see changed, for an event
+  # they were asked to on a calendar they aren't on. Nothing in it names the calendar.
+  def self.signal!(user_ids, destroyed_item_ids: [])
+    ids = Array(user_ids)
+    return if ids.empty?
+
+    User.where(id: ids).find_each do |user|
+      MonitorChannel.broadcast_to(user, {
+        id:        :agenda,
+        channel:   :agenda,
+        timestamp: Time.current.to_i,
+        data:      {
+          changed:            [],
+          destroyed_item_ids: Array(destroyed_item_ids).map(&:to_s).compact_blank,
         },
       })
     end

@@ -1,3 +1,44 @@
+// The ⓘ and its note, on a dark surface that isn't a panel.
+@mixin info-note {
+  .panel-info {
+    width: 16px;
+    height: 16px;
+    margin-left: 6px;
+    padding: 0 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50% !important;
+    border: 1px solid color-mix(in srgb, currentColor 30%, transparent) !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: inherit !important;
+    opacity: 0.6;
+    font: italic 700 10px/1 Georgia, serif !important;
+    text-transform: none;
+    cursor: pointer;
+    &[aria-expanded="true"] {
+      opacity: 1;
+    }
+  }
+  .panel-info-tip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 30;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f2f2f2;
+    color: #222;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-transform: none;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  }
+}
+
 .agendas-index-container {
   max-width: 640px;
   margin: 0 auto;
@@ -215,6 +256,12 @@
         opacity: 0.85;
       }
 
+      .agenda-card-notif-answers {
+        gap: 6px;
+        margin-top: 4px;
+        padding-left: 0 !important;
+      }
+
       .agenda-card-notif-toggle {
         display: inline-flex;
         align-items: center;
@@ -368,6 +415,18 @@ body.ctr-agendas {
 
 .agenda-page,
 .agenda-calendar-page {
+  @include surface-tones($tones-on-light);
+  html.dark-mode & { @include surface-tones($tones-on-dark); }
+}
+
+.agenda-item-data {
+  @include ink-theme(light);
+  html.dark-mode & { @include ink-theme(dark); }
+}
+
+.agenda-page,
+.agenda-calendar-page,
+.agenda-day-modal {
   --agenda-color: #{$base-blue};
   margin: 0 auto;
   padding: 8px 16px 80px;
@@ -375,6 +434,12 @@ body.ctr-agendas {
   // full-viewport min-height to cover it.
   min-height: 100vh;
   box-sizing: border-box;
+
+  .agenda-invitations-btn {
+    position: relative;
+    &.hidden { display: none; }
+    &:has(.agenda-cog-badge:not(.hidden)) { opacity: 1; }
+  }
 
   .agenda-page-cog {
     position: relative;
@@ -423,7 +488,7 @@ body.ctr-agendas {
     border-radius: 999px;
     background: rgba(255, 200, 100, 0.1);
     border: 1px solid rgba(255, 200, 100, 0.3);
-    color: rgba(255, 200, 100, 0.9);
+    color: var(--tone-waiting);
     margin-left: 4px;
     line-height: 1.2;
     cursor: pointer;
@@ -658,17 +723,6 @@ body.ctr-agendas {
       }
     }
 
-    // Tentative: connected user hasn't accepted yet (needsAction /
-    // tentative) OR the event's overall status is tentative. Visually
-    // faded + italicized so the user can tell at a glance.
-    &.tentative {
-      .agenda-item-name,
-      .agenda-item-time {
-        font-style: italic;
-        opacity: 0.7;
-      }
-    }
-
     // Declined invites: stay visible in agenda lists (no filter-hide), but
     // greyed + struck through so they read clearly as "I said no, leaving
     // for context." The cal pages use a separate gutter-hide path.
@@ -681,9 +735,11 @@ body.ctr-agendas {
       }
     }
 
-    // Waiting on their answer: striped and edged in the answer color, the
-    // same as on the calendar grid, so it reads as asked rather than agreed.
-    &.needs-response {
+    // Not settled, whether it waits on their answer or was marked tentative:
+    // striped and edged in the answer color, the same as on the calendar grid.
+    &.needs-response,
+    &.tentative,
+    &[data-status="tentative"] {
       border-left-style: dashed;
       background-image: repeating-linear-gradient(
         135deg,
@@ -694,10 +750,10 @@ body.ctr-agendas {
 
     .rsvp-badge {
       &.needs-response {
-        color: #FFB74D;
+        color: var(--tone-waiting);
       }
       &.declined {
-        color: #E57373;
+        color: var(--tone-declined);
       }
     }
 
@@ -749,12 +805,13 @@ body.ctr-agendas {
 
       &:checked::after {
         content: "";
+        color: var(--ink-check, #FFF);
         position: absolute;
         left: 4px;
         top: 0px;
         width: 5px;
         height: 10px;
-        border: solid #FFF;
+        border: solid currentColor;
         border-width: 0 2px 2px 0;
         transform: rotate(45deg);
       }
@@ -968,6 +1025,7 @@ body.ctr-agendas {
     max-width: calc(100vw - 20px);
   }
   .app-card-container {
+    @include surface-tones($tones-on-dark);
     background: #141A26 !important;
     background-image: none !important;
     box-shadow: 0 14px 50px rgba(0, 0, 0, 0.6) !important;
@@ -1405,11 +1463,12 @@ body.ctr-agendas {
     // by openDetailsModal) so the action button matches the event chip.
     .af-btn-primary {
       background: var(--agenda-color, #{$base-blue}) !important;
+      color: var(--ink-fill, #FFF) !important;
     }
   }
 
   .agenda-details-rsvp {
-    margin-top: 10px;
+    margin: 4px 0 12px;
     h4 {
       font-size: 11px;
       text-transform: uppercase;
@@ -1419,45 +1478,85 @@ body.ctr-agendas {
     .agenda-details-rsvp-buttons {
       display: flex;
       gap: 8px;
-      flex-wrap: wrap;
     }
     .rsvp-btn {
-      flex: 1 0 30%;
-      padding: 8px 12px;
-      font-size: 13px;
-      font-weight: 600;
-      background: rgba(255, 255, 255, 0.06);
-      color: inherit;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      flex: 1 1 0;
+      min-height: 42px;
+      padding: 8px 6px !important;
+      font-size: 14px !important;
       i {
         margin-right: 6px;
       }
-      &.is-current {
-        background: rgba(255, 255, 255, 0.18);
-        border-color: rgba(255, 255, 255, 0.4);
-      }
-      &.is-pending {
-        opacity: 0.5;
-        cursor: progress;
-      }
-      &.rsvp-accepted.is-current {
-        border-color: #4CAF50;
-      }
-      &.rsvp-tentative.is-current {
-        border-color: #FFB74D;
-      }
-      &.rsvp-declined.is-current {
-        border-color: #E57373;
-      }
-      &[disabled] {
-        cursor: not-allowed;
+    }
+    // The one thing left to do here, so it stands out until it's done.
+    &.is-unanswered {
+      padding: 12px;
+      background: rgba(255, 183, 77, 0.12);
+      border: 1px solid rgba(255, 183, 77, 0.55);
+      border-radius: 8px;
+      h4 {
+        margin-bottom: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        text-transform: none;
+        opacity: 1;
       }
     }
-    .agenda-details-rsvp-feedback {
-      margin: 6px 0 0;
-      font-size: 12px;
-      opacity: 0.7;
+  }
+
+  .agenda-details-tentative {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 10px;
+    &.hidden {
+      display: none;
     }
+  }
+  .agenda-details-tentative-tag {
+    padding: 2px 8px;
+    font-size: 12px;
+    border: 1px dashed #FFB74D;
+    border-radius: 999px;
+  }
+
+  .agenda-details-reminder {
+    margin-top: 10px;
+    select,
+    .agenda-reminder-other input {
+      margin: 0 !important;
+      padding: 8px 10px !important;
+      font-size: 14px !important;
+      color: inherit !important;
+      background: rgba(255, 255, 255, 0.06) !important;
+      border: 1px solid rgba(255, 255, 255, 0.14) !important;
+      border-radius: 6px !important;
+      box-shadow: none !important;
+    }
+    h4 {
+      font-size: 11px;
+      text-transform: uppercase;
+      margin: 0 0 6px;
+    }
+    .agenda-details-reminder-series {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      font-size: 13px;
+      &.hidden {
+        display: none;
+      }
+      input {
+        width: auto;
+        margin: 0;
+      }
+    }
+  }
+
+  .agenda-details-attendee.is-saving,
+  .agenda-details-guest.is-saving {
+    opacity: 0.6;
   }
 
   // A section title with an ⓘ beside it. The note opens under the title, so
@@ -1471,43 +1570,7 @@ body.ctr-agendas {
       opacity: 0.5;
     }
   }
-  .panel-info {
-    width: 16px;
-    height: 16px;
-    margin-left: 6px;
-    padding: 0 !important;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50% !important;
-    border: 1px solid color-mix(in srgb, currentColor 30%, transparent) !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    color: inherit !important;
-    opacity: 0.6;
-    font: italic 700 10px/1 Georgia, serif !important;
-    text-transform: none;
-    cursor: pointer;
-    &[aria-expanded="true"] {
-      opacity: 1;
-    }
-  }
-  .panel-info-tip {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: calc(100% + 4px);
-    z-index: 30;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: #f2f2f2;
-    color: #222;
-    font-size: 12px;
-    font-weight: 400;
-    line-height: 1.4;
-    text-transform: none;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-  }
+  @include info-note;
 
   .agenda-details-attendees,
   .agenda-details-invites {
@@ -1552,25 +1615,25 @@ body.ctr-agendas {
         opacity: 0.8;
       }
       &.rsvp-accepted .agenda-details-attendee-status {
-        color: #4CAF50;
+        color: var(--tone-going);
       }
       &.rsvp-tentative .agenda-details-attendee-status {
-        color: #FFB74D;
+        color: var(--tone-waiting);
       }
       &.rsvp-declined .agenda-details-attendee-status {
-        color: #E57373;
+        color: var(--tone-declined);
       }
       &.rsvp-needsAction .agenda-details-attendee-status {
         opacity: 0.5;
       }
       &.rsvp-accepted i {
-        color: #4CAF50;
+        color: var(--tone-going);
       }
       &.rsvp-tentative i {
-        color: #FFB74D;
+        color: var(--tone-waiting);
       }
       &.rsvp-declined i {
-        color: #E57373;
+        color: var(--tone-declined);
         opacity: 0.7;
       }
       &.rsvp-declined .agenda-details-attendee-label {
@@ -1649,10 +1712,8 @@ body.ctr-agendas {
         cursor: progress;
       }
     }
-    .agenda-details-invite-feedback {
-      margin: 6px 0 0;
-      font-size: 12px;
-      opacity: 0.7;
+    .people-picker {
+      margin: 6px 0;
     }
   }
 
@@ -1734,34 +1795,11 @@ body.ctr-agendas {
         font-size: 10px;
       }
     }
-    // Bangs over the site-wide form and input styles, which are light and glow.
     .agenda-details-guest-add {
-      margin: 0 !important;
-      padding: 0 !important;
-      background: none !important;
-      border: none !important;
-      box-shadow: none !important;
-    }
-    .agenda-details-guest-add input {
-      box-sizing: border-box;
-      width: 100% !important;
-      margin: 6px 0 0 !important;
-      padding: 5px 8px !important;
-      font-size: 13px !important;
-      color: inherit !important;
-      background: rgba(255, 255, 255, 0.06) !important;
-      border: 1px solid rgba(255, 255, 255, 0.14) !important;
-      border-radius: 6px !important;
-      box-shadow: none !important;
-      outline: none;
-      &:focus {
-        border-color: rgba(255, 255, 255, 0.35) !important;
+      margin-top: 6px;
+      &.hidden {
+        display: none;
       }
-    }
-    .agenda-details-guest-feedback {
-      margin: 6px 0 0;
-      font-size: 12px;
-      opacity: 0.7;
     }
   }
 }
@@ -1788,6 +1826,7 @@ body.ctr-agendas {
 // print…) rather than reinventing this box.
 .agenda-tool-btn,
 .agenda-filter-btn,
+.agenda-invitations-btn,
 .agenda-search-btn {
   width: 36px;
   height: 36px;
@@ -1846,6 +1885,18 @@ body.ctr-agendas {
     text-transform: uppercase;
     letter-spacing: 0.05em;
     opacity: 0.55;
+  }
+
+  .agenda-filter-device {
+    position: relative;
+    @include info-note;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 4px 0;
+    font-size: 12px;
+    label { display: flex; flex: 1; align-items: center; gap: 8px; cursor: pointer; }
+    input { width: auto; margin: 0; }
   }
 
   .agenda-filter-list {
@@ -2656,6 +2707,7 @@ body.ctr-agendas {
   cursor: pointer;
   box-shadow: none !important;
   text-shadow: none !important;
+  text-decoration: none !important;
   border: 0 !important;
 }
 
@@ -2663,6 +2715,192 @@ body.ctr-agendas {
   background: $base-blue !important;
   color: #FFF !important;
 }
+
+// Answering an invitation. Each is in its own answer's color, filled once
+// it's the answer given.
+.rsvp-btn {
+  --answer: #4CAF50;
+  background: color-mix(in srgb, var(--answer) 20%, transparent) !important;
+  border: 1px solid var(--answer) !important;
+  color: inherit !important;
+
+  &.rsvp-tentative { --answer: #FFB74D; }
+  &.rsvp-declined { --answer: #E57373; }
+  &.is-current {
+    background: var(--answer) !important;
+    color: #10151F !important;
+  }
+}
+
+// How many are going, waiting and not going.
+.agenda-attendance {
+  display: inline-flex;
+  gap: 10px;
+  align-self: flex-start;
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  b {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: inherit;
+  }
+  .is-accepted { color: var(--tone-going); }
+  .is-waiting { color: var(--tone-waiting); }
+  .is-declined { color: var(--tone-declined); }
+}
+.cal-week-allday-chip,
+.cal-month-item,
+.cal-month-banner {
+  .agenda-attendance {
+    gap: 6px;
+    margin-left: 4px;
+    font-size: 10px;
+  }
+}
+
+.agenda-reminder-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agenda-reminder-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  select { flex: 1 1 140px; min-width: 0; }
+}
+.agenda-reminder .agenda-reminder-add,
+.agenda-reminder .agenda-reminder-remove {
+  color: inherit !important;
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-weight: 400;
+  cursor: pointer;
+  opacity: 0.7;
+  &[hidden] { display: none; }
+}
+.agenda-reminder .agenda-reminder-add {
+  padding: 8px 2px;
+  font-size: 13px;
+}
+.agenda-reminder .agenda-reminder-remove {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font-size: 18px;
+}
+.agenda-reminder-other {
+  display: flex;
+  flex: 1 1 160px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  &.hidden { display: none; }
+  input { min-width: 0; flex: 1 1 80px; }
+}
+
+.agenda-day-modal {
+  min-height: 0;
+  margin: 0;
+  padding: 16px;
+
+  .agenda-day-modal-head {
+    display: flex;
+    [data-day-add] { margin-left: auto; }
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .agenda-items {
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+  .agenda-day-modal-empty {
+    margin: 0;
+    padding: 18px 0;
+    text-align: center;
+    opacity: 0.5;
+    &.hidden { display: none; }
+  }
+}
+
+.agenda-invitations {
+  padding: 16px;
+
+  section:not(.hidden) + section { margin-top: 18px; }
+  h4 {
+    margin: 0 0 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+    opacity: 0.5;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .agenda-invitation {
+    margin: 0 0 8px;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border-left: 3px solid var(--agenda-color, #{$base-blue});
+    border-radius: 4px;
+  }
+  // Longer than the modal's own button reset, which would center these.
+  button.agenda-invitation-open:not(.af-btn):not(.close-btn) {
+    display: block;
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+  }
+  .agenda-invitation-name {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .agenda-invitation-when {
+    display: block;
+    font-size: 12px;
+    opacity: 0.65;
+  }
+  .agenda-invitation-answers {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    .rsvp-btn {
+      flex: 1 1 0;
+      min-height: 38px;
+      padding: 6px !important;
+    }
+  }
+  .agenda-invitations-empty {
+    margin: 0;
+    text-align: center;
+    opacity: 0.5;
+    &.hidden { display: none; }
+  }
+}
+
+// A page on its way (agenda/pages.js). The spinner waits a moment, so a page
+// that arrives at once doesn't flash one.
+.agenda-waiting-spinner,
+.agenda-waiting-failed {
+  padding: 60px 20px;
+  text-align: center;
+  &[hidden] { display: none; }
+}
+.agenda-waiting-spinner {
+  font-size: 24px;
+  opacity: 0.6;
+  animation: agenda-waiting-in 0.15s 0.15s backwards;
+}
+@keyframes agenda-waiting-in { from { opacity: 0; } }
 
 .af-btn-secondary {
   background: transparent !important;
@@ -2725,6 +2963,9 @@ body.ctr-agendas {
   }
 
   .qa-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
     padding: 10px 12px;
     background: rgba(1, 96, 255, 0.08);
     border: 1px solid rgba(1, 96, 255, 0.25);
@@ -2735,6 +2976,8 @@ body.ctr-agendas {
       display: none;
     }
 
+    .qa-preview-text { flex: 1 1 auto; min-width: 0; }
+    .qa-preview-when.hidden { display: none; }
     .qa-preview-name {
       font-size: 14px;
       font-weight: 600;
@@ -2744,6 +2987,31 @@ body.ctr-agendas {
       font-size: 12px;
       color: rgba(255, 255, 255, 0.7);
       font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .qa-half {
+    display: flex;
+    flex: 0 0 auto;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 6px;
+    overflow: hidden;
+    &.hidden { display: none; }
+    button {
+      margin: 0;
+      padding: 9px 11px;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.7) !important;
+      background: none !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      cursor: pointer;
+      &[aria-pressed="true"] {
+        color: #FFF !important;
+        background: $base-blue !important;
+      }
     }
   }
 
@@ -2759,6 +3027,31 @@ body.ctr-agendas {
       display: none;
     }
   }
+
+  .qa-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    select {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin: 0 !important;
+      padding: 10px 12px !important;
+      font-size: 15px !important;
+      color: inherit !important;
+      background: rgba(255, 255, 255, 0.04) !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      border-radius: 6px !important;
+      box-shadow: none !important;
+    }
+  }
+  .qa-dot {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+  }
+  .qa-invites.hidden { display: none; }
 
   .qa-examples {
     display: flex;
@@ -3723,4 +4016,12 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
   margin-left: -16px;
   margin-right: -16px;
   margin-bottom: -16px;
+}
+
+// A phone's month has room for a few letters of a name and nothing else. Tapping the day shows the
+// counts.
+@media (max-width: 720px) {
+  .cal-month-item .agenda-attendance, .cal-month-banner .agenda-attendance {
+    display: none;
+  }
 }

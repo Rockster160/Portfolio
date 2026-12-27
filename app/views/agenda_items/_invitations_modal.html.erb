@@ -1,0 +1,15 @@
+<%# Events they've been asked to and haven't answered, and the ones they said no to, which show
+    nowhere else. Filled by agenda/invitations.js. %>
+<%= render_modal("agenda-invitations", "Invitations", "modal-flat modal-reset") do %>
+  <div class="agenda-invitations">
+    <section data-invitations-section="waiting">
+      <h4>Waiting for your answer</h4>
+      <ul data-invitations-list="waiting"></ul>
+    </section>
+    <section data-invitations-section="declined">
+      <h4>Can't go</h4>
+      <ul data-invitations-list="declined"></ul>
+    </section>
+    <p class="agenda-invitations-empty hidden" data-invitations-empty>No invitations</p>
+  </div>
+<% end %>

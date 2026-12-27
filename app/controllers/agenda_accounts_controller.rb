@@ -11,6 +11,7 @@ class AgendaAccountsController < ApplicationController
   def update
     return update_theme if params[:user]&.key?(:dark_mode)
     return update_timezone if params[:user]&.key?(:timezone)
+    return update_nickname if params[:user]&.key?(:nickname)
 
     email = params.dig(:user, :email).to_s.strip.downcase.presence
     refusal = email_refusal(email)
@@ -48,6 +49,14 @@ class AgendaAccountsController < ApplicationController
 
     current_user.update!(timezone: zone)
     render json: { timezone: current_user.timezone }
+  end
+
+  # Everyone who has events or calendars with them sees it on their next sync.
+  def update_nickname
+    user = current_user
+    return render(json: { nickname: user.nickname.to_s }) if user.update(nickname: params.dig(:user, :nickname))
+
+    render json: { message: user.errors.full_messages.to_sentence }, status: :unprocessable_entity
   end
 
   # An account that has already gone has nothing to delete.

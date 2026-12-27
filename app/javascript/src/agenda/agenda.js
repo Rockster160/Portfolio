@@ -1,3 +1,7 @@
+import { calendarKey, deviceHiddenCalendars, setDeviceHiddenCalendars } from "./device_calendars";
+import { createPeoplePicker } from "./people_picker";
+import { bindReminderField } from "./reminder_field";
+
 (function () {
   // Cross-modal handoff: initAddModal exposes a prefill+show entry point so
   // the follow-up flow can fill the add modal with a source event's
@@ -368,6 +372,16 @@
   // queue still drains; what got lost without this fix was the badge
   // updating on enqueue/dequeue.
 
+  // Where an item lives on the server. One drawn before its save came back carries no link; its
+  // `temp:` id stands in, and the mutation queue puts the real one in its place once there is one.
+  function serverItemUrl(itemId, drawnUrl) {
+    return drawnUrl || `/agenda_items/${encodeURIComponent(window.AgendaMutationQueue.realIdFor(itemId))}`;
+  }
+
+  function pickedSource(form) {
+    return form.querySelector(".agenda-pick-menu li.selected")?.dataset.source || "";
+  }
+
   // ---------- shared agenda picker ----------
   // Custom dropdown — Safari ignores backgrounds inside native <option>s,
   // so each option lives in a floating list with a colored dot + tinted
@@ -470,11 +484,22 @@
       toggle.focus();
     });
 
+    // The menu is drawn again from a fresh copy when calendars change on another page
+    // (agenda/pages.js), and the calendar picked here can be gone from it. A pick that's
+    // gone falls to the one the fresh copy picked, so nothing is sent to a calendar that
+    // no longer exists.
+    function settle() {
+      const kept = menu.querySelector(`li[data-id="${CSS.escape(String(hidden.value))}"]`);
+      applyOption(kept || menu.querySelector("li.selected") || menu.querySelector("li[data-id]"), false);
+    }
+    document.addEventListener("agenda:calendars-redrawn", settle);
+
     return {
       value: () => hidden.value,
       setValue: (id) => {
         const li = menu.querySelector(`li[data-id="${CSS.escape(String(id))}"]`);
         if (li) applyOption(li, false); // setValue is programmatic — no onChange
+        else settle();
       },
       close,
     };
@@ -510,6 +535,66 @@
     const field = form.querySelector(".notify-others-field");
     if (!field || field.classList.contains("hidden")) return false;
     return !!field.querySelector(".notify-others-input")?.checked;
+  }
+
+  // ---------- invites, tentative and reminder on the forms ----------
+  // Only an event has them. `itemId` is the event being edited, or null for a new one.
+  // apply(id) sends what was picked for the event with that id, once its save is queued.
+  function bindEventExtras(form, { kind, repeats, source }) {
+    const invitesField = $(".add-invites-field", form);
+    const tentativeField = $(".add-tentative-field", form);
+    const tentative = $(".add-tentative-input", form);
+    const reminderField = $(".add-reminder-field", form);
+    const reminder = bindReminderField(reminderField, { defaultMinutes: () => window.AgendaActions.defaultReminder() });
+    let itemId = null;
+    let reminderWas = "default"; // as text, to compare lists
+    const picker = createPeoplePicker({
+      people:      () => {
+        const asked = new Set(safeJsonParse(itemId && window.AgendaActions.current(itemId)?.presentation_attrs?.attendees, [])
+          .map((person) => String(person.user_id)));
+        return window.AgendaStore.getPeople().filter((person) => !asked.has(String(person.id)));
+      },
+      placeholder: "Name, username or email",
+      typed:       "username or email",
+    });
+    $("[data-invite-picker]", form)?.appendChild(picker.el);
+
+    // Asking people and marking it tentative are both for one date, on a calendar of their own.
+    const invites = () => kind() === "event" && !repeats() && source() !== "google";
+    function sync() {
+      const event = kind() === "event";
+      invitesField?.classList.toggle("hidden", !invites());
+      tentativeField?.classList.toggle("hidden", !invites());
+      reminderField?.classList.toggle("hidden", !event);
+    }
+    $(".add-freq", form)?.addEventListener("change", sync);
+
+    return {
+      sync,
+      reset(id, { status, people = [] } = {}) {
+        itemId = id;
+        picker.set(people);
+        if (tentative) tentative.checked = status === "tentative";
+        const item = id && window.AgendaActions.current(id);
+        const now = item ? window.AgendaActions.reminderFor(item) : { minutes: window.AgendaActions.defaultReminder(), own: false };
+        reminder?.set(now);
+        reminderWas = String(now.own ? now.minutes : "default");
+        sync();
+      },
+      // Undefined where it isn't theirs to say: a Google event keeps its organizer's, and a
+      // series has none.
+      status() {
+        if (source() === "google" || repeats()) return undefined;
+        return kind() === "event" && tentative?.checked ? "tentative" : "confirmed";
+      },
+      reminder: () => (kind() === "event" && reminder ? reminder.value() : "default"),
+      apply(id, { series = false } = {}) {
+        const people = invites() ? picker.value() : [];
+        if (people.length) window.AgendaActions.invite(id, people);
+        const minutes = this.reminder();
+        if (String(minutes) !== reminderWas) window.AgendaActions.setReminder(id, minutes, { series });
+      },
+    };
   }
 
   // ---------- shared schedule fields ----------
@@ -983,9 +1068,15 @@
         b.title = lock ? "Only events can be added to a Google calendar" : "";
       });
       syncNotifyField(form);
+      extras.sync();
     }
     const agendaPicker = bindAgendaPicker(form, applyAgendaChange);
     const travelBy = bindTravelBy(form);
+    const extras = bindEventExtras(form, {
+      kind:    () => activeKind,
+      repeats: () => $(".add-freq", form)?.value !== "never",
+      source:  () => pickedSource(form),
+    });
 
     const alldayField    = $(".add-allday-field", form);
     const alldayInput    = $(".add-allday-input", form);
@@ -1002,6 +1093,7 @@
       // All-day only applies to events.
       alldayField?.classList.toggle("hidden", activeKind !== "event");
       if (activeKind !== "event" && alldayInput) alldayInput.checked = false;
+      extras.sync();
       syncAllDay();
     }
 
@@ -1052,6 +1144,7 @@
       syncKind();
       sched.syncFreq();
       travelBy.reset();
+      extras.reset(null);
     }
 
     $$(".kind-btn", form).forEach((btn) => {
@@ -1097,6 +1190,7 @@
           if (endDateInput) endDateInput.value = defaultDate;
           applyDefaultStartTime();
           syncStartEnd({ hasEnd: true });
+          extras.reset(null);
         }
         suppressDefaultTime = false;
         resetNotifyField(form);
@@ -1203,6 +1297,7 @@
             notes,
             invocation_expression: invocationExpression,
             notify_others:      notifyOthers,
+            status:             extras.status(),
           },
         };
 
@@ -1231,6 +1326,7 @@
           agenda_name:         agendaMeta.name,
           agenda_color:        agendaMeta.color,
           agenda_source:       agendaMeta.source || "",
+          status:              extras.status(),
         });
         window.AgendaStore.upsertItem(optimistic);
 
@@ -1243,6 +1339,7 @@
           body:               itemBody,
           target_id:          tempId,
         });
+        extras.apply(tempId);
         window.AgendaMutationQueue.flush();
         // Same shell-aware hook the quick-add modal uses — bring the
         // user to the date their event landed on.
@@ -1251,10 +1348,6 @@
         return;
       }
 
-      // Schedules don't have an in-store optimistic representation yet
-      // (recurrence expansion is server-driven), so we don't patch the
-      // store — but we DO go through the mutation queue so an offline
-      // schedule-create is persisted and replayed on next reconnect.
       const schedulePayload = sched.buildSchedulePayload({
         name, kind: activeKind, color,
         startTime, endTime, date, endDate, invocationExpression,
@@ -1266,17 +1359,7 @@
       schedulePayload.travel_by = travelByChoice;
       schedulePayload.notes = notes;
       schedulePayload.notify_others = notifyOthers;
-      const scheduleMid = window.AgendaMutationQueue.newMutationId();
-      schedulePayload.client_mutation_id = scheduleMid;
-      const scheduleBody = { agenda_schedule: schedulePayload };
-      window.AgendaMutationQueue.enqueue({
-        client_mutation_id: scheduleMid,
-        kind:               "create-schedule",
-        url:                form.dataset.scheduleUrl,
-        method:             "POST",
-        body:               scheduleBody,
-      });
-      window.AgendaMutationQueue.flush();
+      window.AgendaActions.createSeries(schedulePayload, { reminder: extras.reminder() });
       try { window.__agendaJumpToDate?.(Number(startAt)); } catch (_e) {}
       closeModal();
     }
@@ -1320,11 +1403,13 @@
       const invocationExprInput = $(".add-invocation-expression", form);
       if (invocationExprInput) invocationExprInput.value = d.invocationExpression || "";
 
-      // Follow-ups are always one-off. Reset the recurrence UI.
+      // One-off, unless quick add read it as repeating.
       const freqSelect = $(".add-freq", form);
       if (freqSelect) freqSelect.value = "never";
       sched.resetChips();
-      sched.syncFreq();
+      if (d.series) sched.applySchedule(d.series);
+      else sched.syncFreq();
+      extras.reset(null, { people: d.people || [] });
 
       suppressDefaultTime = true;
       if (window.showModal) window.showModal("#agenda-add-modal");
@@ -1349,9 +1434,9 @@
     root.addEventListener("change", (e) => {
       const cb = e.target.closest(".agenda-item-check");
       if (!cb) return;
-      const url = cb.dataset.checkedUrl;
       const row = cb.closest(".agenda-item");
       const itemId = row?.dataset.itemId;
+      const url = serverItemUrl(itemId, cb.dataset.checkedUrl);
       const intent = cb.checked;
 
       row?.classList.add("is-pending");
@@ -1409,6 +1494,11 @@
     let activeKind = "task";
     let currentRecurring = false;
     let currentScheduleData = null;
+    const extras = bindEventExtras(form, {
+      kind:    () => activeKind,
+      repeats: () => currentRecurring && currentScope() === "series",
+      source:  () => pickedSource(form),
+    });
 
     function syncKind() {
       $$(".kind-btn", form).forEach((b) => b.classList.toggle("active", b.dataset.kind === activeKind));
@@ -1419,6 +1509,7 @@
       // to preserve what they were composing.
       alldayField?.classList.toggle("hidden", activeKind !== "event");
       if (activeKind !== "event" && alldayInput) alldayInput.checked = false;
+      extras.sync();
       syncNavField();
       syncAllDay();
     }
@@ -1473,6 +1564,7 @@
         b.title = lock ? "Only events can be added to a Google calendar" : "";
       });
       syncNotifyField(form);
+      extras.sync();
     });
 
     // Click model on each agenda-item row:
@@ -1689,7 +1781,8 @@
         sched.syncFreq();
       }
 
-      form.dataset.itemUrl = d.itemUrl;
+      form.dataset.itemUrl = serverItemUrl(d.itemId, d.itemUrl);
+      extras.reset(d.itemId, { status: d.status });
       updateDeleteLabel();
       updateSaveLabel();
       // setValue() above is programmatic (no onChange), so sync the notify
@@ -1738,6 +1831,7 @@
       radio.addEventListener("change", () => {
         updateDeleteLabel();
         updateSaveLabel();
+        extras.sync();
       });
     });
 
@@ -1822,6 +1916,7 @@
           notes:              $(".add-notes", form).value,
           invocation_expression: invocationExpression,
           notify_others:      notifyOthersChecked(form),
+          status:             extras.status(),
           ...travelFields(form),
         },
       };
@@ -1870,12 +1965,14 @@
         color:         payload.agenda_item.color,
         arrive_early_minutes: payload.agenda_item.arrive_early_minutes,
         travel_by:     payload.agenda_item.travel_by,
+        status:        payload.agenda_item.status,
         client_mutation_id: mid,
         updated_at:    Math.floor(Date.now() / 1000),
       };
       // Reflect into presentation_attrs too so the in-place patcher
       // sees the fresh values on the next render.
       const existing = window.AgendaStore.getItem(String(itemIdRaw));
+      if (patch.status === undefined) delete patch.status;
       if (existing) {
         const pa = Object.assign({}, existing.presentation_attrs || {}, {
           "name":     patch.name || "",
@@ -1888,6 +1985,7 @@
           "all-day":  !!patch.all_day,
           "arrive-early-minutes": patch.arrive_early_minutes || 0,
           "travel-by": patch.travel_by || "car",
+          "status": patch.status || existing.presentation_attrs?.status || "confirmed",
         });
         patch.presentation_attrs = pa;
       }
@@ -1903,6 +2001,7 @@
         target_id:          String(itemIdRaw),
         dedup_key:          `update:${form.dataset.itemUrl}`,
       });
+      extras.apply(String(itemIdRaw), { series: scope === "series" && currentRecurring });
       window.AgendaMutationQueue.flush();
     });
     bindEnterSubmit(form);
@@ -1952,7 +2051,6 @@
       const itemIdRaw = $(".add-item-id", form).value;
       const itemEl = findItemEl(itemIdRaw);
       itemEl?.classList.add("is-pending-delete");
-      const deleteUrl = `${form.dataset.itemUrl}?scope=${scope}`;
       closeModal();
 
       if (!itemIdRaw) return;
@@ -1960,15 +2058,16 @@
       // DELETE. The row vanishes instantly from every subscribed view
       // (no waiting on round-trip); the queue handles the actual
       // server call. On any 4xx the dropped-bucket banner surfaces.
-      const mid = window.AgendaMutationQueue.newMutationId();
-      window.AgendaStore.removeItem(String(itemIdRaw));
+      const itemUrl = serverItemUrl(String(itemIdRaw), form.dataset.itemUrl);
+      window.AgendaStore.removeItem(window.AgendaMutationQueue.realIdFor(itemIdRaw));
+
       window.AgendaMutationQueue.enqueue({
-        client_mutation_id: mid,
+        client_mutation_id: window.AgendaMutationQueue.newMutationId(),
         kind:               "destroy",
-        url:                deleteUrl,
+        url:                `${itemUrl}?scope=${scope}`,
         method:             "DELETE",
         target_id:          String(itemIdRaw),
-        dedup_key:          `delete:${form.dataset.itemUrl}`,
+        dedup_key:          `delete:${itemUrl}`,
       });
       window.AgendaMutationQueue.flush();
     });
@@ -2054,21 +2153,29 @@
       badge.classList.toggle("hidden", waiting === 0);
     });
   }
+  // Through the queue, so a choice made with no connection still gets there.
   function pushPrefsToServer() {
     persistPrefsCache();
-    return ajax("PATCH", "/agenda_preference", {
-      agenda_preference: {
-        hidden_agenda_ids:    currentPrefs.hidden_agenda_ids,
-        hidden_schedule_ids:  currentPrefs.hidden_schedule_ids || [],
-        hidden_item_ids:      currentPrefs.hidden_item_ids || [],
-        hidden_name_patterns: currentPrefs.hidden_name_patterns || [],
-        hide_completed:       currentPrefs.hide_completed,
-        hide_tentative:       currentPrefs.hide_tentative,
-        default_agenda_id:    currentPrefs.default_agenda_id || "",
+    window.AgendaMutationQueue.enqueue({
+      client_mutation_id: window.AgendaMutationQueue.newMutationId(),
+      kind:               "preferences",
+      url:                "/agenda_preference",
+      method:             "PATCH",
+      target_id:          "preferences",
+      dedup_key:          "preferences",
+      body:               {
+        agenda_preference: {
+          hidden_agenda_ids:    currentPrefs.hidden_agenda_ids,
+          hidden_schedule_ids:  currentPrefs.hidden_schedule_ids || [],
+          hidden_item_ids:      currentPrefs.hidden_item_ids || [],
+          hidden_name_patterns: currentPrefs.hidden_name_patterns || [],
+          hide_completed:       currentPrefs.hide_completed,
+          hide_tentative:       currentPrefs.hide_tentative,
+          default_agenda_id:    currentPrefs.default_agenda_id || "",
+        },
       },
-    }).catch(() => {
-      // Network drop — keep the local cache; reconnect will fetch authoritative.
     });
+    window.AgendaMutationQueue.flush();
   }
   function fetchPrefsFromServer() {
     return fetch("/agenda_preference", {
@@ -2076,8 +2183,14 @@
       headers:     { "Accept": "application/json", "X-Requested-With": "XMLHttpRequest" },
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json) => { if (json) applyPreferenceSnapshot(json); })
+      // A choice still waiting to be sent is newer than anything the server has.
+      .then((json) => { if (json && !window.AgendaMutationQueue.hasPendingFor("preferences")) applyPreferenceSnapshot(json); })
       .catch(() => { /* fall back to cache */ });
+  }
+
+  // The calendars hidden here: this device's own when it keeps its own, the person's otherwise.
+  function hiddenCalendarIds() {
+    return deviceHiddenCalendars() || currentPrefs.hidden_agenda_ids.map(String);
   }
 
   // Items currently in their post-completion grace window. Stays visible
@@ -2094,8 +2207,8 @@
     }, COMPLETED_GRACE_MS);
   }
 
-  function applyAgendaVisibility() {
-    const hidden = new Set(currentPrefs.hidden_agenda_ids.map(String));
+  function applyAgendaVisibility({ relayout = true } = {}) {
+    const hidden = new Set(hiddenCalendarIds());
     const hiddenSchedules = new Set((currentPrefs.hidden_schedule_ids || []).map(String));
     const hiddenItems = new Set((currentPrefs.hidden_item_ids || []).map(String));
     const completedHidden = currentPrefs.hide_completed;
@@ -2120,7 +2233,7 @@
         || el.classList.contains("cal-week-allday-chip")
       );
       if (!filterable) return;
-      const hideByAgenda = hidden.has(el.dataset.agendaId);
+      const hideByAgenda = hidden.has(calendarKey(el.dataset.agendaId));
       const scheduleId = el.dataset.agendaScheduleId;
       const hideBySchedule = !!scheduleId && hiddenSchedules.has(String(scheduleId));
       // One-off hide keys on the item's own id. Phantom recurring rows
@@ -2135,7 +2248,9 @@
       const itemId = el.dataset.itemId;
       const inGrace = itemId && gracedItemIds.has(itemId);
       const hideByCompleted = isCrossedOut && !!completedHidden[kind] && !inGrace;
-      const hideByTentative = tentativeHidden && el.classList.contains("tentative");
+      const hideByTentative = tentativeHidden && (
+        el.classList.contains("tentative") || el.dataset.status === "tentative"
+      );
       // Declined invites: on the calendar grid we treat them like a
       // user-hidden item — the seed gets pushed into the left gutter as a
       // colored breadcrumb, still clickable for un-decline. Agenda list
@@ -2158,7 +2273,7 @@
     // post-modal HTML refresh tick. No-op off cal pages; re-entry guard
     // in agenda_cal.js handles the buildWeekBlocks → applyAgendaVisibility
     // → rebuild cycle.
-    window.__rebuildAgendaCalLocal?.();
+    if (relayout) window.__rebuildAgendaCalLocal?.();
   }
   // Surfaced so the cal_week / cal_month rebuild path (agenda_cal.js) can
   // reapply filter classes after it tears blocks down and rebuilds from
@@ -2209,13 +2324,13 @@
   // above so the item never enters lane layout OR the gutter painter.
   window.__agendaSeedShouldRemove = (seed) => {
     if (!seed) return false;
-    const hiddenAgendas = new Set((currentPrefs.hidden_agenda_ids || []).map(String));
-    return hiddenAgendas.has(String(seed.dataset.agendaId));
+    const hiddenAgendas = new Set(hiddenCalendarIds());
+    return hiddenAgendas.has(calendarKey(seed.dataset.agendaId));
   };
 
   // Thin pass-through for module-decoupled callers (e.g. month_view.js)
   // that don't own a seed node but need the same agenda-toggle list.
-  window.__agendaHiddenAgendaIds = () => currentPrefs.hidden_agenda_ids || [];
+  window.__agendaHiddenAgendaIds = hiddenCalendarIds;
 
   // Reflects the current prefs snapshot into the filter panel checkboxes.
   // Used both on initial hydrate and after a Monitor broadcast updates
@@ -2223,7 +2338,11 @@
   function syncFilterPanelToPrefs() {
     const panel = document.querySelector(".agenda-filter-panel");
     if (!panel) return;
-    const hiddenSet = new Set(currentPrefs.hidden_agenda_ids.map(String));
+    const hiddenSet = new Set(hiddenCalendarIds());
+    const deviceCb = panel.querySelector("input[data-calendars-this-device]");
+    if (deviceCb) deviceCb.checked = deviceHiddenCalendars() !== null;
+    // Hiding every invite is only for a device kept to certain calendars, like one on a wall.
+    panel.querySelector("[data-other-calendars]")?.classList.toggle("hidden", deviceHiddenCalendars() === null);
     panel.querySelectorAll("input[type=checkbox][data-agenda-id]").forEach((cb) => {
       cb.checked = !hiddenSet.has(cb.dataset.agendaId);
     });
@@ -2343,11 +2462,25 @@
       const agendaCb = e.target.closest("input[type=checkbox][data-agenda-id]");
       if (agendaCb) {
         const id = String(agendaCb.dataset.agendaId);
-        const ids = new Set(currentPrefs.hidden_agenda_ids.map(String));
+        const ids = new Set(hiddenCalendarIds());
         if (agendaCb.checked) ids.delete(id); else ids.add(id);
-        currentPrefs.hidden_agenda_ids = Array.from(ids);
+        if (deviceHiddenCalendars()) {
+          setDeviceHiddenCalendars(Array.from(ids));
+        } else {
+          currentPrefs.hidden_agenda_ids = Array.from(ids);
+          pushPrefsToServer();
+        }
         applyAgendaVisibility();
-        pushPrefsToServer();
+        refreshCurrentView();
+        return;
+      }
+
+      // Starts from what's showing now; turned off, the person's own choice comes back.
+      if (e.target.closest("input[data-calendars-this-device]")) {
+        setDeviceHiddenCalendars(e.target.checked ? hiddenCalendarIds() : null);
+        syncFilterPanelToPrefs();
+        applyAgendaVisibility();
+        refreshCurrentView();
         return;
       }
 
@@ -2583,33 +2716,24 @@
     if (window.showModal) window.showModal("#agenda-item-details");
   }
 
-  // While a save from the modal is waiting on the server, or something in it
-  // is being typed into, a repaint would wipe what's in progress. The refresh
-  // waits for that to finish instead.
-  let detailsSavesInFlight = 0;
+  // While something in the modal is being typed into, a repaint would wipe
+  // what's in progress. The refresh waits for that to finish instead.
   let detailsRefreshWaiting = false;
-  function trackDetailsSave(promise) {
-    detailsSavesInFlight += 1;
-    return promise.finally(() => {
-      detailsSavesInFlight -= 1;
-      if (detailsSavesInFlight === 0 && detailsRefreshWaiting) refreshOpenDetails();
-    });
-  }
 
   // The modal is painted from the row it was opened on, so a change that
   // arrives while it's open (someone answering an invite, an edit from another
   // device) repaints it from the store's copy of the same item. The calendar
   // may have rebuilt that row by then, so the store's attributes are copied
   // onto the row the modal holds rather than looked up through the page.
-  function refreshOpenDetails() {
+  function refreshOpenDetails({ now = false } = {}) {
     detailsRefreshWaiting = false;
     const modal = document.getElementById("agenda-item-details");
     if (!modal || !modal.classList.contains("shown") || !detailsModalItem) return;
-    const item = window.AgendaStore?.getItem?.(detailsModalItem.dataset.itemId);
+    const item = window.AgendaActions.current(detailsModalItem.dataset.itemId);
     const attrs = item?.presentation_attrs;
     if (!attrs) return;
     const typing = modal.contains(document.activeElement) && document.activeElement.matches("input, select, textarea");
-    if (detailsSavesInFlight > 0 || typing) {
+    if (typing && !now) {
       detailsRefreshWaiting = true;
       return;
     }
@@ -2676,7 +2800,10 @@
     // event's color via the SCSS rule on .agenda-details-foot .af-btn-primary.
     if (d.agendaColor) modal.style.setProperty("--agenda-color", d.agendaColor);
     else modal.style.removeProperty("--agenda-color");
+    window.AgendaInk?.paint(modal, d.inks);
     set("[data-agenda-name-target]", d.agendaName);
+    // Someone asked to an event on a calendar they aren't on doesn't see which one it is.
+    modal.querySelector(".agenda-details-agenda")?.classList.toggle("hidden", !d.agendaName);
     set("[data-name-target]", d.name);
 
     const start = d.startAt ? new Date(Number(d.startAt) * 1000) : null;
@@ -2792,9 +2919,11 @@
       setLinked("[data-notes-target]", d.notes);
     }
 
+    hydrateStatus(modal, dataEl, canEdit);
     hydrateRsvp(modal, dataEl);
     hydrateInvites(modal, dataEl, canEdit);
     hydrateGuests(modal, dataEl, canEdit);
+    hydrateReminder(modal, dataEl);
     syncGoToDate(modal, dataEl);
     return true;
   }
@@ -2923,82 +3052,110 @@
       btn.disabled = false;
       btn.classList.remove("is-pending");
     });
-    const feedback = rsvpRow.querySelector("[data-rsvp-feedback]");
-    if (feedback) {
-      feedback.textContent = "";
-      feedback.classList.add("hidden");
-    }
+    const heading = rsvpRow.querySelector("[data-rsvp-heading]");
+    const unanswered = !selfResp || selfResp === "needsAction";
+    if (heading) heading.textContent = unanswered ? "Are you going?" : "Your answer";
+    rsvpRow.classList.toggle("is-unanswered", unanswered);
     if (!showRsvp) return;
 
     rsvpRow.querySelectorAll("[data-rsvp-action]").forEach((btn) => {
       btn.onclick = (e) => {
         e.preventDefault();
-        const next = btn.dataset.rsvpAction;
-        submitRsvp(itemUrl, next, btn, dataEl, modal);
+        window.AgendaActions.respond(d.itemId, btn.dataset.rsvpAction);
+        refreshOpenDetails({ now: true });
       };
     });
   }
 
-  // The people on a shared calendar an event can be sent to. Each one invited
-  // is a row with their answer and an × that takes the invite back, which asks
-  // once more before it does; everyone not yet invited is a "+ name" button
-  // under the rows. The server tells each person invited, so inviting is
-  // online-only, like answering.
+  // Tentative, with finalizing beside it, or the button that marks it so.
+  // Google's own tentative events keep the status their organizer gave them.
+  function hydrateStatus(modal, dataEl, canEdit) {
+    const d = dataEl.dataset;
+    const tentative = d.status === "tentative";
+    const canSet = canEdit && d.kind === "event" && d.agendaSource !== "google";
+    const row = modal.querySelector("[data-tentative-row]");
+    row?.classList.toggle("hidden", !tentative);
+    row?.querySelector("[data-set-status]")?.classList.toggle("hidden", !canSet);
+    modal.querySelector('.agenda-details-foot [data-set-status="tentative"]')?.classList.toggle("hidden", !canSet || tentative);
+    modal.querySelectorAll("[data-set-status]").forEach((btn) => {
+      btn.onclick = () => {
+        window.AgendaActions.setStatus(d.itemId, btn.dataset.setStatus);
+        refreshOpenDetails({ now: true });
+      };
+    });
+  }
+
+  // When their own reminder comes. A date of a repeating event can take the
+  // rest of the series with it.
+  let detailsReminder = null;
+  function hydrateReminder(modal, dataEl) {
+    const row = modal.querySelector("[data-reminder-row]");
+    if (!row) return;
+    const item = window.AgendaActions.current(dataEl.dataset.itemId);
+    const show = dataEl.dataset.kind === "event" && !!item && item.self_response !== "declined";
+    row.classList.toggle("hidden", !show);
+    if (!show) return;
+    const every = row.querySelector("[data-reminder-series]");
+    const box = every.querySelector("input");
+    if (!detailsReminder) {
+      detailsReminder = bindReminderField(row, {
+        defaultMinutes: () => window.AgendaActions.defaultReminder(),
+        onChange:       (minutes) => {
+          window.AgendaActions.setReminder(detailsModalItem.dataset.itemId, minutes, {
+            series: !every.classList.contains("hidden") && box.checked,
+          });
+        },
+      });
+    }
+    const reminder = window.AgendaActions.reminderFor(item);
+    const repeats = !!item.agenda_schedule_id && !item.detached;
+    every.classList.toggle("hidden", !repeats);
+    if (row.dataset.shownFor !== dataEl.dataset.itemId) box.checked = !!reminder.series;
+    row.dataset.shownFor = dataEl.dataset.itemId;
+    detailsReminder.set(reminder);
+  }
+
+  // Who an event has been sent to. Each one is a row with their answer and an
+  // × that takes the invite back, which asks once more before it does. The
+  // calendar's own people are one tap away as "+ name" buttons, and anyone else
+  // is found in the box above them, or typed by username or email.
+  let detailsInvitePicker = null;
   function hydrateInvites(modal, dataEl, canEdit) {
     const row = modal.querySelector("[data-invites-row]");
     if (!row) return;
     const invited = row.querySelector("[data-invited-list]");
     const list = row.querySelector("[data-invites-list]");
     const heading = row.querySelector("[data-invites-heading]");
-    const feedback = row.querySelector("[data-invites-feedback]");
     const d = dataEl.dataset;
-    const agenda = window.AgendaStore?.getAgenda?.(d.agendaId) || null;
-    // Whoever asked is already going, so they're never offered as someone to ask.
-    const organizer = safeJsonParse(d.organizer, null);
-    const askerId = organizer?.user_id;
-    const members = ((agenda && agenda.members) || []).filter((m) => String(m.id) !== String(askerId));
-    const isEvent = d.kind === "event";
-    const showFeedback = (text) => {
-      feedback.textContent = text || "";
-      feedback.classList.toggle("hidden", !text);
-    };
-    showFeedback("");
-
-    const show = canEdit && isEvent && members.length > 0 && d.agendaSource !== "google";
+    const show = canEdit && d.kind === "event" && d.agendaSource !== "google";
     row.classList.toggle("hidden", !show);
     if (!show) return;
 
-    const attendees = d.memberInvite === "true" ? safeJsonParse(d.attendees, []) : [];
-    const asked = attendees.filter((a) => a.user_id != null);
-    const askedIds = new Set(asked.map((a) => String(a.user_id)));
+    const agenda = window.AgendaStore?.getAgenda?.(d.agendaId) || null;
+    // Whoever asked is already going, so they're never offered as someone to ask.
+    const organizer = d.memberInvite === "true" ? safeJsonParse(d.organizer, null) : null;
+    const asked = d.memberInvite === "true" ? safeJsonParse(d.attendees, []) : [];
+    const takenIds = new Set(asked.map((a) => String(a.user_id)).concat(String(organizer?.user_id)));
+    const free = (people) => (people || []).filter((person) => !takenIds.has(String(person.id)));
     // These rows carry everything the attendee list would, plus the controls.
     if (asked.length) modal.querySelector("[data-attendees-row]")?.classList.add("hidden");
     heading.textContent = asked.length ? "Invited" : "Invite";
 
-    const controls = () => row.querySelectorAll("[data-invited-list] button, [data-invites-list] button");
-    const invitesUrl = `/agenda_items/${encodeURIComponent(d.itemId || "")}/invitations`;
-    const save = (method, url, body) => {
-      showFeedback("Saving…");
-      controls().forEach((b) => { b.disabled = true; });
-      return trackDetailsSave(ajax(method, url, body)
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.json();
-        })
-        .then((payload) => {
-          if (payload.id && String(payload.id) !== String(d.itemId)) dataEl.dataset.itemId = payload.id;
-          dataEl.dataset.attendees = JSON.stringify(payload.attendees || []);
-          dataEl.dataset.organizer = JSON.stringify(payload.organizer || null);
-          dataEl.dataset.selfResponse = payload.self_response || "";
-          dataEl.dataset.memberInvite = payload.member_invite ? "true" : "false";
-          hydrateRsvp(modal, dataEl);
-          hydrateInvites(modal, dataEl, canEdit);
-        })
-        .catch(() => {
-          showFeedback("Couldn't save that - please try again.");
-          controls().forEach((b) => { b.disabled = false; });
-        }));
+    const invite = (people) => {
+      window.AgendaActions.invite(detailsModalItem.dataset.itemId, people);
+      refreshOpenDetails({ now: true });
     };
+    if (!detailsInvitePicker) {
+      detailsInvitePicker = createPeoplePicker({
+        people:      () => detailsInvitePicker.free,
+        placeholder: "Name, username or email",
+        typed:       "username or email",
+        onPick:      (person) => { invite([person]); return false; },
+      });
+      row.querySelector("[data-invites-picker]").appendChild(detailsInvitePicker.el);
+    }
+    detailsInvitePicker.free = free(window.AgendaStore.getPeople());
+    detailsInvitePicker.refresh();
 
     invited.innerHTML = "";
     if (asked.length && organizer) {
@@ -3010,14 +3167,16 @@
       }));
     }
     asked.forEach((attendee) => {
-      const member = members.find((m) => String(m.id) === String(attendee.user_id));
-      const name = member?.name || attendee.display_name || "(no name)";
+      const name = attendee.display_name || "(no name)";
       const li = attendeeRow(modal, {
         name:   name,
         status: attendee.response_status || "needsAction",
         meta:   attendee.self ? ["you"] : [],
         self:   !!attendee.self,
       });
+      li.classList.toggle("is-saving", !!attendee.saving);
+      invited.appendChild(li);
+      if (attendee.user_id == null) return;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "agenda-details-invite-remove";
@@ -3026,10 +3185,12 @@
       const cross = "<i class=\"fa fa-times\" aria-hidden=\"true\"></i>";
       remove.innerHTML = cross;
       let settle = null;
-      remove.addEventListener("click", () => {
+      remove.addEventListener("click", (e) => {
+        e.stopPropagation();
         if (remove.classList.contains("is-confirming")) {
           clearTimeout(settle);
-          save("DELETE", `${invitesUrl}/${encodeURIComponent(attendee.user_id)}`);
+          window.AgendaActions.uninvite(detailsModalItem.dataset.itemId, attendee.user_id);
+          refreshOpenDetails({ now: true });
           return;
         }
         remove.classList.add("is-confirming");
@@ -3040,12 +3201,10 @@
         }, 4000);
       });
       li.appendChild(remove);
-      invited.appendChild(li);
     });
 
     list.innerHTML = "";
-    const notAsked = members.filter((m) => !askedIds.has(String(m.id)));
-    const addChip = (text, title, onClick) => {
+    const addChip = (text, title, people) => {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "agenda-details-invite-chip";
@@ -3053,17 +3212,15 @@
       const icon = document.createElement("i");
       icon.className = "fa fa-plus";
       icon.setAttribute("aria-hidden", "true");
-      chip.appendChild(icon);
-      chip.appendChild(document.createTextNode(` ${text}`));
-      chip.addEventListener("click", onClick);
+      chip.append(icon, ` ${text}`);
+      // The chip is redrawn away before the click reaches the page, which would
+      // read it as one outside the modal and close it.
+      chip.addEventListener("click", (e) => { e.stopPropagation(); invite(people); });
       list.appendChild(chip);
     };
-    notAsked.forEach((member) => {
-      addChip(member.name, `Invite ${member.name}`, () => save("POST", invitesUrl, { user_ids: [member.id] }));
-    });
-    if (notAsked.length > 1) {
-      addChip("Everyone", "Invite everyone on this calendar", () => save("POST", invitesUrl, { everyone: true }));
-    }
+    const members = free(agenda?.members);
+    members.forEach((member) => addChip(member.name, `Invite ${member.name}`, [member]));
+    if (members.length > 1) addChip("Everyone", "Invite everyone on this calendar", members);
   }
 
   // One person under an event: their answer's icon, their name, what they are
@@ -3108,7 +3265,24 @@
     ["tentative", "Tentative"],
     ["declined",  "Declined"],
   ];
+  // Their contacts, kept on the device so the box has them with no connection.
+  const GUEST_CONTACTS_KEY = "agenda:guest_contacts:v1";
   let guestContacts = null;
+  let guestPicker = null;
+
+  function loadGuestContacts() {
+    if (guestContacts) return;
+    guestContacts = safeJsonParse(localStorage.getItem(GUEST_CONTACTS_KEY), []);
+    ajax("GET", "/contacts/names")
+      .then((res) => res.json())
+      .then((contacts) => {
+        guestContacts = contacts;
+        localStorage.setItem(GUEST_CONTACTS_KEY, JSON.stringify(contacts));
+        guestPicker?.refresh();
+      })
+      // Asked for again the next time the box is used.
+      .catch(() => { guestContacts = guestContacts?.length ? guestContacts : null; });
+  }
 
   function hydrateGuests(modal, dataEl, canEdit) {
     const row = modal.querySelector("[data-guests-row]");
@@ -3116,53 +3290,38 @@
     const list = row.querySelector("[data-guests-list]");
     const heading = row.querySelector("[data-guests-heading]");
     const openBtn = row.querySelector("[data-guests-open]");
-    const form = row.querySelector("[data-guests-add]");
-    const input = row.querySelector("[data-guests-name]");
-    const feedback = row.querySelector("[data-guests-feedback]");
+    const holder = row.querySelector("[data-guests-add]");
     const d = dataEl.dataset;
     const guests = safeJsonParse(d.guests, []);
-    const isEvent = d.kind === "event";
-    const guestsUrl = `/agenda_items/${encodeURIComponent(d.itemId || "")}/guests`;
-
-    const showFeedback = (text) => {
-      feedback.textContent = text || "";
-      feedback.classList.toggle("hidden", !text);
-    };
-    showFeedback("");
     // A list the familiar put on a task still shows; starting one is for events.
-    const canAdd = canEdit && isEvent;
+    const canAdd = canEdit && d.kind === "event";
     row.classList.toggle("hidden", !guests.length && !canAdd);
 
     const coming = guests.filter((g) => g.status === "confirmed").length;
     heading.textContent = guests.length ? `Guest list (${coming}/${guests.length} confirmed)` : "Guest list";
     heading.closest("h4").classList.toggle("hidden", !guests.length);
     openBtn.classList.toggle("hidden", !canAdd || guests.length > 0);
-    form.classList.toggle("hidden", !canEdit || guests.length === 0);
-    input.value = "";
-
-    const save = (method, url, body, failure) => {
-      showFeedback("Saving…");
-      return trackDetailsSave(ajax(method, url, body)
-        .then((res) => res.json())
-        .then((payload) => {
-          dataEl.dataset.guests = JSON.stringify(payload.guests || []);
-          hydrateGuests(modal, dataEl, canEdit);
-        })
-        .catch(() => showFeedback(failure || "Couldn't save that - please try again.")));
+    holder.classList.toggle("hidden", !canEdit || guests.length === 0);
+    const act = (change) => (e) => {
+      e.stopPropagation();
+      change(e);
+      refreshOpenDetails({ now: true });
     };
 
     list.innerHTML = "";
     guests.forEach((guest) => {
       const li = document.createElement("li");
       li.className = `agenda-details-guest guest-${guest.status}`;
+      li.classList.toggle("is-saving", !!guest.saving);
       const label = document.createElement("span");
       label.className = "agenda-details-guest-label";
       label.textContent = guest.name;
       li.appendChild(label);
+      list.appendChild(li);
 
       const select = document.createElement("select");
       select.className = "agenda-details-guest-status";
-      select.disabled = !canEdit;
+      select.disabled = !canEdit || !guest.id;
       select.setAttribute("aria-label", `${guest.name}'s status`);
       GUEST_STATUSES.forEach(([value, text]) => {
         const option = document.createElement("option");
@@ -3171,75 +3330,45 @@
         option.selected = value === guest.status;
         select.appendChild(option);
       });
-      select.addEventListener("change", () => {
-        save("PATCH", `${guestsUrl}/${guest.id}`, { status: select.value });
-      });
+      select.addEventListener("change", act(() => {
+        window.AgendaActions.setGuest(detailsModalItem.dataset.itemId, guest.id, select.value);
+      }));
       li.appendChild(select);
 
-      if (canEdit) {
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "agenda-details-guest-remove";
-        remove.setAttribute("aria-label", `Take ${guest.name} off the list`);
-        remove.innerHTML = "<i class=\"fa fa-times\"></i>";
-        remove.addEventListener("click", () => save("DELETE", `${guestsUrl}/${guest.id}`));
-        li.appendChild(remove);
-      }
-      list.appendChild(li);
+      if (!canEdit || !guest.id) return;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "agenda-details-guest-remove";
+      remove.setAttribute("aria-label", `Take ${guest.name} off the list`);
+      remove.innerHTML = "<i class=\"fa fa-times\"></i>";
+      remove.addEventListener("click", act(() => {
+        window.AgendaActions.removeGuest(detailsModalItem.dataset.itemId, guest.id);
+      }));
+      li.appendChild(remove);
     });
 
     if (!canEdit) return;
-
-    const loadContacts = () => {
-      if (guestContacts) return Promise.resolve(guestContacts);
-      return ajax("GET", "/contacts/names")
-        .then((res) => res.json())
-        .then((contacts) => {
-          guestContacts = contacts;
-          const datalist = row.querySelector("[data-guests-contacts]");
-          datalist.innerHTML = "";
-          contacts.forEach((contact) => {
-            const option = document.createElement("option");
-            option.value = contact.name;
-            datalist.appendChild(option);
-          });
-          return contacts;
-        })
-        .catch(() => []);
-    };
-
+    if (!guestPicker) {
+      guestPicker = createPeoplePicker({
+        people:      () => {
+          const onList = new Set(guestPicker.guests.map((g) => String(g.contact_id)));
+          return (guestContacts || []).filter((contact) => !onList.has(String(contact.id)));
+        },
+        placeholder: "Add a contact",
+        onPick:      (contact) => {
+          window.AgendaActions.addGuest(detailsModalItem.dataset.itemId, contact);
+          refreshOpenDetails({ now: true });
+          return false;
+        },
+      });
+      guestPicker.input.addEventListener("focus", loadGuestContacts);
+      holder.appendChild(guestPicker.el);
+    }
+    guestPicker.guests = guests;
     openBtn.onclick = () => {
       openBtn.classList.add("hidden");
-      form.classList.remove("hidden");
-      loadContacts();
-      input.focus();
-    };
-    input.onfocus = loadContacts;
-
-    const onList = new Set(guests.map((g) => String(g.contact_id)));
-    const add = () => {
-      const typed = input.value.trim();
-      if (!typed) return;
-      const match = (guestContacts || []).find((c) => c.name.toLowerCase() === typed.toLowerCase());
-      if (match && onList.has(String(match.id))) {
-        input.value = "";
-        return;
-      }
-      const failure = match ? null : `No contact matches "${typed}".`;
-      save("POST", guestsUrl, match ? { contact_id: match.id } : { name: typed }, failure)
-        .then(() => row.querySelector("[data-guests-name]")?.focus());
-    };
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      add();
-    };
-    // Picking a suggestion is the add. The browser reports it as a whole
-    // replacement rather than typing, so a name that happens to be the start
-    // of a longer one isn't added halfway through being typed.
-    input.oninput = (e) => {
-      if (e.inputType && e.inputType !== "insertReplacementText") return;
-      const typed = input.value.trim().toLowerCase();
-      if ((guestContacts || []).some((c) => c.name.toLowerCase() === typed)) add();
+      holder.classList.remove("hidden");
+      guestPicker.input.focus();
     };
   }
 
@@ -3256,59 +3385,6 @@
       case "declined":  return "fa-times-circle";
       default:          return "fa-clock-o";
     }
-  }
-
-  // RSVP is intentionally online-only — the response mirrors directly to
-  // Google's responseStatus and the server's `sendUpdates=none` flow,
-  // and there's no meaningful local optimistic state to surface beyond
-  // the immediate button-disable. Offline RSVP would queue, but the
-  // round-trip Google patch can't be replayed by the client. Surface a
-  // visible "Sending response…" + revert on failure rather than enqueueing.
-  function submitRsvp(itemUrl, response, btn, dataEl, modal) {
-    if (!itemUrl || !response) return;
-    const url = `${itemUrl}/respond`;
-    const rsvpRow = modal.querySelector("[data-rsvp-row]");
-    const feedback = rsvpRow?.querySelector("[data-rsvp-feedback]");
-    rsvpRow?.querySelectorAll("[data-rsvp-action]").forEach((b) => { b.disabled = true; });
-    btn.classList.add("is-pending");
-    if (feedback) {
-      feedback.textContent = "Sending response…";
-      feedback.classList.remove("hidden");
-    }
-    trackDetailsSave(ajax("POST", url, { response: response })
-      .then((res) => res.json())
-      .then((payload) => {
-        // Persist truth onto the clicked seed so subsequent opens of the
-        // details modal reflect the new state without a server round-trip.
-        dataEl.dataset.selfResponse = payload.self_response || "";
-        dataEl.dataset.attendees = JSON.stringify(payload.attendees || []);
-        dataEl.dataset.organizer = JSON.stringify(payload.organizer || null);
-        dataEl.dataset.memberInvite = payload.member_invite ? "true" : "false";
-        // Sync the row's class markers so the gutter-hide path + agenda
-        // list styling match the response immediately.
-        dataEl.classList.toggle("declined", payload.declined === true);
-        dataEl.classList.toggle("needs-response", payload.needs_response === true);
-        if (feedback) {
-          feedback.textContent = "";
-          feedback.classList.add("hidden");
-        }
-        btn.classList.remove("is-pending");
-        rsvpRow?.querySelectorAll("[data-rsvp-action]").forEach((b) => {
-          b.disabled = false;
-          b.classList.toggle("is-current", b.dataset.rsvpAction === payload.self_response);
-        });
-        window.__rebuildAgendaCalLocal?.();
-        window.__applyAgendaVisibility?.();
-      })
-      .catch((err) => {
-        btn.classList.remove("is-pending");
-        rsvpRow?.querySelectorAll("[data-rsvp-action]").forEach((b) => { b.disabled = false; });
-        if (feedback) {
-          feedback.textContent = "Couldn't save your response — please try again.";
-          feedback.classList.remove("hidden");
-        }
-        console.warn("[agenda] rsvp failed", err);
-      }));
   }
 
   function openAddModalForDate(dateStr) {
@@ -3645,7 +3721,7 @@
         // dropped every cross-session pref broadcast.
         const prefs = data?.data?.preferences;
         if (prefs) {
-          applyPreferenceSnapshot(prefs);
+          if (!window.AgendaMutationQueue.hasPendingFor("preferences")) applyPreferenceSnapshot(prefs);
           return;
         }
         // Broadcasts go out for every agenda the user has access to. The
@@ -3757,6 +3833,32 @@
     }
   }
 
+  // An event's details from the store's copy of it, for one that isn't drawn on the page.
+  window.__openAgendaItem = (item) => {
+    const row = window.AgendaItemRenderer.buildAgendaItem(item);
+    if (row) openDetailsModal(row);
+  };
+
+  // ?item=<id> opens that event, which is where a notification about it leads. It opens from what's
+  // already on the device when it's there. One just made elsewhere arrives with the first sync.
+  function openLinkedItem() {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("item");
+    if (!id) return;
+    url.searchParams.delete("item");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+    const open = () => {
+      const item = window.AgendaStore.findItem(id);
+      if (item?.presentation_attrs) window.__openAgendaItem(item);
+      return !!item?.presentation_attrs;
+    };
+    window.AgendaStore.hydrateFromLocal();
+    if (open()) return;
+    window.AgendaSync.boot().then(() => {
+      if (!open()) toast(navigator.onLine === false ? "That event isn't on this device yet" : "Couldn't find that event", "error");
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     const root = $(".agenda-page");
     if (!root) return;
@@ -3766,6 +3868,8 @@
     initEdit(root);
     initAgendaFilter();
     initChecks(root);
+    const dayModal = document.getElementById("agenda-day");
+    if (dayModal) initChecks(dayModal);
     // Wire the dismiss button on the permanent-failure banner. The
     // mutation queue owns the dropped bucket; we just trigger its clear.
     document.querySelector(".agenda-error-dropped .agenda-error-dismiss")?.addEventListener("click", () => {
@@ -3798,20 +3902,14 @@
 
     // Runs a frame after the change so the calendar's own repaint goes first.
     window.AgendaStore?.subscribe((reason) => {
-      if (reason !== "hydrate") requestAnimationFrame(refreshOpenDetails);
+      if (reason !== "hydrate") requestAnimationFrame(() => refreshOpenDetails());
     });
     document.getElementById("agenda-item-details")?.addEventListener("focusout", () => {
-      if (detailsRefreshWaiting) setTimeout(refreshOpenDetails, 0);
+      if (detailsRefreshWaiting) setTimeout(() => refreshOpenDetails(), 0);
     });
 
-    // Deep link: ?item=<display_id> auto-opens the details modal for that
-    // row once the page has rendered. Used by the spoken "schedule" reply
-    // link so the user lands directly on the new event.
-    const itemParam = new URLSearchParams(window.location.search).get("item");
-    if (itemParam) {
-      const row = root.querySelector(`[data-item-id="${CSS.escape(itemParam)}"]`);
-      if (row) openDetailsModal(row);
-    }
+    // showModal is only defined once jQuery is ready, which comes after this.
+    window.jQuery(openLinkedItem);
 
     // Deep link: ?add=1 opens adding an event, the app's New event quick
     // action. Dropped from the address so a reload doesn't open it again.

@@ -890,6 +890,7 @@ Rails.application.routes.draw do
     end
     resources :guests, only: [:create, :update, :destroy], controller: :agenda_guests
     resources :invitations, only: [:create, :destroy], controller: :agenda_invitations
+    resource :reminder, only: [:update], controller: :agenda_reminders
   end
   resources :agenda_schedules, only: [:create, :update, :destroy]
 

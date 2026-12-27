@@ -1,6 +1,7 @@
-# Tells someone they've been asked to an event on a shared calendar, with
-# Going / Maybe / Can't go buttons on the notification, and tells whoever asked
-# when the answer comes back.
+# Tells someone they've been asked to an event, with Going / Maybe / Can't go
+# buttons on the notification, and tells whoever asked when the answer comes
+# back, unless they've turned that off for the calendar. Tapping either opens
+# the event.
 #
 # kind: "invited" (to the person asked) or "answered" (to the one who asked)
 class AgendaInvitationNotifyWorker
@@ -33,17 +34,18 @@ class AgendaInvitationNotifyWorker
     return unless invitation.needs_action?
 
     item = invitation.agenda_item
-    asker = invitation.invited_by&.username || item.agenda.name
+    asker = invitation.invited_by
+    name = asker ? PersonNames.for(asker, viewer: invitation.user) : "Someone"
     ::WebPushNotifications.send_to(invitation.user, {
-      title:    "#{asker} asked you to #{item.name}",
+      title:    "#{name} asked you to #{item.name}",
       body:     when_and_where(item, invitation.user),
       icon:     ICON,
       tag:      tag(item),
-      url:      day_url(item, invitation.user),
+      url:      AgendaItemUrl.for(item, invitation.user),
       actions:  ACTIONS,
       answer:   { agenda_invitation_id: invitation.id },
       category: CATEGORY,
-      data:     { url: day_url(item, invitation.user) },
+      data:     { url: AgendaItemUrl.for(item, invitation.user) },
     }, channel: :agenda)
   end
 
@@ -58,16 +60,17 @@ class AgendaInvitationNotifyWorker
     )
     asker = invitation.invited_by
     return if asker.nil?
+    return unless AgendaNotificationSetting.for(asker, invitation.agenda_item.agenda).notify_answers
 
     words = AgendaInvitation::ANSWER_WORDS.fetch(invitation.status.to_sym)
     item = invitation.agenda_item
     ::WebPushNotifications.send_to(asker, {
-      title: "#{invitation.display_name} #{words} #{item.name}",
+      title: "#{invitation.display_name(asker)} #{words} #{item.name}",
       body:  when_and_where(item, asker),
       icon:  ICON,
       tag:   "#{tag(item)}-#{invitation.user_id}",
-      url:   day_url(item, asker),
-      data:  { url: day_url(item, asker) },
+      url:   AgendaItemUrl.for(item, asker),
+      data:  { url: AgendaItemUrl.for(item, asker) },
     }, channel: :agenda)
   end
 
@@ -78,8 +81,4 @@ class AgendaInvitationNotifyWorker
   end
 
   def tag(item) = "agenda-invite-#{item.id}"
-
-  def day_url(item, user)
-    "/agenda?date=#{item.start_at.in_time_zone(user.timezone).to_date.iso8601}"
-  end
 end

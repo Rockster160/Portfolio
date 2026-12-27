@@ -13,6 +13,14 @@
         <p class="panel-static"><%= @user.username %></p>
       </div>
       <div>
+        <label class="panel-setting-label" for="account-nickname">
+          Nickname<%= render "app_devices/info", label: "Nickname", text: "What people see on calendars and invites in place of your username, unless they've given you a nickname of their own in their contacts." %>
+        </label>
+        <input type="text" id="account-nickname" name="user[nickname]" value="<%= @user.nickname %>"
+          maxlength="<%= User::NICKNAME_LENGTH %>" autocapitalize="words" autocomplete="nickname"
+          placeholder="<%= @user.username %>" data-agenda-setting>
+      </div>
+      <div>
         <label class="panel-setting-label" for="account-email">
           Email<%= render "app_devices/info", label: "Email", text: "For resetting your password, and people can add you to their calendars by it." %>
         </label>
@@ -27,6 +35,12 @@
         <%= select_tag "user[timezone]",
           options_for_select(@user.timezone_options, @user.timezone),
           id: "account-timezone", data: { agenda_setting: true } %>
+      </div>
+      <div data-agenda-default-reminder data-minutes="<%= AgendaReminder.list(AgendaPreference.for(@user).default_reminder_minutes).to_json %>">
+        <div class="panel-setting-label">
+          Remind me<%= render "app_devices/info", label: "Remind me", text: "For every event, unless you set one of its own from its details." %>
+        </div>
+        <%= render "agenda_items/reminder_field", label: "Remind me", with_default: false %>
       </div>
       <div>
         <label class="panel-setting-label" for="account-theme">

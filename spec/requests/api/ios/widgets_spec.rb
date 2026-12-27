@@ -75,6 +75,9 @@ RSpec.describe "Familiar app widgets", type: :request do
   describe "the agenda" do
     let(:agenda) { create(:agenda, user: user) }
 
+    # Items a few hours out have to land on the same day, whenever this runs.
+    before { travel_to(Time.current.in_time_zone(user.timezone).noon) }
+
     def titles(query={})
       get "/api/ios/widgets/agenda", params: query, headers: headers
       response.parsed_body["items"].pluck("title")

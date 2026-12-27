@@ -56,11 +56,12 @@ class AgendaPreferencesController < ApplicationController
       .permit(
         :hide_tentative,
         :default_agenda_id,
-        hidden_agenda_ids:    [],
-        hidden_schedule_ids:  [],
-        hidden_item_ids:      [],
-        hidden_name_patterns: [],
-        hide_completed:       AgendaPreference::KIND_KEYS,
+        default_reminder_minutes: [],
+        hidden_agenda_ids:        [],
+        hidden_schedule_ids:      [],
+        hidden_item_ids:          [],
+        hidden_name_patterns:     [],
+        hide_completed:           AgendaPreference::KIND_KEYS,
       )
       .to_h
       .symbolize_keys

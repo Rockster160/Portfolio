@@ -5,9 +5,9 @@
 #
 # Which reporter answers which question is the whole point:
 #
-#   :phone — where the PERSON is. Three things report it: the geofence, the
-#            car's Bluetooth away from home, and a pairing the car has
-#            corroborated by driving off (TeslaTelemetry#carrying_him?). Only
+#   :phone — where the PERSON is. The phone reports it as it moves, and the
+#            car copies its arrival for them when their phone left with it
+#            (TeslaTelemetry#carried?). Only
 #            this source announces, because every attunement on `travel:` (the
 #            garage verify, the TODO ping, the queued arrival commands) is
 #            about the PERSON being gone, not the car being gone.
@@ -243,6 +243,18 @@ class TravelResolver
       [:depart, payload]
     end
 
+    # Whether the person left with the car that drove off at `left_at`: their
+    # own report of leaving joined the car's departure row. The row can open
+    # with either report, up to the merge window before the car moved.
+    def left_with_car?(user, left_at)
+      return false if left_at.blank?
+
+      since = ::Time.zone.at(left_at.to_i) - MERGE_WINDOW
+      departures = user.action_events.where(name: :departed, timestamp: since..)
+      departure = departures.where("data ? 'tesla'").order(timestamp: :desc).first
+      departure.present? && departure.data.to_h.key?("phone")
+    end
+
     # Records a waiting arrival through the same funnel it first came in by,
     # marked as believed, so whatever listens on `travel:` hears it as it
     # would any other.
@@ -399,15 +411,13 @@ class TravelResolver
     # Everywhere else Bluetooth is the only thing that knows, and it is right —
     # a pairing at Home that drops at Horsetail Falls is exactly one journey.
     #
-    # It lives here rather than at the two places that report Bluetooth,
-    # because both of them reach this one — the live post through
-    # LocationCache, and the same automation's queued line replayed through
-    # spell 185 whenever the phone was out of signal.
+    # It lives here because the automation's queued line, replayed through
+    # spell 185 whenever the phone was out of signal, reaches nothing else.
     #
     # The same storm happens anywhere the car is parked, so a pairing on the
     # spot they last arrived at, with no departure since, is refused as well.
-    # Nothing is lost by it: a car that really drives off with the phone aboard
-    # reports the leg itself (TeslaTelemetry#drive_off), and a pairing that
+    # Nothing is lost by it: a car that really drives off reports the leg
+    # itself (TeslaTelemetry#drive_off), and a pairing that
     # drops somewhere else is an arrival at a new place, which this never
     # matches.
     def deaf_to?(user, via, coord)
@@ -439,7 +449,7 @@ class TravelResolver
     end
 
     # A reporter may hand over a coordinate three ways: separate `lat`/`lng`
-    # (the Bluetooth path through LocationCache), a `[lat, lng]` pair, or the
+    # (the phone and the car), a `[lat, lng]` pair, or the
     # `"lat,lng"` string the offline queue tokenizes out of a Shortcut line.
     def coord_from(data)
       pair = (

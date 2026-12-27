@@ -17,6 +17,13 @@ class AgendaSchedulesController < ApplicationController
     refuse_external_write!(target)
     return if performed?
 
+    # The same save sent again, its answer having been lost on the way.
+    mutation_id = params.dig(:agenda_schedule, :client_mutation_id).presence&.to_s
+    if mutation_id
+      @schedule = target.agenda_schedules.find_by("metadata ->> 'client_mutation_id' = ?", mutation_id)
+      return render json: { id: @schedule.id } if @schedule
+    end
+
     attrs = schedule_params.except(:agenda_id)
     # Same rule as agenda_items#create: zero the arrive-early prefill only
     # for a NON-BLANK non-travelable location (Zoom URLs, "online", phone
@@ -32,8 +39,10 @@ class AgendaSchedulesController < ApplicationController
     )
     attrs[:arrive_early_minutes] = 0 if zero_arrive_early
     @schedule = target.agenda_schedules.new(attrs)
+    @schedule.metadata = @schedule.metadata.merge(client_mutation_id: mutation_id) if mutation_id
 
     if @schedule.save
+      remind!(@schedule)
       target.broadcast!
       notify_others!(@schedule, target)
       render json: { id: @schedule.id }
@@ -98,6 +107,17 @@ class AgendaSchedulesController < ApplicationController
 
     scope = current_user.editable_agendas
     scope.find_by(id: agenda_id_or_slug) || scope.by_param(agenda_id_or_slug).first
+  end
+
+  # The maker's own reminders for the whole series, when they aren't their default.
+  def remind!(schedule)
+    return unless params.key?(:reminder_minutes)
+
+    AgendaReminder.create!(
+      user:            current_user,
+      agenda_schedule: schedule,
+      minutes:         params[:reminder_minutes],
+    )
   end
 
   # Mirror of AgendaItemsController#notify_others! for a freshly-created

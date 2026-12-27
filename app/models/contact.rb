@@ -42,6 +42,7 @@ class Contact < ApplicationRecord
   validates :apple_contact_id, uniqueness: { allow_nil: true }
 
   after_save :store_primary_address
+  after_commit -> { PersonNames.forget! }
   # Keep the derived Birthdays calendar in sync with this contact's birthday.
   after_commit :sync_birthday_event, on: [:create, :update], if: :birthday_sync_relevant?
   after_commit :remove_birthday_event, on: :destroy

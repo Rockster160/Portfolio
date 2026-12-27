@@ -3,6 +3,7 @@
 # Table name: agenda_notification_settings
 #
 #  id                          :bigint           not null, primary key
+#  notify_answers              :boolean          default(TRUE), not null
 #  notify_event_oneoff         :boolean          default(TRUE), not null
 #  notify_event_recurring      :boolean          default(TRUE), not null
 #  notify_invocation_oneoff    :boolean          default(FALSE), not null
@@ -31,6 +32,9 @@ class AgendaNotificationSetting < ApplicationRecord
     invocation_recurring: false,
   }.freeze
 
+  # Each kind's switches, and whether they hear the answers of people they ask to its events.
+  ATTRIBUTES = [*DEFAULTS.keys.map { |key| :"notify_#{key}" }, :notify_answers].freeze
+
   PERMITTED_KINDS = %w[task event invocation].freeze
 
   # Returns the persisted row or an unsaved defaults instance so callers
@@ -40,6 +44,10 @@ class AgendaNotificationSetting < ApplicationRecord
 
     find_by(user_id: user.id, agenda_id: agenda.id) ||
       new(user: user, agenda: agenda)
+  end
+
+  def serialize_for_client
+    { agenda_id: agenda_id }.merge(ATTRIBUTES.index_with { |attribute| public_send(attribute) })
   end
 
   def notify_for?(item)

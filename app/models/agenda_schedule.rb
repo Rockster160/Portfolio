@@ -94,6 +94,8 @@ class AgendaSchedule < ApplicationRecord
 
   belongs_to :agenda
   has_many :agenda_items, dependent: :destroy
+  # Each person's own reminder for every date of it.
+  has_many :reminders, class_name: "AgendaReminder", dependent: :destroy, inverse_of: :agenda_schedule
 
   validates :name, presence: true
   validates :start_time, presence: true
@@ -163,6 +165,7 @@ class AgendaSchedule < ApplicationRecord
       location:              location,
       travel_nav_address:    travel_nav_address,
       color:                 color,
+      check_ink:             AgendaInk.on(display_color),
       all_day:               all_day,
       start_time:            start_time&.strftime("%H:%M"),
       duration_minutes:      duration_minutes,

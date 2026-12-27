@@ -25,6 +25,10 @@ class AgendaMembers
     agenda.owned_by?(user) || (user.admin? && agenda.visible_to?(user))
   end
 
+  # Only whoever's calendar it is, so not a co-owner or an admin: taking someone else off it,
+  # handing it over, and making or unmaking a co-owner.
+  def self.owner?(agenda, user) = user.present? && agenda.user_id == user.id
+
   # Someone just made the account an invite was waiting on, or signed in to one
   # they had: each calendar marked to become theirs does now.
   def self.joined!(user)
@@ -41,11 +45,13 @@ class AgendaMembers
   # `who` is what was typed (an email or a username), or one of the adder's
   # contacts picked from the search.
   def add!(who, permission: :editor)
+    owner_only!("make someone a co-owner") if permission.to_s == "owner"
     user = who.is_a?(Contact) ? person_for(who) : find_or_invite(who)
     raise Refused, "#{label(user)} already owns this calendar" if user.id == @agenda.user_id
     return ask!(user, permission) unless user.invited? || @agenda.agenda_shares.exists?(user: user)
 
     share = @agenda.agenda_shares.find_or_initialize_by(user: user)
+    owner_only!("change a co-owner") if share.persisted? && share.owner?
     share.permission = permission
     added = share.new_record?
     share.testflight_state = :sending if added && testflight?(share)
@@ -85,19 +91,34 @@ class AgendaMembers
     AgendaTestflightWorker.perform_async(share.id)
   end
 
+  def change!(share, permission)
+    owner_only!("make someone a co-owner") if permission.to_s == "owner"
+    owner_only!("change a co-owner") if share.owner?
+
+    share.update!(permission: permission)
+    @agenda.broadcast!
+  end
+
+  # Anyone can take themselves off.
   def remove!(share)
+    owner_only!("remove people") unless share.user_id == @by&.id
+
     share.destroy!
     @agenda.broadcast!
   end
 
-  # Takes back an invite that hasn't been answered.
+  # Takes back an invite that hasn't been answered, for the owner or whoever sent it.
   def withdraw!(invite)
+    owner_only!("take back someone else's invite") unless invite.invited_by_id == @by&.id
+
     invite.destroy!
   end
 
   # The calendar becomes theirs, and the old owner stays on it as an editor.
   # Someone still to make their account gets it when they do (joined!).
   def transfer!(share)
+    owner_only!("make someone else the owner")
+
     new_owner = share.user
     return becomes_owner!(share) if new_owner.invited?
     if new_owner.agendas.by_param(@agenda.name).exists?
@@ -115,10 +136,16 @@ class AgendaMembers
   end
 
   def label(user)
-    user.username.presence || user.email.to_s
+    PersonNames.for(user, viewer: @by)
   end
 
   private
+
+  def owner_only!(action)
+    return if self.class.owner?(@agenda, @by)
+
+    raise Refused, "Only #{label(@agenda.user)} can #{action}"
+  end
 
   def ask!(user, permission)
     invite = @agenda.agenda_share_invites.find_or_initialize_by(user: user)

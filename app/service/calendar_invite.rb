@@ -73,7 +73,7 @@ class CalendarInvite
   end
 
   def inviter
-    (@by || @agenda.user)&.username.presence || "Someone"
+    PersonNames.for(@by || @agenda.user, viewer: @user)
   end
 
   def default_url_options

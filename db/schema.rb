@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_27_082212) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -154,6 +154,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
     t.boolean "notify_invocation_recurring", default: false, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "notify_answers", default: true, null: false
     t.index ["agenda_id"], name: "index_agenda_notification_settings_on_agenda_id"
     t.index ["user_id", "agenda_id"], name: "index_agenda_notification_settings_on_user_id_and_agenda_id", unique: true
     t.index ["user_id"], name: "index_agenda_notification_settings_on_user_id"
@@ -170,7 +171,29 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
     t.jsonb "hidden_name_patterns", default: [], null: false
     t.jsonb "hidden_item_ids", default: [], null: false
     t.bigint "default_agenda_id"
+    t.integer "default_reminder_minutes", default: [0], null: false, array: true
     t.index ["user_id"], name: "index_agenda_preferences_on_user_id", unique: true
+  end
+
+  create_table "agenda_reminder_deliveries", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "occurrence_key", null: false
+    t.datetime "created_at", null: false
+    t.index ["created_at"], name: "index_agenda_reminder_deliveries_on_created_at"
+    t.index ["user_id", "occurrence_key"], name: "index_agenda_reminder_deliveries_on_user_id_and_occurrence_key", unique: true
+  end
+
+  create_table "agenda_reminders", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "agenda_item_id"
+    t.bigint "agenda_schedule_id"
+    t.integer "minutes", default: [], null: false, array: true
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["agenda_item_id"], name: "index_agenda_reminders_on_agenda_item_id"
+    t.index ["agenda_schedule_id"], name: "index_agenda_reminders_on_agenda_schedule_id"
+    t.index ["user_id", "agenda_item_id"], name: "index_agenda_reminders_on_user_id_and_agenda_item_id", unique: true
+    t.index ["user_id", "agenda_schedule_id"], name: "index_agenda_reminders_on_user_id_and_agenda_schedule_id", unique: true
   end
 
   create_table "agenda_schedules", force: :cascade do |t|
@@ -2628,6 +2651,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
     t.jsonb "feature_flags", default: [], null: false
     t.integer "household_box_access", default: 2, null: false
     t.string "timezone"
+    t.string "nickname"
     t.index ["chore_household_id"], name: "index_users_on_chore_household_id"
   end
 
@@ -2689,6 +2713,10 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_26_060452) do
   add_foreign_key "agenda_notification_settings", "users"
   add_foreign_key "agenda_preferences", "agendas", column: "default_agenda_id", on_delete: :nullify
   add_foreign_key "agenda_preferences", "users"
+  add_foreign_key "agenda_reminder_deliveries", "users"
+  add_foreign_key "agenda_reminders", "agenda_items", on_delete: :cascade
+  add_foreign_key "agenda_reminders", "agenda_schedules", on_delete: :cascade
+  add_foreign_key "agenda_reminders", "users"
   add_foreign_key "agenda_schedules", "agendas"
   add_foreign_key "agenda_share_invites", "agendas", on_delete: :cascade
   add_foreign_key "agenda_share_invites", "users", column: "invited_by_id", on_delete: :nullify

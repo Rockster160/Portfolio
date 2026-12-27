@@ -178,6 +178,7 @@ module FamiliarEvalNeeds
     carlos_address:          { label: "a contact named Carlos with an address", check: ->(u) { Address.joins(:contact).where(contacts: { user_id: u.id }).exists?(["contacts.name ILIKE ?", "carlos"]) } },
     priya_notes:             { label: "a contact named Priya with notes", check: ->(u) { Contact.where(user_id: u.id).where.not(notes: [nil, ""]).exists?(["name ILIKE ?", "priya"]) } },
     family_party_guests:     { label: "a family party on the calendar and a contact named Priya", check: ->(u) { Contact.where(user_id: u.id).exists?(["name ILIKE ?", "priya"]) && AgendaItem.where(agenda_id: u.agendas.map(&:id), start_at: Time.current..1.month.from_now).any? { |i| i.name.to_s.match?(/family party/i) } } },
+    mara_to_invite:          { label: "a family party on the calendar and someone named Mara with an account", check: ->(u) { Familiar::EventPeople.find(u, "Mara").present? && AgendaItem.where(agenda_id: u.agendas.map(&:id), start_at: Time.current..1.month.from_now).any? { |i| i.name.to_s.match?(/family party/i) } } },
     camping_tote:            { label: "a camping tote in the inventory", check: ->(u) { box(u, /camping tote/i) } },
     todo_list:               { label: "a Todo list with items on it", check: ->(u) { todo_items(u).any? } },
     yoga_closet:             { label: "a Todo list with items and a Closet in the Yoga Room", check: ->(u) { todo_items(u).any? && FamiliarEvalWorld.yoga_closet(u).present? } },

@@ -37,7 +37,7 @@ module AgendasHelper
   # so iterating on the worker gives a fresh cache on every reload.
   #
   # The epoch is the manual knob, for a change neither of those sees (a helper's output, say).
-  SW_CACHE_EPOCH = 3
+  SW_CACHE_EPOCH = 4
 
   PAGE_TEMPLATES = [
     "app/views/agendas/**/*.erb",

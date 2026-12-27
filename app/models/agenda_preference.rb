@@ -2,19 +2,25 @@
 #
 # Table name: agenda_preferences
 #
-#  id                   :bigint           not null, primary key
-#  hidden_agenda_ids    :jsonb            not null
-#  hidden_item_ids      :jsonb            not null
-#  hidden_name_patterns :jsonb            not null
-#  hidden_schedule_ids  :jsonb            not null
-#  hide_completed       :jsonb            not null
-#  hide_tentative       :boolean          default(FALSE), not null
-#  created_at           :datetime         not null
-#  updated_at           :datetime         not null
-#  default_agenda_id    :bigint
-#  user_id              :bigint           not null
+#  id                       :bigint           not null, primary key
+#  default_reminder_minutes :integer          default([0]), not null, is an Array
+#  hidden_agenda_ids        :jsonb            not null
+#  hidden_item_ids          :jsonb            not null
+#  hidden_name_patterns     :jsonb            not null
+#  hidden_schedule_ids      :jsonb            not null
+#  hide_completed           :jsonb            not null
+#  hide_tentative           :boolean          default(FALSE), not null
+#  created_at               :datetime         not null
+#  updated_at               :datetime         not null
+#  default_agenda_id        :bigint
+#  user_id                  :bigint           not null
 #
+
 class AgendaPreference < ApplicationRecord
+  include Dispellable
+
+  dispellable label: ->(_preference) { "default reminder" }, only: [:default_reminder_minutes]
+
   KIND_KEYS = %w[task event invocation].freeze
 
   belongs_to :user
@@ -25,6 +31,7 @@ class AgendaPreference < ApplicationRecord
   validates :user_id, uniqueness: true
   validate :validate_pattern_compiles
   validate :validate_default_agenda_writable
+  validate { AgendaReminder.check(self, :default_reminder_minutes) }
   # Their personal chores go on their default calendar when it is their own.
   after_commit :sync_chore_agenda, if: :saved_change_to_default_agenda_id?
 
@@ -53,6 +60,10 @@ class AgendaPreference < ApplicationRecord
   def hidden_name_patterns=(value)
     cleaned = Array(value).map { |s| s.to_s.strip }.reject(&:empty?).uniq
     super(cleaned)
+  end
+
+  def default_reminder_minutes=(value)
+    super(AgendaReminder.list(value))
   end
 
   def hide_completed_for?(kind)
@@ -132,18 +143,21 @@ class AgendaPreference < ApplicationRecord
 
   def serialize_for_client
     {
-      hidden_agenda_ids:     hidden_agenda_ids.map(&:to_i),
-      hidden_schedule_ids:   hidden_schedule_ids.map(&:to_i),
-      hidden_schedule_names: hidden_schedule_name_map,
-      hidden_item_ids:       hidden_item_ids.map(&:to_i),
-      hidden_item_names:     hidden_item_name_map,
-      hidden_name_patterns:  hidden_name_patterns,
-      hide_completed:        KIND_KEYS.index_with { |k| hide_completed_for?(k) },
-      hide_tentative:        !!hide_tentative,
-      default_agenda_id:     default_agenda_id,
+      hidden_agenda_ids:        hidden_agenda_ids.map(&:to_i),
+      hidden_schedule_ids:      hidden_schedule_ids.map(&:to_i),
+      hidden_schedule_names:    hidden_schedule_name_map,
+      hidden_item_ids:          hidden_item_ids.map(&:to_i),
+      hidden_item_names:        hidden_item_name_map,
+      hidden_name_patterns:     hidden_name_patterns,
+      hide_completed:           KIND_KEYS.index_with { |k| hide_completed_for?(k) },
+      hide_tentative:           !!hide_tentative,
+      default_agenda_id:        default_agenda_id,
+      # Minutes before the start, one for each reminder. An event's own are in `reminders`, keyed by event or series.
+      default_reminder_minutes: AgendaReminder.list(default_reminder_minutes),
+      reminders:                reminder_maps,
       # Calendars they've been asked onto and haven't answered: the badge on
       # the settings button.
-      share_invites:         user.agenda_share_invites.count,
+      share_invites:            user.agenda_share_invites.count,
     }
   end
 
@@ -164,6 +178,15 @@ class AgendaPreference < ApplicationRecord
 
   def sync_chore_agenda
     ChoreAgenda.enqueue_if_shown(user.chore_household_id)
+  end
+
+  def reminder_maps
+    rows = user.agenda_reminders.pluck(:agenda_item_id, :agenda_schedule_id, :minutes)
+    items, schedules = rows.partition { |item_id, _schedule_id, _minutes| item_id }
+    {
+      items:     items.to_h { |item_id, _schedule_id, minutes| [item_id, AgendaReminder.list(minutes)] },
+      schedules: schedules.to_h { |_item_id, schedule_id, minutes| [schedule_id, AgendaReminder.list(minutes)] },
+    }
   end
 
   # Names keyed by id so the filter panel can render an "unhide" list even

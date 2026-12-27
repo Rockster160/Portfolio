@@ -73,6 +73,10 @@ Familiar::Talents.register(
     isn't in front of you; asking a person for a time the app already knows is
     the failure here.
 
+    **"Pencil it in", "that's not for sure yet" is `tentative=true`**, which
+    outlines it on the calendar as unsettled; "it's definite now", "lock that
+    in" is `tentative=false`. It's for one event or one date of a repeat.
+
     Items on a calendar that syncs with Google change and cancel the same way,
     and the change reaches Google too. Google only holds events, so one there
     can't be turned into a task, and it stays on its own calendar.
@@ -116,6 +120,7 @@ Familiar::Talents.register(
                    "`task` is a to-do at a single time and drops the span entirely",
     },
     cancelled:    { type: :string,       required: false, description: "'true' to cancel" },
+    tentative:    { type: :string,       required: false, description: "'true' when it might not happen or isn't settled yet, 'false' when it's now definite" },
     series:       { type: :string,       required: false, description: "'true' to change the whole repeating series rather than this one occurrence. Moving a repeating item to another calendar is almost always the series" },
   },
   confirm:     ->(payload, ctx) {
@@ -135,6 +140,11 @@ Familiar::Talents.register(
       raise "#{item.name} is an agenda invocation, not a task or an event - it can't be converted"
     end
 
+    if google && payload[:tentative].present?
+      raise "#{item.name} is on #{item.agenda.name}, which syncs with Google, so whether it's " \
+            "tentative is set there"
+    end
+
     # `series` means what a PERSON means by it: all of them, rather than the one
     # date they named. It is never forced.
     #
@@ -151,6 +161,7 @@ Familiar::Talents.register(
     # to 3. Can you switch that to the Ours calendar?" with nothing moved and
     # nothing the person could do about it.
     series = false if item.agenda_schedule_id.blank?
+    raise "a whole series can't be tentative, only one date of it" if series && payload[:tentative].present?
 
     # `was_kind` is what the row IS, carried so the checklist can say "Edit
     # Task" rather than "Edit Event" on a to-do. `kind` is what it's BECOMING,
@@ -225,7 +236,7 @@ Familiar::Talents.register(
       raise "no calendar named #{payload[:calendar].inspect} that you can write to" if target.nil?
 
       # Everything that would still be an edit if the move came to nothing.
-      rest = %i[title at leave_at duration location arrive_early travel_by kind cancelled]
+      rest = %i[title at leave_at duration location arrive_early travel_by kind cancelled tentative]
 
       # Taking an event off Google means deleting it there, and dispelling the
       # move would then put back a row whose Google event no longer exists,
@@ -277,6 +288,7 @@ Familiar::Talents.register(
     end
     diffs << "📅 #{payload[:agenda_from]} → #{payload[:agenda_name]}" if payload[:agenda_name].present?
     diffs << "#{payload[:was_kind]} → #{payload[:kind]}" if payload[:kind].to_s != payload[:was_kind].to_s
+    diffs << (payload[:tentative] == "true" ? "tentative" : "finalized") if payload[:tentative].present?
     if payload[:cancelled] == "true"
       diffs << (payload[:cancel_from].present? ? "cancel this and every one after" : "cancel")
     end
@@ -339,6 +351,7 @@ Familiar::Talents.register(
       # row no longer renders.
       attrs[:end_at] = nil
     end
+    attrs[:status] = payload[:tentative] == "true" ? :tentative : :confirmed if payload[:tentative].present?
     attrs[:status] = :cancelled if payload[:cancelled] == "true"
     # One date of a repeat becomes an exception to its rule — stamped, written
     # down, and the original date excluded so the rule stops drawing an
@@ -380,8 +393,11 @@ Familiar::Talents.register(
     item   = AgendaItem.find_by(id: result[:agenda_item_id])
     name   = item&.name || "that item"
     fields = Array(result[:updated_fields]).map(&:to_s)
-    # `status` is only ever written to cancel.
-    return "Cancelled #{name} ✓" if fields.include?("status")
+    return "Cancelled #{name} ✓" if fields.include?("status") && (item.nil? || item.cancelled?)
+    # On its own: beside another change, that change is the one worth naming.
+    if fields.include?("status") && (fields - %w[detached_at original_start_at status]).empty?
+      return "#{name} is #{item.tentative? ? "tentative" : "finalized"} ✓"
+    end
     return "Moved #{name} to #{item&.agenda&.name} ✓" if fields.include?("agenda_id")
     # The conversion IS the change worth reporting, and for an event the length
     # is the half of it they'll want to see.

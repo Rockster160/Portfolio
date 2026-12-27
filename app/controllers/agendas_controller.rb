@@ -320,11 +320,7 @@ class AgendasController < ApplicationController
     raw = params.dig(:agenda, :notification_setting)
     return {} if raw.blank?
 
-    raw.permit(
-      :notify_task_oneoff, :notify_task_recurring,
-      :notify_event_oneoff, :notify_event_recurring,
-      :notify_invocation_oneoff, :notify_invocation_recurring
-    ).to_h
+    raw.permit(*AgendaNotificationSetting::ATTRIBUTES).to_h
   end
 
   def apply_notification_settings!(agenda)

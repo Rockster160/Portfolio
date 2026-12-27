@@ -1302,12 +1302,10 @@ import { hasKeyboard } from "../support/keyboard";
       monthDrag.moved = false;
     });
 
-    // Mobile single-tap → /agenda/day for that date. Listening on click
-    // (not mousedown) so the tap reads as a click in both pointer and
-    // touch contexts, and so event-pill clicks bubble to their own
-    // open-details handler first without being eaten here.
+    // A click on a day opens it, with everything on it and adding to it. A drag across days ends
+    // with its click on whatever holds them both, never on one day, so it isn't mistaken for one.
+    // An event's own click has opened that event already.
     root.addEventListener("click", (e) => {
-      if (!isMobileMonthView()) return;
       if (e.defaultPrevented) return;
       if (e.target.closest(".cal-month-item, .cal-month-banner")) return;
       const cell = findCell(e);
@@ -1315,18 +1313,9 @@ import { hasKeyboard } from "../support/keyboard";
       const date = cell.dataset.date;
       if (!date) return;
       e.preventDefault();
-      if (window.AgendaViews?.go(`/agenda?date=${date}`)) return;
-      window.location.assign(`/agenda?date=${date}`);
-    });
-
-    root.addEventListener("dblclick", (e) => {
-      if (e.target.closest(".cal-month-item, .cal-month-banner")) return;
-      // Mobile uses single-tap → day view; double-tap-create would
-      // conflict with that and adds zero affordance on touch.
-      if (isMobileMonthView()) return;
-      const cell = findCell(e);
-      if (!cell || !root.querySelector(".cal-month-grid").contains(cell)) return;
-      openAddModalForDate(cell.dataset.date);
+      // On to the page, it would be read as a click outside the modal it opens.
+      e.stopPropagation();
+      window.__openAgendaDay(date);
     });
 
     root.addEventListener("keydown", (e) => {
@@ -1334,7 +1323,7 @@ import { hasKeyboard } from "../support/keyboard";
       const cell = findCell(e);
       if (!cell || e.target !== cell) return;
       e.preventDefault();
-      openAddModalForDate(cell.dataset.date);
+      window.__openAgendaDay(cell.dataset.date);
     });
 
     // Re-flow banners + overflow on resize.
@@ -1510,7 +1499,9 @@ import { hasKeyboard } from "../support/keyboard";
     copyDataAttrs(seed, btn);
     const c = seed.dataset.agendaColor || seed.dataset.color || "#888";
     btn.style.setProperty("--agenda-color", c);
+    window.AgendaInk?.paint(btn, seed.dataset.inks);
     btn.textContent = seed.dataset.name || "";
+    window.AgendaAttendance?.patch(btn, { attendees: seed.dataset.attendees });
     return btn;
   }
 
@@ -2402,6 +2393,7 @@ import { hasKeyboard } from "../support/keyboard";
     node.setAttribute("data-open-details", "");
     const color = d.agendaColor || d.color || "#888";
     node.style.setProperty("--agenda-color", color);
+    window.AgendaInk?.paint(node, d.inks);
 
     const durationMin = isPoint ? 15 : Math.max(15, seg.endMin - seg.startMin);
     const continuedTopMaybe = (seg.startMin === 0) && !isPoint;
@@ -2582,6 +2574,7 @@ import { hasKeyboard } from "../support/keyboard";
         ? `${formatLabelTime(startClock)} – ${formatLabelTime(endClock)}`
         : formatLabelTime(startClock);
     content.appendChild(timeSpan);
+    window.AgendaAttendance?.patch(content, { attendees: d.attendees });
 
     node.appendChild(content);
 
@@ -2657,7 +2650,9 @@ import { hasKeyboard } from "../support/keyboard";
     copyDataAttrs(seed, node);
     node.setAttribute("data-open-details", "");
     node.style.setProperty("--agenda-color", d.agendaColor || "#888");
+    window.AgendaInk?.paint(node, d.inks);
     node.textContent = d.name || "";
+    window.AgendaAttendance?.patch(node, { attendees: d.attendees });
     return { node, startDate: formatDateISO(start), endDate: formatDateISO(end) };
   }
 

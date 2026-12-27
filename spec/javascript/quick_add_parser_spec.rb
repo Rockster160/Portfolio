@@ -424,6 +424,117 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
     end
   end
 
+  describe "everyday phrasing" do
+    # name, start, minutes, calendar, place
+    {
+      "Games on Thursday at 6 pm for 5 h on ours" =>
+        ["Games", "2026-06-25 18:00", 300, 1, nil],
+      "Games Thursday 6pm 5h ours" =>
+        ["Games", "2026-06-25 18:00", 300, 1, nil],
+      "Games on ours Thursday 6-11pm" =>
+        ["Games", "2026-06-25 18:00", 300, 1, nil],
+      "Ours: soccer Saturday 4" =>
+        ["soccer", "2026-06-27 16:00", 60, 1, nil],
+      "Date night Friday 7:30pm at Texas Roadhouse on ours" =>
+        ["Date night", "2026-06-26 19:30", 60, 1, "Texas Roadhouse"],
+      "Lisa birthday on lopez" =>
+        ["Lisa birthday", "2026-06-22 10:30", 60, 2, nil],
+      "Family game night Friday 7pm" =>
+        ["Family game night", "2026-06-26 19:00", 60, nil, nil],
+      "Go to work tomorrow at 9" =>
+        ["Go to work", "2026-06-23 09:00", 60, nil, nil],
+      "Dinner 6pm to 8pm friday" =>
+        ["Dinner", "2026-06-26 18:00", 120, nil, nil],
+      "Dinner tomorrow at 7" =>
+        ["Dinner", "2026-06-23 19:00", 60, nil, nil],
+      "Haircut half past 3 tomorrow" =>
+        ["Haircut", "2026-06-23 15:30", 60, nil, nil],
+      "Meeting tomorrow at 10 until 11:30" =>
+        ["Meeting", "2026-06-23 10:00", 90, nil, nil],
+      "Flight 18:45 tomorrow" =>
+        ["Flight", "2026-06-23 18:45", 60, nil, nil],
+      "Movie at 8 at night" =>
+        ["Movie", "2026-06-22 20:00", 60, nil, nil],
+      "Trip July 3-8" =>
+        ["Trip", "2026-07-03 00:00", 8640, nil, nil],
+      "Camping Friday through Sunday" =>
+        ["Camping", "2026-06-26 00:00", 4320, nil, nil],
+      "Dentist Thursday, June 25 at 3pm" =>
+        ["Dentist", "2026-06-25 15:00", 60, nil, nil],
+      "Dentist 24 June 3pm" =>
+        ["Dentist", "2026-06-24 15:00", 60, nil, nil],
+      "Call mom in 2 hours for 30 minutes" =>
+        ["Call mom", "2026-06-22 12:23", 30, nil, nil],
+      "Read chapters 3-5 tomorrow" =>
+        ["Read chapters 3-5", "2026-06-23 10:30", 60, nil, nil],
+      "Take a day off" =>
+        ["Take a day off", "2026-06-22 10:30", 60, nil, nil],
+      "Check in tomorrow at 3pm" =>
+        ["Check in", "2026-06-23 15:00", 60, nil, nil],
+      "Dinner at 123 Main St Friday 6pm" =>
+        ["Dinner", "2026-06-26 18:00", 60, nil, "123 Main St"],
+    }.each do |said, expected|
+      it("reads `#{said}`") do
+        result = by_name[:"said: #{said}"]
+        expect(result.values_at(:name, :startsAt, :durationMin, :agendaId, :location)).to eq(expected)
+      end
+    end
+  end
+
+  describe "repeating" do
+    # name, first start, how often, last date, how many times
+    {
+      "Swim every Tuesday at 4" =>
+        ["Swim", "2026-06-23 16:00", "Every Tuesday", nil, nil],
+      "Swim every Tuesday and Thursday at 4 for 45 minutes on ours" =>
+        ["Swim", "2026-06-23 16:00", "Every Tuesday and Thursday", nil, nil],
+      "Swim lessons Tuesdays at 4 until June 30" =>
+        ["Swim lessons", "2026-06-23 16:00", "Every Tuesday", "2026-06-30", nil],
+      "Soccer Mondays and Wednesdays 6-8pm" =>
+        ["Soccer", "2026-06-22 18:00", "Every Monday and Wednesday", nil, nil],
+      "Standup every weekday at 9" =>
+        ["Standup", "2026-06-23 09:00", "Every weekday", nil, nil],
+      "Vitamins every morning at 8" =>
+        ["Vitamins", "2026-06-23 08:00", "Every day", nil, nil],
+      "Date night every other Friday at 7" =>
+        ["Date night", "2026-06-26 19:00", "Every other week on Friday", nil, nil],
+      "Rent on the 1st and 15th of every month" =>
+        ["Rent", "2026-07-01 10:30", "Every month on the 1st and 15th", nil, nil],
+      "Book club last Friday of the month at 7pm" =>
+        ["Book club", "2026-06-26 19:00", "Last Friday of every month", nil, nil],
+      "Anniversary every June 5" =>
+        ["Anniversary", "2027-06-05 10:30", "Every June 5", nil, nil],
+      "Class every Monday at 6 for 8 weeks" =>
+        ["Class", "2026-06-22 18:00", "Every Monday", "2026-08-16", nil],
+      "Class every Monday at 6, 10 times" =>
+        ["Class", "2026-06-22 18:00", "Every Monday", nil, 10],
+      "Class every Tuesday at 6 starting July 7 until August 25" =>
+        ["Class", "2026-07-07 18:00", "Every Tuesday", "2026-08-25", nil],
+      "Weekly review Monday at 9" =>
+        ["Weekly review", "2026-06-29 09:00", nil, nil, nil],
+      "Daily bread pickup tomorrow" =>
+        ["Daily bread pickup", "2026-06-23 10:30", nil, nil, nil],
+    }.each do |said, expected|
+      it("reads `#{said}`") do
+        result = by_name[:"repeats: #{said}"]
+        expect(result.values_at(:name, :startsAt, :repeats, :until, :count)).to eq(expected)
+      end
+    end
+  end
+
+  describe "am or pm picked by hand" do
+    it "settles a time typed without either, for that time only", :aggregate_failures do
+      expect(by_name[:"half: Standup at 8, 8:00"]).to include(
+        startsAt: "2026-06-23 08:00", clock: { time: "8:00", half: "am" },
+      )
+      expect(by_name[:"half: Standup at 8, 9:00"]).to include(startsAt: "2026-06-22 20:00")
+      expect(by_name[:"half: Standup at 8pm, 8:00"]).to include(startsAt: "2026-06-22 20:00", clock: nil)
+      expect(by_name[:"half: Games Friday 8-10, 8:00"]).to include(
+        startsAt: "2026-06-26 20:00", endsAt: "2026-06-26 22:00",
+      )
+    end
+  end
+
   describe "agenda routing" do
     it "trailing agenda name routes the event and strips ` to <name>`" do
       r = by_name[:agenda_routes_costco]
@@ -496,7 +607,7 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
     it "normalized match: multi-word agenda name with flexible whitespace" do
       r = by_name[:agenda_norm_multi_word]
       expect(r[:agendaId]).to eq(7)
-      expect(r[:name]).to     eq("Vacation next week")
+      expect(r[:name]).to     eq("Vacation")
     end
 
     it "normalized-longest tiebreaker: `Family Trips ✨` beats `Family`" do

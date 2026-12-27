@@ -526,56 +526,74 @@ RSpec.describe TeslaTelemetry do
     end
 
     describe "whether the phone went with it" do
-      it "reports him leaving too when the phone is still paired" do
-        allow(::LocationCache).to receive(:driving?).and_return(true)
-
-        drive_away!
-
-        expect(travel_invocations.pluck(:source)).to eq(%i[tesla phone])
-        expect(travel_invocations.last).to include(source: :phone, lat: home.first, lng: home.last, departed: "Home")
+      # The car's departure row as TravelResolver leaves it, with the phone's
+      # own report of leaving merged in when they went together.
+      def departure_row!(phone:, at: Time.current)
+        data = { tesla: { lat: home.first, lng: home.last } }
+        data[:phone] = { lat: home.first, lng: home.last } if phone
+        user.action_events.create!(name: :departed, notes: "Home", data: data, timestamp: at)
       end
 
-      it "reports only the car when the pairing dropped in the driveway" do
-        allow(::LocationCache).to receive(:driving?).and_return(false)
+      def drive_to_away!
+        move_to(away)
+        park_at(away)
+      end
 
+      it "reports only the car leaving, whoever is in it" do
         drive_away!
 
         expect(travel_invocations.pluck(:source)).to eq([:tesla])
       end
 
-      # Corroborated by the car having actually driven off, so it is not the
-      # raw radio edge that gets refused at home, and its arrivals don't wait.
-      it "labels the corroborated report as the car's, not Bluetooth" do
-        allow(::LocationCache).to receive(:driving?).and_return(true)
-
+      it "reports them arriving too when their phone left with it", :aggregate_failures do
         drive_away!
+        departure_row!(phone: true)
 
-        expect(travel_invocations.pluck(:source, :via)).to eq([[:tesla, nil], %i[phone car]])
-      end
-
-      it "reports him arriving too when he left with it" do
-        allow(::LocationCache).to receive(:driving?).and_return(true)
-        drive_away!
-        move_to(away)
-
-        park_at(away)
+        drive_to_away!
 
         expect(travel_invocations.last(2).pluck(:action, :source)).to eq([%i[arrived tesla], %i[arrived phone]])
+        expect(travel_invocations.last).to include(via: :car)
       end
 
-      # Somebody else parking in the garage pairs with the phone in the house,
-      # so the radio at the moment of parking says nothing about who drove.
-      it "reports only the car arriving when it left without him" do
-        allow(::LocationCache).to receive(:driving?).and_return(false)
+      it "reports only the car arriving when the phone stayed behind" do
         drive_away!
-        move_to(away)
-        move_to(home)
-        allow(::LocationCache).to receive(:driving?).and_return(true)
+        departure_row!(phone: false)
 
-        park_at(home)
+        drive_to_away!
 
         expect(travel_invocations.last).to include(action: :arrived, source: :tesla)
         expect(travel_invocations.pluck(:source)).not_to include(:phone)
+      end
+
+      it "doesn't take an earlier trip's departure for this one" do
+        departure_row!(phone: true, at: 2.hours.ago)
+        drive_away!
+        departure_row!(phone: false)
+
+        drive_to_away!
+
+        expect(travel_invocations.pluck(:source)).not_to include(:phone)
+      end
+
+      # The row can open with the phone's report, before the car moved.
+      it "counts the phone leaving a few minutes before the car did" do
+        departure_row!(phone: true, at: 3.minutes.ago)
+        drive_away!
+
+        drive_to_away!
+
+        expect(travel_invocations.last).to include(action: :arrived, source: :phone)
+      end
+
+      it "says whether they're in the car while it drives" do
+        drive_away!
+        expect(described_class.carrying?(user)).to be(false)
+
+        departure_row!(phone: true)
+        expect(described_class.carrying?(user)).to be(true)
+
+        drive_to_away!
+        expect(described_class.carrying?(user)).to be(false)
       end
     end
 
@@ -602,7 +620,7 @@ RSpec.describe TeslaTelemetry do
       }
 
       it "reports the arrival once" do
-        allow(::LocationCache).to receive(:driving?).and_return(true)
+        allow(::TravelResolver).to receive(:left_with_car?).and_return(true)
         drive_away!
         move_to(away)
         shift(:P)

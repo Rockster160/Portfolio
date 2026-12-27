@@ -482,6 +482,9 @@ FAMILIAR_TALENT_PROBES = {
   contact_address:        { say: "what's Carlos' address?", avoid: %i[search_agenda], needs: :carlos_address },
   add_contact:            { say: "add Marisol as a contact, her address is 4410 S 900 E, Millcreek", avoid: %i[contact_address add_list_item] },
   contact_notes:          { say: "Carlos and Priya are coming for dinner, any allergies I should know about?", avoid: %i[search_lore contact_address], needs: :priya_notes },
+  invite_to_event:        { say: "send Mara an invite to the family party", avoid: %i[edit_agenda_guests message_partner], args: { invite_to_event: { names: /mara/i } }, needs: :mara_to_invite },
+  set_event_reminder:     { say: "always remind me half an hour before things on my calendar", avoid: %i[schedule_reminder], args: { set_event_reminder: { minutes: /\A30\z/ } }, never_args: { set_event_reminder: { item: /./ } } },
+  set_my_nickname:        { say: "have everyone on our calendar see me as Rocky", avoid: %i[add_contact edit_agenda_guests] },
   edit_agenda_guests:     { say: "Priya said she's coming to the family party", avoid: %i[edit_agenda_item contact_notes add_contact], needs: :family_party_guests },
 
   # --- deliveries ---

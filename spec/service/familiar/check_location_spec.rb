@@ -30,7 +30,7 @@ RSpec.describe "check_location talent" do
     allow(::LocationCache).to receive(:last_location).and_return({ loc: coord, at: stamp, name: name })
     allow(::LocationCache).to receive(:last_coord).and_return(coord)
     allow(::LocationCache).to receive(:at_home?) { |c| c.present? && (c[0] - home[0]).abs < 0.001 }
-    allow(::LocationCache).to receive(:driving?).and_return(false)
+    allow(::TeslaTelemetry).to receive(:carrying?).and_return(false)
   end
 
   def read(payload = {})
@@ -43,7 +43,7 @@ RSpec.describe "check_location talent" do
 
   it "answers where they are, whether driving, and how old the reading is, in the same turn", :aggregate_failures do
     reported!(home, ago: 4.hours)
-    allow(::LocationCache).to receive(:driving?).and_return(true)
+    allow(::TeslaTelemetry).to receive(:carrying?).and_return(true)
 
     result = read
     expect(result[:status]).to eq(:answered)

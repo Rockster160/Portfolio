@@ -17,11 +17,12 @@ class ContactsController < ApplicationController
     render json: payload
   end
 
-  # Every contact's name, for the guest picker on the calendar page.
+  # Every contact's name and email, for finding someone on the calendar pages without asking the
+  # server as they type.
   def names
-    contacts = current_user.contacts.order(Arel.sql("LOWER(name)")).pluck(:id, :name, :last_name)
-    render json: contacts.map { |id, name, last_name|
-      { id: id, name: [name, last_name].compact_blank.join(" ") }
+    contacts = current_user.contacts.order(Arel.sql("LOWER(name)")).pluck(:id, :name, :last_name, :email)
+    render json: contacts.map { |id, name, last_name, email|
+      { id: id, name: [name, last_name].compact_blank.join(" "), email: email }
     }.select { |contact| contact[:name].present? }
   end
 

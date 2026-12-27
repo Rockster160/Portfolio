@@ -72,9 +72,7 @@ class SpeakController < ApplicationController
   end
 
   def handle_data(data)
-    coord = data[:location]&.map(&:to_f)
-    coord&.tap { |loc| LocationCache.set(loc) }
-    data[:bluetooth_connected]&.tap { |bool| LocationCache.set_driving(bool, coord: coord) }
+    data[:location]&.map(&:to_f)&.tap { |loc| LocationCache.set(loc) }
   end
 
   def alexa_response(words)

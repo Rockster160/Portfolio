@@ -1,14 +1,15 @@
 # A calendar's People page: who is on it and where each of them stands, and,
 # for whoever manages it, adding someone by email or username, changing what
 # they can do, sending their invites again, getting them into the iPhone
-# app's TestFlight, taking them off and handing the calendar over, and the
-# sign-up link anyone can join with. Every change answers with the list drawn
-# again, which the page swaps in. See AgendaMembers.
+# app's TestFlight, and the sign-up link anyone can join with. Taking someone
+# off and handing the calendar over are its owner's alone, and anyone can take
+# themselves off. Every change answers with the list drawn again, which the
+# page swaps in. See AgendaMembers.
 class AgendaPeopleController < ApplicationController
   skip_before_action :verify_authenticity_token
   before_action :authorize_user
   before_action :set_agenda
-  before_action :require_manager!, except: [:index]
+  before_action :require_manager!, except: [:index, :destroy]
   before_action :set_share, only: [:update, :destroy, :resend, :transfer, :testflight]
 
   rescue_from AgendaMembers::Refused, ActiveRecord::RecordInvalid, with: :refused
@@ -28,13 +29,18 @@ class AgendaPeopleController < ApplicationController
   end
 
   def update
-    @share.update!(permission: permission_param)
-    @agenda.broadcast!
+    members.change!(@share, permission_param)
     render_list
   end
 
+  # Leaving answers with nothing: the page is theirs to see no longer.
   def destroy
+    leaving = @share.user_id == current_user.id
+    return head(:forbidden) unless leaving || manager?
+
     members.remove!(@share)
+    return head(:no_content) if leaving
+
     render_list
   end
 

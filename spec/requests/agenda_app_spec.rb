@@ -132,6 +132,7 @@ RSpec.describe "The Agenda app's pages", type: :request do
     end
 
     it "open a calendar's people in one tap, with the way back to them", :aggregate_failures do
+      agenda
       sign_in(owner)
       get manage_agenda_path, headers: in_app
       expect(response.body).to include(agenda_people_path(agenda, from: :calendars))

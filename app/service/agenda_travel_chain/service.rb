@@ -100,7 +100,7 @@ module AgendaTravelChain
     # ----- candidate selection -------------------------------------------------
 
     def collect_candidates
-      scope = @user.accessible_agenda_items
+      scope = @user.calendar_agenda_items
         .where(kind: ::AgendaItem.kinds[:event])
         .where(all_day: false)
         .where(start_at: day_range)
@@ -155,7 +155,7 @@ module AgendaTravelChain
     # metadata from spell 388 and must not be stripped here.
     def clear_dropouts(current)
       current_ids = current.map(&:id).to_set
-      @user.accessible_agenda_items
+      @user.calendar_agenda_items
         .where(kind: ::AgendaItem.kinds[:event])
         .where(all_day: false)
         .where(start_at: day_range)

@@ -1,0 +1,44 @@
+// AgendaInk (Ruby) works out which text colors read on each calendar's color and
+// agenda_renderer/ink.js puts them on the event. These only pick between them.
+
+// Going, waiting and can't go, on the page or in a window with no calendar's color
+// behind it. AgendaInk's own shades for the light page; its base ones read on the dark.
+$tones-on-light: (going: #2F7332, waiting: #855E24, declined: #9E4D4D);
+$tones-on-dark: (going: #4CAF50, waiting: #FFB74D, declined: #E57373);
+
+@mixin surface-tones($tones) {
+  @each $name, $color in $tones {
+    --tone-#{$name}: #{$color};
+  }
+}
+
+// Events are buttons, and the dark theme's own button color is `!important` on
+// `.dark-mode button`, which a single class loses to.
+@mixin ink-color($color) {
+  &.agenda-item-data { color: $color !important; }
+}
+
+// On an event filled with its calendar's color.
+@mixin ink-on-fill {
+  @include ink-color(var(--ink-fill, #FFF));
+  @each $name in going, waiting, declined {
+    --tone-#{$name}: var(--ink-fill-#{$name}, var(--ink-fill, #FFF));
+  }
+}
+
+// Which of an event's tinted colors apply, by theme. Set once on the event, so
+// the rules picking a fill or a tint stay equally specific.
+@mixin ink-theme($theme) {
+  --ink-tint: var(--ink-#{$theme}, #{if($theme == light, #000, #FFF)});
+  @each $name in going, waiting, declined {
+    --ink-tint-#{$name}: var(--ink-#{$theme}-#{$name});
+  }
+}
+
+// On an event tinted with its calendar's color over the page.
+@mixin ink-on-tint {
+  @include ink-color(var(--ink-tint));
+  @each $name in going, waiting, declined {
+    --tone-#{$name}: var(--ink-tint-#{$name});
+  }
+}

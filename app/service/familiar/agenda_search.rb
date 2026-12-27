@@ -46,7 +46,7 @@ module Familiar
       sources = Familiar::Context.agenda_source_map(user)
       return { items: [], total: 0, sources: {} } if sources.empty?
 
-      scope = named(AgendaItem.where(agenda_id: sources.keys).where.not(status: :cancelled), terms)
+      scope = named(on_theirs(user, sources).where.not(status: :cancelled), terms)
       scope = scope.where(start_at: window(direction, days))
 
       # Nearest to now first, whichever way we're facing: the answer to "when's
@@ -63,6 +63,11 @@ module Familiar
       end
 
       { items: items, total: scope.count + phantoms.length, sources: sources }
+    end
+
+    # Everything on a calendar of theirs, and the events they were asked to elsewhere.
+    def on_theirs(user, sources)
+      AgendaItem.where(agenda_id: sources.keys).or(user.asked_agenda_items)
     end
 
     # Occurrences of a repeating series that have no row yet.

@@ -1,3 +1,5 @@
+import { createPeoplePicker } from "./people_picker";
+
 // Agenda Quick Add modal controller. Wires the natural-language input
 // → live preview → mutation queue. The parser is the pure module
 // `quick_add_parser.js` (covered by quick_add_parser_spec.rb). This
@@ -16,12 +18,64 @@
     const previewWrap = form.querySelector("[data-quick-preview]");
     const previewName = form.querySelector("[data-preview-name]");
     const previewWhen = form.querySelector("[data-preview-when]");
+    const previewRepeat = form.querySelector("[data-preview-repeat]");
     const errorEl     = form.querySelector("[data-quick-error]");
     const submitBtn   = form.querySelector("[data-quick-submit]");
     const advBtn      = form.querySelector("[data-quick-advanced]");
     const examples    = form.querySelectorAll("[data-quick-example]");
+    const calendarSel = form.querySelector("[data-quick-calendar]");
+    const calendarDot = form.querySelector("[data-quick-dot]");
+    const halves      = form.querySelector("[data-quick-half]");
+    const invitesWrap = form.querySelector("[data-quick-invites]");
 
     let lastParse = null;
+    // Picked by hand, a calendar stays picked whatever is typed after it.
+    let calendarPicked = false;
+    // Morning or evening, picked for the time typed: { time, half }.
+    let half = null;
+    // The day it was opened for, from a day in Month.
+    let openedFor = null;
+
+    const invites = createPeoplePicker({
+      people:      () => window.AgendaStore?.getPeople?.() || [],
+      placeholder: "Invite: name, username or email",
+      typed:       "username or email",
+    });
+    invitesWrap.appendChild(invites.el);
+
+    // Quick add makes an event of its own, which Google's calendars don't take from here.
+    function writable() {
+      return (window.AgendaStore?.getAgendas?.() || [])
+        .filter((a) => a.editable !== false && a.source !== "google");
+    }
+
+    function drawCalendars() {
+      const chosen = calendarPicked && calendarSel.value;
+      const options = writable().map((agenda) => {
+        const option = document.createElement("option");
+        option.value = agenda.id;
+        option.textContent = agenda.name;
+        return option;
+      });
+      calendarSel.replaceChildren(...options);
+      showCalendar(chosen || lastParse?.agendaId || namedCalendar() || resolveDefaultAgendaId());
+    }
+
+    // A calendar whose name is anywhere in what's typed, the longest name first, so "Lopez Family"
+    // wins over "Family".
+    function namedCalendar() {
+      const plain = (text) => ` ${String(text || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+      const typed = plain(input.value);
+      const named = writable().filter((agenda) => plain(agenda.name).trim() && typed.includes(plain(agenda.name)));
+      return named.sort((a, b) => b.name.length - a.name.length)[0]?.id || null;
+    }
+
+    function showCalendar(id) {
+      if (id) calendarSel.value = String(id);
+      calendarDot.style.background = agendaMetaFor(calendarSel.value).color;
+      // Asking people is for one date at a time.
+      invitesWrap.classList.toggle("hidden", !calendarSel.value || !!lastParse?.series);
+    }
 
     function parseCurrent() {
       const parser = window.AgendaQuickAddParser;
@@ -29,13 +83,20 @@
       // Pass writable agendas so "<event> to <AgendaName>" can route to
       // the named agenda. Google-source / read-only ones are excluded
       // since the quick-add path creates a new local item.
-      const agendas = (window.AgendaStore?.getAgendas?.() || [])
-        .filter((a) => a.editable !== false && a.source !== "google")
-        .map((a) => ({ id: a.id, name: a.name }));
+      const agendas = writable().map((a) => ({ id: a.id, name: a.name }));
       return parser.parseQuickAdd(input.value, {
         now:         new Date(),
         agendas,
         defaultDate: currentSelectedDateISO(),
+        meridiem:    half,
+      });
+    }
+
+    // AM and PM, for a time typed without either.
+    function drawHalves(clock) {
+      halves.classList.toggle("hidden", !clock);
+      halves.querySelectorAll("button").forEach((button) => {
+        button.setAttribute("aria-pressed", String(clock?.half === button.value));
       });
     }
 
@@ -53,6 +114,7 @@
     //     to `null` so the parser uses its own `now`. When pinned
     //     (`?date=…`), the user explicitly picked that week, so honor it.
     function currentSelectedDateISO() {
+      if (openedFor) return openedFor;
       const root = window.AgendaViews?.active() || document.querySelector(".agenda-page");
       if (!root) return null;
       if (root.classList.contains("agenda-cal-month-page")) return null;
@@ -67,6 +129,7 @@
     function paintPreview() {
       const r = parseCurrent();
       lastParse = r;
+      if (!calendarPicked) showCalendar((r?.ok && r.agendaId) || namedCalendar() || resolveDefaultAgendaId());
       if (!r || !r.ok) {
         previewWrap.classList.add("hidden");
         errorEl.classList.add("hidden");
@@ -76,6 +139,9 @@
       }
       previewName.textContent = r.location ? `${r.name} @ ${r.location}` : r.name;
       previewWhen.textContent = formatWhen(r.hints.startDate, r.hints.endDate, r.durationMin, r.allDay);
+      previewRepeat.textContent = r.series ? formatRepeat(r.series) : "";
+      previewRepeat.classList.toggle("hidden", !r.series);
+      drawHalves(r.clock);
       previewWrap.classList.remove("hidden");
       errorEl.classList.add("hidden");
       submitBtn.disabled = false;
@@ -105,6 +171,13 @@
       return `${dayLabel} ${time(start)} → ${endDayLabel(end)} ${time(end)}  (${dur})`;
     }
 
+    function formatRepeat(series) {
+      const words = window.AgendaQuickAddParser.repeatWords(series);
+      if (series.occurrence_count) return `${words}, ${series.occurrence_count} times`;
+      if (!series.until_on) return words;
+      return `${words}, until ${endDayLabel(new Date(`${series.until_on}T00:00`))}`;
+    }
+
     function relativeDayLabel(d) {
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -132,14 +205,11 @@
 
     function resolveDefaultAgendaId() {
       // 1. The form's data-default-agenda-id (caller hint).
-      const fromAttr = form.dataset.defaultAgendaId;
-      if (fromAttr) return Number(fromAttr);
-      // 2. The active agenda from AgendaStore.
-      const agendas = window.AgendaStore?.getAgendas?.() || [];
-      const writable = agendas.find((a) => a.editable !== false && a.source !== "google");
-      if (writable) return writable.id;
-      if (agendas.length) return agendas[0].id;
-      return null;
+      const open = writable();
+      const wanted = [form.dataset.defaultAgendaId, window.AgendaStore?.getPreferences?.()?.default_agenda_id];
+      const found = wanted.map((id) => id && open.find((a) => String(a.id) === String(id))).find(Boolean);
+      // 2. Their default calendar, then the first they can add to.
+      return (found || open[0])?.id || null;
     }
 
     function agendaMetaFor(agendaId) {
@@ -150,16 +220,15 @@
 
     function submit() {
       if (!lastParse || !lastParse.ok) return;
-      // Parser routing wins over the form's default: "<AgendaName> to
-      // <event>" stamps lastParse.agendaId so the event lands on the
-      // named agenda even when another one is active.
-      const agendaId = lastParse.agendaId || resolveDefaultAgendaId();
+      const agendaId = Number(calendarSel.value) || resolveDefaultAgendaId();
       if (!agendaId) {
-        errorEl.textContent = "No agenda available — open Advanced to pick one.";
+        errorEl.textContent = "There's no calendar to add it to yet";
         errorEl.classList.remove("hidden");
         return;
       }
       const meta = agendaMetaFor(agendaId);
+      if (lastParse.series) return submitSeries(agendaId, meta);
+
       const mid    = window.AgendaMutationQueue.newMutationId();
       const tempId = window.AgendaMutationQueue.newTempId();
       const optimistic = window.AgendaOptimisticItem.buildOptimisticItem({
@@ -203,6 +272,8 @@
         },
         target_id: tempId,
       });
+      const people = invites.value();
+      if (people.length) window.AgendaActions.invite(tempId, people);
       window.AgendaMutationQueue.flush();
       // Jump the visible view to whichever date the new event lives on
       // so the user can see it. The hook is registered by whichever
@@ -213,9 +284,34 @@
       if (window.hideModal) window.hideModal("#agenda-quick-add");
     }
 
+    function submitSeries(agendaId, meta) {
+      const start = lastParse.hints.startDate;
+      const pad = (n) => String(n).padStart(2, "0");
+      window.AgendaActions.createSeries({
+        ...lastParse.series,
+        agenda_id:            agendaId,
+        name:                 lastParse.name,
+        kind:                 "event",
+        color:                meta.color,
+        start_time:           `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+        duration_minutes:     lastParse.durationMin,
+        all_day:              !!lastParse.allDay,
+        location:             lastParse.location || "",
+        notes:                "",
+        arrive_early_minutes: 5,
+        travel_by:            "car",
+      });
+      try { window.__agendaJumpToDate?.(lastParse.startAt); } catch (_e) {}
+      resetForm();
+      if (window.hideModal) window.hideModal("#agenda-quick-add");
+    }
+
     function resetForm() {
       input.value = "";
       lastParse = null;
+      calendarPicked = false;
+      half = null;
+      invites.set([]);
       previewWrap.classList.add("hidden");
       errorEl.classList.add("hidden");
       submitBtn.disabled = true;
@@ -223,7 +319,10 @@
 
     function openAdvanced() {
       // Close this modal, then open the existing advanced add modal.
-      // Prefill what we already parsed so the user doesn't retype.
+      // Prefill what we already parsed so the user doesn't retype. Closing
+      // forgets the day it was opened for, so that's read first.
+      const onDate = openedFor;
+      const people = invites.value();
       if (window.hideModal) window.hideModal("#agenda-quick-add");
       const prefillName = lastParse?.ok ? lastParse.name : input.value.trim();
       // The advanced modal expects a date string (YYYY-MM-DD) and
@@ -240,6 +339,8 @@
         const inclusiveEnd = new Date(e.getTime() - 1);
         const alldayEndISO = `${inclusiveEnd.getFullYear()}-${pad(inclusiveEnd.getMonth() + 1)}-${pad(inclusiveEnd.getDate())}`;
         window.__agendaAddModalPrefill({
+          agendaId:   calendarSel.value,
+          people,
           name:       prefillName,
           kind:       "event",
           date:       dateISO,
@@ -248,6 +349,15 @@
           location:   lastParse.location || "",
           allDay:     !!lastParse.allDay,
           alldayEnd:  alldayEndISO,
+          series:     lastParse.series && { ...lastParse.series, ...lastParse.series.recurrence },
+        });
+      } else if (window.__agendaAddModalPrefill && (onDate || people.length || calendarPicked)) {
+        window.__agendaAddModalPrefill({
+          agendaId: calendarSel.value,
+          people,
+          name:     prefillName,
+          kind:     "event",
+          date:     onDate || currentSelectedDateISO(),
         });
       } else {
         if (window.showModal) window.showModal("#agenda-add-modal");
@@ -261,6 +371,19 @@
 
     // Wire events ---------------------------------------------------------
     input.addEventListener("input", paintPreview);
+    halves.addEventListener("click", (e) => {
+      const button = e.target.closest("button");
+      if (!button || !lastParse?.clock) return;
+      half = { time: lastParse.clock.time, half: button.value };
+      paintPreview();
+    });
+    calendarSel.addEventListener("change", () => {
+      calendarPicked = true;
+      showCalendar();
+    });
+    window.AgendaStore?.subscribe?.(() => {
+      if (modal.classList.contains("shown")) drawCalendars();
+    });
 
     form.addEventListener("submit", (e) => { e.preventDefault(); submit(); });
 
@@ -274,34 +397,19 @@
       });
     });
 
-    // Fill the "... to <AgendaName>" routing example with a real writable
-    // agenda name so clicking it produces a working parse. Prefer an
-    // agenda OTHER than the current default (so it demonstrates
-    // cross-agenda routing, not a no-op). If only one writable agenda
-    // exists, or none, the chip stays hidden — a chip with an unresolved
-    // placeholder is worse than a missing chip.
-    function refreshAgendaExample() {
-      const chip = form.querySelector("[data-quick-agenda-example]");
-      if (!chip) return;
-      const defaultId = resolveDefaultAgendaId();
-      const writable = (window.AgendaStore?.getAgendas?.() || [])
-        .filter((a) => a.editable !== false && a.source !== "google" && a.name);
-      const other = writable.find((a) => a.id !== defaultId) || (writable.length > 1 ? writable[1] : null);
-      if (!other) {
-        chip.classList.add("hidden");
-        chip.textContent = "";
-        return;
-      }
-      chip.textContent = `Team lunch at 12 to ${other.name}`;
-      chip.classList.remove("hidden");
-    }
+    // Opens on a day other than the one showing.
+    window.__agendaQuickAddOn = (date) => {
+      openedFor = date;
+      window.showModal("#agenda-quick-add");
+    };
 
     // On open: clear stale state + focus input. jQuery is used by the
     // app's modal lifecycle so the event hook matches the other modals.
     if (window.jQuery) {
+      window.jQuery(modal).on("modal.hidden", () => { openedFor = null; });
       window.jQuery(modal).on("modal.shown", () => {
         resetForm();
-        refreshAgendaExample();
+        drawCalendars();
         // Focus the input on the next tick so iOS Safari's keyboard
         // actually pops up (focus-during-show-animation gets dropped).
         setTimeout(() => input.focus(), 50);

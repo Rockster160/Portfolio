@@ -5,6 +5,7 @@
 #  id                 :bigint           not null, primary key
 #  chore_color        :string
 #  color              :string
+#  join_token         :string
 #  name               :string           not null
 #  parameterized_name :string           not null
 #  read_only          :boolean          default(FALSE), not null

@@ -1,0 +1,49 @@
+// Every tap shows it landed, on every page: what was pressed dims while it's
+// held, a button whose work is under way spins, and a page on its way draws a
+// line across the top (support/navigation_progress.js).
+a:active,
+button:active,
+[role="button"]:active,
+input[type="submit"]:active { opacity: 0.6; }
+
+.is-loading:is(button, a, .panel-btn) {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+
+  > * { visibility: hidden; }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 14px;
+    height: 14px;
+    margin: auto;
+    border: 2px solid rgba(128, 128, 128, 0.45);
+    border-top-color: $base-blue;
+    border-radius: 50%;
+    animation: press-spin 0.7s linear infinite;
+  }
+}
+
+.navigation-progress {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  z-index: 100000;
+  width: 100%;
+  height: 3px;
+  background: $base-blue;
+  transform: scaleX(0.9);
+  transform-origin: left;
+  animation: navigation-progress 8s cubic-bezier(0.05, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+@keyframes press-spin { to { transform: rotate(360deg); } }
+
+@keyframes navigation-progress {
+  from { transform: scaleX(0.08); }
+  to { transform: scaleX(0.9); }
+}

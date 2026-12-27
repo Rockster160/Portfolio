@@ -54,8 +54,20 @@ RSpec.describe AgendaInvitation do
     expect(item.reload.serialize(viewer: steve)[:self_response]).to eq("accepted")
   end
 
-  it "refuses anyone who can't see the calendar" do
-    expect { item.invite!([stranger], by: owner) }.to raise_error(ActiveRecord::RecordInvalid)
+  it "asks someone who isn't on the calendar, who sees the event and can't change it", :aggregate_failures do
+    item.invite!([stranger], by: owner)
+
+    expect(stranger.accessible_agenda_items).to include(item)
+    expect(stranger.editable_agenda_items).not_to include(item)
+    expect(item.guest_viewer?(stranger)).to be(true)
+  end
+
+  it "doesn't tell whoever asked when they've turned answers off for that calendar" do
+    owner.agenda_notification_settings.create!(agenda: agenda, notify_answers: false)
+    item.invite!([steve], by: owner)
+    item.invitations.first.respond!("accepted")
+
+    expect(WebPushNotifications).not_to have_received(:send_to).with(owner, anything, anything)
   end
 
   it "answers from a notification button" do

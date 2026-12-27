@@ -15,6 +15,7 @@
 #  hot_links            :jsonb            not null
 #  household_box_access :integer          default("editor"), not null
 #  invitation_token     :string
+#  nickname             :string
 #  password_digest      :string
 #  phone                :string
 #  role                 :integer          default("standard")

@@ -35,6 +35,12 @@ class TeslaTelemetry
     new({}).settle_travel
   end
 
+  # Whether the owner is in the car right now, for anything that asks.
+  def self.carrying?(user)
+    leg = user.crystals.get(:car_leg).to_h
+    leg[:driving].present? && ::TravelResolver.left_with_car?(user, leg[:left_at])
+  end
+
   def initialize(data)
     @raw = data.to_h.symbolize_keys
     @user = User.me
@@ -174,9 +180,9 @@ class TeslaTelemetry
   #
   # Fires `trytravel` rather than recording anything itself, so every source
   # arrives through the one Arcana funnel the person can edit. `source: :tesla` is
-  # what keeps it quiet — TravelResolver only lets the phone announce. A second
-  # report goes out under `:phone` when the phone was aboard; see
-  # `carrying_him?`.
+  # what keeps it quiet — TravelResolver only lets the phone announce. Its
+  # arrival goes out a second time under `:phone` when the phone left with it;
+  # see `carried?`.
   #
   # Read off the state the car is in, never off a single gear change, because
   # Tesla drops a push now and then and a lost shift must not lose the leg with
@@ -188,7 +194,7 @@ class TeslaTelemetry
   #
   #   parked:  the spot it is sitting in
   #   leaving: the spot it shifted out of Park in, and hasn't left yet
-  #   driving: away from any spot, `carried` saying whether he went too
+  #   driving: away from any spot, `left_at` saying when it drove off
   #
   # Backing out to let the other car by, or pulling forward onto the charger,
   # leaves Park and comes back without leaving the spot, and is no leg at all.
@@ -247,27 +253,29 @@ class TeslaTelemetry
 
   # Placed where it was parked. The push that shows the car gone lands down the
   # road, where the coordinate names the town rather than the place it left.
+  #
+  # Only the car's own departure. Whether the person left too is the phone's to
+  # say, and it does, by moving: its report joins this same row when they left
+  # together.
   def drive_off(spot)
-    carried = carrying_him?
-    from = { location: spot }
-    @reports << travel_payload(:departed, :tesla, from: from)
-    @reports << travel_payload(:departed, :phone, from: from) if carried
-    { driving: true, carried: carried }
+    @reports << travel_payload(:departed, :tesla, from: { location: spot })
+    { driving: true, left_at: ::Time.current.to_i }
   end
 
   # Only a leg that went somewhere ends in an arrival. Back in Park on the spot
   # it shifted out in is nothing, and so is the first push after a deploy.
   #
-  # The phone's copy goes only with a leg that carried him. Asking the radio
-  # here would be asking it in the garage, where it reaches into the house:
-  # somebody else parking pairs with a phone that never left.
+  # The phone's copy goes only with a leg that carried them. A phone that
+  # reaches somewhere new reports its arrival late or not at all, and by then
+  # the car's arrival is newer and the phone's is history, so without this copy
+  # nothing announces them arriving anywhere but a saved place.
   def pull_in(leg)
     return leg if leg[:parked].present?
     return leg unless settled?
 
     if leg[:driving]
       @reports << travel_payload(:arrived, :tesla)
-      @reports << travel_payload(:arrived, :phone) if leg[:carried]
+      @reports << travel_payload(:arrived, :phone) if carried?(leg)
     end
     { parked: here }
   end
@@ -289,30 +297,19 @@ class TeslaTelemetry
   def underway(leg)
     return { leaving: leg[:parked] } if leg[:parked].present?
 
-    leg.presence || { driving: true, carried: false }
+    leg.presence || { driving: true }
   end
 
-  # Whether the phone went with the car, asked once the car has left the spot
-  # it was parked in — which is what makes it answerable without a timer. The
-  # car's own departure is the clock.
-  #
-  # Sound on geometry rather than luck: Bluetooth reaches about ten metres, and
-  # the car has gone about a hundred by the time it counts as gone. Riding in
-  # it, the pairing holds. Left behind, it dropped at the end of the driveway,
-  # necessarily before, and this says so.
-  #
-  # This is what keeps `travel:depart:home` firing at all. A pairing in the
-  # garage no longer announces on its own (TravelResolver refuses it), and the
-  # geofence has never once sent a departure, so without this nothing would
-  # ever report him leaving his own house.
-  def carrying_him?
-    ::LocationCache.driving?
+  # Whether the phone went with the car: its own departure joined the one the
+  # car made for this leg. A leg first heard already on the road has no
+  # `left_at`, so nobody is known to be in it.
+  def carried?(leg)
+    ::TravelResolver.left_with_car?(@user, leg[:left_at])
   end
 
-  # The phone's copy goes `via: :car`: a pairing the car has corroborated by
-  # actually driving off is not the raw radio edge that gets refused at home,
-  # and it is the phone and the car arriving together, which TravelResolver
-  # believes without the wait a lone phone arrival has.
+  # The phone's copy goes `via: :car`: it is the phone and the car arriving
+  # together, which TravelResolver believes without the wait a lone phone
+  # arrival has.
   #
   # `from` is the spot a departure LEFT, so the car's own leg is placed where it
   # was parked - which is what makes `tesla_travel:depart:home` match.

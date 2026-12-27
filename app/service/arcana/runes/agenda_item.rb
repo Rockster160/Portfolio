@@ -57,7 +57,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   # be located (e.g. cross-user access attempt or stale phantom id).
   # rubocop:disable Naming/PredicateMethod
   def complete(item_value)
-    item = transmute(item_value)
+    item = changeable(item_value)
     return false if item.blank?
 
     if item.phantom?
@@ -70,7 +70,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   end
 
   def uncomplete(item_value)
-    item = transmute(item_value)
+    item = changeable(item_value)
     return false if item.blank? || item.phantom?
 
     item.update!(completed_at: nil)
@@ -105,7 +105,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   # round-trip. Use `.agenda_schedule_id` (Numeric, 0 when standalone) for
   # quick branching without needing nil-comparison gymnastics.
   def agenda_schedule(item_value)
-    i = transmute(item_value)
+    i = changeable(item_value)
     return nil unless i&.agenda_schedule
 
     i.agenda_schedule.serialize_for_edit
@@ -117,7 +117,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   # accessing via AgendaShare). Lets travel-time spells treat shared
   # calendars differently — silent prepare, skip notifications, etc.
   def agenda(item)
-    i = transmute(item)
+    i = changeable(item)
     return nil unless i
 
     a = i.agenda
@@ -140,7 +140,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   # travel-chain or other-writer fields.
   def update!(item_value, details)
     item = transmute(item_value)
-    return item if item.blank?
+    return item if item.blank? || changeable(item).nil?
 
     attrs = params(details)
     return item if attrs.empty?
@@ -157,7 +157,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   end
 
   def destroy(item_value)
-    item = transmute(item_value)
+    item = changeable(item_value)
     return false if item.blank?
     return false if item.phantom? # nothing persisted to destroy
 
@@ -206,6 +206,14 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   end
 
   private
+
+  # Nil for an event they were asked to on a calendar they aren't on: it's
+  # theirs to see and answer, not to change, and its calendar isn't theirs to
+  # know about.
+  def changeable(item_value)
+    item = transmute(item_value)
+    item unless item&.guest_viewer?(@casting.user)
+  end
 
   def params(details)
     @casting.transmute(details, :Hash).slice(*PERMIT_ATTRS)

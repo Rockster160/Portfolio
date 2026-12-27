@@ -3,7 +3,7 @@
 <% invites = agenda.agenda_share_invites.includes(:user).sort_by { |invite| person_name(invite.user).downcase } %>
 <% people_ids = [agenda.user_id, *shares.map(&:user_id)] %>
 <% with_app = AppDevice.active.where(app: :agenda, user_id: people_ids).distinct.pluck(:user_id) %>
-<% owns = agenda.user_id == current_user.id || current_user.admin? %>
+<% owns = AgendaMembers.owner?(agenda, current_user) %>
 <div data-people-list data-can-manage="<%= can_manage %>">
   <% if notice.present? %>
     <div class="panel-notice panel-gap" data-people-notice><%= notice %></div>
@@ -24,9 +24,9 @@
         <div class="panel-row" data-share-id="<%= share.id %>">
           <div class="panel-row-head">
             <span class="panel-row-title"><%= person_name(user) %><%= " (you)" if user.id == current_user.id %></span>
-            <% if can_manage %>
+            <% if can_manage && (owns || !share.owner?) %>
               <select class="panel-select-inline" data-people-permission aria-label="What <%= person_name(user) %> can do">
-                <% AgendaPeopleHelper::PERMISSION_LABELS.each do |value, label| %>
+                <% permission_choices(agenda).each do |value, label| %>
                   <option value="<%= value %>" <%= "selected" if share.permission == value.to_s %>><%= label %></option>
                 <% end %>
               </select>
@@ -37,12 +37,13 @@
           <% person_status(user, with_app: with_app, share: share, agenda: agenda).each do |line| %>
             <div class="panel-row-detail"><%= line %></div>
           <% end %>
-          <% if can_manage %>
+          <% mine = user.id == current_user.id %>
+          <% if can_manage || mine %>
             <div class="panel-buttons">
-              <% if user.email.present? %>
+              <% if can_manage && !mine && user.email.present? %>
                 <button type="button" class="panel-btn" data-people-action="resend">Send invite again</button>
               <% end %>
-              <% if offer_testflight?(share) %>
+              <% if can_manage && offer_testflight?(share) %>
                 <button type="button" class="panel-btn" data-people-action="testflight"><%= share.testflight_state.present? ? "Try TestFlight again" : "Add to TestFlight" %></button>
               <% end %>
               <% if owns && !user.invited? %>
@@ -52,8 +53,14 @@
                 <button type="button" class="panel-btn" data-people-action="transfer"
                         data-confirm="Make <%= person_name(user) %> the owner of <%= agenda.name %> once they make their account? <%= person_name(agenda.user) %> stays on it and can still add and change events.">Make owner</button>
               <% end %>
-              <button type="button" class="panel-btn panel-btn-danger" data-people-action="remove"
-                      data-confirm="Take <%= person_name(user) %> off <%= agenda.name %>?">Remove</button>
+              <% if owns %>
+                <button type="button" class="panel-btn panel-btn-danger" data-people-action="remove"
+                        data-confirm="Take <%= person_name(user) %> off <%= agenda.name %>?">Remove</button>
+              <% elsif mine %>
+                <button type="button" class="panel-btn panel-btn-danger" data-people-action="leave"
+                        data-url="<%= manage_agenda_path %>"
+                        data-confirm="Leave <%= agenda.name %>? Its events go from your calendar, and someone has to invite you to get back on.">Leave</button>
+              <% end %>
             </div>
           <% end %>
         </div>
@@ -65,7 +72,7 @@
             <span class="panel-row-detail"><%= AgendaPeopleHelper::PERMISSION_LABELS[invite.permission.to_sym] %></span>
           </div>
           <div class="panel-row-detail">Invited, hasn't answered yet</div>
-          <% if can_manage %>
+          <% if owns || (can_manage && invite.invited_by_id == current_user.id) %>
             <div class="panel-buttons">
               <button type="button" class="panel-btn panel-btn-danger" data-people-action="withdraw"
                       data-url="<%= agenda_withdraw_invite_path(agenda, invite_id: invite.id) %>"
@@ -78,7 +85,7 @@
   </div>
   <% if can_manage %>
     <h2 class="panel-section-title">Sign-up link<%= render "app_devices/info", label: "Sign-up link", text: "Anyone who opens it can make an account, or log in to theirs, and be on #{agenda.name}, able to add and change events. Then they're shown where to get the iPhone app. Make a new link to stop the old one working." %></h2>
-    <div class="panel-card panel-gap" data-people-link>
+    <div data-people-link>
       <% if agenda.join_token.present? %>
         <div class="panel-settings">
           <input type="url" readonly value="<%= calendar_link_url(token: agenda.join_token) %>" aria-label="Sign-up link" data-people-link-url>

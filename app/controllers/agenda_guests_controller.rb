@@ -3,6 +3,8 @@
 #
 # Nothing here reaches anyone on the list. See AgendaGuest.
 class AgendaGuestsController < ApplicationController
+  include AgendaItemJson
+
   skip_before_action :verify_authenticity_token
   before_action :authorize_user_or_guest
   before_action :set_item
@@ -14,7 +16,7 @@ class AgendaGuestsController < ApplicationController
     status = params[:status].presence || :invited
     return render_unknown_status unless AgendaGuest.statuses.key?(status.to_s)
 
-    render json: @item.set_guests!([contact], status: status).serialize
+    render json: agenda_item_json(@item.set_guests!([contact], status: status))
   end
 
   def update
@@ -23,12 +25,12 @@ class AgendaGuestsController < ApplicationController
     return render_unknown_status unless AgendaGuest.statuses.key?(params[:status].to_s)
 
     guest.update!(status: params[:status])
-    render json: @item.serialize
+    render json: agenda_item_json(@item.reload)
   end
 
   def destroy
     @item.guests.find_by(id: params[:id])&.destroy!
-    render json: @item.serialize
+    render json: agenda_item_json(@item.reload)
   end
 
   private

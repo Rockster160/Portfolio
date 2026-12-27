@@ -102,6 +102,21 @@
   </label>
 </div>
 
+<%# Drawn like an event still waiting on an answer until it's finalized. %>
+<div class="ff add-tentative-field hidden">
+  <label class="add-allday-toggle">
+    <input type="checkbox" class="add-tentative-input">
+    <span>Tentative</span>
+  </label>
+</div>
+
+<%# Who to ask. Each gets a notification to answer from. Put together by agenda.js
+    (bindInviteField), which hides it for a repeating event: people are asked to one date. %>
+<div class="ff add-invites-field hidden">
+  <label>Invite</label>
+  <div data-invite-picker></div>
+</div>
+
 <div class="ff add-start-row">
   <label>Start</label>
   <div class="dt-pair">
@@ -150,6 +165,11 @@
            placeholder="Address the car drives to — leave blank to use the location name">
   </div>
 <% end %>
+
+<div class="ff add-reminder-field hidden">
+  <label>Remind me</label>
+  <%= render "agenda_items/reminder_field", label: "Remind me" %>
+</div>
 
 <div class="ff">
   <label>Notes</label>

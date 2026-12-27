@@ -93,8 +93,10 @@ class AgendaItem < ApplicationRecord
     inverse_of: :source_item
   # Their contacts on this event, for their own reference. See AgendaGuest.
   has_many :guests, class_name: "AgendaGuest", dependent: :destroy, inverse_of: :agenda_item
-  # People on the calendar asked to come, and their answers. See AgendaInvitation.
+  # People asked to come, and their answers. See AgendaInvitation.
   has_many :invitations, class_name: "AgendaInvitation", dependent: :destroy, inverse_of: :agenda_item
+  # Each person's own reminder for it. The database drops them with the row.
+  has_many :reminders, class_name: "AgendaReminder", dependent: :destroy, inverse_of: :agenda_item
 
   validates :name, presence: true
   validates :start_at, presence: true
@@ -102,6 +104,8 @@ class AgendaItem < ApplicationRecord
   validate :end_at_required_for_event
 
   before_save :clear_notified_at_on_future_reschedule
+  # Ahead of `invitations` going with the row, so its removal can reach everyone asked to it.
+  before_destroy :remember_guest_viewers, prepend: true
   before_save :drop_color_of_previous_agenda
   after_update :broadcast_agenda_change!, if: :saved_change_to_agenda_id?
   after_update_commit :propagate_to_derived_vows, if: :times_changed?
@@ -233,7 +237,9 @@ class AgendaItem < ApplicationRecord
   end
 
   # Like .locate but scoped to any agenda the user can access (or only
-  # editable ones, with `editable: true`). Returns nil if unreachable.
+  # editable ones, with `editable: true`), and to events they've been asked to
+  # on a calendar they aren't on, which are never theirs to edit. Returns nil
+  # if unreachable.
   def self.locate_for_user(id_or_phantom, user, editable: false)
     scope = editable ? user.editable_agendas : user.accessible_agendas
     str = id_or_phantom.to_s
@@ -243,7 +249,8 @@ class AgendaItem < ApplicationRecord
 
       resolve_phantom(schedule.id, Date.parse(match[2]), agenda: schedule.agenda)
     else
-      AgendaItem.where(agenda_id: scope.select(:id)).find_by(id: str)
+      items = editable ? user.editable_agenda_items : user.accessible_agenda_items
+      items.find_by(id: str)
     end
   end
 
@@ -545,11 +552,15 @@ class AgendaItem < ApplicationRecord
     item
   end
 
+  # Someone who only saw the event because they were asked is told to drop it.
   def uninvite!(users)
     return self if phantom?
 
-    invitations.where(user_id: Array(users).map(&:id)).destroy_all
+    ids = Array(users).map(&:id)
+    leaving = guest_viewer_ids & ids
+    invitations.where(user_id: ids).destroy_all
     invitations.reset
+    Agenda.signal!(leaving, destroyed_item_ids: [display_id])
     self
   end
 
@@ -557,6 +568,26 @@ class AgendaItem < ApplicationRecord
     return nil if user.nil? || new_record?
 
     invitations.find { |invitation| invitation.user_id == user.id }
+  end
+
+  # Everyone this event is in front of: whoever is on its calendar, and
+  # whoever was asked to it.
+  def viewers
+    User.where(id: agenda.access_users.select(:id)).or(User.where(id: invitations.select(:user_id)))
+  end
+
+  # Whether someone sees this event only because they were asked to it. They get
+  # the event and its answers, and nothing about the calendar it's on.
+  def guest_viewer?(viewer)
+    return false if invitation_for(viewer).nil?
+
+    !agenda.visible_to?(viewer)
+  end
+
+  def guest_viewer_ids
+    return [] if new_record? || agenda.nil?
+
+    AgendaInvitation.where(agenda_item_id: id).pluck(:user_id) - viewer_ids(agenda)
   end
 
   # Whether this event is asking people on its own calendar, rather than
@@ -572,7 +603,7 @@ class AgendaItem < ApplicationRecord
   def attendees_for(viewer)
     return attendees unless member_invite?
 
-    invitations.sort_by { |invitation| invitation.display_name.downcase }.map { |invitation|
+    invitations.sort_by { |invitation| invitation.display_name(viewer).downcase }.map { |invitation|
       invitation.serialize(viewer).stringify_keys
     }
   end
@@ -584,7 +615,7 @@ class AgendaItem < ApplicationRecord
     return nil if asker.nil?
 
     {
-      "display_name" => asker.username,
+      "display_name" => PersonNames.for(asker, viewer: viewer),
       "user_id"      => asker.id,
       "self"         => viewer.present? && viewer.id == asker.id,
     }
@@ -779,7 +810,7 @@ class AgendaItem < ApplicationRecord
   def serialize(opts={})
     opts = opts.dup
     viewer = opts.delete(:viewer)
-    super({
+    full = super({
       only: [
         :id,
         :agenda_id,
@@ -826,7 +857,51 @@ class AgendaItem < ApplicationRecord
       client_mutation_id:    client_mutation_id,
       presentation_attrs:    presentation_attrs(viewer),
     )
+    guest_viewer?(viewer) ? full.merge(HIDDEN_FROM_GUESTS) : full
   end
+
+  # What a payload carries instead for someone who isn't on the calendar: not
+  # which calendar it is, the series behind it, the owner's own guest list and
+  # notes to itself, or how the owner gets there.
+  HIDDEN_FROM_GUESTS = {
+    agenda_id:             nil,
+    agenda_schedule_id:    nil,
+    agenda_name:           nil,
+    agenda_slug:           nil,
+    recurring:             false,
+    detached:              false,
+    schedule:              nil,
+    guests:                [],
+    metadata:              {},
+    travel_nav_address:    nil,
+    arrive_early_minutes:  0,
+    invocation_expression: nil,
+  }.freeze
+  ATTRS_HIDDEN_FROM_GUESTS = {
+    "agenda-schedule-id"    => nil,
+    "agenda-id"             => nil,
+    "agenda-name"           => nil,
+    "recurring"             => false,
+    "detached"              => false,
+    "original-start-at"     => nil,
+    "nav-address"           => nil,
+    "arrive-early-minutes"  => 0,
+    "travel-minutes"        => 0,
+    "travel-from-kind"      => nil,
+    "travel-from"           => nil,
+    "chain-predecessor-id"  => nil,
+    "chain-successor-id"    => nil,
+    "chain-prev-end-epoch"  => nil,
+    "leave-at-epoch"        => nil,
+    "post-travel-to"        => nil,
+    "post-travel-minutes"   => 0,
+    "post-arrive-at-epoch"  => nil,
+    "before-legs"           => nil,
+    "after-legs"            => nil,
+    "invocation-expression" => nil,
+    "schedule"              => nil,
+    "guests"                => "[]",
+  }.freeze
 
   def arcana_serialize(additional={})
     serialize.merge(agenda: { id: agenda.id, name: agenda.name }).merge(additional)
@@ -845,7 +920,7 @@ class AgendaItem < ApplicationRecord
   # data, no caller context.
   def presentation_attrs(viewer=nil)
     travel = metadata.is_a?(Hash) ? (metadata["travel"] || {}) : {}
-    {
+    full = {
       "item-id"               => display_id,
       "item-url"              => "/agenda_items/#{display_id}",
       "phantom"               => phantom?,
@@ -853,10 +928,13 @@ class AgendaItem < ApplicationRecord
       "agenda-schedule-id"    => agenda_schedule_id,
       "detached"              => detached?,
       "kind"                  => kind,
+      "status"                => status,
       "color"                 => display_color,
       "agenda-id"             => agenda_id,
       "agenda-name"           => agenda&.name,
       "agenda-color"          => paint_color,
+      "inks"                  => AgendaInk.for(paint_color),
+      "check-ink"             => AgendaInk.on(display_color),
       "agenda-source"         => agenda&.source,
       "all-day"               => all_day?,
       # Inclusive last-day midnight, anchored in the user's timezone — NOT
@@ -909,6 +987,13 @@ class AgendaItem < ApplicationRecord
       "mail-invite"           => mail_invite?,
       "member-invite"         => member_invite?,
     }
+    guest_viewer?(viewer) ? full.merge(ATTRS_HIDDEN_FROM_GUESTS) : full
+  end
+
+  # Tells every open page showing this event, on the calendar or asked to it.
+  def broadcast!(destroyed_item_ids: [])
+    agenda.broadcast!(destroyed_item_ids: destroyed_item_ids)
+    Agenda.signal!(@remembered_guest_viewers || guest_viewer_ids, destroyed_item_ids: destroyed_item_ids)
   end
 
   private
@@ -1138,7 +1223,7 @@ class AgendaItem < ApplicationRecord
     # Someone who could see the old agenda and can't see the new one would
     # otherwise keep it: their delta only returns items they can still see,
     # so nothing ever says this one left. Told to drop it, like a destroy.
-    lost = viewer_ids(old_agenda) - viewer_ids(agenda)
+    lost = viewer_ids(old_agenda) - viewer_ids(agenda) - invitations.pluck(:user_id)
     Agenda.broadcast_changes!([old_agenda], destroyed_item_ids: [display_id], only_user_ids: lost) if lost.any?
   end
 
@@ -1163,7 +1248,7 @@ class AgendaItem < ApplicationRecord
     # payload — see broadcast_agenda_change!. On create the old value is nil.
     return if saved_changes[:agenda_id]&.first.present?
 
-    agenda.broadcast!
+    broadcast!
   end
 
   # The delta endpoint is upsert-only, so a destroyed row can only reach an
@@ -1172,7 +1257,11 @@ class AgendaItem < ApplicationRecord
   def broadcast_agenda_removal
     return if Thread.current[::GoogleCalendar::Sync::SUPPRESS_KEY]
 
-    agenda.broadcast!(destroyed_item_ids: [display_id])
+    broadcast!(destroyed_item_ids: [display_id])
+  end
+
+  def remember_guest_viewers
+    @remembered_guest_viewers = guest_viewer_ids
   end
 
   # The calendar itself is going away, not this one item. Every destroy-time

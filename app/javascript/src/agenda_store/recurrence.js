@@ -148,6 +148,8 @@ function buildPhantom(schedule, dateISO, { localEpoch, agenda }) {
     "agenda-id":             schedule.agenda_id,
     "agenda-name":           agenda ? agenda.name : "",
     "agenda-color":          agenda ? agenda.color : "",
+    "inks":                  agenda?.inks || "",
+    "check-ink":             schedule.check_ink || "",
     "agenda-source":         agenda ? agenda.source : "",
     "all-day":               !!schedule.all_day,
     // `end-date` is the INCLUSIVE last-day-midnight epoch (mirrors
@@ -194,6 +196,7 @@ function buildPhantom(schedule, dateISO, { localEpoch, agenda }) {
     "organizer":             "null",
     "self-response":         "",
     "member-invite":         false,
+    "status":                "confirmed",
   };
   return {
     id:                    id,

@@ -1,0 +1,151 @@
+// The "Remind me" picker (agenda_items/_reminder_field): a line for each
+// reminder, with a list of set times and a box for any other, read the same way
+// as every duration box on the site. The first line can also be their default,
+// or none, which stand alone.
+//
+//   const field = bindReminderField(el, { onChange: (minutes) => {} });
+//   field.set({ minutes: [30, 1440], own: true })  // own: false shows it as their default
+//   field.value()                                  // a list, empty for none, or "default"
+import { parseDurationMinutes, formatDurationHint } from "../support/parse_duration";
+
+// The longest the server takes (AgendaReminder::MAX_MINUTES).
+const MOST_MINUTES = 4 * 7 * 24 * 60;
+const DAYS = /(\d+(?:\.\d+)?)\s*(?:days|day|d)(?![a-z])/i;
+
+export function reminderMinutes(text) {
+  const days = DAYS.exec(text);
+  const rest = parseDurationMinutes(String(text).replace(DAYS, " "));
+  if (!days && rest == null) return null;
+  return Math.min(Math.round(Number(days?.[1] || 0) * 1440) + (rest || 0), MOST_MINUTES);
+}
+
+function labelFor(minutes) {
+  if (minutes === 0) return "when it starts";
+  if (minutes % 1440 === 0) return `${minutes / 1440} day${minutes === 1440 ? "" : "s"} before`;
+  if (minutes % 60 === 0) return `${minutes / 60} hour${minutes === 60 ? "" : "s"} before`;
+  if (minutes > 60) return `${Math.floor(minutes / 60)}h ${minutes % 60}m before`;
+  return `${minutes} minute${minutes === 1 ? "" : "s"} before`;
+}
+
+export function reminderLabel(minutes) {
+  return minutes.map(labelFor).join(", ") || "none";
+}
+
+// What "Add another" starts on: the first of these not already there.
+const NEXT = [30, 60, 1440, 10, 0, 120, 2880, 15, 5];
+
+export function bindReminderField(root, { onChange, defaultMinutes } = {}) {
+  const field = root?.querySelector("[data-reminder-field]");
+  if (!field) return null;
+  const lines = field.querySelector("[data-reminder-lines]");
+  const add = field.querySelector("[data-reminder-add]");
+  const template = field.querySelector("template[data-reminder-line]");
+  const most = Number(field.dataset.most);
+  let shown = null;
+
+  const all = () => Array.from(lines.children);
+  const selectOf = (line) => line.querySelector("[data-reminder-select]");
+  const typedOf = (line) => line.querySelector("[data-reminder-typed]");
+
+  function minutesOf(line) {
+    const picked = selectOf(line).value;
+    return picked === "custom" ? reminderMinutes(typedOf(line).value) : Number(picked);
+  }
+
+  function value() {
+    const first = selectOf(all()[0]).value;
+    if (first === "default") return "default";
+    if (first === "none") return [];
+    const minutes = all().map(minutesOf).filter((ahead) => ahead != null);
+    // Only an "Other" with nothing typed yet: still what it was.
+    if (!minutes.length) return shown.own ? shown.minutes : "default";
+    return Array.from(new Set(minutes)).sort((a, b) => a - b);
+  }
+
+  // The first line alone can be the default or none, and only a line with others can be removed.
+  function tidy() {
+    const drawn = all();
+    const alone = ["default", "none"].includes(selectOf(drawn[0]).value);
+    drawn.forEach((line) => {
+      selectOf(line).querySelectorAll("[data-first-only]").forEach((option) => {
+        option.hidden = option.disabled = drawn.length > 1;
+      });
+      line.querySelector("[data-reminder-remove]").hidden = drawn.length < 2;
+    });
+    add.hidden = drawn.length >= most || (alone && selectOf(drawn[0]).value === "none");
+  }
+
+  function hint(line) {
+    const minutes = reminderMinutes(typedOf(line).value);
+    line.querySelector("[data-reminder-hint]").textContent = minutes == null ? "" : `${formatDurationHint(minutes)} before`;
+  }
+
+  function changed() {
+    tidy();
+    onChange?.(value());
+  }
+
+  // `pick` is minutes, "default" or "none".
+  function draw(pick) {
+    const line = template.content.firstElementChild.cloneNode(true);
+    const select = selectOf(line);
+    const typed = typedOf(line);
+    const other = line.querySelector("[data-reminder-other]");
+    const byDefault = select.querySelector('option[value="default"]');
+    if (byDefault && defaultMinutes) byDefault.textContent = `Default (${reminderLabel(defaultMinutes())})`;
+    const listed = Array.from(select.options).some((option) => option.value === String(pick));
+    select.value = listed ? String(pick) : "custom";
+    other.classList.toggle("hidden", listed);
+    if (!listed) typed.value = labelFor(pick).replace(" before", "");
+    hint(line);
+
+    select.addEventListener("change", () => {
+      const custom = select.value === "custom";
+      other.classList.toggle("hidden", !custom);
+      if (custom) {
+        typed.value = "";
+        hint(line);
+        tidy();
+        typed.focus();
+        return;
+      }
+      changed();
+    });
+    typed.addEventListener("input", () => hint(line));
+    typed.addEventListener("change", () => { if (minutesOf(line) != null) changed(); });
+    typed.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !onChange) return;
+      event.preventDefault();
+      typed.blur();
+    });
+    line.querySelector("[data-reminder-remove]").addEventListener("click", () => {
+      line.remove();
+      changed();
+    });
+    return line;
+  }
+
+  add.addEventListener("click", () => {
+    let minutes = value();
+    // Adding to the default makes the event's own out of it.
+    if (minutes === "default") {
+      minutes = defaultMinutes?.() || [];
+      lines.replaceChildren(...minutes.map(draw));
+    }
+    lines.append(draw(NEXT.find((ahead) => !minutes.includes(ahead))));
+    changed();
+  });
+
+  return {
+    value,
+    set({ minutes, own }) {
+      const next = { minutes, own: !!own };
+      // Drawing the same thing again would close the box someone is typing in.
+      if (lines.children.length && field.contains(document.activeElement) && JSON.stringify(next) === JSON.stringify(shown)) return;
+      shown = next;
+      const picks = own || !template.content.querySelector('option[value="default"]') ? minutes : ["default"];
+      lines.replaceChildren(...(picks.length ? picks : ["none"]).map(draw));
+      tidy();
+    },
+  };
+}

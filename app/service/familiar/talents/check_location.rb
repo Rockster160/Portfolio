@@ -5,10 +5,10 @@
 # coordinate-matched, for a long time - and the first half did not, so
 # the only way to know where somebody was had been to wait for them to move.
 #
-# It reads LocationCache, which is what the phone's geofence, the car's
-# Bluetooth and TeslaTelemetry all write to, and which TravelResolver and
-# ScheduleCondition already read. No new source, no polling, nothing asked of
-# the phone: a position is a thing the app is told, not a thing it fetches.
+# It reads LocationCache, which the phone's positions write to and which
+# TravelResolver and ScheduleCondition already read. No new source, no polling,
+# nothing asked of the phone: a position is a thing the app is told, not a
+# thing it fetches.
 #
 # OWNER_ONLY through `feature: :location`, because LocationCache is User.me's
 # and there is no per-user one - an ungated version of this would answer
@@ -71,7 +71,7 @@ Familiar::Talents.register(
     answer = {
       where:       (last[:name] || last["name"]).presence || ::LocationCache.current_location_name(coord),
       at_home:     ::LocationCache.at_home?(coord),
-      driving:     ::LocationCache.driving?,
+      driving:     ::TeslaTelemetry.carrying?(ctx.user),
       reported:    (Familiar::Clock.day_at(seen, zone: ctx.user.timezone) if seen),
       # A NUMBER rather than a phrase, because the judgement the description
       # asks for - is this fresh enough to state as a fact - is one the model

@@ -294,7 +294,7 @@
     // gutter-style CSS instead.
     const hiddenAgendaIds = new Set((window.__agendaHiddenAgendaIds?.() || []).map(String));
     if (hiddenAgendaIds.size > 0) {
-      sectionItems = sectionItems.filter((it) => !hiddenAgendaIds.has(String(it.agenda_id)));
+      sectionItems = sectionItems.filter((it) => !hiddenAgendaIds.has(window.__agendaCalendarKey(it.agenda_id)));
     }
 
     // Leave-for markers: a drive whose departure crosses back onto an earlier
@@ -311,7 +311,7 @@
       let carryItems = coversToday ? carryOver(materializedItems, todayISO) : [];
       // Same agenda-toggle pre-filter as the day sections.
       if (hiddenAgendaIds.size > 0) {
-        carryItems = carryItems.filter((it) => !hiddenAgendaIds.has(String(it.agenda_id)));
+        carryItems = carryItems.filter((it) => !hiddenAgendaIds.has(window.__agendaCalendarKey(it.agenda_id)));
       }
       paintCarry(carrySection, carryItems);
     }

@@ -51,11 +51,6 @@ body.agenda-cal-body {
   // The shading at a day column's edges only reads on the dark theme.
   --cal-edge:        transparent;
   --cal-edge-strong: transparent;
-  // Event text is the calendar's color pulled toward the page's ink.
-  --cal-ink:         black;
-  --cal-ink-share:   62%;
-  --cal-ink-quiet:   55%;
-  --cal-ink-lightness: 0.4;
   --cal-select-text: #{$base-blue};
 }
 
@@ -69,10 +64,6 @@ html.dark-mode .agenda-list-pane {
   --cal-well:        rgba(0, 0, 0, 0.15);
   --cal-edge:        rgba(255, 255, 255, 0.02);
   --cal-edge-strong: rgba(255, 255, 255, 0.04);
-  --cal-ink:         white;
-  --cal-ink-share:   30%;
-  --cal-ink-quiet:   25%;
-  --cal-ink-lightness: 0.88;
   --cal-select-text: #FFF;
 }
 
@@ -455,7 +446,7 @@ body.agenda-app-body {
   height: 17px;
   background: var(--agenda-color, #888) !important;
   background-image: none !important;
-  color: #FFF !important;
+  @include ink-on-fill;
   border: 0 !important;
   border-radius: 3px !important;
   padding: 0 6px !important;
@@ -621,7 +612,7 @@ body.agenda-app-body {
 
   &.is-all-day {
     background: var(--agenda-color) !important;
-    color: #FFF !important;
+    @include ink-on-fill;
     padding-left: 6px !important;
     padding-right: 6px !important;
     font-weight: 600 !important;
@@ -875,7 +866,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   padding: 0 6px;
   font-size: 11px;
   font-weight: 600;
-  color: #FFF;
+  @include ink-on-fill;
   border-radius: 3px;
   // `!important` keeps the global `button:hover` / `:active` blue from
   // repainting the chip, which on a touch screen sticks after a tap.
@@ -1107,7 +1098,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
 
   background: color-mix(in srgb, var(--agenda-color, #888) 28%, transparent) !important;
   background-image: none !important;
-  color: color-mix(in oklab, var(--agenda-color, #888) var(--cal-ink-share), var(--cal-ink)) !important;
+  @include ink-on-tint;
 
   font-family: inherit !important;
   font-size: 10px !important;
@@ -1234,7 +1225,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     // Faded text (was inherited from the parent opacity). Tuned lower
     // than before so the label sits quietly against the stripes and
     // doesn't compete with the tile's title.
-    color: color-mix(in oklab, var(--agenda-color, #888) var(--cal-ink-quiet), var(--cal-ink));
+    color: var(--ink-tint);
 
     // Chained leg — the travel here goes from the previous event's
     // location, not from Home. Stripe runs the other way + slightly
@@ -1327,7 +1318,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     letter-spacing: 0.02em;
     // Toned down — quieter than the title, still legible against the
     // striped band.
-    color: color-mix(in oklab, var(--agenda-color, #888) var(--cal-ink-quiet), var(--cal-ink));
+    color: var(--ink-tint);
     opacity: 0.75;
     white-space: nowrap;
     overflow: hidden;
@@ -1510,15 +1501,6 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   }
 }
 
-// Browsers with CSS Color Level 5 (relative color syntax) get the
-// dynamic lightness adjustment; older browsers fall back to the
-// `color-mix` rule above.
-@supports (color: oklch(from black 0.5 0 0)) {
-  .cal-week-event {
-    color: oklch(from var(--agenda-color, #888) var(--cal-ink-lightness) c h) !important;
-  }
-}
-
 // Drag ghost — clone of the event that follows the cursor (position:
 // fixed, set inline in JS). Slight tilt + heavier shadow so it reads
 // as "lifted off the grid". `pointer-events: none` so it never
@@ -1646,14 +1628,15 @@ body.cal-event-drag-blocked * {
 // even while it is still the selection.
 .cal-week-event {
   &.is-selected {
-    background: color-mix(in srgb, var(--agenda-color, #888) 80%, transparent) !important;
-    color: #FFF !important;
+    background: var(--agenda-color, #888) !important;
+    @include ink-on-fill;
     outline: 1.5px solid rgba(255, 255, 255, 0.85);
     outline-offset: -1.5px;
     z-index: 5;
   }
   &.is-cut {
     opacity: 0.5;
+    @include ink-on-tint;
     background: transparent !important;
     outline: 1.5px dashed var(--agenda-color, #888);
     outline-offset: -1.5px;
@@ -1672,8 +1655,8 @@ body.cal-event-drag-blocked * {
   }
   &.is-cut {
     opacity: 0.55;
+    @include ink-on-tint;
     background: transparent !important;
-    color: var(--agenda-color, #888);
     outline: 1.5px dashed var(--agenda-color, #888);
     outline-offset: -1.5px;
   }
@@ -1932,7 +1915,7 @@ body.cal-event-drag-blocked * {
       // alphas per-event. Falls back gracefully where unsupported (~all
       // recent mobile browsers support color-mix).
       background: color-mix(in srgb, var(--agenda-color, #888) 22%, transparent) !important;
-      color: var(--agenda-color, #FFF) !important;
+      @include ink-on-tint;
       font-size: 10.5px !important;
       font-weight: 600 !important;
       line-height: 1.25;
@@ -1952,8 +1935,8 @@ body.cal-event-drag-blocked * {
       // All-day timed item (rare path); keep the solid fill so it
       // reads as a banner, matching the multi-day banners above.
       &.is-all-day {
-        color: #FFF !important;
         background: var(--agenda-color, #888) !important;
+        @include ink-on-fill;
       }
     }
 
@@ -1962,7 +1945,7 @@ body.cal-event-drag-blocked * {
     // background to the tinted variant.
     .cal-month-banner {
       background: color-mix(in srgb, var(--agenda-color, #888) 28%, transparent) !important;
-      color: var(--agenda-color, #FFF) !important;
+      @include ink-on-tint;
       border-radius: 4px !important;
       height: 16px;
       line-height: 16px;
@@ -2018,7 +2001,8 @@ body.cal-event-drag-blocked * {
 // =================== Waiting on your answer ===================
 // Any calendar block whose self responseStatus is `needsAction`: an
 // invite from Google, a mailed one, or someone on a shared calendar
-// asking. Striped and outlined in the answer color with a dot in the
+// asking. An event marked tentative takes the same outline, without the
+// dot, which is for something they have to answer. Striped and outlined in the answer color with a dot in the
 // corner, so an event still pending can't be mistaken for one agreed.
 // CSS-only; reads off the data-self-response attr copied from the seed
 // onto each rendered block. The attribute selectors outrank the blocks'
@@ -2027,7 +2011,12 @@ body.cal-event-drag-blocked * {
 .cal-month-item[data-self-response="needsAction"],
 .cal-item[data-self-response="needsAction"],
 .cal-week-allday-chip[data-self-response="needsAction"],
-.cal-month-banner[data-self-response="needsAction"] {
+.cal-month-banner[data-self-response="needsAction"],
+.cal-week-event[data-status="tentative"],
+.cal-month-item[data-status="tentative"],
+.cal-item[data-status="tentative"],
+.cal-week-allday-chip[data-status="tentative"],
+.cal-month-banner[data-status="tentative"] {
   position: relative;
   background-image: repeating-linear-gradient(
     135deg,

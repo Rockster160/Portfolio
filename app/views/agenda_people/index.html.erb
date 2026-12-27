@@ -16,18 +16,22 @@
 
     <% if @can_manage %>
       <h2 class="panel-section-title">Add someone</h2>
-      <form class="panel-card" data-people-add autocomplete="off">
+      <form data-people-add autocomplete="off">
         <div class="panel-settings">
-          <div class="panel-setting-label">Who<%= render "app_devices/info", label: "Who", text: "Search your contacts and pick one, or type an email or username. Someone new gets an email with a link to make their account, already on #{@agenda.name}, and the link to the iPhone app. Someone with an account gets a notification instead, and the calendar shows for them once they accept it in their Agenda settings." %></div>
-          <%# agenda_people.js puts the contact search here. %>
-          <div data-people-who></div>
-          <div class="panel-setting-label panel-gap">What they can do<%= render "app_devices/info", label: "What they can do", text: "Can add and change: make events, change them and ask the others to them. Can only look: sees the calendar and answers what they're asked to. Co-owner: everything, and adding and removing people." %></div>
-          <select name="permission" aria-label="What they can do">
-            <% AgendaPeopleHelper::PERMISSION_LABELS.each do |value, label| %>
-              <option value="<%= value %>" <%= "selected" if value == :editor %>><%= label %></option>
-            <% end %>
-          </select>
-          <div class="panel-gap" data-people-add-notice></div>
+          <div>
+            <div class="panel-setting-label">Who<%= render "app_devices/info", label: "Who", text: "Search your contacts and pick one, or type an email or username. Someone new gets an email with a link to make their account, already on #{@agenda.name}, and the link to the iPhone app. Someone with an account gets a notification instead, and the calendar shows for them once they accept it in their Agenda settings." %></div>
+            <%# agenda_people.js puts the contact search here. %>
+            <div data-people-who></div>
+          </div>
+          <div>
+            <div class="panel-setting-label">What they can do<%= render "app_devices/info", label: "What they can do", text: "Can add and change: make events, change them and ask the others to them. Can only look: sees the calendar and answers what they're asked to. Co-owner: also adds people and shares the sign-up link. Only the owner can remove people, choose co-owners or make someone else the owner." %></div>
+            <select name="permission" aria-label="What they can do">
+              <% permission_choices(@agenda).each do |value, label| %>
+                <option value="<%= value %>" <%= "selected" if value == :editor %>><%= label %></option>
+              <% end %>
+            </select>
+          </div>
+          <div data-people-add-notice></div>
           <button type="submit" class="panel-btn panel-btn-primary panel-btn-block">Add</button>
         </div>
       </form>

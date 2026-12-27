@@ -4,7 +4,7 @@
     <header class="panel-topbar">
       <h1>Join <%= @agenda.name %></h1>
     </header>
-    <p class="panel-static panel-gap">Shared by <%= @agenda.user.username.presence || "its owner" %></p>
+    <p class="panel-static panel-gap">Shared by <%= PersonNames.for(@agenda.user, viewer: current_user) %></p>
 
     <% if current_user.present? && !current_user.guest? %>
       <%= button_to "Join as #{current_user.username}", join_calendar_link_path(token: params[:token]),

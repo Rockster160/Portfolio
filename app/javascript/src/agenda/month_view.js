@@ -79,7 +79,7 @@
         // handles those as banners, so we skip them entirely here.
         return;
       }
-      if (hiddenAgendaIds.has(String(item.agenda_id))) return;
+      if (hiddenAgendaIds.has(window.__agendaCalendarKey(item.agenda_id))) return;
       const dateISO = epochToISO(item.start_at);
       if (!buckets.has(dateISO)) buckets.set(dateISO, []);
       buckets.get(dateISO).push(item);
@@ -158,6 +158,7 @@
     const agendaColor = attrs["agenda-color"] || "";
     if (btn.style.getPropertyValue("--item-color") !== color) btn.style.setProperty("--item-color", color);
     if (btn.style.getPropertyValue("--agenda-color") !== agendaColor) btn.style.setProperty("--agenda-color", agendaColor);
+    window.AgendaInk?.paint(btn, attrs.inks, attrs["check-ink"]);
 
     // Re-hydrate the time label after patching — the MutationObserver
     // in agenda.js only fires on added nodes, so an in-place attribute
@@ -175,6 +176,7 @@
     }
     const nameSpan = btn.querySelector(".cal-month-item-name");
     if (nameSpan && nameSpan.textContent !== (attrs.name || "")) nameSpan.textContent = attrs.name || "";
+    window.AgendaAttendance?.patch(btn, attrs);
 
     // Travel block toggle (same structural rules as list_view's variant).
     const travelMin = Number(attrs["travel-minutes"]) || 0;
@@ -224,6 +226,7 @@
     btn.setAttribute("data-all-day", "false");
     btn.style.setProperty("--item-color", attrs.color || "");
     btn.style.setProperty("--agenda-color", attrs["agenda-color"] || "");
+    window.AgendaInk?.paint(btn, attrs.inks, attrs["check-ink"]);
 
     const dot = document.createElement("span");
     dot.className = "cal-month-item-dot";
@@ -241,6 +244,7 @@
     nameSpan.className = "cal-month-item-name";
     nameSpan.textContent = attrs.name || "";
     btn.appendChild(nameSpan);
+    window.AgendaAttendance?.patch(btn, attrs);
 
     const travelMin = Number(attrs["travel-minutes"]) || 0;
     const arriveMin = ["none", "call"].includes(attrs["travel-by"]) ? 0 : (Number(attrs["arrive-early-minutes"]) || 0);

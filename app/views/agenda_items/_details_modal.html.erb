@@ -13,7 +13,19 @@
       <span data-agenda-name-target></span>
     </div>
     <h2 class="agenda-details-name" data-name-target></h2>
+    <div class="agenda-details-tentative hidden" data-tentative-row>
+      <span class="agenda-details-tentative-tag">Tentative</span>
+      <button type="button" class="af-btn af-btn-secondary" data-set-status="confirmed">Finalize</button>
+    </div>
     <div class="agenda-details-row" data-when-target></div>
+    <div class="agenda-details-rsvp hidden" data-rsvp-row>
+      <h4 data-rsvp-heading>Are you going?</h4>
+      <div class="agenda-details-rsvp-buttons">
+        <% { accepted: :check, tentative: :question, declined: :times }.each do |status, icon| %>
+          <button type="button" class="af-btn rsvp-btn rsvp-<%= status %>" data-rsvp-action="<%= status %>"><i class="fa fa-<%= icon %>"></i> <%= AgendaInvitation::ANSWER_LABELS[status] %></button>
+        <% end %>
+      </div>
+    </div>
     <div class="agenda-details-row hidden agenda-details-loc" data-loc-row>
       <i class="fa fa-map-marker"></i>
       <div class="agenda-details-loc-stack">
@@ -37,15 +49,6 @@
     <div class="agenda-details-row hidden" data-recurring-row>
       <i class="fa fa-refresh"></i> <span data-recurring-target></span>
     </div>
-    <div class="agenda-details-rsvp hidden" data-rsvp-row>
-      <h4>Your answer</h4>
-      <div class="agenda-details-rsvp-buttons">
-        <% { accepted: :check, tentative: :question, declined: :times }.each do |status, icon| %>
-          <button type="button" class="af-btn rsvp-btn rsvp-<%= status %>" data-rsvp-action="<%= status %>"><i class="fa fa-<%= icon %>"></i> <%= AgendaInvitation::ANSWER_LABELS[status] %></button>
-        <% end %>
-      </div>
-      <p class="agenda-details-rsvp-feedback hidden" data-rsvp-feedback></p>
-    </div>
     <div class="agenda-details-attendees hidden" data-attendees-row
          data-status-labels="<%= AgendaInvitation::STATUS_LABELS.to_json %>">
       <h4 data-attendees-heading>Guests</h4>
@@ -56,11 +59,11 @@
         <span data-invites-heading>Invite</span>
         <%= render "app_devices/info",
           label: "inviting",
-          text:  "Each person invited gets a notification and answers from it. × takes the invite back." %>
+          text:  "Each person invited gets a notification and answers from it. They don't have to be on the calendar: the event shows on theirs, and they can't change it. × takes the invite back." %>
       </h4>
       <ul class="agenda-details-attendee-list" data-invited-list></ul>
+      <div data-invites-picker></div>
       <div class="agenda-details-invite-chips" data-invites-list></div>
-      <p class="agenda-details-invite-feedback hidden" data-invites-feedback></p>
     </div>
     <%# Guests come from the site's contacts, which the Agenda app has no page for. %>
     <% unless agenda_app? %>
@@ -75,13 +78,21 @@
         <button type="button" class="agenda-details-guest-open hidden" data-guests-open title="Add guests from your contacts">
           <i class="fa fa-user-plus"></i> Guest list
         </button>
-        <form class="agenda-details-guest-add hidden" data-guests-add autocomplete="off">
-          <input type="text" list="agenda-guest-contacts" placeholder="Add a contact" data-guests-name>
-          <datalist id="agenda-guest-contacts" data-guests-contacts></datalist>
-        </form>
-        <p class="agenda-details-guest-feedback hidden" data-guests-feedback></p>
+        <div class="agenda-details-guest-add hidden" data-guests-add></div>
       </div>
     <% end %>
+    <div class="agenda-details-reminder hidden" data-reminder-row>
+      <h4 class="agenda-details-heading">
+        <span>Remind me</span>
+        <%= render "app_devices/info",
+          label: "reminders",
+          text:  "Only yours: everyone else on the event keeps their own. The default is in Settings, under Account." %>
+      </h4>
+      <%= render "agenda_items/reminder_field", label: "Remind me" %>
+      <label class="agenda-details-reminder-series hidden" data-reminder-series>
+        <input type="checkbox"> Every time it repeats
+      </label>
+    </div>
     <div class="agenda-details-notes hidden" data-notes-row>
       <h4>Notes</h4>
       <p data-notes-target></p>
@@ -89,6 +100,7 @@
     <div class="agenda-details-foot">
       <button type="button" class="af-btn af-btn-secondary" data-dismiss="#agenda-item-details">Close</button>
       <a class="af-btn af-btn-secondary hidden" data-go-to-date href="#">Go to date</a>
+      <button type="button" class="af-btn af-btn-secondary hidden" data-set-status="tentative">Mark tentative</button>
       <button type="button" class="af-btn af-btn-secondary hidden" data-follow-up-from-details>Follow up</button>
       <button type="button" class="af-btn af-btn-primary hidden" data-edit-from-details>Edit</button>
     </div>

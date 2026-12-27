@@ -807,7 +807,7 @@ class WebhooksController < ApplicationController
     user = User.find_by(id: params[:user_id].presence || User.me.id)
     return head :not_found if user.blank?
 
-    scope = AgendaItem.where(agenda_id: user.accessible_agendas.select(:id))
+    scope = user.accessible_agenda_items
     label = familiar_agenda_scope(scope, user, params[:range], params[:q])
     return render json: { error: :"unknown range" }, status: :bad_request if label.nil?
 

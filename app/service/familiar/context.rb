@@ -363,7 +363,7 @@ module Familiar
         # one-off is just gone and stays out.
         # A chore's calendar entry is left to the chores, which the briefing
         # reads by their own rules.
-        scope = AgendaItem.where(agenda_id: sources.keys, chore_id: nil)
+        scope = Familiar::AgendaSearch.on_theirs(user, sources).where(chore_id: nil)
           .where("status != ? OR agenda_schedule_id IS NOT NULL", AgendaItem.statuses[:cancelled])
           .where(start_at: day_start.utc...day_end.utc)
           .includes(:agenda, :agenda_schedule, guests: :contact)
@@ -436,7 +436,7 @@ module Familiar
         day_start = Familiar::Day.at(user, hour: 0, now: now)
         cancelled = AgendaItem.statuses[:cancelled]
 
-        scope = AgendaItem.where(agenda_id: sources.keys, chore_id: nil)
+        scope = Familiar::AgendaSearch.on_theirs(user, sources).where(chore_id: nil)
           .where(start_at: (day_start + 1.day).utc...(day_start + UPCOMING_WEEK_WINDOW).utc)
           .where("status != ? OR agenda_schedule_id IS NOT NULL", cancelled)
           .includes(:agenda, :agenda_schedule, guests: :contact)

@@ -19,7 +19,7 @@ class AgendaNotifyOthersWorker
     source.agenda.access_users.where.not(id: actor.id).find_each { |recipient|
       url = day_url(source, recipient)
       payload = {
-        title: "#{actor.username} #{verb} #{source.name}",
+        title: "#{PersonNames.for(actor, viewer: recipient)} #{verb} #{source.name}",
         body:  when_and_where(source, recipient),
         icon:  ICON,
         tag:   "agenda-change-#{source_type}-#{source.id}",
@@ -62,13 +62,9 @@ class AgendaNotifyOthersWorker
   end
 
   def day_url(source, recipient)
-    date = (
-      if source.is_a?(AgendaSchedule)
-        source.starts_on
-      else
-        source.start_at.in_time_zone(recipient.timezone).to_date
-      end
-    )
+    return AgendaItemUrl.for(source, recipient) if source.is_a?(AgendaItem)
+
+    date = source.starts_on
     date ? "/agenda?date=#{date.iso8601}" : "/agenda"
   end
 end

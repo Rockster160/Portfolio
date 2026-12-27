@@ -14,8 +14,15 @@ module AgendaPeopleHelper
     failed:       "Couldn't add them to TestFlight",
   }.freeze
 
+  # What the person looking can choose for someone: co-owners are the owner's to choose.
+  def permission_choices(agenda)
+    return PERMISSION_LABELS if AgendaMembers.owner?(agenda, current_user)
+
+    PERMISSION_LABELS.except(:owner)
+  end
+
   def person_name(user)
-    user.username.presence || user.email.presence || "Someone"
+    PersonNames.for(user, viewer: current_user)
   end
 
   # Where someone stands, one short phrase each: their account, then the app.

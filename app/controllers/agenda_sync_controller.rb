@@ -31,6 +31,7 @@ class AgendaSyncController < ApplicationController
       window:                { from: window_start.iso8601, to: nil },
       history_from:          history_from&.iso8601,
       agendas:               serialized_agendas,
+      people:                known_people,
       preferences:           AgendaPreference.for(current_user).serialize_for_client,
       notification_settings: serialized_notification_settings,
       schedules:             serialized_schedules(active_from: window_start),
@@ -55,6 +56,7 @@ class AgendaSyncController < ApplicationController
       timezone:  current_user.timezone,
       since:     since.iso8601,
       agendas:   serialized_agendas, # cheap; broadcast misses are rare but real
+      people:    known_people,
       schedules: serialized_schedules(updated_since: since),
       items:     serialized_items_since(since),
     }
@@ -111,6 +113,7 @@ class AgendaSyncController < ApplicationController
         id:                   a.id,
         name:                 a.name,
         color:                a.color,
+        inks:                 AgendaInk.for(a.color),
         slug:                 a.parameterized_name,
         source:               a.source,
         sort_order:           a.sort_order,
@@ -123,23 +126,22 @@ class AgendaSyncController < ApplicationController
 
   # Everyone else who can see a shared calendar: who an event on it can ask.
   def members_of(agenda)
-    agenda.access_users.where.not(id: current_user.id).order(:username).map { |user|
-      { id: user.id, name: user.username.presence || user.email.to_s }
+    named(agenda.access_users.where.not(id: current_user.id))
+  end
+
+  # Who else an event can ask, whether or not they're on its calendar.
+  def known_people = named(current_user.known_people)
+
+  # `username` is there for the invite search to match on as well as the name.
+  def named(users)
+    people = users.map { |user|
+      { id: user.id, name: PersonNames.for(user, viewer: current_user), username: user.username }
     }
+    people.sort_by { |person| person[:name].downcase }
   end
 
   def serialized_notification_settings
-    AgendaNotificationSetting.where(user_id: current_user.id).map { |s|
-      {
-        agenda_id:                   s.agenda_id,
-        notify_task_oneoff:          s.notify_task_oneoff,
-        notify_task_recurring:       s.notify_task_recurring,
-        notify_event_oneoff:         s.notify_event_oneoff,
-        notify_event_recurring:      s.notify_event_recurring,
-        notify_invocation_oneoff:    s.notify_invocation_oneoff,
-        notify_invocation_recurring: s.notify_invocation_recurring,
-      }
-    }
+    AgendaNotificationSetting.where(user_id: current_user.id).map(&:serialize_for_client)
   end
 
   # Three modes:

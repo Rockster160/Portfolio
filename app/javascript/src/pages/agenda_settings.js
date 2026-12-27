@@ -1,4 +1,5 @@
 import { onAgendaScreen } from "../agenda/screens"
+import { bindReminderField } from "../agenda/reminder_field"
 
 // Agenda's settings pages: a calendar's name and color, and the account's
 // email and appearance. Each saves as it changes, greyed out until the server answers, and a
@@ -32,6 +33,30 @@ onAgendaScreen("[data-agenda-sign-out]", function(form) {
     evt.preventDefault()
     FamiliarApp.call("signOut")
   })
+})
+
+// Through the calendar's own queue, so it's there with no connection and events show it at once.
+onAgendaScreen("[data-agenda-default-reminder]", function(el) {
+  const store = window.AgendaStore
+  const queue = window.AgendaMutationQueue
+  const drawn = el.dataset.minutes
+  const field = bindReminderField(el, {
+    onChange: function(minutes) {
+      store.setPreferences({ ...store.getPreferences(), default_reminder_minutes: minutes })
+      queue.enqueue({
+        kind:      "preferences",
+        url:       "/agenda_preference",
+        method:    "PATCH",
+        target_id: "preferences",
+        dedup_key: "preferences:reminder",
+        body:      { agenda_preference: { default_reminder_minutes: minutes } },
+      })
+      queue.flush()
+    },
+  })
+  const kept = queue.hasPendingFor("preferences") ? store.getPreferences()?.default_reminder_minutes : undefined
+  const minutes = kept === undefined ? JSON.parse(drawn) : kept
+  field.set({ minutes: minutes, own: true })
 })
 
 onAgendaScreen("[data-agenda-settings]", function(page) {

@@ -1,4 +1,5 @@
-# Pushes due tasks/events (and opted-in invocations) to every accessing user.
+# Pushes due tasks/events (and opted-in invocations) to everyone they're in front of, and
+# the reminders people asked to have earlier (AgendaReminders).
 # Pairs with FireDueAgendaInvocationsWorker which fires the invocation Arcana/Incantation
 # actions; this also invokes :agenda_event lifecycle scopes (action::started
 # at start_at, action::ended at end_at) so spells can react to events
@@ -52,14 +53,23 @@ class SendDueAgendaNotificationsWorker
       .find_each { |item| fire_ended!(item) }
 
     materialize_due_phantoms!(now: now, cutoff: cutoff)
+    remind_early!(now: now)
+  end
+
+  def remind_early!(now:)
+    AgendaReminders.new(now: now).claim_due.each { |reminder|
+      payload = build_payload(reminder.item, reminder.user, early: true)
+      ::WebPushNotifications.send_to(reminder.user, payload, channel: :agenda)
+    }
+    AgendaReminderDelivery.prune!
+  rescue StandardError => e
+    Rails.logger.error("[SendDueAgendaNotificationsWorker] early reminders #{e.class}: #{e.message}")
+    raise unless Rails.env.production?
   end
 
   def notify_for(item)
-    agenda = item.agenda
-    said_no = item.invitations.declined.pluck(:user_id)
-    agenda.access_users.where.not(id: said_no).find_each do |user|
-      setting = AgendaNotificationSetting.for(user, agenda)
-      next unless setting.notify_for?(item)
+    item.viewers.find_each do |user|
+      next unless AgendaReminders.at_start?(user, item)
 
       ::WebPushNotifications.send_to(user, build_payload(item, user), channel: :agenda)
     end
@@ -117,17 +127,27 @@ class SendDueAgendaNotificationsWorker
     end
   end
 
-  def build_payload(item, _user)
-    zone = item.user.timezone
-    when_str = item.start_at.in_time_zone(zone).strftime("%-l:%M%P")
-    body_parts = [when_str]
+  def build_payload(item, user, early: false)
+    start = item.start_at.in_time_zone(user.timezone)
+    today = Time.current.in_time_zone(user.timezone).to_date
+    day = start.to_date
+    day_name = (
+      case (day - today).to_i
+      when 0 then nil
+      when 1 then "Tomorrow"
+      else day.strftime("%a %b %-d")
+      end
+    )
+    time = item.all_day? ? nil : start.strftime("%-l:%M%P")
+    body_parts = [[(day_name if early), time].compact.join(", ").presence || "Today"]
     body_parts << "@ #{item.location}" if item.location.present?
     {
       title: item.name.presence || item.kind.to_s.capitalize,
       body:  body_parts.join(" "),
       icon:  "/agenda_favicon/android-chrome-192x192.png",
-      tag:   "agenda-item-#{item.id}",
-      data:  { url: "/agenda" },
+      tag:   "agenda-item-#{item.display_id}",
+      url:   AgendaItemUrl.for(item, user),
+      data:  { url: AgendaItemUrl.for(item, user) },
     }
   end
 end

@@ -53,7 +53,7 @@ class SummonsSearch
       extras: ->(email) { { from: email.from_display } },
     ),
     agenda_items:      Source.new(
-      scope:  ->(user) { AgendaItem.where(agenda_id: user.accessible_agendas.select(:id)) },
+      scope:  ->(user) { user.accessible_agenda_items },
       order:  { start_at: :desc },
       title:  "{name}",
       detail: "{start_at}\n{location}",

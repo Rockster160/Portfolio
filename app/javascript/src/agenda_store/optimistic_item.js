@@ -20,6 +20,7 @@
 //     arrive_early_minutes,
 //     travel_by,           // "car" | "bike" | "walk" | "none" | "call"
 //     agenda_id, agenda_name, agenda_color, agenda_source,
+//     status,               // "tentative", or confirmed when left out
 //   }
 
 (function () {
@@ -39,7 +40,9 @@
     const agendaId     = minimal.agenda_id || "";
     const agendaName   = minimal.agenda_name || "";
     const agendaColor  = minimal.agenda_color || "";
+    const agenda       = window.AgendaStore?.getAgenda?.(agendaId);
     const agendaSource = minimal.agenda_source || "";
+    const status       = minimal.status || "confirmed";
 
     const presentation_attrs = {
       "item-id":               id,
@@ -53,6 +56,9 @@
       "agenda-id":             agendaId,
       "agenda-name":           agendaName,
       "agenda-color":          agendaColor,
+      "inks":                  agenda?.inks || "",
+      // Ticks sit on the event's own color, which only matches its calendar's here.
+      "check-ink":             color === agendaColor ? (agenda?.inks || "").split(" ")[0] : "",
       "agenda-source":         agendaSource,
       "all-day":               !!allDay,
       // `end-date` mirrors `AgendaItem#presentation_attrs` which emits the
@@ -86,6 +92,7 @@
       "organizer":             "null",
       "self-response":         "",
       "member-invite":         false,
+      "status":                status,
     };
 
     return {
@@ -104,7 +111,7 @@
       all_day:             allDay,
       arrive_early_minutes: arriveEarly,
       travel_by:           travelBy,
-      status:              "confirmed",
+      status:              status,
       phantom:             false,
       recurring:           false,
       detached:            false,

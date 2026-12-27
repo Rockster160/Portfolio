@@ -18,6 +18,8 @@
 //   * Recurring slot: badge present only when item is recurring.
 //   * Edit slot: pencil present only when editable.
 
+const Attendance = require("./attendance");
+
 function locationLooksLikeUrl(text) {
   return /^https?:\/\//i.test(String(text || "").trim());
 }
@@ -135,6 +137,7 @@ function applyStyleVars(node, attrs) {
   const agendaColor = attrs["agenda-color"] || "";
   node.style.setProperty("--item-color", color);
   node.style.setProperty("--agenda-color", agendaColor);
+  window.AgendaInk?.paint(node, attrs.inks, attrs["check-ink"]);
 }
 
 function fillTitle(node, item) {
@@ -218,6 +221,8 @@ function fillBody(node, attrs) {
     const locText = node.querySelector(".agenda-item-loc-text");
     if (locText) locText.textContent = location;
   }
+
+  Attendance.patch(node.querySelector(".agenda-item-text"), attrs);
 
   // Post-travel runs FIRST so an event with `to:` (post-travel only,
   // zero incoming) still gets its outgoing band hydrated even when the
@@ -406,6 +411,7 @@ function patchStyleVars(node, attrs) {
   if (node.style.getPropertyValue("--agenda-color") !== agendaColor) {
     node.style.setProperty("--agenda-color", agendaColor);
   }
+  window.AgendaInk?.paint(node, attrs.inks, attrs["check-ink"]);
 }
 
 function patchTitle(node, item) {
@@ -483,6 +489,8 @@ function patchBody(node, attrs) {
       locSpan.remove();
     }
   }
+
+  Attendance.patch(textWrap, attrs);
 
   // Travel block structural toggle.
   patchTravelBlock(node, attrs);

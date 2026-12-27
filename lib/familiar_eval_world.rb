@@ -478,6 +478,11 @@ class FamiliarEvalWorld
     reuse(Contact.where(user: user).where("name ILIKE ?", "priya").first) {
       Contact.create!(user: user, name: "Priya", notes: "Allergic to shellfish")
     }
+    return if Familiar::EventPeople.find(user, "Mara")
+
+    # Someone with an account of her own, who can be asked to an event.
+    mara = track(User.create!(username: "eval_mara", role: :guest, password: SecureRandom.hex(16)))
+    track(Contact.create!(user: user, name: "Mara", friend: mara))
   end
 
   def household

@@ -4,7 +4,7 @@
 
 const path = require("path");
 
-const { parseQuickAdd, extractDuration } = require(path.resolve(
+const { parseQuickAdd, extractDuration, repeatWords } = require(path.resolve(
   __dirname, "..", "..", "app", "javascript", "src", "agenda", "quick_add_parser.js",
 ));
 
@@ -274,6 +274,70 @@ const cases = [
   { name: "chip_agenda_routing",    result: runFull(
     "Team lunch at 12 to Work", MON_10_23, { agendas: [{ id: 42, name: "Work" }, { id: 1, name: "Personal" }] },
   ) },
+
+  // === Said every which way ============================================
+  ...[
+    "Games on Thursday at 6 pm for 5 h on ours",
+    "Games Thursday 6pm 5h ours",
+    "Games on ours Thursday 6-11pm",
+    "Ours: soccer Saturday 4",
+    "Date night Friday 7:30pm at Texas Roadhouse on ours",
+    "Lisa birthday on lopez",
+    "Family game night Friday 7pm",
+    "Go to work tomorrow at 9",
+    "Dinner 6pm to 8pm friday",
+    "Dinner tomorrow at 7",
+    "Haircut half past 3 tomorrow",
+    "Meeting tomorrow at 10 until 11:30",
+    "Flight 18:45 tomorrow",
+    "Movie at 8 at night",
+    "Trip July 3-8",
+    "Camping Friday through Sunday",
+    "Dentist Thursday, June 25 at 3pm",
+    "Dentist 24 June 3pm",
+    "Call mom in 2 hours for 30 minutes",
+    "Read chapters 3-5 tomorrow",
+    "Take a day off",
+    "Check in tomorrow at 3pm",
+    "Dinner at 123 Main St Friday 6pm",
+  ].map((said) => ({
+    name:   `said: ${said}`,
+    result: runFull(said, MON_10_23, { agendas: [{ id: 1, name: "Ours 💕" }, { id: 2, name: "Lopez Family" }, { id: 3, name: "Work" }] }),
+  })),
+
+  // === Repeating ======================================================
+  ...[
+    "Swim every Tuesday at 4",
+    "Swim every Tuesday and Thursday at 4 for 45 minutes on ours",
+    "Swim lessons Tuesdays at 4 until June 30",
+    "Soccer Mondays and Wednesdays 6-8pm",
+    "Standup every weekday at 9",
+    "Vitamins every morning at 8",
+    "Date night every other Friday at 7",
+    "Rent on the 1st and 15th of every month",
+    "Book club last Friday of the month at 7pm",
+    "Anniversary every June 5",
+    "Class every Monday at 6 for 8 weeks",
+    "Class every Monday at 6, 10 times",
+    "Class every Tuesday at 6 starting July 7 until August 25",
+    "Weekly review Monday at 9",
+    "Daily bread pickup tomorrow",
+  ].map((said) => {
+    const parsed = parseQuickAdd(said, { now: MON_10_23, agendas: [{ id: 1, name: "Ours" }] });
+    const { series } = parsed;
+    return {
+      name:   `repeats: ${said}`,
+      result: Object.assign(describe(parsed), {
+        repeats: series && repeatWords(series), until: series?.until_on || null, count: series?.occurrence_count || null,
+      }),
+    };
+  }),
+  // === AM or PM, picked by hand ========================================
+  ...[["Standup at 8", "8:00"], ["Standup at 8", "9:00"], ["Standup at 8pm", "8:00"], ["Games Friday 8-10", "8:00"]].map(([said, time]) => {
+    const half = said.startsWith("Games") ? "pm" : "am";
+    const parsed = parseQuickAdd(said, { now: MON_10_23, meridiem: { time, half } });
+    return { name: `half: ${said}, ${time}`, result: Object.assign(describe(parsed), { clock: parsed.clock }) };
+  }),
 
   // === Default-date fallback ===========================================
   // Caller-supplied `defaultDate` — the Day/Week page's currently-viewed

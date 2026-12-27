@@ -43,6 +43,8 @@ function emptyState() {
     serverTs:              0,   // ms epoch from the last authoritative payload
     dayKey:                null, // server's perceived-today on last sync
     timezone:              null,
+    // Everyone an event can ask: { id, name, username }, by the name they go by here.
+    people:                [],
     dayStartHour:          3,
     windowFrom:            null, // ISO date — earliest materialised-item floor known
     // ISO date the oldest item starts, null when there are none, undefined
@@ -55,6 +57,9 @@ function emptyState() {
 let state = emptyState();
 let subscribers = new Set();
 let persistTimer = null;
+// Whether an item still has a change waiting to be sent (queue_reconciler.js).
+let pendingFor = () => false;
+function setPendingCheck(fn) { pendingFor = fn; }
 
 // Persistence -----------------------------------------------------------
 
@@ -191,17 +196,17 @@ function applyBootstrap(payload) {
       // Optimistic temp rows (id starts with "temp:") are NEVER pruned
       // by a bootstrap — they haven't been confirmed yet and dropping
       // them would lose the user's offline write.
-      if (String(id).startsWith("temp:")) return;
+      if (String(id).startsWith("temp:") || pendingFor(id)) return;
       if (tEnd >= cutoffEpoch && !incoming[id]) delete merged[id];
     });
   } else {
     // No window in payload = cold bootstrap. Preserve temp:* rows
     // regardless so an offline-created item survives the first sync.
     Object.keys(merged).forEach((id) => {
-      if (!String(id).startsWith("temp:")) delete merged[id];
+      if (!String(id).startsWith("temp:") && !pendingFor(id)) delete merged[id];
     });
   }
-  Object.assign(merged, incoming);
+  mergeIncoming(merged, incoming);
 
   // Atomic install — all-or-nothing.
   state.serverTs     = payload.server_ts     || Date.now();
@@ -220,14 +225,28 @@ function applyBootstrap(payload) {
   if ("history_from" in payload) state.historyFrom = payload.history_from || null;
   state.carryOverIds = payload.carry_over_ids || [];
   state.agendas      = incomingAgendas;
+  const waitingSeries = Object.values(state.schedules).filter((sched) => pendingFor(sched.id));
   state.schedules    = indexById(payload.schedules  || []);
+  waitingSeries.forEach((sched) => {
+    if (!seriesSaved(sched)) state.schedules[sched.id] = state.schedules[sched.id] || sched;
+  });
   state.preferences  = payload.preferences || state.preferences;
+  if (Array.isArray(payload.people)) state.people = payload.people;
   state.notificationSettings = indexBy(payload.notification_settings || [], "agenda_id");
   state.items        = merged;
 
   persist();
   notify("bootstrap");
   return true;
+}
+
+// Puts what the server sent over what's here, leaving alone anything changed
+// here and not sent yet.
+function mergeIncoming(items, incoming) {
+  Object.keys(incoming).forEach((id) => {
+    if (items[id] && pendingFor(id)) return;
+    items[id] = incoming[id];
+  });
 }
 
 function sameKeys(a, b) {
@@ -246,6 +265,7 @@ function applyDelta(payload) {
   // The account's zone changes from its Account page, and every view reads it from here.
   if (payload.timezone)  state.timezone  = payload.timezone;
   if (payload.agendas)   state.agendas   = indexById(payload.agendas);
+  if (Array.isArray(payload.people)) state.people = payload.people;
   (payload.schedules || []).forEach((s) => upsertSchedule(s));
   (payload.items     || []).forEach((i) => upsertItem(i));
   persist();
@@ -270,10 +290,11 @@ function applyPage(payload) {
       const start = it.start_at || 0;
       const end   = it.end_at   || start;
       const inWindow = (start <= hi) && (end >= lo);
+      if (String(id).startsWith("temp:") || pendingFor(id)) return;
       if (inWindow && !incoming[id]) delete state.items[id];
     });
   }
-  Object.assign(state.items, incoming);
+  mergeIncoming(state.items, incoming);
   (payload.schedules || []).forEach((s) => upsertSchedule(s));
   // Track the earliest known materialized floor for lazy-backfill logic.
   if (from && (!state.windowFrom || from < state.windowFrom)) state.windowFrom = from;
@@ -284,9 +305,13 @@ function applyPage(payload) {
 
 // Mutations -------------------------------------------------------------
 
+// `answer: true` is the server's answer to a change made here, which always
+// stands. Anything else gives way to a change still waiting to be sent.
 function upsertItem(item, opts) {
   if (!item || !item.id) return;
   const id = String(item.id);
+  const answer = !!(opts && opts.answer);
+  if (!answer && !id.startsWith("temp:") && pendingFor(id)) return;
   if (item.status === "cancelled") {
     if (state.items[id]) delete state.items[id];
     if (!opts || opts.persist !== false) persist();
@@ -301,6 +326,11 @@ function upsertItem(item, opts) {
   // pending → confirmed in-place.
   if (item.client_mutation_id) {
     const mid = item.client_mutation_id;
+    const waiting = !answer && Object.keys(state.items).some((existingId) => (
+      existingId !== id && existingId.startsWith("temp:") &&
+        state.items[existingId]?.client_mutation_id === mid && pendingFor(existingId)
+    ));
+    if (waiting) return;
     Object.keys(state.items).forEach((existingId) => {
       if (existingId === id) return;
       if (!existingId.startsWith("temp:")) return;
@@ -312,11 +342,18 @@ function upsertItem(item, opts) {
     });
   }
 
+  // A date of a repeating event drawn here ahead of its own row gives way to that row.
+  if (item.agenda_schedule_id) {
+    const day = epochToDateISO(item.original_start_at || item.start_at, state.timezone || guessLocalTimezone());
+    const ahead = `p-${item.agenda_schedule_id}-${day}`;
+    if (ahead !== id && state.items[ahead] && (answer || !pendingFor(ahead))) delete state.items[ahead];
+  }
+
   // Stale-time guard — never let an older `updated_at` from a Monitor
   // broadcast overwrite a fresher local copy (e.g. another tab just
   // edited and we received the broadcast before our own response).
   const existing = state.items[id];
-  if (existing && existing.updated_at && item.updated_at &&
+  if (!answer && existing && existing.updated_at && item.updated_at &&
       Number(item.updated_at) < Number(existing.updated_at)) {
     // Drop the stale upsert silently. The next delta will deliver the
     // newer version once the server catches up.
@@ -354,16 +391,56 @@ function removeItem(id) {
   notify("itemRemove", { id: key });
 }
 
+// Whether the server's copy of a repeating event made here is already in, ahead
+// of the answer to the save that made it.
+function seriesSaved(sched) {
+  const mid = sched.metadata?.client_mutation_id;
+  return !!mid && Object.values(state.schedules).some((other) => (
+    other !== sched && !String(other.id).startsWith("temp:") && other.metadata?.client_mutation_id === mid
+  ));
+}
+
 function upsertSchedule(sched, opts) {
   if (!sched || !sched.id) return;
+  const mid = !String(sched.id).startsWith("temp:") && sched.metadata?.client_mutation_id;
+  if (mid) {
+    Object.values(state.schedules).forEach((other) => {
+      if (String(other.id).startsWith("temp:") && other.metadata?.client_mutation_id === mid) delete state.schedules[other.id];
+    });
+  }
   state.schedules[sched.id] = sched;
   if (!opts || opts.persist !== false) persist();
   notify("scheduleUpsert", sched);
 }
 
+// A saved repeating event takes its real id, and so does any date of it
+// changed while it was being saved.
+function adoptSchedule(tempId, realId) {
+  const drawn = state.schedules[tempId];
+  delete state.schedules[tempId];
+  if (drawn && !state.schedules[realId]) state.schedules[realId] = Object.assign({}, drawn, { id: realId });
+  Object.keys(state.items).filter((id) => id.startsWith(`p-${tempId}-`)).forEach((id) => {
+    const moved = id.replace(tempId, realId);
+    const item = state.items[id];
+    delete state.items[id];
+    state.items[moved] = Object.assign({}, item, {
+      id:                 moved,
+      agenda_schedule_id: realId,
+      presentation_attrs: Object.assign({}, item.presentation_attrs, {
+        "item-id":            moved,
+        "item-url":           `/agenda_items/${moved}`,
+        "agenda-schedule-id": realId,
+      }),
+    });
+  });
+  persist();
+  notify("scheduleUpsert", state.schedules[realId]);
+}
+
 function removeSchedule(id) {
   if (!state.schedules[id]) return;
   delete state.schedules[id];
+  Object.keys(state.items).filter((key) => key.startsWith(`p-${id}-`)).forEach((key) => delete state.items[key]);
   persist();
   notify("scheduleRemove", { id });
 }
@@ -451,6 +528,7 @@ function scheduleOccurrences(predicate, fromISO, toISO, opts) {
   return out.sort((a, b) => (a.start_at || 0) - (b.start_at || 0));
 }
 
+// Events they've said no to are left out: those are in Invitations (`invitations`).
 function itemsForRange(fromISO, toISO) {
   const tz = state.timezone || guessLocalTimezone();
   const epochAt = (iso) => isoToEpochSecondsFloor(iso);
@@ -489,7 +567,44 @@ function itemsForRange(fromISO, toISO) {
     });
   });
 
-  return materialized.concat(phantoms).sort((a, b) => (a.start_at || 0) - (b.start_at || 0));
+  const showing = materialized.filter((it) => !isDeclined(it));
+  return showing.concat(phantoms).sort((a, b) => (a.start_at || 0) - (b.start_at || 0));
+}
+
+function isDeclined(item) { return item?.self_response === "declined"; }
+
+// Events they've been asked to that aren't over: the ones waiting on their
+// answer, and the ones they said no to. Soonest first.
+function invitations(now) {
+  const from = (now || Date.now()) / 1000;
+  const coming = Object.values(state.items).filter((it) => (
+    it && it.status !== "cancelled" && it.self_response && (it.end_at || it.start_at || 0) >= from
+  )).sort((a, b) => (a.start_at || 0) - (b.start_at || 0));
+  return {
+    waiting:  coming.filter((it) => it.self_response === "needsAction"),
+    declined: coming.filter(isDeclined),
+  };
+}
+
+// An item by id, an occurrence of a repeating event that has no row yet included.
+function findItem(id) {
+  const key = String(id);
+  if (state.items[key]?.presentation_attrs) return state.items[key];
+  const phantom = /^p-(\d+|temp:[\w-]+)-(\d{4}-\d{2}-\d{2})$/.exec(key);
+  if (!phantom) return state.items[key] || null;
+  const sched = state.schedules[phantom[1]];
+  if (!sched) return null;
+  const tz = state.timezone || guessLocalTimezone();
+  // That date may have its own row by now.
+  const row = Object.values(state.items).find((it) => (
+    it.presentation_attrs && String(it.agenda_schedule_id) === phantom[1] &&
+      epochToDateISO(it.original_start_at || it.start_at, tz) === phantom[2]
+  ));
+  if (row) return row;
+  return Recurrence.buildPhantom(sched, phantom[2], {
+    localEpoch: Tz.localEpochFn(tz),
+    agenda:     state.agendas[sched.agenda_id] || null,
+  });
 }
 
 function getAgendas()              { return Object.values(state.agendas).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)); }
@@ -497,6 +612,7 @@ function getAgenda(id)             { return state.agendas[id] || null; }
 function getItem(id)               { return state.items[String(id)] || null; }
 function getSchedule(id)           { return state.schedules[id] || null; }
 function getPreferences()          { return state.preferences; }
+function getPeople()               { return state.people || []; }
 function getNotificationSetting(agendaId) { return state.notificationSettings[agendaId] || null; }
 function getTimezone()             { return state.timezone || guessLocalTimezone(); }
 function getDayStartHour()         { return state.dayStartHour || 3; }
@@ -596,9 +712,15 @@ const AgendaStore = {
   removeItem,
   upsertSchedule,
   removeSchedule,
+  adoptSchedule,
   setPreferences,
+  setPendingCheck,
   // reads
   itemsForRange,
+  invitations,
+  isDeclined,
+  findItem,
+  getPeople,
   scheduleOccurrences,
   getAgendas,
   getAgenda,

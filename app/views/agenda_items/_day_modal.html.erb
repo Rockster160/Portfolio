@@ -1,0 +1,12 @@
+<%# One day of Month, opened by tapping it, with adding to that day at the top. Filled by
+    agenda/day_modal.js. %>
+<%= render_modal("agenda-day", "Day", "modal-flat") do %>
+  <div class="agenda-day-modal">
+    <div class="agenda-day-modal-head">
+      <a class="af-btn af-btn-secondary" href="<%= day_path %>" data-day-open>Day view</a>
+      <button type="button" class="af-btn af-btn-primary" data-day-add><i class="fa fa-plus"></i> Add event</button>
+    </div>
+    <div class="agenda-items" data-day-items></div>
+    <p class="agenda-day-modal-empty hidden" data-day-empty>Nothing on</p>
+  </div>
+<% end %>

@@ -226,6 +226,42 @@ RSpec.describe "A shared family calendar" do
       expect(agenda.visible_to?(jake)).to be(false)
     end
 
+    it "keeps removing people and choosing the owner to the owner, not co-owners or admins", :aggregate_failures do
+      jakes = agenda.agenda_shares.find_by!(user: jake)
+      co_owner = create(:user)
+      agenda.agenda_shares.create!(user: co_owner, permission: :owner)
+      admin = create(:user, role: :admin)
+      agenda.agenda_shares.create!(user: admin, permission: :editor)
+
+      [co_owner, admin].each do |person|
+        sign_in(person)
+        get agenda_people_path(agenda)
+        expect(response.body).not_to match(/data-people-action="(remove|transfer)"/)
+
+        delete agenda_person_path(agenda, jakes), as: :json
+        expect(response).to have_http_status(:unprocessable_entity)
+        post transfer_agenda_person_path(agenda, jakes), as: :json
+        patch agenda_person_path(agenda, jakes), params: { permission: :owner }, as: :json
+        expect(response.body).to include("Only #{owner.username} can make someone a co-owner")
+        delete logout_path
+      end
+      expect(agenda.reload.user).to eq(owner)
+      expect(jakes.reload).to be_viewer
+    end
+
+    it "lets anyone leave, whatever they can do on it", :aggregate_failures do
+      sign_in(jake)
+      get agenda_people_path(agenda)
+      expect(response.body).to include(%(data-people-action="leave"))
+
+      delete agenda_person_path(agenda, agenda.agenda_shares.find_by!(user: steve)), as: :json
+      expect(response).to have_http_status(:forbidden)
+      delete agenda_person_path(agenda, agenda.agenda_shares.find_by!(user: jake)), as: :json
+      expect(response).to have_http_status(:no_content)
+      expect(agenda.visible_to?(jake)).to be(false)
+      expect(agenda.visible_to?(steve)).to be(true)
+    end
+
     it "lets people on it see the list but not change it" do
       sign_in(steve)
 

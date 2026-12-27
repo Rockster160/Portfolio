@@ -15,6 +15,7 @@
 #  hot_links            :jsonb            not null
 #  household_box_access :integer          default("editor"), not null
 #  invitation_token     :string
+#  nickname             :string
 #  password_digest      :string
 #  phone                :string
 #  role                 :integer          default("standard")
@@ -32,8 +33,8 @@ class User < ApplicationRecord
 
   # Only the hot links are the person's to dispel; the rest of the account is not.
   dispellable(
-    label: ->(_user) { "hot links" },
-    only:  [:hot_links, :hot_link_places, :hot_link_pages],
+    label: ->(user) { user.saved_change_to_nickname? ? "nickname" : "hot links" },
+    only:  [:hot_links, :hot_link_places, :hot_link_pages, :nickname],
   )
 
   attr_accessor :should_require_current_password, :current_password
@@ -64,6 +65,9 @@ class User < ApplicationRecord
   has_many :shared_agendas, through: :agenda_shares, source: :agenda
   has_many :agenda_share_invites, dependent: :destroy
   has_many :agenda_notification_settings, dependent: :destroy
+  has_many :agenda_invitations, dependent: :destroy
+  has_many :agenda_reminders, dependent: :destroy
+  has_many :agenda_reminder_deliveries, dependent: :delete_all
   has_many :emails, dependent: :destroy
   has_many :vows, dependent: :destroy
   has_many :anchors, dependent: :destroy
@@ -145,6 +149,12 @@ class User < ApplicationRecord
 
   search_terms :username, :email
 
+  NICKNAME_LENGTH = 40
+  # What they'd like to be called, shown to everyone without a name of their own for them
+  # (PersonNames).
+  normalizes :nickname, with: ->(nickname) { nickname.squish.presence }
+  validates :nickname, length: { maximum: NICKNAME_LENGTH }
+
   has_secure_password validations: false
   # A link to set a new password. It stops working once the password changes,
   # so it can only be used once.
@@ -152,6 +162,7 @@ class User < ApplicationRecord
 
   after_save :confirm_guest
   after_save :ensure_default_agenda
+  after_save -> { PersonNames.forget! }, if: :saved_change_to_nickname?
   # The invite's token goes when its account is made: whatever was waiting on them happens now.
   after_save -> { AgendaMembers.joined!(self) }, if: -> {
     saved_change_to_invitation_token? && invitation_token.nil?
@@ -548,26 +559,54 @@ class User < ApplicationRecord
     ).where.not(read_only: true)
   end
 
+  # Everything on their calendars, and events they've been asked to on
+  # calendars they aren't on.
   def accessible_agenda_items
+    calendar_agenda_items.or(AgendaItem.where(id: agenda_invitations.select(:agenda_item_id)))
+  end
+
+  # Only what's on calendars they own or share.
+  def calendar_agenda_items
     AgendaItem.where(agenda_id: accessible_agendas.select(:id))
+  end
+
+  # Everyone they already deal with here, who an event can ask by name: the
+  # people on any calendar they're on, and the contacts linked to an account.
+  def known_people
+    calendars = accessible_agendas.select(:id)
+    User.where(id: AgendaShare.where(agenda_id: calendars).select(:user_id)).or(
+      User.where(id: Agenda.where(id: calendars).select(:user_id)),
+    ).or(
+      User.where(id: contacts.where.not(friend_id: nil).select(:friend_id)),
+    ).where.not(id: id)
+  end
+
+  # Events they were asked to and haven't said they can't go to, whoever's calendar they're on.
+  def asked_agenda_items
+    asked = agenda_invitations.where.not(status: :declined)
+    AgendaItem.where(id: asked.select(:agenda_item_id))
   end
 
   def editable_agenda_items
     AgendaItem.where(agenda_id: editable_agendas.select(:id))
   end
 
-  # Aggregate items (real + phantoms) across every accessible agenda.
+  # Aggregate items (real + phantoms) across every accessible agenda, and the
+  # events they were asked to elsewhere, less any they've said they can't go to.
   # Three SQL queries: agendas (with users eager-loaded), items, schedules.
   # The agendas query feeds preloaded_agendas so phantom-building's
   # `agenda.user` doesn't fire per-schedule lookups.
   def agenda_items_for_range(from, to)
     agendas = accessible_agendas.includes(:user).to_a
-    Agenda.items_for_range_in(
+    items = Agenda.items_for_range_in(
       agendas.map(&:id),
       from, to,
       reference_user:    self,
-      preloaded_agendas: agendas
+      preloaded_agendas: agendas,
+      invited_item_ids:  agenda_invitations.where.not(status: :declined).pluck(:agenda_item_id)
     )
+    declined = agenda_invitations.declined.pluck(:agenda_item_id).to_set
+    items.reject { |item| declined.include?(item.id) }
   end
 
   def agenda_items_for(date)

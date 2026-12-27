@@ -117,6 +117,8 @@ async function ensureRangeLoaded(fromISO, toISO) {
     if (fromISO < history) fromISO = history;
   }
   const effectiveTo = toISO < floor ? toISO : addDays(floor, -1);
+  // The oldest item can start after the range, and then nothing in it is missing.
+  if (fromISO > effectiveTo) return;
   const key = `${fromISO}..${effectiveTo}`;
   if (pageInflight.has(key)) return pageInflight.get(key);
   const p = (async () => {

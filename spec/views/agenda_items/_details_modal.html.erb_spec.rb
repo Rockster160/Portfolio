@@ -18,7 +18,7 @@ RSpec.describe "agenda_items/_details_modal" do
     expect(invites.at_css("[data-invites-heading]")).to be_present
     expect(invites.at_css("ul[data-invited-list]")).to be_present
     expect(invites.at_css("[data-invites-list]")).to be_present
-    expect(invites.at_css("[data-invites-feedback]")).to be_present
+    expect(invites.at_css("[data-invites-picker]")).to be_present
   end
 
   it "notes what inviting does and what the guest list doesn't", :aggregate_failures do

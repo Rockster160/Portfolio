@@ -1,0 +1,111 @@
+// Picking people by name (agenda/people_picker.js). Everything is mixed from
+// the text color, so it sits on a dark modal and a light panel alike. The
+// bangs are over the site-wide form styles.
+.people-picker {
+  position: relative;
+  color: inherit;
+
+  .people-picker-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 6px;
+
+    &:focus-within { border-color: $base-blue; }
+  }
+
+  // Named more than once to outrank the form around it, which boxes every
+  // input of its own.
+  .people-picker-box input.people-picker-input.people-picker-input[type="text"] {
+    flex: 1 1 120px;
+    min-width: 0;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 5px 4px !important;
+    // Under 16px, iOS zooms the page in on focus.
+    font-size: 16px !important;
+    color: inherit !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    outline: none !important;
+
+    &::placeholder { color: inherit; opacity: 0.45; }
+    &.hidden { display: none; }
+  }
+
+  .people-picker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px 3px 10px;
+    font-size: 13px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    border-radius: 999px;
+  }
+
+  .people-picker-remove {
+    min-width: 24px;
+    min-height: 24px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 15px !important;
+    line-height: 1 !important;
+    color: inherit !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    opacity: 0.6;
+    cursor: pointer;
+  }
+
+  .people-picker-list {
+    margin: 4px 0 0;
+    padding: 4px;
+    max-height: 220px;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    border-radius: 6px;
+
+    &.hidden { display: none; }
+  }
+
+  .people-picker-option {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0;
+    padding: 9px 8px;
+    font-size: 14px;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &.is-at, &:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+  }
+
+  .people-picker-detail {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.55;
+  }
+}
+
+.panel-app {
+  .people-picker .people-picker-box {
+    padding: 8px 12px;
+    background: var(--panel-surface-2);
+    border: 1px solid var(--panel-line);
+    border-radius: 12px;
+  }
+  [data-people-add-notice]:empty { display: none; }
+}

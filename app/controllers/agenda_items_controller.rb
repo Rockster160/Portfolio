@@ -1,4 +1,6 @@
 class AgendaItemsController < ApplicationController
+  include AgendaItemJson
+
   # Raised by any mirror-to-Google helper that fails in a way the user
   # needs to know about (PATCH/INSERT/DELETE rejected, instance not
   # resolvable, etc.). Caught at the top of every action; the local row
@@ -32,7 +34,7 @@ class AgendaItemsController < ApplicationController
     if mutation_id.present?
       existing = current_user.accessible_agenda_items.find_by(client_mutation_id: mutation_id)
       if existing
-        render json: existing.serialize(viewer: current_user).merge(deduped: true)
+        render json: agenda_item_json(existing).merge(deduped: true)
         return
       end
     end
@@ -75,7 +77,7 @@ class AgendaItemsController < ApplicationController
       if @item.save
         target.broadcast!
         notify_others!(@item, target, :created)
-        render json: @item.serialize(viewer: current_user)
+        render json: agenda_item_json(@item)
       else
         render json: { errors: @item.errors.full_messages }, status: :unprocessable_entity
       end
@@ -89,7 +91,7 @@ class AgendaItemsController < ApplicationController
     # re-run after_commit hooks for a no-op.
     mutation_id = client_mutation_id
     if mutation_id.present? && @item.client_mutation_id == mutation_id
-      render json: @item.serialize(viewer: current_user).merge(deduped: true)
+      render json: agenda_item_json(@item).merge(deduped: true)
       return
     end
 
@@ -111,6 +113,8 @@ class AgendaItemsController < ApplicationController
         # Completion is intentionally local-only — Google has no "completed"
         # state. Materializes phantom occurrences as needed.
         materialize_with(completion_attrs)
+      elsif status_only_update?
+        materialize_with(item_params.to_h.symbolize_keys)
       elsif scope == :series && @item.recurring?
         apply_series_update!(moved: moved, target: target_agenda)
       elsif scope == :future && @item.recurring?
@@ -130,7 +134,7 @@ class AgendaItemsController < ApplicationController
       # upsert-only and needs the explicit display_id list to prune.
       @item.agenda.broadcast!(destroyed_item_ids: Array(@destroyed_item_ids)) unless moved
       notify_others!(@item, @item.agenda, :updated)
-      render json: @item.serialize(viewer: current_user)
+      render json: agenda_item_json(@item)
     }
   end
 
@@ -202,7 +206,7 @@ class AgendaItemsController < ApplicationController
       apply_rsvp_locally!(@item, instance_id, new_attendees, response_status)
 
       @item.agenda.broadcast!
-      render json: @item.serialize(viewer: current_user)
+      render json: agenda_item_json(@item)
     }
   end
 
@@ -216,7 +220,8 @@ class AgendaItemsController < ApplicationController
     before = parse_search_before(params[:before])
     return render json: { items: [] } if q.blank?
 
-    scope = AgendaItem.query(q).where(agenda_id: current_user.accessible_agendas.select(:id))
+    # `query` drops whatever scope it's called on, so who can see it goes on after.
+    scope = AgendaItem.query(q).where(id: current_user.accessible_agenda_items.select(:id))
     scope = scope.where("start_at < ?", before) if before
     items = scope.order(start_at: :desc).limit(50)
 
@@ -775,7 +780,7 @@ class AgendaItemsController < ApplicationController
   def respond_to_invitation(invitation, response_status)
     invitation.respond!(response_status)
     @item.invitations.reset
-    render json: @item.serialize(viewer: current_user)
+    render json: agenda_item_json(@item)
   end
 
   # An event somebody is waiting on an answer about. Google holds the guest
@@ -915,8 +920,10 @@ class AgendaItemsController < ApplicationController
     raw = params.require(:agenda_item).permit(
       :agenda_id, :name, :kind, :color, :local_color, :start_at, :end_at, :all_day,
       :notes, :location, :travel_nav_address, :arrive_early_minutes, :travel_by, :completed_at,
-      :invocation_expression, :client_mutation_id
+      :invocation_expression, :client_mutation_id, :status
     )
+    # Cancelling goes through destroy.
+    raw.delete(:status) unless raw[:status].to_s.to_sym.in?([:confirmed, :tentative])
 
     # Time fields cross the wire as integer epoch seconds (UTC) so the FE
     # owns timezone interpretation end-to-end. Convert here so the rest of
@@ -970,6 +977,13 @@ class AgendaItemsController < ApplicationController
     # on the sentinel string `"now"` and silently writes nil to completed_at.
     keys = params.fetch(:agenda_item, {}).keys.map(&:to_s) - %w[client_mutation_id]
     keys.present? && (keys - %w[completed_at]).empty?
+  end
+
+  # Marking an event tentative, or finalizing it. Always that one date, which stays part of its
+  # series, and only here: Google's copy keeps the status its organizer gave it.
+  def status_only_update?
+    keys = params.fetch(:agenda_item, {}).keys.map(&:to_s) - %w[client_mutation_id]
+    keys == %w[status]
   end
 
   def completion_attrs
@@ -1055,9 +1069,7 @@ class AgendaItemsController < ApplicationController
 
     render json: {
       errors:  ["Stale write — server has a newer version of this item."],
-      current: @item.serialize(viewer: current_user).merge(
-        editable: @item.agenda.editable_by?(current_user),
-      ),
+      current: agenda_item_json(@item),
     }, status: :conflict
   rescue ArgumentError
     # Malformed header — ignore silently rather than 500.

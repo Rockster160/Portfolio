@@ -10,7 +10,7 @@ class AgendaShareInviteNotifyWorker
     invite = AgendaShareInvite.includes(:agenda, :invited_by, :user).find_by(id: invite_id)
     return if invite.nil?
 
-    asker = invite.invited_by&.username || invite.agenda.user.username
+    asker = PersonNames.for(invite.invited_by || invite.agenda.user, viewer: invite.user)
     payload = {
       title: "#{asker} invited you to the #{invite.agenda.name} calendar",
       body:  "Accept or ignore it in the Agenda's settings.",

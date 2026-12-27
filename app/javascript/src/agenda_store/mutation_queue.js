@@ -34,6 +34,7 @@
 const QUEUE_KEY    = "agenda:mutation_queue:v1";
 const DROPPED_KEY  = "agenda:mutation_dropped:v1";
 const TAB_ID_KEY   = "agenda:tab_id:v1";
+const REAL_IDS_KEY = "agenda:real_ids:v1";
 
 function newMutationId() {
   if (typeof window !== "undefined" && window.crypto && window.crypto.randomUUID) {
@@ -121,6 +122,70 @@ if (typeof window !== "undefined") {
   }
 }
 
+// ----- temp ids -----
+//
+// An event can be changed, answered or shared before its own save has landed.
+// Those ops name it by its `temp:` id, and wait behind the save in the queue.
+// Once the save answers, the real id takes the temp one's place in every op
+// still waiting, and is remembered for ops made later from a page that hasn't
+// redrawn yet. A repeating event is the same, and its dates carry its id
+// inside theirs (`p-temp:…-2026-01-05`).
+
+const REAL_IDS_KEPT = 200;
+
+function loadRealIds() {
+  try { return JSON.parse(localStorage.getItem(REAL_IDS_KEY) || "{}") || {}; }
+  catch (_) { return {}; }
+}
+
+function rememberRealId(tempId, realId) {
+  const known = Object.entries(loadRealIds()).filter(([key]) => key !== tempId);
+  const kept = known.slice(-(REAL_IDS_KEPT - 1)).concat([[tempId, String(realId)]]);
+  try { localStorage.setItem(REAL_IDS_KEY, JSON.stringify(Object.fromEntries(kept))); }
+  catch (err) { console.error("[agenda queue] id persist failed", err); }
+}
+
+// The date a repeating event's own id is followed by is no part of the temp id.
+const TEMP_ID = /temp(?::|%3A)([\w-]+?)(?=-\d{4}-\d{2}-\d{2}(?!\d)|[^\w-]|$)/i;
+
+function realIdFor(id) {
+  const text = String(id);
+  const found = TEMP_ID.exec(text);
+  const realId = found && loadRealIds()[`temp:${found[1]}`];
+  return realId ? text.replace(found[0], realId) : text;
+}
+
+const creates = (op) => op.kind === "create" || op.kind === "create-schedule";
+
+function tempIdOf(op) {
+  const found = TEMP_ID.exec(`${op.url || ""} ${creates(op) ? "" : op.target_id || ""}`);
+  return found ? `temp:${found[1]}` : null;
+}
+
+function swapId(op, fromId, toId) {
+  const swap = (text) => (text == null ? text : String(text)
+    .split(encodeURIComponent(fromId)).join(encodeURIComponent(toId))
+    .split(fromId).join(toId));
+  return Object.assign({}, op, {
+    url:       swap(op.url),
+    target_id: swap(op.target_id),
+    dedup_key: swap(op.dedup_key),
+  });
+}
+
+function withRealId(op) {
+  const tempId = tempIdOf(op);
+  const realId = tempId && loadRealIds()[tempId];
+  return realId ? swapId(op, tempId, realId) : op;
+}
+
+// Whether something changed here on this item is still on its way to the server.
+function hasPendingFor(id) {
+  if (id == null) return false;
+  const wanted = String(id);
+  return loadQueue().some((op) => op.target_id != null && String(op.target_id) === wanted);
+}
+
 // ----- enqueue -----
 
 // Adds an op to the queue. If an op with the same `client_mutation_id`
@@ -130,19 +195,24 @@ if (typeof window !== "undefined") {
 // idempotency lookup still matches the first attempt.
 function enqueue(op) {
   if (!op || !op.url || !op.method) return;
+  op = withRealId(op);
   const q = loadQueue();
   const stamped = Object.assign({
     queued_at:          new Date().toISOString(),
     client_mutation_id: op.client_mutation_id || newMutationId(),
   }, op);
 
-  const idx = q.findIndex((p) =>
+  // The op being sent right now is already on its way as it was, so a newer
+  // version of it goes behind it rather than into it.
+  const idx = q.findIndex((p) => p.client_mutation_id !== sendingId && (
     p.client_mutation_id === stamped.client_mutation_id ||
     (op.dedup_key && p.dedup_key === op.dedup_key)
-  );
+  ));
   if (idx >= 0) {
     // Preserve the original identity but update body + payload to the
-    // freshest version so a debounced typed edit collapses cleanly.
+    // freshest version so a debounced typed edit collapses cleanly. What a
+    // refusal puts back is how things were before the first of them.
+    if (q[idx].revert) stamped.revert = q[idx].revert;
     stamped.client_mutation_id = q[idx].client_mutation_id;
     stamped.queued_at          = q[idx].queued_at;
     q[idx] = stamped;
@@ -181,7 +251,19 @@ function settleWaiters(op, payload) {
 // ----- flush -----
 
 let flushing = false;
+let sendingId = null;
 let backoffMs = 0;
+
+// When each item was last saved from here, by the server's clock. An op made
+// before that answer came back would carry an earlier time than the row it's
+// changing and be turned away as out of date, by nothing but the person's own
+// previous change.
+const savedAt = new Map();
+
+function mutationTime(op) {
+  const queued = Date.parse(op.queued_at) || Date.now();
+  return Math.max(queued, savedAt.get(String(op.target_id)) || 0);
+}
 // 500ms first retry (was 2s) — the pending-spinner badge is keyed off
 // queue length, so a single transient 5xx used to keep the badge
 // visible for 2 full seconds after the underlying mutation actually
@@ -199,7 +281,16 @@ async function flush() {
       if (q.length === 0) { backoffMs = 0; return; }
 
       const op = q[0];
+      const orphan = tempIdOf(op);
+      // Its event was never saved, so there's nothing for it to change.
+      if (orphan && !q.some((p) => creates(p) && p.target_id === orphan)) {
+        popHead(op);
+        settleWaiters(op, null);
+        continue;
+      }
+
       let res;
+      sendingId = op.client_mutation_id;
       try {
         res = await fetch(op.url, {
           method:      op.method,
@@ -209,7 +300,7 @@ async function flush() {
             "Accept":               "application/json",
             "X-CSRF-Token":         csrfToken(),
             "X-Requested-With":     "XMLHttpRequest",
-            "X-Client-Mutation-At": String(Date.parse(op.queued_at) || Date.now()),
+            "X-Client-Mutation-At": String(mutationTime(op)),
             "X-Agenda-Tab-Id":      tabId(),
           },
           body: op.body ? JSON.stringify(op.body) : undefined,
@@ -228,7 +319,22 @@ async function flush() {
         // resolved; drop the head of the queue. The response (if JSON)
         // feeds the store reconciliation hook.
         const payload = await readJson(res);
+        const saved = payload && payload.current && typeof payload.current === "object" ? payload.current : payload;
+        // `updated_at` is in whole seconds, so the next one up covers all of it.
+        if (saved?.id && saved.updated_at) savedAt.set(String(saved.id), (Number(saved.updated_at) + 1) * 1000);
         popHead(op);
+        // An answer about another id is the event under the one it has now: its first real id, or
+        // the row a date of a repeating event just got.
+        const targetId = op.target_id && String(op.target_id);
+        const named = saved?.presentation_attrs || (op.kind === "create-schedule" && saved?.id);
+        if (targetId && named && String(saved.id) !== targetId) {
+          if (targetId.startsWith("temp:")) rememberRealId(targetId, saved.id);
+          saveQueue(loadQueue().map((waiting) => (
+            waiting.target_id === targetId || tempIdOf(waiting) === targetId
+              ? swapId(waiting, targetId, String(saved.id))
+              : waiting
+          )));
+        }
         // Clear pending UI markers BEFORE the reconciler runs — same
         // contract as `queue_reconciler.js#clearPendingMarkers` but lives
         // here as a backstop so the lifecycle never depends on a single
@@ -248,9 +354,11 @@ async function flush() {
 
       if (res.status >= 400 && res.status < 500) {
         // Permanent failure — drop into the user-visible dismissable
-        // bucket so they see what didn't apply. The optimistic store
-        // change stays put; the user manually reverts if needed.
+        // bucket so they see what didn't apply. The reconcile hook is
+        // told, so a refused create can come off the screen; any other
+        // optimistic change stays put for the user to revert.
         popHead(op);
+        if (creates(op) && op.target_id) dropDependents(op.target_id);
         const dropped = loadDropped();
         dropped.push({
           client_mutation_id: op.client_mutation_id,
@@ -260,6 +368,10 @@ async function flush() {
           dropped_at:         new Date().toISOString(),
         });
         saveDropped(dropped);
+        if (typeof onMutationResolved === "function") {
+          try { onMutationResolved(op, null, { refused: true }); }
+          catch (err) { console.warn("[agenda queue] reconcile hook error", err); }
+        }
         settleWaiters(op, null);
         continue;
       }
@@ -269,11 +381,37 @@ async function flush() {
       return;
     }
   } finally {
+    sendingId = null;
     flushing = false;
   }
 }
 
+// Everything waiting on an event the server wouldn't save.
+function dropDependents(tempId) {
+  const q = loadQueue();
+  const gone = q.filter((op) => tempIdOf(op) === tempId);
+  if (!gone.length) return;
+  saveQueue(q.filter((op) => !gone.includes(op)));
+  gone.forEach((op) => settleWaiters(op, null));
+}
+
+// Gives up on one that hasn't been sent, as if the server had turned it down,
+// but with nothing to tell the person: they're the one who dropped it.
+function drop(clientMutationId) {
+  const q = loadQueue();
+  const op = q.find((p) => p.client_mutation_id === clientMutationId);
+  if (!op) return;
+  saveQueue(q.filter((p) => p !== op));
+  if (creates(op) && op.target_id) dropDependents(op.target_id);
+  if (typeof onMutationResolved === "function") {
+    try { onMutationResolved(op, null, { refused: true }); }
+    catch (err) { console.warn("[agenda queue] reconcile hook error", err); }
+  }
+  settleWaiters(op, null);
+}
+
 function popHead(op) {
+  sendingId = null;
   const q = loadQueue();
   if (q[0] && q[0].client_mutation_id === op.client_mutation_id) {
     q.shift();
@@ -338,12 +476,15 @@ function dismissDropped() {
 const AgendaMutationQueue = {
   enqueue,
   flush,
+  drop,
   loadQueue,
   loadDropped,
   dismissDropped,
   subscribe,
   setReconcileHook,
   whenResolved,
+  hasPendingFor,
+  realIdFor,
   newMutationId,
   newTempId,
   tabId,

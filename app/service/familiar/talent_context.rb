@@ -382,7 +382,9 @@ module Familiar
       # one of the two people, so scoping to ownership meant the other one could
       # never edit anything on it — including something they'd just moved there.
       agendas = (editable ? user.editable_agendas : user.accessible_agendas).pluck(:id)
-      item = agenda_item_on(agendas, needle, title, hint_date)
+      asked = AgendaItem.none
+      asked = user.asked_agenda_items unless editable
+      item = agenda_item_on(agendas, needle, title, hint_date, asked: asked)
       return item if item || hint_date.blank?
 
       # A DATE HINT IS A HINT. Narrowing to nothing means the date was wrong,
@@ -400,11 +402,11 @@ module Familiar
       # Safe because the second pass is the same lookup with one filter fewer:
       # if it now matches two different things, `ambiguous_agenda_item!` asks,
       # exactly as it would have without a hint at all.
-      agenda_item_on(agendas, needle, title, nil)
+      agenda_item_on(agendas, needle, title, nil, asked: asked)
     end
 
-    def agenda_item_on(agendas, needle, title, hint_date)
-      scope = AgendaItem.where(agenda_id: agendas)
+    def agenda_item_on(agendas, needle, title, hint_date, asked: AgendaItem.none)
+      scope = AgendaItem.where(agenda_id: agendas).or(asked)
       scope = scope.where("LOWER(name) LIKE ?", "%#{needle}%")
       if hint_date.present?
         # Midnight to midnight in THEIR zone. Parsed in Time.zone (UTC) it named

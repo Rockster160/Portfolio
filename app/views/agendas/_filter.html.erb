@@ -20,6 +20,24 @@
       </li>
     <% end %>
   </ul>
+  <ul class="agenda-filter-list hidden" data-other-calendars>
+    <li class="agenda-filter-row">
+      <label>
+        <input type="checkbox" data-agenda-id="other" checked>
+        <span class="agenda-pick-dot" aria-hidden="true"></span>
+        <span class="agenda-filter-name">Invites from other calendars</span>
+      </label>
+    </li>
+  </ul>
+  <div class="agenda-filter-device">
+    <label>
+      <input type="checkbox" data-calendars-this-device>
+      <span class="agenda-filter-name">Only on this device</span>
+    </label>
+    <%= render "app_devices/info",
+      label: "choosing calendars for this device",
+      text:  "On, the calendars picked above are for this device alone, and your other devices keep theirs. Off, they're the same everywhere." %>
+  </div>
 
   <div class="agenda-filter-divider" aria-hidden="true"></div>
 
@@ -69,18 +87,15 @@
     <% end %>
   </select>
 
-  <%# Only Google marks an event tentative. %>
-  <% if agendas.any?(&:google?) %>
-    <div class="agenda-filter-divider" aria-hidden="true"></div>
+  <div class="agenda-filter-divider" aria-hidden="true"></div>
 
-    <h4>Other</h4>
-    <ul class="agenda-filter-list">
-      <li class="agenda-filter-row">
-        <label>
-          <input type="checkbox" data-hide-tentative>
-          <span class="agenda-filter-name">Hide tentative</span>
-        </label>
-      </li>
-    </ul>
-  <% end %>
+  <h4>Other</h4>
+  <ul class="agenda-filter-list">
+    <li class="agenda-filter-row">
+      <label>
+        <input type="checkbox" data-hide-tentative>
+        <span class="agenda-filter-name">Hide tentative</span>
+      </label>
+    </li>
+  </ul>
 </div>

@@ -53,7 +53,7 @@
     modal.querySelector("[data-pending-list]")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-drop-mid]");
       if (!btn) return;
-      dropMutation(btn.dataset.dropMid);
+      window.AgendaMutationQueue.drop(btn.dataset.dropMid);
       renderList(modal);
     });
   });
@@ -105,20 +105,32 @@
 
   // Surface a friendly label for the op so the user knows what they're
   // looking at without having to read the raw URL/method.
+  const LABELS = {
+    "create":          "Add",
+    "create-schedule": "Add recurring",
+    "update":          "Edit",
+    "destroy":         "Delete",
+    "complete":        "Check",
+    "uncomplete":      "Uncheck",
+    "restore":         "Restore to series",
+    "invite":          "Invite",
+    "uninvite":        "Uninvite",
+    "rsvp":            "Answer",
+    "tentative":       "Mark tentative",
+    "finalize":        "Finalize",
+    "reminder":        "Reminder",
+    "guest":           "Guest list",
+    "preferences":     "Settings",
+  };
   function describe(op) {
-    const k = (op.kind || "").toLowerCase();
-    if (k === "create") return `Add — ${itemName(op) || "new item"}`;
-    if (k === "create-schedule") return `Add recurring — ${itemName(op) || "new series"}`;
-    if (k === "update") return `Edit — ${itemName(op) || op.target_id || "item"}`;
-    if (k === "destroy") return `Delete — ${op.target_id || "item"}`;
-    if (k === "complete") return `Check — ${op.target_id || "item"}`;
-    if (k === "uncomplete") return `Uncheck — ${op.target_id || "item"}`;
-    if (k === "restore") return `Restore to series`;
-    return `${(op.method || "OP").toUpperCase()} ${op.url || ""}`;
+    const label = LABELS[(op.kind || "").toLowerCase()];
+    if (!label) return `${(op.method || "OP").toUpperCase()} ${op.url || ""}`;
+    return [label, itemName(op)].filter(Boolean).join(" — ");
   }
 
   function itemName(op) {
-    return op?.body?.agenda_item?.name || op?.body?.agenda_schedule?.name || "";
+    const item = op.target_id && window.AgendaStore?.findItem?.(op.target_id);
+    return op.body?.agenda_item?.name || op.body?.agenda_schedule?.name || op.name || item?.name || "";
   }
 
   function relativeTime(iso) {
@@ -133,27 +145,5 @@
     const hrs = Math.round(mins / 60);
     if (hrs < 24) return `${hrs}h ago`;
     return `${Math.round(hrs / 24)}d ago`;
-  }
-
-  // Manually drop an op the user no longer wants to send. We also
-  // reverse the optimistic store mutation when reasonable — for
-  // creates we remove the temp:* row that the user can see; for
-  // updates/destroys/completes the local change stays in place
-  // because the user already saw + accepted that change. Reverting
-  // those silently would surprise them more than the in-place stale
-  // local copy. The next bootstrap will reconcile.
-  function dropMutation(mid) {
-    if (!mid) return;
-    const queue = window.AgendaMutationQueue.loadQueue();
-    const op = queue.find((p) => p.client_mutation_id === mid);
-    if (!op) return;
-    const remaining = queue.filter((p) => p.client_mutation_id !== mid);
-    try { localStorage.setItem("agenda:mutation_queue:v1", JSON.stringify(remaining)); }
-    catch (err) { console.error("[agenda queue] drop persist failed", err); }
-    window.dispatchEvent(new StorageEvent("storage", { key: "agenda:mutation_queue:v1" }));
-
-    if (op.kind === "create" && op.target_id && String(op.target_id).startsWith("temp:")) {
-      if (window.AgendaStore) window.AgendaStore.removeItem(op.target_id);
-    }
   }
 })();

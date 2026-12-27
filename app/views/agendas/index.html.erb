@@ -19,7 +19,7 @@
             <span class="agenda-card-main">
               <span class="agenda-card-name"><%= invite.agenda.name %></span>
               <span class="agenda-card-meta">
-                <span class="agenda-card-meta-cell">Invited by <%= (invite.invited_by || invite.agenda.user).username %></span>
+                <span class="agenda-card-meta-cell">Invited by <%= PersonNames.for(invite.invited_by || invite.agenda.user, viewer: current_user) %></span>
               </span>
             </span>
             <%= button_to "Ignore", ignore_agenda_share_invite_path(invite), class: "agenda-invite-btn" %>
@@ -90,7 +90,7 @@
                 </span>
               <% end %>
               <% unless mine %>
-                <span class="agenda-card-meta-cell agenda-card-shared">shared by <%= agenda.user.username %></span>
+                <span class="agenda-card-meta-cell agenda-card-shared">shared by <%= PersonNames.for(agenda.user, viewer: current_user) %></span>
               <% end %>
               <% if agenda.google? %>
                 <% account = agenda.google_account %>
@@ -158,6 +158,10 @@
               <% end %>
             <% end %>
           </div>
+          <label class="agenda-card-notif-toggle agenda-card-notif-answers">
+            <input type="checkbox" data-notify-attr="notify_answers" <%= "checked" if setting.notify_answers %>>
+            Answers to my invites
+          </label>
         </div>
       </li>
     <% end %>

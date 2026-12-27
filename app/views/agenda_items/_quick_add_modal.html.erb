@@ -22,36 +22,37 @@
         .qa-preview-when on every keystroke. Hidden by default to avoid
         showing stale data when the input is empty. %>
     <div class="qa-preview hidden" data-quick-preview>
-      <div class="qa-preview-name" data-preview-name></div>
-      <div class="qa-preview-when" data-preview-when></div>
+      <div class="qa-preview-text">
+        <div class="qa-preview-name" data-preview-name></div>
+        <div class="qa-preview-when" data-preview-when></div>
+        <div class="qa-preview-when hidden" data-preview-repeat></div>
+      </div>
+      <%# For a time typed without am or pm, which has to be guessed. %>
+      <div class="qa-half hidden" role="group" aria-label="AM or PM" data-quick-half>
+        <button type="button" value="am">AM</button>
+        <button type="button" value="pm">PM</button>
+      </div>
     </div>
 
     <%# Inline error placeholder (e.g. parser rejected the input). %>
     <div class="qa-error hidden" data-quick-error role="alert"></div>
 
-    <%# Compact "try one of these" hints. Clicking a chip drops the
-        text into the input so the user can edit + submit, matching how
-        most NLU surfaces teach themselves. Chips are ordered from
-        simplest → most feature-rich so the eye moves through the parser
-        capabilities in the same order a user learns them. The dynamic
-        agenda-routing chip (data-quick-agenda-example) stays hidden
-        until the JS finds a second writable agenda name to fill it
-        with — showing "{agenda} to ..." with a broken placeholder
-        would be worse than not showing it at all. %>
+    <%# Naming a calendar in the text picks it here, unless one was picked by hand. The list
+        comes from the store, so it's right with no connection. %>
+    <div class="qa-row">
+      <span class="qa-dot" data-quick-dot aria-hidden="true"></span>
+      <select data-quick-calendar aria-label="Calendar"></select>
+    </div>
+    <div class="qa-invites hidden" data-quick-invites></div>
+
     <div class="qa-examples" aria-label="Examples">
-      <button type="button" class="qa-example" data-quick-example>Take out the trash</button>
-      <button type="button" class="qa-example" data-quick-example>Dentist at 9am</button>
       <button type="button" class="qa-example" data-quick-example>Coffee with Mom tomorrow</button>
-      <button type="button" class="qa-example" data-quick-example>Haircut from 2 to 3pm</button>
-      <button type="button" class="qa-example" data-quick-example>Call Grandma in 30 minutes</button>
-      <button type="button" class="qa-example" data-quick-example>Soccer game Saturday at 4 for 2 hours</button>
-      <button type="button" class="qa-example" data-quick-example>Rent due on the 1st</button>
-      <button type="button" class="qa-example" data-quick-example>Vacation all day for 3 days</button>
-      <button type="button" class="qa-example hidden" data-quick-example data-quick-agenda-example></button>
+      <button type="button" class="qa-example" data-quick-example>Dentist at 9am</button>
+      <button type="button" class="qa-example" data-quick-example>Soccer every Saturday at 4</button>
     </div>
 
     <div class="qa-actions">
-      <button type="button" class="af-btn af-btn-secondary qa-advanced" data-quick-advanced>Advanced</button>
+      <button type="button" class="af-btn af-btn-secondary qa-advanced" data-quick-advanced>More options</button>
       <button type="submit" class="af-btn af-btn-primary qa-submit" data-quick-submit disabled>Add</button>
     </div>
   </form>

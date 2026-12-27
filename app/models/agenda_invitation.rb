@@ -12,12 +12,13 @@
 #  user_id        :bigint           not null
 #
 
-# Someone on a shared calendar asked to an event on it, and their answer.
+# Someone asked to an event, and their answer.
 #
 # Unlike AgendaGuest, which is a contact kept on a list for reference, this is
-# a person with an account who can see the calendar: they are told about it,
-# the event shows as waiting on them until they answer, and whoever asked hears
-# the answer.
+# a person with an account: they are told about it, the event shows as waiting
+# on them until they answer, and whoever asked hears the answer. They needn't
+# be on the calendar the event is on. Someone who isn't sees the event and
+# nothing of the calendar (AgendaItem#guest_viewer?).
 class AgendaInvitation < ApplicationRecord
   include Dispellable
 
@@ -59,7 +60,6 @@ class AgendaInvitation < ApplicationRecord
   belongs_to :invited_by, class_name: "User", optional: true
 
   validates :user_id, uniqueness: { scope: :agenda_item_id }
-  validate :can_see_the_calendar
 
   after_commit :refresh_item
 
@@ -69,7 +69,7 @@ class AgendaInvitation < ApplicationRecord
 
   def response_status = RESPONSE_STATUSES.fetch(status.to_sym)
 
-  def display_name = user&.username.to_s
+  def display_name(viewer=nil) = PersonNames.for(user, viewer: viewer)
 
   # Answers it, and tells whoever asked. The same answer twice tells nobody.
   def respond!(response)
@@ -86,7 +86,7 @@ class AgendaInvitation < ApplicationRecord
     {
       id:              id,
       user_id:         user_id,
-      display_name:    display_name,
+      display_name:    display_name(viewer),
       response_status: response_status,
       self:            viewer.present? && viewer.id == user_id,
     }
@@ -94,21 +94,14 @@ class AgendaInvitation < ApplicationRecord
 
   private
 
-  def can_see_the_calendar
-    agenda = agenda_item&.agenda
-    return if agenda.nil? || user.nil?
-
-    errors.add(:user, "can't see this calendar") unless agenda.visible_to?(user)
-  end
-
   # The calendar page reads items through `updated_at` (AgendaSyncController#
   # delta), so the item's stamp moves for the answer to reach every open page.
   # A column write, for the same reason as AgendaGuest#refresh_item.
   def refresh_item
-    item = AgendaItem.find_by(id: agenda_item_id)
-    return if item.nil?
+    item = agenda_item
+    return if item.nil? || item.destroyed? || !AgendaItem.exists?(id: item.id)
 
     item.update_columns(updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
-    item.agenda.broadcast!
+    item.broadcast!
   end
 end

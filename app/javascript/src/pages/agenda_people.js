@@ -2,13 +2,30 @@
 // moment it's made: the control greys until the server answers, and the
 // answer is the list drawn again, which replaces the one on the page.
 //
-// Who to add is the shared search box (summons_search) over their contacts:
-// picking one sends the contact, and anything typed that isn't one is sent as
-// the email or username it is.
-import { createSearchPicker } from "../summons_search";
+// Who to add is found in their contacts, which come down once and are kept on
+// the device, so typing never waits on the network. Picking one sends the
+// contact, and anything typed that isn't one is sent as the email or username
+// it is. The person shows in the list right away, marked as being added.
+import { createPeoplePicker } from "../agenda/people_picker";
 import { onAgendaScreen } from "../agenda/screens";
 
 (function () {
+  const CONTACTS_KEY = "agenda:contacts:v1";
+  let contacts = [];
+
+  function loadContacts() {
+    try { contacts = JSON.parse(localStorage.getItem(CONTACTS_KEY) || "[]"); }
+    catch (_) { contacts = []; }
+    return fetch("/contacts/names", { credentials: "same-origin", headers: { Accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((fresh) => {
+        if (!fresh) return;
+        contacts = fresh.map(({ id, name, email }) => ({ id, name, detail: email }));
+        localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
+      })
+      .catch(() => {});
+  }
+
   function csrf() {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
   }
@@ -30,23 +47,35 @@ import { onAgendaScreen } from "../agenda/screens";
   function init(page) {
     const baseUrl = page.dataset.peopleUrl;
     const form = page.querySelector("[data-people-add]");
-    const who = form && createSearchPicker({
-      config: {
-        query:       "contacts",
-        detail:      "{email}",
-        free_text:   true,
-        placeholder: "Search contacts, or type an email or username",
-      },
+    const who = form && createPeoplePicker({
+      people:      () => contacts,
+      placeholder: "Contact, email or username",
+      typed:       "email or username",
+      single:      true,
     });
-    if (who) form.querySelector("[data-people-who]").appendChild(who);
+    if (who) {
+      form.querySelector("[data-people-who]").appendChild(who.el);
+      loadContacts().then(() => who.refresh());
+    }
 
-    // The pick, or what's typed and wasn't picked.
-    const chosen = () => {
-      const pick = who.searchPicker.value();
-      if (pick?.id != null) return { contact_id: pick.id };
-      const typed = pick?.title || who.querySelector(".psearch-input").value;
-      return typed.trim() ? { address: typed.trim() } : null;
+    // A row for someone on their way onto the calendar.
+    const addingRow = (name) => {
+      const row = document.createElement("div");
+      row.className = "panel-row agenda-person-adding";
+      const head = document.createElement("div");
+      head.className = "panel-row-head";
+      const title = document.createElement("span");
+      title.className = "panel-row-title";
+      title.textContent = name;
+      const state = document.createElement("span");
+      state.className = "panel-row-detail";
+      state.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Adding';
+      head.append(title, state);
+      row.append(head);
+      page.querySelector("[data-people-list] .panel-rows")?.append(row);
+      return row;
     };
+    const notice = (...nodes) => form.querySelector("[data-people-add-notice]").replaceChildren(...nodes);
 
     const swap = (html) => {
       const holder = document.createElement("div");
@@ -61,6 +90,7 @@ import { onAgendaScreen } from "../agenda/screens";
 
     const run = (control, method, url, body) => {
       if (control) control.disabled = true;
+      control?.classList.add("is-loading");
       return send(method, url, body)
         .then((res) => res.text().then((html) => ({ ok: res.ok, html })))
         .then(({ ok, html }) => {
@@ -69,31 +99,64 @@ import { onAgendaScreen } from "../agenda/screens";
         })
         .catch(() => {
           if (control) control.disabled = false;
+          control?.classList.remove("is-loading");
+          window.addFlashAlert?.("Couldn't reach the server. Try again in a moment.");
           return false;
         });
     };
 
-    form?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const data = new FormData(form);
-      const button = form.querySelector("button[type=submit]");
-      const person = chosen();
-      if (!person) return;
-      run(button, "POST", baseUrl, {
-        ...person,
-        permission: data.get("permission"),
-      }).then((ok) => {
+    // Off the calendar themselves, so there's no list to come back to.
+    const leave = (button, url) => {
+      button.disabled = true;
+      button.classList.add("is-loading");
+      send("DELETE", url).then((res) => {
+        if (!res.ok) throw new Error(`${res.status}`);
+        window.location.assign(button.dataset.url);
+      }).catch(() => {
         button.disabled = false;
-        if (ok) {
-          who.searchPicker.setValue(null);
-          who.querySelector(".psearch-input").value = "";
-        }
+        button.classList.remove("is-loading");
+        window.addFlashAlert?.("Couldn't reach the server. Try again in a moment.");
+      });
+    };
+
+    const add = (person, permission) => {
+      const row = addingRow(person.name || person.address);
+      return send("POST", baseUrl, {
+        ...(person.id ? { contact_id: person.id } : { address: person.address }),
+        permission,
+      }).then((res) => res.text().then((html) => {
+        if (res.status >= 500) throw new Error(`${res.status}`);
+        row.remove();
+        // Anyone else still being added stays in the list as it's drawn again.
+        const others = Array.from(page.querySelectorAll(".agenda-person-adding"));
+        swap(html);
+        page.querySelector("[data-people-list] .panel-rows")?.append(...others);
         // What came of adding someone shows beside the form, not at the top
         // of a list that may be off screen.
-        const holder = form.querySelector("[data-people-add-notice]");
-        const notice = page.querySelector("[data-people-list] [data-people-notice]");
-        holder.replaceChildren(...(notice ? [notice] : []));
+        const said = page.querySelector("[data-people-list] [data-people-notice]");
+        notice(...(said ? [said] : []));
+        if (!res.ok) who.set([person]);
+      })).catch(() => {
+        const state = row.querySelector(".panel-row-detail");
+        const again = document.createElement("button");
+        again.type = "button";
+        again.className = "panel-btn";
+        again.textContent = "Try again";
+        again.addEventListener("click", () => { row.remove(); add(person, permission); });
+        state.replaceChildren("Couldn't reach the server ", again);
       });
+    };
+
+    form?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const person = who.value()[0];
+      if (!person) {
+        who.input.focus();
+        return;
+      }
+      notice();
+      who.set([]);
+      add(person, new FormData(form).get("permission"));
     });
 
     page.addEventListener("change", (e) => {
@@ -161,6 +224,7 @@ import { onAgendaScreen } from "../agenda/screens";
         case "transfer": run(button, "POST", `${url}/transfer`); break;
         case "testflight": run(button, "POST", `${url}/testflight`); break;
         case "remove": run(button, "DELETE", url); break;
+        case "leave": leave(button, url); break;
       }
     });
   }

@@ -3,6 +3,9 @@ $(document).ready(function() {
     var modal = $(modal_str)
     var content = $(modal).find(".modal-content")
 
+    // A close still animating would otherwise finish afterward and hide it again.
+    modal.stop(true)
+    content.stop(true)
     $(modal).css("opacity", 0).removeClass("hidden").addClass("shown")
     modal.animate({ opacity: 1 }, 300)
 

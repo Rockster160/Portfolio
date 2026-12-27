@@ -7,7 +7,7 @@ class AgendaNotificationSettingsController < ApplicationController
     setting = AgendaNotificationSetting.find_or_initialize_by(user: current_user, agenda: @agenda)
     setting.assign_attributes(setting_params)
     if setting.save
-      render json: serialize(setting)
+      render json: setting.serialize_for_client
     else
       render json: { errors: setting.errors.full_messages }, status: :unprocessable_entity
     end
@@ -23,22 +23,6 @@ class AgendaNotificationSettingsController < ApplicationController
   end
 
   def setting_params
-    params.require(:agenda_notification_setting).permit(
-      :notify_task_oneoff, :notify_task_recurring,
-      :notify_event_oneoff, :notify_event_recurring,
-      :notify_invocation_oneoff, :notify_invocation_recurring,
-    )
-  end
-
-  def serialize(setting)
-    {
-      agenda_id:                   setting.agenda_id,
-      notify_task_oneoff:          setting.notify_task_oneoff,
-      notify_task_recurring:       setting.notify_task_recurring,
-      notify_event_oneoff:         setting.notify_event_oneoff,
-      notify_event_recurring:      setting.notify_event_recurring,
-      notify_invocation_oneoff:    setting.notify_invocation_oneoff,
-      notify_invocation_recurring: setting.notify_invocation_recurring,
-    }
+    params.require(:agenda_notification_setting).permit(*AgendaNotificationSetting::ATTRIBUTES)
   end
 end

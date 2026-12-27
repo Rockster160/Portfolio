@@ -2,8 +2,10 @@
 // screen showing (agenda/screens.js) for that page's, with its title and body classes, and
 // pushes the address, so moving around the app never loads a page.
 //
-// Pages come from the service worker's copy, so they show at once, then are fetched again and
-// replaced if they changed while nobody is in them. The calendar is set aside rather than
+// A tap always changes the screen there and then, whatever the connection is doing. A page opened
+// before comes back as it last was. Any other shows its bar and a spinner until it arrives, or
+// says it couldn't and offers to try again. Pages come from the service worker's copy, then are
+// fetched again and replaced if they changed while nobody is in them. The calendar is set aside rather than
 // destroyed when another page shows, and comes back as it was, its views switched by
 // agenda/views.js. Opened on another page first, the calendar is a load, from the same copy.
 //
@@ -25,6 +27,10 @@ export function isAgendaPage(pathname) {
 
   // The calendar while another page shows, with what the page had around it.
   let calendar = null;
+  // Each page as it last arrived, by address.
+  const arrived = new Map();
+  // The address being opened, so one that arrives after another was asked for is left alone.
+  let opening = null;
 
   function screen() { return document.querySelector("[data-agenda-screen]"); }
   function isCalendar(el) { return !!el?.hasAttribute("data-agenda-app"); }
@@ -72,17 +78,54 @@ export function isAgendaPage(pathname) {
     window.scrollTo(0, 0);
   }
 
-  function showPage(html, href, { push }) {
+  // A page on its way: the app's bar with the way back, and a spinner or what went wrong.
+  function waitingScreen(title) {
+    const el = document.createElement("div");
+    el.className = "panel-app agenda-waiting";
+    el.setAttribute("data-agenda-screen", "");
+    el.innerHTML = `
+      <div class="panel-page">
+        <header class="panel-topbar">
+          <a class="panel-icon-btn" href="${CALENDAR_PATHS[0]}" aria-label="Back to the calendar">‹</a>
+          <h1></h1>
+        </header>
+        <div class="agenda-waiting-spinner" role="status" aria-label="Loading"><i class="fa fa-spinner fa-spin"></i></div>
+        <div class="agenda-waiting-failed" hidden>
+          <p>Couldn't reach the server</p>
+          <button type="button" class="panel-btn panel-btn-primary" data-agenda-try-again>Try again</button>
+        </div>
+      </div>`;
+    el.querySelector("h1").textContent = title;
+    return el;
+  }
+
+  function showWaiting(href, title) {
+    const el = waitingScreen(title);
+    swapTo(el, {
+      title:       title || document.title,
+      bodyClass:   isCalendar(screen()) ? "" : document.body.className,
+      htmlClasses: pageClasses(document.documentElement),
+    });
+    el.querySelector("[data-agenda-try-again]").addEventListener("click", () => {
+      el.querySelector(".agenda-waiting-spinner").hidden = false;
+      el.querySelector(".agenda-waiting-failed").hidden = true;
+      load(href);
+    });
+    return el;
+  }
+
+  function showPage(html, href, { push, flashes = true }) {
     const { doc, next } = parse(html);
     // The calendar only ever comes back as itself, never as a second copy.
     if (!next || isCalendar(next)) return false;
+    remember(href, html);
     if (push) history.pushState({ agendaPage: true }, "", href);
     swapTo(next, {
       title:       doc.title,
       bodyClass:   doc.body.className,
       htmlClasses: pageClasses(doc.documentElement),
     });
-    showFlashes(doc);
+    if (flashes) showFlashes(doc);
     screenShown(next);
     return true;
   }
@@ -97,8 +140,14 @@ export function isAgendaPage(pathname) {
     return !!el.querySelector("input:disabled, select:disabled, button:disabled");
   }
 
-  async function bringCurrent(href) {
-    if (!navigator.serviceWorker?.controller) return;
+  function remember(href, html) {
+    const url = new URL(href, window.location.origin);
+    arrived.set(url.pathname + url.search, html);
+  }
+
+  // A page straight from the server is already current; one from a copy isn't.
+  async function bringCurrent(href, { fromCopy = !!navigator.serviceWorker?.controller } = {}) {
+    if (!fromCopy) return;
     const showing = screen();
     let html;
     try {
@@ -113,7 +162,9 @@ export function isAgendaPage(pathname) {
     }
     if (screen() !== showing || busy(showing)) return;
     const { next } = parse(html);
-    if (!next || next.outerHTML === showing.agendaSource) return;
+    if (!next) return;
+    remember(href, html);
+    if (next.outerHTML === showing.agendaSource) return;
     showing.replaceWith(next);
     screenShown(next);
   }
@@ -157,9 +208,10 @@ export function isAgendaPage(pathname) {
     return true;
   }
 
-  async function open(href, { push }) {
+  async function open(href, { push, title = "" }) {
     const url = new URL(href, window.location.origin);
     if (CALENDAR_PATHS.includes(url.pathname)) {
+      opening = null;
       if (isCalendar(screen())) return false;
       if (!backToCalendar(url.pathname)) {
         window.location.assign(url.href);
@@ -170,18 +222,37 @@ export function isAgendaPage(pathname) {
       return true;
     }
 
+    if (push) history.pushState({ agendaPage: true }, "", url.href);
+    opening = url.href;
+    const kept = arrived.get(url.pathname + url.search);
+    if (kept && showPage(kept, url.href, { push: false, flashes: false })) {
+      opening = null;
+      bringCurrent(url.href, { fromCopy: true });
+      return true;
+    }
+    showWaiting(url.href, title);
+    load(url.href);
+    return true;
+  }
+
+  async function load(href) {
+    const waiting = screen();
     let html;
     try {
-      const res = await fetch(url.href, { credentials: "same-origin", headers: { Accept: "text/html" } });
+      const res = await fetch(href, { credentials: "same-origin", headers: { Accept: "text/html" } });
       html = await res.text();
       if (!res.ok && !html.includes("data-agenda-screen")) throw new Error(`${res.status}`);
     } catch (_) {
-      window.location.assign(url.href);
-      return true;
+      if (screen() !== waiting) return;
+      waiting.querySelector(".agenda-waiting-spinner").hidden = true;
+      waiting.querySelector(".agenda-waiting-failed").hidden = false;
+      return;
     }
-    if (!showPage(html, url.href, { push })) window.location.assign(url.href);
-    else bringCurrent(url.href);
-    return true;
+    if (opening !== href || screen() !== waiting) return;
+    opening = null;
+    // Not one of the app's pages after all, such as the sign-in it redirected to.
+    if (!showPage(html, href, { push: false })) window.location.assign(href);
+    else bringCurrent(href);
   }
 
   function onClick(event) {
@@ -196,7 +267,20 @@ export function isAgendaPage(pathname) {
     // The calendar's own links are its views' and panes' to handle.
     if (CALENDAR_PATHS.includes(url.pathname) && isCalendar(screen())) return;
     event.preventDefault();
-    open(url.href, { push: true });
+    open(url.href, { push: true, title: link.getAttribute("aria-label") || link.textContent.trim() });
+  }
+
+  // The button pressed spins and the form can't be sent twice until the answer is in.
+  function sending(form, submitter) {
+    const button = submitter || form.querySelector("button[type=submit], input[type=submit], button:not([type])");
+    form.setAttribute("data-sending", "");
+    button?.classList.add("is-loading");
+    if (button) button.disabled = true;
+    return () => {
+      form.removeAttribute("data-sending");
+      button?.classList.remove("is-loading");
+      if (button) button.disabled = false;
+    };
   }
 
   // A form on one of the app's pages is sent from here, and the page it lands on shown in place:
@@ -212,8 +296,10 @@ export function isAgendaPage(pathname) {
     if (action.origin !== window.location.origin) return;
 
     event.preventDefault();
+    if (form.hasAttribute("data-sending")) return;
     const body = new FormData(form);
     if (event.submitter?.name) body.append(event.submitter.name, event.submitter.value);
+    const done = sending(form, event.submitter);
     let res;
     let html;
     try {
@@ -226,7 +312,7 @@ export function isAgendaPage(pathname) {
       html = await res.text();
     } catch (_) {
       window.addFlashAlert?.("Couldn't reach the server. Try again in a moment.");
-      form.querySelectorAll("[disabled]").forEach((el) => { el.disabled = false; });
+      done();
       return;
     }
 
@@ -235,6 +321,8 @@ export function isAgendaPage(pathname) {
       open(landed.href, { push: true });
       return;
     }
+    // What was saved can show on any of the pages kept.
+    arrived.clear();
     const push = res.redirected && isAgendaPage(landed.pathname) && landed.href !== window.location.href;
     if (showPage(html, landed.href, { push })) return;
     if (res.redirected) window.location.assign(landed.href);
