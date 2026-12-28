@@ -28,6 +28,14 @@ enum APIError: LocalizedError {
     }
   }
 
+  /// The request never got a reply over the network, as opposed to the server answering with an error.
+  var isConnectionFailure: Bool {
+    switch self {
+    case .offline, .noAnswer: return true
+    default: return false
+    }
+  }
+
   /// Whether the server may have carried it out even though no answer came back. A gateway
   /// timeout is the server still working on it.
   var mayHaveRun: Bool {

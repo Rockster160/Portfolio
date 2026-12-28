@@ -330,10 +330,16 @@ enum Outbox {
   /// a 2xx for that item. A connection failure stops the pass — the rest would fail the same way —
   /// and a refusal marks just that item so the others still go.
   ///
-  /// One asked for while another is running doesn't wait for the next one: the running flush goes
-  /// round again for whatever was added meanwhile, so a press during a send isn't left behind.
+  /// One asked for while another is running waits for it: the running flush goes round again for
+  /// whatever was added meanwhile, and when it stopped short on a connection failure this one goes
+  /// itself. Whoever awaits a flush is often about to be suspended (a notification's button, an
+  /// intent), so returning before their item has had its try leaves it until the app next wakes.
   @discardableResult
   static func flush() async -> Int {
+    await flush(waitIfBusy: true)
+  }
+
+  private static func flush(waitIfBusy: Bool) async -> Int {
     let started = flushLock.withLock {
       if flushing {
         flushAgain = true
@@ -343,7 +349,7 @@ enum Outbox {
       flushAgain = false
       return true
     }
-    guard started else { return 0 }
+    guard started else { return waitIfBusy ? await afterRunningFlush() : 0 }
     defer { flushLock.withLock { flushing = false } }
 
     guard Session.isSignedIn else { return 0 }
@@ -359,6 +365,33 @@ enum Outbox {
     }
     if sent > 0 { ActivityLog.add("Sent \(sent) queued item\(sent == 1 ? "" : "s")") }
     return sent
+  }
+
+  /// The longest a flush waits on one already running: past a request's own timeout, which is the
+  /// longest one send can take.
+  private static let busyWait: TimeInterval = 25
+
+  private static func afterRunningFlush() async -> Int {
+    let deadline = Date().addingTimeInterval(busyWait)
+    while flushLock.withLock({ flushing }), Date() < deadline {
+      try? await Task.sleep(nanoseconds: 100_000_000)
+    }
+    guard items.contains(where: { $0.state == .pending && $0.handedOff != true }) else { return 0 }
+    return await flush(waitIfBusy: false)
+  }
+
+  /// A failure this quick is a connection that went away rather than a network that isn't there:
+  /// iOS drops the app's open connections while it's suspended, and the first send after it wakes
+  /// fails on one. A second try opens a fresh connection. A timeout isn't tried again.
+  private static let droppedConnection: TimeInterval = 5
+
+  private static func sendRetryingDropped(_ item: OutboxItem) async throws -> SubmissionReply {
+    let started = Date()
+    do {
+      return try await send(item)
+    } catch let error as APIError where error.isConnectionFailure && Date().timeIntervalSince(started) < droppedConnection {
+      return try await send(item)
+    }
   }
 
   /// One pass over what's pending now. `connected` is false once the network failed, which hands
@@ -378,7 +411,7 @@ enum Outbox {
       guard claimed else { continue }
       defer { flushLock.withLock { sendingId = nil } }
       do {
-        let reply = try await send(item)
+        let reply = try await sendRetryingDropped(item)
         if reply.status == "failed" {
           reject(item.id, reply.error ?? "The server couldn't carry that out.")
         } else {
