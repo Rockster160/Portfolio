@@ -1135,7 +1135,7 @@ function boot() {
       timeout: setTimeout(() => settlePress(id, false), PRESS_TIMEOUT_MS),
     };
     pressing.set(id, press);
-    press.callId = appHass() ? hassCall(domain, service, { entity_id: button.entity_id }) : null;
+    press.callId = appHass() ? hassCall(domain, service, { entity_id: button.entity_id, ...(button.data || {}) }) : null;
     if (!press.callId) {
       send(`${app.dataset.buttonsUrl}/${encodeURIComponent(id)}/press`, { method: "POST" })
         .then(() => settlePress(id, true))
@@ -1494,6 +1494,8 @@ function boot() {
   const editorResults = editorSheet.querySelector("[data-kb-editor-results]");
   const editorChosen = editorSheet.querySelector("[data-kb-editor-chosen]");
   const editorError = editorSheet.querySelector("[data-kb-editor-error]");
+  const editorLevelField = editorSheet.querySelector("[data-kb-editor-level-field]");
+  const editorLevel = editorSheet.querySelector("[data-kb-editor-level]");
   const editorDelete = editorSheet.querySelector("[data-kb-editor-delete]");
   bindIconStack(editorStack);
   IconPool.load?.();
@@ -1522,6 +1524,8 @@ function boot() {
     editorChosen.hidden = !entity;
     editorSearch.hidden = !!entity;
     editorResults.hidden = !!entity;
+    // Only a light can be set to a brightness.
+    editorLevelField.hidden = !entity?.entity_id?.startsWith("light.");
     if (!entity) return;
     editorChosen.replaceChildren(
       el("span", { class: "kb-row-text" }, [
@@ -1592,6 +1596,7 @@ function boot() {
     color = button?.color || BUTTON_COLORS[0];
     editorSheet.querySelector("[data-kb-editor-title]").textContent = button ? "Edit button" : "New button";
     editorName.value = button?.name || "";
+    editorLevel.value = button?.level ?? "";
     editorStack.__setIconValue?.(button?.icon_ref || "", { silent: true });
     if (!editorStack.__setIconValue) editorIcon.value = "";
     editorSearch.value = "";
@@ -1627,7 +1632,15 @@ function boot() {
       const url = editing ? `${app.dataset.buttonsUrl}/${encodeURIComponent(editing.id)}` : app.dataset.buttonsUrl;
       const saved = await send(url, {
         method: editing ? "PATCH" : "POST",
-        body:   { button: { name: editorName.value.trim(), icon: editorIcon.value, color, entity_id: entity.entity_id } },
+        body:   {
+          button: {
+            name:      editorName.value.trim(),
+            icon:      editorIcon.value,
+            color,
+            entity_id: entity.entity_id,
+            level:     editorLevelField.hidden ? "" : editorLevel.value.trim(),
+          },
+        },
       });
       keepPad(saved);
       watchButtons();

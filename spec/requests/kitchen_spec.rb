@@ -312,6 +312,30 @@ RSpec.describe "Kitchen tablet", type: :request do
       )
     end
 
+    # Several buttons on one light, each setting it to its own level.
+    it "sets a light to the brightness it holds instead of toggling it" do
+      saved = save!(name: "Kitchen 50", entity_id: "light.kitchen_dimmer", level: "50")
+
+      expect(saved["buttons"].first).to include(
+        "service" => ["light", "turn_on"],
+        "data"    => { "brightness_pct" => 50 },
+        "level"   => 50,
+        "toggles" => false,
+      )
+    end
+
+    it "keeps toggling for a blank or impossible level, or something that isn't a light" do
+      [
+        { entity_id: "light.kitchen_dimmer", level: "" },
+        { entity_id: "light.kitchen_dimmer", level: "250" },
+        { entity_id: "switch.kettle", level: "50" },
+      ].each do |button|
+        saved = save!(**button)["buttons"].last
+
+        expect(saved).to include("service" => ["homeassistant", "toggle"], "level" => nil), button.inspect
+      end
+    end
+
     it "refuses one that isn't pointed at something a button can run" do
       saved = save!(name: "Front door", entity_id: "lock.front")
 
@@ -370,6 +394,19 @@ RSpec.describe "Kitchen tablet", type: :request do
         method:  :post,
         url:     "http://hass.local:8123/api/services/homeassistant/toggle",
         payload: { entity_id: "light.kitchen_pendants" }.to_json,
+      ))
+    end
+
+    it "presses a level button with its brightness" do
+      id = save!(entity_id: "light.kitchen_dimmer", level: "10")["buttons"].first["id"]
+      allow(Dispel::Devices::Hass).to receive(:connection).and_return(["http://hass.local:8123", {}])
+      allow(RestClient::Request).to receive(:execute)
+
+      post "/kitchen/buttons/#{id}/press"
+
+      expect(RestClient::Request).to have_received(:execute).with(a_hash_including(
+        url:     "http://hass.local:8123/api/services/light/turn_on",
+        payload: { entity_id: "light.kitchen_dimmer", brightness_pct: 10 }.to_json,
       ))
     end
   end

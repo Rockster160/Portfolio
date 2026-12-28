@@ -114,6 +114,6 @@ class KitchenController < ApplicationController
   private
 
   def button_params
-    params.require(:button).permit(:name, :icon, :color, :entity_id).to_h.symbolize_keys
+    params.require(:button).permit(:name, :icon, :color, :entity_id, :level).to_h.symbolize_keys
   end
 end

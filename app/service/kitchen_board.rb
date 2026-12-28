@@ -25,6 +25,10 @@ class KitchenBoard
     script:        [:script, :turn_on],
   }.freeze
   ENTITY_RX = /\A(#{BUTTON_SERVICES.keys.join("|")})\.[a-z0-9_]+\z/
+  # A light button can hold a level instead, so several buttons on one light
+  # each set it to their own brightness rather than toggling it.
+  LEVEL_SERVICE = [:light, :turn_on].freeze
+  LEVELS = 1..100
   # A search answers this many, best first, so picking an entity never means
   # scrolling through everything Home Assistant has.
   SEARCH_LIMIT = 12
@@ -224,7 +228,8 @@ class KitchenBoard
       "icon"      => attrs[:icon].to_s.strip.presence,
       "color"     => attrs[:color].to_s.match?(/\A#\h{6}\z/) ? attrs[:color].to_s : nil,
       "entity_id" => entity,
-    }
+      "level"     => level_for(entity, attrs[:level]),
+    }.compact
     list = current ? list.map { |button| button["id"] == id ? saved : button } : list + [saved]
     page.merge_meta!(buttons: list)
     serialize_button(saved)
@@ -247,7 +252,7 @@ class KitchenBoard
     ::RestClient::Request.execute(
       method:       :post,
       url:          "#{base}/api/services/#{domain}/#{service}",
-      payload:      { entity_id: button[:entity_id] }.to_json,
+      payload:      { entity_id: button[:entity_id], **button[:data] }.to_json,
       headers:      headers,
       open_timeout: HASS_TIMEOUT,
       timeout:      HASS_TIMEOUT,
@@ -367,18 +372,31 @@ class KitchenBoard
     return unless entity.match?(ENTITY_RX)
 
     domain = entity.split(".").first.to_sym
+    level = level_for(entity, button["level"])
+    service = level ? LEVEL_SERVICE : BUTTON_SERVICES.fetch(domain)
     name = button["name"].presence || entity.split(".").last.tr("_", " ").titleize
     {
       id:         button["id"].presence || entity,
       name:       name,
       short_name: name,
       entity_id:  entity,
-      service:    BUTTON_SERVICES.fetch(domain),
-      toggles:    BUTTON_SERVICES.fetch(domain).last == :toggle,
+      service:    service,
+      data:       level ? { brightness_pct: level } : {},
+      level:      level,
+      toggles:    service.last == :toggle,
       color:      button["color"].presence || BUTTON_COLOR,
       icon_ref:   button["icon"].presence,
       **Familiar::HearthIcon.fields(button["icon"]),
     }
+  end
+
+  # A whole percentage for a light, and nothing for anything else or for a
+  # blank or out-of-range one, which leaves the button toggling.
+  def level_for(entity, level)
+    return unless entity.start_with?("light.")
+
+    value = Integer(level.to_s.strip, exception: false)
+    value if LEVELS.cover?(value)
   end
 
   def create_page!

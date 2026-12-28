@@ -124,6 +124,11 @@
                data-1p-ignore="true" data-lpignore="true">
         <div class="kb-entity-list" data-kb-editor-results></div>
       </div>
+      <label class="kb-field" data-kb-editor-level-field hidden>
+        <% level_note = "A press sets the light to this, from 1 to 100%, instead of switching it on or off. Blank toggles it." %>
+        <span class="kb-field-label">Brightness<span class="kb-info" title="<%= level_note %>" aria-label="<%= level_note %>" tabindex="0"><i class="ti ti-mdi-information_outline" aria-hidden="true"></i></span></span>
+        <input type="number" class="kb-input basic" data-kb-editor-level min="1" max="100" step="1" inputmode="numeric" placeholder="Toggle">
+      </label>
       <p class="kb-error" data-kb-editor-error hidden></p>
       <div class="kb-sheet-actions">
         <button type="button" class="kb-btn kb-btn-danger" data-kb-editor-delete hidden>Delete</button>
