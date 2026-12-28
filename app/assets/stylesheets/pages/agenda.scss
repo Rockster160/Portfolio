@@ -205,7 +205,7 @@
     flex-direction: column;
     gap: 10px;
     padding: 12px 14px;
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in srgb, currentColor 5%, transparent);
     border-radius: 8px;
     color: inherit;
     min-width: 0; // allow children to shrink rather than overflow
@@ -217,65 +217,89 @@
       min-width: 0;
     }
 
-    .agenda-card-notif {
-      padding-left: 24px; // visual indent under the swatch
+    summary.agenda-card-row {
+      list-style: none;
+      cursor: pointer;
+      // Fills the card, so all of it opens and closes.
+      margin: -12px -14px;
+      padding: 12px 14px;
+      border-radius: 8px;
+
+      &::-webkit-details-marker { display: none; }
+      &:hover { background: color-mix(in srgb, currentColor 5%, transparent); }
+    }
+
+    .agenda-card-chevron {
+      flex-shrink: 0;
       font-size: 12px;
-      opacity: 0.85;
+      opacity: 0.5;
+      transition: transform 0.15s ease;
+    }
+    details[open] .agenda-card-chevron { transform: rotate(180deg); }
 
-      .agenda-card-notif-header {
-        opacity: 0.6;
-        margin-bottom: 6px;
-        i {
-          margin-right: 4px;
-        }
-      }
+    .agenda-card-body {
+      padding: 24px 0 2px 24px; // under the name, clear of the swatch
+    }
 
-      // 3 cols × 4 rows: kind label + (one-off, recurring) toggles.
+    .agenda-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    // Twice, to outrank the site-wide button.
+    .agenda-card-action.agenda-card-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 36px;
+      margin: 0;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 8px;
+      background: color-mix(in srgb, currentColor 9%, transparent);
+      box-shadow: none;
+      color: inherit;
+      font: inherit;
+      font-size: 13px;
+      text-decoration: none;
+      text-shadow: none;
+      cursor: pointer;
+
+      &:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+      &:disabled { opacity: 0.6; }
+    }
+
+    .agenda-card-notif {
+      font-size: 14px;
+
       .agenda-card-notif-grid {
         display: grid;
-        grid-template-columns: auto 1fr 1fr;
-        column-gap: 12px;
-        row-gap: 2px;
+        grid-template-columns: 1fr auto auto;
+        column-gap: 16px;
         align-items: center;
-        max-width: 280px;
+        max-width: 320px;
       }
 
+      .agenda-card-notif-header,
       .agenda-card-notif-axis {
-        font-size: 10px;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        opacity: 0.5;
-        text-align: center;
-      }
-      .agenda-card-notif-axis:first-child {
-        text-align: left;
-      }
-
-      .agenda-card-notif-kind {
-        font-weight: 500;
-        opacity: 0.85;
-      }
-
-      .agenda-card-notif-answers {
-        gap: 6px;
-        margin-top: 4px;
-        padding-left: 0 !important;
+        font-size: 12px;
+        opacity: 0.6;
       }
 
       .agenda-card-notif-toggle {
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        min-height: 36px;
         cursor: pointer;
-        padding: 4px;
-        border-radius: 4px;
-        transition: background 0.1s ease;
-        &:hover {
-          background: rgba(255, 255, 255, 0.05);
-        }
-        input {
-          cursor: pointer;
-        }
+        input { cursor: pointer; }
+      }
+
+      .agenda-card-notif-answers {
+        gap: 8px;
+        justify-content: flex-start;
       }
     }
 
@@ -305,50 +329,16 @@
     }
 
     .agenda-card-meta {
-      font-size: 12px;
-      opacity: 0.6;
+      font-size: 13px;
+      opacity: 0.75;
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
-      gap: 0 0;
 
-      // Each meta cell carries its own dot separator on the left so the
-      // line wraps cleanly: when cells stack on narrow screens the dots
-      // disappear (no awkward leading "·" on a new row). On wide screens
-      // they reappear inline. Padding-left holds the dot so the cell text
-      // itself never sits flush against the previous cell.
-      .agenda-card-meta-cell {
-        position: relative;
-
-        & + .agenda-card-meta-cell {
-          padding-left: 12px;
-        }
-
-        & + .agenda-card-meta-cell::before {
-          content: "·";
-          position: absolute;
-          left: 4px;
-          opacity: 0.6;
-        }
+      .agenda-card-meta-cell + .agenda-card-meta-cell::before {
+        content: "·";
+        margin: 0 6px;
       }
-
-      @media (max-width: 540px) {
-        flex-direction: column;
-        gap: 2px 0;
-
-        .agenda-card-meta-cell {
-          padding-left: 0 !important;
-
-          & + .agenda-card-meta-cell::before {
-            content: none;
-          }
-        }
-      }
-    }
-
-    .agenda-card-shared {
-      font-style: italic;
-      opacity: 0.85;
     }
 
     // Inline Google logo prefixed to the agenda name when the agenda is
@@ -360,39 +350,11 @@
       vertical-align: baseline;
     }
 
-    .agenda-card-sync-state {
-      opacity: 0.75;
-
-      &.agenda-card-sync-state-warn {
-        color: #F9D76B;
-        opacity: 0.95;
-      }
-
-      &.agenda-card-sync-state-bad {
-        color: #FF8B8B;
-        opacity: 0.95;
-      }
-    }
-
-    .agenda-card-edit {
-      flex-shrink: 0;
-      width: 36px;
-      height: 36px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 8px;
-      color: inherit;
-      text-decoration: none;
-      opacity: 0.45;
-      transition:
-        opacity 0.12s ease,
-        background 0.12s ease;
-
-      &:hover {
-        opacity: 1;
-        background: rgba(255, 255, 255, 0.08);
-      }
+    .agenda-card-sync-state-warn { color: #8A6100; }
+    .agenda-card-sync-state-bad { color: #B3261E; }
+    html.dark-mode & {
+      .agenda-card-sync-state-warn { color: #F9D76B; }
+      .agenda-card-sync-state-bad { color: #FF8B8B; }
     }
   }
 
@@ -2669,31 +2631,6 @@ body.ctr-agendas {
   background: rgba(0, 0, 0, 0.15);
 }
 
-// "Notify others" opt-in — compact, right-aligned, sits just above the
-// submit row. Revealed by agenda.js only when the picked agenda is shared.
-// .hidden (display:none !important) wins over this display when toggled off.
-.notify-others-field {
-  display: flex;
-  justify-content: flex-end;
-  margin: 6px 0 -2px;
-
-  .notify-others-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 13px;
-    cursor: pointer;
-    user-select: none;
-    opacity: 0.85;
-  }
-
-  .notify-others-input {
-    width: auto;
-    margin: 0;
-    cursor: pointer;
-  }
-}
-
 // The global button cascade in components/forms.scss applies a blue
 // background, blue-tinted box-shadow, and dark text-shadow to every
 // <button>. The af-btn family resets all of those — `box-shadow: none`
@@ -2798,7 +2735,7 @@ body.ctr-agendas {
 }
 .agenda-reminder-other {
   display: flex;
-  flex: 1 1 160px;
+  flex: 1 1 100%;
   align-items: center;
   gap: 8px;
   font-size: 12px;

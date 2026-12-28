@@ -10,14 +10,19 @@
         <% if local_assigns.fetch(:with_default, true) %>
           <option value="default" data-first-only>Default</option>
         <% end %>
-        <% AgendaReminder::CHOICES.each do |minutes, text| %>
-          <option value="<%= minutes %>"><%= text %></option>
+        <% AgendaReminder::CHOICES.each do |lead, text| %>
+          <option value="<%= lead %>"><%= text %></option>
         <% end %>
         <option value="none" data-first-only>None</option>
         <option value="custom">Other…</option>
       </select>
       <span class="agenda-reminder-other hidden" data-reminder-other>
         <input type="text" data-reminder-typed placeholder="1h 30m" autocomplete="off" aria-label="How long before">
+        <select data-reminder-anchor aria-label="Before what">
+          <% AgendaReminder::ANCHORS.each do |anchor, text| %>
+            <option value="<%= anchor %>"><%= anchor == :start ? "before it starts" : text %></option>
+          <% end %>
+        </select>
         <span data-reminder-hint></span>
       </span>
       <button type="button" class="agenda-reminder-remove" data-reminder-remove aria-label="Remove this reminder">×</button>

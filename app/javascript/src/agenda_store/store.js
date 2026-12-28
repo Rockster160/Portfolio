@@ -71,13 +71,37 @@ function persist() {
   persistTimer = requestAnimationFrame(() => {
     persistTimer = null;
     try {
-      window.localStorage.setItem(LS_STORE_KEY, JSON.stringify(state));
+      keep();
       if (state.serverTs)  window.localStorage.setItem(LS_LAST_SYNC_TS, String(state.serverTs));
       if (state.dayKey)    window.localStorage.setItem(LS_LAST_SYNC_DAY, state.dayKey);
     } catch (err) {
       console.warn("[AgendaStore] persist failed", err);
     }
   });
+}
+
+const DAYS_KEPT = 60;
+
+// A phone gives a site only a few megabytes, which years of events can fill. When it's all too
+// much, only the recent ones are kept, and the older are fetched again next time.
+function keep() {
+  try {
+    window.localStorage.setItem(LS_STORE_KEY, JSON.stringify(state));
+  } catch (_) {
+    window.localStorage.removeItem(LS_STORE_KEY);
+    window.localStorage.setItem(LS_STORE_KEY, JSON.stringify(recentOnly()));
+  }
+}
+
+function recentOnly() {
+  const floor = new Date(Date.now() - DAYS_KEPT * 86_400_000).toISOString().slice(0, 10);
+  const cutoff = isoToEpochSecondsFloor(floor);
+  const carried = new Set(state.carryOverIds.map(String));
+  const items = Object.fromEntries(Object.entries(state.items).filter(([id, item]) => (
+    (item.end_at || item.start_at || 0) >= cutoff || carried.has(id) || id.startsWith("temp:") || pendingFor(id)
+  )));
+  const windowFrom = state.windowFrom && state.windowFrom < floor ? floor : state.windowFrom;
+  return Object.assign({}, state, { items, windowFrom });
 }
 
 function hydrateFromLocal() {

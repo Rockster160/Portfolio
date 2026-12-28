@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_27_082212) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_28_223009) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -171,7 +171,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_27_082212) do
     t.jsonb "hidden_name_patterns", default: [], null: false
     t.jsonb "hidden_item_ids", default: [], null: false
     t.bigint "default_agenda_id"
-    t.integer "default_reminder_minutes", default: [0], null: false, array: true
+    t.string "default_reminder_minutes", default: ["60"], null: false, array: true
     t.index ["user_id"], name: "index_agenda_preferences_on_user_id", unique: true
   end
 
@@ -187,7 +187,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_27_082212) do
     t.bigint "user_id", null: false
     t.bigint "agenda_item_id"
     t.bigint "agenda_schedule_id"
-    t.integer "minutes", default: [], null: false, array: true
+    t.string "minutes", default: [], null: false, array: true
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["agenda_item_id"], name: "index_agenda_reminders_on_agenda_item_id"

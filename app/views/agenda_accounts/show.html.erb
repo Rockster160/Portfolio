@@ -38,7 +38,7 @@
       </div>
       <div data-agenda-default-reminder data-minutes="<%= AgendaReminder.list(AgendaPreference.for(@user).default_reminder_minutes).to_json %>">
         <div class="panel-setting-label">
-          Remind me<%= render "app_devices/info", label: "Remind me", text: "For every event, unless you set one of its own from its details." %>
+          Remind me<%= render "app_devices/info", label: "Remind me", text: "For every event, unless you set one of its own from its details. One timed from leaving needs a place and a drive time, and comes when the event starts without them." %>
         </div>
         <%= render "agenda_items/reminder_field", label: "Remind me", with_default: false %>
       </div>

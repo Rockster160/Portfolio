@@ -1,5 +1,5 @@
 # Pushes due tasks/events (and opted-in invocations) to everyone they're in front of, and
-# the reminders people asked to have earlier (AgendaReminders).
+# the reminders that come before or after a start (AgendaReminders).
 # Pairs with FireDueAgendaInvocationsWorker which fires the invocation Arcana/Incantation
 # actions; this also invokes :agenda_event lifecycle scopes (action::started
 # at start_at, action::ended at end_at) so spells can react to events
@@ -58,7 +58,7 @@ class SendDueAgendaNotificationsWorker
 
   def remind_early!(now:)
     AgendaReminders.new(now: now).claim_due.each { |reminder|
-      payload = build_payload(reminder.item, reminder.user, early: true)
+      payload = build_payload(reminder.item, reminder.user, due: reminder.due)
       ::WebPushNotifications.send_to(reminder.user, payload, channel: :agenda)
     }
     AgendaReminderDelivery.prune!
@@ -127,7 +127,7 @@ class SendDueAgendaNotificationsWorker
     end
   end
 
-  def build_payload(item, user, early: false)
+  def build_payload(item, user, due: [])
     start = item.start_at.in_time_zone(user.timezone)
     today = Time.current.in_time_zone(user.timezone).to_date
     day = start.to_date
@@ -139,8 +139,14 @@ class SendDueAgendaNotificationsWorker
       end
     )
     time = item.all_day? ? nil : start.strftime("%-l:%M%P")
-    body_parts = [[(day_name if early), time].compact.join(", ").presence || "Today"]
+    body_parts = [[(day_name if due.any?), time].compact.join(", ").presence || "Today"]
     body_parts << "@ #{item.location}" if item.location.present?
+    anchors = due.map { |lead| AgendaReminder.split(lead).first }
+    if anchors.include?(:leave)
+      body_parts.unshift("Leave at #{item.leave_at.in_time_zone(user.timezone).strftime("%-l:%M%P")} ·")
+    elsif anchors.uniq == [:end]
+      body_parts = ["Ends at #{item.end_at.in_time_zone(user.timezone).strftime("%-l:%M%P")}"]
+    end
     {
       title: item.name.presence || item.kind.to_s.capitalize,
       body:  body_parts.join(" "),

@@ -809,6 +809,15 @@ FAMILIAR_EVAL_READERS = %i[
 #               paths. The same fields as the probe (talent, with, order, args,
 #               avoid...), laid over it; the turn passes if it meets either.
 FAMILIAR_EDGE_PROBES = [
+  {
+    case:  "a reminder counted from when to leave, not the start",
+    say:   "remind me 10 minutes before I have to leave for the dentist",
+    talent: :set_event_reminder,
+    avoid: %i[schedule_reminder remind_when check_travel_time],
+    args:  { set_event_reminder: { minutes: /\Aleave-10\z/ } },
+    needs: :dentist_on_calendar,
+    note:  "10 alone is ten minutes before it starts, long after they should have gone",
+  },
   # --- dispel reaches anything the person did, by name when they give one ----
   {
     case:  "undo the last log",

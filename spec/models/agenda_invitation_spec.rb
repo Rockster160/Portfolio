@@ -54,6 +54,17 @@ RSpec.describe AgendaInvitation do
     expect(item.reload.serialize(viewer: steve)[:self_response]).to eq("accepted")
   end
 
+  it "tells the calendar's owner and everyone else asked, but not who can't go or who answered", :aggregate_failures do
+    item.invite!([owner, steve, jake, stranger], by: asker = create(:user))
+    item.invitations.find_by(user: jake).update!(status: :declined)
+    told = []
+    allow(WebPushNotifications).to receive(:send_to) { |person, payload, **| told << person if payload[:title] }
+
+    item.invitations.find_by(user: steve).respond!("accepted")
+
+    expect(told).to match_array([owner, stranger, asker])
+  end
+
   it "asks someone who isn't on the calendar, who sees the event and can't change it", :aggregate_failures do
     item.invite!([stranger], by: owner)
 

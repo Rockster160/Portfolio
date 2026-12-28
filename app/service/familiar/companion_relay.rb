@@ -19,8 +19,8 @@ module Familiar
       # ---- resolving the recipient + their conversation ----
 
       # The shared "where do unasked-for things go" picker — timers, alarms,
-      # remind_when, the Arcana Familiar runes and agenda notify-others all resolve
-      # their destination through here.
+      # remind_when and the Arcana Familiar runes all resolve their destination
+      # through here.
       def conversation_for(user)
         Conversation.for_self_initiated(user) ||
           user.conversations.create!(mode: :familiar)

@@ -638,6 +638,15 @@ class User < ApplicationRecord
     attempt_login(username, password)
   end
 
+  # An account with no email of its own takes one it has shown to be theirs, such as the Google
+  # account they connect, unless it's already someone else's.
+  def adopt_email(address)
+    return if email.present? || address.blank? || guest?
+    return if User.by_email(address).where.not(id: id).exists?
+
+    update(email: address)
+  end
+
   # `username` may be the account's email instead, which is what many people reach for.
   def self.attempt_login(username, password)
     user = by_username(username).first

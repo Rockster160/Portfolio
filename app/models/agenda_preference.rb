@@ -3,7 +3,7 @@
 # Table name: agenda_preferences
 #
 #  id                       :bigint           not null, primary key
-#  default_reminder_minutes :integer          default([0]), not null, is an Array
+#  default_reminder_minutes :string           default(["60"]), not null, is an Array
 #  hidden_agenda_ids        :jsonb            not null
 #  hidden_item_ids          :jsonb            not null
 #  hidden_name_patterns     :jsonb            not null
@@ -152,7 +152,7 @@ class AgendaPreference < ApplicationRecord
       hide_completed:           KIND_KEYS.index_with { |k| hide_completed_for?(k) },
       hide_tentative:           !!hide_tentative,
       default_agenda_id:        default_agenda_id,
-      # Minutes before the start, one for each reminder. An event's own are in `reminders`, keyed by event or series.
+      # One entry for each reminder (AgendaReminder). An event's own are in `reminders`, keyed by event or series.
       default_reminder_minutes: AgendaReminder.list(default_reminder_minutes),
       reminders:                reminder_maps,
       # Calendars they've been asked onto and haven't answered: the badge on

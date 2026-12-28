@@ -2,6 +2,16 @@ module AuthHelper
   # Paths that render data rather than a page. Nothing here is somewhere a
   # person can be dropped after logging in.
   NON_PAGE_EXTENSIONS = /\.(json|js|csv|xml|pdf|png|jpe?g|gif|svg|ico|txt|webmanifest|map)\z/i
+  # Secure only in production, where everything is https: specs and a local
+  # server sign in over plain http. Host-only under test, whose client sends a
+  # `domain=example.com` cookie to example.com alone, never www.example.com.
+  REMEMBER_COOKIE = {
+    domain:     (:all unless Rails.env.test?),
+    tld_length: 2,
+    httponly:   true,
+    same_site:  :lax,
+    secure:     Rails.env.production?,
+  }.freeze
 
   def jwt
     return if !user_signed_in? || current_user.guest?
@@ -212,9 +222,7 @@ module AuthHelper
 
   def clear_session
     session.clear
-
-    safe_set_cookie(:user_id, nil)
-    safe_set_cookie(:current_user_id, nil)
+    forget_user_id
 
     @current_user = nil
   end
@@ -228,7 +236,7 @@ module AuthHelper
     clear_session
     session[:forwarding_url] = forwarding_url if forwarding_url.present?
     session[:current_user_id] = user.id
-    safe_set_cookie(:current_user_id, user.id)
+    remember_user_id(user.id)
     @current_user = user
   end
 
@@ -272,42 +280,48 @@ module AuthHelper
     }&.user
   end
 
-  def safe_cookie(key)
+  # The cookie that keeps someone signed in after the browser drops its session.
+  # SIGNED, so it says who signed in rather than whoever a client claims to be,
+  # and across every subdomain like the session, so a browser holds one of
+  # them, not one per host that can disagree with the session.
+  #
+  # It used to be written twice, signed and then plain, and the plain write
+  # replaced the signed one: the browser held a bare user id, and a request
+  # that brought `current_user_id=<any id>` and no session was that person.
+  def remembered_user_id
     return if cookies.nil?
 
-    begin
-      cookies.signed[key].presence || cookies.permanent[key].presence
-      # There is a crazy bug right now where our cookies got messed up and are returning nil
-    rescue NoMethodError
-      #   cookies[key] rescue nil
-    end
+    cookies.signed[:current_user_id].presence
   end
 
-  def safe_set_cookie(key, value)
+  def remember_user_id(id)
     return if cookies.nil?
 
-    begin
-      cookies.signed[key] = value
-      cookies.permanent[key] = value
-    rescue NoMethodError
-      #   (cookies[key] = value) rescue nil
-    end
+    cookies.permanent.signed[:current_user_id] = { value: id, **REMEMBER_COOKIE }
+  end
+
+  # Both the shared cookie and any bare host-only one left from before.
+  def forget_user_id
+    return if cookies.nil?
+
+    [:current_user_id, :user_id].each { |name|
+      cookies.delete(name)
+      cookies.delete(name, **REMEMBER_COOKIE.slice(:domain, :tld_length).compact)
+    }
   end
 
   def auth_from_session
     current_user_id = (
-      session[:current_user_id].presence || safe_cookie(:current_user_id).presence ||
-      session[:user_id].presence || safe_cookie(:user_id).presence
+      session[:current_user_id].presence || session[:user_id].presence || remembered_user_id
     )
+    return if current_user_id.blank?
 
-    if current_user_id.present?
-      user = User.find_by(id: current_user_id)
-      return sign_out if user.nil?
+    user = User.find_by(id: current_user_id)
+    return sign_out if user.nil?
 
-      session[:current_user_id] = current_user_id
-      safe_set_cookie(:current_user_id, current_user_id)
-      user
-    end
+    session[:current_user_id] = user.id
+    remember_user_id(user.id)
+    user
   end
 
   def current_ip

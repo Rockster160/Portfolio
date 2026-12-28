@@ -44,7 +44,6 @@ class AgendaSchedulesController < ApplicationController
     if @schedule.save
       remind!(@schedule)
       target.broadcast!
-      notify_others!(@schedule, target)
       render json: { id: @schedule.id }
     else
       render json: { errors: @schedule.errors.full_messages }, status: :unprocessable_entity
@@ -118,16 +117,6 @@ class AgendaSchedulesController < ApplicationController
       agenda_schedule: schedule,
       minutes:         params[:reminder_minutes],
     )
-  end
-
-  # Mirror of AgendaItemsController#notify_others! for a freshly-created
-  # recurring event.
-  def notify_others!(schedule, agenda)
-    return unless ActiveModel::Type::Boolean.new.cast(params.dig(:agenda_schedule, :notify_others))
-    return unless schedule&.persisted?
-    return unless agenda&.shared_with_others?(current_user)
-
-    AgendaNotifyOthersWorker.perform_async("AgendaSchedule", schedule.id, current_user.id, "created")
   end
 
   def schedule_params

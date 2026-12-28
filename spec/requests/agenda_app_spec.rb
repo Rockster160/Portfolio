@@ -131,7 +131,23 @@ RSpec.describe "The Agenda app's pages", type: :request do
       expect(response.body).to include(agenda_account_path, agenda_support_path)
     end
 
-    it "open a calendar's people in one tap, with the way back to them", :aggregate_failures do
+    it "show each calendar closed, saying what it notifies about, which follows its switches", :aggregate_failures do
+      agenda
+      sign_in(owner)
+      get manage_agenda_path, headers: in_app
+      card = Nokogiri::HTML(response.body).at("#agenda-card-#{agenda.id}")
+      expect(card["open"]).to be_nil
+      expect(card.at("summary [data-notify-summary]").text).to eq("All")
+
+      patch(
+        agenda_notification_setting_path(agenda),
+        params: { agenda_notification_setting: { notify_event_recurring: false } },
+        as:     :json,
+      )
+      expect(response.parsed_body["summary"]).to eq("All but repeating events")
+    end
+
+    it "open a calendar's people, with the way back to them", :aggregate_failures do
       agenda
       sign_in(owner)
       get manage_agenda_path, headers: in_app

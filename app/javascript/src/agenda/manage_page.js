@@ -128,6 +128,7 @@ onAgendaScreen(".agendas-index-container", (root) => {
     }
   });
 
+  // What the server answered, or null when it didn't take.
   async function save(url, method, body) {
     try {
       const res = await fetch(url, {
@@ -141,9 +142,9 @@ onAgendaScreen(".agendas-index-container", (root) => {
         },
         body: JSON.stringify(body),
       });
-      return res.ok;
+      return res.ok ? await res.json().catch(() => ({})) : null;
     } catch (_e) {
-      return false;
+      return null;
     }
   }
 
@@ -152,19 +153,24 @@ onAgendaScreen(".agendas-index-container", (root) => {
     control.disabled = true;
     const saved = await save(url, method, body);
     control.disabled = false;
-    if (saved) return true;
+    if (saved) return saved;
     putBack();
     window.AgendaToast?.("Couldn't save that. Try again.", "error");
-    return false;
+    return null;
   }
 
-  root.addEventListener("change", (e) => {
+  root.addEventListener("change", async (e) => {
     const box = e.target.closest("input[data-notify-attr]");
     const card = box?.closest(".agenda-card[data-notification-url]");
     if (!card) return;
     // Only the one that changed goes, so two quick taps can't undo each other.
     const body = { agenda_notification_setting: { [box.dataset.notifyAttr]: box.checked } };
-    saveControl(box, card.dataset.notificationUrl, "PATCH", body, () => { box.checked = !box.checked; });
+    const saved = await saveControl(box, card.dataset.notificationUrl, "PATCH", body, () => { box.checked = !box.checked; });
+    if (!saved?.summary) return;
+    card.querySelector("[data-notify-summary]").textContent = saved.summary;
+    const icon = card.querySelector("[data-notify-icon]");
+    icon.classList.toggle("fa-bell-slash-o", saved.summary === "Off");
+    icon.classList.toggle("fa-bell-o", saved.summary !== "Off");
   });
 
   const defaultCalendar = root.querySelector("[data-default-calendar]");

@@ -67,88 +67,78 @@
     <% @agendas.each do |agenda| %>
       <% mine = (agenda.user_id == current_user.id) %>
       <% setting = AgendaNotificationSetting.for(current_user, agenda) %>
+      <% account = agenda.google_account if agenda.google? %>
       <li class="agenda-card"
           style="--card-color: <%= agenda.color %>;"
           data-notification-url="<%= agenda_notification_setting_path(agenda) %>">
-        <div class="agenda-card-row">
-          <span class="agenda-card-swatch" aria-hidden="true"></span>
-          <span class="agenda-card-main">
-            <span class="agenda-card-name">
-              <% if agenda.google? %>
-                <i class="fa fa-google agenda-card-source-icon" title="Synced from Google Calendar" aria-hidden="true"></i>
-              <% end %>
-              <%= agenda.name %>
-            </span>
-            <span class="agenda-card-meta">
-              <%# Count visible items for today — include phantoms (recurring
-                  occurrences not yet materialized) so the number matches what
-                  the user actually sees on /agenda. The app opens to today, so
-                  it has no need of the count. %>
-              <% unless agenda_app? %>
-                <span class="agenda-card-meta-cell">
-                  <%= pluralize(agenda.visible_items_for(Date.current).size, "item") %> today
-                </span>
-              <% end %>
-              <% unless mine %>
-                <span class="agenda-card-meta-cell agenda-card-shared">shared by <%= PersonNames.for(agenda.user, viewer: current_user) %></span>
-              <% end %>
-              <% if agenda.google? %>
-                <% account = agenda.google_account %>
-                <% if account&.needs_reauth? %>
-                  <span class="agenda-card-meta-cell agenda-card-sync-state agenda-card-sync-state-bad">Reconnect needed</span>
-                <% elsif agenda.synced_at.present? %>
-                  <%
-                    stale = agenda.synced_at < 1.hour.ago
-                  %>
-                  <span class="agenda-card-meta-cell agenda-card-sync-state <%= "agenda-card-sync-state-warn" if stale %>">
-                    Updated <%= time_ago_in_words(agenda.synced_at) %> ago
-                  </span>
-                <% else %>
-                  <span class="agenda-card-meta-cell agenda-card-sync-state agenda-card-sync-state-warn">Not updated yet</span>
+        <details id="agenda-card-<%= agenda.id %>">
+          <%# Closed, a calendar says what it is, what it notifies about, and anything wrong with it. %>
+          <summary class="agenda-card-row">
+            <span class="agenda-card-swatch" aria-hidden="true"></span>
+            <span class="agenda-card-main">
+              <span class="agenda-card-name">
+                <% if agenda.google? %>
+                  <i class="fa fa-google agenda-card-source-icon" title="Synced from Google Calendar" aria-hidden="true"></i>
                 <% end %>
-                <%# Always-available manual resync — bypasses both the 15-min
-                    poll cadence and the 1-day watch-failure cooldown. Useful
-                    when a Google-side edit is slow to propagate. %>
+                <%= agenda.name %>
+              </span>
+              <span class="agenda-card-meta">
+                <% summary = agenda_notify_summary(agenda, setting) %>
                 <span class="agenda-card-meta-cell">
-                  <button type="button"
-                          class="agenda-card-retry"
-                          data-resync-url="<%= resync_agenda_path(agenda) %>">
-                    Update now
-                  </button>
+                  <i class="fa <%= summary == "Off" ? "fa-bell-slash-o" : "fa-bell-o" %>" role="img" aria-label="Notifications" data-notify-icon></i>
+                  <span data-notify-summary><%= summary %></span>
                 </span>
-              <% end %>
+                <% unless mine %>
+                  <span class="agenda-card-meta-cell">Shared by <%= PersonNames.for(agenda.user, viewer: current_user) %></span>
+                <% end %>
+                <% if account&.needs_reauth? %>
+                  <span class="agenda-card-meta-cell agenda-card-sync-state-bad">Reconnect needed</span>
+                <% elsif agenda.google? && agenda.synced_at.blank? %>
+                  <span class="agenda-card-meta-cell agenda-card-sync-state-warn">Not updated yet</span>
+                <% elsif agenda.google? && agenda.synced_at < 1.hour.ago %>
+                  <span class="agenda-card-meta-cell agenda-card-sync-state-warn">Updated <%= time_ago_in_words(agenda.synced_at) %> ago</span>
+                <% end %>
+              </span>
             </span>
-          </span>
-          <%# Sharing is the way into a calendar for everyone else, so it's one tap from here. %>
-          <a href="<%= agenda_people_path(agenda, from: :calendars) %>" class="agenda-card-edit" aria-label="People on <%= agenda.name %>" title="People"><i class="fa fa-users"></i></a>
-          <% if mine %>
-            <a href="<%= edit_agenda_path(agenda) %>" class="agenda-card-edit" aria-label="Edit <%= agenda.name %>"><i class="fa fa-pencil"></i></a>
-          <% end %>
-        </div>
-        <div class="agenda-card-notif" aria-label="Notification preferences for <%= agenda.name %>">
-          <div class="agenda-card-notif-header"><i class="fa fa-bell-o"></i> Notify me for</div>
-          <div class="agenda-card-notif-grid">
-            <div class="agenda-card-notif-axis"></div>
-            <div class="agenda-card-notif-axis">One time</div>
-            <div class="agenda-card-notif-axis">Repeating</div>
-            <%# Google agendas only contain events; tasks/invocations never apply.
-                Hide those rows so the user isn't toggling dead controls. %>
-            <% visible_kinds = agenda.google? ? [:event] : agenda_item_kinds %>
-            <% visible_kinds.each do |kind| %>
-              <div class="agenda-card-notif-kind"><%= kind.capitalize %>s</div>
-              <% %w[oneoff recurring].each do |recurrence| %>
-                <% attr = "notify_#{kind}_#{recurrence}" %>
-                <label class="agenda-card-notif-toggle">
-                  <input type="checkbox" data-notify-attr="<%= attr %>" aria-label="<%= recurrence == "oneoff" ? "One-time" : "Repeating" %> <%= kind.to_s.pluralize %>" <%= "checked" if setting.send(attr) %>>
+            <i class="fa fa-chevron-down agenda-card-chevron" aria-hidden="true"></i>
+          </summary>
+
+          <div class="agenda-card-body">
+            <div class="agenda-card-actions">
+              <a href="<%= agenda_people_path(agenda, from: :calendars) %>" class="agenda-card-action" aria-label="People on <%= agenda.name %>"><i class="fa fa-users"></i> People</a>
+              <% if mine %>
+                <a href="<%= edit_agenda_path(agenda) %>" class="agenda-card-action" aria-label="Edit <%= agenda.name %>"><i class="fa fa-pencil"></i> Edit</a>
+              <% end %>
+              <%# Doesn't wait for the next check of Google, nor for one that failed to be tried again. %>
+              <% if agenda.google? %>
+                <button type="button" class="agenda-card-action agenda-card-retry" data-resync-url="<%= resync_agenda_path(agenda) %>">Update now</button>
+              <% end %>
+            </div>
+
+            <div class="agenda-card-notif" role="group" aria-label="Notification preferences for <%= agenda.name %>">
+              <div class="agenda-card-notif-grid">
+                <div class="agenda-card-notif-header">Notify me for</div>
+                <div class="agenda-card-notif-axis">One time</div>
+                <div class="agenda-card-notif-axis">Repeating</div>
+                <% agenda_notify_kinds(agenda).each do |kind| %>
+                  <div class="agenda-card-notif-kind"><%= kind.to_s.pluralize.capitalize %></div>
+                  <% %w[oneoff recurring].each do |recurrence| %>
+                    <% attr = "notify_#{kind}_#{recurrence}" %>
+                    <label class="agenda-card-notif-toggle">
+                      <input type="checkbox" data-notify-attr="<%= attr %>" aria-label="<%= recurrence == "oneoff" ? "One-time" : "Repeating" %> <%= kind.to_s.pluralize %>" <%= "checked" if setting.send(attr) %>>
+                    </label>
+                  <% end %>
+                <% end %>
+              </div>
+              <% if agenda_hears_answers?(agenda) %>
+                <label class="agenda-card-notif-toggle agenda-card-notif-answers">
+                  <input type="checkbox" data-notify-attr="notify_answers" <%= "checked" if setting.notify_answers %>>
+                  Answers to invites
                 </label>
               <% end %>
-            <% end %>
+            </div>
           </div>
-          <label class="agenda-card-notif-toggle agenda-card-notif-answers">
-            <input type="checkbox" data-notify-attr="notify_answers" <%= "checked" if setting.notify_answers %>>
-            Answers to my invites
-          </label>
-        </div>
+        </details>
       </li>
     <% end %>
     <% if @agendas.empty? %>

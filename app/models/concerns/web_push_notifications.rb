@@ -202,12 +202,17 @@ module WebPushNotifications
   def all_whisper_subscribers
     web = User.joins(:push_subs).where(user_push_subscriptions: { channel: :whisper })
     web = web.where.not(user_push_subscriptions: { registered_at: nil })
-    with_app_devices(web)
+    with_app_devices(web, :whisper)
   end
 
-  # A person reached only through the phone app is still a subscriber.
-  def with_app_devices(web)
-    User.where(id: web.select(:id)).or(User.where(id: AppDevice.pushable.select(:user_id)))
+  # A person reached only through a phone app is still a subscriber, but only
+  # through an app that hears the channel: someone with nothing but the Agenda
+  # app is not a Whisper or Familiar subscriber.
+  def with_app_devices(web, channel)
+    reachable = AppDevice.pushable.select { |device|
+      device.feature?(:push) && device.push_channel?(channel)
+    }
+    User.where(id: web.select(:id)).or(User.where(id: reachable.map(&:user_id)))
   end
 
   # Convenience method for Familiar notifications — sends to all subscribers
@@ -226,6 +231,6 @@ module WebPushNotifications
   def all_familiar_subscribers
     web = User.joins(:push_subs).where(user_push_subscriptions: { channel: :familiar })
     web = web.where.not(user_push_subscriptions: { registered_at: nil })
-    with_app_devices(web)
+    with_app_devices(web, :familiar)
   end
 end

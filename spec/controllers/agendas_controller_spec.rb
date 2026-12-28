@@ -62,15 +62,8 @@ RSpec.describe AgendasController, type: :controller do
     render_views
 
     # The selectors are what the page scripts (search.js, the filter panel, the add modal) query.
-    # The "Notify others" checkbox is gated on the picker's data-shared, so an agenda the viewer
-    # owns and has shared out is flagged as much as one shared in.
     it "renders the day page with the hooks its scripts read", :aggregate_failures do
       create(:agenda_schedule, agenda: agenda, starts_on: Date.current, recurrence: { "freq" => "daily" })
-      partner = create(:user)
-      shared_in = create(:agenda, user: partner, name: "Theirs")
-      AgendaShare.create!(agenda: shared_in, user: user, permission: :viewer)
-      AgendaShare.create!(agenda: agenda, user: partner, permission: :editor)
-      solo = create(:agenda, user: user, name: "Solo")
 
       get :day
 
@@ -91,10 +84,6 @@ RSpec.describe AgendasController, type: :controller do
           %(data-search-items="#{section}"),
         )
       end
-
-      doc = Nokogiri::HTML(body)
-      shared_flag = ->(a) { doc.at_css("li[data-id='#{a.id}']")&.[]("data-shared") }
-      expect([shared_in, agenda, solo].map(&shared_flag)).to eq(["true", "true", "false"])
     end
 
     # The month and week pages are data-free shells: AgendaStore hydrates items client-side from

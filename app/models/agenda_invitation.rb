@@ -16,7 +16,7 @@
 #
 # Unlike AgendaGuest, which is a contact kept on a list for reference, this is
 # a person with an account: they are told about it, the event shows as waiting
-# on them until they answer, and whoever asked hears the answer. They needn't
+# on them until they answer, and the others on it hear the answer. They needn't
 # be on the calendar the event is on. Someone who isn't sees the event and
 # nothing of the calendar (AgendaItem#guest_viewer?).
 class AgendaInvitation < ApplicationRecord
@@ -48,7 +48,7 @@ class AgendaInvitation < ApplicationRecord
     [response, ANSWER_LABELS.fetch(status, "No answer yet")]
   }.freeze
 
-  # What each answer reads as, to the person who asked.
+  # What each answer reads as, to everyone else on it.
   ANSWER_WORDS = {
     accepted:  "is going to",
     tentative: "might make it to",
@@ -71,7 +71,7 @@ class AgendaInvitation < ApplicationRecord
 
   def display_name(viewer=nil) = PersonNames.for(user, viewer: viewer)
 
-  # Answers it, and tells whoever asked. The same answer twice tells nobody.
+  # Answers it, and tells the others on it. The same answer twice tells nobody.
   def respond!(response)
     status = self.class.status_for(response)
     raise ArgumentError, "Unknown response: #{response}" if status.nil?

@@ -16,6 +16,13 @@
 //     temp_id?:           <"temp:..."> // optimistic id, swapped on confirm
 //   }
 //
+// Each op has a localStorage entry of its own, keyed by the order it was made
+// in. Two pages open at once (a tab and the app, a page being replaced) each
+// write only the ops they add or finish, so neither can put back a list from
+// before the other's. When storage is full the cached calendar gives up its
+// room, since the server has all of that, and an op that still doesn't fit is
+// kept in memory and sent from there.
+//
 // Flush strategy:
 //   * single-flight; concurrent flush() calls collapse into one drain
 //   * head-of-line: drain in FIFO so order is preserved
@@ -31,7 +38,11 @@
 // a synthetic 503 when offline, so the queue's offline fallback kicks
 // in seamlessly without page-side network detection logic.
 
-const QUEUE_KEY    = "agenda:mutation_queue:v1";
+const OP_PREFIX    = "agenda:mutation_op:v2:";
+// The whole queue in one entry, as pages used to keep it. Read once and split up.
+const LIST_KEY     = "agenda:mutation_queue:v1";
+// The store's own cache of the calendar (store.js).
+const CACHE_KEY    = "agenda:store:v1";
 const DROPPED_KEY  = "agenda:mutation_dropped:v1";
 const TAB_ID_KEY   = "agenda:tab_id:v1";
 const REAL_IDS_KEY = "agenda:real_ids:v1";
@@ -60,17 +71,83 @@ function tabId() {
   }
 }
 
-function loadQueue() {
-  try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); }
-  catch (_) { return []; }
+// Ops storage wouldn't take, by key.
+const unstored = new Map();
+let lastPlace = 0;
+
+// Where an op goes in line: after every one made before it.
+function nextPlace() {
+  lastPlace = Math.max(Date.now(), lastPlace + 1);
+  return lastPlace;
 }
 
-function saveQueue(q) {
+const keyOf = (op) => `${OP_PREFIX}${String(op.place).padStart(15, "0")}:${op.client_mutation_id}`;
+
+function storedKeys() {
+  const keys = [];
   try {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(OP_PREFIX)) keys.push(key);
+    }
+  } catch (_) { /* storage disabled: everything is in `unstored` */ }
+  return keys;
+}
+
+function readOp(key) {
+  if (unstored.has(key)) return unstored.get(key);
+  try { return JSON.parse(localStorage.getItem(key)); }
+  catch (_) { return null; }
+}
+
+function splitOldList() {
+  let old = null;
+  try { old = localStorage.getItem(LIST_KEY); }
+  catch (_) { return; }
+  if (!old) return;
+  let ops = [];
+  try { ops = JSON.parse(old) || []; }
+  catch (_) { /* unreadable, so there's nothing to carry over */ }
+  localStorage.removeItem(LIST_KEY);
+  ops.forEach((op) => writeOp(Object.assign({}, op, { place: nextPlace() })));
+}
+
+function loadQueue() {
+  splitOldList();
+  return Array.from(new Set(storedKeys().concat(Array.from(unstored.keys()))))
+    .sort()
+    .map(readOp)
+    .filter(Boolean);
+}
+
+function writeOp(op) {
+  const key = keyOf(op);
+  const text = JSON.stringify(op);
+  unstored.delete(key);
+  try {
+    localStorage.setItem(key, text);
+    return;
+  } catch (_) { /* full: make room and try again */ }
+  try {
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.setItem(key, text);
   } catch (err) {
-    console.error("[agenda queue] persist failed (quota / storage disabled)", err);
+    console.error("[agenda queue] not stored, sending from memory", err);
+    unstored.set(key, op);
   }
+}
+
+function saveOp(op) {
+  writeOp(op);
+  notifySubscribers();
+}
+
+function removeOps(ops) {
+  ops.forEach((op) => {
+    const key = keyOf(op);
+    unstored.delete(key);
+    try { localStorage.removeItem(key); } catch (_) { /* storage disabled */ }
+  });
   notifySubscribers();
 }
 
@@ -104,7 +181,7 @@ function notifySubscribers() {
 // client_mutation_id idempotency prevent double-send.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (e) => {
-    if (e.key === QUEUE_KEY || e.key === DROPPED_KEY) notifySubscribers();
+    if (e.key?.startsWith(OP_PREFIX) || e.key === DROPPED_KEY) notifySubscribers();
   });
   // Belt-and-braces re-notify on focus/visibility/online — if a
   // subscriber missed an update (e.g. the badge was painted before the
@@ -200,7 +277,7 @@ function enqueue(op) {
   const stamped = Object.assign({
     queued_at:          new Date().toISOString(),
     client_mutation_id: op.client_mutation_id || newMutationId(),
-  }, op);
+  }, op, { place: nextPlace() });
 
   // The op being sent right now is already on its way as it was, so a newer
   // version of it goes behind it rather than into it.
@@ -215,11 +292,9 @@ function enqueue(op) {
     if (q[idx].revert) stamped.revert = q[idx].revert;
     stamped.client_mutation_id = q[idx].client_mutation_id;
     stamped.queued_at          = q[idx].queued_at;
-    q[idx] = stamped;
-  } else {
-    q.push(stamped);
+    stamped.place              = q[idx].place;
   }
-  saveQueue(q);
+  saveOp(stamped);
   // `requestedId` is the id the caller made, which a dedup collapse
   // above may have swapped for the earlier op's.
   if (typeof window !== "undefined") {
@@ -313,6 +388,13 @@ async function flush() {
         return;
       }
 
+      // A page instead of an answer: the login page a signed-out request is sent on to. Nothing
+      // was saved, so it waits for them to be signed in again.
+      if (res.ok && isPage(res)) {
+        scheduleRetry();
+        return;
+      }
+
       if (res.ok || res.status === 409) {
         // 200 / 201 / 204: server accepted. 409: server has a fresher
         // version and gave us the canonical row — either way the op is
@@ -329,11 +411,10 @@ async function flush() {
         const named = saved?.presentation_attrs || (op.kind === "create-schedule" && saved?.id);
         if (targetId && named && String(saved.id) !== targetId) {
           if (targetId.startsWith("temp:")) rememberRealId(targetId, saved.id);
-          saveQueue(loadQueue().map((waiting) => (
-            waiting.target_id === targetId || tempIdOf(waiting) === targetId
-              ? swapId(waiting, targetId, String(saved.id))
-              : waiting
-          )));
+          loadQueue().forEach((waiting) => {
+            if (waiting.target_id !== targetId && tempIdOf(waiting) !== targetId) return;
+            saveOp(swapId(waiting, targetId, String(saved.id)));
+          });
         }
         // Clear pending UI markers BEFORE the reconciler runs — same
         // contract as `queue_reconciler.js#clearPendingMarkers` but lives
@@ -397,20 +478,18 @@ function opName(op) {
 
 // Everything waiting on an event the server wouldn't save.
 function dropDependents(tempId) {
-  const q = loadQueue();
-  const gone = q.filter((op) => tempIdOf(op) === tempId);
+  const gone = loadQueue().filter((op) => tempIdOf(op) === tempId);
   if (!gone.length) return;
-  saveQueue(q.filter((op) => !gone.includes(op)));
+  removeOps(gone);
   gone.forEach((op) => settleWaiters(op, null));
 }
 
 // Gives up on one that hasn't been sent, as if the server had turned it down,
 // but with nothing to tell the person: they're the one who dropped it.
 function drop(clientMutationId) {
-  const q = loadQueue();
-  const op = q.find((p) => p.client_mutation_id === clientMutationId);
+  const op = loadQueue().find((p) => p.client_mutation_id === clientMutationId);
   if (!op) return;
-  saveQueue(q.filter((p) => p !== op));
+  removeOps([op]);
   if (creates(op) && op.target_id) dropDependents(op.target_id);
   if (typeof onMutationResolved === "function") {
     try { onMutationResolved(op, null, { refused: true }); }
@@ -421,11 +500,33 @@ function drop(clientMutationId) {
 
 function popHead(op) {
   sendingId = null;
-  const q = loadQueue();
-  if (q[0] && q[0].client_mutation_id === op.client_mutation_id) {
-    q.shift();
-    saveQueue(q);
-  }
+  removeOps([op]);
+}
+
+function isPage(res) {
+  return /text\/html/i.test(res.headers?.get?.("content-type") || "");
+}
+
+// Events drawn here that never saved and have nothing waiting to send them: what was made is
+// gone, so they come off the calendar and the "wasn't saved" notice names them.
+function dropUnsendable() {
+  const store = window.AgendaStore;
+  if (!store) return;
+  const { items, schedules } = store.getState();
+  const waiting = new Set(loadQueue().map((op) => String(op.target_id)));
+  const lost = (rows) => Object.values(rows).filter((row) => (
+    String(row.id).startsWith("temp:") && !waiting.has(String(row.id)) && !loadRealIds()[row.id]
+  ));
+  const gone = [...lost(items), ...lost(schedules)];
+  if (!gone.length) return;
+  lost(items).forEach((row) => store.removeItem(row.id));
+  lost(schedules).forEach((row) => store.removeSchedule(row.id));
+  saveDropped(loadDropped().concat(gone.map((row) => ({
+    client_mutation_id: row.client_mutation_id || row.id,
+    name:               row.name || null,
+    error:              null,
+    dropped_at:         new Date().toISOString(),
+  }))));
 }
 
 // Strip the optimistic `.is-pending` / `.is-pending-delete` markers stamped
@@ -493,11 +594,11 @@ const AgendaMutationQueue = {
   setReconcileHook,
   whenResolved,
   hasPendingFor,
+  dropUnsendable,
   realIdFor,
   newMutationId,
   newTempId,
   tabId,
-  QUEUE_KEY,
   DROPPED_KEY,
 };
 

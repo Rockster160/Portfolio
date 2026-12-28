@@ -55,4 +55,26 @@ RSpec.describe "Agenda mutation queue (JS-side)" do
   it "keeps a change still on its way over the server's copy from before it" do
     expect(result[:server_copy]).to eq("tentative")
   end
+
+  it "keeps a change when storage is full, in the calendar's room and then in memory" do
+    expect(result[:full_storage]).to eq(
+      { made_room: ["Hello"], cache_gone: true, from_memory: ["Hello", "Dinner"], sent: 2, left: [] },
+    )
+  end
+
+  it "keeps a change another open page made while this one was sending" do
+    expect(result[:two_pages]).to eq(["Hello"])
+  end
+
+  it "holds on to a change answered with the login page" do
+    expect(result[:signed_out]).to eq(["Hello"])
+  end
+
+  it "carries over the changes kept the old way, in order" do
+    expect(result[:old_list]).to eq(["First", "Second"])
+  end
+
+  it "says so when an event made here has nothing left to save it" do
+    expect(result[:lost]).to eq({ shown: ["Dinner"], dropped: ["Hello"] })
+  end
 end

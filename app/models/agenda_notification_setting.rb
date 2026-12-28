@@ -32,7 +32,7 @@ class AgendaNotificationSetting < ApplicationRecord
     invocation_recurring: false,
   }.freeze
 
-  # Each kind's switches, and whether they hear the answers of people they ask to its events.
+  # Each kind's switches, and whether they hear who's going to its events.
   ATTRIBUTES = [*DEFAULTS.keys.map { |key| :"notify_#{key}" }, :notify_answers].freeze
 
   PERMITTED_KINDS = %w[task event invocation].freeze

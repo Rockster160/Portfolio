@@ -165,8 +165,11 @@ export function isAgendaPage(pathname) {
     if (!next) return;
     remember(href, html);
     if (next.outerHTML === showing.agendaSource) return;
+    const opened = Array.from(showing.querySelectorAll("details[id][open]"), (el) => el.id);
     showing.replaceWith(next);
     screenShown(next);
+    // What someone opened stays open. After screenShown, which keeps the markup as it arrived.
+    next.querySelectorAll("details[id]").forEach((el) => { el.open = opened.includes(el.id); });
   }
 
   // Calendars can be added, renamed or removed on the other pages, and the calendar's lists of

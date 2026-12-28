@@ -345,8 +345,7 @@ RSpec.describe Arcana::Runes::Familiar do
         expect(Message.count).to eq(0)
       end
 
-      # No companion gets spun up by a notification — same gate as
-      # AgendaNotifyOthersWorker.
+      # No companion gets spun up by a notification.
       it "skips a co-owner who has never opened Familiar" do
         stranger = create(:user, phone: "5550000202")
         agenda.agenda_shares.create!(user: stranger, permission: :owner)

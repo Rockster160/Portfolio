@@ -1,9 +1,9 @@
 # Tells someone they've been asked to an event, with Going / Maybe / Can't go
-# buttons on the notification, and tells whoever asked when the answer comes
-# back, unless they've turned that off for the calendar. Tapping either opens
-# the event.
+# buttons on the notification, and tells everyone else the event is for when the
+# answer comes back, unless they've turned that off for the calendar. Tapping
+# either opens the event.
 #
-# kind: "invited" (to the person asked) or "answered" (to the one who asked)
+# kind: "invited" (to the person asked) or "answered" (to the others)
 class AgendaInvitationNotifyWorker
   include Sidekiq::Worker
 
@@ -58,20 +58,28 @@ class AgendaInvitationNotifyWorker
       { dismiss: true, tag: tag(invitation.agenda_item) },
       channel: :agenda,
     )
-    asker = invitation.invited_by
-    return if asker.nil?
-    return unless AgendaNotificationSetting.for(asker, invitation.agenda_item.agenda).notify_answers
-
-    words = AgendaInvitation::ANSWER_WORDS.fetch(invitation.status.to_sym)
     item = invitation.agenda_item
-    ::WebPushNotifications.send_to(asker, {
-      title: "#{invitation.display_name(asker)} #{words} #{item.name}",
-      body:  when_and_where(item, asker),
-      icon:  ICON,
-      tag:   "#{tag(item)}-#{invitation.user_id}",
-      url:   AgendaItemUrl.for(item, asker),
-      data:  { url: AgendaItemUrl.for(item, asker) },
-    }, channel: :agenda)
+    words = AgendaInvitation::ANSWER_WORDS.fetch(invitation.status.to_sym)
+    hears_answer(invitation).each { |person|
+      ::WebPushNotifications.send_to(person, {
+        title: "#{invitation.display_name(person)} #{words} #{item.name}",
+        body:  when_and_where(item, person),
+        icon:  ICON,
+        tag:   "#{tag(item)}-#{invitation.user_id}",
+        url:   AgendaItemUrl.for(item, person),
+        data:  { url: AgendaItemUrl.for(item, person) },
+      }, channel: :agenda)
+    }
+  end
+
+  # Whoever asked, whose calendar it's on, and everyone else asked who hasn't said they can't go.
+  def hears_answer(invitation)
+    item = invitation.agenda_item
+    ids = item.invitations.where.not(status: :declined).pluck(:user_id)
+    ids |= [invitation.invited_by_id, item.agenda.user_id].compact
+    User.where(id: ids - [invitation.user_id]).select { |person|
+      AgendaNotificationSetting.for(person, item.agenda).notify_answers
+    }
   end
 
   def when_and_where(item, user)

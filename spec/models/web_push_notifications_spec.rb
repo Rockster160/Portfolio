@@ -102,6 +102,17 @@ RSpec.describe WebPushNotifications do
       expect(sent).to contain_exactly("https://push/phone", "https://push/desk", "https://push/whisper")
     end
 
+    it "counts a phone app as a subscriber only when that app hears the channel", :aggregate_failures do
+      familiar_user = create(:user)
+      calendar_user = create(:user)
+      AppDevice.issue!(familiar_user, name: "Phone", apns_token: "cafe", features: [:push])
+      AppDevice.issue!(calendar_user, name: "Phone", app: "agenda", apns_token: "beef", features: [:push])
+
+      expect(described_class.all_whisper_subscribers).to include(familiar_user)
+      expect(described_class.all_whisper_subscribers).not_to include(calendar_user)
+      expect(described_class.all_familiar_subscribers).not_to include(calendar_user)
+    end
+
     # One dead endpoint has to cost only itself.
     it "still delivers to the others when one device is gone, retiring only that one", :aggregate_failures do
       allow(SlackNotifier).to receive(:notify)

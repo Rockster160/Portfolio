@@ -549,38 +549,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     };
   }
 
-  // ---------- "Notify others" opt-in ----------
-  // The field only makes sense on a shared agenda, so it's revealed based on
-  // the currently-picked option's data-shared flag. setValue() is programmatic
-  // (no onChange), so callers that switch agendas that way must call sync
-  // themselves (openModal / prefill).
-  function syncNotifyField(form) {
-    const field = form.querySelector(".notify-others-field");
-    if (!field) return;
-    const selected = form.querySelector(".agenda-pick-menu li.selected");
-    const shared = selected?.dataset.shared === "true";
-    field.classList.toggle("hidden", !shared);
-    // A hidden field must never smuggle a stale "checked" into the payload.
-    if (!shared) {
-      const box = field.querySelector(".notify-others-input");
-      if (box) box.checked = false;
-    }
-  }
-
-  // Called on every modal open: the box ALWAYS defaults off, then visibility
-  // syncs to the picked agenda.
-  function resetNotifyField(form) {
-    const box = form.querySelector(".notify-others-input");
-    if (box) box.checked = false;
-    syncNotifyField(form);
-  }
-
-  function notifyOthersChecked(form) {
-    const field = form.querySelector(".notify-others-field");
-    if (!field || field.classList.contains("hidden")) return false;
-    return !!field.querySelector(".notify-others-input")?.checked;
-  }
-
   // ---------- invites, tentative and reminder on the forms ----------
   // Only an event has them. `itemId` is the event being edited, or null for a new one.
   // apply(id) sends what was picked for the event with that id, once its save is queued.
@@ -589,7 +557,13 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     const tentativeField = $(".add-tentative-field", form);
     const tentative = $(".add-tentative-input", form);
     const reminderField = $(".add-reminder-field", form);
-    const reminder = bindReminderField(reminderField, { defaultMinutes: () => window.AgendaActions.defaultReminder() });
+    const place = $(".add-location", form);
+    const reminder = bindReminderField(reminderField, {
+      defaultMinutes: () => window.AgendaActions.defaultReminder(),
+      travels:        () => !!place?.value.trim(),
+    });
+    place?.addEventListener("input", () => reminder?.refresh());
+    place?.addEventListener("change", () => reminder?.refresh());
     let itemId = null;
     let reminderWas = "default"; // as text, to compare lists
     const picker = createPeoplePicker({
@@ -1201,7 +1175,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       }
       lockKinds(form);
       sched.show(source !== "google");
-      syncNotifyField(form);
       extras.sync();
     }
     const agendaPicker = bindAgendaPicker(form, applyAgendaChange);
@@ -1337,7 +1310,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
         }
         openFor = null;
         suppressDefaultTime = false;
-        resetNotifyField(form);
         clearProblem(form);
         nameInput.focus();
       });
@@ -1420,7 +1392,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
 
       const agendaId = agendaPicker?.value() ? parseInt(agendaPicker.value(), 10) : null;
       if (!agendaId) { toast("Pick a calendar", "error"); return; }
-      const notifyOthers = notifyOthersChecked(form);
 
       const agendaMeta = (() => { // for the optimistic placeholder
         const sel = $(".add-agenda-id", form);
@@ -1445,7 +1416,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
             travel_by:          travelByChoice,
             notes,
             invocation_expression: invocationExpression,
-            notify_others:      notifyOthers,
             status:             extras.status(),
           },
         };
@@ -1507,7 +1477,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       schedulePayload.arrive_early_minutes = arriveEarlyMinutes;
       schedulePayload.travel_by = travelByChoice;
       schedulePayload.notes = notes;
-      schedulePayload.notify_others = notifyOthers;
       window.AgendaActions.createSeries(schedulePayload, { reminder: extras.reminder() });
       try { window.__agendaJumpToDate?.(Number(startAt)); } catch (_e) {}
       closeModal();
@@ -1723,7 +1692,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       }
       lockKinds(form);
       syncRepeats();
-      syncNotifyField(form);
       extras.sync();
     });
 
@@ -1943,7 +1911,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       extras.reset(d.itemId, { status: d.status });
       // setValue() above is programmatic (no onChange), so sync the notify
       // field to the item's agenda here. Always reopens defaulted off.
-      resetNotifyField(form);
       if (window.showModal) window.showModal("#agenda-item-edit");
     }
 
@@ -2051,7 +2018,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
           location:           $(".add-location", form).value,
           notes:              $(".add-notes", form).value,
           invocation_expression: invocationExpression,
-          notify_others:      notifyOthersChecked(form),
           status:             extras.status(),
           ...travelFields(form),
         },
@@ -3239,6 +3205,7 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     if (!detailsReminder) {
       detailsReminder = bindReminderField(row, {
         defaultMinutes: () => window.AgendaActions.defaultReminder(),
+        travels:        () => !!window.AgendaActions.current(detailsModalItem.dataset.itemId)?.location,
         onChange:       (minutes) => {
           window.AgendaActions.setReminder(detailsModalItem.dataset.itemId, minutes, {
             series: !every.classList.contains("hidden") && box.checked,

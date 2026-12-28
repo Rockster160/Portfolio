@@ -15,23 +15,19 @@ module ApplicationCable
       return user if user
       return reject_unauthorized_connection if cookies.nil? # Cookies are undefined in broadcasts
 
-      current_user_id = (
-        cookies.signed[:current_user_id].presence ||
-        cookies.permanent[:current_user_id].presence ||
-        cookies.signed[:user_id].presence ||
-        user_id_from_session
-      )
-
-      return User.find(current_user_id) if current_user_id.present?
+      # The session first, as a page reads it, so the socket is never someone
+      # other than the person the page was drawn for. Only a SIGNED cookie
+      # after it: a bare id in a cookie is whatever the client wants it to be.
+      current_user_id = user_id_from_session.presence || cookies.signed[:current_user_id].presence
+      user = User.find_by(id: current_user_id) if current_user_id.present?
+      return user if user
 
       reject_unauthorized_connection
     end
 
-    # Signed cookies default to host-scope, so they don't cross the
-    # subdomain boundary when a page on whisper.ardesian.com connects
-    # to wss://ardesian.com/cable. The session cookie IS domain-scoped
-    # (session_store.rb sets `domain: :all`), so read the user id from
-    # there as a cross-subdomain fallback.
+    # The session cookie is domain-scoped (session_store.rb sets
+    # `domain: :all`), so a page on whisper.ardesian.com connecting to
+    # wss://ardesian.com/cable still brings it.
     def user_id_from_session
       session_key = Rails.application.config.session_options[:key]
       session = cookies.encrypted[session_key]

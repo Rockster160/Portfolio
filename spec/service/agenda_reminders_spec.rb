@@ -47,4 +47,63 @@ RSpec.describe AgendaReminders do
     AgendaReminder.set!(user, item, minutes: :default)
     expect(due(start - 30.minutes)).to eq(["Dentist"])
   end
+
+  it "comes an hour before for someone who has never chosen, on a calendar shared with them too", :aggregate_failures do
+    guest = create(:user)
+    agenda.agenda_shares.create!(user: guest, permission: :viewer)
+    names = ->(at) { travel_to(at) { described_class.new.claim_due.map { |reminder| reminder.user.id } } }
+
+    expect(AgendaPreference.where(user: [user, guest])).to be_empty
+    expect(names.call(start - 61.minutes)).to eq([])
+    expect(names.call(start - 60.minutes)).to match_array([user.id, guest.id])
+    expect(described_class.at_start?(user, item)).to be(false)
+  end
+
+  it "comes for a repeating event with nothing written down yet for that day" do
+    item.destroy!
+    create(
+      :agenda_schedule,
+      agenda: agenda, kind: :event, name: "Standup", start_time: "09:00", duration_minutes: 15, starts_on: Date.current,
+    )
+    nine = (ActiveSupport::TimeZone[user.timezone].now + 1.day).change(hour: 9)
+
+    expect(due(nine - 60.minutes)).to eq(["Standup"])
+  end
+
+  describe "timed from leaving" do
+    let(:leave) { start - 40.minutes }
+
+    before { item.update_columns(metadata: { travel: { leave_at: leave.to_i, travel_seconds: 2400 } }) }
+
+    it "comes that long before they have to go, and says when that is", :aggregate_failures do
+      AgendaReminder.set!(user, item, minutes: ["leave-0", "leave-10"])
+
+      expect(due(leave - 11.minutes)).to eq([])
+      reminder = travel_to(leave - 10.minutes) { described_class.new.claim_due.first }
+      expect(reminder.due).to eq(["leave-10"])
+      body = SendDueAgendaNotificationsWorker.new.build_payload(item.reload, user, due: reminder.due)[:body]
+      expect(body).to start_with("Leave at #{leave.in_time_zone(user.timezone).strftime("%-l:%M%P")}")
+      expect(due(leave)).to eq(["Dentist"])
+      expect(described_class.at_start?(user, item)).to be(false)
+    end
+
+    it "comes when it starts if there's no drive to time it from", :aggregate_failures do
+      item.update_columns(metadata: {})
+      AgendaReminder.set!(user, item, minutes: ["leave-10"])
+
+      expect(due(start - 10.minutes)).to eq([])
+      expect(described_class.at_start?(user, item)).to be(true)
+    end
+  end
+
+  it "comes before it ends, and not as it starts", :aggregate_failures do
+    AgendaReminder.set!(user, item, minutes: ["end-5"])
+
+    expect(described_class.at_start?(user, item)).to be(false)
+    expect(due(start + 55.minutes)).to eq(["Dentist"])
+  end
+
+  it "refuses what isn't a reminder" do
+    expect { AgendaReminder.set!(user, item, minutes: ["soon"]) }.to raise_error(ActiveRecord::RecordInvalid)
+  end
 end

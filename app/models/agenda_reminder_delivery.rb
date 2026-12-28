@@ -9,7 +9,7 @@
 #
 
 # A reminder that has gone to someone, so it never goes twice. The key names
-# the event, the time it was for and how long ahead it came, so each of
+# the event, the time it was for and which reminder it was, so each of
 # someone's reminders goes once, and moving the event sends them again.
 class AgendaReminderDelivery < ApplicationRecord
   KEPT_FOR = 5.weeks

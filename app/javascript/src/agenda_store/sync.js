@@ -67,6 +67,7 @@ function boot() {
       const payload = await fetchJSON(ENDPOINTS.bootstrap);
       Store.applyBootstrap(payload);
       writeLastSyncTs(payload.server_ts);
+      setTimeout(noticeLost, LOST_AFTER);
       loadHistory().catch((err) => console.warn("[AgendaSync] history failed", err));
     } catch (err) {
       console.warn("[AgendaSync] bootstrap failed", err);
@@ -76,6 +77,16 @@ function boot() {
   })();
 
   return bootPromise.then(() => ({ hadCache, rolledOver }));
+}
+
+// Something made here moments ago may be saved and not back yet, so this waits, then asks for
+// what's new before saying anything was lost.
+const LOST_AFTER = 5000;
+
+async function noticeLost() {
+  try { await runDelta(); }
+  catch (_) { return; }
+  window.AgendaMutationQueue?.dropUnsendable();
 }
 
 function scheduleDelta() {

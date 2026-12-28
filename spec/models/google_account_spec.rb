@@ -20,6 +20,18 @@ require "rails_helper"
 RSpec.describe GoogleAccount do
   let(:user) { create(:user) }
 
+  it "gives an account with no email this one, unless someone else has it", :aggregate_failures do
+    taken = create(:user, email: "taken@example.com")
+    user.update!(email: nil)
+
+    described_class.create!(user: user, email: taken.email)
+    expect(user.reload.email).to be_nil
+    described_class.create!(user: user, email: "mine@example.com")
+    expect(user.reload.email).to eq("mine@example.com")
+    described_class.create!(user: user, email: "second@example.com")
+    expect(user.reload.email).to eq("mine@example.com")
+  end
+
   describe "validations" do
     it "requires email" do
       account = described_class.new(user: user)

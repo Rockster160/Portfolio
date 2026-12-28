@@ -4,7 +4,7 @@ class RoleConstraint
   end
 
   def matches?(request)
-    user = User.find_by(id: request.cookies["current_user_id"])
+    user = RequestUser.for(request)
     return false if user.blank?
 
     @roles.include? user.role.to_sym

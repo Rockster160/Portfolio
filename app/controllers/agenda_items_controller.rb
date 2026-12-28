@@ -77,7 +77,6 @@ class AgendaItemsController < ApplicationController
 
       if @item.save
         target.broadcast!
-        notify_others!(@item, target, :created)
         render json: agenda_item_json(@item)
       else
         render json: { errors: @item.errors.full_messages }, status: :unprocessable_entity
@@ -138,7 +137,6 @@ class AgendaItemsController < ApplicationController
       # detached row is replaced by the tail series; the FE store is
       # upsert-only and needs the explicit display_id list to prune.
       @item.agenda.broadcast!(destroyed_item_ids: Array(@destroyed_item_ids)) unless moved
-      notify_others!(@item, @item.agenda, :updated)
       render json: agenda_item_json(@item)
     }
   end
@@ -967,19 +965,6 @@ class AgendaItemsController < ApplicationController
       attrs[:external_uid] = instance_id if item.external_uid.blank?
       item.update!(attrs)
     end
-  end
-
-  # Tells the others on a shared calendar, when "Notify others" was checked.
-  def notify_others!(item, agenda, action)
-    return unless notify_others_requested?
-    return unless item&.persisted?
-    return unless agenda&.shared_with_others?(current_user)
-
-    AgendaNotifyOthersWorker.perform_async("AgendaItem", item.id, current_user.id, action.to_s)
-  end
-
-  def notify_others_requested?
-    ActiveModel::Type::Boolean.new.cast(params.dig(:agenda_item, :notify_others))
   end
 
   def item_params

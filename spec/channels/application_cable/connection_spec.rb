@@ -4,18 +4,21 @@ RSpec.describe ApplicationCable::Connection do
   let(:user) { FactoryBot.create(:user) }
   let(:session_key) { Rails.application.config.session_options[:key] }
 
-  def build_conn(signed: {}, encrypted: {}, headers: {})
+  # `plain` is what a client can write itself: a cookie nobody signed.
+  def build_conn(signed: {}, encrypted: {}, plain: {}, headers: {})
     conn = ApplicationCable::Connection.allocate
 
     cookie_jar = Class.new do
-      def initialize(signed_h, encrypted_h)
+      def initialize(signed_h, encrypted_h, plain_h)
         @signed = signed_h.with_indifferent_access
         @encrypted = encrypted_h.with_indifferent_access
+        @plain = plain_h.with_indifferent_access
       end
       def signed = @signed
       def encrypted = @encrypted
-      def permanent = @signed
-    end.new(signed, encrypted)
+      def permanent = @plain
+      def [](key) = @plain[key]
+    end.new(signed, encrypted, plain)
 
     conn.define_singleton_method(:cookies) { cookie_jar }
     conn.define_singleton_method(:request) { OpenStruct.new(headers: headers, parameters: {}) }
@@ -30,6 +33,23 @@ RSpec.describe ApplicationCable::Connection do
 
   it "falls back to the domain-scoped session cookie when the signed cookie is missing" do
     conn = build_conn(encrypted: { session_key => { "current_user_id" => user.id } })
+
+    expect(conn.send(:find_verified_user)).to eq(user)
+  end
+
+  it "never connects on a bare user id cookie" do
+    conn = build_conn(plain: { current_user_id: user.id, user_id: user.id })
+    expect(conn).to receive(:reject_unauthorized_connection)
+
+    conn.send(:find_verified_user)
+  end
+
+  it "connects as the session's person, whatever the signed cookie says" do
+    other = FactoryBot.create(:user)
+    conn = build_conn(
+      signed:    { current_user_id: other.id },
+      encrypted: { session_key => { "current_user_id" => user.id } },
+    )
 
     expect(conn.send(:find_verified_user)).to eq(user)
   end

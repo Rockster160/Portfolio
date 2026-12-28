@@ -7,7 +7,8 @@ class AgendaNotificationSettingsController < ApplicationController
     setting = AgendaNotificationSetting.find_or_initialize_by(user: current_user, agenda: @agenda)
     setting.assign_attributes(setting_params)
     if setting.save
-      render json: setting.serialize_for_client
+      summary = helpers.agenda_notify_summary(@agenda, setting)
+      render json: setting.serialize_for_client.merge(summary: summary)
     else
       render json: { errors: setting.errors.full_messages }, status: :unprocessable_entity
     end

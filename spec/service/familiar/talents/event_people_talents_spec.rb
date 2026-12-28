@@ -36,6 +36,9 @@ RSpec.describe "Familiar event people talents" do
     run(:set_event_reminder, item: "family party", minutes: "1440, 10", add: "true")
     expect(AgendaReminders.for(user, item).minutes).to eq([10, 60, 1440])
 
+    run(:set_event_reminder, item: "family party", minutes: "leave-10, 60")
+    expect(AgendaReminders.for(user, item).minutes).to eq([60, "leave-10"])
+
     run(:set_event_reminder, minutes: "none")
     expect(AgendaPreference.for(user).default_reminder_minutes).to eq([])
   end

@@ -4,6 +4,38 @@ module AgendasHelper
     feature?(:invoke) ? [:task, :event, :invocation] : [:task, :event]
   end
 
+  # The kinds a calendar can notify about: Google's hold only events.
+  def agenda_notify_kinds(agenda)
+    agenda.google? ? [:event] : agenda_item_kinds
+  end
+
+  # Everyone on a calendar can be asked to its events, which is who hears answers. Google's take none.
+  def agenda_hears_answers?(agenda)
+    !agenda.google? && !agenda.read_only?
+  end
+
+  # What a calendar's switches come to, told by whichever side is shorter: "All", "Off",
+  # "All but repeating events", "Only one-time tasks".
+  def agenda_notify_summary(agenda, setting)
+    on = []
+    off = []
+    agenda_notify_kinds(agenda).each { |kind|
+      name = kind.to_s.pluralize
+      oneoff = setting.public_send(:"notify_#{kind}_oneoff")
+      recurring = setting.public_send(:"notify_#{kind}_recurring")
+      next (oneoff ? on : off) << name if oneoff == recurring
+
+      (oneoff ? on : off) << "one-time #{name}"
+      (recurring ? on : off) << "repeating #{name}"
+    }
+    (setting.notify_answers ? on : off) << "invite answers" if agenda_hears_answers?(agenda)
+
+    return "Off" if on.empty?
+    return "All" if off.empty?
+
+    off.size < on.size ? "All but #{off.to_sentence}" : "Only #{on.to_sentence}"
+  end
+
   # Day's title: "Mon, Dec 21", with the year once it isn't this one. agenda/list_view.js writes
   # the same when it moves to another day.
   def agenda_day_title(date)

@@ -4,10 +4,17 @@
 const path = require("path");
 
 const memory = new Map();
+let room = Infinity; // how much storage takes before it refuses
 global.localStorage = {
   getItem:    (key) => (memory.has(key) ? memory.get(key) : null),
-  setItem:    (key, value) => memory.set(key, String(value)),
+  setItem:    (key, value) => {
+    const size = Array.from(memory).reduce((sum, [k, v]) => sum + (k === key ? 0 : v.length), String(value).length);
+    if (size > room) throw new Error("QuotaExceededError");
+    memory.set(key, String(value));
+  },
   removeItem: (key) => memory.delete(key),
+  key:        (index) => Array.from(memory.keys())[index] ?? null,
+  get length() { return memory.size; },
 };
 global.sessionStorage = global.localStorage;
 global.document = {
@@ -25,9 +32,9 @@ const sent = [];
 global.fetch = async (url, options) => {
   if (!respond) return answer;
   sent.push(`${options.method} ${url}`);
-  const { status, body } = respond(url, options);
+  const { status, body, type = "application/json" } = respond(url, options);
   if (status === 0) throw new TypeError("offline");
-  return { ok: status < 300, status, json: async () => body };
+  return { ok: status < 300, status, headers: new Map([["content-type", type]]), json: async () => body };
 };
 
 const SRC = path.resolve(__dirname, "..", "..", "app", "javascript", "src", "agenda_store");
@@ -198,8 +205,87 @@ async function offlineSeries() {
   return Object.assign(out, { saved: dates(), sent: sent.slice(), late: Actions.current(tempId)?.id });
 }
 
+function add(name) {
+  const mid = Queue.newMutationId();
+  const tempId = Queue.newTempId();
+  AgendaStore.upsertItem({ id: tempId, client_mutation_id: mid, name });
+  Queue.enqueue({
+    client_mutation_id: mid, kind: "create", url: "/agenda_items", method: "POST", body: { name }, target_id: tempId,
+  });
+  return tempId;
+}
+
+const waiting = () => Queue.loadQueue().map((op) => op.body.name);
+
+// With no room left, the cached calendar makes way, and past that it's sent from memory.
+async function fullStorage() {
+  fresh();
+  memory.set("agenda:store:v1", "x".repeat(5000));
+  room = 5000;
+  add("Hello");
+  const out = { made_room: waiting(), cache_gone: !memory.has("agenda:store:v1") };
+  room = 0;
+  add("Dinner");
+  out.from_memory = waiting();
+  room = Infinity;
+  sent.length = 0;
+  respond = () => ({ status: 200, body: { id: 1 } });
+  await drained();
+  respond = null;
+  return Object.assign(out, { sent: sent.length, left: waiting() });
+}
+
+// Another page adds one while this one's send is on its way.
+async function twoPages() {
+  fresh();
+  add("Dinner");
+  respond = () => {
+    const other = { ...Queue.loadQueue()[0], place: Date.now() + 5, client_mutation_id: "other", target_id: "temp:other", body: { name: "Hello" } };
+    memory.set(`agenda:mutation_op:v2:${String(other.place).padStart(15, "0")}:other`, JSON.stringify(other));
+    respond = () => ({ status: 0 });
+    return { status: 200, body: { id: 1 } };
+  };
+  await drained();
+  return waiting();
+}
+
+// Signed out, every address answers with the login page.
+async function signedOut() {
+  fresh();
+  add("Hello");
+  respond = () => ({ status: 200, type: "text/html; charset=utf-8", body: null });
+  await drained();
+  respond = null;
+  return waiting();
+}
+
+function oldList() {
+  fresh();
+  memory.set("agenda:mutation_queue:v1", JSON.stringify([
+    { client_mutation_id: "a", kind: "create", body: { name: "First" }, target_id: "temp:a" },
+    { client_mutation_id: "b", kind: "create", body: { name: "Second" }, target_id: "temp:b" },
+  ]));
+  return waiting();
+}
+
+function lost() {
+  fresh();
+  const kept = add("Dinner");
+  AgendaStore.upsertItem({ id: "temp:gone", client_mutation_id: "gone", name: "Hello" });
+  Queue.dropUnsendable();
+  return {
+    shown:   Object.keys(AgendaStore.getState().items).map((id) => (id === kept ? "Dinner" : id)),
+    dropped: Queue.loadDropped().map((op) => op.name),
+  };
+}
+
 (async () => {
   const out = {
+    full_storage: await fullStorage(),
+    two_pages:    await twoPages(),
+    signed_out:   await signedOut(),
+    old_list:     oldList(),
+    lost:         lost(),
     offline_series: await offlineSeries(),
     refused_create: await create(404),
     saved_create:   await create(201, (mid) => ({ id: 1612, client_mutation_id: mid, presentation_attrs: {} })),

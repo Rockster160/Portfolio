@@ -2,8 +2,9 @@
 # the default every event follows (AgendaReminders).
 Familiar::Talents.register(
   name:        :set_event_reminder,
-  summary:     "Change how long before a calendar event they get its notifications, one or several, or turn " \
-               "them off - for one event, a repeating one, or as the default for every event.",
+  summary:     "Change how long before a calendar event, or before leaving for it, they get its " \
+               "notifications, one or several, or turn them off - for one event, a repeating one, or as the " \
+               "default for every event.",
   description: <<~TXT,
     Set how far ahead of a calendar event its own notification comes: "remind
     me an hour before the dentist", "don't notify me about standup", "always
@@ -13,9 +14,12 @@ Familiar::Talents.register(
     `item` is the event by its title. Leave it out to change their DEFAULT,
     which every event without a reminder of its own follows.
 
-    `minutes` is whole minutes before the start, 0 being as it starts. For
-    several, list them all with commas: "a day before and an hour before" is
-    "1440, 60". What you give replaces what was set, unless `add` is "true",
+    `minutes` is whole minutes before the start, 0 being as it starts. Put
+    "leave-" in front to count from when they have to leave instead, and
+    "end-" from when it ends: "tell me when it's time to leave for the
+    dentist" is "leave-0", and "10 minutes before I have to go" is "leave-10".
+    For several, list them all with commas: "a day before and an hour before"
+    is "1440, 60". What you give replaces what was set, unless `add` is "true",
     which keeps those too ("also remind me an hour before the dentist").
     "none" is no notification, and "default" puts an event back on their
     default. `series` is "true" for every date of a repeating event,
@@ -27,7 +31,7 @@ Familiar::Talents.register(
   args:        {
     item:      { type: :string, required: false, description: "The event's title as they said it; leave out to change the default for every event" },
     hint_date: { type: :string, required: false, description: "YYYY-MM-DD, only to tell two events with the same name apart" },
-    minutes:   { type: :string, required: true,  description: "Minutes before the start, several with commas ('1440, 60'), or 'none', or 'default'" },
+    minutes:   { type: :string, required: true,  description: "Minutes before the start, or before leaving as 'leave-10', several with commas ('1440, 60'), or 'none', or 'default'" },
     add:       { type: :string, required: false, description: "'true' to keep the reminders already set and add these" },
     series:    { type: :string, required: false, description: "'true' for every date of a repeating event" },
   },
@@ -35,15 +39,15 @@ Familiar::Talents.register(
   level:       2,
   confirm:     ->(payload, ctx) {
     said = payload[:minutes].to_s.strip.downcase
-    unless said.in?(%w[none default]) || said.match?(/\A\d+(\s*,\s*\d+)*\z/)
-      raise "minutes has to be whole numbers of minutes, none or default"
+    minutes = said.in?(%w[none default]) ? [] : AgendaReminder.list(said.split(",").map(&:strip))
+    if said.blank? || minutes.any? { |lead| AgendaReminder.split(lead).nil? }
+      raise "minutes has to be whole numbers of minutes, with leave- or end- in front of one, or none or default"
     end
 
-    minutes = said.in?(%w[none default]) ? [] : AgendaReminder.list(said.split(","))
     adding = payload[:add].to_s == "true" && minutes.any?
     settle = ->(existing) {
       minutes = AgendaReminder.list(existing + minutes) if adding
-      raise "that's further ahead than a reminder can go" if minutes.any? { |ahead| ahead > AgendaReminder::MAX_MINUTES }
+      raise "that's further ahead than a reminder can go" if minutes.any? { |lead| AgendaReminder.split(lead).last > AgendaReminder::MAX_MINUTES }
       raise "#{AgendaReminder::MOST} reminders is the most there can be" if minutes.size > AgendaReminder::MOST
 
       said = minutes.join(", ") if minutes.any?
@@ -70,7 +74,7 @@ Familiar::Talents.register(
     { title: "🔔 #{payload[:event] || "Every event"}", sub: payload[:words].to_s }
   },
   execute:     ->(payload, ctx) {
-    minutes = { "none" => [], "default" => :default }.fetch(payload[:minutes].to_s) { |said| said.split(",") }
+    minutes = { "none" => [], "default" => :default }.fetch(payload[:minutes].to_s) { |said| said.split(",").map(&:strip) }
     if payload[:occurrence_id].blank?
       preference = AgendaPreference.for(ctx.user)
       preference.update!(default_reminder_minutes: minutes)

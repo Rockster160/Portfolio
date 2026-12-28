@@ -136,10 +136,10 @@ const Recurrence = require("../agenda_store/recurrence");
   // ---------- reminders ----------
 
   function defaultReminder() {
-    return store().getPreferences()?.default_reminder_minutes || [0];
+    return store().getPreferences()?.default_reminder_minutes || [60];
   }
 
-  // { minutes, own }: `own` is false while the event follows the default. `minutes` has one for
+  // { minutes, own }: `own` is false while the event follows the default. `minutes` has an entry for
   // each reminder, and is empty for none.
   function reminderFor(item) {
     const reminders = store().getPreferences()?.reminders || {};
