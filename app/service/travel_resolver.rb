@@ -290,11 +290,14 @@ class TravelResolver
 
     # Believed at once: a second report from where one is waiting, a second
     # word on an arrival the phone is already on, or the car parked right there.
+    # A phone still moving at driving speed sends its region reports in pairs
+    # a second or two apart, so the second of those confirms nothing.
     def believed_now?(user, pending, via, coord, at, data)
       return true if data[:confirmed].present? || via == CAR || coord.blank?
 
       here = coord.map(&:to_f)
-      return true if pending && near?(pending[:loc], here, LEG_RADIUS)
+      moving = data[:speed].to_f >= MOVING_SPEED
+      return true if pending && !moving && near?(pending[:loc], here, LEG_RADIUS)
 
       recent = recent_event(user, :arrived, :phone, coord, at: at)
       return false if recent.nil?

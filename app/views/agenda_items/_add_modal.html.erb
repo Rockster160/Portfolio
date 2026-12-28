@@ -1,5 +1,5 @@
-<%= render_modal("agenda-add-modal", "Add to agenda", "modal-flat") do %>
-  <form class="basic agenda-form agenda-add-form"
+<%= render_modal("agenda-add-modal", "New event", "modal-flat") do %>
+  <form class="basic agenda-form agenda-add-form" novalidate
         data-item-url="<%= agenda_items_path %>"
         data-schedule-url="<%= agenda_schedules_path %>"
         data-default-date="<%= date.iso8601 %>">

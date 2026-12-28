@@ -48,4 +48,14 @@ RSpec.describe Familiar::Clock do
     expect(described_class.day_at(at)).to eq("Sun 3pm")
     expect(described_class.date_at(at)).to eq("Sun Sep 13, 3pm")
   end
+
+  it "says how far off a time is in hours and minutes, then days", :aggregate_failures do
+    now = tz.parse("2026-12-27 01:54")
+
+    expect(described_class.until(tz.parse("2026-12-27 09:00"), now: now)).to eq("7 hours 6 minutes")
+    expect(described_class.until(tz.parse("2026-12-27 02:39"), now: now)).to eq("45 minutes")
+    expect(described_class.until(tz.parse("2026-12-27 02:54"), now: now)).to eq("1 hour")
+    expect(described_class.until(tz.parse("2026-12-30 01:54"), now: now)).to eq("3 days")
+    expect(described_class.until(tz.parse("2026-12-27 01:00"), now: now)).to be_nil
+  end
 end

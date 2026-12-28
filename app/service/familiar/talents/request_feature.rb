@@ -128,8 +128,12 @@ Familiar::Talents.register(
   # inside a ritual would file the same gap over and over.
   ritual_step: false,
   # A request to be told when something happens is a lookout far more often
-  # than a missing feature. See Familiar::WatchRequest.
-  guard:       ->(_payload, ctx) { Familiar::WatchRequest.check!(ctx) },
+  # than a missing feature, and a message naming one of their spells is a
+  # request for that spell. See Familiar::WatchRequest and Familiar::NamedSpell.
+  guard:       ->(_payload, ctx) {
+    Familiar::WatchRequest.check!(ctx)
+    Familiar::NamedSpell.check!(ctx)
+  },
   execute:     ->(payload, ctx) {
     title = payload[:title].to_s.strip.first(120)
     body  = payload[:body].to_s.strip.first(2000)

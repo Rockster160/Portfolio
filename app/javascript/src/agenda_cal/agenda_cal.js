@@ -191,56 +191,43 @@ import { hasKeyboard } from "../support/keyboard";
   function openAddModal(modal) {
     if (window.showModal) window.showModal(`#${modal.id}`);
   }
-  function openAddModalForDate(dateStr) {
+  // A fresh form, on what was clicked. The times are put in again once it's showing, after
+  // agenda.js has filled in its own.
+  function openAddModalWith(fields, { allDay = false } = {}) {
     const modal = $("#agenda-add-modal");
     if (!modal) return;
+    window.__agendaAddModalReset?.(fields[".add-date"]);
     ensureEventKind(modal);
-    setAllDay(modal, false);
-    const dateInput = modal.querySelector(".add-date");
-    if (dateInput && dateStr) dateInput.value = dateStr;
+    setAllDay(modal, allDay);
+    const fill = () => {
+      Object.entries(fields).forEach(([name, value]) => {
+        const input = modal.querySelector(name);
+        if (input && value) input.value = value;
+      });
+    };
+    fill();
+    afterModalShown(modal, fill);
     openAddModal(modal);
+  }
+  function openAddModalForDate(dateStr) {
+    openAddModalWith({ ".add-date": dateStr, ".add-end-date": dateStr });
   }
   function openAddModalForRange(startDate, endDate, allDay) {
-    const modal = $("#agenda-add-modal");
-    if (!modal) return;
-    ensureEventKind(modal);
-    setAllDay(modal, !!allDay);
-    const dateInput = modal.querySelector(".add-date");
-    if (dateInput) dateInput.value = startDate;
-    const endDateInput = modal.querySelector(".add-end-date");
-    if (endDateInput) endDateInput.value = endDate;
-    // Re-apply after modal.shown so agenda.js's applyDefaultStartTime +
-    // focus flow can't leak a stale end-date from a prior dismissed open
-    // (resetForm only fires on submit-close, not dismiss).
-    afterModalShown(modal, () => {
-      if (dateInput) dateInput.value = startDate;
-      if (endDateInput) endDateInput.value = endDate;
-    });
-    openAddModal(modal);
+    openAddModalWith({ ".add-date": startDate, ".add-end-date": endDate }, { allDay: !!allDay });
   }
-  function openAddModalForTime(dateStr, startMin, endMin) {
-    const modal = $("#agenda-add-modal");
-    if (!modal) return;
-    ensureEventKind(modal);
-    setAllDay(modal, false);
-    const dateInput = modal.querySelector(".add-date");
-    if (dateInput) dateInput.value = dateStr;
-    // End-date input lives in a normally-hidden row. Set it here for the
-    // initial paint, and again in afterModalShown so it survives any
-    // handler that runs during `modal.shown` (agenda.js's applyDefaultStartTime
-    // + focus flow can otherwise leave a stale value from the previous
-    // open, since resetForm only runs on submit-close, not dismiss).
-    const endDateInput = modal.querySelector(".add-end-date");
-    if (endDateInput) endDateInput.value = dateStr;
-    afterModalShown(modal, () => {
-      if (dateInput) dateInput.value = dateStr;
-      if (endDateInput) endDateInput.value = dateStr;
-      const startInput = modal.querySelector(".add-start");
-      if (startInput) startInput.value = formatTimeHHMM(startMin);
-      const endInput = modal.querySelector(".add-end");
-      if (endInput) endInput.value = formatTimeHHMM(endMin);
+  // `from` and `to` are minutes down a column, which starts at the hour the day does. What's below
+  // midnight on it is the next date's.
+  function openAddModalForTime(col, from, to) {
+    const dayStart = Number(col.closest(".cal-week-grid")?.dataset.dayStartHour) || 0;
+    const at = (minutes) => new Date(computeEpochForLogicalSlot(col.dataset.date, dayStart, minutes) * 1000);
+    const clock = (date) => formatTimeHHMM(date.getHours() * 60 + date.getMinutes());
+    const [start, end] = [at(from), at(to)];
+    openAddModalWith({
+      ".add-date":     formatDateISO(start),
+      ".add-end-date": formatDateISO(end),
+      ".add-start":    clock(start),
+      ".add-end":      clock(end),
     });
-    openAddModal(modal);
   }
 
   // ---------- shared state (module-scope, NOT per-init) ----------
@@ -1961,15 +1948,14 @@ import { hasKeyboard } from "../support/keyboard";
     return parseISODate(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   }
 
-  // The clock time under the pointer on a week column, snapped the way a
+  // How many minutes down a week column the pointer is, snapped the way a
   // double click snaps it.
-  function clockAtPointer(root, col, clientY) {
+  function minutesAtPointer(root, col, clientY) {
     const grid = $(".cal-week-grid", root);
     if (!grid) return null;
     const rect = col.getBoundingClientRect();
     const startPx = snapPxDown(clientY - rect.top, weekSnapPx(grid));
-    const dayStart = Number(grid.dataset.dayStartHour) || 0;
-    return (dayStart * 60 + startPx / weekPxPerMin(grid)) % (24 * 60);
+    return startPx / weekPxPerMin(grid);
   }
 
   function calMenuRows(view, root, e) {
@@ -1997,11 +1983,12 @@ import { hasKeyboard } from "../support/keyboard";
 
     if (dateISO) {
       if (col) {
-        const startMin = clockAtPointer(root, col, e.clientY);
-        if (startMin != null) {
+        const from = minutesAtPointer(root, col, e.clientY);
+        if (from != null) {
+          const dayStart = Number(col.closest(".cal-week-grid")?.dataset.dayStartHour) || 0;
           rows.push({
-            label: `New event at ${formatLabelTime(startMin)}`,
-            run:   () => openAddModalForTime(dateISO, startMin, (startMin + 60) % (24 * 60)),
+            label: `New event at ${formatLabelTime((dayStart * 60 + from) % (24 * 60))}`,
+            run:   () => openAddModalForTime(col, from, from + 60),
           });
         }
       } else {
@@ -2178,15 +2165,8 @@ import { hasKeyboard } from "../support/keyboard";
       const col = e.target.closest(".cal-week-column");
       const grid = $(".cal-week-grid", root);
       if (col && grid) {
-        const pxPerMin = weekPxPerMin(grid);
-        const snapPx = weekSnapPx(grid);
-        const dayStart = Number(grid.dataset.dayStartHour) || 0;
-        const rect = col.getBoundingClientRect();
-        const startPx = snapPxDown(e.clientY - rect.top, snapPx);
-        const startMinOffset = startPx / pxPerMin;
-        const startClock = (dayStart * 60 + startMinOffset) % (24 * 60);
-        const endClock = (startClock + 60) % (24 * 60);
-        openAddModalForTime(col.dataset.date, startClock, endClock);
+        const from = minutesAtPointer(root, col, e.clientY);
+        openAddModalForTime(col, from, from + 60);
         return;
       }
       const cell = e.target.closest(".cal-week-allday-cell");
@@ -2293,6 +2273,8 @@ import { hasKeyboard } from "../support/keyboard";
     layoutAllDayChips(alldaySpecs, alldayCells, alldayWrap);
     fitWeekRows(root, timedSegs.map(({ bounds }) => bounds));
     const pxPerMin = weekPxPerMin(grid);
+
+    updateStickyOffsets(root);
 
     timedSegs.forEach(({ seed, seg, col }) => {
       // `dayStart` is passed in because the node isn't in the DOM yet, so it can't look it up
@@ -2564,15 +2546,16 @@ import { hasKeyboard } from "../support/keyboard";
     // Time label uses the dayStart passed from buildWeekBlocks (not a
     // DOM lookup against an un-attached node).
     const startClock = (dayStart * 60 + seg.startMin) % (24 * 60);
-    const endClock = (dayStart * 60 + seg.endMin) % (24 * 60);
     const hasRange = !isPoint && endEpoch && endEpoch !== startEpoch;
     const timeSpan = document.createElement("span");
     timeSpan.className = "cal-week-event-time";
-    timeSpan.textContent = continuedTop
-      ? `until ${formatLabelTime(endClock)}`
-      : hasRange
-        ? `${formatLabelTime(startClock)} – ${formatLabelTime(endClock)}`
-        : formatLabelTime(startClock);
+    // One cut off at the bottom of the day goes on into another, so it names the day it ends.
+    const end = new Date(endEpoch * 1000);
+    const endDay = continuedBottom ? `${end.toLocaleDateString(undefined, { weekday: "short" })} ` : "";
+    const endTime = formatLabelTime(end.getHours() * 60 + end.getMinutes());
+    if (continuedTop) timeSpan.textContent = continuedBottom ? "All day" : `until ${endTime}`;
+    else if (hasRange) timeSpan.textContent = `${formatLabelTime(startClock)} – ${endDay}${endTime}`;
+    else timeSpan.textContent = formatLabelTime(startClock);
     content.appendChild(timeSpan);
     window.AgendaAttendance?.patch(content, { attendees: d.attendees });
 
@@ -2901,7 +2884,11 @@ import { hasKeyboard } from "../support/keyboard";
     const header = $(".cal-week-header", root);
     if (!header) return;
     const h = header.getBoundingClientRect().height;
-    if (h > 0) root.style.setProperty("--cal-week-header-offset", `${Math.round(h)}px`);
+    if (h <= 0) return;
+    root.style.setProperty("--cal-week-header-offset", `${Math.round(h)}px`);
+    // Both strips stay above the hours, so a name kept in view sits under the pair of them.
+    const allDay = $(".cal-week-allday-cells", root)?.getBoundingClientRect().height || 0;
+    root.style.setProperty("--cal-week-name-offset", `${Math.round(h + allDay)}px`);
   }
 
   // Document-level Escape handler. Priority:
@@ -3324,8 +3311,15 @@ import { hasKeyboard } from "../support/keyboard";
     ensureMobileMqlListener(root);
 
     if (!isMobileMonthView()) {
-      // Desktop / wide-tablet: keep the existing single-block layout.
+      // Desktop / wide-tablet: one month at a time. Widened from a phone's stack of them, it
+      // keeps the one being read.
       teardownMobileInfinite();
+      const stacked = $$("[data-month-block]", stack).length > 1;
+      const reading = root.dataset.visibleMonth || root.dataset.currentDate?.slice(0, 7);
+      if (stacked && reading) {
+        renderMonthFor(root, reading);
+        grid.scrollTop = 0;
+      }
       return;
     }
 
@@ -3389,8 +3383,8 @@ import { hasKeyboard } from "../support/keyboard";
     mobileInfinite.mql = mql;
     const handler = () => {
       // Re-activate on every transition. When crossing into desktop the
-      // activate function tears down observers + leaves the existing
-      // blocks (still valid markup). When crossing into mobile it seeds
+      // activate function tears down observers + goes back to one
+      // month. When crossing into mobile it seeds
       // siblings around the current center.
       activateMobileMonthInfinite(root);
     };
@@ -4071,11 +4065,7 @@ import { hasKeyboard } from "../support/keyboard";
         weekDrag.sel?.classList.add("hidden");
         if (weekDrag.sel) { weekDrag.sel.textContent = ""; weekDrag.sel.style.height = ""; }
         if (moved) {
-          const grid = col.closest(".cal-week-grid");
-          const dayStart = Number(grid?.dataset?.dayStartHour) || 0;
-          const startClock = (dayStart * 60 + top / pxPerMin) % (24 * 60);
-          const endClock = (dayStart * 60 + bottom / pxPerMin) % (24 * 60);
-          openAddModalForTime(col.dataset.date, startClock, endClock);
+          openAddModalForTime(col, top / pxPerMin, bottom / pxPerMin);
           armClickSuppressor();
         }
       }

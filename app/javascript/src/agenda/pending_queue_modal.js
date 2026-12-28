@@ -95,8 +95,8 @@
       drop.type = "button";
       drop.className = "agenda-pending-modal-drop af-btn af-btn-secondary";
       drop.setAttribute("data-drop-mid", op.client_mutation_id);
-      drop.setAttribute("aria-label", "Drop this pending change");
-      drop.textContent = "Drop";
+      drop.setAttribute("aria-label", "Don't save this change");
+      drop.textContent = "Discard";
       li.appendChild(drop);
 
       list.appendChild(li);
@@ -107,12 +107,12 @@
   // looking at without having to read the raw URL/method.
   const LABELS = {
     "create":          "Add",
-    "create-schedule": "Add recurring",
+    "create-schedule": "Add repeating",
     "update":          "Edit",
     "destroy":         "Delete",
-    "complete":        "Check",
-    "uncomplete":      "Uncheck",
-    "restore":         "Restore to series",
+    "complete":        "Mark done",
+    "uncomplete":      "Mark not done",
+    "restore":         "Put back in the series",
     "invite":          "Invite",
     "uninvite":        "Uninvite",
     "rsvp":            "Answer",
@@ -124,8 +124,8 @@
   };
   function describe(op) {
     const label = LABELS[(op.kind || "").toLowerCase()];
-    if (!label) return `${(op.method || "OP").toUpperCase()} ${op.url || ""}`;
-    return [label, itemName(op)].filter(Boolean).join(" — ");
+    if (!label) return itemName(op) || "Change";
+    return [label, itemName(op)].filter(Boolean).join(": ");
   }
 
   function itemName(op) {
@@ -139,7 +139,7 @@
     if (!then) return "";
     const diffMs = Date.now() - then;
     const secs = Math.round(diffMs / 1000);
-    if (secs < 60) return `${secs}s ago`;
+    if (secs < 60) return "Just now";
     const mins = Math.round(secs / 60);
     if (mins < 60) return `${mins}m ago`;
     const hrs = Math.round(mins / 60);

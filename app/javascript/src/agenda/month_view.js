@@ -13,6 +13,8 @@
 // shape matches what the legacy server-rendered ERB produced — dot,
 // time, name, optional travel. all-day items are skipped (banners).
 
+import { lastDayOf, laterDayWords } from "./event_words";
+
 (function () {
   if (typeof window === "undefined") return;
 
@@ -62,6 +64,15 @@
         .filter((it) => !it.all_day)
         .sort(sortByStart);
       diffCells(container, dayItems);
+      showLaterDays(container, dayItems, cell.dataset.date);
+    });
+  }
+
+  // An event's later days have no start to show, so only its name does.
+  function showLaterDays(container, items, date) {
+    items.forEach((item) => {
+      const row = container.querySelector(`.cal-month-item[data-item-id="${cssEscape(String(item.id))}"]`);
+      row?.classList.toggle("is-later-day", !!laterDayWords(item, date));
     });
   }
 
@@ -80,9 +91,13 @@
         return;
       }
       if (hiddenAgendaIds.has(window.__agendaCalendarKey(item.agenda_id))) return;
-      const dateISO = epochToISO(item.start_at);
-      if (!buckets.has(dateISO)) buckets.set(dateISO, []);
-      buckets.get(dateISO).push(item);
+      const last = lastDayOf(item);
+      const day = new Date(Number(item.start_at) * 1000);
+      for (let iso = epochToISO(item.start_at); iso <= last; iso = epochToISO(day.getTime() / 1000)) {
+        if (!buckets.has(iso)) buckets.set(iso, []);
+        buckets.get(iso).push(item);
+        day.setDate(day.getDate() + 1);
+      }
     });
     return buckets;
   }

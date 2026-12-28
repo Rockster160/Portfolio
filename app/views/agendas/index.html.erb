@@ -1,10 +1,10 @@
-<%= meta_title "Manage agendas", include_name: false %>
+<%= meta_title "Calendars", include_name: false %>
 <% content_for(:favicon) { render "agendas/favicon" } %>
 
 <div class="agendas-index-container" data-agenda-screen>
   <header class="agendas-index-header">
-    <a href="<%= day_path %>" class="agendas-index-back" aria-label="Back to agenda"><i class="fa fa-chevron-left"></i></a>
-    <h1 class="agendas-index-title"><%= agenda_app? ? "Calendars" : "My Agendas" %></h1>
+    <a href="<%= day_path %>" class="agendas-index-back" aria-label="Back to the calendar"><i class="fa fa-chevron-left"></i></a>
+    <h1 class="agendas-index-title">Calendars</h1>
     <a href="<%= new_agenda_path %>" class="agendas-index-new" aria-label="New calendar"><i class="fa fa-plus"></i></a>
   </header>
 
@@ -49,7 +49,7 @@
   <% if current_user.agendas.needing_attention.exists? %>
     <div class="agenda-reauth-banner" role="alert">
       <i class="fa fa-warning"></i>
-      <span class="agenda-reauth-msg">Google Calendar isn't connected — reconnect to resume syncing.</span>
+      <span class="agenda-reauth-msg">A Google account needs reconnecting.</span>
       <a href="<%= new_agenda_connection_path %>" class="agenda-reauth-cta">Reconnect</a>
     </div>
   <% end %>
@@ -99,26 +99,12 @@
                 <% elsif agenda.synced_at.present? %>
                   <%
                     stale = agenda.synced_at < 1.hour.ago
-                    reason_label = (
-                      case agenda.sync_reason
-                      when "webhook" then "live"
-                      when "poll"    then "polled"
-                      when "manual"  then "manual"
-                      end
-                    )
                   %>
-                  <span class="agenda-card-meta-cell agenda-card-sync-state <%= "agenda-card-sync-state-warn" if stale %>"
-                        title="Last sync source: <%= agenda.sync_reason.presence || "unknown" %>">
-                    Synced <%= time_ago_in_words(agenda.synced_at) %> ago<% if reason_label %> <small class="agenda-card-sync-reason">(<%= reason_label %>)</small><% end %>
+                  <span class="agenda-card-meta-cell agenda-card-sync-state <%= "agenda-card-sync-state-warn" if stale %>">
+                    Updated <%= time_ago_in_words(agenda.synced_at) %> ago
                   </span>
                 <% else %>
-                  <span class="agenda-card-meta-cell agenda-card-sync-state agenda-card-sync-state-warn">Never synced</span>
-                <% end %>
-                <% if agenda.watch_failed_at.present? && agenda.watch_channel_id.blank? %>
-                  <span class="agenda-card-meta-cell agenda-card-sync-state agenda-card-sync-state-warn"
-                        title="Real-time push channel failed to register — falling back to periodic polling.">
-                    Push channel unavailable
-                  </span>
+                  <span class="agenda-card-meta-cell agenda-card-sync-state agenda-card-sync-state-warn">Not updated yet</span>
                 <% end %>
                 <%# Always-available manual resync — bypasses both the 15-min
                     poll cadence and the 1-day watch-failure cooldown. Useful
@@ -127,7 +113,7 @@
                   <button type="button"
                           class="agenda-card-retry"
                           data-resync-url="<%= resync_agenda_path(agenda) %>">
-                    Resync now
+                    Update now
                   </button>
                 </span>
               <% end %>
@@ -143,8 +129,8 @@
           <div class="agenda-card-notif-header"><i class="fa fa-bell-o"></i> Notify me for</div>
           <div class="agenda-card-notif-grid">
             <div class="agenda-card-notif-axis"></div>
-            <div class="agenda-card-notif-axis">One-off</div>
-            <div class="agenda-card-notif-axis">Recurring</div>
+            <div class="agenda-card-notif-axis">One time</div>
+            <div class="agenda-card-notif-axis">Repeating</div>
             <%# Google agendas only contain events; tasks/invocations never apply.
                 Hide those rows so the user isn't toggling dead controls. %>
             <% visible_kinds = agenda.google? ? [:event] : agenda_item_kinds %>
@@ -153,7 +139,7 @@
               <% %w[oneoff recurring].each do |recurrence| %>
                 <% attr = "notify_#{kind}_#{recurrence}" %>
                 <label class="agenda-card-notif-toggle">
-                  <input type="checkbox" data-notify-attr="<%= attr %>" <%= "checked" if setting.send(attr) %>>
+                  <input type="checkbox" data-notify-attr="<%= attr %>" aria-label="<%= recurrence == "oneoff" ? "One-time" : "Repeating" %> <%= kind.to_s.pluralize %>" <%= "checked" if setting.send(attr) %>>
                 </label>
               <% end %>
             <% end %>
@@ -167,10 +153,26 @@
     <% end %>
     <% if @agendas.empty? %>
       <li class="agenda-empty">
-        No agendas yet. <a href="<%= new_agenda_path %>">Create your first one.</a>
+        No calendars yet. <a href="<%= new_agenda_path %>">Make your first one.</a>
       </li>
     <% end %>
   </ul>
+
+  <% own = current_user.editable_agendas.reject(&:managed_externally?).sort_by(&:id) %>
+  <% if own.many? %>
+    <%# Where a new item lands when nothing names a calendar: the app's add form and the familiar
+        both read this. Only calendars they can add to. %>
+    <label class="agenda-default-row">
+      <span>New events go on</span>
+      <% chosen = AgendaPreference.for(current_user).default_agenda_id %>
+      <select data-default-calendar data-url="<%= agenda_preference_path %>">
+        <option value="">Your first calendar</option>
+        <% own.each do |agenda| %>
+          <option value="<%= agenda.id %>" <%= "selected" if agenda.id == chosen %>><%= agenda.name %></option>
+        <% end %>
+      </select>
+    </label>
+  <% end %>
 
   <%# Diagnostic footer — surfaces the active service-worker cache
       version (handy when debugging "is the new build actually on this

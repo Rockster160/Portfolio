@@ -2,14 +2,13 @@
 
 <div class="agenda-connect-container">
   <header class="agendas-index-header">
-    <a href="<%= manage_agenda_path %>" class="agendas-index-back" aria-label="Back to agenda"><i class="fa fa-chevron-left"></i></a>
+    <a href="<%= manage_agenda_path %>" class="agendas-index-back" aria-label="Back to calendars"><i class="fa fa-chevron-left"></i></a>
     <h1 class="agendas-index-title">Connect Google Calendar</h1>
   </header>
 
   <% if @needs_auth %>
     <p class="agenda-connect-intro">
-      Connect a Google account to bring its calendars into your agenda. You
-      can connect multiple Google accounts.
+      Sign in to choose which of your Google calendars show here. You can add more than one account.
     </p>
     <p>
       <a href="<%= start_google_agenda_connection_path %>" class="agenda-connect-cta">
@@ -21,8 +20,7 @@
     </p>
   <% else %>
     <p class="agenda-connect-intro">
-      Each Google calendar can be connected as its own agenda. Connected
-      agendas appear on /agenda/manage with their notification settings.
+      Choose which calendars show here.
     </p>
 
     <% @account_sections.each do |section| %>
@@ -42,7 +40,7 @@
                 params:     { google_account_id: account.id },
                 form_class: "basic agenda-connect-row-form",
                 class:      "af-btn af-btn-secondary",
-                data:       { confirm: "Disconnect this Google account? All its synced calendars will be removed." } %>
+                data:       { confirm: "Disconnect this Google account? Its calendars are removed from here. Nothing changes in Google." } %>
           <% end %>
         </header>
 
@@ -50,9 +48,9 @@
           <div class="agenda-connect-reauth">
             <p class="agenda-connect-note agenda-connect-note-warn">
               <% if section[:disconnected] %>
-                <strong><%= account.email %></strong> was disconnected. Reconnect to re-add its calendars.
+                <strong><%= account.email %></strong> was disconnected. Reconnect to bring its calendars back.
               <% elsif section[:load_error] %>
-                Couldn't load <strong><%= account.email %></strong>'s calendars — the OAuth tokens have expired or been revoked.
+                <strong><%= account.email %></strong> is signed out. Reconnect to see its calendars.
               <% else %>
                 <strong><%= account.email %></strong> needs to be reconnected.
               <% end %>
@@ -80,7 +78,7 @@
                       params:     { google_account_id: account.id, external_id: cal[:external_id] },
                       form_class: "basic agenda-connect-row-form",
                       class:      "af-btn af-btn-danger",
-                      data:       { confirm: "Disconnect this calendar? Its synced items will be removed." } %>
+                      data:       { confirm: "Disconnect this calendar? Its events are removed from here. Nothing changes in Google." } %>
                 <% else %>
                   <%= button_to "Connect",
                       connect_agenda_connection_calendar_path,
@@ -110,7 +108,7 @@
           method:     :delete,
           form_class: "basic",
           class:      "af-btn af-btn-danger",
-          data:       { confirm: "Sign out of every Google account + remove all synced calendars?" } %>
+          data:       { confirm: "Disconnect every Google account? All their calendars are removed from here. Nothing changes in Google." } %>
     </div>
   <% end %>
 </div>
@@ -129,14 +127,14 @@
       //   * Swap label for "Connecting…" + spinner so the slow happy-path
       //     doesn't look frozen (Connect kicks off a sync; Google calendarList
       //     can take a second).
-      document.querySelectorAll(".agenda-connect-row-form, form").forEach((form) => {
+      document.querySelectorAll(".agenda-connect-container form").forEach((form) => {
         form.addEventListener("submit", () => {
           const btn = form.querySelector("button, input[type=submit]");
           if (!btn || btn.disabled) return;
           btn.disabled = true;
           btn.dataset.originalLabel = btn.textContent;
           const isConnect = btn.classList.contains("af-btn-primary");
-          btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + (isConnect ? "Connecting…" : "Working…");
+          btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + (isConnect ? "Connecting…" : "Disconnecting…");
         });
       });
 
@@ -156,9 +154,9 @@
           return;
         }
         // Two-line UX: first sentence becomes the title, the rest the body.
-        const parts = (msg || "Are you sure?").split(/[.?!]\s+/, 2);
-        if (titleEl) titleEl.textContent = (parts[0] || "Are you sure?").replace(/[?]+$/, "?");
-        if (bodyEl)  bodyEl.textContent  = parts.slice(1).join(" ");
+        const [, title, body] = (msg || "Are you sure?").match(/^(.*?[.?!])\s+(.*)$/s) || [null, msg, ""];
+        if (titleEl) titleEl.textContent = title;
+        if (bodyEl)  bodyEl.textContent  = body;
 
         // Listen on the modal's hide event so cancel button, close-X,
         // outside-click, and Escape all flow through one teardown path.

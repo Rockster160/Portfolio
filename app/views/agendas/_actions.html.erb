@@ -2,13 +2,13 @@
     whichever pane is showing, so the filter, the pending count and the connection dot are one
     of each however many panes there are. %>
 <div class="cal-toolbar-actions" data-agenda-actions>
-  <span class="agenda-error cal-error-dot hidden" role="status" aria-live="polite" title="Disconnected — changes will sync when reconnected."></span>
-  <span class="agenda-pending-badge hidden" aria-live="polite" title="Pending sync"><i class="fa fa-refresh"></i><span class="agenda-pending-badge-count"></span></span>
+  <span class="agenda-error cal-error-dot hidden" role="status" aria-live="polite" title="Offline. Changes save once you're back online."></span>
+  <span class="agenda-pending-badge hidden" aria-live="polite" title="Waiting to save"><i class="fa fa-refresh"></i><span class="agenda-pending-badge-count"></span></span>
   <%= render "agendas/filter", agendas: agendas %>
   <%# Shown while there are invitations to answer or ones turned down to look back at; the badge
       counts the ones to answer (agenda/invitations.js). %>
   <button type="button" class="agenda-invitations-btn hidden" data-invitations-open aria-label="Invitations"><i class="fa fa-envelope-o"></i><span class="agenda-cog-badge hidden" data-invitations-badge></span></button>
-  <button type="button" class="agenda-search-btn" data-modal="#agenda-search" aria-label="Search agenda"><i class="fa fa-search"></i></button>
+  <button type="button" class="agenda-search-btn" data-modal="#agenda-search" aria-label="Search"><i class="fa fa-search"></i></button>
   <button type="button" class="agenda-add-btn" data-modal="#agenda-quick-add" aria-label="Add event"><i class="fa fa-plus"></i></button>
   <%# The badge counts calendar invites waiting on them, from their preferences (agenda.js). %>
   <a href="<%= manage_agenda_path %>" class="agenda-page-cog" aria-label="Settings"><i class="fa fa-cog"></i><span class="agenda-cog-badge hidden" data-share-invites-badge></span></a>

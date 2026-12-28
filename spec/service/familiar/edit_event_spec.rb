@@ -47,4 +47,34 @@ RSpec.describe "edit_event talent" do
 
     expect(meal.reload.data).to eq("Items" => { "Salmon" => 300, "Rice Pilaf ⅓" => 250 }, "Calories" => 780)
   end
+
+  describe "a meal changed from what's on their Meals page" do
+    before { MealBuilder.create!(user: user, name: "Food", items: []) }
+
+    def resolve(said, data, called: [])
+      output, = Familiar::Oracle::Turn.resolve_call(
+        talent,
+        { name: :edit_event, arguments: { "id" => meal.id, "data" => data } },
+        user:         user,
+        conversation: nil,
+        said:         said,
+        called:       Set.new(called),
+      )
+      output.is_a?(String) ? JSON.parse(output) : output.deep_stringify_keys
+    end
+
+    it "isn't changed until the Meals page has been read", :aggregate_failures do
+      result = resolve("That was 5 scrambled eggs on white toast x2", { "Calories" => 650 })
+
+      expect(result["status"]).to eq("failed")
+      expect(result["error"]).to include("show_builder")
+    end
+
+    it "is changed once the page has been read, or when they gave the count", :aggregate_failures do
+      items = { "Items" => { "Scrambled Eggs x5" => 500 } }
+
+      expect(resolve("That was 5 scrambled eggs", items, called: [:show_builder])["status"]).not_to eq("failed")
+      expect(resolve("Make it 780 calories", { "Calories" => 780 })["status"]).not_to eq("failed")
+    end
+  end
 end

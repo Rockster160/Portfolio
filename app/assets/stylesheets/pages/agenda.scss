@@ -318,13 +318,16 @@
       // they reappear inline. Padding-left holds the dot so the cell text
       // itself never sits flush against the previous cell.
       .agenda-card-meta-cell {
-        padding-left: 8px;
         position: relative;
+
+        & + .agenda-card-meta-cell {
+          padding-left: 12px;
+        }
 
         & + .agenda-card-meta-cell::before {
           content: "·";
           position: absolute;
-          left: 0;
+          left: 4px;
           opacity: 0.6;
         }
       }
@@ -334,19 +337,13 @@
         gap: 2px 0;
 
         .agenda-card-meta-cell {
-          padding-left: 0;
+          padding-left: 0 !important;
 
           & + .agenda-card-meta-cell::before {
             content: none;
           }
         }
       }
-    }
-
-    .agenda-card-sync-reason {
-      font-size: 10px;
-      opacity: 0.75;
-      margin-left: 2px;
     }
 
     .agenda-card-shared {
@@ -1544,6 +1541,7 @@ body.ctr-agendas {
       gap: 6px;
       margin-top: 6px;
       font-size: 13px;
+      color: inherit;
       &.hidden {
         display: none;
       }
@@ -1996,26 +1994,6 @@ body.ctr-agendas {
         opacity: 1;
         background: rgba(255, 255, 255, 0.08);
       }
-    }
-  }
-
-  // Matches .agenda-pattern-input below — same panel aesthetic, and the same
-  // need to out-weigh the global form cascade that styles bare selects.
-  .agenda-default-select {
-    display: block;
-    width: calc(100% - 8px);
-    margin: 2px 4px 0;
-    padding: 6px 8px;
-    font-size: 13px;
-    background: rgba(255, 255, 255, 0.06) !important;
-    border: 1px solid rgba(255, 255, 255, 0.14) !important;
-    border-radius: 4px;
-    color: inherit !important;
-    box-shadow: none !important;
-
-    &:focus {
-      outline: none;
-      border-color: rgba(255, 255, 255, 0.3) !important;
     }
   }
 
@@ -2579,9 +2557,11 @@ body.ctr-agendas {
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
+    font-size: 13px;
 
     select {
       width: auto !important;
+      margin: 0 !important;
       flex: 0 0 auto;
     }
     input {
@@ -2589,13 +2569,6 @@ body.ctr-agendas {
       flex: 1;
       min-width: 100px;
     }
-  }
-
-  .color-hex-preview {
-    font-family: monospace;
-    font-size: 13px;
-    opacity: 0.65;
-    text-transform: uppercase;
   }
 
   .invocation-hint {
@@ -2613,18 +2586,45 @@ body.ctr-agendas {
     }
   }
 
-  .month-mode-options {
+  .month-mode-options,
+  .monthly-mode-options {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
 
-  .month-mode-option {
+  .monthly-mode-options {
+    flex-flow: row wrap;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+  }
+
+  .monthly-nth-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+
+    select { width: auto !important; }
+  }
+
+  .form-problem {
+    margin: 6px 0 0;
+    padding: 6px 10px;
+    border-radius: 4px;
+    background: #8E2430;
+    color: #FFF;
+    font-size: 13px;
+  }
+
+  .month-mode-option,
+  .monthly-mode-option {
     display: flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
     font-size: 13px;
+    color: inherit !important;
 
     input[type="radio"] {
       width: auto !important;
@@ -3118,23 +3118,6 @@ body.ctr-agendas {
     font-size: 16px;
   }
 
-  .agenda-search-hint {
-    margin: 0;
-    color: rgba(255, 255, 255, 0.45);
-    font-size: 11px;
-    line-height: 1.4;
-  }
-
-  .agenda-search-hint-chip {
-    display: inline-block;
-    background: rgba(255, 255, 255, 0.06);
-    padding: 1px 6px;
-    border-radius: 3px;
-    font-family: ui-monospace, monospace;
-    font-size: 10px;
-    color: rgba(255, 255, 255, 0.75);
-  }
-
   .agenda-search-results {
     display: flex;
     flex-direction: column;
@@ -3163,51 +3146,39 @@ body.ctr-agendas {
     color: rgba(255, 255, 255, 0.5);
   }
 
-  .agenda-search-past-status {
-    font-weight: 400;
-    letter-spacing: 0;
-    text-transform: none;
-    font-size: 11px;
-    color: rgba(255, 255, 255, 0.4);
-  }
-
   .agenda-search-items {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
 
-  .agenda-search-empty {
-    margin: 0;
-    color: rgba(255, 255, 255, 0.4);
-    font-size: 12px;
-    font-style: italic;
-
-    &.hidden { display: none; }
-  }
-
-  .agenda-search-idle {
+  .agenda-search-status {
     margin: 8px 0;
-    color: rgba(255, 255, 255, 0.35);
-    font-size: 12px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 13px;
     text-align: center;
 
     &.hidden { display: none; }
   }
 
-  .agenda-search-hit {
+  button.agenda-search-hit:not(.af-btn):not(.close-btn) {
     display: flex;
+    width: 100%;
+    margin: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     align-items: stretch;
     gap: 10px;
-    padding: 8px 10px;
-    background: rgba(255, 255, 255, 0.025);
+    padding: 8px 10px !important;
+    background: rgba(255, 255, 255, 0.04) !important;
     border-radius: 5px;
-    border-left: 3px solid var(--agenda-color, rgba(255, 255, 255, 0.15));
+    border-left: 3px solid var(--agenda-color, rgba(255, 255, 255, 0.15)) !important;
     cursor: pointer;
     transition: background 0.1s ease;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.07);
+      background: rgba(255, 255, 255, 0.08) !important;
     }
   }
 
@@ -4023,5 +3994,23 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
 @media (max-width: 720px) {
   .cal-month-item .agenda-attendance, .cal-month-banner .agenda-attendance {
     display: none;
+  }
+}
+
+// Which calendar new events go on, under the list of them.
+.agenda-default-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 16px 0;
+  font-size: 14px;
+  color: inherit;
+
+  select {
+    width: auto;
+    max-width: 60%;
+    margin: 0;
+    border: 1px solid rgba(127, 140, 160, 0.4);
   }
 }

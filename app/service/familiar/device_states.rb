@@ -32,6 +32,11 @@ module Familiar
     # The garage door keeps its own crystal too, written by the opener's spells:
     # `was` is the last settled position, `timestamp` when it got there.
     GARAGE_KEY = :garage
+    # The 3D printer's spells keep its temperatures under `temps` in their own
+    # crystal. The `hass` row the same feed writes (`octoprint`) only names
+    # which reading arrived last, so the printer row replaces it.
+    PRINTER_KEY = :printer
+    PRINTER_FEEDS = %w[octoprint].freeze
 
     # Past this, a reading is history rather than a state. Still reported — the
     # last thing a sensor said is usually the answer — but the phrasing has to
@@ -69,7 +74,9 @@ module Familiar
     # has been through the cache once, which is always.
     def for_user(user, now: Time.current)
       thermostats = thermostat_rows(user, now)
+      printer = printer_rows(user, now)
       replaced = thermostats.map { |row| row[:device].downcase }
+      replaced += PRINTER_FEEDS if printer.any?
       sensors = raw(user).filter_map { |device, info|
         next unless info.is_a?(Hash)
         next if replaced.include?(device.to_s.downcase)
@@ -85,7 +92,7 @@ module Familiar
           battery:  row[:battery],
         }.compact
       }
-      rows = sensors + thermostats + garage_rows(user, now)
+      rows = sensors + thermostats + printer + garage_rows(user, now)
       rows.sort_by { |row| [row[:stale] ? 1 : 0, row[:device]] }
     end
 
@@ -102,6 +109,32 @@ module Familiar
       }.compact]
     rescue ArgumentError
       []
+    end
+
+    # The nozzle and bed as they are, with what each is heating to. A target
+    # of 0 means that heater is off, so it's left out rather than read as 0°.
+    def printer_rows(user, now)
+      temps = raw(user, PRINTER_KEY).with_indifferent_access[:temps]
+      return [] unless temps.is_a?(Hash)
+
+      temps = temps.with_indifferent_access
+      return [] if temps[:nozzle].blank? && temps[:bed].blank?
+
+      at = Time.zone.parse(temps[:updated_at].to_s) if temps[:updated_at].present?
+      [{
+        device:        "Printer",
+        state:         ["nozzle #{temps[:nozzle]}°C", "bed #{temps[:bed]}°C"].join(", "),
+        nozzle_target: heating_to(temps[:nozzle_target]),
+        bed_target:    heating_to(temps[:bed_target]),
+        ago:           (ago_phrase(at, now) if at),
+        stale:         (at.nil? || at < now - STALE_AFTER),
+      }.compact]
+    rescue ArgumentError
+      []
+    end
+
+    def heating_to(target)
+      "#{target}°C" if target.to_f.positive?
     end
 
     def sensor_state(row)

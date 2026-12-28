@@ -34,6 +34,7 @@
   <ul class="agenda-pick-menu hidden" role="listbox" data-agenda-calendars="picker">
     <% agendas.each do |a| %>
       <li role="option"
+          tabindex="-1"
           data-id="<%= a.id %>"
           data-color="<%= a.color %>"
           data-name="<%= a.name %>"
@@ -52,7 +53,7 @@
 
 <div class="ff">
   <label>Name</label>
-  <input type="text" class="add-name" placeholder="Event Name" autocomplete="off" required>
+  <input type="text" class="add-name" placeholder="What is it?" autocomplete="off" required>
 </div>
 
 <div class="ff add-invocation-field hidden">
@@ -83,11 +84,8 @@
         top so taps still open the OS color picker. %>
     <div class="color-row">
       <span class="color-swatch" style="background: <%= default_color %>;">
-        <input type="color" class="add-color" value="<%= default_color %>">
+        <input type="color" class="add-color" value="<%= default_color %>" aria-label="Color">
       </span>
-      <%# Normalise to uppercase so the visible hex matches the JS .toUpperCase()
-          updates after the user picks a different color. %>
-      <span class="color-hex color-hex-preview"><%= default_color&.upcase %></span>
     </div>
   </div>
 </div>
@@ -120,16 +118,16 @@
 <div class="ff add-start-row">
   <label>Start</label>
   <div class="dt-pair">
-    <input type="date" class="add-date" value="<%= default_date_value %>">
-    <input type="time" class="add-start add-start-time" value="09:00">
+    <input type="date" class="add-date" aria-label="Start day" value="<%= default_date_value %>">
+    <input type="time" class="add-start add-start-time" aria-label="Start time" value="09:00">
   </div>
 </div>
 
 <div class="ff add-end-row hidden">
   <label>End</label>
   <div class="dt-pair">
-    <input type="date" class="add-end-date" value="<%= default_date_value %>">
-    <input type="time" class="add-end add-end-time" value="10:00">
+    <input type="date" class="add-end-date" aria-label="End day" value="<%= default_date_value %>">
+    <input type="time" class="add-end add-end-time" aria-label="End time" value="10:00">
   </div>
 </div>
 
@@ -140,7 +138,7 @@
   </div>
   <% if feature?(:travel) %>
     <div class="ff add-arrive-early-field">
-      <label>Min early</label>
+      <label>Minutes early</label>
       <input type="number" class="add-arrive-early" min="0" step="1" inputmode="numeric" value="5">
     </div>
     <div class="ff add-travel-by-field">
@@ -186,8 +184,8 @@
   <div class="ff add-scope-field hidden">
     <label>Apply changes to</label>
     <div class="scope-radios">
-      <label class="scope-occurrence-label"><input type="radio" name="scope" value="occurrence"> This occurrence</label>
-      <label class="scope-series-label"><input type="radio" name="scope" value="series" checked> This and all future</label>
+      <label class="scope-occurrence-label"><input type="radio" name="scope" value="occurrence"> Just this event</label>
+      <label class="scope-series-label"><input type="radio" name="scope" value="series" checked> This and following events</label>
     </div>
   </div>
 <% end %>

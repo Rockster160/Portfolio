@@ -63,6 +63,31 @@ RSpec.describe Familiar::DeviceStates do
       expect(garage).to include(state: "closed", ago: "3h ago", stale: true)
     end
 
+    it "reports the printer's temperatures in place of the bare feed row", :aggregate_failures do
+      crystal!({ "octoprint" => sensor("nozzle", 60) })
+      owner.crystals.set(described_class::PRINTER_KEY, {
+        "temps"   => {
+          "nozzle"        => 77,
+          "nozzle_target" => 200,
+          "bed"           => 41,
+          "bed_target"    => 0,
+          "updated_at"    => (now - 30).iso8601,
+        },
+        "current" => { "print_name" => "game_tray" },
+      })
+
+      rows = described_class.for_user(owner, now: now).index_by { |r| r[:device] }
+
+      expect(rows["Printer"]).to include(
+        state:         "nozzle 77°C, bed 41°C",
+        nozzle_target: "200°C",
+        ago:           "just now",
+        stale:         false,
+      )
+      expect(rows["Printer"]).not_to have_key(:bed_target)
+      expect(rows).not_to have_key("octoprint")
+    end
+
     it "survives a malformed crystal rather than taking the turn down" do
       crystal!({ "Broken" => "not a hash", "Fine" => sensor("open", 60) })
 

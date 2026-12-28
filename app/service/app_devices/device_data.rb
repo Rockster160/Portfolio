@@ -111,6 +111,7 @@ module AppDevices
           via:       :geofence,
           place:     data[:place].presence,
           place_id:  data[:place_id].presence,
+          speed:     data[:speed].presence,
           timestamp: pressed_at.iso8601,
         }.compact, auth: :invoke, auth_id: user.id
       )

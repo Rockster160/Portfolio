@@ -4,5 +4,9 @@
     <header class="panel-topbar">
       <h1>Account deleted</h1>
     </header>
+    <p class="panel-static panel-gap">Your account and everything in it are gone.</p>
+    <% unless agenda_app? %>
+      <div class="panel-links"><%= link_to "Back to ardesian.com", root_path %></div>
+    <% end %>
   </div>
 </div>

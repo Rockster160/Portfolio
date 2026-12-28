@@ -136,7 +136,29 @@ body.agenda-app-body {
   right: 12px;
   bottom: calc(12px + env(safe-area-inset-bottom));
   z-index: 40;
-  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 10px 14px;
+  background: #8E2430;
+  color: #FFF;
+  font-size: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+  &.hidden { display: none; }
+
+  .agenda-error-dismiss {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 6px 12px;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    box-shadow: none;
+    color: inherit;
+  }
 }
 
 // =================== Condensed sticky toolbar ===================
@@ -630,6 +652,11 @@ body.agenda-app-body {
     font-variant-numeric: tabular-nums;
     opacity: 0.7;
     flex-shrink: 0;
+  }
+
+  &.is-later-day .cal-month-item-time,
+  &.is-later-day .cal-month-item-travel {
+    display: none;
   }
 
   .cal-month-item-name {
@@ -1179,6 +1206,18 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     padding-top: var(--title-pad-top, 0);
     mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent);
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 12px), transparent);
+  }
+
+  // A later day of a long event starts at the top of the grid, which is often scrolled past, so
+  // its name stays in view. `clip`, as a hidden overflow would hold the name in place.
+  &.is-continued-top {
+    overflow: clip;
+
+    .cal-week-event-content {
+      flex: 0 0 auto;
+      position: sticky;
+      top: calc(var(--cal-week-name-offset, 0px) + 4px);
+    }
   }
 
   // Faded "travel time" band stacked above the solid event content.

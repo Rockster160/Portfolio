@@ -323,4 +323,47 @@ RSpec.describe "request_feature" do
       expect(resolve("Tell me a joke about printers")["status"]).not_to eq("failed")
     end
   end
+
+  describe "a message naming one of their spells" do
+    before do
+      Spell.create!(
+        user:             owner,
+        name:             "Venmo",
+        attunement:       'sigil("Who" TAB String BR "Amount" TAB Numeric)',
+        code:             "// noop",
+        enabled:          true,
+        familiar_enabled: true,
+      )
+    end
+
+    def resolve(said, called: [])
+      output, = Familiar::Oracle::Turn.resolve_call(
+        talent,
+        {
+          name:      :request_feature,
+          arguments: { "title" => "Send Venmo payments", "body" => "Pay Mom $30 on Venmo" },
+        },
+        user:         owner,
+        conversation: owner_convo,
+        said:         said,
+        called:       Set.new(called),
+      )
+      output.is_a?(String) ? JSON.parse(output) : output.deep_stringify_keys
+    end
+
+    it "isn't filed until that spell has been tried", :aggregate_failures do
+      result = resolve("Venmo mom 30 🍜")
+
+      expect(result["status"]).to eq("failed")
+      expect(result["error"]).to include("\"Venmo\"", "cast_spell")
+    end
+
+    it "is filed once the spell has been tried and couldn't do it" do
+      expect(resolve("Venmo mom 30", called: [:cast_spell])["status"]).not_to eq("failed")
+    end
+
+    it "leaves a message that only contains the name inside another word alone" do
+      expect(resolve("Can you order me some Venmolicious pizza?")["status"]).not_to eq("failed")
+    end
+  end
 end

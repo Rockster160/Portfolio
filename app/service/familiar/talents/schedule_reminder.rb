@@ -646,6 +646,7 @@ Familiar::Talents.register(
       # What the ROW says, which for an anchored one is what it resolved for
       # itself - and is simply absent when there is nothing on it yet.
       fire_at:         reminder.fire_at&.iso8601,
+      fires_in:        Familiar::Clock.until(reminder.fire_at),
       anchor:          payload[:anchor].presence,
       # Said outright, because a rule with nothing on it is easily described as
       # if it were already set for whatever is next on the calendar.

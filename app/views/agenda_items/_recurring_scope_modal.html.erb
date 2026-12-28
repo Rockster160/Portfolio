@@ -3,9 +3,9 @@
     mirrors the AgendaConfirm pattern. The .agenda-recurring-scope-title
     span gets the event name set per-call. %>
 <%= render_modal("agenda-recurring-scope-modal",
-                 '<span class="agenda-recurring-scope-title">Edit recurring event</span>'.html_safe,
+                 '<span class="agenda-recurring-scope-title">Change a repeating event</span>'.html_safe,
                  "modal-flat agenda-recurring-scope-modal") do %>
-  <p class="agenda-recurring-scope-body">Apply this change to:</p>
+  <p class="agenda-recurring-scope-body">Apply changes to</p>
   <%# Two-row diff. Each row stacks the BEFORE value (struck through +
       faded so it's clearly the "was") above the AFTER value (full
       intensity, slightly emphasised). Stacked layout makes the change
@@ -20,7 +20,7 @@
       <span class="agenda-recurring-scope-old" data-recurring-scope-from></span>
       <span class="agenda-recurring-scope-new" data-recurring-scope-to></span>
     </dd>
-    <dt data-recurring-scope-pattern-label class="hidden">All future</dt>
+    <dt data-recurring-scope-pattern-label class="hidden">Following events</dt>
     <dd data-recurring-scope-pattern-row class="hidden">
       <span class="agenda-recurring-scope-old" data-recurring-scope-pattern-from></span>
       <span class="agenda-recurring-scope-new" data-recurring-scope-pattern-to></span>

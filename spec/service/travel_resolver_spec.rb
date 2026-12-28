@@ -425,6 +425,17 @@ RSpec.describe TravelResolver do
       expect(user.action_events.where(name: :arrived).count).to eq(1)
     end
 
+    it "isn't believed by a second report from a phone driving past", :aggregate_failures do
+      arrive(speed: 30.4)
+      second = arrive([shop.first + 0.0003, shop.last], speed: 30.5)
+
+      expect(second).to include(held: true, announce: false)
+      expect(user.action_events.where(name: :arrived)).to be_empty
+
+      record(source: :phone, lat: shop.first + 0.007, lng: shop.last, speed: 28.1)
+      expect(user.action_events.where(name: :arrived)).to be_empty
+    end
+
     it "is believed at once by a move from the same spot, and dropped by one from elsewhere", :aggregate_failures do
       arrive
       described_class.ping(user, [shop.first + 0.0005, shop.last])

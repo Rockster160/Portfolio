@@ -1387,4 +1387,77 @@ duration_minutes: 1440,
       end
     end
   end
+
+  describe "turning repeating on and off" do
+    let(:zone) { ActiveSupport::TimeZone[user.timezone] }
+    let(:day) { zone.today + 1 }
+    let(:start) { zone.local(day.year, day.month, day.day, 16) }
+    let(:item) {
+      create(:agenda_item, agenda: agenda, name: "Swim", kind: :event, start_at: start, end_at: start + 1.hour)
+    }
+
+    def schedule_body(**changes)
+      {
+        name: "Swim", kind: :event, start_time: "16:00", duration_minutes: 60,
+        starts_on: day.iso8601, recurrence: { freq: :daily }, **changes
+      }
+    end
+
+    def item_body(**changes)
+      { name: "Swim", start_at: start.to_i, end_at: (start + 1.hour).to_i, **changes }
+    end
+
+    it "makes a one-time event the first date of a series, on the row it had", :aggregate_failures do
+      patch :update, params: { id: item.id, agenda_item: item_body, agenda_schedule: schedule_body }, format: :json
+
+      expect(response).to be_successful
+      schedule = agenda.agenda_schedules.sole
+      expect(item.reload.agenda_schedule).to eq(schedule)
+      expect(agenda.agenda_items.where(start_at: start).count).to eq(1)
+      expect(schedule).to be_matches(day + 3)
+    end
+
+    it "leaves the event as it was when the rule can't be saved", :aggregate_failures do
+      body = schedule_body(recurrence: { freq: :never })
+      patch :update, params: { id: item.id, agenda_item: item_body(name: "Dive"), agenda_schedule: body }, format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(item.reload).to have_attributes(name: "Swim", agenda_schedule_id: nil)
+      expect(agenda.agenda_schedules).to be_empty
+    end
+
+    it "drops the row when its day isn't one the rule lands on" do
+      other_day = Date::ABBR_DAYNAMES[(day.wday + 2) % 7].downcase
+      body = schedule_body(recurrence: { freq: :weekly, by_day: [other_day] })
+      patch :update, params: { id: item.id, agenda_item: item_body, agenda_schedule: body }, format: :json
+
+      expect(response).to be_successful
+      expect(agenda.agenda_items.where(start_at: start)).to be_empty
+    end
+
+    it "stops a series at one of its dates and keeps that date", :aggregate_failures do
+      schedule = create(:agenda_schedule, agenda: agenda, **schedule_body, starts_on: day)
+      third = day + 2
+      at = zone.local(third.year, third.month, third.day, 16)
+      patch :update, params: {
+        id: "p-#{schedule.id}-#{third.iso8601}", scope: :series,
+        agenda_item:     { name: "Last swim", start_at: at.to_i, end_at: (at + 1.hour).to_i },
+        agenda_schedule: schedule_body(recurrence: { freq: :never }),
+      }, format: :json
+
+      expect(response).to be_successful
+      expect(agenda.agenda_items.find_by(start_at: at)).to have_attributes(name: "Last swim", agenda_schedule_id: nil)
+      expect(schedule.reload).to be_matches(day + 1)
+      expect([third, third + 1].map { |date| schedule.matches?(date) }).to eq([false, false])
+    end
+
+    it "turns down either on a Google calendar", :aggregate_failures do
+      google = create(:agenda, user: user, source: :google, external_id: "g-1")
+      event = create(:agenda_item, agenda: google, name: "Swim", kind: :event, start_at: start, end_at: start + 1.hour)
+      patch :update, params: { id: event.id, agenda_item: item_body, agenda_schedule: schedule_body }, format: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(event.reload.agenda_schedule_id).to be_nil
+    end
+  end
 end

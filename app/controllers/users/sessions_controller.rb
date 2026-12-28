@@ -10,6 +10,8 @@ class Users::SessionsController < ApplicationController
   end
 
   def create
+    return head(:bad_request) unless login_fields?
+
     @user = User.attempt_login(user_params[:username], user_params[:password])
 
     if @user.present?
@@ -48,8 +50,13 @@ class Users::SessionsController < ApplicationController
 
   private
 
+  # Login scanners post `user` as a plain string rather than a set of fields.
+  def login_fields?
+    params[:user].is_a?(ActionController::Parameters)
+  end
+
   def set_invitation_token
-    @invitation_token ||= params.dig(:user, :invitation_token) || params[:invitation_token]
+    @invitation_token ||= (params[:user][:invitation_token] if login_fields?) || params[:invitation_token]
     @invitation_hash = @invitation_token.present? ? { invitation_token: @invitation_token } : nil
   end
 

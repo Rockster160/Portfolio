@@ -2,6 +2,8 @@
 // nothing, with adding to that day at the top. Drawn from AgendaStore and
 // redrawn with it while it's open.
 
+import { lastDayOf, laterDayWords } from "./event_words";
+
 (function () {
   if (typeof window === "undefined") return;
 
@@ -18,7 +20,7 @@
   // An all-day event ends at the midnight after its last day.
   function isOn(item, date) {
     const first = dayOf(item.start_at);
-    if (!item.all_day && !item.end_at) return first === date;
+    if (!item.all_day) return first <= date && date <= lastDayOf(item);
     const last = dayOf(Math.max(item.start_at, (item.end_at || item.start_at) - 1));
     return first <= date && date <= last;
   }
@@ -34,7 +36,16 @@
     const el = modal();
     if (!el || !openDate) return;
     const items = itemsOn(openDate);
-    const rows = items.map((item) => window.AgendaItemRenderer.buildAgendaItem(item)).filter(Boolean);
+    const rows = items.map((item) => {
+      const row = window.AgendaItemRenderer.buildAgendaItem(item);
+      const time = row?.querySelector(".agenda-item-time");
+      const words = laterDayWords(item, openDate);
+      if (time && words) {
+        time.setAttribute("data-format", "words");
+        time.setAttribute("data-words", words);
+      }
+      return row;
+    }).filter(Boolean);
     el.querySelector("[data-day-items]").replaceChildren(...rows);
     el.querySelector("[data-day-empty]").classList.toggle("hidden", rows.length > 0);
     window.__applyAgendaVisibility?.({ relayout: false });

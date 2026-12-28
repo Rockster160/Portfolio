@@ -57,6 +57,22 @@ module Familiar
       "#{local.strftime("%a %b %-d")}, #{at(local)}"
     end
 
+    # "6 hours 5 minutes", "45 minutes", "3 days": how far off a time is, so a
+    # reply about it needs no clock arithmetic. Days past two of them, where
+    # the hours stop mattering.
+    def until(time, now: ::Time.current)
+      return nil if time.nil? || time <= now
+
+      minutes = ((time - now) / 60).round
+      return "#{(minutes / 1_440.0).round} days" if minutes >= 2 * 1_440
+
+      hours, rest = minutes.divmod(60)
+      parts = []
+      parts << "#{hours} #{"hour".pluralize(hours)}" if hours.positive?
+      parts << "#{rest} #{"minute".pluralize(rest)}" if rest.positive? || hours.zero?
+      parts.join(" ")
+    end
+
     def shared_meridiem?(first, second)
       first.to_date == second.to_date && first.strftime("%P") == second.strftime("%P")
     end

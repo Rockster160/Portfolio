@@ -136,6 +136,8 @@ export function createPeoplePicker(options) {
       at = (at + (event.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length;
       draw();
     } else if (event.key === "Escape") {
+      // The first Escape puts the names away; the next one closes what the field is in.
+      if (!list.classList.contains("hidden")) event.stopPropagation();
       list.classList.add("hidden");
     } else if (event.key === "Backspace" && !input.value && picked.length) {
       picked = picked.slice(0, -1);

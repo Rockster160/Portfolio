@@ -21,6 +21,7 @@ class AgendaItemsController < ApplicationController
 
   rescue_from GoogleSyncFailed, with: :render_google_sync_failed
   rescue_from ::Emails::InviteReply::Undeliverable, with: :render_invite_reply_failed
+  rescue_from ActiveRecord::RecordInvalid, with: :render_invalid
 
   def create
     target = resolve_target_agenda(params.dig(:agenda_item, :agenda_id))
@@ -115,6 +116,10 @@ class AgendaItemsController < ApplicationController
         materialize_with(completion_attrs)
       elsif status_only_update?
         materialize_with(item_params.to_h.symbolize_keys)
+      elsif params[:agenda_schedule].present? && !@item.recurring?
+        make_repeating!(target_agenda)
+      elsif stops_repeating? && @item.recurring?
+        stop_repeating!(target_agenda)
       elsif scope == :series && @item.recurring?
         apply_series_update!(moved: moved, target: target_agenda)
       elsif scope == :future && @item.recurring?
@@ -281,6 +286,67 @@ class AgendaItemsController < ApplicationController
 
     scope = current_user.editable_agendas
     scope.find_by(id: agenda_id_or_slug) || scope.by_param(agenda_id_or_slug).first
+  end
+
+  # A 500 is retried by the app's queue, ahead of everything behind it. This can't get better.
+  def render_invalid(error)
+    render json: { errors: error.record.errors.full_messages }, status: :unprocessable_entity
+  end
+
+  # ---- once <-> repeating -------------------------------------------------
+
+  # "Never" picked in Repeats while editing a whole series.
+  def stops_repeating?
+    scope == :series && params.dig(:agenda_schedule, :recurrence, :freq).to_s == "never"
+  end
+
+  # A one-time event becomes the first date of a series, keeping its row and everything on it
+  # (invites, reminders, guests). The row goes in as part of the new series rather than after it,
+  # so materializing finds it there and doesn't write a second one for the same day.
+  def make_repeating!(target)
+    landing = target || @item.agenda
+    return refuse_repeat_change! if @item.agenda.managed_externally? || landing.managed_externally?
+
+    id = @item.display_id
+    date = nil
+    schedule = nil
+    ActiveRecord::Base.transaction do
+      @item.update!(item_params.except(:agenda_id).to_h.merge(agenda_id: landing.id))
+      date = @item.occurrence_date
+      schedule = landing.agenda_schedules.new(explicit_schedule_params)
+      schedule.agenda_items << @item
+      schedule.save!
+    end
+    # A day the rule doesn't land on isn't one of its dates, so the row goes.
+    @destroyed_item_ids = [id] unless AgendaItem.exists?(@item.id)
+    @item = resolve_item_after_series_update(schedule, date)
+  end
+
+  # This date stays as a one-time event with the edits made to it, the ones after it stop, and
+  # the ones before are left as they were.
+  def stop_repeating!(target)
+    landing = target || @item.agenda
+    return refuse_repeat_change! if @item.agenda.managed_externally? || landing.managed_externally?
+
+    schedule = @item.agenda_schedule
+    was_at = @item.original_start_at || @item.start_at
+    attrs = item_params.except(:agenda_id).to_h.merge(
+      agenda_id:          landing.id,
+      agenda_schedule_id: nil,
+      detached_at:        nil,
+      original_start_at:  nil,
+    )
+    ActiveRecord::Base.transaction do
+      @item.phantom? ? @item.materialize!(attrs) : @item.update!(attrs)
+      schedule.cancel_from!(was_at)
+    end
+  end
+
+  def refuse_repeat_change!
+    render(
+      json:   { errors: ["Whether a Google event repeats is changed in Google Calendar."] },
+      status: :unprocessable_entity,
+    )
   end
 
   # ---- series update ----------------------------------------------------

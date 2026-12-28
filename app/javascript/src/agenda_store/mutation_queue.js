@@ -357,6 +357,7 @@ async function flush() {
         // bucket so they see what didn't apply. The reconcile hook is
         // told, so a refused create can come off the screen; any other
         // optimistic change stays put for the user to revert.
+        const refusal = await readJson(res);
         popHead(op);
         if (creates(op) && op.target_id) dropDependents(op.target_id);
         const dropped = loadDropped();
@@ -365,6 +366,8 @@ async function flush() {
           url:                op.url,
           method:             op.method,
           status:             res.status,
+          name:               opName(op),
+          error:              [].concat(refusal?.errors || refusal?.error || [])[0] || null,
           dropped_at:         new Date().toISOString(),
         });
         saveDropped(dropped);
@@ -384,6 +387,12 @@ async function flush() {
     sendingId = null;
     flushing = false;
   }
+}
+
+// What the event an op is about is called.
+function opName(op) {
+  const item = typeof window !== "undefined" && op.target_id && window.AgendaStore?.findItem?.(op.target_id);
+  return op.name || op.body?.agenda_item?.name || op.body?.agenda_schedule?.name || (item && item.name) || null;
 }
 
 // Everything waiting on an event the server wouldn't save.

@@ -360,6 +360,7 @@ import { createPeoplePicker } from "./people_picker";
           date:     onDate || currentSelectedDateISO(),
         });
       } else {
+        window.__agendaAddModalReset?.();
         if (window.showModal) window.showModal("#agenda-add-modal");
         // Drop whatever raw text the user had into the advanced form's
         // name field so they keep their typing.

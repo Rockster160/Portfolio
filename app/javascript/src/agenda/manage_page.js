@@ -1,5 +1,5 @@
 // The Agenda app's Settings page (agendas/index): browser notifications, a Google calendar's
-// Resync now, and each calendar's notification switches. Bound to the page's screen whenever it's
+// Update now, and each calendar's notification switches. Bound to the page's screen whenever it's
 // shown (agenda/screens.js), as it can be swapped in without a load.
 import { onAgendaScreen } from "./screens";
 
@@ -32,7 +32,7 @@ onAgendaScreen(".agendas-index-container", (root) => {
         break;
       case "unsubscribed":
         pushLabel.textContent = "Notifications off";
-        pushBtn.textContent   = "Enable";
+        pushBtn.textContent   = "Turn on";
         pushBtn.disabled      = false;
         break;
       case "denied":
@@ -42,7 +42,7 @@ onAgendaScreen(".agendas-index-container", (root) => {
         break;
       case "unsupported":
         if (isIOS && !isStandalone) {
-          pushLabel.textContent = "Tap Share → Add to Home Screen to enable notifications";
+          pushLabel.textContent = "Tap Share, then Add to Home Screen, to turn on notifications";
         } else {
           pushLabel.textContent = "Notifications aren't supported in this browser";
         }
@@ -106,43 +106,32 @@ onAgendaScreen(".agendas-index-container", (root) => {
 
   refreshPushState();
 
-  // "Retry now" on a Push channel unavailable badge: kicks the server
-  // to enqueue a sync (which also re-attempts the watch registration).
+  // "Update now" on a Google calendar. The sync runs in the background, so this only says it's on
+  // its way.
   root.addEventListener("click", async (e) => {
     const btn = e.target.closest(".agenda-card-retry[data-resync-url]");
     if (!btn) return;
     btn.disabled = true;
     const original = btn.textContent;
-    btn.textContent = "Retrying…";
+    btn.textContent = "Updating…";
     try {
       const res = await fetch(btn.dataset.resyncUrl, {
         method:      "POST",
         credentials: "same-origin",
         headers:     { "X-CSRF-Token": csrf, "X-Requested-With": "XMLHttpRequest" },
       });
-      btn.textContent = res.ok ? "Queued" : "Failed";
+      btn.textContent = res.ok ? "On its way" : "Didn't work";
     } catch (_e) {
-      btn.textContent = "Failed";
+      btn.textContent = "Didn't work";
     } finally {
       setTimeout(() => { btn.textContent = original; btn.disabled = false; }, 2000);
     }
   });
 
-  root.addEventListener("change", async (e) => {
-    const cb = e.target.closest("input[data-notify-attr]");
-    if (!cb) return;
-    const card = cb.closest(".agenda-card[data-notification-url]");
-    if (!card) return;
-    // Send all six toggles together — the server upserts a row keyed on
-    // (user, agenda), so we always represent the full state.
-    const checkboxes = card.querySelectorAll("input[data-notify-attr]");
-    const payload = { agenda_notification_setting: {} };
-    checkboxes.forEach((box) => {
-      payload.agenda_notification_setting[box.dataset.notifyAttr] = box.checked;
-    });
+  async function save(url, method, body) {
     try {
-      await fetch(card.dataset.notificationUrl, {
-        method:      "PATCH",
+      const res = await fetch(url, {
+        method,
         credentials: "same-origin",
         headers: {
           "Content-Type":     "application/json",
@@ -150,13 +139,43 @@ onAgendaScreen(".agendas-index-container", (root) => {
           "X-CSRF-Token":     csrf,
           "X-Requested-With": "XMLHttpRequest",
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(body),
       });
-    } catch (err) {
-      // Network failure — revert the toggle so the visible state matches
-      // the server. The user can retry.
-      cb.checked = !cb.checked;
-      console.error("Couldn't update notification preference:", err);
+      return res.ok;
+    } catch (_e) {
+      return false;
     }
+  }
+
+  // Gray until the server has it, and back to how it was if it doesn't take.
+  async function saveControl(control, url, method, body, putBack) {
+    control.disabled = true;
+    const saved = await save(url, method, body);
+    control.disabled = false;
+    if (saved) return true;
+    putBack();
+    window.AgendaToast?.("Couldn't save that. Try again.", "error");
+    return false;
+  }
+
+  root.addEventListener("change", (e) => {
+    const box = e.target.closest("input[data-notify-attr]");
+    const card = box?.closest(".agenda-card[data-notification-url]");
+    if (!card) return;
+    // Only the one that changed goes, so two quick taps can't undo each other.
+    const body = { agenda_notification_setting: { [box.dataset.notifyAttr]: box.checked } };
+    saveControl(box, card.dataset.notificationUrl, "PATCH", body, () => { box.checked = !box.checked; });
+  });
+
+  const defaultCalendar = root.querySelector("[data-default-calendar]");
+  let savedDefault = defaultCalendar?.value;
+  defaultCalendar?.addEventListener("change", async () => {
+    const id = defaultCalendar.value;
+    const saved = await saveControl(defaultCalendar, defaultCalendar.dataset.url, "PATCH", { agenda_preference: { default_agenda_id: id } }, () => {
+      defaultCalendar.value = savedDefault;
+    });
+    if (!saved) return;
+    savedDefault = id;
+    window.dispatchEvent(new CustomEvent("agenda:default-calendar", { detail: { id: id || null } }));
   });
 });

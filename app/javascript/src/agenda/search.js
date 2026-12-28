@@ -10,14 +10,15 @@
 // like the same row in the day/week/month views; clicking one hands off
 // to __openAgendaDetails which populates the shared details modal.
 
+const { seriesWords, whenWords } = require("./event_words");
+
 (function () {
   if (typeof window === "undefined") return;
 
   const DEBOUNCE_MS = 180;
   // How far either side of today a recurrence rule is walked for hits,
   // and how many occurrences of one rule are worth carrying: the row
-  // collapses to a single representative anyway, so the rest only feed
-  // the "+N upcoming, M past" count.
+  // collapses to a single representative anyway.
   const FUTURE_DAYS    = 730;
   const PAST_DAYS      = 365;
   const OCCURRENCE_CAP = 12;
@@ -34,14 +35,11 @@
     // form isn't required as an intermediary anymore. Missing anchors
     // are logged so a silent selector drift is easier to spot in devtools.
     const input      = modal.querySelector("[data-search-input]");
-    const idleEl     = modal.querySelector("[data-search-idle]");
+    const statusEl   = modal.querySelector("[data-search-status]");
     const futureSec  = modal.querySelector('[data-search-section="future"]');
     const pastSec    = modal.querySelector('[data-search-section="past"]');
     const futureList = modal.querySelector('[data-search-items="future"]');
     const pastList   = modal.querySelector('[data-search-items="past"]');
-    const futureEmpty= modal.querySelector('[data-search-empty="future"]');
-    const pastEmpty  = modal.querySelector('[data-search-empty="past"]');
-    const pastStatus = modal.querySelector("[data-search-past-status]");
     const root       = modal.querySelector(".agenda-search") || modal;
     const searchUrl  = root.getAttribute("data-search-url") || "/agenda_items/search";
     if (!input) {
@@ -52,17 +50,26 @@
     let debounceTimer = null;
     let currentQuery  = "";
     let pastFetchId   = 0;
+    let pastState     = "done"; // "loading" and "failed" while older ones are being looked for
 
     function reset() {
       currentQuery = "";
-      futureList.replaceChildren();
-      pastList.replaceChildren();
-      futureSec.classList.add("hidden");
-      pastSec.classList.add("hidden");
-      futureEmpty.classList.add("hidden");
-      pastEmpty.classList.add("hidden");
-      pastStatus.textContent = "";
-      idleEl.classList.remove("hidden");
+      pastFetchId += 1; // an answer still on its way is for what was typed before
+      pastState = "done";
+      groups = new Map();
+      renderGroups();
+    }
+
+    // One line under the results: nothing found, or how the look for older ones is going.
+    function showStatus() {
+      const found = groups.size > 0;
+      const words = {
+        loading: found ? "Looking for older ones…" : "Searching…",
+        failed:  found ? "Couldn't look for older ones" : "Nothing found here, and older ones couldn't be looked for",
+        done:    found ? "" : "No matches",
+      };
+      statusEl.textContent = currentQuery ? words[pastState] : "";
+      statusEl.classList.toggle("hidden", !statusEl.textContent);
     }
 
     function onInput() {
@@ -154,7 +161,6 @@
 
     function runSearch(q) {
       currentQuery = q;
-      idleEl.classList.add("hidden");
       const store = window.AgendaStore;
       const state = store?.getState?.();
       const items = state ? Object.values(state.items || {}) : [];
@@ -163,8 +169,8 @@
       groups = new Map();
       items.filter(matcher.test).filter(visible).forEach(addToGroups);
       recurringHits(matcher).filter(visible).forEach(addToGroups);
-      renderGroups();
       fetchPast(q);
+      renderGroups();
     }
 
     // The occurrences that exist only as a RULE. The store holds a
@@ -216,7 +222,8 @@
     function visible(item) {
       const prefs = window.AgendaStore?.getPreferences?.() || {};
       const has = (list, value) => (list || []).some((v) => String(v) === String(value));
-      if (has(prefs.hidden_agenda_ids, item.agenda_id)) return false;
+      const calendar = window.__agendaCalendarKey?.(item.agenda_id) ?? item.agenda_id;
+      if (has(window.__agendaHiddenAgendaIds?.() || prefs.hidden_agenda_ids, calendar)) return false;
       if (item.agenda_schedule_id && has(prefs.hidden_schedule_ids, item.agenda_schedule_id)) return false;
       // A phantom's id is `p-<schedule>-<date>`; only a real row can be
       // hidden as a one-off, same guard applyAgendaVisibility uses.
@@ -232,15 +239,19 @@
       const key = item.agenda_schedule_id ? `sched-${item.agenda_schedule_id}` : `item-${item.id}`;
       let g = groups.get(key);
       if (!g) {
-        g = { key, items: [], seen: new Set(), scheduleId: item.agenda_schedule_id || null, futureCount: 0, pastCount: 0 };
+        g = { key, items: [], seen: new Set(), scheduleId: item.agenda_schedule_id || null, futureCount: 0 };
         groups.set(key, g);
       }
       const dedupe = occurrenceKey(item);
       if (g.seen.has(dedupe)) return;
       g.seen.add(dedupe);
       g.items.push(item);
-      if ((item.start_at || 0) >= now) g.futureCount++;
-      else g.pastCount++;
+      if (stillOn(item, now)) g.futureCount++;
+    }
+
+    // Hasn't finished: one that's happening right now is still the next one.
+    function stillOn(item, now = Math.floor(Date.now() / 1000)) {
+      return ((item.kind === "event" && item.end_at) || item.start_at || 0) >= now;
     }
 
     // What makes two hits the SAME occurrence. An id alone doesn't: the
@@ -273,7 +284,7 @@
       let mostRecentPast = null;
       group.items.forEach((it) => {
         const start = it.start_at || 0;
-        if (start >= now) {
+        if (stillOn(it, now)) {
           if (!nextFuture || start < (nextFuture.start_at || 0)) nextFuture = it;
         } else {
           if (!mostRecentPast || start > (mostRecentPast.start_at || 0)) mostRecentPast = it;
@@ -291,38 +302,36 @@
       withFuture.sort((a, b) => (representative(a)?.start_at || 0) - (representative(b)?.start_at || 0));
       pastOnly.sort((a, b)  => (representative(b)?.start_at || 0) - (representative(a)?.start_at || 0));
 
-      renderSection(futureSec, futureList, futureEmpty, withFuture);
-      renderSection(pastSec,   pastList,   pastEmpty,   pastOnly);
+      renderSection(futureSec, futureList, withFuture);
+      renderSection(pastSec, pastList, pastOnly);
+      showStatus();
     }
 
     function fetchPast(q) {
       const before = window.AgendaStore?.getWindowFrom?.();
-      if (!before) {
-        pastStatus.textContent = "";
-        return;
-      }
+      pastState = before ? "loading" : "done";
+      if (!before) return;
       const fetchId = ++pastFetchId;
-      pastStatus.textContent = "Loading older matches…";
       const url = `${searchUrl}?q=${encodeURIComponent(q)}&before=${encodeURIComponent(before)}`;
       fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
         .then((res) => res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`)))
         .then((body) => {
           if (fetchId !== pastFetchId || q !== currentQuery) return;
-          pastStatus.textContent = "";
+          pastState = "done";
           (body.items || []).filter(visible).forEach(addToGroups);
           renderGroups();
         })
         .catch(() => {
           if (fetchId !== pastFetchId) return;
-          pastStatus.textContent = "Couldn't load older matches.";
+          pastState = "failed";
+          showStatus();
         });
     }
 
-    function renderSection(sec, list, emptyEl, groupList) {
+    function renderSection(sec, list, groupList) {
       list.replaceChildren();
       if (!groupList.length) {
         sec.classList.add("hidden");
-        emptyEl.classList.add("hidden");
         return;
       }
       groupList.forEach((g) => {
@@ -330,18 +339,16 @@
         if (node) list.appendChild(node);
       });
       sec.classList.remove("hidden");
-      emptyEl.classList.add("hidden");
     }
 
     // One row per group. Representative = next upcoming occurrence when
-    // available, else most-recent past. Subtitle carries the schedule
-    // summary (Weekly on Thu, Every 2 weeks…) plus a compact "+N more"
-    // occurrence count so a recurring event still hints at its footprint.
+    // available, else most-recent past. The last line says how it repeats.
     function buildGroupRow(group) {
       const rep = representative(group);
       if (!rep) return null;
       const attrs = rep.presentation_attrs || {};
-      const row = document.createElement("div");
+      const row = document.createElement("button");
+      row.type = "button";
       row.className = "agenda-search-hit";
       // Readonly only when the item genuinely is — `editable` is stamped
       // on every item by the aggregate payload and the search endpoint,
@@ -360,7 +367,13 @@
 
       const when = document.createElement("div");
       when.className = "agenda-search-hit-when";
-      when.textContent = formatWhen(rep);
+      when.textContent = whenWords({
+        startAt: rep.start_at,
+        endAt:   rep.end_at,
+        lastDay: rep.all_day && rep.end_at ? rep.end_at - 1 : null,
+        allDay:  rep.all_day,
+        kind:    rep.kind,
+      });
       body.appendChild(when);
 
       const name = document.createElement("div");
@@ -376,22 +389,11 @@
         body.appendChild(loc);
       }
 
-      const subParts = [];
-      const summary = scheduleSummary(rep);
-      if (summary) subParts.push(summary);
-      const others = (group.futureCount + group.pastCount) - 1;
-      if (others > 0) {
-        const upcoming = group.futureCount - (rep.start_at >= Math.floor(Date.now() / 1000) ? 1 : 0);
-        const past     = group.pastCount   - (rep.start_at <  Math.floor(Date.now() / 1000) ? 1 : 0);
-        const bits = [];
-        if (upcoming > 0) bits.push(`${upcoming} upcoming`);
-        if (past > 0)     bits.push(`${past} past`);
-        if (bits.length)  subParts.push(bits.join(", "));
-      }
-      if (subParts.length) {
+      const repeats = scheduleSummary(rep);
+      if (repeats) {
         const sub = document.createElement("div");
         sub.className = "agenda-search-hit-sub";
-        sub.textContent = subParts.join(" · ");
+        sub.textContent = repeats;
         body.appendChild(sub);
       }
 
@@ -402,50 +404,13 @@
     function scheduleSummary(item) {
       if (!item.agenda_schedule_id) return null;
       const sched = window.AgendaStore?.getSchedule?.(item.agenda_schedule_id);
-      return describeSchedule(sched);
-    }
-
-    // Compact recurrence rule → human string. Covers the four freqs the
-    // edit modal exposes; anything exotic falls back to "Recurring" so a
-    // partial payload still communicates recurring-ness.
-    function describeSchedule(sched) {
-      if (!sched) return "Recurring";
-      const interval = sched.interval || 1;
-      const byDay = (sched.by_day || []).map((d) => String(d).toUpperCase());
-      const DAYS = { SU: "Sun", MO: "Mon", TU: "Tue", WE: "Wed", TH: "Thu", FR: "Fri", SA: "Sat" };
-      switch (sched.freq) {
-        case "daily":
-          return interval === 1 ? "Daily" : `Every ${interval} days`;
-        case "weekly": {
-          const dayLabels = byDay.map((d) => DAYS[d]).filter(Boolean).join(", ");
-          const prefix = interval === 1 ? "Weekly" : `Every ${interval} weeks`;
-          return dayLabels ? `${prefix} on ${dayLabels}` : prefix;
-        }
-        case "monthly":
-          return interval === 1 ? "Monthly" : `Every ${interval} months`;
-        case "yearly":
-          return interval === 1 ? "Yearly" : `Every ${interval} years`;
-        default:
-          return "Recurring";
-      }
-    }
-
-    function formatWhen(item) {
-      const start = item.start_at ? new Date(item.start_at * 1000) : null;
-      if (!start) return "";
-      const dayFmt = { weekday: "short", month: "short", day: "numeric", year: "numeric" };
-      const day = start.toLocaleDateString(undefined, dayFmt);
-      if (item.all_day) return `${day} · all day`;
-      const time = start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-      return `${day} · ${time}`;
+      return seriesWords(sched);
     }
 
     // Delegated click: any hit row → hand off to the shared details modal.
     root.addEventListener("click", (e) => {
       const row = e.target.closest("[data-item-id]");
       if (!row) return;
-      // Ignore clicks on inline checkbox / edit affordances just in case.
-      if (e.target.closest("input, button, a")) return;
       e.preventDefault();
       const opener = window.__openAgendaDetails;
       if (typeof opener !== "function") return;
@@ -453,11 +418,15 @@
       opener(row);
     });
 
-    // Bind both `input` (modern) and `keyup` (belt-and-suspenders) so
-    // pasted / IME-composed text still triggers a search even when the
-    // browser buffers input events.
     input.addEventListener("input", onInput);
-    input.addEventListener("keyup", onInput);
+    // Enter shows the first one found.
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      const first = modal.querySelector(".agenda-search-hit");
+      if (first && currentQuery === input.value.trim()) first.click();
+      else onInput();
+    });
 
     // Focus the input every time the modal opens so the user can start
     // typing immediately. modals.js triggers "modal.shown" via jQuery

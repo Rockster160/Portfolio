@@ -82,14 +82,13 @@ RSpec.describe AgendasController, type: :controller do
       expect(body).to include('id="agenda-search"')
       expect(body).to match(%r{data-search-url="[^"]*/agenda_items/search"})
       expect(body).to match(/class="agenda-search-btn"[^>]*data-modal="#agenda-search"/)
-      %w[data-search-input data-search-results data-search-idle data-search-past-status].each do |attr|
+      %w[data-search-input data-search-results data-search-status].each do |attr|
         expect(body).to include(attr), "missing selector: #{attr}"
       end
       %w[future past].each do |section|
         expect(body).to include(
           %(data-search-section="#{section}"),
           %(data-search-items="#{section}"),
-          %(data-search-empty="#{section}"),
         )
       end
 

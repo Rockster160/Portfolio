@@ -1,6 +1,8 @@
 import { calendarKey, deviceHiddenCalendars, setDeviceHiddenCalendars } from "./device_calendars";
 import { createPeoplePicker } from "./people_picker";
 import { bindReminderField } from "./reminder_field";
+import { seriesWords, whenWords } from "./event_words";
+import { clearProblem, formProblem, showProblem } from "./form_check";
 
 (function () {
   // Cross-modal handoff: initAddModal exposes a prefill+show entry point so
@@ -154,6 +156,9 @@ import { bindReminderField } from "./reminder_field";
         break;
       case "cal":
         text = fmtCalTime(start);
+        break;
+      case "words":
+        text = node.getAttribute("data-words") || "";
         break;
       default:
         text = fmtTime(start);
@@ -361,8 +366,22 @@ import { bindReminderField } from "./reminder_field";
     if (!banner || !window.AgendaMutationQueue) return;
     const list = window.AgendaMutationQueue.loadDropped();
     banner.classList.toggle("hidden", list.length === 0);
-    const count = banner.querySelector(".agenda-error-dropped-count");
-    if (count) count.textContent = list.length > 1 ? ` (${list.length})` : "";
+    const words = banner.querySelector("[data-dropped-words]");
+    if (words) words.textContent = droppedWords(list);
+  }
+
+  // What didn't save, and why when the server said: "Dinner wasn't saved: …".
+  function droppedWords(list) {
+    if (!list.length) return "";
+    const names = Array.from(new Set(list.map((op) => op.name).filter(Boolean)));
+    if (list.length === 1 || names.length === 1) {
+      const last = list[list.length - 1];
+      const what = names[0] ? `"${names[0]}"` : "A change";
+      return last.error ? `${what} wasn't saved: ${last.error}` : `${what} wasn't saved`;
+    }
+    if (!names.length) return `${list.length} changes weren't saved`;
+    const shown = names.slice(0, 2).map((name) => `"${name}"`).join(" and ");
+    return names.length > 2 ? `${shown} and ${names.length - 2} more weren't saved` : `${shown} weren't saved`;
   }
 
   // Subscribe registration runs inside DOMContentLoaded (below) — at
@@ -380,6 +399,17 @@ import { bindReminderField } from "./reminder_field";
 
   function pickedSource(form) {
     return form.querySelector(".agenda-pick-menu li.selected")?.dataset.source || "";
+  }
+
+  // A Google calendar holds events and nothing else.
+  function lockKinds(form) {
+    const google = pickedSource(form) === "google";
+    $$(".kind-btn", form).forEach((button) => {
+      const lock = google && button.dataset.kind !== "event";
+      button.disabled = lock;
+      button.classList.toggle("locked", lock);
+      button.title = lock ? "Only events can be added to a Google calendar" : "";
+    });
   }
 
   // ---------- shared agenda picker ----------
@@ -413,6 +443,7 @@ import { bindReminderField } from "./reminder_field";
         other.classList.toggle("selected", sel);
         if (sel) other.setAttribute("aria-selected", "true");
         else other.removeAttribute("aria-selected");
+        other.tabIndex = -1;
       });
       if (fireChange && typeof onChange === "function") onChange(id, color, name, source);
     }
@@ -446,8 +477,9 @@ import { bindReminderField } from "./reminder_field";
         window.addEventListener("scroll", positionMenu, true);
         window.addEventListener("resize", positionMenu);
       }, 0);
-      // Scroll the selected option into view.
-      menu.querySelector("li.selected")?.scrollIntoView({ block: "nearest" });
+      const picked = menu.querySelector("li.selected") || menu.querySelector("li[data-id]");
+      picked?.scrollIntoView({ block: "nearest" });
+      picked?.focus({ preventScroll: true });
     }
     function close() {
       menu.classList.add("hidden");
@@ -462,11 +494,23 @@ import { bindReminderField } from "./reminder_field";
     }
     function onDocKey(e) {
       if (e.key === "Escape") {
-        e.stopPropagation(); // don't close the modal
+        e.stopImmediatePropagation(); // don't close the modal
         close();
         toggle.focus();
       }
     }
+    menu.addEventListener("keydown", (e) => {
+      const rows = $$("li[data-id]", menu);
+      const at = rows.indexOf(document.activeElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        rows[(at + (e.key === "ArrowDown" ? 1 : rows.length - 1)) % rows.length]?.focus();
+      } else if ((e.key === "Enter" || e.key === " ") && rows[at]) {
+        e.preventDefault();
+        e.stopPropagation();
+        rows[at].click();
+      }
+    });
 
     toggle.addEventListener("click", (e) => {
       e.preventDefault();
@@ -625,9 +669,53 @@ import { bindReminderField } from "./reminder_field";
     const untilInput    = $(".add-until", form);
     const countInput    = $(".add-count", form);
 
+    // The day the picked weekday and day of the month were taken from.
+    let followedDate = dateInput?.value || "";
+
+    // Moving the event to another day moves the day it repeats on, while that's still just the
+    // day it was on.
+    function followDate() {
+      const before = followedDate;
+      followedDate = dateInput?.value || "";
+      if (!before || !followedDate || before === followedDate) return;
+      const was = localDateFromInput(before);
+      const now = localDateFromInput(followedDate);
+      follow(weekdaySet, ".wd-chip", WDAY_KEYS[was.getDay()], WDAY_KEYS[now.getDay()]);
+      follow(monthDaySet, ".md-chip", String(was.getDate()), String(now.getDate()));
+      if (monthlyPosSelect?.value === ordinalPositionForDate(was) && monthlyWdaySelect?.value === WDAY_KEYS[was.getDay()]) {
+        monthlyPosSelect.value = ordinalPositionForDate(now);
+        monthlyWdaySelect.value = WDAY_KEYS[now.getDay()];
+      }
+    }
+
+    function follow(picked, chips, from, to) {
+      if (picked.size !== 1 || !picked.has(from)) return;
+      picked.clear();
+      picked.add(to);
+      paintChips(chips, picked);
+    }
+
+    function paintChips(chips, picked) {
+      $$(chips, form).forEach((chip) => {
+        const on = picked.has(chip.dataset.day);
+        chip.classList.toggle("active", on);
+        chip.setAttribute("aria-pressed", String(on));
+      });
+    }
+
+    // Repeats is about the whole series, so it's put away while one date of it is being changed,
+    // and on a Google calendar, which keeps its own.
+    let shown = true;
+    function show(on) {
+      shown = on;
+      $(".add-repeat-field", form)?.classList.toggle("hidden", !on);
+      syncFreq();
+    }
+
     function syncFreq() {
       if (!freqSelect) return;
-      const freq = freqSelect.value;
+      followedDate = dateInput?.value || "";
+      const freq = shown ? freqSelect.value : "never";
       weeklyRow?.classList.toggle("hidden", freq !== "weekly");
       monthlyRow?.classList.toggle("hidden", freq !== "monthly");
       customRow?.classList.toggle("hidden", freq !== "custom");
@@ -637,22 +725,20 @@ import { bindReminderField } from "./reminder_field";
       syncMonthlyMode();
 
       if (freq === "weekly" && weekdaySet.size === 0 && dateInput) {
-        const key = WDAY_KEYS[localDateFromInput(dateInput.value).getDay()];
-        weekdaySet.add(key);
-        form.querySelector(`.wd-chip[data-day="${key}"]`)?.classList.add("active");
+        weekdaySet.add(WDAY_KEYS[localDateFromInput(dateInput.value).getDay()]);
+        paintChips(".wd-chip", weekdaySet);
       }
 
       if (freq === "monthly" && monthDaySet.size === 0 && dateInput) {
-        const dom = String(localDateFromInput(dateInput.value).getDate());
-        monthDaySet.add(dom);
-        form.querySelector(`.md-chip[data-day="${dom}"]`)?.classList.add("active");
+        monthDaySet.add(String(localDateFromInput(dateInput.value).getDate()));
+        paintChips(".md-chip", monthDaySet);
       }
     }
 
     // "Day X of month" / "The Nth weekday" — only relevant when custom+month.
     function syncMonthMode() {
       if (!monthModeRow || !freqSelect || !unitSelect) return;
-      const showMode = freqSelect.value === "custom" && unitSelect.value === "month";
+      const showMode = shown && freqSelect.value === "custom" && unitSelect.value === "month";
       monthModeRow.classList.toggle("hidden", !showMode);
       if (!showMode || !dateInput) return;
 
@@ -682,6 +768,22 @@ import { bindReminderField } from "./reminder_field";
       const mode = endModeSelect ? endModeSelect.value : "never";
       untilInput?.classList.toggle("hidden", mode !== "until");
       countInput?.classList.toggle("hidden", mode !== "count");
+      $(".add-count-unit", form)?.classList.toggle("hidden", mode !== "count");
+      if (untilInput) untilInput.min = dateInput?.value || "";
+    }
+
+    // What's picked, for form_check.js.
+    function picked() {
+      const byWeekday = form.querySelector("input.add-monthly-mode-radio:checked")?.value === "nth-weekday";
+      return {
+        freq:         freqSelect?.value,
+        by_day:       Array.from(weekdaySet),
+        by_month_day: byWeekday ? [0] : Array.from(monthDaySet),
+        interval:     parseInt(intervalInput?.value, 10),
+        end:          endModeSelect?.value,
+        until:        untilInput?.value,
+        count:        parseInt(countInput?.value, 10),
+      };
     }
 
     // Prefills from AgendaSchedule#serialize_for_edit. Skips writing
@@ -695,21 +797,13 @@ import { bindReminderField } from "./reminder_field";
 
       if (Array.isArray(data.by_day)) {
         weekdaySet.clear();
-        $$(".wd-chip", form).forEach((b) => b.classList.remove("active"));
-        data.by_day.forEach((d) => {
-          const key = String(d).toLowerCase();
-          weekdaySet.add(key);
-          form.querySelector(`.wd-chip[data-day="${key}"]`)?.classList.add("active");
-        });
+        data.by_day.forEach((day) => weekdaySet.add(String(day).toLowerCase()));
+        paintChips(".wd-chip", weekdaySet);
       }
       if (Array.isArray(data.by_month_day)) {
         monthDaySet.clear();
-        $$(".md-chip", form).forEach((b) => b.classList.remove("active"));
-        data.by_month_day.forEach((d) => {
-          const key = String(d);
-          monthDaySet.add(key);
-          form.querySelector(`.md-chip[data-day="${key}"]`)?.classList.add("active");
-        });
+        data.by_month_day.forEach((day) => monthDaySet.add(String(day)));
+        paintChips(".md-chip", monthDaySet);
       }
       if (data.interval && intervalInput) intervalInput.value = data.interval;
       if (data.unit && unitSelect) unitSelect.value = data.unit;
@@ -804,7 +898,9 @@ import { bindReminderField } from "./reminder_field";
           const endDt = new Date(`${endDate}T${endTime}`);
           duration = Math.max(15, Math.round((endDt - startDt) / 60000));
         } else {
-          duration = Math.max(15, minutesBetween(startTime, endTime));
+          // An end that isn't after the start is the next day's.
+          const minutes = minutesBetween(startTime, endTime);
+          duration = minutes > 0 ? minutes : minutes + 24 * 60;
         }
       }
       const endMode = endModeSelect ? endModeSelect.value : "never";
@@ -831,14 +927,35 @@ import { bindReminderField } from "./reminder_field";
     function resetChips() {
       weekdaySet.clear();
       monthDaySet.clear();
-      $$(".wd-chip", form).forEach((b) => b.classList.remove("active"));
-      $$(".md-chip", form).forEach((b) => b.classList.remove("active"));
+      paintChips(".wd-chip", weekdaySet);
+      paintChips(".md-chip", monthDaySet);
+    }
+
+    // Back to not repeating, with nothing left from the event the form last held.
+    function reset() {
+      resetChips();
+      [monthlyPosSelect, monthlyWdaySelect].forEach((select) => delete select?.dataset.userSet);
+      $$("input.add-monthly-mode-radio, input.add-month-mode-radio", form).forEach((radio) => {
+        radio.checked = radio.value === "day-of-month";
+      });
+      if (freqSelect) freqSelect.value = "never";
+      if (intervalInput) intervalInput.value = 1;
+      if (unitSelect) unitSelect.value = "day";
+      if (endModeSelect) endModeSelect.value = "never";
+      if (untilInput) untilInput.value = "";
+      if (countInput) countInput.value = 10;
+      syncFreq();
     }
 
     // Bind handlers.
     freqSelect?.addEventListener("change", syncFreq);
     unitSelect?.addEventListener("change", syncMonthMode);
-    dateInput?.addEventListener("change", () => { syncMonthMode(); syncMonthlyMode(); });
+    dateInput?.addEventListener("change", () => {
+      followDate();
+      syncMonthMode();
+      syncMonthlyMode();
+      syncEndMode();
+    });
     endModeSelect?.addEventListener("change", syncEndMode);
     $$("input.add-monthly-mode-radio", form).forEach((r) => r.addEventListener("change", syncMonthlyMode));
     monthlyPosSelect?.addEventListener("change", () => { monthlyPosSelect.dataset.userSet = "1"; });
@@ -847,22 +964,22 @@ import { bindReminderField } from "./reminder_field";
     $$(".wd-chip", form).forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.day;
-        if (weekdaySet.has(key)) { weekdaySet.delete(key); btn.classList.remove("active"); }
-        else { weekdaySet.add(key); btn.classList.add("active"); }
+        if (!weekdaySet.delete(key)) weekdaySet.add(key);
+        paintChips(".wd-chip", weekdaySet);
       });
     });
 
     $$(".md-chip", form).forEach((btn) => {
       btn.addEventListener("click", () => {
         const key = btn.dataset.day;
-        if (monthDaySet.has(key)) { monthDaySet.delete(key); btn.classList.remove("active"); }
-        else { monthDaySet.add(key); btn.classList.add("active"); }
+        if (!monthDaySet.delete(key)) monthDaySet.add(key);
+        paintChips(".md-chip", monthDaySet);
       });
     });
 
     syncFreq();
 
-    return { weekdaySet, monthDaySet, syncFreq, syncEndMode, syncMonthMode, applySchedule, buildSchedulePayload, resetChips };
+    return { show, picked, applySchedule, buildSchedulePayload, reset };
   }
 
   // Parse a YYYY-MM-DD value as a LOCAL date.
@@ -886,7 +1003,7 @@ import { bindReminderField } from "./reminder_field";
     if (!start || !end) return 60;
     const [sh, sm] = start.split(":").map(Number);
     const [eh, em] = end.split(":").map(Number);
-    return Math.max(15, (eh * 60 + em) - (sh * 60 + sm));
+    return (eh * 60 + em) - (sh * 60 + sm);
   }
 
   // Start ⇄ end coupling, shared by the add and edit forms.
@@ -959,6 +1076,8 @@ import { bindReminderField } from "./reminder_field";
     let duration = DEFAULT_DURATION_MINUTES;
     let daySpan = 0;
     let endTouched = false;
+    let endDayPicked = false;
+    let dayWrapped = false;
 
     const pad = (n) => String(n).padStart(2, "0");
 
@@ -968,9 +1087,23 @@ import { bindReminderField } from "./reminder_field";
       return (h * 60) + m;
     }
 
+    // An end time earlier than the start is the next day's, and the end day says so. It comes
+    // back once the time does, unless they picked the day themselves.
+    function wrapEndDay() {
+      if (endDayPicked || allDay() || !dateInput?.value || !endDateInput) return;
+      // Something that really runs over two days keeps them; one that only crosses midnight, or
+      // that was moved here, doesn't have to.
+      const crossesMidnight = daySpan === 1 && duration < 12 * 60;
+      if (daySpan > 0 && !dayWrapped && !crossesMidnight) return;
+      const startMin = timeToMinutes(startTimeInput?.value);
+      const endMin = timeToMinutes(endTimeInput?.value);
+      if (startMin === null || endMin === null) return;
+      dayWrapped = endMin <= startMin;
+      endDateInput.value = shiftIsoDate(dateInput.value, dayWrapped ? 1 : 0);
+    }
+
     // Re-read the span the inputs currently describe. A same-day end at or
-    // before the start wraps to the next day — the same rule submit() uses
-    // when it builds end_at.
+    // before the start wraps to the next day.
     function measure() {
       const startDate = dateInput?.value;
       if (!startDate) return;
@@ -1000,13 +1133,18 @@ import { bindReminderField } from "./reminder_field";
 
     [dateInput, startTimeInput].forEach((el) => {
       ["input", "change"].forEach((evt) => {
-        el?.addEventListener(evt, () => { if (!endTouched) applyFollow(); });
+        el?.addEventListener(evt, () => { if (endTouched) wrapEndDay(); else applyFollow(); });
       });
     });
 
     [endDateInput, endTimeInput].forEach((el) => {
       ["input", "change"].forEach((evt) => {
-        el?.addEventListener(evt, () => { endTouched = true; measure(); });
+        el?.addEventListener(evt, () => {
+          endTouched = true;
+          if (el === endDateInput) endDayPicked = true;
+          else wrapEndDay();
+          measure();
+        });
       });
     });
 
@@ -1016,6 +1154,8 @@ import { bindReminderField } from "./reminder_field";
     // until the user edits it in this sitting.
     return function sync({ hasEnd = true } = {}) {
       endTouched = false;
+      endDayPicked = false;
+      dayWrapped = false;
       duration = DEFAULT_DURATION_MINUTES;
       daySpan = 0;
       if (hasEnd) {
@@ -1038,13 +1178,11 @@ import { bindReminderField } from "./reminder_field";
     const endInput = $(".add-end", form);
     const dateInput = $(".add-date", form);
     const colorInput = $(".add-color", form);
-    const colorHexPreview = $(".color-hex-preview", form);
     const colorSwatch = $(".color-swatch", form);
 
     function paintColor(c) {
       if (!c) return;
       if (colorSwatch) colorSwatch.style.background = c;
-      if (colorHexPreview) colorHexPreview.textContent = c.toUpperCase();
     }
 
     // Switching agendas defaults the item color to the agenda's color
@@ -1061,12 +1199,8 @@ import { bindReminderField } from "./reminder_field";
         activeKind = "event";
         syncKind();
       }
-      $$(".kind-btn", form).forEach((b) => {
-        const lock = source === "google" && b.dataset.kind !== "event";
-        b.disabled = lock;
-        b.classList.toggle("locked", lock);
-        b.title = lock ? "Only events can be added to a Google calendar" : "";
-      });
+      lockKinds(form);
+      sched.show(source !== "google");
       syncNotifyField(form);
       extras.sync();
     }
@@ -1074,9 +1208,14 @@ import { bindReminderField } from "./reminder_field";
     const travelBy = bindTravelBy(form);
     const extras = bindEventExtras(form, {
       kind:    () => activeKind,
-      repeats: () => $(".add-freq", form)?.value !== "never",
+      repeats: () => repeating(),
       source:  () => pickedSource(form),
     });
+
+    // A repeating event can't be made on a Google calendar from here.
+    function repeating() {
+      return pickedSource(form) !== "google" && $(".add-freq", form)?.value !== "never";
+    }
 
     const alldayField    = $(".add-allday-field", form);
     const alldayInput    = $(".add-allday-input", form);
@@ -1130,19 +1269,24 @@ import { bindReminderField } from "./reminder_field";
 
     function resetForm() {
       form.reset();
+      clearProblem(form);
       activeKind = "event";
-      sched.resetChips();
       const defaultDate = selectedDefaultDate();
       form.dataset.defaultDate = defaultDate;
       dateInput.value = defaultDate;
       if (endDateInput) endDateInput.value = defaultDate;
-      // Re-sync the picker's label/dot to the hidden input's reset value.
-      const currentId = agendaPicker?.value();
-      if (currentId) agendaPicker.setValue(currentId);
+      const calendars = $$(".agenda-pick-menu li[data-id]", form).map((li) => li.dataset.id);
+      const usual = String(currentPrefs.default_agenda_id || "");
+      agendaPicker?.setValue(calendars.includes(usual) ? usual : calendars[0]);
       colorTouched = false;
+      const color = form.querySelector(".agenda-pick-menu li.selected")?.dataset.color;
+      if (colorInput && color) colorInput.value = color;
+      paintColor(colorInput?.value);
+      lockKinds(form);
       syncStartEnd({ hasEnd: true });
       syncKind();
-      sched.syncFreq();
+      sched.reset();
+      sched.show(pickedSource(form) !== "google");
       travelBy.reset();
       extras.reset(null);
     }
@@ -1184,19 +1328,27 @@ import { bindReminderField } from "./reminder_field";
           // the shell was originally server-rendered for. Skipped when a
           // prefill already assigned specific values (follow-up flow +
           // quick-add advanced hand-off).
-          const defaultDate = selectedDefaultDate();
+          const defaultDate = openFor || selectedDefaultDate();
           form.dataset.defaultDate = defaultDate;
           dateInput.value = defaultDate;
           if (endDateInput) endDateInput.value = defaultDate;
           applyDefaultStartTime();
-          syncStartEnd({ hasEnd: true });
           extras.reset(null);
         }
+        openFor = null;
         suppressDefaultTime = false;
         resetNotifyField(form);
+        clearProblem(form);
         nameInput.focus();
       });
     }
+    // Opening it on a day or a time from the calendar starts a new event, not the last one that
+    // was given up on.
+    let openFor = null;
+    window.__agendaAddModalReset = (date) => {
+      resetForm();
+      openFor = date;
+    };
 
     // Default start time: next-top-of-the-hour if the date is today,
     // otherwise 09:00.
@@ -1207,25 +1359,28 @@ import { bindReminderField } from "./reminder_field";
 
       if (dateInput.value === todayStr) {
         const atTop = now.getMinutes() === 0 && now.getSeconds() === 0;
-        const h = atTop ? now.getHours() : (now.getHours() + 1) % 24;
-        const startStr = `${pad(h)}:00`;
-        const endStr = `${pad((h + 1) % 24)}:00`;
-        startInput.value = startStr;
-        endInput.value = endStr;
+        const h = atTop ? now.getHours() : now.getHours() + 1;
+        // The hour after 11pm is tomorrow's.
+        if (h === 24) dateInput.value = shiftIsoDate(todayStr, 1);
+        startInput.value = `${pad(h % 24)}:00`;
       } else {
         startInput.value = "09:00";
-        endInput.value = "10:00";
       }
+      syncStartEnd({ hasEnd: false });
     }
 
     function submit() {
       const name = nameInput.value.trim();
-      if (!name) { nameInput.focus(); return; }
-
-      const date = dateInput.value || form.dataset.defaultDate;
-      const startTime = startInput.value || "09:00";
-      const endTime = endInput.value || "10:00";
+      const date = dateInput.value;
+      const startTime = startInput.value;
+      const endTime = endInput.value;
       const isAllDay = activeKind === "event" && !!alldayInput?.checked;
+      const problem = formProblem({
+        name, kind: activeKind, allDay: isAllDay, date, startTime, endDate: endDateInput?.value, endTime,
+        repeats: repeating(), series: sched.picked(),
+      });
+      if (problem) return showProblem(form, problem);
+      clearProblem(form);
       // End date is the user's picked inclusive last day (for all-day) or
       // the wall-clock end day (for timed multi-day). Defaults to start
       // date for single-day events.
@@ -1235,18 +1390,12 @@ import { bindReminderField } from "./reminder_field";
       const endAt = (() => {
         if (activeKind !== "event") return null;
         if (!isAllDay) {
-          const e = localInputToEpoch(`${endDate}T${endTime}`);
-          // Same-day fallback: end-time earlier than start-time on the
-          // same day wraps to next day (preserves the pre-multi-day
-          // behavior for a single-line timed event).
-          if (endDate === date && e <= startAt) return e + 24 * 60 * 60;
-          return e;
+          return localInputToEpoch(`${endDate}T${endTime}`);
         }
         // All-day: mirror Google's exclusive end-date — bump one day past
         // the picked inclusive end.
         return localInputToEpoch(`${shiftIsoDate(endDate, 1)}T00:00`);
       })();
-      const freq = $(".add-freq", form).value;
       const color = colorInput?.value || null;
       const invocationExpression = activeKind === "invocation"
         ? ($(".add-invocation-expression", form)?.value || "").trim() || null
@@ -1270,7 +1419,7 @@ import { bindReminderField } from "./reminder_field";
       const notes = $(".add-notes", form)?.value || null;
 
       const agendaId = agendaPicker?.value() ? parseInt(agendaPicker.value(), 10) : null;
-      if (!agendaId) { toast("Pick an agenda", "error"); return; }
+      if (!agendaId) { toast("Pick a calendar", "error"); return; }
       const notifyOthers = notifyOthersChecked(form);
 
       const agendaMeta = (() => { // for the optimistic placeholder
@@ -1278,10 +1427,10 @@ import { bindReminderField } from "./reminder_field";
         if (!sel) return {};
         // Hidden input — look at the corresponding <li> in the menu for color/name.
         const li = form.querySelector(`.agenda-pick-menu li[data-id="${agendaId}"]`);
-        return { color: li?.dataset.color, name: li?.dataset.name };
+        return { color: li?.dataset.color, name: li?.dataset.name, source: li?.dataset.source };
       })();
 
-      if (freq === "never") {
+      if (!repeating()) {
         const itemBody = {
           agenda_item: {
             agenda_id:          agendaId,
@@ -1368,6 +1517,7 @@ import { bindReminderField } from "./reminder_field";
     // original event's copyable attributes plus the user-picked target date;
     // we drop into the same form the user would have filled in by hand.
     function prefillAndShow(d) {
+      resetForm();
       // Color first so colorTouched=true; that way setValue's agenda swap
       // can't repaint over the source event's color.
       if (colorInput && d.color) {
@@ -1399,16 +1549,15 @@ import { bindReminderField } from "./reminder_field";
 
       $(".add-location", form).value = d.location || "";
       travelBy.fill(d.travelBy);
+      const earlyInput = $(".add-arrive-early", form);
+      if (earlyInput && d.arriveEarly !== undefined) earlyInput.value = parseInt(d.arriveEarly, 10) || 0;
       $(".add-notes", form).value = d.notes || "";
       const invocationExprInput = $(".add-invocation-expression", form);
       if (invocationExprInput) invocationExprInput.value = d.invocationExpression || "";
 
       // One-off, unless quick add read it as repeating.
-      const freqSelect = $(".add-freq", form);
-      if (freqSelect) freqSelect.value = "never";
-      sched.resetChips();
+      sched.reset();
       if (d.series) sched.applySchedule(d.series);
-      else sched.syncFreq();
       extras.reset(null, { people: d.people || [] });
 
       suppressDefaultTime = true;
@@ -1479,7 +1628,6 @@ import { bindReminderField } from "./reminder_field";
     const sched = bindScheduleFields(form);
     const travelBy = bindTravelBy(form);
     const deleteBtn = $(".add-delete", form);
-    const saveBtn = $(".add-save", form);
     const restoreBtn = $(".add-restore", form);
     const alldayField    = $(".add-allday-field", form);
     const alldayInput    = $(".add-allday-input", form);
@@ -1494,11 +1642,27 @@ import { bindReminderField } from "./reminder_field";
     let activeKind = "task";
     let currentRecurring = false;
     let currentScheduleData = null;
+    let openedOn = null; // the day it was on when the form opened
     const extras = bindEventExtras(form, {
       kind:    () => activeKind,
-      repeats: () => currentRecurring && currentScope() === "series",
+      repeats: () => wholeSeries() || becomesSeries(),
       source:  () => pickedSource(form),
     });
+
+    const wholeSeries = () => currentRecurring && currentScope() === "series";
+    const stopsRepeating = () => wholeSeries() && $(".add-freq", form)?.value === "never";
+    const becomesSeries = () => (
+      !currentRecurring && pickedSource(form) !== "google" && $(".add-freq", form)?.value !== "never"
+    );
+
+    // Whether it repeats is for the whole series, so not while changing one date of it. Google
+    // keeps its own say over whether an event does at all.
+    function syncRepeats() {
+      const google = pickedSource(form) === "google";
+      const never = $(".add-freq option[value='never']", form);
+      if (never) never.disabled = never.hidden = google && currentRecurring;
+      sched.show(currentRecurring ? wholeSeries() : !google);
+    }
 
     function syncKind() {
       $$(".kind-btn", form).forEach((b) => b.classList.toggle("active", b.dataset.kind === activeKind));
@@ -1557,12 +1721,8 @@ import { bindReminderField } from "./reminder_field";
         activeKind = "event";
         syncKind();
       }
-      $$(".kind-btn", form).forEach((b) => {
-        const lock = isGoogle && b.dataset.kind !== "event";
-        b.disabled = lock;
-        b.classList.toggle("locked", lock);
-        b.title = lock ? "Only events can be added to a Google calendar" : "";
-      });
+      lockKinds(form);
+      syncRepeats();
       syncNotifyField(form);
       extras.sync();
     });
@@ -1636,6 +1796,8 @@ import { bindReminderField } from "./reminder_field";
         location:          d.location || "",
         notes:             d.notes || "",
         invocationExpression: d.invocationExpression || "",
+        travelBy:          d.travelBy,
+        arriveEarly:       d.arriveEarlyMinutes,
         month:             (startDate || "").slice(0, 7),
       });
     });
@@ -1696,6 +1858,7 @@ import { bindReminderField } from "./reminder_field";
       // Item's start_at is integer epoch seconds; split into local date + time-of-day.
       const [startDate, startTime] = splitEpochToDateAndTime(d.startAt);
       const [endDateFromEnd, endTime] = splitEpochToDateAndTime(d.endAt);
+      openedOn = startDate;
       $(".add-date", form).value = startDate;
       $(".add-start", form).value = startTime || "09:00";
       $(".add-end", form).value = endTime || "10:00";
@@ -1726,11 +1889,9 @@ import { bindReminderField } from "./reminder_field";
       $(".add-invocation-expression", form).value = d.invocationExpression || "";
 
       const colorEl = $(".add-color", form);
-      const colorHex = $(".color-hex-preview", form);
       const colorSwatchEl = $(".color-swatch", form);
       const colorValue = d.color || "#0160FF";
       if (colorEl) colorEl.value = colorValue;
-      if (colorHex) colorHex.textContent = colorValue.toUpperCase();
       if (colorSwatchEl) colorSwatchEl.style.background = colorValue;
 
       currentRecurring = d.recurring === "true";
@@ -1768,23 +1929,18 @@ import { bindReminderField } from "./reminder_field";
 
       // Prefill schedule fields for recurring items from data-schedule JSON.
       // For non-recurring items, reset the schedule UI to a clean state.
-      sched.resetChips();
+      sched.reset();
       currentScheduleData = null;
       if (currentRecurring && d.schedule && d.schedule !== "null") {
         try { currentScheduleData = JSON.parse(d.schedule); } catch (_) { currentScheduleData = null; }
       }
-      if (currentScheduleData) {
-        sched.applySchedule(currentScheduleData);
-      } else {
-        const freqSelect = $(".add-freq", form);
-        if (freqSelect) freqSelect.value = "never";
-        sched.syncFreq();
-      }
+      if (currentScheduleData) sched.applySchedule(currentScheduleData);
+      lockKinds(form);
+      syncRepeats();
+      clearProblem(form);
 
       form.dataset.itemUrl = serverItemUrl(d.itemId, d.itemUrl);
       extras.reset(d.itemId, { status: d.status });
-      updateDeleteLabel();
-      updateSaveLabel();
       // setValue() above is programmatic (no onChange), so sync the notify
       // field to the item's agenda here. Always reopens defaulted off.
       resetNotifyField(form);
@@ -1805,32 +1961,9 @@ import { bindReminderField } from "./reminder_field";
       return form.querySelector("input[name='scope']:checked")?.value || "occurrence";
     }
 
-    function updateDeleteLabel() {
-      if (!deleteBtn) return;
-      if (!currentRecurring) {
-        deleteBtn.textContent = "Delete";
-      } else if (currentScope() === "series") {
-        deleteBtn.textContent = "Delete All";
-      } else {
-        deleteBtn.textContent = "Delete One";
-      }
-    }
-
-    function updateSaveLabel() {
-      if (!saveBtn) return;
-      if (!currentRecurring) {
-        saveBtn.textContent = "Save";
-      } else if (currentScope() === "series") {
-        saveBtn.textContent = "Save All";
-      } else {
-        saveBtn.textContent = "Save One";
-      }
-    }
-
     $$("input[name='scope']", form).forEach((radio) => {
       radio.addEventListener("change", () => {
-        updateDeleteLabel();
-        updateSaveLabel();
+        syncRepeats();
         extras.sync();
       });
     });
@@ -1839,8 +1972,6 @@ import { bindReminderField } from "./reminder_field";
     if (colorInput) {
       colorInput.addEventListener("input", () => {
         const v = colorInput.value;
-        const hex = $(".color-hex-preview", form);
-        if (hex) hex.textContent = v.toUpperCase();
         const sw = $(".color-swatch", form);
         if (sw) sw.style.background = v;
       });
@@ -1866,6 +1997,8 @@ import { bindReminderField } from "./reminder_field";
         location:          $(".add-location", form).value,
         notes:             $(".add-notes", form).value,
         invocationExpression: $(".add-invocation-expression", form)?.value || "",
+        travelBy:          $(".add-travel-by", form)?.value,
+        arriveEarly:       $(".add-arrive-early", form)?.value,
         month:             (dateVal || "").slice(0, 7),
       };
       if (window.hideModal) window.hideModal("#agenda-item-edit");
@@ -1876,21 +2009,24 @@ import { bindReminderField } from "./reminder_field";
       e.preventDefault();
       const scope = currentScope();
       const date = $(".add-date", form).value;
-      const startTime = $(".add-start", form).value || "09:00";
-      const endTime = $(".add-end", form).value || "10:00";
+      const startTime = $(".add-start", form).value;
+      const endTime = $(".add-end", form).value;
       const isAllDay = activeKind === "event" && !!alldayInput?.checked;
+      const newSeries = becomesSeries();
+      const problem = formProblem({
+        name: $(".add-name", form).value, kind: activeKind, allDay: isAllDay, date, startTime,
+        endDate: endDateInput?.value, endTime, repeats: wholeSeries() || newSeries, series: sched.picked(),
+      });
+      if (problem) return showProblem(form, problem);
+      clearProblem(form);
       const endDate = endDateInput?.value || date;
       const startAt = localInputToEpoch(isAllDay ? `${date}T00:00` : `${date}T${startTime}`);
-      // Timed: use the user-picked end date + time directly. Same-day
-      // wraps to next day if end<=start to preserve legacy behavior.
       // All-day: mirror Google's exclusive end-date (bump one day past
       // the inclusive end the user picked).
       const endAt = (() => {
         if (activeKind !== "event") return null;
         if (!isAllDay) {
-          const e = localInputToEpoch(`${endDate}T${endTime}`);
-          if (endDate === date && e <= startAt) return e + 24 * 60 * 60;
-          return e;
+          return localInputToEpoch(`${endDate}T${endTime}`);
         }
         return localInputToEpoch(`${shiftIsoDate(endDate, 1)}T00:00`);
       })();
@@ -1924,13 +2060,13 @@ import { bindReminderField } from "./reminder_field";
       // Series edits send the full schedule payload so recurrence/days/
       // until/count are all editable. location + notes get merged in
       // separately — buildSchedulePayload doesn't include them.
-      if (scope === "series" && currentRecurring) {
+      if (wholeSeries() || newSeries) {
         payload.agenda_schedule = sched.buildSchedulePayload({
           name: payload.agenda_item.name,
           kind: activeKind,
           color,
           startTime, endTime, date, endDate, invocationExpression,
-          startsOn: currentScheduleData?.starts_on,
+          startsOn: newSeries ? date : seriesStart(date),
           allDay: isAllDay,
         });
         payload.agenda_schedule.location = payload.agenda_item.location;
@@ -1944,6 +2080,7 @@ import { bindReminderField } from "./reminder_field";
       // request fails because the op gets queued for retry.
       const itemIdRaw = $(".add-item-id", form).value;
       const itemEl = findItemEl(itemIdRaw);
+      const rowIsForSeries = wholeSeries() && !stopsRepeating();
       itemEl?.classList.add("is-pending");
       closeModal();
 
@@ -1982,6 +2119,8 @@ import { bindReminderField } from "./reminder_field";
           "color":    patch.color || "",
           "start-at": patch.start_at || 0,
           "end-at":   patch.end_at == null ? null : patch.end_at,
+          "end-date": lastDayEpoch(payload.agenda_item),
+          "kind":     activeKind,
           "all-day":  !!patch.all_day,
           "arrive-early-minutes": patch.arrive_early_minutes || 0,
           "travel-by": patch.travel_by || "car",
@@ -1992,7 +2131,7 @@ import { bindReminderField } from "./reminder_field";
       window.AgendaStore.patchItem(patch);
 
       payload.agenda_item.client_mutation_id = mid;
-      window.AgendaMutationQueue.enqueue({
+      const op = window.AgendaMutationQueue.enqueue({
         client_mutation_id: mid,
         kind:               "update",
         url:                form.dataset.itemUrl,
@@ -2000,17 +2139,22 @@ import { bindReminderField } from "./reminder_field";
         body:               payload,
         target_id:          String(itemIdRaw),
         dedup_key:          `update:${form.dataset.itemUrl}`,
+        name:               payload.agenda_item.name,
       });
-      extras.apply(String(itemIdRaw), { series: scope === "series" && currentRecurring });
+      // Only the server draws the rest of a series that starts or stops here.
+      if (newSeries || !rowIsForSeries) {
+        window.AgendaMutationQueue.whenResolved(op.client_mutation_id).then(() => window.AgendaSync?.scheduleDelta?.());
+      }
+      extras.apply(String(itemIdRaw), { series: rowIsForSeries });
       window.AgendaMutationQueue.flush();
     });
     bindEnterSubmit(form);
 
     restoreBtn?.addEventListener("click", async () => {
       const ok = await agendaConfirm({
-        title:        "Restore to the recurring series?",
-        body:         "This will discard the edits you've made to this one occurrence and use the series defaults instead.",
-        confirmLabel: "Restore",
+        title:        "Put it back in the series?",
+        body:         "The changes made to just this one are undone, and it matches the others again.",
+        confirmLabel: "Put back",
         danger:       true,
       });
       if (!ok) return;
@@ -2033,17 +2177,16 @@ import { bindReminderField } from "./reminder_field";
 
     deleteBtn.addEventListener("click", async () => {
       const scope = currentScope();
-      const isSeries = currentRecurring && scope === "series";
-      const title = isSeries ? "Delete this and all future occurrences?"
-        : (currentRecurring ? "Delete just this occurrence?" : "Delete this item?");
-      const body = isSeries
-        ? "All upcoming items in this series will be removed. History stays intact."
-        : null;
+      const isSeries = wholeSeries();
+      const name = $(".add-name", form).value.trim() || "this";
+      const title = isSeries ? `Delete "${name}" and all future ones?`
+        : (currentRecurring ? `Delete just this "${name}"?` : `Delete "${name}"?`);
+      const body = isSeries ? "The ones before it stay." : null;
 
       const ok = await agendaConfirm({
         title,
         body,
-        confirmLabel: isSeries ? "Delete all" : "Delete",
+        confirmLabel: "Delete",
         danger:       true,
       });
       if (!ok) return;
@@ -2068,9 +2211,26 @@ import { bindReminderField } from "./reminder_field";
         method:             "DELETE",
         target_id:          String(itemIdRaw),
         dedup_key:          `delete:${itemUrl}`,
+        name:               $(".add-name", form).value,
       });
       window.AgendaMutationQueue.flush();
     });
+
+    // The series' own first day, moved along with this date when the rule counts from it, or when
+    // this date is the first one.
+    function seriesStart(date) {
+      const first = currentScheduleData?.starts_on;
+      if (!first || !openedOn || openedOn === date) return first;
+      if (openedOn === first) return date;
+      if (!["custom", "yearly"].includes($(".add-freq", form).value)) return first;
+      const moved = Math.round((new Date(`${date}T12:00:00`) - new Date(`${openedOn}T12:00:00`)) / 86400000);
+      return shiftIsoDate(first, moved);
+    }
+
+    function lastDayEpoch({ start_at, end_at, all_day }) {
+      if (!end_at) return start_at;
+      return all_day ? localInputToEpoch(`${epochToIsoDate(end_at - 1)}T00:00`) : end_at;
+    }
 
     function findItemEl(id) {
       if (!id) return null;
@@ -2144,6 +2304,13 @@ import { bindReminderField } from "./reminder_field";
     syncDetailsHideRecurring(detailsModalItem);
     showShareInvites(prefs.share_invites);
   }
+
+  // Picked on the settings page, which can be open in place of the calendar. The filter's own saves
+  // send this along, so an old one here would put it back.
+  window.addEventListener("agenda:default-calendar", (e) => {
+    currentPrefs.default_agenda_id = e.detail.id;
+    persistPrefsCache();
+  });
 
   // The settings button's badge: calendars they've been invited onto and haven't answered.
   function showShareInvites(count) {
@@ -2351,8 +2518,6 @@ import { bindReminderField } from "./reminder_field";
     });
     const tentCb = panel.querySelector("input[type=checkbox][data-hide-tentative]");
     if (tentCb) tentCb.checked = currentPrefs.hide_tentative;
-    const defaultSel = panel.querySelector("select[data-default-agenda]");
-    if (defaultSel) defaultSel.value = currentPrefs.default_agenda_id || "";
     renderHiddenScheduleList(panel);
     renderPatternList(panel);
   }
@@ -2389,11 +2554,11 @@ import { bindReminderField } from "./reminder_field";
     };
 
     scheduleIds.forEach((id) => addRow(
-      (scheduleNames[id] ? `${scheduleNames[id]} (recurring)` : `Schedule #${id}`),
+      (scheduleNames[id] ? `${scheduleNames[id]} (every time)` : "A repeating event"),
       "schedule",
       id,
     ));
-    itemIds.forEach((id) => addRow(itemNames[id] || `Item #${id}`, "item", id));
+    itemIds.forEach((id) => addRow(itemNames[id] || "An event", "item", id));
   }
 
   function renderPatternList(panel) {
@@ -2442,11 +2607,18 @@ import { bindReminderField } from "./reminder_field";
       panel.classList.remove("hidden");
       btn.setAttribute("aria-expanded", "true");
       setTimeout(() => document.addEventListener("click", outside), 0);
+      document.addEventListener("keydown", onKey);
     }
     function close() {
       panel.classList.add("hidden");
       btn.setAttribute("aria-expanded", "false");
       document.removeEventListener("click", outside);
+      document.removeEventListener("keydown", onKey);
+    }
+    function onKey(e) {
+      if (e.key !== "Escape") return;
+      close();
+      btn.focus();
     }
     function outside(e) {
       if (panel.contains(e.target) || btn.contains(e.target)) return;
@@ -2503,13 +2675,6 @@ import { bindReminderField } from "./reminder_field";
         pushPrefsToServer();
         return;
       }
-
-      // Changes where new items land, not what's visible — no visibility pass.
-      const defaultSel = e.target.closest("select[data-default-agenda]");
-      if (defaultSel) {
-        currentPrefs.default_agenda_id = defaultSel.value || null;
-        pushPrefsToServer();
-      }
     });
 
     // Unhide buttons inside the hidden-recurring + pattern lists, plus the
@@ -2565,7 +2730,7 @@ import { bindReminderField } from "./reminder_field";
       if (!src) return;
       try { new RegExp(src, "i"); }
       catch {
-        if (err) { err.textContent = "Can't hide by that name"; err.classList.remove("hidden"); }
+        if (err) { err.textContent = "That name can't be used here"; err.classList.remove("hidden"); }
         return;
       }
       const existing = currentPrefs.hidden_name_patterns || [];
@@ -2806,35 +2971,13 @@ import { bindReminderField } from "./reminder_field";
     modal.querySelector(".agenda-details-agenda")?.classList.toggle("hidden", !d.agendaName);
     set("[data-name-target]", d.name);
 
-    const start = d.startAt ? new Date(Number(d.startAt) * 1000) : null;
-    const end = d.endAt ? new Date(Number(d.endAt) * 1000) : null;
-    const isAllDay = d.allDay === "true";
-    const dayFmt = (dt) => dt.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-    let whenLabel = "";
-    if (isAllDay && start) {
-      // `data-end-date` is the INCLUSIVE last-day midnight (see
-      // AgendaItem#presentation_attrs + recurrence.js#buildPhantom).
-      // Use it directly so a multi-day all-day event reads as
-      // "Sun Jun 21 → Tue Jun 23  ·  All day"; a single-day event
-      // collapses to just "Sun Jun 21  ·  All day". Times are
-      // intentionally omitted — 12:00am – 12:00am is noise for an
-      // all-day event.
-      const endDateEpoch = Number(d.endDate) || Number(d.startAt);
-      const endDt = new Date(endDateEpoch * 1000);
-      const sameDay = (
-        start.getFullYear() === endDt.getFullYear() &&
-        start.getMonth() === endDt.getMonth() &&
-        start.getDate() === endDt.getDate()
-      );
-      whenLabel = sameDay
-        ? `${dayFmt(start)} · All day`
-        : `${dayFmt(start)} → ${dayFmt(endDt)} · All day`;
-    } else if (start) {
-      const dayLabel = dayFmt(start);
-      let timeLabel = fmtTime(d.startAt);
-      if (d.kind === "event" && end) timeLabel += ` – ${fmtTime(d.endAt)}`;
-      whenLabel = `${dayLabel} · ${timeLabel}`;
-    }
+    const whenLabel = whenWords({
+      startAt: d.startAt,
+      endAt:   d.endAt,
+      lastDay: d.endDate,
+      allDay:  d.allDay === "true",
+      kind:    d.kind,
+    });
     set("[data-when-target]", whenLabel);
 
     const locRow = modal.querySelector("[data-loc-row]");
@@ -2908,7 +3051,8 @@ import { bindReminderField } from "./reminder_field";
     if (recurringRow) {
       const isRecurring = d.recurring === "true";
       recurringRow.classList.toggle("hidden", !isRecurring);
-      set("[data-recurring-target]", isRecurring ? "Recurring" : "");
+      const series = window.AgendaStore?.getSchedule?.(d.agendaScheduleId) || safeJsonParse(d.schedule, null);
+      set("[data-recurring-target]", isRecurring ? seriesWords(series) : "");
     }
     syncDetailsHideRecurring(dataEl);
 
@@ -2958,10 +3102,10 @@ import { bindReminderField } from "./reminder_field";
       sameView = !!curMatch && curMatch[1] === String(y) && curMatch[2] === m;
     } else if (root?.classList.contains("agenda-cal-page")) {
       href = `${onWall ? "/calendar" : "/agenda/grid"}?date=${iso}`;
-      sameView = weekContains(current, iso);
+      sameView = weekOf(current) === weekOf(iso);
     } else if (root?.classList.contains("agenda-week-page")) {
       href = `/agenda/week?date=${iso}`;
-      sameView = weekContains(current, iso);
+      sameView = iso >= current && iso <= shiftIsoDate(current, 7);
     } else if (root?.classList.contains("agenda-day-page")) {
       href = `/agenda?date=${iso}`;
       sameView = current === iso;
@@ -2981,15 +3125,10 @@ import { bindReminderField } from "./reminder_field";
     return window.AgendaViews?.active() || document.querySelector(".agenda-page");
   }
 
-  // Returns true when `iso` (YYYY-MM-DD) lies in the same 7-day window as
-  // `anchor`. Used by the week / cal_week "already on that date?" check.
-  function weekContains(anchor, iso) {
-    if (!anchor || !iso) return false;
-    const a = new Date(`${anchor}T00:00:00`);
-    const b = new Date(`${iso}T00:00:00`);
-    if (isNaN(a) || isNaN(b)) return false;
-    const diffDays = Math.abs(Math.round((b - a) / 86400000));
-    return diffDays < 7;
+  // The Monday a week on the grid starts from.
+  function weekOf(iso) {
+    const date = localDateFromInput(iso);
+    return shiftIsoDate(iso, -((date.getDay() + 6) % 7));
   }
 
   // Pulls the attendees + self_response payload off the clicked seed and
@@ -3465,9 +3604,9 @@ import { bindReminderField } from "./reminder_field";
       window.AgendaSync?.ensureRangeLoaded(fromIso, toIso);
 
       itemsByDate = new Map();
-      const state = window.AgendaStore?.getState?.() || { items: {} };
-      Object.values(state.items || {}).forEach((it) => {
-        if (!it || !it.start_at) return;
+      const hidden = new Set(hiddenCalendarIds().map(String));
+      (window.AgendaStore?.itemsForRange?.(fromIso, toIso) || []).forEach((it) => {
+        if (!it.start_at || hidden.has(calendarKey(it.agenda_id))) return;
         const startISO = epochToISO(it.start_at);
         if (startISO < fromIso || startISO > toIso) return;
         if (!itemsByDate.has(startISO)) itemsByDate.set(startISO, []);
@@ -3525,7 +3664,7 @@ import { bindReminderField } from "./reminder_field";
 
       calMount.innerHTML = "";
       calMount.appendChild(grid);
-      if (selectedDate && itemsByDate.has(selectedDate)) renderDetail(selectedDate);
+      if (selectedDate) renderDetail(selectedDate);
     }
 
     function selectDay(date) {
@@ -3543,7 +3682,6 @@ import { bindReminderField } from "./reminder_field";
       // needed. Renders identical output to the old day-HTML scrape.
       const items = itemsByDate.get(date) || [];
       const total = items.length;
-      const truncated = 0;
 
       const d = new Date(date + "T12:00:00");
       const dateLabel = d.toLocaleDateString(undefined, {
@@ -3553,7 +3691,7 @@ import { bindReminderField } from "./reminder_field";
       detail.innerHTML = "";
       const header = document.createElement("div");
       header.className = "follow-up-day-header";
-      header.textContent = `${dateLabel} — ${total} event${total === 1 ? "" : "s"}`;
+      header.textContent = dateLabel;
       detail.appendChild(header);
 
       if (total === 0) {
@@ -3581,13 +3719,6 @@ import { bindReminderField } from "./reminder_field";
         list.appendChild(li);
       });
       detail.appendChild(list);
-
-      if (truncated > 0) {
-        const note = document.createElement("div");
-        note.className = "follow-up-day-more";
-        note.textContent = `Loading ${truncated} more…`;
-        detail.appendChild(note);
-      }
     }
 
     prevBtn?.addEventListener("click", (e) => {
@@ -3665,6 +3796,8 @@ import { bindReminderField } from "./reminder_field";
       location:          source.location,
       notes:             source.notes,
       invocationExpression: source.invocationExpression,
+      travelBy:          source.travelBy,
+      arriveEarly:       source.arriveEarly,
     });
   }
 

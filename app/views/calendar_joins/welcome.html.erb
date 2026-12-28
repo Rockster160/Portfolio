@@ -5,17 +5,19 @@
       <h1>You're in, <%= current_user.username %></h1>
     </header>
 
+    <% if @agendas.any? %>
     <h2 class="panel-section-title">Your calendars</h2>
     <div class="panel-card">
       <div class="panel-rows">
         <% @agendas.each do |agenda| %>
           <a class="panel-row" href="<%= day_path %>">
             <span class="panel-row-title"><%= agenda.name %></span>
-            <span class="panel-row-detail">Shared by <%= agenda.user&.username %></span>
+            <span class="panel-row-detail">Shared by <%= PersonNames.for(agenda.user, viewer: current_user) %></span>
           </a>
         <% end %>
       </div>
     </div>
+    <% end %>
 
     <% unless @has_app %>
       <h2 class="panel-section-title">On an iPhone</h2>

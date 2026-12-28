@@ -46,6 +46,7 @@ function node(tag) {
       add(name)    { el.attrs[`class:${name}`] = true; },
       remove(name) { delete el.attrs[`class:${name}`]; },
       contains(n)  { return !!el.attrs[`class:${n}`]; },
+      toggle(n, on) { if (on) el.classList.add(n); else el.classList.remove(n); },
     },
     appendChild(child)   { el.children.push(child); return child; },
     replaceChildren()    { el.children = []; },
@@ -62,11 +63,10 @@ function node(tag) {
 const modal   = node("div");
 const input   = node("input");
 const anchors = [
-  "[data-search-input]", "[data-search-idle]",
+  "[data-search-input]", "[data-search-status]",
   '[data-search-section="future"]', '[data-search-section="past"]',
   '[data-search-items="future"]', '[data-search-items="past"]',
-  '[data-search-empty="future"]', '[data-search-empty="past"]',
-  "[data-search-past-status]", ".agenda-search",
+  ".agenda-search",
 ];
 anchors.forEach((sel) => { modal.byselector[sel] = node("div"); });
 modal.byselector["[data-search-input]"] = input;
@@ -171,6 +171,7 @@ function typeQuery(q) {
 
   await typeQuery("dentist");
   const noMatchRows = futureList.children.length;
+  const noMatchStatus = modal.byselector["[data-search-status]"].textContent;
   const noMatchHidden = futureSec.classList.contains("hidden");
 
   // Unhide the duplicate and the second row is back — proof the filter
@@ -185,6 +186,7 @@ function typeQuery(q) {
     hits,
     future_section_shown: shown,
     no_match_rows:        noMatchRows,
+    no_match_status:      noMatchStatus,
     no_match_section_hidden: noMatchHidden,
     unhidden_names:       unhidden,
   }));

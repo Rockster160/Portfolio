@@ -17,11 +17,11 @@ RSpec.describe "Agenda search modal (JS-side)" do
   end
 
   it "puts the next occurrence on the row, not the rule's anchor year" do
-    expect(result[:hits].first[:lines].first).to eq("Wed, Oct 14, 2026 · all day")
+    expect(result[:hits].first[:lines].first).to eq("Wed, Oct 14 · All day")
   end
 
-  it "carries the schedule summary and the rest of the series" do
-    expect(result[:hits].first[:lines].last).to eq("Yearly · 1 upcoming, 1 past")
+  it "says how it repeats" do
+    expect(result[:hits].first[:lines].last).to eq("Every October 14")
   end
 
   it "marks a hit on a read-only calendar as readonly" do
@@ -48,7 +48,8 @@ RSpec.describe "Agenda search modal (JS-side)" do
     expect(result[:unhidden_names]).to eq(["Whisper Birthday", "Whisper's Birthday"])
   end
 
-  it "still says nothing when nothing matches" do
+  it "says so when nothing matches" do
+    expect(result[:no_match_status]).to eq("No matches")
     expect(result[:no_match_rows]).to eq(0)
     expect(result[:no_match_section_hidden]).to be(true)
   end

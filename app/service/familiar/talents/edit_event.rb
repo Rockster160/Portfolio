@@ -30,6 +30,8 @@ Familiar::Talents.register(
 
     { summary: "Edit #{event.name}?", resolved: { action_event_id: event.id } }
   },
+  # A meal's calories are on their Meals page. See Familiar::MealLookup.
+  guard:       ->(payload, ctx) { Familiar::MealLookup.check!(payload, ctx) },
   label:       ->(payload, ctx) {
     event = ActionEvent.find_by(id: payload[:action_event_id])
     base = event&.name || payload[:event].to_s

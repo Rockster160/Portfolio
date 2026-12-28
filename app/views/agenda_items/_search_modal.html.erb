@@ -19,34 +19,24 @@
            autocomplete="off"
            autocapitalize="off"
            spellcheck="false"
-           placeholder="Search all agendas"
-           aria-label="Search agenda items"
+           placeholder="Search all calendars"
+           aria-label="Search all calendars"
            data-search-input>
-
-    <p class="agenda-search-hint">
-      Try
-      <span class="agenda-search-hint-chip">is:overdue</span>,
-      <span class="agenda-search-hint-chip">kind:event</span>,
-      or a plain phrase.
-    </p>
 
     <div class="agenda-search-results" data-search-results>
       <section class="agenda-search-section agenda-search-future hidden" data-search-section="future">
-        <header class="agenda-search-section-head">Upcoming &amp; recent</header>
+        <header class="agenda-search-section-head">Upcoming</header>
         <div class="agenda-search-items" data-search-items="future"></div>
-        <p class="agenda-search-empty hidden" data-search-empty="future">No matches in your visible window.</p>
       </section>
 
       <section class="agenda-search-section agenda-search-past hidden" data-search-section="past">
         <header class="agenda-search-section-head">
-          Older
-          <span class="agenda-search-past-status" data-search-past-status></span>
+          Past
         </header>
         <div class="agenda-search-items" data-search-items="past"></div>
-        <p class="agenda-search-empty hidden" data-search-empty="past">No older matches.</p>
       </section>
 
-      <p class="agenda-search-idle" data-search-idle>Start typing to search.</p>
+      <p class="agenda-search-status hidden" role="status" data-search-status></p>
     </div>
 
     <div class="agenda-search-foot">

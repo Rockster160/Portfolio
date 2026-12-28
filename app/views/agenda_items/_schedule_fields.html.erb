@@ -4,22 +4,22 @@
 
 <div class="ff add-repeat-field">
   <label>Repeats</label>
-  <select class="add-freq">
+  <select class="add-freq" aria-label="Repeats">
     <option value="never">Never</option>
     <option value="daily">Daily</option>
     <option value="weekdays">Weekdays</option>
     <option value="weekly">Weekly</option>
     <option value="monthly">Monthly</option>
     <option value="yearly">Yearly</option>
-    <option value="custom">Every</option>
+    <option value="custom">Custom…</option>
   </select>
 </div>
 
 <div class="ff add-weekly hidden">
   <label>Days of week</label>
   <div class="wd-chips">
-    <% [[:mon, "M"], [:tue, "T"], [:wed, "W"], [:thu, "T"], [:fri, "F"], [:sat, "S"], [:sun, "S"]].each do |key, label| %>
-      <button type="button" class="wd-chip" data-day="<%= key %>"><%= label %></button>
+    <% Date::DAYNAMES.rotate(1).each do |day| %>
+      <button type="button" class="wd-chip" data-day="<%= day.first(3).downcase %>" aria-label="<%= day %>" aria-pressed="false"><%= day.first(2) %></button>
     <% end %>
   </div>
 </div>
@@ -29,31 +29,31 @@
   <div class="monthly-mode-options">
     <label class="monthly-mode-option">
       <input type="radio" name="<%= local_assigns[:scope_name] || 'add-monthly-mode' %>-m" class="add-monthly-mode-radio" value="day-of-month" checked>
-      <span>Day(s) of month</span>
+      <span>Days of the month</span>
     </label>
     <label class="monthly-mode-option">
       <input type="radio" name="<%= local_assigns[:scope_name] || 'add-monthly-mode' %>-m" class="add-monthly-mode-radio" value="nth-weekday">
-      <span>Nth weekday</span>
+      <span>A weekday</span>
     </label>
   </div>
   <div class="monthly-days-wrap">
     <div class="md-chips">
       <% (1..31).each do |day| %>
-        <button type="button" class="md-chip" data-day="<%= day %>"><%= day %></button>
+        <button type="button" class="md-chip" data-day="<%= day %>" aria-pressed="false"><%= day %></button>
       <% end %>
-      <button type="button" class="md-chip md-chip-last" data-day="-1">Last</button>
+      <button type="button" class="md-chip md-chip-last" data-day="-1" aria-pressed="false">Last day</button>
     </div>
   </div>
   <div class="monthly-nth-wrap hidden">
     <span>The</span>
-    <select class="add-monthly-set-pos">
+    <select class="add-monthly-set-pos" aria-label="Which one">
       <option value="1">first</option>
       <option value="2">second</option>
       <option value="3">third</option>
       <option value="4">fourth</option>
       <option value="-1">last</option>
     </select>
-    <select class="add-monthly-set-wday">
+    <select class="add-monthly-set-wday" aria-label="Weekday">
       <option value="mon">Monday</option>
       <option value="tue">Tuesday</option>
       <option value="wed">Wednesday</option>
@@ -68,8 +68,8 @@
 <div class="ff add-custom hidden">
   <label>Every</label>
   <div class="custom-inline">
-    <input type="number" class="add-interval" min="1" value="1">
-    <select class="add-unit">
+    <input type="number" class="add-interval" min="1" value="1" aria-label="How many">
+    <select class="add-unit" aria-label="Days, weeks or months">
       <option value="day">days</option>
       <option value="week">weeks</option>
       <option value="month">months</option>
@@ -87,14 +87,14 @@
     <label class="month-mode-option">
       <input type="radio" name="<%= local_assigns[:scope_name] || 'add-month-mode' %>" class="add-month-mode-radio" value="nth-weekday">
       <span>The</span>
-      <select class="add-set-pos">
+      <select class="add-set-pos" aria-label="Which one">
         <option value="1">first</option>
         <option value="2">second</option>
         <option value="3">third</option>
         <option value="4">fourth</option>
         <option value="-1">last</option>
       </select>
-      <select class="add-set-wday">
+      <select class="add-set-wday" aria-label="Weekday">
         <option value="mon">Monday</option>
         <option value="tue">Tuesday</option>
         <option value="wed">Wednesday</option>
@@ -108,14 +108,15 @@
 </div>
 
 <div class="ff add-ends-field hidden">
-  <label>Stops</label>
+  <label>Ends</label>
   <div class="ends-row">
-    <select class="add-end-mode">
+    <select class="add-end-mode" aria-label="When it stops repeating">
       <option value="never">Never</option>
-      <option value="until">On date</option>
-      <option value="count">After N occurrences</option>
+      <option value="until">On a day</option>
+      <option value="count">After a number of times</option>
     </select>
-    <input type="date" class="add-until hidden">
-    <input type="number" class="add-count hidden" min="1" value="10" placeholder="N">
+    <input type="date" class="add-until hidden" aria-label="Last day">
+    <input type="number" class="add-count hidden" min="1" value="10" aria-label="How many times">
+    <span class="add-count-unit hidden">times</span>
   </div>
 </div>

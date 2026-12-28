@@ -16,6 +16,8 @@
 // row; this file owns section grouping, sort, carry-over rule, empty
 // state, and granular DOM diff against the previous render.
 
+import { lastDayOf, laterDayWords } from "./event_words";
+
 (function () {
   if (typeof window === "undefined") return;
 
@@ -324,7 +326,7 @@
       if (!date) return;
       const preview = section.classList.contains("section-tomorrow");
       const dayItems = itemsForDate(sectionItems, date);
-      paintDaySection(section, dayItems, { preview: preview });
+      paintDaySection(section, dayItems, { preview, date });
     });
   }
 
@@ -355,8 +357,23 @@
     const container = section.querySelector(".agenda-items[data-section]");
     if (!container) return;
     diffItems(container, items, opts);
+    showLaterDays(container, items, opts.date);
     const emptyHint = section.querySelector(".agenda-section-empty");
     if (emptyHint) emptyHint.classList.toggle("hidden", items.length > 0);
+  }
+
+  // One that began on an earlier day says when it's over, not when it started.
+  function showLaterDays(container, items, date) {
+    items.forEach((item) => {
+      const words = !item.marker && laterDayWords(item, date);
+      if (!words) return;
+      const row = container.querySelector(`.agenda-item[data-item-id="${cssEscape(String(item.id))}"]`);
+      const time = row?.querySelector(".agenda-item-time");
+      if (!time) return;
+      time.setAttribute("data-format", "words");
+      time.setAttribute("data-words", words);
+      window.__hydrateAgendaTimeNode?.(time);
+    });
   }
 
   // Granular DOM diff: keep matching rows by mutating fields in place
@@ -459,7 +476,8 @@
       const endISO = epochToISO(Number(endEpoch) - 1);
       return dateISO >= startISO && dateISO <= endISO;
     }
-    return epochToISO(item.start_at) === dateISO;
+    if (item.marker) return epochToISO(item.start_at) === dateISO;
+    return epochToISO(item.start_at) <= dateISO && dateISO <= lastDayOf(item);
   }
 
   function sortByStart(a, b) {

@@ -50,6 +50,13 @@ RSpec.describe "schedule_reminder talent" do
       expect(chip).to be_present
     end
 
+    it "says how long until it fires, so the reply needs no clock arithmetic" do
+      freeze_time
+      result = create!(text: "get Chicken Crackers", at: 7.hours.from_now.in_time_zone(user.timezone).iso8601)
+
+      expect(result[:fires_in]).to eq("7 hours")
+    end
+
     # The detail line is parsed as `key: value`; a clock time's colon must not split.
     it "leaves the clock time in the chip's detail alone" do
       at = Time.current.in_time_zone(user.timezone).change(hour: 12, min: 30).advance(days: 1)
