@@ -1456,6 +1456,12 @@ import { hasKeyboard } from "../support/keyboard";
       const mobile = isMobileMonthView();
       const bannerHeight = mobile ? 18 : 17;
       const bannerGap = 2;
+      // A phone's weeks are all one height, so banners past the bottom go into the "N more" count,
+      // which keeps its own line. Anywhere else the week grows to hold them.
+      const rowHeight = row.getBoundingClientRect().height;
+      const lanesThatFit = mobile && rowHeight > 0
+        ? Math.max(1, Math.floor((rowHeight - reservedTop - OVERFLOW_LINE_PX - 6) / (bannerHeight + bannerGap)))
+        : lanes.length;
 
       candidates.forEach((c) => {
         const startCol = (new Date(c.segStart + "T12:00:00").getTime() - new Date(rowStart + "T12:00:00").getTime()) / (24 * 3600 * 1000);
@@ -1467,13 +1473,22 @@ import { hasKeyboard } from "../support/keyboard";
         node.style.width = `calc(${span * pct}% - 4px)`;
         node.style.top = `${reservedTop + c.lane * (bannerHeight + bannerGap)}px`;
         node.style.height = `${bannerHeight}px`;
+        node.dataset.fromCol = startCol;
+        node.dataset.untilCol = startCol + span - 1;
+        node.classList.toggle("is-clipped", c.lane >= lanesThatFit);
         layer.appendChild(node);
       });
 
       // Items get pushed down by the LAYOUT height, not the rendered
       // banner height — keep in sync with bannerHeight + bannerGap so
-      // banners and items never collide.
-      row.style.setProperty("--cal-banner-rows", lanes.length);
+      // banners and items never collide. Each day makes room only for the
+      // banners over it, so one busy day doesn't cost the whole week.
+      cells.forEach((cell) => {
+        const iso = cell.dataset.date;
+        const over = candidates.filter((c) => compareISO(c.segStart, iso) <= 0 && compareISO(c.segEnd, iso) >= 0);
+        const rowsOver = Math.max(0, ...over.map((c) => c.lane + 1));
+        cell.style.setProperty("--cal-banner-rows", Math.min(rowsOver, lanesThatFit));
+      });
       row.style.setProperty("--cal-banner-row-h", `${bannerHeight + bannerGap}px`);
     });
   }
@@ -1501,6 +1516,7 @@ import { hasKeyboard } from "../support/keyboard";
 
   function recountMonthOverflow(root) {
     const cells = $$(".cal-month-cell", root).map((cell) => ({
+      cell,
       container: cell.querySelector("[data-items-container]"),
       overflow: cell.querySelector(".cal-month-overflow"),
     })).filter((cell) => cell.container && cell.overflow);
@@ -1509,20 +1525,28 @@ import { hasKeyboard } from "../support/keyboard";
       container.querySelectorAll(".is-clipped").forEach((it) => it.classList.remove("is-clipped"));
     });
 
-    const counted = cells.map(({ container, overflow }) => {
+    const counted = cells.map(({ cell, container, overflow }) => {
+      const row = cell.closest(".cal-month-row");
+      const col = $$(".cal-month-cell", row).indexOf(cell);
+      const banners = $$(".cal-month-banner.is-clipped:not(.hidden-by-filter)", row).filter((banner) => (
+        Number(banner.dataset.fromCol) <= col && col <= Number(banner.dataset.untilCol)
+      )).length;
       const items = Array.from(container.children).filter((c) => !c.classList.contains("hidden-by-filter"));
       const bottom = container.getBoundingClientRect().bottom + 0.5;
       const bottoms = items.map((it) => it.getBoundingClientRect().bottom);
-      if (!bottoms.some((b) => b > bottom)) return { overflow, clipped: [] };
-      const clipped = items.filter((_it, i) => bottoms[i] > bottom - OVERFLOW_LINE_PX);
-      return { overflow, clipped };
+      // The line is out of the layout until something is hidden, unless a banner already is.
+      const lineShown = !overflow.classList.contains("hidden");
+      const limit = bottom + (lineShown ? overflow.getBoundingClientRect().height : 0);
+      if (!banners && !bottoms.some((b) => b > limit)) return { overflow, clipped: [], hiddenCount: 0 };
+      const clipped = items.filter((_it, i) => bottoms[i] > limit - OVERFLOW_LINE_PX);
+      return { overflow, clipped, hiddenCount: clipped.length + banners };
     });
 
-    counted.forEach(({ overflow, clipped }) => {
+    counted.forEach(({ overflow, clipped, hiddenCount }) => {
       clipped.forEach((it) => it.classList.add("is-clipped"));
-      const text = clipped.length > 0 ? `${clipped.length} more` : "";
+      const text = hiddenCount > 0 ? `${hiddenCount} more` : "";
       if (overflow.textContent !== text) overflow.textContent = text;
-      overflow.classList.toggle("hidden", clipped.length === 0);
+      overflow.classList.toggle("hidden", hiddenCount === 0);
     });
   }
 
@@ -2634,7 +2658,10 @@ import { hasKeyboard } from "../support/keyboard";
     node.setAttribute("data-open-details", "");
     node.style.setProperty("--agenda-color", d.agendaColor || "#888");
     window.AgendaInk?.paint(node, d.inks);
-    node.textContent = d.name || "";
+    const name = document.createElement("span");
+    name.className = "cal-week-allday-name";
+    name.textContent = d.name || "";
+    node.appendChild(name);
     window.AgendaAttendance?.patch(node, { attendees: d.attendees });
     return { node, startDate: formatDateISO(start), endDate: formatDateISO(end) };
   }
@@ -2870,10 +2897,14 @@ import { hasKeyboard } from "../support/keyboard";
     grid.scrollTop = atStart ? fromRow * px : topHour * px;
   }
 
-  // Puts the start of the shown hours just under the sticky header and all-day band.
-  function scrollWeekToShownHours(root) {
+  // Puts the start of the shown hours just under the sticky header and all-day band. On a phone
+  // the days are wider than the screen, so it also brings `dateISO` to the left edge.
+  function scrollWeekToShownHours(root, dateISO=root.dataset.currentDate) {
     const grid = $(".cal-week-grid", root);
     if (!grid) return;
+    const column = $(`.cal-week-column[data-date="${dateISO}"]`, grid);
+    const gutter = $(".cal-week-hours", grid)?.offsetWidth || 0;
+    if (column) grid.scrollLeft = column.offsetLeft - gutter;
     grid.scrollTop = Number(grid.dataset.shownFromRow || 0) * weekPxPerHour(grid);
   }
 
@@ -3514,10 +3545,9 @@ import { hasKeyboard } from "../support/keyboard";
     };
     const pickDominantBlock = () => {
       const gridRect = grid.getBoundingClientRect();
-      const weekdaysH = grid.querySelector(".cal-month-weekdays")?.getBoundingClientRect().height || 32;
-      // Probe a few px below the weekday header — that's the visual
-      // "what month am I reading" point.
-      const probeY = gridRect.top + weekdaysH + 4;
+      // The month across the middle of the screen, which is the one filling most of it. A line
+      // near the top would keep naming a month with only its last week still showing.
+      const probeY = gridRect.top + gridRect.height / 2;
       const allBlocks = $$("[data-month-block]", stack);
       // The block whose vertical range [top, bottom] contains the
       // probe line is the dominant one. Exactly one block will match
@@ -4469,7 +4499,7 @@ import { hasKeyboard } from "../support/keyboard";
       }
       updateStickyOffsets(root);
       buildWeekBlocks(root);
-      scrollWeekToShownHours(root);
+      scrollWeekToShownHours(root, target);
       updateTodayBtnState(root, dayStart);
       return;
     }

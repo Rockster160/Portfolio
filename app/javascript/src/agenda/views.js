@@ -90,14 +90,19 @@
   const SCROLLERS = ".agenda-list-scroll, .cal-week-grid, .cal-month-grid";
 
   function keepPlace(pane) {
-    pane.querySelectorAll(SCROLLERS).forEach((el) => { el.dataset.keptScroll = el.scrollTop; });
+    pane.querySelectorAll(SCROLLERS).forEach((el) => {
+      el.dataset.keptScroll = el.scrollTop;
+      el.dataset.keptScrollLeft = el.scrollLeft;
+    });
   }
 
   function restorePlace(pane) {
     pane.querySelectorAll(SCROLLERS).forEach((el) => {
       if (el.dataset.keptScroll === undefined) return;
       el.scrollTop = Number(el.dataset.keptScroll);
+      el.scrollLeft = Number(el.dataset.keptScrollLeft);
       delete el.dataset.keptScroll;
+      delete el.dataset.keptScrollLeft;
     });
   }
 

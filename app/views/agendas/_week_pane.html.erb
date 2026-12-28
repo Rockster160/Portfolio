@@ -93,6 +93,12 @@
             <% end %>
           </div>
         <% end %>
+        <%# Gutter chip showing the current wall-clock time, positioned at
+            the same Y as the now-line so the user has a precise readout
+            on the left next to the hour ladder. %>
+        <div class="cal-week-now-chip hidden" aria-hidden="true">
+          <span class="cal-week-now-time"></span>
+        </div>
       </div>
       <% (0..6).each do |offset| %>
         <% day = week_start + offset.days %>
@@ -117,12 +123,6 @@
       <div class="cal-week-now-line hidden" aria-hidden="true">
         <span class="cal-week-now-dot"></span>
         <span class="cal-week-now-bar"></span>
-      </div>
-      <%# Gutter chip showing the current wall-clock time, positioned at
-          the same Y as the now-line so the user has a precise readout
-          on the left next to the hour ladder. %>
-      <div class="cal-week-now-chip hidden" aria-hidden="true">
-        <span class="cal-week-now-time"></span>
       </div>
     </div>
 

@@ -43,6 +43,8 @@ body.agenda-cal-body {
 .agenda-cal-page,
 .agenda-list-pane {
   --cal-chrome:      #{rgba($blue-l20, 0.96)};
+  // The same with nothing showing through, for a strip other text passes under.
+  --cal-chrome-solid: #{$blue-l20};
   --cal-line:        rgba(28, 42, 58, 0.1);
   --cal-line-strong: rgba(28, 42, 58, 0.18);
   --cal-tint:        rgba(28, 42, 58, 0.03);
@@ -57,6 +59,7 @@ body.agenda-cal-body {
 html.dark-mode .agenda-cal-page,
 html.dark-mode .agenda-list-pane {
   --cal-chrome:      rgba(8, 16, 32, 0.96);
+  --cal-chrome-solid: rgb(8, 16, 32);
   --cal-line:        rgba(255, 255, 255, 0.07);
   --cal-line-strong: rgba(255, 255, 255, 0.12);
   --cal-tint:        rgba(255, 255, 255, 0.03);
@@ -477,8 +480,8 @@ body.agenda-app-body {
   font-size: 11px !important;
   font-weight: 600 !important;
   line-height: 17px;
-  display: flex;
-  align-items: center;
+  // A block, since a flex box cuts a long name off mid-letter instead of ending it with "…".
+  display: block;
   cursor: pointer;
   pointer-events: auto;
   overflow: hidden;
@@ -596,13 +599,16 @@ body.agenda-app-body {
 
 // Pushed past the cell's bottom by the "N more" line. Hidden rather than
 // removed so the next count measures the same layout.
-.cal-month-item.is-clipped {
+.cal-month-item.is-clipped,
+.cal-month-banner.is-clipped {
   visibility: hidden;
 }
 
 // .cal-month-item is a <button> — fully reset the global cascade from
 // components/forms.scss so it reads as a calendar pill, not a button.
 .cal-month-item {
+  // Keeps its full height in a full day, so what doesn't fit goes to the "N more" line.
+  flex: 0 0 auto;
   padding: 1px 5px !important;
   margin: 0 !important;
   background: transparent !important;
@@ -931,6 +937,12 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   }
 }
 
+.cal-week-allday-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .cal-week-body {
   // 8-column grid: gutter + 7 days as direct children. No overflow —
   // scrolling is owned by `.cal-week-grid`, which lets header + allday
@@ -942,6 +954,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
 }
 
 .cal-week-hours {
+  position: relative;
   // Lives in grid column 1 (gutter slot). `display: block` so children
   // stack at their natural 56px height instead of flex-shrinking.
   display: block;
@@ -1754,7 +1767,8 @@ body.cal-event-drag-blocked * {
 .cal-week-now-chip {
   position: absolute;
   left: 0;
-  width: $cal-week-gutter;
+  width: 100%;
+  box-sizing: border-box;
   height: 14px;
   margin-top: -7px; // center vertically on the now Y
   display: flex;
@@ -1824,7 +1838,7 @@ body.cal-event-drag-blocked * {
     }
 
     .cal-month-weekdays {
-      background: var(--cal-chrome);
+      background: var(--cal-chrome-solid);
       border-bottom: 1px solid var(--cal-line);
     }
     .cal-month-weekday-head {
@@ -1872,7 +1886,7 @@ body.cal-event-drag-blocked * {
     // day-num band height regardless of whether the cell carries an
     // optional month label.
     .cal-month-cell {
-      padding: 6px 2px 6px;
+      padding: 6px 2px 2px;
       gap: 0;
 
       & + .cal-month-cell { border-left: 0; }
@@ -1904,23 +1918,18 @@ body.cal-event-drag-blocked * {
       }
     }
 
-    // Stack the optional month-label above the day number, with a
-    // fixed min-height tall enough to hold BOTH (label + 26px circle +
-    // 1px gap = ~40px). `justify-content: flex-end` anchors the
-    // day-num to the bottom of the cell-head box, so cells WITH a
-    // label and cells WITHOUT one still render their day-num at the
-    // same Y position — the label just appears above. Without the
-    // tall min-height, cells with a label grew the cell-head past the
-    // shared height, dropping their day-num a few px lower than
-    // sibling cells in the same row.
+    // The day number sits at the bottom of its band, so in the week a month opens, where the
+    // band is tall enough for the month's name above it, every day's number still lines up.
+    // The other weeks have no name to fit and leave that room to their events.
     .cal-month-cell-head {
       flex-direction: column;
       align-items: center;
       justify-content: flex-end;
       gap: 1px;
-      min-height: 40px;
+      min-height: 27px;
       margin-bottom: 4px;
     }
+    .cal-month-row.has-month-start .cal-month-cell-head { min-height: 40px; }
     .cal-month-cell-month-label {
       font-size: 13px;
       font-weight: 600;
@@ -1986,16 +1995,27 @@ body.cal-event-drag-blocked * {
       background: color-mix(in srgb, var(--agenda-color, #888) 28%, transparent) !important;
       @include ink-on-tint;
       border-radius: 4px !important;
-      height: 16px;
-      line-height: 16px;
+      height: 18px;
+      line-height: 18px;
       font-size: 10.5px !important;
       padding: 0 6px !important;
     }
 
+    // Touch browsers hand a tap to the nearest thing that looks tappable, which would be the
+    // event above this small line, so it looks tappable itself and reaches past its text.
     .cal-month-overflow {
+      position: relative;
+      z-index: 1;
+      cursor: pointer;
       text-align: center;
       font-size: 10px;
       padding: 0;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -3px -2px -8px;
+      }
     }
 
     // Toolbar on phone: bigger title (set live by JS to whichever month
@@ -2022,7 +2042,52 @@ body.cal-event-drag-blocked * {
     padding: 4px 2px;
 
     .cal-week-header-dow      { font-size: 10px; letter-spacing: 0.04em; }
-    .cal-week-header-day-num  { font-size: 13px; width: 22px; height: 22px; }
+    .cal-week-header-day-num  { font-size: 17px; width: 28px; height: 28px; }
+  }
+
+  // Seven days across a phone leave no room to read an event, so each day gets about a third of
+  // the screen and the week swipes sideways, stopping on whole days. The part of a fourth day
+  // showing at the edge is what says there are more.
+  .cal-week-grid {
+    --cal-week-day-w: calc((100vw - 44px) / 3.25);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: 44px;
+  }
+  .cal-week-header,
+  .cal-week-allday,
+  .cal-week-body {
+    width: calc(44px + 7 * var(--cal-week-day-w));
+  }
+  .cal-week-column { scroll-snap-align: start; }
+
+  // The hours stay at the left while the days pass under them. The all-day band can't scroll on
+  // its own here, since that would take its label along with the days.
+  .cal-week-allday {
+    max-height: none;
+    overflow: visible;
+  }
+  .cal-week-header-gutter,
+  .cal-week-allday-gutter,
+  .cal-week-hours {
+    position: sticky;
+    left: 0;
+    z-index: 8;
+    background: var(--cal-chrome-solid);
+  }
+  .cal-week-allday-gutter {
+    opacity: 1;
+    font-size: 9px;
+    letter-spacing: 0;
+    color: color-mix(in srgb, currentColor 60%, transparent);
+  }
+  // A long event's name stays beside the hours for as long as the event is on screen. `clip`
+  // because `hidden` would make the chip the scroll area the name sticks to.
+  .cal-week-allday-chip { overflow: clip; }
+  .cal-week-allday-name {
+    position: sticky;
+    left: 50px;
   }
 }
 
