@@ -107,8 +107,6 @@ export function createPeoplePicker(options) {
       item.classList.toggle("is-at", index === at);
       item.append(element("span", "people-picker-name", row.label));
       if (row.detail) item.append(element("span", "people-picker-detail", row.detail));
-      // Before the box loses focus, which closes the list.
-      item.addEventListener("pointerdown", (event) => event.preventDefault());
       item.addEventListener("click", (event) => {
         event.stopPropagation();
         pick(row.person);
@@ -119,6 +117,10 @@ export function createPeoplePicker(options) {
     list.classList.toggle("hidden", !open || rows.length === 0);
   }
 
+  // Keeps the box focused through a press on the list: losing focus hides the list, and the
+  // click then lands on nothing. It has to be mousedown, since iOS moves focus on it even when
+  // pointerdown was prevented.
+  list.addEventListener("mousedown", (event) => event.preventDefault());
   input.addEventListener("input", () => { at = 0; draw(); });
   input.addEventListener("focus", draw);
   input.addEventListener("blur", () => list.classList.add("hidden"));
