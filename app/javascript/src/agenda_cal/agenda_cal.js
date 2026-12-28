@@ -1672,6 +1672,7 @@ import { hasKeyboard } from "../support/keyboard";
     if (!root.hasAttribute("data-cal-bound")) {
       root.setAttribute("data-cal-bound", "");
       bindWeekHandlers(root);
+      bindWeekSwipe(root);
       bindCommonHandlers();
       scheduleDayRollover(root);
       installRefreshTriggers(root);
@@ -1681,13 +1682,15 @@ import { hasKeyboard } from "../support/keyboard";
       bootAgendaStore(root);
     }
 
-    buildWeekBlocks(root);
+    const opensOn = root.dataset.currentDate;
+    if (isSwipedWeek()) renderWeekFor(root, opensOn);
+    else buildWeekBlocks(root);
     // Measured again once the layout has settled: before the stylesheet applies, the grid's
     // height and the header above the hours are stale, so the rows fit the wrong space.
     requestAnimationFrame(() => {
       updateStickyOffsets(root);
       buildWeekBlocks(root);
-      scrollWeekToShownHours(root);
+      scrollWeekToShownHours(root, opensOn);
     });
   }
 
@@ -2295,7 +2298,14 @@ import { hasKeyboard } from "../support/keyboard";
     // The all-day band goes first: its height is part of what the hour rows are fitted under,
     // and the rows' height is what places every timed event.
     layoutAllDayChips(alldaySpecs, alldayCells, alldayWrap);
-    fitWeekRows(root, timedSegs.map(({ bounds }) => bounds));
+    fitAllDayBand(root);
+    // A swiped week's hours are fitted to the days it opened on, so they hold still as others
+    // come in.
+    const opened = grid.dataset.openedOn;
+    const fitted = isSwipedWeek()
+      ? timedSegs.filter(({ seg }) => opened && seg.dateISO >= opened && seg.dateISO < addDaysISO(opened, SWIPED_DAYS_IN_VIEW))
+      : timedSegs;
+    fitWeekRows(root, fitted.map(({ bounds }) => bounds));
     const pxPerMin = weekPxPerMin(grid);
 
     updateStickyOffsets(root);
@@ -2729,6 +2739,10 @@ import { hasKeyboard } from "../support/keyboard";
     });
   }
 
+  const ALL_DAY_ROW_PX = 20;
+  const ALL_DAY_GAP_PX = 2;
+  function allDayBandHeight(rows) { return 4 + rows * (ALL_DAY_ROW_PX + ALL_DAY_GAP_PX); }
+
   function layoutAllDayChips(specs, alldayCells, alldayWrap) {
     if (!alldayWrap) return;
     if (specs.length === 0) {
@@ -2754,8 +2768,8 @@ import { hasKeyboard } from "../support/keyboard";
     });
 
     const wrapRect = alldayWrap.getBoundingClientRect();
-    const rowHeight = 20;
-    const rowGap = 2;
+    const rowHeight = ALL_DAY_ROW_PX;
+    const rowGap = ALL_DAY_GAP_PX;
     // Per-side inset bites px out of each chip's column-edge so two
     // back-to-back chips (one ending Mon, the next starting Tue) show
     // a visible gap instead of merging into one continuous blue bar.
@@ -2798,9 +2812,13 @@ import { hasKeyboard } from "../support/keyboard";
       s.node.style.width = `${right - left - (sideInset * 2)}px`;
       s.node.style.top = `${2 + s.row * (rowHeight + rowGap)}px`;
       s.node.style.height = `${rowHeight - 2}px`;
+      s.node.dataset.fromDay = segStart;
+      s.node.dataset.untilDay = segEnd;
+      s.node.dataset.row = s.row;
       alldayWrap.appendChild(s.node);
     });
-    alldayWrap.parentElement.style.minHeight = `${4 + rows.length * (rowHeight + rowGap)}px`;
+    alldayWrap.style.height = "";
+    alldayWrap.parentElement.style.minHeight = `${allDayBandHeight(rows.length)}px`;
   }
 
   // ---- current-time line + gutter chip ----
@@ -2882,12 +2900,20 @@ import { hasKeyboard } from "../support/keyboard";
       if (endMin !== null) untilRow = Math.max(untilRow, Math.ceil(endMin / 60));
     });
 
+    // Past the days it opened on, a swiped week keeps the hours it has.
+    const swipes = isSwipedWeek();
+    if (swipes && !grid.dataset.openedOn && grid.dataset.pxPerHour) return;
+
     const oldPx = weekPxPerHour(grid);
     const oldFromRow = Number(grid.dataset.shownFromRow);
     const atStart = Math.abs(grid.scrollTop - oldFromRow * oldPx) < 2;
     const topHour = grid.scrollTop / oldPx;
 
-    const space = grid.clientHeight - body.offsetTop;
+    // The all-day band changes height as days are swiped past, which must not resize the hours.
+    const above = swipes
+      ? $(".cal-week-header", root).offsetHeight + allDayBandHeight(1)
+      : body.offsetTop;
+    const space = grid.clientHeight - above;
     const px = Math.max(weekMinPxPerHour(grid), Math.floor(space / (untilRow - fromRow)));
     grid.dataset.shownFromRow = fromRow;
     grid.dataset.shownUntilRow = untilRow;
@@ -2902,9 +2928,7 @@ import { hasKeyboard } from "../support/keyboard";
   function scrollWeekToShownHours(root, dateISO=root.dataset.currentDate) {
     const grid = $(".cal-week-grid", root);
     if (!grid) return;
-    const column = $(`.cal-week-column[data-date="${dateISO}"]`, grid);
-    const gutter = $(".cal-week-hours", grid)?.offsetWidth || 0;
-    if (column) grid.scrollLeft = column.offsetLeft - gutter;
+    scrollWeekToDay(root, dateISO);
     grid.scrollTop = Number(grid.dataset.shownFromRow || 0) * weekPxPerHour(grid);
   }
 
@@ -3008,14 +3032,141 @@ import { hasKeyboard } from "../support/keyboard";
     window.location.assign(url.href);
   }
 
+  // ---- a phone's week, which swipes on without end ----
+  // Two weeks are loaded either side of the day at the left edge. Once a swipe settles a week or
+  // more from the middle, the loaded days move along so that day is the middle again. The columns
+  // keep their places and only their dates change, so nothing on screen moves.
+  const SWIPED_DAYS_BEFORE = 14;
+  const SWIPED_DAYS = 35;
+  const SWIPED_DAYS_IN_VIEW = 3;
+  const SWIPE_SETTLED_MS = 140;
+
+  function isSwipedWeek() {
+    return !!window.matchMedia?.("(max-width: 600px)").matches;
+  }
+
+  function setWeekDayCount(root, count) {
+    const grid = $(".cal-week-grid", root);
+    [".cal-week-header-day", ".cal-week-allday-cell", ".cal-week-column"].forEach((selector) => {
+      const days = $$(selector, grid);
+      days.slice(count).forEach((day) => day.remove());
+      for (let i = days.length; i < count; i++) {
+        const day = days[0].cloneNode(true);
+        day.querySelectorAll(".cal-week-event, .cal-week-hidden-mark").forEach((el) => el.remove());
+        $$(selector, grid).pop().after(day);
+      }
+    });
+    grid.style.setProperty("--cal-week-days", count);
+  }
+
+  function weekGutterWidth(grid) { return $(".cal-week-hours", grid)?.offsetWidth || 0; }
+
+  function scrollWeekToDay(root, dateISO) {
+    const grid = $(".cal-week-grid", root);
+    const column = $(`.cal-week-column[data-date="${dateISO}"]`, grid);
+    if (!column) return;
+    const from = column.getBoundingClientRect().left - grid.getBoundingClientRect().left;
+    grid.scrollLeft += from - weekGutterWidth(grid);
+  }
+
+  // The day at the left edge, beside the hours.
+  function leadingWeekDay(grid) {
+    const columns = $$(".cal-week-column", grid);
+    const width = columns[0]?.getBoundingClientRect().width;
+    if (!width) return null;
+    const index = Math.min(columns.length - 1, Math.max(0, Math.round(grid.scrollLeft / width)));
+    return columns[index].dataset.date;
+  }
+
+  function isSwipedDayInView(root, dateISO) {
+    const first = root.dataset.leadingDay;
+    return !!first && dateISO >= first && dateISO < addDaysISO(first, SWIPED_DAYS_IN_VIEW);
+  }
+
+  // Everything around the days that names where they are: the title, the arrows, Today, and the
+  // day carried to another view.
+  function showSwipedDay(root, dateISO) {
+    const grid = $(".cal-week-grid", root);
+    const dayStart = Number(grid.dataset.dayStartHour) || 3;
+    const todayISO = logicalDateISO(new Date(), dayStart);
+    root.dataset.leadingDay = dateISO;
+    root.dataset.currentDate = isSwipedDayInView(root, todayISO) ? todayISO : dateISO;
+
+    const titleEl = $(".cal-toolbar-title", root);
+    const middle = parseISODate(addDaysISO(dateISO, 1));
+    if (titleEl) titleEl.textContent = middle.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const prevLink = $(".cal-toolbar-nav a.prev", root);
+    const nextLink = $(".cal-toolbar-nav a.next", root);
+    if (prevLink) prevLink.href = `${weekPath()}?date=${addDaysISO(dateISO, -7)}`;
+    if (nextLink) nextLink.href = `${weekPath()}?date=${addDaysISO(dateISO, 7)}`;
+    updateTodayBtnState(root, dayStart);
+    fitAllDayBand(root);
+  }
+
+  // The all-day band is as tall as the days on screen need, not every day loaded.
+  function fitAllDayBand(root) {
+    const wrap = $(".cal-week-allday-cells", root);
+    const first = root.dataset.leadingDay;
+    if (!wrap || !first || !isSwipedWeek()) return;
+    const last = addDaysISO(first, SWIPED_DAYS_IN_VIEW);
+    const rows = $$(".cal-week-allday-chip", wrap).filter((chip) => (
+      chip.dataset.fromDay <= last && chip.dataset.untilDay >= first
+    )).map((chip) => Number(chip.dataset.row) + 1);
+    wrap.parentElement.style.minHeight = "";
+    wrap.style.height = `${allDayBandHeight(Math.max(1, ...rows))}px`;
+    updateStickyOffsets(root);
+  }
+
+  function bindWeekSwipe(root) {
+    const grid = $(".cal-week-grid", root);
+    let touching = false;
+    let settle = null;
+
+    const settled = () => {
+      if (touching || root.hidden || !isSwipedWeek()) return;
+      const leading = leadingWeekDay(grid);
+      if (!leading) return;
+      const middle = addDaysISO(grid.dataset.weekStart, SWIPED_DAYS_BEFORE);
+      if (leading > addDaysISO(middle, -7) && leading < addDaysISO(middle, 7)) return;
+      renderWeekFor(root, leading, { keepHours: true });
+    };
+    const waitToSettle = () => {
+      clearTimeout(settle);
+      settle = setTimeout(settled, SWIPE_SETTLED_MS);
+    };
+    grid.addEventListener("scroll", () => {
+      if (root.hidden || !isSwipedWeek()) return;
+      const leading = leadingWeekDay(grid);
+      if (leading && leading !== root.dataset.leadingDay) showSwipedDay(root, leading);
+      waitToSettle();
+    }, { passive: true });
+    grid.addEventListener("touchstart", () => { touching = true; }, { passive: true });
+    ["touchend", "touchcancel"].forEach((name) => {
+      grid.addEventListener(name, (e) => {
+        touching = e.touches.length > 0;
+        waitToSettle();
+      }, { passive: true });
+    });
+
+    // Turning the phone, or resizing a window, past the width where the week swipes.
+    window.matchMedia?.("(max-width: 600px)").addEventListener?.("change", () => {
+      if (!root.hidden) renderWeekFor(root, root.dataset.currentDate);
+    });
+  }
+
   // Re-render the week view for the visible window that contains
   // `dateISO`. Updates per-day data attributes, the toolbar title, the
   // current-time markers, and finally repaints events from the store.
-  function renderWeekFor(root, dateISO) {
+  // `keepHours` is for moving the loaded days along under a swipe: the hours on screen stay put.
+  function renderWeekFor(root, dateISO, { keepHours = false } = {}) {
     const grid = $(".cal-week-grid", root);
     if (!grid) return;
-    const weekStartISO = mondayOf(dateISO);
-    const weekEndISO = addDaysISO(weekStartISO, 6);
+    const swipes = isSwipedWeek();
+    setWeekDayCount(root, swipes ? SWIPED_DAYS : 7);
+    const weekStartISO = swipes ? addDaysISO(dateISO, -SWIPED_DAYS_BEFORE) : mondayOf(dateISO);
+    const weekEndISO = addDaysISO(weekStartISO, swipes ? SWIPED_DAYS - 1 : 6);
+    if (swipes && !keepHours) grid.dataset.openedOn = dateISO;
+    else delete grid.dataset.openedOn;
     grid.dataset.weekStart = weekStartISO;
     grid.dataset.weekEnd = weekEndISO;
     root.dataset.weekStart = weekStartISO;
@@ -3038,7 +3189,7 @@ import { hasKeyboard } from "../support/keyboard";
       const d = addDaysISO(weekStartISO, idx);
       cell.dataset.date = d;
       cell.classList.toggle("is-today", d === todayISO);
-      cell.classList.toggle("other-month", d.slice(0, 7) !== focusMonth);
+      cell.classList.toggle("other-month", !swipes && d.slice(0, 7) !== focusMonth);
       const dow = cell.querySelector(".cal-week-header-dow");
       const num = cell.querySelector(".cal-week-header-day-num");
       const dt = parseISODate(d);
@@ -3078,8 +3229,12 @@ import { hasKeyboard } from "../support/keyboard";
     if (prevLink) prevLink.href = `${weekPath()}?date=${addDaysISO(weekStartISO, -7)}`;
     if (nextLink) nextLink.href = `${weekPath()}?date=${addDaysISO(weekStartISO, 7)}`;
 
+    if (swipes) {
+      scrollWeekToDay(root, dateISO);
+      showSwipedDay(root, dateISO);
+    }
     buildWeekBlocks(root);
-    scrollWeekToShownHours(root);
+    if (!keepHours) scrollWeekToShownHours(root, dateISO);
     updateNowLine(root);
     // After an in-page jump (prev/next/Today), update the Today-pill
     // state + the anchored flag so a future midnight rollover behaves as
@@ -4348,6 +4503,7 @@ import { hasKeyboard } from "../support/keyboard";
     const today = logicalDateISO(new Date(), dayStart);
     if (root.classList.contains("agenda-cal-week-page")) {
       const grid = root.querySelector(".cal-week-grid");
+      if (isSwipedWeek()) return isSwipedDayInView(root, today);
       const ws = grid?.dataset?.weekStart;
       const we = grid?.dataset?.weekEnd;
       if (!ws || !we) return false;
@@ -4431,7 +4587,9 @@ import { hasKeyboard } from "../support/keyboard";
     const params = new URLSearchParams(window.location.search);
     const pinned = params.has("date") || params.has("month");
 
-    if (!pinned && !isViewingToday(root, dayStart)) {
+    // A swiped week opened on a day keeps that day at its left edge, so a new day reopens it.
+    const openedOn = root.querySelector(".cal-week-grid")?.dataset?.openedOn;
+    if (!pinned && (openedOn || !isViewingToday(root, dayStart))) {
       if (root.classList.contains("agenda-cal-week-page")) {
         renderWeekFor(root, logicalDateISO(new Date(), dayStart));
         window.__refreshAgendaCal?.();
@@ -4493,7 +4651,7 @@ import { hasKeyboard } from "../support/keyboard";
       const grid = $(".cal-week-grid", root);
       const dayStart = Number(grid?.dataset?.dayStartHour) || 3;
       const target = params.get("date") || logicalDateISO(new Date(), dayStart);
-      if (mondayOf(target) !== grid?.dataset?.weekStart) {
+      if (isSwipedWeek() || mondayOf(target) !== grid?.dataset?.weekStart) {
         renderWeekFor(root, target);
         return;
       }

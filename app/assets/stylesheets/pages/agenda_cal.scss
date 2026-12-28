@@ -2046,19 +2046,28 @@ body.cal-event-drag-blocked * {
   }
 
   // Seven days across a phone leave no room to read an event, so each day gets about a third of
-  // the screen and the week swipes sideways, stopping on whole days. The part of a fourth day
-  // showing at the edge is what says there are more.
+  // the screen and the days swipe sideways without end, stopping on whole ones. The part of a
+  // fourth day showing at the edge is what says there are more. agenda_cal.js sets how many days
+  // are loaded and corrects the scroll itself, so the browser's own anchoring stays out of it.
   .cal-week-grid {
     --cal-week-day-w: calc((100vw - 44px) / 3.25);
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scroll-padding-left: 44px;
+    overflow-anchor: none;
   }
   .cal-week-header,
   .cal-week-allday,
   .cal-week-body {
-    width: calc(44px + 7 * var(--cal-week-day-w));
+    width: calc(44px + var(--cal-week-days, 7) * var(--cal-week-day-w));
+  }
+  .cal-week-header-days,
+  .cal-week-allday-cells {
+    grid-template-columns: repeat(var(--cal-week-days, 7), minmax(0, 1fr));
+  }
+  .cal-week-body {
+    grid-template-columns: 44px repeat(var(--cal-week-days, 7), minmax(0, 1fr));
   }
   .cal-week-column { scroll-snap-align: start; }
 
@@ -2066,7 +2075,7 @@ body.cal-event-drag-blocked * {
   // its own here, since that would take its label along with the days.
   .cal-week-allday {
     max-height: none;
-    overflow: visible;
+    overflow: clip;
   }
   .cal-week-header-gutter,
   .cal-week-allday-gutter,
