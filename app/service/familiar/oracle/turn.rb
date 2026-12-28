@@ -945,6 +945,8 @@ module Familiar
       # is a repair.
       def trimmed_of_removals(body, report: true)
         body = without_briefing_claim(body, report: report)
+        body = without_briefing_setup(body)
+        body = without_briefing_form(body)
         body = without_empty_chore_note(body)
         without_leaked_reminder(body)
       end
@@ -1025,17 +1027,30 @@ module Familiar
       # The week's forecast under the briefing, after every repair has run so
       # none of them reads it as something the model said. See
       # Familiar::ForecastTable.
+      #
+      # Also under a standing reminder's turn that read the weather at home: a
+      # forecast asked for "each day" came back with two days folded into one
+      # sentence however check_weather's wording put it, and the table gives
+      # every day its own row.
       def with_forecast_table(body)
-        return body unless forecast_tabled?
+        rows = forecast_rows
+        return body if rows.blank?
         return body if body.blank? || body.strip == PLACEHOLDER
 
-        table = Familiar::ForecastTable.table(briefing_facts[:forecast], today: Familiar::Day.today(@user))
+        table = Familiar::ForecastTable.table(rows, today: Familiar::Day.today(@user))
         table ? "#{body.rstrip}\n\n#{table}" : body
       rescue StandardError => e
         Rails.logger.warn(
           "[Familiar::Oracle::Turn] forecast table failed: #{e.class}: #{e.message}",
         )
         body
+      end
+
+      def forecast_rows
+        return briefing_facts[:forecast] if forecast_tabled?
+        return nil unless self_initiated? && @home_weather
+
+        Familiar::BriefingFacts.forecast(@user, Time.current)
       end
 
       # What their own briefing spells asked to have shown under the message - a
@@ -1324,6 +1339,7 @@ module Familiar
           note_holder(acting)
           note_round_wait(acting)
           acting.each { |c| @claim_calls[c[:call_id]] = claim_keys(c) }
+          @home_weather ||= calls.any? { |c| home_weather?(c) }
 
           @prior = @seen.dup
           items  = calls.flat_map { |call| call_items(call) }
@@ -2024,6 +2040,10 @@ module Familiar
       def claim_ran
         calls = (@claim_calls || {}).reject { |id, _| @failed&.include?(id) }
         calls.values.reduce(Set.new, :merge)
+      end
+
+      def home_weather?(call)
+        call[:name].to_s == "check_weather" && call[:arguments].to_h.stringify_keys["location"].blank?
       end
 
       def claim_keys(call)
@@ -3079,6 +3099,58 @@ module Familiar
         body
       end
 
+      # A briefing sets nothing up: it is offered no talent that could, and
+      # nothing follows it. So a sentence in one saying a reminder, timer or
+      # lookout is being set, or has been, is never true, and it is the kind that
+      # matters most - they skip setting their own because they were told it was
+      # done. The whole sentence goes, since its "so it reaches you at 7" half
+      # is the same claim.
+      BRIEFING_SETUP_RX = /
+        \bi(?:(?:'|\u2019)(?:m|ll|ve)|\s+(?:am|will|have))?\s+
+        (?:just\s+|also\s+|already\s+|now\s+)?
+        (?:set(?:ting)?|add(?:ed|ing)|schedul(?:ed|ing)|put(?:ting)?|pop(?:ped|ping))\s+
+        (?:up\s+|in\s+)?(?:you\s+)?(?:an?\s+|another\s+|one\s+)?(?:\w+\s+)?
+        (?:reminders?|nudges?|timers?|lookouts?|alarms?)\b
+      /xi
+
+      def without_briefing_setup(body)
+        return body unless today_briefing?
+
+        lines = body.to_s.split("\n", -1).map { |line|
+          sentences = line.split(/(?<=[.!?])\s+/)
+          kept = sentences.grep_v(BRIEFING_SETUP_RX)
+          kept.length == sentences.length ? line : kept.join(" ")
+        }
+        lines.join("\n")
+      rescue StandardError => e
+        Rails.logger.warn("[Familiar::Oracle::Turn] briefing setup strip failed: #{e.class}: #{e.message}")
+        body
+      end
+
+      # The clock line at the top of the prompt, copied out as an opener: "Mon
+      # 2026-12-28 at 8am, Rocco." The name after it goes too, since on its own
+      # it is a fragment, and the greeting repair puts a real hello in front.
+      BRIEFING_STAMP_RX = /
+        \A\s*(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,?\s+)?\d{4}-\d{2}-\d{2}
+        (?:,?\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*[ap]m)?(?:\s+[A-Z]{2,4}T)?
+        (?:,\s*\p{Lu}\p{L}*)?\s*[.!,]?[ \t]*
+      /x
+
+      # A line that is nothing but a bold label: "**Today's on your plate:**".
+      # It turns a catch-up into a form, and the lines under it read the same
+      # without it.
+      BRIEFING_HEADING_RX = /^[ \t]*\*\*[^*\n]+(?::\*\*|\*\*:)[ \t]*\n?/
+
+      def without_briefing_form(body)
+        return body unless today_briefing?
+
+        text = body.to_s.sub(BRIEFING_STAMP_RX, "").gsub(BRIEFING_HEADING_RX, "")
+        text.gsub(/\n{3,}/, "\n\n").strip
+      rescue StandardError => e
+        Rails.logger.warn("[Familiar::Oracle::Turn] briefing form strip failed: #{e.class}: #{e.message}")
+        body
+      end
+
       # Only on a briefing that was ORDERED to greet. Familiar::TodayBriefing
       # decides that from the thread, and when it decides not to, a reply with no
       # hello is exactly right — so this must never fire on that half.
@@ -3733,7 +3805,14 @@ module Familiar
       #
       # The ID rather than the text, because `match` takes either and an id
       # cannot be fuzzy-matched onto its neighbour.
+      #
+      # Only on a turn the person started. A seeded turn has its own job, and a
+      # reminder that rang a second before it is a neighbour, not something
+      # being replied to: told it was answering one, the turn read that one back
+      # instead of doing its own.
       def answering_reminder
+        return nil if self_initiated?
+
         msg = last_companion_message
         return nil unless msg&.metadata.is_a?(Hash) && msg.metadata["source"].to_s == "reminder"
 

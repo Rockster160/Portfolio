@@ -828,8 +828,10 @@ module Familiar
       # only says where it sits and whose voice it comes out in. A Today can't
       # set anything, and the extras arrive every morning, so "remind me to"
       # in them is answered by saying it: a reminder promised or claimed here
-      # is one nothing will send.
-      custom:    "THEY ALSO ASKED FOR is what they asked their Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given. A line there asking to be reminded of something is asking for it to be said now: say the thing itself, as part of today (\"get some exercise in today\"). Nothing can be set from here and nothing follows this message, so it is never something you have set or will do later.",
+      # is one nothing will send. A condition in one ("if the week looks
+      # light") is settled here too: passed on as written, the person is asked
+      # to judge the week the briefing was meant to have read for them.
+      custom:    "THEY ALSO ASKED FOR is what they asked their Today to carry, in their own words. Do what it asks, in your voice, as part of the same message, and use what it hands you exactly as given. A line there asking to be reminded of something is asking for it to be said now: say the thing itself, as part of today (\"get some exercise in today\"). Nothing can be set from here and nothing follows this message, so it is never something you have set or will do later. A line starting with \"if\" is yours to settle from their day above: when it holds, do what it asks, and when it doesn't, leave the line out. Never hand the \"if\" back to them.",
       stash:     "Occasionally, and not most days, float the thing they stashed a while back and haven't come back to. Lightly, easy to wave off, and in the words it's written in, with how long it's been sitting. Renamed and read back without its age, an old thought arrives as a job somebody set them this morning.",
     }.freeze
 

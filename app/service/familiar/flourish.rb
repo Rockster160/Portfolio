@@ -63,6 +63,7 @@ module Familiar
       keep = significant(facts.to_s)
       out  = text.gsub(TRAILING_RX) { |clause|
         next clause if carries_something?(clause, keep)
+        next clause if answered_next?(Regexp.last_match.post_match)
 
         Rails.logger.info("[Familiar::Flourish] dropped #{clause.strip.inspect}")
         ""
@@ -71,6 +72,15 @@ module Familiar
       # flourish is a generation this has no opinion about, and punctuation on
       # its own is not a reply.
       out.match?(/[a-z]/i) ? out.strip : text
+    end
+
+    # "..., if you want to pick it up later. Or leave it, no pressure." The
+    # next sentence is the other half of the condition, and cut loose from it
+    # the "Or" has nothing to be the other choice to.
+    ANSWERED_RX = /\A[.!?]+\s+(?:or|otherwise)\b/i
+
+    def answered_next?(after)
+      after.match?(ANSWERED_RX)
     end
 
     # Counted RAW, not significant: a fifteen-word clause is carrying something

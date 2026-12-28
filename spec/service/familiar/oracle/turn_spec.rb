@@ -67,6 +67,17 @@ RSpec.describe Familiar::Oracle::Turn do
       expect(instructions_for("fine")).not_to include("answering_reminder")
     end
 
+    # Two reminders ringing in the same second: the second one's turn was told
+    # it was answering the first, and read that one back instead of its own.
+    it "is left off a turn another reminder started, which answers nothing" do
+      rang!("Check your tasks for the day.")
+      seed = seed_says("Tell them how many days are left until Memorial Day.", source: "reminder")
+
+      instructions = answer(seed, [{ text: "Sure!" }]).calls.first.instructions
+
+      expect(instructions).not_to include("Check your tasks")
+    end
+
     # The same window the talent searches, so the two agree about what counts as
     # "the one they're looking at".
     it "lets go once it is well outside the snooze window" do

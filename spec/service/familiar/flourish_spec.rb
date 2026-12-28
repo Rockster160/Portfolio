@@ -26,6 +26,15 @@ RSpec.describe Familiar::Flourish do
     end
   end
 
+  # The next sentence is the condition's other half, and without it its "Or"
+  # hangs off nothing.
+  it "keeps a condition the next sentence answers" do
+    body = "That recipe card thing is still in your ideas, if you want to pick it up later. " \
+           "Or leave it, no pressure."
+
+    expect(trim(body)).to eq(body)
+  end
+
   # The expensive direction. A clause carrying something is a clause somebody
   # wanted, and losing one is worse than leaving a flourish in.
   it "keeps a clause that is doing work", :aggregate_failures do

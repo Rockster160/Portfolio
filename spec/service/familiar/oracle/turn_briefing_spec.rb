@@ -201,6 +201,53 @@ RSpec.describe Familiar::Oracle::Turn do
     end
   end
 
+  # A briefing can't set anything, so a reminder it says it is setting never
+  # exists, and they skip setting their own on its word.
+  describe "a briefing saying it set something up" do
+    def briefed(text)
+      brief([{ text: text }], body: "Their day.", facts: { "weather" => { "low" => 27, "high" => 45 } })
+      reply.body
+    end
+
+    it "cuts the sentence and keeps the rest" do
+      said = "Morning, Eve!! Your 7pm flower bed check is on. I'm setting a reminder for 7pm " \
+             "too, so it reaches you even if you don't look at the calendar.\n\nQuiet day otherwise."
+
+      expect(briefed(said)).to eq("Morning, Eve!! Your 7pm flower bed check is on.\n\nQuiet day otherwise.")
+    end
+
+    it "leaves a reminder that already exists, said as one, alone" do
+      said = "Morning, Eve!! Your flower bed reminder rings at 7pm."
+
+      expect(briefed(said)).to eq(said)
+    end
+  end
+
+  # The clock line copied out as an opener, and a bold label on a line of its
+  # own, made a catch-up read like a form.
+  describe "a briefing that reads like a form" do
+    def briefed(text)
+      brief([{ text: text }], body: "Their day.", facts: { "weather" => { "low" => 27, "high" => 45 } })
+      reply.body
+    end
+
+    it "loses the date stamp and the heading, and keeps everything under them" do
+      said = "Mon 2026-12-28 at 8am, Rocco. Hope your morning's off to a good start.\n\n" \
+             "**Today's on your plate:**\n\n**12pm:** Chelsea's PSYT.\n\n**Jobs today:** Shower."
+      body = briefed(said)
+
+      expect(body).not_to include("2026-12-28", "Today's on your plate")
+      expect(body).to start_with("Hope your morning's off to a good start.\n\n")
+      expect(body).to include("Chelsea's PSYT.", "Shower.")
+    end
+
+    it "leaves a briefing that opened like a person alone" do
+      said = "Morning, Rocco! **12pm:** Chelsea's PSYT."
+
+      expect(briefed(said)).to eq(said)
+    end
+  end
+
   describe "a briefing written in the ordinary voice of somebody's day" do
     def briefing_turn
       message = seed_says(Familiar::TodayBriefing.seed(user), familiar_action: "today")
@@ -1304,6 +1351,44 @@ RSpec.describe Familiar::Oracle::Turn do
   # The seed asks for an empty chore list to be left out entirely: telling
   # them it is empty still makes it the subject of a sentence, and an empty
   # list has nothing in it worth one.
+  # A standing "tell them each day's weather" reminder kept folding two days
+  # into one sentence, so it gets the briefing's table under it.
+  describe "a reminder's turn that read the weather at home" do
+    let(:days) {
+      [
+        { date: Familiar::Day.today(user) + 1, high: 41, low: 26, rain: 0, sky: "Clouds", clouds: 90 },
+        { date: Familiar::Day.today(user) + 2, high: 42, low: 27, rain: 0, sky: "Clouds", clouds: 90 },
+      ]
+    }
+
+    before {
+      allow(WeatherService).to receive_messages(summary: "29°F and clear", week_days: days)
+    }
+
+    def answered(location: nil, seeded: true)
+      call = { name: :check_weather, arguments: { "location" => location }.compact }
+      rounds = [{ tool_calls: [call] }, { text: "Evening! Monday and Tuesday are dry." }]
+      said = "Look up the forecast for the coming days and tell them each day's weather."
+      seeded ? answer(seed_says(said, source: "reminder"), rounds) : run(rounds, text: said)
+      reply.body
+    end
+
+    it "puts each day on its own row under the reply" do
+      body = answered
+
+      expect(body).to start_with("Evening! Monday and Tuesday are dry.\n\n| | Home |")
+      expect(body.scan(/^\| \w+ \| ☁️ /).length).to eq(2)
+    end
+
+    it "adds nothing for another town, or on a turn they typed" do
+      moab = { "label" => "Moab", "lat" => 38.5, "lng" => -109.5 }
+      allow_any_instance_of(Familiar::TalentContext).to receive(:resolve_weather_place).and_return(moab)
+
+      expect(answered(location: "Moab")).not_to include("| Home |")
+      expect(answered(seeded: false)).not_to include("| Home |")
+    end
+  end
+
   describe "a briefing that raised chores in order to say there were none" do
     def briefing(text, jobs: [])
       brief([{ text: text }], facts: { "jobs" => jobs })
