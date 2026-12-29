@@ -152,6 +152,38 @@ async function warmShellAssets(cache, shellHtml, baseUrl) {
   return results.every(Boolean);
 }
 
+// Kept in the cache once the server says nobody is signed in, until a page comes back again. Every
+// page here opens from its kept copy, so without it a signed-out app would go on showing old
+// pages with nothing to say so.
+const SIGNED_OUT = "/agenda/__signed_out";
+
+async function noteSignedOut(cache) {
+  await cache.put(SIGNED_OUT, new Response(String(Date.now())));
+  await broadcastToClients({ kind: "signed_out" });
+}
+
+async function isSignedOut(cache) {
+  return !!(await cache.match(SIGNED_OUT));
+}
+
+// Whether the server has said so since `time`. With no connection it can't have, and the kept page
+// is worth more than a sign-in page that won't load. (`navigator.onLine` can't be asked: it says
+// online in some web apps with the network off.)
+async function saidSignedOutSince(cache, time) {
+  const said = await cache.match(SIGNED_OUT);
+  return !!said && Number(await said.text()) >= time;
+}
+
+// A page that goes to sign in, rather than a redirect, which an app's web view may follow without
+// asking the app: it signs in by itself when a page goes there.
+function signInPage(url) {
+  const back = JSON.stringify(`/login?return_to=${encodeURIComponent(url.pathname + url.search)}`);
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><title>Sign in</title><script>location.replace(${back})</script>`,
+    { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+  );
+}
+
 // Fetches one page and keeps it once every asset it names is kept too, telling open pages either
 // way. `cache: "no-store"` is critical: without it, fetch() inside a service worker still respects
 // the browser's HTTP cache, which can serve stale HTML and re-poison our cache with it. Answers
@@ -167,6 +199,7 @@ async function refreshPage(cache, path) {
       headers:     { Accept: "text/html" },
     });
     if (!r || !r.ok || r.type === "opaqueredirect") {
+      if (r?.status === 401) await noteSignedOut(cache);
       await broadcastToClients({ kind: "shell_sync_failed", path });
       return null;
     }
@@ -181,6 +214,7 @@ async function refreshPage(cache, path) {
       return null;
     }
     await cache.put(path, r);
+    await cache.delete(SIGNED_OUT);
     await broadcastToClients({ kind: "shell_synced", path });
     return html;
   } catch (e) {
@@ -293,6 +327,11 @@ async function anyCachedShell() {
   return null;
 }
 
+async function reopenPages() {
+  const pages = await self.clients.matchAll({ type: "window" });
+  await Promise.all(pages.map((page) => page.navigate(page.url).catch(() => null)));
+}
+
 async function broadcastToClients(payload) {
   const clients = await self.clients.matchAll({ includeUncontrolled: true });
   clients.forEach((c) => c.postMessage(payload));
@@ -331,6 +370,9 @@ self.addEventListener("activate", (event) => {
         );
       }
       await self.clients.claim();
+      // A page already open from before can't tell it's signed out, so it's opened again, which
+      // goes to sign in.
+      if (await isSignedOut(newCache)) await reopenPages();
     })(),
   );
 });
@@ -363,6 +405,8 @@ self.addEventListener("message", (event) => {
           result = { ok: false, reason: `verify threw: ${e?.message || e}` };
         }
         port?.postMessage(result);
+        // The port's answer gets lost in some iOS web apps, as with get_version.
+        await broadcastToClients({ kind: "verified", ...result });
       })(),
     );
   }
@@ -437,12 +481,20 @@ async function handleShellFetch(event, req, url) {
   // the requested date.
   let cached = await cache.match(url.pathname);
   if (!cached) cached = await matchFromOldCaches(url.pathname);
+  const askedAt = Date.now();
 
   // Against the plain pathname, not the incoming request: a `/agenda?date=Aug15` request would
   // otherwise keep the Aug-15 page under `/agenda`. The page reads its date from the address.
   const revalidate = keepPage(cache, url.pathname, (work) => event.waitUntil(work));
   event.waitUntil(revalidate);
 
+  if (req.mode === "navigate" && (await isSignedOut(cache))) {
+    const html = await within(revalidate, RELOAD_WAIT_MS);
+    if (html !== null) {
+      return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    if (await saidSignedOutSince(cache, askedAt)) return signInPage(url);
+  }
   if (cached) return cached;
   // No shell cached at this exact path AND no older cache had it.
   // Wait for the revalidate to land — it may succeed where the cache
@@ -478,17 +530,22 @@ function isReload(req) {
 // How long a reload waits on the network before showing the kept copy instead.
 const RELOAD_WAIT_MS = 8000;
 
+function within(promise, ms) {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+}
+
 // The newest copy for a reload, kept for next time; the kept one when the network is down or
 // slower than RELOAD_WAIT_MS, while the fetch carries on so the next open is current.
 async function handleReload(event, req, url) {
   const cache = await caches.open(CACHE);
+  const askedAt = Date.now();
   const fresh = keepPage(cache, url.pathname, (work) => event.waitUntil(work));
   event.waitUntil(fresh);
-  const late = new Promise((resolve) => setTimeout(() => resolve(null), RELOAD_WAIT_MS));
-  const html = await Promise.race([fresh, late]);
+  const html = await within(fresh, RELOAD_WAIT_MS);
   if (html !== null) {
     return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
+  if (await saidSignedOutSince(cache, askedAt)) return signInPage(url);
   const kept = (await cache.match(url.pathname)) || (await matchFromOldCaches(url.pathname));
   if (kept) return kept;
   return (SHELL_PATHS.includes(url.pathname) && (await anyCachedShell())) || fetch(req);

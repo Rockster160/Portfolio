@@ -10,7 +10,7 @@ class Api::Ios::SessionsController < Api::Ios::BaseController
   # followed.
   def web_session
     sign_in(current_user)
-    cookies.permanent.signed[:app_device_id] = { value: current_device.id, domain: :all, tld_length: 2 }
+    remember_app_device(current_device)
     render_redirect(params[:to].to_s)
   end
 

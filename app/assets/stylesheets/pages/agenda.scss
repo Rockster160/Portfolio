@@ -2808,6 +2808,13 @@ body.ctr-agendas {
     font-size: 12px;
     opacity: 0.65;
   }
+  .agenda-invitation-answer {
+    float: right;
+    margin-left: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
   .agenda-invitation-answers {
     display: flex;
     gap: 8px;
@@ -3509,19 +3516,39 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
   gap: 8px;
   margin-top: 24px;
 
-  a {
+  .agenda-settings-row {
+    @include info-note;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    > button:not(.panel-info) { flex: 1; }
+  }
+
+  > a,
+  > button,
+  .agenda-settings-row > button:not(.panel-info) {
+    // The site's own button colors are set to win, and are white.
+    width: auto !important;
+    margin: 0;
+    font: inherit !important;
+    text-align: left;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    cursor: pointer;
     display: flex;
     align-items: center;
     gap: 10px;
     padding: 12px 14px;
     border-radius: 10px;
     border: 1px solid rgba(127, 127, 127, 0.25);
-    background: rgba(255, 255, 255, 0.06);
-    color: inherit;
+    background: rgba(255, 255, 255, 0.06) !important;
+    color: inherit !important;
     text-decoration: none;
 
     &:hover {
-      background: rgba(255, 255, 255, 0.1);
+      background: rgba(127, 127, 127, 0.12) !important;
     }
 
     .fa {

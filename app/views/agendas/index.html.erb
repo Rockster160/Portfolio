@@ -180,6 +180,12 @@
       <a href="<%= contacts_url(subdomain: false) %>" target="_blank" rel="noopener" data-open-outside><i class="fa fa-address-book-o"></i> Contacts</a>
     <% end %>
     <a href="<%= agenda_support_path %>"><i class="fa fa-question-circle-o"></i> Help</a>
+    <span class="agenda-settings-row">
+      <button type="button" data-full-reload="agenda"><i class="fa fa-refresh"></i> Reload everything</button>
+      <%= render "app_devices/info", label: "Reload everything", text: "Gets the newest version of the app and your whole calendar again, for when something looks out of date. Changes still waiting to save are kept." %>
+    </span>
+    <button type="button" data-sign-in data-signed-out><i class="fa fa-sign-in"></i> Sign in</button>
+    <button type="button" data-sign-out data-signed-in><i class="fa fa-sign-out"></i> Sign out</button>
   </nav>
 
   <% if current_user.admin? && !agenda_app? %>

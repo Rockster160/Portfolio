@@ -174,4 +174,26 @@ const out = {
   out.kitchen_offline = await w.load(request("/kitchen", { navigate: true }));
 }
 
+// The sign-in lapses with the chat kept, then comes back.
+{
+  const caches = new FakeCacheStorage();
+  const network = fakeNetwork(site("v1"));
+  const open = () => request("/", { navigate: true });
+  const w = worker(caches, network, [{ url: "https://familiar.ardesian.com/" }]);
+  await w.load(open());
+  network.pages = { ...site("v1"), "/": 401 };
+  out.lapsed_first = await w.load(open());
+  out.lapsed_told = w.acted.broadcasts.some((m) => m.kind === "signed_out");
+  out.lapsed_next = await w.load(open());
+  await w.activate();
+  out.lapsed_reopened = w.acted.reopened;
+  network.mode = "offline";
+  out.lapsed_offline = await w.load(open());
+  network.mode = "online";
+  network.pages = site("v2");
+  out.signed_back_in = await w.load(open());
+  network.mode = "offline";
+  out.signed_back_in_offline = await w.load(open());
+}
+
 console.log(JSON.stringify(out));

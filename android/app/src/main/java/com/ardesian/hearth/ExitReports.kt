@@ -46,6 +46,14 @@ class ExitReports(private val context: Context) {
         }
     }
 
+    // What the tablet was doing when its screen went off (ScreenKeeper). One a day is enough to say
+    // why, and a power button somebody likes to press isn't a failure each time.
+    fun noteScreenOff(note: String) {
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong(SCREEN_OFF_AT, 0L) < DAY_MS) return
+        prefs.edit().putString(SCREEN_OFF, note).putLong(SCREEN_OFF_AT, now).apply()
+    }
+
     private class Report(val name: String, val message: String, val stack: String, val done: () -> Unit)
 
     private fun pending(): List<Report> {
@@ -56,6 +64,9 @@ class ExitReports(private val context: Context) {
             val text = crash.readText()
             val first = text.lineSequence().firstOrNull().orEmpty()
             reports += Report("HearthAppCrashed", first.ifBlank { "crashed" }, text) { crash.delete() }
+        }
+        prefs.getString(SCREEN_OFF, null)?.let { note ->
+            reports += Report("ScreenWentOff", note, "") { prefs.edit().remove(SCREEN_OFF).apply() }
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return reports
         val sentUntil = prefs.getLong(SENT_UNTIL, 0L)
@@ -128,6 +139,9 @@ class ExitReports(private val context: Context) {
     companion object {
         private const val TAG = "HearthExit"
         private const val SENT_UNTIL = "sent_until"
+        private const val SCREEN_OFF = "screen_off"
+        private const val SCREEN_OFF_AT = "screen_off_at"
+        private const val DAY_MS = 24 * 60 * 60_000L
         private const val TRACE_CHARS = 4000
 
         // A crash Android recorded this close to the crash file is the same one,

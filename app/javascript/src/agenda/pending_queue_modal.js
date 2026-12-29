@@ -27,13 +27,6 @@
   window.AgendaPendingWords = { why };
 
   document.addEventListener("DOMContentLoaded", () => {
-    // The app signs in on a page of its own.
-    document.querySelector(".agenda-signed-out a")?.addEventListener("click", (e) => {
-      if (!window.FamiliarApp?.native()) return;
-      e.preventDefault();
-      window.FamiliarApp.call("signOut");
-    });
-
     const modal = document.getElementById("agenda-pending-queue");
     if (!modal) return;
     if (!window.AgendaMutationQueue) return;

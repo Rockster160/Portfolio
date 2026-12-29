@@ -13,6 +13,10 @@
          the background with it, which is what bringing the app back after a
          crash (HearthApplication) or an update (UpdatedReceiver) does. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Granted by bin/tablet setup: lets the app light a screen that went off (ScreenKeeper). -->
+    <uses-permission
+        android:name="android.permission.TURN_SCREEN_ON"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

@@ -756,7 +756,7 @@ class User < ApplicationRecord
   end
 
   def update_with_password(new_attrs)
-    should_require_current_password = !guest?
+    self.should_require_current_password = !guest? && new_attrs[:password].present?
     update(new_attrs)
   end
 
@@ -948,7 +948,11 @@ class User < ApplicationRecord
   def correct_current_password
     return unless should_require_current_password
 
-    errors.add(:current_password, "wasn't right.") unless authenticate(current_password)
+    # The new password is already assigned, so this asks about the saved one.
+    return if password_digest_was.blank?
+    return if BCrypt::Password.new(password_digest_was).is_password?(current_password)
+
+    errors.add(:current_password, "wasn't right.")
   end
 
   def confirmation_matches_password

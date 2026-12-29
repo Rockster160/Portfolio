@@ -20,6 +20,12 @@
 // out from under that is the exact thing this must never do — hence the focus
 // condition, which is what separates "idle" from "unattended".
 
+//
+// A phone runs no timers while it's put away, so none of that ever comes true on one. There, it's
+// opening the app or coming back to it, before anything is touched (support/arrival.js).
+
+import { initArrival } from "../../support/arrival";
+
 export const IDLE_MS = 5 * 60 * 1000;
 
 // How often the conditions get re-asked. A background tab has its timers
@@ -53,7 +59,9 @@ export function idleReloadDecision({
   online,
   quiet,
   idleMs = IDLE_MS,
+  arrived = false,
 }) {
+  if (arrived) return online === false ? "offline" : (quiet ? "reload" : "unsettled");
   if (!(idleFor >= idleMs)) return "recently-used";
   if (!hidden && focused) return "watching";
   // `hardReload` empties every cache BEFORE it navigates, and a navigation with
@@ -72,6 +80,7 @@ export function initIdleReload({
   idleMs = IDLE_MS,
   checkMs = CHECK_MS,
   now = () => Date.now(),
+  arrival = initArrival({ now }),
 }) {
   let lastActivity = now();
   let timer = null;
@@ -85,7 +94,9 @@ export function initIdleReload({
   );
   // Coming back to the app is using it, even though no pointer moved to do it.
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) touch();
+    if (document.hidden) return;
+    touch();
+    tick();
   });
 
   function decide() {
@@ -96,6 +107,7 @@ export function initIdleReload({
       online: navigator.onLine,
       quiet: !!quiet(),
       idleMs,
+      arrived: arrival.justArrived(),
     });
   }
 
@@ -106,17 +118,24 @@ export function initIdleReload({
     if (!timer) return;
     if (decide() !== "reload") return;
 
+    arrival.noteReload();
     // Once. The navigation is in flight from here and the timer would otherwise
     // fire again behind it, nuking the caches a second time.
     disarm();
     // A reload that refuses (the server isn't answering with the page yet)
-    // leaves this page in place, still behind, so the wait starts again.
-    Promise.resolve(reload()).catch(() => arm());
+    // leaves this page in place, still behind, so the wait starts again. It
+    // waits for the next check: asking again at once would ask without end.
+    Promise.resolve(reload()).catch(() => watch());
+  }
+
+  function watch() {
+    if (!timer) timer = setInterval(tick, checkMs);
   }
 
   function arm() {
     if (timer) return;
-    timer = setInterval(tick, checkMs);
+    watch();
+    tick();
   }
 
   function disarm() {

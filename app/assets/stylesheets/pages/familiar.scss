@@ -10555,3 +10555,34 @@ $hearth-cell-max: 200px;
   font-size: 12px;
   color: rgb(245, 158, 11);
 }
+
+.familiar-signed-out {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 60px);
+  left: 50%;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--bs-border);
+  border-radius: 999px;
+  background: #1E293B;
+  color: #F1F5F9;
+  font-size: 14px;
+  transform: translateX(-50%);
+
+  button {
+    min-height: 32px;
+    padding: 4px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #F1F5F9 !important;
+    color: #0F172A !important;
+    text-shadow: none !important;
+    box-shadow: none !important;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

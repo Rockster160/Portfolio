@@ -31,11 +31,6 @@ class ApplicationController < ActionController::Base
     rescue_from ::ActionController::ParameterMissing, with: :under_rug
   end
 
-  def flash_message
-    flash.now[params[:flash_type].to_sym] = params[:message]
-    render partial: "layouts/flashes"
-  end
-
   private
 
   # The page's theme. An account that has picked Light or Dark gets it from the server; one that
@@ -143,8 +138,12 @@ class ApplicationController < ActionController::Base
   # home IP that trips the spam heuristic. That (not a per-client fix) is what
   # stops a stale-token heartbeat from banning the whole household.
   def bannable_spam?
-    current_user.blank? && !ip_whitelisted? && current_ip_spamming?
+    current_user.blank? && !own_page? && !ip_whitelisted? && current_ip_spamming?
   end
+
+  # One of the site's own pages asked, which the browser says itself. A page kept open after its
+  # sign-in lapsed sends plenty at once, all of it with an old token.
+  def own_page? = request.headers["Sec-Fetch-Site"] == "same-origin"
 
   def ban_current_ip!
     BannedIp.find_or_create_by(ip: current_ip)
@@ -208,10 +207,13 @@ class ApplicationController < ActionController::Base
     head :unauthorized
   end
 
+  # A phone on mobile data shares its address with strangers, so one of them being banned doesn't
+  # shut out an app that's signed in.
   def block_banned_ip
-    return if current_user&.perma_safe?
+    return if current_user&.perma_safe? || app_device_user_id.present? || @auth_type == :app_device
 
-    head :unauthorized if BannedIp.where(ip: current_ip, whitelisted: false).any?
+    # Not a 401, which tells an app that it's been signed out.
+    head :forbidden if BannedIp.where(ip: current_ip, whitelisted: false).any?
   end
 
   def rescue_bad_params

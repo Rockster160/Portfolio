@@ -205,7 +205,8 @@ module AppStore
     end
 
     # Someone invited from here sees only this app, so once they accept they're added without a
-    # question. The rest of the team is asked about once, and a no is kept in left_out.
+    # question. The rest of the team, those who see every app and those another app's script
+    # invited, are asked about once, and a no is kept in left_out.
     def testers(group)
       step("Testers")
       testing = connect.list("/v1/betaGroups/#{group[:id]}/betaTesters")
@@ -213,19 +214,23 @@ module AppStore
       emails = testing.map { |tester| tester.dig(:attributes, :email).to_s.downcase }
       left_out = Array(settings[:left_out])
       users = connect.list("/v1/users").select { |user|
-        Array(user.dig(:attributes, :roles)).intersect?(TESTER_ROLES) &&
-          !emails.include?(username(user))
+        tester_role?(user) && !emails.include?(username(user))
       }
       users.each do |user|
         attributes = user[:attributes]
-        unless attributes[:allAppsVisible]
-          add_tester(group, attributes) if sees_app?(user)
-          next
-        end
+        sees_every_app = attributes[:allAppsVisible]
+        next add_tester(group, attributes) if !sees_every_app && sees_app?(user)
         next if left_out.include?(username(user))
 
-        question = "#{person(attributes)} is on your team but not testing. Add them?"
-        next add_tester(group, attributes) if yes?(question, default: false)
+        question = (
+          if sees_every_app
+            "#{person(attributes)} is on your team but not testing. Add them?"
+          else
+            "#{person(attributes)} is on your team for other apps. Show them #{config.name} " \
+              "and add them?"
+          end
+        )
+        next add_member(group, user) if yes?(question, default: false)
 
         left_out |= [username(user)]
         save(left_out: left_out)
@@ -233,10 +238,20 @@ module AppStore
       connect.list("/v1/userInvitations").each do |invited|
         warn("#{person(invited[:attributes])} hasn't accepted yet; run this again after they do")
       end
-      invite_more
+      invite_more(group, emails)
     end
 
     def username(user) = user.dig(:attributes, :username).to_s.downcase
+
+    def tester_role?(user) = Array(user.dig(:attributes, :roles)).intersect?(TESTER_ROLES)
+
+    # Apple won't put someone in the group of an app they can't see, so they're shown it first.
+    def add_member(group, user)
+      unless user.dig(:attributes, :allAppsVisible) || sees_app?(user)
+        connect.post("/v1/users/#{user[:id]}/relationships/visibleApps", [link(app)])
+      end
+      add_tester(group, user[:attributes])
+    end
 
     # Someone who sees only some apps was invited for those, and Apple won't put them in the
     # group of an app they can't see.
@@ -259,11 +274,13 @@ module AppStore
       warn("Apple wouldn't add #{person(user)}: #{e.problems.first}")
     end
 
-    # Testers have to be on the team first: invited, then added once they accept.
-    def invite_more
+    # Testers have to be on the team first: invited, then added once they accept. Apple refuses
+    # to invite an email already on the team or already invited, so those are looked up first.
+    def invite_more(group, testing)
       loop do
         email = ask("Invite someone new to test (email, Enter to skip)", required: false)
         break if email.empty?
+        next if known?(group, testing, email.downcase)
 
         attributes = {
           email:          email,
@@ -275,6 +292,37 @@ module AppStore
         connect.create(:userInvitations, attributes, visibleApps: [link(app)])
         done("Invited #{email}. Once they accept Apple's email, the next run adds them as a tester.")
       end
+    end
+
+    # Whether the email is already testing, invited or on the team, saying which, and adding a
+    # team member who isn't testing yet. A role that can't test is offered Developer beside it.
+    def known?(group, testing, email)
+      if testing.include?(email)
+        done("#{email} is already testing")
+        return true
+      end
+      invited = connect.list("/v1/userInvitations").find { |invitation|
+        invitation.dig(:attributes, :email).to_s.downcase == email
+      }
+      if invited
+        warn("#{person(invited[:attributes])} hasn't accepted yet; run this again after they do")
+        return true
+      end
+      member = connect.list("/v1/users").find { |user| username(user) == email }
+      return false unless member
+
+      attributes = member[:attributes]
+      unless tester_role?(member)
+        roles = Array(attributes[:roles])
+        named = roles.map { |role| role.downcase.tr("_", " ") }.join(", ")
+        question = "#{person(attributes)} is on your team as #{named}, which can't test. " \
+                   "Make them a developer too and add them?"
+        return true unless yes?(question, default: false)
+
+        connect.update(:users, member[:id], { roles: roles | [INVITED_ROLE] })
+      end
+      add_member(group, member)
+      true
     end
 
     # The external group: anyone with its public link, which the site sends to people it adds

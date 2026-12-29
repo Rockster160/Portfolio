@@ -110,4 +110,20 @@ RSpec.describe "Familiar service worker" do
     expect(result["kitchen_offline"]).to include("status" => 200)
     expect(result["kitchen_offline"]["body"]).to include("the kitchen tablet")
   end
+
+  # Every shell opens from its kept copy, so a lapsed sign-in would otherwise never show.
+  describe "a sign-in that lapsed" do
+    it "tells the page, and opens the server's answer from then on", :aggregate_failures do
+      expect(result["lapsed_first"]["body"]).to include("the chat")
+      expect(result["lapsed_told"]).to be(true)
+      expect(result["lapsed_next"]).to include("status" => 401)
+      expect(result["lapsed_reopened"]).to eq(["https://familiar.ardesian.com/"])
+    end
+
+    it "still opens the kept copy with no connection, and the new one once signed in", :aggregate_failures do
+      expect(result["lapsed_offline"]["body"]).to include("v1", "the chat")
+      expect(result["signed_back_in"]["body"]).to include("v2")
+      expect(result["signed_back_in_offline"]["body"]).to include("v2")
+    end
+  end
 end

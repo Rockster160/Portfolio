@@ -115,7 +115,12 @@ export function loadWorker(file, { caches, network, scriptUrl, text, clients = [
 
   const listeners = {};
   const acted = { badgeSet: null, badgeCleared: false, notified: null, broadcasts: [] };
-  const windows = clients.map((c) => ({ ...c, postMessage: (m) => acted.broadcasts.push(m) }));
+  acted.reopened = [];
+  const windows = clients.map((c) => ({
+    ...c,
+    postMessage: (m) => acted.broadcasts.push(m),
+    navigate:    async (url) => acted.reopened.push(url),
+  }));
   const location = new URL(scriptUrl || `${ORIGIN}/${file}`);
   const sandbox = {
     self: {

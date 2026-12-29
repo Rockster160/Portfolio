@@ -21,6 +21,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.util.TypedValue
@@ -69,6 +70,8 @@ class MainActivity : Activity() {
 
     private lateinit var root: FrameLayout
     private var webView: WebView? = null
+    private var screenKeeper: ScreenKeeper? = null
+    private var leftFrontAt: Long? = 0L
     private var panel: View? = null
     private val receivers = mutableListOf<BroadcastReceiver>()
     private var brightnessObserver: ContentObserver? = null
@@ -93,6 +96,9 @@ class MainActivity : Activity() {
         exits = ExitReports(this)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (BuildConfig.ALWAYS_ON) {
+            screenKeeper = ScreenKeeper(this, ::wasInFront) { exits.noteScreenOff(it) }.also { it.start() }
+        }
         hideSystemBars()
         applyBrightness()
 
@@ -114,8 +120,22 @@ class MainActivity : Activity() {
         updater.check()
     }
 
+    override fun onStop() {
+        super.onStop()
+        leftFrontAt = SystemClock.elapsedRealtime()
+    }
+
+    // Whether the app was showing as the screen went off, which stops it a moment before it's told.
+    private fun wasInFront(): Boolean {
+        val left = leftFrontAt ?: return true
+        return SystemClock.elapsedRealtime() - left < 3_000
+    }
+
     override fun onResume() {
         super.onResume()
+        leftFrontAt = null
+        // The page that sends reports may not load again for days.
+        exits.send(config.origin, userAgent(), Uri.parse(webView?.url ?: config.startUrl).path ?: "/")
         hideSystemBars()
         // A setup pushed while the app was running takes effect on the next
         // return to it (bin/tablet setup relaunches it for this).
@@ -138,6 +158,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         receivers.forEach { unregisterReceiver(it) }
+        screenKeeper?.stop()
         brightnessObserver?.let { contentResolver.unregisterContentObserver(it) }
         hass.stop()
         device.stop()

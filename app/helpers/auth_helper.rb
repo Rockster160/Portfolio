@@ -199,6 +199,7 @@ module AuthHelper
   # back: each page that sends them registers again when it loads.
   def sign_out
     retire_browser_push_subs!
+    forget_app_device
     clear_session
   end
 
@@ -297,6 +298,25 @@ module AuthHelper
     cookies.signed[:current_user_id].presence
   end
 
+  # An app stays signed in for as long as its device is, whatever became of the web view's own
+  # session: the app shows kept copies of its pages, so nobody would see it had been signed out.
+  def app_device_user_id
+    return if cookies.nil?
+
+    AppDevice.user_id_for(cookies.signed[:app_device_id])
+  end
+
+  def remember_app_device(device)
+    cookies.permanent.signed[:app_device_id] = { value: device.id, **REMEMBER_COOKIE }
+  end
+
+  def forget_app_device
+    return if cookies.nil?
+
+    cookies.delete(:app_device_id)
+    cookies.delete(:app_device_id, **REMEMBER_COOKIE.slice(:domain, :tld_length).compact)
+  end
+
   def remember_user_id(id)
     return if cookies.nil?
 
@@ -315,7 +335,8 @@ module AuthHelper
 
   def auth_from_session
     current_user_id = (
-      session[:current_user_id].presence || session[:user_id].presence || remembered_user_id
+      session[:current_user_id].presence || session[:user_id].presence || remembered_user_id ||
+      app_device_user_id
     )
     return if current_user_id.blank?
 

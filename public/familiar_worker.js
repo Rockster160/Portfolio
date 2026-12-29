@@ -137,6 +137,15 @@ async function warmShellAssets(cache, shellHtml, baseUrl) {
   return results.every(Boolean);
 }
 
+// Kept once the server sends this device to sign in, until a shell comes back again. A shell opens
+// from its kept copy, so without it a signed-out Familiar would go on opening with nothing to say
+// so and nothing it sends landing.
+const SIGNED_OUT = "/__signed_out";
+
+async function isSignedOut(cache) {
+  return !!(await cache.match(SIGNED_OUT));
+}
+
 // Fetches one shell from the server and keeps it, with every asset it names.
 // Answers the fresh page, or null when the server didn't give the real shell.
 //
@@ -159,10 +168,15 @@ async function refreshShell(path, requestUrl = path) {
       cache:       "no-store",
       headers:     { Accept: "text/html" },
     });
+    if (r && (r.type === "opaqueredirect" || r.status === 401)) {
+      await cache.put(SIGNED_OUT, new Response("1"));
+      await broadcastToClients({ kind: "signed_out" });
+    }
     if (!r || !r.ok || r.type === "opaqueredirect") throw new Error("not the shell");
     const html = await r.text();
     if (!isValidShellBody(html)) throw new Error("not the shell");
     const page = () => new Response(html, { status: r.status, headers: r.headers });
+    await cache.delete(SIGNED_OUT);
 
     if (!(await warmShellAssets(cache, html, new URL(path, location.origin).toString()))) {
       await broadcastToClients({ kind: "shell_sync_failed", path });
@@ -491,6 +505,12 @@ self.addEventListener("activate", (evt) => {
         );
       }
       await self.clients.claim();
+      // A page already open from before can't tell it's signed out, so it's opened again, which
+      // goes to sign in.
+      if (await isSignedOut(newCache)) {
+        const pages = await self.clients.matchAll({ type: "window" });
+        await Promise.all(pages.map((page) => page.navigate(page.url).catch(() => null)));
+      }
     })(),
   );
 });
@@ -550,6 +570,15 @@ async function serveShell(evt, url, path) {
   const fresh = refreshShell(path, url.toString());
   evt.waitUntil(fresh);
 
+  // The server's own answer, which goes on to the sign-in page and back here after.
+  if (evt.request.mode === "navigate" && (await isSignedOut(cache))) {
+    const page = await within(fresh, SHELL_WAIT_MS);
+    if (page) return page;
+    if (await isSignedOut(cache)) {
+      const answer = await within(fetch(evt.request).catch(() => null), SHELL_WAIT_MS);
+      if (answer && answer.status < 500) return answer;
+    }
+  }
   if (kept && !url.searchParams.has(RELOAD_PARAM)) return kept;
   return (await within(fresh, SHELL_WAIT_MS)) || kept || unreachablePage();
 }

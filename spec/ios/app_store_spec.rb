@@ -192,7 +192,7 @@ RSpec.describe AppStore do
     )
   end
 
-  it "leaves out someone who can only see other apps, and goes on past anyone Apple won't add" do
+  it "asks about someone who can only see other apps, and goes on past anyone Apple won't add" do
     connect = fake_connect.new(
       "/v1/betaGroups/group1/betaTesters"     => [],
       "/v1/users"                             => [
@@ -215,9 +215,60 @@ RSpec.describe AppStore do
     flow.instance_variable_set(:@connect, connect)
     flow.instance_variable_set(:@app, app)
 
-    talk([""]) { flow.send(:testers, { id: "group1" }) }
+    said = talk(["n", ""]) {
+      flow.send(:testers, { id: "group1" })
+      $stdout.string
+    }
 
     expect(connect.writes.map { |write| write[2][:email] }).to eq(["max@example.com"])
+    expect(said).to include("Kim Ray (kim@example.com) is on your team for other apps")
+  end
+
+  describe "adding a team member who can only see other apps" do
+    let(:connect) {
+      fake_connect.new(
+        "/v1/users"                             => [user("kim@example.com", "Kim", "Ray", "SALES")],
+        "/v1/users/kim@example.com/visibleApps" => [{ id: "other-app" }],
+      )
+    }
+
+    def testers(connect, answers)
+      flow = AppStore::TestFlight.new(config)
+      flow.instance_variable_set(:@connect, connect)
+      flow.instance_variable_set(:@app, app)
+      talk(answers) { flow.send(:testers, { id: "group1", type: "betaGroups" }) }
+    end
+
+    it "shows them the app and adds them when they're asked about", :aggregate_failures do
+      connect.list("/v1/users").first[:attributes][:roles] = ["DEVELOPER"]
+
+      testers(connect, ["y", ""])
+
+      expect(connect.writes).to eq(
+        [
+          [:post, "/v1/users/kim@example.com/relationships/visibleApps", [to("apps", "app1")]],
+          [
+            :create,
+            :betaTesters,
+            { email: "kim@example.com", firstName: "Kim", lastName: "Ray" },
+            { betaGroups: [to("betaGroups", "group1")] },
+          ],
+        ],
+      )
+    end
+
+    it "adds them, as a developer too, instead of inviting them again when their email is typed" do
+      testers(connect, ["Kim@example.com", "y", ""])
+
+      expect(connect.writes.map { |write| write.first(2) }).to eq(
+        [
+          [:update, :users],
+          [:post, "/v1/users/kim@example.com/relationships/visibleApps"],
+          [:create, :betaTesters],
+        ],
+      )
+      expect(connect.writes.first[3]).to eq({ roles: ["SALES", "DEVELOPER"] })
+    end
   end
 
   it "registers a new app's bundle id before asking for the app, so New App can offer it" do

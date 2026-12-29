@@ -20,6 +20,8 @@ const out = {
   offline:            decide({ online: false }),
   in_front:           decide({ watching: true }),
   tablet_in_front:    decide({ watching: true, tablet: true }),
+  just_opened:        decide({ idle: false, watching: true, arrived: true }),
+  opened_offline:     decide({ idle: false, watching: true, arrived: true, online: false }),
   tablet_in_use:      decide({ watching: true, tablet: true, idle: false }),
 };
 

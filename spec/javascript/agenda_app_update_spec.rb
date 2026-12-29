@@ -27,4 +27,10 @@ RSpec.describe "Agenda app updates" do
     expect(result["tablet_in_front"]).to eq("reload")
     expect(result["tablet_in_use"]).to eq("in-use")
   end
+
+  # A phone runs nothing while the app is put away.
+  it "reloads as someone opens or comes back to the app, before they touch it", :aggregate_failures do
+    expect(result["just_opened"]).to eq("reload")
+    expect(result["opened_offline"]).to eq("offline")
+  end
 end

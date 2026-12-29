@@ -310,6 +310,8 @@ cmd_setup() {
   adb shell appops set "$package" WRITE_SETTINGS allow
   # Lets it reopen itself after a crash or an update.
   adb shell appops set "$package" SYSTEM_ALERT_WINDOW allow
+  # Lets Agenda light a screen something turned off. Android before 14 has no such switch.
+  adb shell appops set "$package" TURN_SCREEN_ON allow >/dev/null 2>&1 || true
   adb shell dumpsys deviceidle whitelist "+$package" >/dev/null
   adb shell cmd package set-home-activity "$activity" >/dev/null
   adb shell settings put global stay_on_while_plugged_in 7

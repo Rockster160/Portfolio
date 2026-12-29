@@ -7,7 +7,10 @@ class AppSessionsController < ApplicationController
   before_action :from_the_app
   before_action :set_device_params
 
+  # The app opens this once it's signed out, so nothing of who it was carries over, even when the
+  # server never heard about the signing out.
   def new
+    sign_out
     @user = User.new
   end
 

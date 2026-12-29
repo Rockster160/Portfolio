@@ -58,6 +58,8 @@ async function fetchJSON(url, opts) {
     credentials: "same-origin",
     headers: { Accept: "application/json" },
   }, opts || {}));
+  // Kept pages look the same signed out, so the page has to be told (support/signed_out.js).
+  if (res.ok || res.status === 401) window.SignedOut?.set(res.status === 401);
   if (!res.ok) throw Object.assign(new Error(`${url} → ${res.status}`), { status: res.status });
   return await res.json();
 }

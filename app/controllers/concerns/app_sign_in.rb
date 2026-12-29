@@ -44,7 +44,7 @@ module AppSignIn
       timezone:     @device_params[:timezone],
       last_seen_at: Time.current,
     )
-    cookies.permanent.signed[:app_device_id] = { value: @device.id, domain: :all, tld_length: 2 }
+    remember_app_device(@device)
     response.headers["Cache-Control"] = "no-store"
     render "app_sessions/signed_in"
   end

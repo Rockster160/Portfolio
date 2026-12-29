@@ -36,7 +36,8 @@ class UsersController < ApplicationController
     @user = current_user
 
     if @user.update_with_password(user_params)
-      redirect_to previous_url(account_path)
+      changed = user_params[:password].present? ? "Password changed" : "Account updated"
+      redirect_to previous_url(account_path), notice: changed
     else
       render :account
     end

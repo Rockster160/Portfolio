@@ -147,6 +147,12 @@ class AppDevice < ApplicationRecord
     active.find_by(token_digest: digest(raw))
   end
 
+  # Who the app in this web view is signed in as, from the signed cookie its sign-in leaves
+  # (AppSignIn). Nil once the device is signed out.
+  def self.user_id_for(id)
+    active.where(id: id).pick(:user_id) if id.present?
+  end
+
   def self.for_push(user, feature=:push)
     pushable.where(user: user).select { |device| device.feature?(feature) }
   end

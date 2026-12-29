@@ -349,6 +349,26 @@ function dateCases() {
 }
 const dates = dateCases();
 
+function invitationCases() {
+  const now = 1_800_000_000_000;
+  const item = (id, days, extra) => ({
+    id: String(id), start_at: now / 1000 + days * 86400, end_at: now / 1000 + days * 86400 + 60, ...extra,
+  });
+  AgendaStore.reset();
+  AgendaStore.applyBootstrap({ ...VALID_BOOTSTRAP, items: [
+    item(1, 2, { self_response: "needsAction" }),
+    item(2, 1, { self_response: "accepted" }),
+    item(3, 3, { self_response: "declined" }),
+    item(4, -9, { self_response: "accepted" }),
+    item(5, -2, { self_response: "needsAction" }),
+    item(6, 1, { self_response: "accepted", organizer: { self: true } }),
+    item(7, 1, {}),
+  ] });
+  const lists = AgendaStore.invitations(now);
+  return Object.fromEntries(Object.entries(lists).map(([kind, items]) => [kind, items.map((it) => it.id)]));
+}
+const invitations = invitationCases();
+
 historyCases().then((history) => {
-  console.log(JSON.stringify({ envelopes, occurrences, history, timezone, dates }));
+  console.log(JSON.stringify({ envelopes, occurrences, history, timezone, dates, invitations }));
 });

@@ -361,9 +361,10 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     badge.classList.toggle("hidden", count === 0);
     badge.title = window.AgendaPendingWords?.why() || "Waiting to save";
     document.querySelector(".agenda-signed-out")?.classList.toggle(
-      "hidden", window.AgendaMutationQueue.waitingFor() !== "signed_out",
+      "hidden", window.AgendaMutationQueue.waitingFor() !== "signed_out" && !window.SignedOut?.is(),
     );
   }
+  window.addEventListener("signed-out", updatePendingBadge);
 
   function updateDroppedBanner() {
     const banner = document.querySelector(".agenda-error-dropped");

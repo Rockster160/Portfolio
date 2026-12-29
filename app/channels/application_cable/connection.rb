@@ -19,6 +19,7 @@ module ApplicationCable
       # other than the person the page was drawn for. Only a SIGNED cookie
       # after it: a bare id in a cookie is whatever the client wants it to be.
       current_user_id = user_id_from_session.presence || cookies.signed[:current_user_id].presence
+      current_user_id ||= AppDevice.user_id_for(cookies.signed[:app_device_id])
       user = User.find_by(id: current_user_id) if current_user_id.present?
       return user if user
 

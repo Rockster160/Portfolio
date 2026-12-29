@@ -1,6 +1,7 @@
 class Users::SessionsController < ApplicationController
   skip_before_action :verify_authenticity_token
   skip_before_action :show_guest_banner
+  before_action :remember_return, only: [:new]
   before_action :unauthorize_user, :set_invitation_token, except: [:destroy, :become, :unbecome],
     unless: :guest_account?
   before_action :authorize_user_or_guest, only: [:destroy]
@@ -49,6 +50,12 @@ class Users::SessionsController < ApplicationController
   end
 
   private
+
+  # Where a page that found itself signed out wants to come back to.
+  def remember_return
+    path = navigable_path(params[:return_to].to_s)
+    session[:forwarding_url] = path if path
+  end
 
   # Login scanners post `user` as a plain string rather than a set of fields.
   def login_fields?

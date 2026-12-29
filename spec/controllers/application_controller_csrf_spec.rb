@@ -63,6 +63,14 @@ RSpec.describe ApplicationController, type: :controller do
         expect(BannedIp).not_to have_received(:find_or_create_by)
       end
 
+      it "never bans one of the site's own pages left open after its sign-in lapsed" do
+        allow(controller).to receive_messages(current_ip_spamming?: true, ip_whitelisted?: false)
+        request.headers["Sec-Fetch-Site"] = "same-origin"
+
+        expect { post :create, format: :json }.not_to change(BannedIp, :count)
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+
       it "bans + re-raises an anonymous client that keeps failing CSRF while spamming" do
         allow(controller).to receive_messages(current_ip_spamming?: true, ip_whitelisted?: false)
         allow(BannedIp).to receive(:find_or_create_by)
@@ -97,7 +105,7 @@ RSpec.describe ApplicationController, type: :controller do
       user = User.create!(username: "randobehindhomeip", password: "password123", password_confirmation: "password123")
       sign_in(user)
       get :index
-      expect(response).to have_http_status(:unauthorized)
+      expect(response).to have_http_status(:forbidden)
     end
 
     it "lets a perma-safe user through the banned shared IP, treated as whitelisted" do

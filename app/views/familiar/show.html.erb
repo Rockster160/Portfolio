@@ -741,6 +741,12 @@
   </aside>
   <div class="familiar-drawer-backdrop" data-familiar-drawer-backdrop aria-hidden="true"></div>
 
+  <%# The page opens from the copy kept on the device, so nothing else would say it. %>
+  <div class="familiar-signed-out" role="status" data-signed-out>
+    <span>Signed out</span>
+    <button type="button" data-sign-in>Sign in</button>
+  </div>
+
   <%# New-conversation dialog. Native <dialog> for accessibility + %>
   <%# built-in dismiss behaviour. %>
   <dialog class="familiar-modal" data-familiar-new-modal>
@@ -1210,6 +1216,29 @@
         </div>
       </div>
       <% end %>
+      <div class="familiar-setting" data-full-reload-row>
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Reload everything</span>
+          <span class="familiar-setting-hint" data-full-reload-note>The newest version, and every thread again. Unsent messages are kept.</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-modal-btn" data-full-reload="familiar">Reload</button>
+        </div>
+      </div>
+      <%# A wall screen is signed in for the whole house, so signing it out isn't one tap away. %>
+      <div class="familiar-setting" <%= "data-signed-out" if @kiosk %>>
+        <div class="familiar-setting-label">
+          <span class="familiar-setting-name">Account</span>
+          <span class="familiar-setting-hint" data-signed-in><%= current_user.username %></span>
+          <span class="familiar-setting-hint" data-signed-out>Signed out</span>
+        </div>
+        <div class="familiar-setting-control">
+          <button type="button" class="familiar-modal-btn" data-sign-in data-signed-out>Sign in</button>
+          <% unless @kiosk %>
+            <button type="button" class="familiar-modal-btn" data-sign-out data-signed-in>Sign out</button>
+          <% end %>
+        </div>
+      </div>
       <div class="familiar-modal-actions">
         <button type="button" class="familiar-modal-btn" data-familiar-settings-close>Close</button>
       </div>

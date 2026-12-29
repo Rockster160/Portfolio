@@ -42,6 +42,7 @@ android {
             buildConfigField("String", "DEFAULT_START_URL", "\"https://familiar.ardesian.com/hearth\"")
             buildConfigField("String", "AGENT_NAME", "\"ArcanaHearth\"")
             buildConfigField("String", "UPDATE_PATH", "\"/hearth_app\"")
+            buildConfigField("boolean", "ALWAYS_ON", "false")
             manifestPlaceholders["appIcon"] = "@android:drawable/sym_def_app_icon"
         }
         create("agenda") {
@@ -50,6 +51,7 @@ android {
             buildConfigField("String", "DEFAULT_START_URL", "\"https://ardesian.com/calendar\"")
             buildConfigField("String", "AGENT_NAME", "\"ArcanaAgenda\"")
             buildConfigField("String", "UPDATE_PATH", "\"/agenda_app\"")
+            buildConfigField("boolean", "ALWAYS_ON", "true")
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
         }
     }
