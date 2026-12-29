@@ -65,7 +65,12 @@ class Arcana::Runes::MealBuilder < Arcana::Runes::Base
   # `items`, whose name or alias holds every word of it, in any order and
   # either number. An item named exactly that wins outright. {} when nothing
   # holds them all, or several do and there is no telling which was meant.
-  def matching(text)
+  #
+  # MealBuilder.matching("Pilaf", "Sausage x3 Pilaf ⅔") -> where several hold
+  # the words, the whole of what they typed can still tell them apart: the
+  # one item whose own words beyond the ones they share (a size like ⅔) were
+  # all typed.
+  def matching(text, typed="")
     wanted = words_of(text)
     return {} if wanted.empty?
 
@@ -76,8 +81,10 @@ class Arcana::Runes::MealBuilder < Arcana::Runes::Base
     }
     return exact if exact
 
-    held = menu.select { |item| (wanted - words_of("#{item[:name]} #{item[:alias]}")).empty? }
-    held.one? ? held.first : {}
+    held = menu.select { |item| (wanted - words_of(item_text(item))).empty? }
+    return held.first if held.one?
+
+    told_apart(held, typed)
   end
 
   private
@@ -85,5 +92,26 @@ class Arcana::Runes::MealBuilder < Arcana::Runes::Base
   # A count like "x4" says how many, not what.
   def words_of(text)
     text.to_s.downcase.scan(/[[:alnum:]]+/).grep_v(/\Ax?\d+x?\z/).map(&:singularize).uniq
+  end
+
+  # A size like ⅔ isn't a word, but between Rice Pilaf ⅓ and Rice Pilaf ⅔ it
+  # is the only thing that differs.
+  def sized_words_of(text)
+    words_of(text) | text.to_s.scan(/[\u00BC-\u00BE\u2150-\u215E]/)
+  end
+
+  def item_text(item) = "#{item[:name]} #{item[:alias]}"
+
+  def told_apart(held, typed)
+    return {} unless held.many? && typed.present?
+
+    typed_words = sized_words_of(typed)
+    own = held.to_h { |item| [item, sized_words_of(item_text(item))] }
+    shared = own.values.reduce(:&)
+    told = held.select { |item|
+      differs = own[item] - shared
+      differs.any? && (differs - typed_words).empty?
+    }
+    told.one? ? told.first : {}
   end
 end

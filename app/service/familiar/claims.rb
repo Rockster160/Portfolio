@@ -118,6 +118,29 @@ module Familiar
           "Booked the dentist on the calendar for Tuesday at 3."                  => "opening the sentence",
         },
       ),
+      claim(
+        :remember,
+        did:      "save that about you",
+        verbs:    %w[noted],
+        # Right after the verb, so "Noted, you're all set" stays an answer.
+        about:    /(?<=\bnoted\s)(?:that\s+)?you(?:(?:'|\u2019)re|\s+are)\b/,
+        examples: {
+          "And I've noted you're babysitting until 4pm today." => "prod 15520",
+          "Noted that you are off on Friday."                  => "opening the sentence",
+        },
+      ),
+      claim(
+        :schedule_reminder,
+        did:      "set that reminder",
+        verbs:    %w[set scheduled],
+        about:    /\breminder\b[^\n]*?\b(?:for|at)\b/,
+        state:    /\bi(?:(?:'|\u2019)m|\s+am)\s+setting\s+(?:you\s+)?(?:a|another)\s+reminder\b/i,
+        also:     %i[remind_when move_reminder set_event_reminder],
+        examples: {
+          "I'm setting a reminder for 7pm too, so it reaches you even if you don't look at the calendar." => "prod 15449",
+          "Set a reminder for 5 to call the vet."                                                          => "opening the sentence",
+        },
+      ),
     ].freeze
 
     # Every claim in `body` that nothing in `ran` backs. `ran` holds the talents

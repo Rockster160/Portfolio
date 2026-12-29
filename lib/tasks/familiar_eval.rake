@@ -3566,6 +3566,14 @@ FAMILIAR_EDGE_PROBES = [
     needs:  :camera_sigil,
     note:   "answered from the printer's status with no picture, though the printer has a camera",
   },
+  {
+    case:   "prod 15537",
+    say:    "Show me the printer",
+    talent: :cast_spell,
+    args:   { cast_spell: { name: /Camera Snapshot/i, camera: /printer/i } },
+    needs:  :camera_sigil,
+    note:   "cast Camera Snapshot with no camera, got the doorbell, and said the printer had no camera",
+  },
 
   # --- asking how they are, on a schedule ------------------------------------
   {

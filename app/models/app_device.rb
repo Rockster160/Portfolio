@@ -298,6 +298,9 @@ class AppDevice < ApplicationRecord
   # The dashboard's name for this device's own battery: phone, ipad or mac.
   def battery_key = PLATFORMS.dig(platform.to_s.to_sym, :battery) || :phone
 
+  # The device that goes where they go, so its position is theirs.
+  def phone? = battery_key == :phone
+
   def revoke!
     update!(revoked_at: Time.current, apns_token: nil, widget_push_token: nil)
   end

@@ -332,6 +332,7 @@ module Familiar
             hidden:      true,
             source:      "reminder",
             reminder_id: reminder.id,
+            standing:    (true if reminder.recurring?),
             leave_out:   leave_out(reminder).presence,
           }.compact,
         )

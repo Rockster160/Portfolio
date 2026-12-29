@@ -291,6 +291,15 @@ RSpec.describe Familiar::ReminderFirer do
       expect(left_out(remind!("Check whether the package came.", kind: :prompt))).to be_nil
     end
 
+    it "marks a standing one, so its turn sets nothing up", :aggregate_failures do
+      handed = []
+      allow(Familiar::CompanionDelivery).to receive(:deliver_prompt) { |metadata:, **| handed << metadata }
+      described_class.fire!(remind!("Read the forecast.", kind: :prompt, recurrence: { "freq" => "daily", "at" => "21:00" }))
+      described_class.fire!(remind!("Check whether the package came.", kind: :prompt))
+
+      expect(handed.pluck(:standing)).to eq([true, nil])
+    end
+
     it "hands a one-off its text alone" do
       reminder = remind!("Check whether the package came.", kind: :prompt)
 

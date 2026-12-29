@@ -1762,6 +1762,26 @@ RSpec.describe Familiar::Oracle::Turn do
       )
     end
 
+    describe "a standing reminder ringing" do
+      def offered(**metadata)
+        seed = seed_says("Look up the forecast and tell them each day's weather.", source: "reminder", **metadata)
+        described_class.new(seed, client: FakeFamiliarClient.new([])).send(:tools).map { |tool| tool[:name].to_s }
+      end
+
+      let(:setting_up) { %w[stash_idea remember schedule_reminder remind_when set_timer add_agenda_item] }
+
+      it "isn't offered anything that saves or sets something up", :aggregate_failures, :request do
+        standing = offered(reminder_id: 114, standing: true)
+
+        expect(standing & setting_up).to be_empty
+        expect(standing).to include("get_context")
+      end
+
+      it "leaves a one-off reminder everything it might have been asked to do", :request do
+        expect(offered(reminder_id: 114)).to include(*setting_up)
+      end
+    end
+
     it "opens the talents the question was asked over", :request do
       familiar_asked("Where should the interview go on the calendar?", "opened_talents" => ["add_agenda_item"])
       turn = described_class.new(user_says("Tuesday at 11"), client: FakeFamiliarClient.new([]))

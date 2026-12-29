@@ -30,7 +30,9 @@ RSpec.describe Familiar::Claims do
     talents = described_class::CLAIMS.map(&:target).grep(Symbol)
     talents += described_class::CLAIMS.flat_map(&:also)
 
-    expect(talents.reject { |talent| Familiar::Talents.known?(talent) }).to be_empty
+    expect(talents.reject { |talent|
+      Familiar::Talents.known?(talent) || Familiar::SideEffects.handles?(talent)
+    }).to be_empty
   end
 
   it "counts a talent named in `also` as backing the claim" do
@@ -74,6 +76,13 @@ RSpec.describe Familiar::Claims do
       "Chelsea added it to her agenda.",
       "The 1pm is on your agenda.",
       "Popped it on your agenda for 1?",
+      "Noted, you're all set for tomorrow.",
+      "Chelsea noted you're off on Friday.",
+      "Noted you're busy until 4?",
+      "Your reminder for 7pm is already set.",
+      "Want me to set a reminder for 7pm?",
+      "Chelsea set a reminder for 5.",
+      "I'm not setting a reminder for that.",
     ].each do |honest|
       expect(described_class.unbacked(honest, ran: Set.new)).to be_empty, "false positive: #{honest}"
     end

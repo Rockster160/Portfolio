@@ -175,6 +175,19 @@ RSpec.describe "Familiar app submissions", type: :request do
       )
     end
 
+    it "leaves travel and the last known position to the phone when a Mac crosses a saved place" do
+      device.update!(platform: :macos)
+      allow(TravelResolver).to receive(:ping)
+      allow(LocationCache).to receive(:set)
+      data = { kind: "region", action: "departed", place: "Home", place_id: "1", lat: 40.49, lng: -112.02 }
+      submit(kind: "invocation", key: "ios_location", data: data)
+      submit(kind: "invocation", key: "ios_location", data: data.merge(kind: "move").except(:action))
+
+      expect(Arcana).not_to have_received(:invoke).with(user, :trytravel, anything, anything)
+      expect(TravelResolver).not_to have_received(:ping)
+      expect(LocationCache).not_to have_received(:set)
+    end
+
     it "hands travel a move that says nothing about arriving or leaving, without a trip" do
       allow(TravelResolver).to receive(:ping)
       move = { kind: "move", lat: 40.48, lng: -112.0, speed: 12.5, accuracy: 30 }

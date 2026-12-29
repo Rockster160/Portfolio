@@ -54,6 +54,21 @@ module Familiar
       # duplicate.
       AGAIN = "This is recorded for this turn - do NOT call it again. Write your reply now.".freeze
 
+      # What a standing reminder's turn is never offered. It rings again on its
+      # own and does only what it says, so saving what was said earlier in the
+      # thread, or setting anything up, is never its job. The seed already says
+      # so, and the history can still pull a turn into it; a talent that isn't
+      # offered can only be mentioned. A one-off reminder may be "start a timer
+      # at 5", so it keeps them.
+      REMINDER_HOLDS_BACK = %i[
+        stash_idea
+        remember
+        schedule_reminder
+        remind_when
+        set_timer
+        add_agenda_item
+      ].freeze
+
       QUEUED_ACK = {
         status: "queued",
         note:   "Lined up BEHIND the checkbox above, because you asked for it after something that " \
@@ -3662,10 +3677,23 @@ module Familiar
           }
           # Offered in full, so they're open: a call to one is never a pick.
           loaded_talents.merge(@seeded_talents.map { |schema| schema[:name].to_sym })
-          return @seeded_talents
+          return held_back(@seeded_talents)
         end
 
-        Familiar::TalentIndex.schemas(user: @user, loaded: open_talents, conversation: @conversation)
+        held_back(Familiar::TalentIndex.schemas(user: @user, loaded: open_talents, conversation: @conversation))
+      end
+
+      def held_back(schemas)
+        return schemas unless reminder_ringing?
+
+        schemas.reject { |schema| REMINDER_HOLDS_BACK.include?(schema[:name].to_s.to_sym) }
+      end
+
+      # The seed a standing reminder fires when it rings
+      # (Familiar::ReminderFirer.deliver_prompted_reminder).
+      def reminder_ringing?
+        meta = @inbound.metadata
+        meta.is_a?(Hash) && meta["source"].to_s == "reminder" && meta["standing"] == true
       end
 
       # What the model has in full: what this turn opened, or every talent when

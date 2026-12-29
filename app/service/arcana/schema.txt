@@ -466,7 +466,7 @@
 [MealBuilder]
   #add(String:Category String:Name Numeric:Calories)::Boolean // Puts it on the Meal Builder named for its category, else Food. One already there is left alone.
   #items(String?:Builder)::Array // Everything on that Meal Builder, or on all of them when blank, each with name, alias, category and cal (one serving). A name on several builders is listed once.
-  #matching(String:Words)::Hash // The one Meal Builder item whose name or alias holds every word given, in any order, with name, alias, category and cal; an item named exactly that wins. Empty when none or several hold them all.
+  #matching(String:Words String?:Typed)::Hash // The one Meal Builder item whose name or alias holds every word given, in any order, with name, alias, category and cal; an item named exactly that wins. Where several hold them, Typed (everything they wrote) picks the one whose own size or words they typed, like Rice Pilaf ⅔ for "Pilaf ⅔". Empty when none or several hold them all.
   #serving(String:Name Numeric:Count)::String // How that many of it reads in a log: "Salami x8" for more than one, "Cashews ¼" for less, the name alone for one.
   #meal(String:Name)::Hash // The saved meal named that (or aliased so), any case, with name, category, cal (the total) and items (each part's name to its calories). Empty when there is none.
   #saveMeal(String:Category String:Name Array:Items)::Boolean // Saves the items (each with a name or label, and cal or calories) as one meal on the Meal Builder for its category, else Food. Saving under a meal's name again replaces its parts; a plain item with that name is left alone.

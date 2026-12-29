@@ -65,9 +65,10 @@ RSpec.describe Arcana::Runes::MealBuilder do
   end
 
   describe "matching" do
-    def matching(words)
+    def matching(words, typed=nil)
+      call = typed ? %("#{words}", "#{typed}") : %("#{words}")
       code = <<~ARCANA
-        held = MealBuilder.matching("#{words}")::Hash
+        held = MealBuilder.matching(#{call})::Hash
       ARCANA
       Arcana::Validator.validate!(code)
       ::Arcana.cast(user, code).ctx.dig(:vars, :held, :value).to_h.symbolize_keys
@@ -80,6 +81,9 @@ RSpec.describe Arcana::Runes::MealBuilder do
         { category: "Food", name: "Sausage Roll", cal: 160 },
         { category: "Food", name: "Honey Wheat Toast x2", alias: "Toast", cal: 220 },
         { category: "Food", name: "Cinnamon Toast", cal: 180 },
+        { category: "Food", name: "Rice Pilaf ⅓", cal: 250 },
+        { category: "Food", name: "Rice Pilaf ½", cal: 375 },
+        { category: "Food", name: "Rice Pilaf ⅔", cal: 500 },
       ])
     }
 
@@ -100,6 +104,12 @@ RSpec.describe Arcana::Runes::MealBuilder do
       expect(matching("Sausage")).to eq({})
       expect(matching("Turkey Sausage")).to eq({})
       expect(matching("x4")).to eq({})
+    end
+
+    it "tells several apart by the size in what they typed", :aggregate_failures do
+      expect(matching("Pilaf", "Black Pepper Sausage x3 Pilaf ⅔")).to include(name: "Rice Pilaf ⅔", cal: 500)
+      expect(matching("Pilaf", "Black Pepper Sausage x3 Pilaf")).to eq({})
+      expect(matching("Pilaf")).to eq({})
     end
   end
 

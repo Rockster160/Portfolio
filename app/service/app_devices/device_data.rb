@@ -83,6 +83,9 @@ module AppDevices
       lat = data[:lat]
       lng = data[:lng]
       return if lat.blank? || lng.blank?
+      # A Mac or iPad that wakes up somewhere else still remembers the last
+      # place it saw, and would report leaving it hours after they did.
+      return unless device.phone?
 
       ::LocationCache.set([lat, lng], (pressed_at.to_f * 1000).round) if user.me?
 
