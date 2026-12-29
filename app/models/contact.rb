@@ -51,6 +51,15 @@ class Contact < ApplicationRecord
     joins("LEFT JOIN users AS friends ON friends.id = contacts.friend_id")
   end
 
+  # Whoever goes by exactly this name, first and last together.
+  def self.named(full_name)
+    where("LOWER(CONCAT_WS(' ', NULLIF(name, ''), NULLIF(last_name, ''))) = ?", full_name.to_s.squish.downcase)
+  end
+
+  def full_name
+    [name, last_name].compact_blank.join(" ")
+  end
+
   # nickname is a comma-separated list; each token is a valid alias.
   NICKNAME_TOKENS_SQL = "regexp_split_to_array(LOWER(nickname), '\\s*,\\s*')".freeze
 

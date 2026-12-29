@@ -57,6 +57,46 @@ RSpec.describe "Agenda guests" do
     expect(AgendaGuest.count).to eq(0)
   end
 
+  it "puts someone on the list by name alone, once" do
+    2.times { post agenda_item_guests_path(item), params: { name: " Sam  Smith " }, as: :json }
+
+    expect(guests_in(response)).to eq([{ "name" => "Sam Smith", "status" => "invited" }])
+    expect(item.guests.sole.contact).to be_nil
+    expect(user.contacts.pluck(:name)).to eq(["Carlos"])
+  end
+
+  it "doesn't take a first name for the contact who shares it" do
+    user.contacts.create!(name: "Sam", last_name: "Jones")
+
+    post agenda_item_guests_path(item), params: { name: "Sam" }, as: :json
+
+    expect(item.guests.sole.contact).to be_nil
+  end
+
+  it "needs a name or a contact" do
+    post agenda_item_guests_path(item), params: { name: " " }, as: :json
+
+    expect(response).to have_http_status(:unprocessable_entity)
+  end
+
+  it "saves a typed name as a contact, keeping where they stand" do
+    guest = item.guests.create!(name: "Sam Smith", status: :confirmed)
+
+    post contact_agenda_item_guest_path(item, guest), as: :json
+
+    contact = user.contacts.find_by(name: "Sam", last_name: "Smith")
+    expect(response.parsed_body["guests"].sole).to include(
+      "name" => "Sam Smith", "status" => "confirmed", "contact_id" => contact.id
+    )
+  end
+
+  it "uses the contact already saved under that name" do
+    guest = item.guests.create!(name: "carlos")
+
+    expect { post contact_agenda_item_guest_path(item, guest), as: :json }.not_to change(Contact, :count)
+    expect(item.guests.sole.contact).to eq(carlos)
+  end
+
   it "refuses a status it doesn't know" do
     post agenda_item_guests_path(item), params: { contact_id: carlos.id, status: "maybe" }, as: :json
 

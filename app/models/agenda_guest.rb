@@ -1,4 +1,5 @@
-# One of their contacts on an event's guest list, and where that person stands.
+# Someone on an event's guest list, and where that person stands: one of their contacts, or only
+# the name that was typed.
 #
 # Kept for their own reference and nothing else: no row here is ever sent to
 # Google, mailed, texted or pushed, so adding someone tells nobody. Google's own
@@ -9,23 +10,27 @@
 # Table name: agenda_guests
 #
 #  id             :bigint           not null, primary key
+#  name           :text
 #  status         :integer          default("invited"), not null
 #  created_at     :datetime         not null
 #  updated_at     :datetime         not null
 #  agenda_item_id :bigint           not null
-#  contact_id     :bigint           not null
+#  contact_id     :bigint
 #
+
 class AgendaGuest < ApplicationRecord
   include Dispellable
 
-  dispellable label: ->(guest) { "#{guest.contact&.name} on #{guest.agenda_item&.name}" }
+  dispellable label: ->(guest) { "#{guest.display_name} on #{guest.agenda_item&.name}" }
 
   enum :status, { invited: 0, confirmed: 1, tentative: 2, declined: 3 }, default: :invited
 
   belongs_to :agenda_item, inverse_of: :guests
-  belongs_to :contact
+  belongs_to :contact, optional: true
 
-  validates :contact_id, uniqueness: { scope: :agenda_item_id }
+  validates :contact_id, uniqueness: { scope: :agenda_item_id }, allow_nil: true
+  validates :name, presence: true, unless: :contact_id?
+  validates :name, length: { maximum: 100 }
 
   after_commit :refresh_item
 
@@ -38,7 +43,25 @@ class AgendaGuest < ApplicationRecord
   end
 
   def display_name
-    [contact&.name, contact&.last_name].compact_blank.join(" ")
+    contact ? contact.full_name : name.to_s
+  end
+
+  # Turns a typed name into one of `user`'s contacts: the one already saved under that name, or a
+  # new one. Someone who turns out to be on the list as that contact already keeps that one entry.
+  def save_contact!(user)
+    return contact if contact
+
+    transaction {
+      person = user.contacts.named(name).first
+      first, last = name.squish.split(" ", 2)
+      person ||= user.contacts.create!(name: first, last_name: last)
+      if agenda_item.guests.exists?(contact: person)
+        destroy!
+      else
+        update!(contact: person, name: nil)
+      end
+      person
+    }
   end
 
   def serialize

@@ -3360,7 +3360,7 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     return li;
   }
 
-  // Their own guest list on an event: contacts, each marked invited,
+  // Their own guest list on an event: contacts or typed names, each marked invited,
   // confirmed, tentative or declined. Kept for their reference only - the
   // server never sends any of it to anyone - so every change saves the moment
   // it's made, online, and the row's dataset takes the answer so the next open
@@ -3423,6 +3423,20 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       label.className = "agenda-details-guest-label";
       label.textContent = guest.name;
       li.appendChild(label);
+      if (canEdit && guest.id && !guest.contact_id) {
+        const save = document.createElement("button");
+        save.type = "button";
+        save.className = "agenda-details-guest-save";
+        save.title = "Add to contacts";
+        save.setAttribute("aria-label", `Add ${guest.name} to contacts`);
+        save.innerHTML = "<i class=\"fa fa-user-plus\"></i>";
+        save.addEventListener("click", act(() => {
+          window.AgendaActions.saveGuestContact(detailsModalItem.dataset.itemId, guest.id).then(() => {
+            guestContacts = null;
+          });
+        }));
+        li.appendChild(save);
+      }
       list.appendChild(li);
 
       const select = document.createElement("select");
@@ -3460,9 +3474,10 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
           const onList = new Set(guestPicker.guests.map((g) => String(g.contact_id)));
           return (guestContacts || []).filter((contact) => !onList.has(String(contact.id)));
         },
-        placeholder: "Add a contact",
-        onPick:      (contact) => {
-          window.AgendaActions.addGuest(detailsModalItem.dataset.itemId, contact);
+        placeholder: "Add a name",
+        typed:       "add by name",
+        onPick:      (person) => {
+          window.AgendaActions.addGuest(detailsModalItem.dataset.itemId, person.id ? person : { name: person.address });
           refreshOpenDetails({ now: true });
           return false;
         },

@@ -1,11 +1,11 @@
-# The guest list on an event: their own contacts, each marked invited,
+# The guest list on an event: their contacts and anyone else by name, each marked invited,
 # confirmed, tentative or declined, or taken off.
 #
 # Nothing here reaches the people on it. The list is for their own reference -
 # who's coming, who hasn't answered - and nothing reads it to send anything.
 Familiar::Talents.register(
   name:        :edit_agenda_guests,
-  summary:     "Put contacts on an event's guest list, mark them confirmed, tentative, declined or just " \
+  summary:     "Put people on an event's guest list, mark them confirmed, tentative, declined or just " \
                "invited, or take them off. A list for their own reference - nobody is invited or told.",
   description: <<~TXT,
     Keep the guest list on something already on their calendar: "add Carlos
@@ -18,7 +18,8 @@ Familiar::Talents.register(
     never say anyone was invited or notified. Say they're on the list.
 
     `item` is the event by its title, as they said it. `names` is the people,
-    comma separated, as they named them; each has to be one of their contacts.
+    comma separated, as they named them. They don't have to be contacts:
+    anyone who isn't goes on the list by name.
     `status` is where those people stand now: `invited` (the default, on the
     list without an answer yet), `confirmed` ("she's coming", "he said yes"),
     `tentative` ("maybe", "might make it"), `declined` ("can't come", "said
@@ -27,9 +28,6 @@ Familiar::Talents.register(
 
     One call sets every person named to the same status. For people at
     different statuses, call once per status.
-
-    Someone who isn't in their contacts comes back named as missing, and
-    nobody is added in their place. Offer to save them as a contact.
   TXT
   feature:     :agenda,
   args:        {
@@ -55,12 +53,20 @@ Familiar::Talents.register(
 
     book    = AddressBook.new(ctx.user)
     found   = names.index_with { |name| book.match_contact(name) }
-    missing = found.select { |_name, contact| contact.nil? }.keys
     people  = found.values.compact.uniq
-    raise "#{missing.to_sentence} #{missing.one? ? "isn't" : "aren't"} in their contacts" if people.empty?
+    typed   = item.phantom? ? [] : item.guests.where(contact_id: nil).pluck(:name)
+    # Someone on the list by name is known by their first name too, when only one has it.
+    others  = found.select { |_name, contact| contact.nil? }.keys.map { |name|
+      same = typed.select { |on_list| on_list.downcase.start_with?("#{name.downcase} ") }
+      typed.none? { |on_list| on_list.casecmp?(name) } && same.one? ? same.first : name
+    }.uniq
 
     status = (payload[:status].presence || :invited).to_s
-    who    = people.map(&:name).to_sentence
+    if status == "remove"
+      others = others.select { |name| typed.any? { |on_list| on_list.casecmp?(name) } }
+      raise "nobody by that name is on the guest list for #{item.name}" if people.empty? && others.empty?
+    end
+    who = (people.map(&:name) + others).to_sentence
     summary = (
       if status == "remove"
         "Take #{who} off the guest list for #{item.name}?"
@@ -73,7 +79,7 @@ Familiar::Talents.register(
       occurrence_id: item.display_id,
       event:         item.name,
       contact_ids:   people.map(&:id),
-      missing:       missing.presence,
+      others:        others.presence,
       status:        status,
     }.compact
     { summary: summary, resolved: resolved }
@@ -86,35 +92,28 @@ Familiar::Talents.register(
     item = AgendaItem.locate_for_user(payload[:occurrence_id], ctx.user, editable: true)
     raise "#{payload[:event] || "That event"} isn't on a calendar they can edit anymore" if item.nil?
 
-    contacts = ctx.user.contacts.where(id: payload[:contact_ids]).to_a
+    people = ctx.user.contacts.where(id: payload[:contact_ids]).to_a + Array(payload[:others])
     item = (
       if payload[:status].to_s == "remove"
-        item.remove_guests!(contacts)
+        item.remove_guests!(people)
       else
-        item.set_guests!(contacts, status: payload[:status].presence || :invited)
+        item.set_guests!(people, status: payload[:status].presence || :invited)
       end
     )
 
     {
-      event:        item.name,
-      status:       payload[:status],
-      changed:      contacts.map(&:name),
-      guests:       item.guest_list.map { |guest| "#{guest[:name]} (#{guest[:status]})" },
-      not_contacts: payload[:missing],
-    }.compact
+      event:   item.name,
+      status:  payload[:status],
+      changed: people.map { |person| person.is_a?(Contact) ? person.name : person },
+      guests:  item.guest_list.map { |guest| "#{guest[:name]} (#{guest[:status]})" },
+    }
   },
   receipt:     ->(result, _ctx) {
     who = result[:changed].to_sentence
-    line = (
-      if result[:status].to_s == "remove"
-        "Took #{who} off the guest list for **#{result[:event]}** ✓"
-      else
-        "#{who} #{result[:changed].one? ? "is" : "are"} #{result[:status]} for **#{result[:event]}** ✓"
-      end
-    )
-    missing = result[:not_contacts]
-    next line if missing.blank?
-
-    "#{line}\n#{missing.to_sentence} #{missing.one? ? "isn't" : "aren't"} in contacts."
+    if result[:status].to_s == "remove"
+      "Took #{who} off the guest list for **#{result[:event]}** ✓"
+    else
+      "#{who} #{result[:changed].one? ? "is" : "are"} #{result[:status]} for **#{result[:event]}** ✓"
+    end
   },
 )

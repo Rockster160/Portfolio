@@ -41,7 +41,17 @@ $(document).ready(function() {
     return false
   })
 
+  // A press that began in the modal isn't one outside it, wherever it was let go: what was under
+  // it can move mid-press, and closing would throw away what's been filled in.
+  var pressedInside = false
+  document.addEventListener("mousedown", function(evt) {
+    pressedInside = $(evt.target).parents(".modal").length > 0
+  }, true)
+
   $(document).click(function(evt) {
+    var fromInside = pressedInside
+    pressedInside = false
+    if (fromInside) { return }
     if ($(".modal.shown").length > 0) {
       if ($(evt.target).parents(".modal").length == 0) {
         hideModal(".modal.shown")

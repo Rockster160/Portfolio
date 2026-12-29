@@ -1,4 +1,7 @@
 class ContactsController < ApplicationController
+  # The apps open these in a browser that may not be signed in. A guest account there would show
+  # none of the person's contacts, so it asks them to sign in instead.
+  before_action :store_and_login, only: [:index, :new, :edit], if: -> { current_user.nil? }
   before_action :authorize_user_or_guest, :set_contact
   before_action :authorize_owner, only: [:edit, :update, :destroy]
 

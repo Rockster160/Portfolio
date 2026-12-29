@@ -65,22 +65,19 @@
       <div data-invites-picker></div>
       <div class="agenda-details-invite-chips" data-invites-list></div>
     </div>
-    <%# Guests come from the site's contacts, which the Agenda app has no page for. %>
-    <% unless agenda_app? %>
-      <div class="agenda-details-guests hidden" data-guests-row>
-        <h4 class="agenda-details-heading">
-          <span data-guests-heading>Guest list</span>
-          <%= render "app_devices/info",
-            label: "the guest list",
-            text:  "A list for your own planning. Nobody on it is contacted." %>
-        </h4>
-        <ul class="agenda-details-guest-list" data-guests-list></ul>
-        <button type="button" class="agenda-details-guest-open hidden" data-guests-open title="Add guests from your contacts">
-          <i class="fa fa-user-plus"></i> Guest list
-        </button>
-        <div class="agenda-details-guest-add hidden" data-guests-add></div>
-      </div>
-    <% end %>
+    <div class="agenda-details-guests hidden" data-guests-row>
+      <h4 class="agenda-details-heading">
+        <span data-guests-heading>Guest list</span>
+        <%= render "app_devices/info",
+          label: "the guest list",
+          text:  "A list for your own planning: your contacts, or any name you type. Nobody on it is contacted." %>
+      </h4>
+      <ul class="agenda-details-guest-list" data-guests-list></ul>
+      <button type="button" class="agenda-details-guest-open hidden" data-guests-open>
+        <i class="fa fa-user-plus"></i> Guest list
+      </button>
+      <div class="agenda-details-guest-add hidden" data-guests-add></div>
+    </div>
     <div class="agenda-details-reminder hidden" data-reminder-row>
       <h4 class="agenda-details-heading">
         <span>Remind me</span>

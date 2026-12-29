@@ -49,11 +49,11 @@ Familiar::Talents.register(
     others   = []
     if item
       item.guests.includes(:contact).find_each { |guest|
-        if guest.contact.user_id == ctx.user.id
+        if guest.contact&.user_id == ctx.user.id
           contacts << guest.contact
           statuses[guest.contact_id.to_s] = guest.status
         else
-          # Someone else's contact on a shared calendar: who they are and where
+          # Only a name, or someone else's contact on a shared calendar: who they are and where
           # they stand, never what that person has saved about them.
           others << "#{guest.display_name} (#{guest.status})"
         end

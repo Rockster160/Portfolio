@@ -241,15 +241,22 @@ RSpec.describe "Familiar contact talents" do
       expect(result[:guests]).to eq(["Carlos (invited)"])
     end
 
-    it "says who isn't a contact and adds nobody in their place" do
+    it "lists someone who isn't a contact by name, without saving one" do
       result = edit(item: "game night", names: "Carlos, Priya", status: "confirmed")
 
-      expect(result).to include(guests: ["Carlos (confirmed)"], not_contacts: ["Priya"])
+      expect(result).to include(guests: ["Carlos (confirmed)", "Priya (confirmed)"])
       expect(user.contacts.where(name: "Priya")).to be_empty
     end
 
-    it "refuses when nobody named is a contact" do
-      expect { confirm(item: "game night", names: "Priya") }.to raise_error(/Priya isn't in their contacts/)
+    it "finds someone listed by full name from their first" do
+      edit(item: "game night", names: "Priya Shah")
+
+      expect(edit(item: "game night", names: "priya", status: "confirmed")[:guests]).to eq(["Priya Shah (confirmed)"])
+      expect(edit(item: "game night", names: "Priya", status: "remove")[:guests]).to eq([])
+    end
+
+    it "refuses to take off a name that isn't on the list" do
+      expect { confirm(item: "game night", names: "Priya", status: "remove") }.to raise_error(/nobody by that name/)
     end
 
     it "asks in words that say nobody is told" do
@@ -260,8 +267,9 @@ RSpec.describe "Familiar contact talents" do
 
     it "never puts someone else's contact on the list" do
       create(:user).contacts.create!(name: "Priya")
+      edit(item: "game night", names: "Priya")
 
-      expect { confirm(item: "game night", names: "Priya") }.to raise_error(/isn't in their contacts/)
+      expect(item.guests.sole.contact).to be_nil
     end
 
     it "is put back by a dispel" do

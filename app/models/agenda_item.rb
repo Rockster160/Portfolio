@@ -91,7 +91,7 @@ class AgendaItem < ApplicationRecord
     foreign_key: :source_item_id,
     dependent: :destroy,
     inverse_of: :source_item
-  # Their contacts on this event, for their own reference. See AgendaGuest.
+  # Who's on this event's list, for their own reference. See AgendaGuest.
   has_many :guests, class_name: "AgendaGuest", dependent: :destroy, inverse_of: :agenda_item
   # People asked to come, and their answers. See AgendaInvitation.
   has_many :invitations, class_name: "AgendaInvitation", dependent: :destroy, inverse_of: :agenda_item
@@ -515,22 +515,31 @@ class AgendaItem < ApplicationRecord
     attendees.any?
   end
 
-  # Puts each contact on the guest list with `status`, or moves them to it when
-  # they're already there. A phantom is written down first, since guests hang
+  # Puts each person on the guest list with `status`, or moves them to it when
+  # they're already there: a Contact, or a name for someone who isn't one. A phantom is written down first, since guests hang
   # off a real row. Returns the row they're on.
-  def set_guests!(contacts, status:)
+  def set_guests!(people, status:)
     item = phantom? ? materialize! : self
     transaction {
-      contacts.each { |contact| item.guests.find_or_initialize_by(contact: contact).update!(status: status) }
+      people.each { |person|
+        guest = item.guest_for(person) || item.guests.new(person.is_a?(Contact) ? { contact: person } : { name: person })
+        guest.update!(status: status)
+      }
     }
     item.guests.reset
     item
   end
 
-  def remove_guests!(contacts)
+  def guest_for(person)
+    return guests.find_by(contact: person) if person.is_a?(Contact)
+
+    guests.where(contact_id: nil).find_by("LOWER(name) = ?", person.to_s.downcase)
+  end
+
+  def remove_guests!(people)
     return self if phantom?
 
-    guests.where(contact: contacts).destroy_all
+    people.each { |person| guest_for(person)&.destroy! }
     guests.reset
     self
   end

@@ -891,7 +891,9 @@ Rails.application.routes.draw do
       post :restore
       post :respond
     end
-    resources :guests, only: [:create, :update, :destroy], controller: :agenda_guests
+    resources :guests, only: [:create, :update, :destroy], controller: :agenda_guests do
+      post :contact, on: :member
+    end
     resources :invitations, only: [:create, :destroy], controller: :agenda_invitations
     resource :reminder, only: [:update], controller: :agenda_reminders
   end

@@ -10,13 +10,13 @@ class AgendaGuestsController < ApplicationController
   before_action :set_item
 
   def create
-    contact = find_contact
-    return render json: { errors: ["No contact by that name."] }, status: :unprocessable_entity if contact.nil?
+    person = find_person
+    return render json: { errors: ["Nobody to add."] }, status: :unprocessable_entity if person.blank?
 
     status = params[:status].presence || :invited
     return render_unknown_status unless AgendaGuest.statuses.key?(status.to_s)
 
-    render json: agenda_item_json(@item.set_guests!([contact], status: status))
+    render json: agenda_item_json(@item.set_guests!([person], status: status))
   end
 
   def update
@@ -33,6 +33,15 @@ class AgendaGuestsController < ApplicationController
     render json: agenda_item_json(@item.reload)
   end
 
+  # Saves someone who's only a typed name as a contact of whoever is asking.
+  def contact
+    guest = @item.guests.find_by(id: params[:id])
+    return head :not_found if guest.nil?
+
+    guest.save_contact!(current_user)
+    render json: agenda_item_json(@item.reload)
+  end
+
   private
 
   # Phantom ids are accepted too: adding someone to an occurrence that has no
@@ -42,12 +51,13 @@ class AgendaGuestsController < ApplicationController
     head :not_found if @item.nil?
   end
 
-  # Only their own contacts. The picker sends the id; a typed name that never
-  # matched a suggestion is looked up the way the familiar would look it up.
-  def find_contact
+  # One of their own contacts by id, or a typed name. A name is only taken for a contact when it's
+  # all of that contact's name: "Sam" may well not be the Sam Jones they have saved.
+  def find_person
     return current_user.contacts.find_by(id: params[:contact_id]) if params[:contact_id].present?
 
-    AddressBook.new(current_user).match_contact(params[:name].to_s.strip) if params[:name].present?
+    name = params[:name].to_s.squish.first(100)
+    current_user.contacts.named(name).first || name
   end
 
   def render_unknown_status

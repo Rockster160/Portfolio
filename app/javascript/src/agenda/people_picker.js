@@ -59,6 +59,9 @@ export function createPeoplePicker(options) {
 
   let shown = [];
   let at = 0;
+  let pressing = false;
+  document.addEventListener("mousedown", () => { pressing = true; }, true);
+  document.addEventListener("mouseup", () => { pressing = false; }, true);
 
   function drawChips() {
     box.querySelectorAll(".people-picker-chip").forEach((chip) => chip.remove());
@@ -87,8 +90,22 @@ export function createPeoplePicker(options) {
       drawChips();
       onChange?.(picked);
     }
-    draw();
     if (!single) input.focus();
+    close();
+  }
+
+  function close() {
+    list.classList.add("hidden");
+  }
+
+  // The names take up room in the form, so putting them away moves everything under them. A press
+  // on a button down there takes the focus first, and with the names gone by the time it's let go,
+  // it would land on whatever moved into its place. They stay until the press is over.
+  function closeAfterPress() {
+    if (!pressing) return close();
+    document.addEventListener("mouseup", () => {
+      setTimeout(() => { if (document.activeElement !== input) close(); }, 0);
+    }, { capture: true, once: true });
   }
 
   function draw() {
@@ -123,7 +140,9 @@ export function createPeoplePicker(options) {
   list.addEventListener("mousedown", (event) => event.preventDefault());
   input.addEventListener("input", () => { at = 0; draw(); });
   input.addEventListener("focus", draw);
-  input.addEventListener("blur", () => list.classList.add("hidden"));
+  // Picking someone puts the names away with the box still focused, so a tap brings them back.
+  input.addEventListener("click", draw);
+  input.addEventListener("blur", closeAfterPress);
   input.addEventListener("keydown", (event) => {
     const rows = list.pickables || [];
     if (event.key === "Enter") {
@@ -140,7 +159,7 @@ export function createPeoplePicker(options) {
     } else if (event.key === "Escape") {
       // The first Escape puts the names away; the next one closes what the field is in.
       if (!list.classList.contains("hidden")) event.stopPropagation();
-      list.classList.add("hidden");
+      close();
     } else if (event.key === "Backspace" && !input.value && picked.length) {
       picked = picked.slice(0, -1);
       drawChips();
@@ -165,7 +184,7 @@ export function createPeoplePicker(options) {
       picked = next.slice();
       input.value = "";
       drawChips();
-      list.classList.add("hidden");
+      close();
     },
     refresh() { if (document.activeElement === input) draw(); },
   };

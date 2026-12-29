@@ -2,9 +2,17 @@
 // Update now, and each calendar's notification switches. Bound to the page's screen whenever it's
 // shown (agenda/screens.js), as it can be swapped in without a load.
 import { onAgendaScreen } from "./screens";
+import { openOutside } from "../pages/familiar/external_links";
 
 onAgendaScreen(".agendas-index-container", (root) => {
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") || "";
+
+  root.querySelectorAll("[data-open-outside]").forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      openOutside(link.href);
+    });
+  });
 
   // ---------- Browser push subscription ----------
   const pushPanel = root.querySelector(".agenda-push-status");

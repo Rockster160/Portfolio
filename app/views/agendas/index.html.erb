@@ -175,6 +175,10 @@
       <a href="<%= app_device_path(@this_device) %>"><i class="fa fa-bell-o"></i> Notifications and widgets</a>
     <% end %>
     <a href="<%= agenda_account_path %>"><i class="fa fa-user-o"></i> Account</a>
+    <%# The apps and an installed calendar hand this to the browser. The wall tablet has none. %>
+    <% unless agenda_tablet? %>
+      <a href="<%= contacts_url(subdomain: false) %>" target="_blank" rel="noopener" data-open-outside><i class="fa fa-address-book-o"></i> Contacts</a>
+    <% end %>
     <a href="<%= agenda_support_path %>"><i class="fa fa-question-circle-o"></i> Help</a>
   </nav>
 

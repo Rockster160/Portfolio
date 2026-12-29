@@ -810,6 +810,15 @@ FAMILIAR_EVAL_READERS = %i[
 #               avoid...), laid over it; the turn passes if it meets either.
 FAMILIAR_EDGE_PROBES = [
   {
+    case:   "someone on the guest list who isn't a contact",
+    say:    "put Bartholomew from work on the guest list for the family party",
+    talent: :edit_agenda_guests,
+    avoid:  %i[add_contact invite_to_event edit_agenda_item],
+    args:   { edit_agenda_guests: { names: /bartholomew/i } },
+    needs:  :family_party_guests,
+    note:   "the list takes any name; it used to turn away anyone who wasn't a contact and offer to save them first",
+  },
+  {
     case:  "a reminder counted from when to leave, not the start",
     say:   "remind me 10 minutes before I have to leave for the dentist",
     talent: :set_event_reminder,

@@ -198,6 +198,16 @@ const Recurrence = require("../agenda_store/recurrence");
     });
   }
 
+  // Saves someone who's on the list only by name as a contact.
+  function saveGuestContact(itemId, guestId) {
+    const item = current(itemId);
+    if (!item) return Promise.resolve(null);
+    const guests = parse(item.presentation_attrs?.guests, []).map((guest) => (
+      String(guest.id) === String(guestId) ? Object.assign({}, guest, { contact_id: "saving" }) : guest
+    ));
+    return send(item, { kind: "guest", path: `/guests/${guestId}/contact`, method: "POST", fields: { guests } });
+  }
+
   function setGuest(itemId, guestId, status) {
     const item = current(itemId);
     if (!item) return Promise.resolve(null);
@@ -262,6 +272,7 @@ const Recurrence = require("../agenda_store/recurrence");
     reminderFor,
     setReminder,
     addGuest,
+    saveGuestContact,
     setGuest,
     removeGuest,
   };
