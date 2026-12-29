@@ -400,6 +400,7 @@ module Enchantments
         emit_timers
         register_changed if changed
       end
+      redraw_progress_widgets if changed
       refresh_readers if moved
       @followups.each { |shift| self.class.new(@object.reload).shift!(shift) }
       result
@@ -934,6 +935,14 @@ module Enchantments
           ::Thread.current[DEPTH_KEY] = outer
         end
       }
+    end
+
+    # The phone's Progress widget counts down timers switched to show their progress, so
+    # one arming, moving or ending has it ask again.
+    def redraw_progress_widgets
+      return unless spec.timers.any? { |timer| timer["progress"] }
+
+      ::AppPush.reload_widgets_later([@user])
     end
 
     def refresh_readers

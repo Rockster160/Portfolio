@@ -131,7 +131,8 @@ export const CADENCE_OPTIONS = [
   { value: "10s",  label: "Every 10 seconds" },
   { value: "60s",  label: "Every minute" },
 ];
-const CADENCE_MS = { "1s": 1000, "10s": 10000, "60s": 60000 };
+// "5s" isn't offered as a choice: the kitchen tablet rings at it.
+const CADENCE_MS = { "1s": 1000, "5s": 5000, "10s": 10000, "60s": 60000 };
 
 function spawnTone(c, slot, baseTime, tone) {
   const { f, t, d, g, w } = tone;

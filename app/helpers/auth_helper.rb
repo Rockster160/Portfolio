@@ -90,6 +90,9 @@ module AuthHelper
     # Don't store login pages, or the single-use QR/code pages either side of them
     return if controller_action.match?(%r{^users/(sessions|registrations|device_logins)})
     return if user_signed_in? && !guest_account? # Don't store if already logged in
+    # A project's About page is where a page that needs signing in sends someone,
+    # so it never takes the place of the page they were trying to open.
+    return if controller_action == "playground#show" && session[:forwarding_url].present?
 
     session[:forwarding_url] = request.fullpath || request.original_url
   end

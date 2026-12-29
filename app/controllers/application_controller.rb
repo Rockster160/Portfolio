@@ -18,7 +18,8 @@ class ApplicationController < ActionController::Base
   around_action :use_timezone
   around_action :open_interaction, unless: -> { request.get? || request.head? }
 
-  after_action { session.delete(:forwarding_url) if current_user.present? }
+  # A guest is still on the way to signing in, so where they were is kept for it.
+  after_action { session.delete(:forwarding_url) if user_signed_in? && !guest_account? }
 
   rescue_from ::ActiveRecord::RecordNotFound, with: :rescue_login
   rescue_from ::ActionDispatch::Http::Parameters::ParseError, with: :rescue_bad_params

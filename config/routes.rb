@@ -260,6 +260,7 @@ Rails.application.routes.draw do
         get :agenda
         get "hearth/:id", action: :hearth
         get :buttons
+        get :progress
         get :panels
         get "panels/:key/svg.png", action: :panel_svg, format: false, constraints: { key: %r{[^/]+} }
         get "panels/:key", action: :panel, constraints: { key: %r{[^/]+} }

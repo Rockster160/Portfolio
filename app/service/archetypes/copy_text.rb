@@ -87,6 +87,7 @@ module Archetypes
       lines << setting.call("each", :eachSlot, true) if timer["each_slot"]
       lines << setting.call("when", :onlyWhen, timer["only_when"]) if timer["only_when"]
       lines << setting.call("send", :send, timer["send"]) if timer["send"]
+      lines << setting.call("progress", :showProgress, true) if timer["progress"]
       lines << "#{pad(depth)}})::#{owner}"
     end
 

@@ -149,3 +149,19 @@ export function lengthLabel(seconds) {
   const secs = seconds % 60;
   return [hours && `${hours}h`, minutes && `${minutes}m`, secs && `${secs}s`].filter(Boolean).join(" ");
 }
+
+// A sheet closes from its backdrop only when the press began on the backdrop
+// too. A drag that starts in a field and lets go past the sheet's edge ends in
+// a click on the backdrop, and that one leaves the sheet open.
+export function backdropDismiss(sheet, close) {
+  let pressedBackdrop = false;
+  return {
+    pointerdown: (e) => {
+      pressedBackdrop = e.target === sheet;
+    },
+    click: (e) => {
+      if (e.target === sheet && pressedBackdrop) close();
+      pressedBackdrop = false;
+    },
+  };
+}

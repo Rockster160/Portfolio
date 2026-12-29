@@ -132,4 +132,14 @@ RSpec.describe "Kitchen tablet page" do
       expect(result["sent"]["crowded"]).to eq(%w[y b])
     end
   end
+
+  describe "a sheet's backdrop" do
+    it "stays open when a drag from a field lets go past the sheet, and closes on a tap" do
+      expect(result["backdrop"]).to eq(
+        "dragged_out"   => 0,
+        "tapped"        => 1,
+        "tapped_inside" => 1,
+      )
+    end
+  end
 end

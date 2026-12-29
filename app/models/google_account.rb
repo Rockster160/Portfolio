@@ -32,7 +32,6 @@ class GoogleAccount < ApplicationRecord
   validates :email, presence: true, uniqueness: { scope: :user_id }
 
   before_validation :normalize_email
-  after_create { user.adopt_email(email) }
 
   def needs_reauth?
     reauth_required_at.present?

@@ -153,6 +153,37 @@ struct PanelQuery: EntityQuery {
   }
 }
 
+/// Something the Progress widget can be set to show: the printer, one tracked thing, or one of a
+/// spell's bars by name.
+struct ProgressSourceEntity: AppEntity {
+  static let typeDisplayRepresentation: TypeDisplayRepresentation = "Progress"
+  static let defaultQuery = ProgressSourceQuery()
+  var id: String
+  var name: String
+  var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+
+  init(_ item: Catalog.Item) {
+    id = item.id
+    name = item.name
+  }
+
+  init(id: String) {
+    self.id = id
+    name = id
+  }
+}
+
+struct ProgressSourceQuery: EntityQuery {
+  func entities(for identifiers: [String]) async throws -> [ProgressSourceEntity] {
+    let items = Catalog.cached.progressSources ?? []
+    return identifiers.map { id in items.first { $0.id == id }.map(ProgressSourceEntity.init) ?? ProgressSourceEntity(id: id) }
+  }
+
+  func suggestedEntities() async throws -> [ProgressSourceEntity] {
+    (await freshCatalog().progressSources ?? []).map(ProgressSourceEntity.init)
+  }
+}
+
 /// A hot link as something Shortcuts, widgets and Control Center can pick.
 struct HotLinkEntity: AppEntity {
   static let typeDisplayRepresentation: TypeDisplayRepresentation = "Hot Link"

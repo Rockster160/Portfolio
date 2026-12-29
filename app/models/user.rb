@@ -125,6 +125,7 @@ class User < ApplicationRecord
   has_many :app_devices, dependent: :destroy
   has_many :app_device_submissions, dependent: :delete_all
   has_many :app_panels, dependent: :delete_all
+  has_many :progress_bars, class_name: "Progress::Bar", dependent: :delete_all
   has_many :google_accounts, dependent: :destroy
   has_many :oracles, dependent: :destroy
   has_many :ciphers, dependent: :destroy
@@ -636,15 +637,6 @@ class User < ApplicationRecord
   def self.auth_from_basic(basic_auth)
     username, password = basic_auth.split(":", 2)
     attempt_login(username, password)
-  end
-
-  # An account with no email of its own takes one it has shown to be theirs, such as the Google
-  # account they connect, unless it's already someone else's.
-  def adopt_email(address)
-    return if email.present? || address.blank? || guest?
-    return if User.by_email(address).where.not(id: id).exists?
-
-    update(email: address)
   end
 
   # `username` may be the account's email instead, which is what many people reach for.

@@ -188,6 +188,7 @@ module ArchetypesHelper
     text += ", each time" if timer["each_slot"]
     text += " · only when #{timer["only_when"]}" if timer["only_when"]
     text += " · sends #{timer["send"]}" if timer["send"]
+    text += " · shows progress" if timer["progress"]
     text
   end
 

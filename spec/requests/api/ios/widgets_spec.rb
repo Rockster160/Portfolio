@@ -72,6 +72,22 @@ RSpec.describe "Familiar app widgets", type: :request do
     expect(user.app_panels.find_by(key: "door").content).to eq("title" => "Door", "value" => "Open")
   end
 
+  it "lists what's in progress with when each began and ends", :aggregate_failures do
+    allow(AppWidgetReloadWorker).to receive(:perform_in)
+    started = user.action_events.create!(
+      name:      "PrintStart",
+      notes:     "game_tray",
+      data:      { estimated_seconds: 1380 },
+      timestamp: 5.minutes.ago,
+    ).timestamp
+
+    get "/api/ios/widgets/progress", headers: headers
+
+    item = response.parsed_body["items"].find { |candidate| candidate["title"] == "game_tray" }
+    expect(Time.zone.parse(item["starts_at"])).to eq(started.change(usec: 0))
+    expect(Time.zone.parse(item["ends_at"])).to eq(started.change(usec: 0) + 1380.seconds)
+  end
+
   describe "the agenda" do
     let(:agenda) { create(:agenda, user: user) }
 

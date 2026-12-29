@@ -12,6 +12,7 @@ class Api::Ios::CatalogController < Api::Ios::BaseController
       rituals:                 rituals,
       hearths:                 hearths,
       panels:                  panels,
+      progress_sources:        progress_sources,
       agendas:                 agendas,
       conversations:           conversations,
       places:                  places,
@@ -68,6 +69,12 @@ class Api::Ios::CatalogController < Api::Ios::BaseController
         subtitle: hearth.familiar_name,
         icon:     hearth.familiar_theme,
       )
+    }
+  end
+
+  def progress_sources
+    InProgress.sources(current_user).map { |source|
+      item(source[:id], source[:name], icon: source[:icon])
     }
   end
 

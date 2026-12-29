@@ -576,6 +576,10 @@
   #get(String:"Key")::Hash
   #clear(String:"Key")::Boolean
   #reload::Boolean // Redraw every Familiar widget on the phone
+[Progress]
+  #set(String:"Name" Date:"Ends" Date?:"Starts" String?:"Icon" String?:"Color")::Hash // A bar on the phone's Progress widget counting from Starts (now when blank) to Ends; the same Name again moves it. Icon is an icon name or sf:symbol, Color a CSS color. It stays an hour past Ends unless cleared
+  #clear(String:"Name")::Boolean // Takes the bar off the Progress widget
+  #list::Array // The bars showing now, soonest to end first
 [PushNotification]
   #notify(content(PushNotificationData))
   #dismiss(String:Tag) // Takes the notification with this tag off the phone app; the web app keeps it

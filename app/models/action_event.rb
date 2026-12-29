@@ -32,6 +32,10 @@ class ActionEvent < ApplicationRecord
 
   before_save { self.timestamp ||= ::Time.current }
   after_create_commit :feed_pet
+  # A print starting or ending is what the phone's Progress widget shows.
+  after_commit :redraw_progress_widgets, if: -> {
+    name.to_s.to_sym.in?(::Familiar::PrintHistory::OUTCOMES.values)
+  }
 
   # How much of terminal-pet's hunger each logged event fills, by event name.
   # The pet lives on the owner's Mac, so only their events reach it.
@@ -75,6 +79,10 @@ class ActionEvent < ApplicationRecord
   }
 
   private
+
+  def redraw_progress_widgets
+    ::AppPush.reload_widgets_later([user])
+  end
 
   # `feed 10 drink Mtn Dew Zero @1791300000`: the pet says what it was, and its
   # hunger counts from when it was had - `timestamp`, which a backdated log sets -

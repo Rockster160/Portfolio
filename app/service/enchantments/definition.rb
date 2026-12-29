@@ -278,6 +278,7 @@ module Enchantments
         "each_slot" => (true if ::ActiveModel::Type::Boolean.new.cast(timer["each_slot"])),
         "only_when" => timer["only_when"].presence&.to_s,
         "send"      => timer["send"].presence&.to_s,
+        "progress"  => (true if ::ActiveModel::Type::Boolean.new.cast(timer["progress"])),
         "disabled"  => disabled(timer),
       }.compact
     end

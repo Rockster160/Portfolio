@@ -180,6 +180,24 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
   };
 }
 
+// A sheet's backdrop: a tap on it closes the sheet, a drag out of a field doesn't.
+{
+  const sheet = { name: "sheet" };
+  const field = { name: "field" };
+  let closed = 0;
+  const dismiss = logic.backdropDismiss(sheet, () => { closed += 1; });
+  const press = (down, up) => {
+    dismiss.pointerdown({ target: down });
+    dismiss.click({ target: up });
+    return closed;
+  };
+  out.backdrop = {
+    dragged_out:   press(field, sheet),
+    tapped:        press(sheet, sheet),
+    tapped_inside: press(field, field),
+  };
+}
+
 console.log(JSON.stringify(out));
 // The queue keeps retry timers for anything still waiting; the cases are done.
 process.exit(0);

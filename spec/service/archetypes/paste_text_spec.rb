@@ -38,7 +38,7 @@ RSpec.describe Archetypes::PasteText do
           { name: "loose", mode: "any", parts: [{ instance: "LaundryGate", is: "open" }] },
         ],
         timers:       [
-          { name: "wake", while: "napping", at: { amount: "nap_length" } },
+          { name: "wake", while: "napping", at: { amount: "nap_length" }, progress: true },
           { name: "take_cover", while: "napping", at: { from: "wake", sign: "-", amount: "5m" } },
           { name: "ring", while: "napping", at: { from: "wake" }, every: "5m", only_when: "normal" },
           { name: "meal", while: "fed", at: { from: "meal_times", gap: "3h" }, send: "get_hungry" },
@@ -59,6 +59,7 @@ RSpec.describe Archetypes::PasteText do
     )
     read, definition = round_trip(archetype)
     expect(Archetypes::CopyText.new(archetype).text).to include("TimerData.eachSlot(true)")
+    expect(Archetypes::CopyText.new(archetype).text).to include("TimerData.showProgress(true)")
     expect(read.name).to eq("Pet")
     expect(read.kind).to eq(:standard)
     expect(definition.slice("traits", "enchantments", "signs", "methods")).to eq(

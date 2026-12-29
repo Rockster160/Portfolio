@@ -81,11 +81,13 @@ RSpec.describe "Archetypes", type: :request do
       definition = pet.definition.deep_dup
       definition["shifts"][0]["cooldown"] = 90
       definition["timers"][0]["every"] = "nap_length"
+      definition["timers"][0]["progress"] = "true"
       patch_definition(definition)
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body.dig("definition", "shifts", 0, "cooldown")).to eq(90)
       expect(pet.reload.spec.shift("nap_toggle")["cooldown"]).to eq(90)
       expect(pet.spec.timer("wake")["every"]).to eq("nap_length")
+      expect(pet.spec.timer("wake")["progress"]).to be(true)
     end
 
     it "refuses a definition that doesn't hold together and keeps the saved one" do
@@ -201,7 +203,7 @@ RSpec.describe "Archetypes", type: :request do
     it "labels every field and gives durations the shared box" do
       get enchantment_arcana_archetype_path(pet, enchantment: "sleep", form: "napping", timer: "take_cover")
       body = response.body
-      expect(body).to include("Measured from", "Before or after", "Repeat every", "Only when")
+      expect(body).to include("Measured from", "Before or after", "Repeat every", "Only when", "Show progress")
       expect(body).to include("data-ench-duration", "data-ench-seconds=\"300\"", "familiar-arg-read")
       expect(body).not_to include("placeholder=\"name\"", "placeholder=\"none\"")
       expect(body).not_to include("placeholder=\"once\"")

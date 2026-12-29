@@ -61,6 +61,9 @@
     <%= ench_setting("Then send", id: ench_id("#{path}.send"), info: "A shift to send when it goes off.") do %>
       <select id="<%= ench_id("#{path}.send") %>" class="ench-input" data-ench-field="<%= path %>.send"><%= options_for_select(ArchetypesHelper::BLANK_OPTION + @spec.shifts.pluck("name").map { |name| [name, name] }, timer["send"]) %></select>
     <% end %>
+    <%= ench_setting("Show progress", id: ench_id("#{path}.progress"), info: "While it's armed, the Progress widget on the phone counts it down, from when Armed while began to when it goes off.") do %>
+      <input type="checkbox" id="<%= ench_id("#{path}.progress") %>" class="ench-checkbox" data-ench-field="<%= path %>.progress" <%= "checked" if timer["progress"] %>>
+    <% end %>
   </div>
   <div class="ench-subhead"><span class="panel-section-title">Fires</span></div>
   <%= render "arcana/archetypes/invocation", attunement: @attunements.attunement(@target, :timer, timer["name"]), spells: @attunements.spells_for(@target, :timer, timer["name"]) %>

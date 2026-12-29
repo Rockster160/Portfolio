@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_28_223009) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_29_051624) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_stat_statements"
@@ -2111,6 +2111,20 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_28_223009) do
     t.index ["user_id"], name: "index_production_scripts_on_user_id"
   end
 
+  create_table "progress_bars", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "key", null: false
+    t.text "title", null: false
+    t.text "icon"
+    t.text "color"
+    t.datetime "starts_at"
+    t.datetime "ends_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "key"], name: "index_progress_bars_on_user_id_and_key", unique: true
+    t.index ["user_id"], name: "index_progress_bars_on_user_id"
+  end
+
   create_table "quest_boards", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.jsonb "data", default: {}, null: false
@@ -2889,6 +2903,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_28_223009) do
   add_foreign_key "pages", "users"
   add_foreign_key "production_scripts", "feature_builds"
   add_foreign_key "production_scripts", "users"
+  add_foreign_key "progress_bars", "users"
   add_foreign_key "quest_boards", "users"
   add_foreign_key "reading_keys", "users"
   add_foreign_key "reading_rules", "users"

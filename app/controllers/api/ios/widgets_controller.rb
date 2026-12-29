@@ -71,6 +71,14 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
     render json: { buttons: spell_buttons(params[:spells]) }
   end
 
+  # What's under way with a known end: a print, a nap, a spell's bar. The widget counts
+  # each one down on its own and asks again when one ends or a push says something started.
+  # `only` is the widget's "Show" setting, a comma-separated list of sources.
+  def progress
+    items = InProgress.items(current_user, only: params[:only].to_s.split(","))
+    render json: { items: items.map { |item| InProgress.wire(item) } }
+  end
+
   def panels
     panels = current_user.app_panels.order(:key)
     render json: { panels: panels.map { |panel| panel.serialize(base_url: request.base_url) } }

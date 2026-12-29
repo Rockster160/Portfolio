@@ -331,6 +331,7 @@ struct WidgetButtonStyle: ButtonStyle {
 struct WidgetProgressBar: View {
   var value: Double
   var color: Color
+  var height: CGFloat = 4
 
   var body: some View {
     GeometryReader { proxy in
@@ -339,7 +340,7 @@ struct WidgetProgressBar: View {
         Capsule().fill(color).frame(width: proxy.size.width * min(max(value, 0), 1))
       }
     }
-    .frame(height: 4)
+    .frame(height: height)
   }
 }
 

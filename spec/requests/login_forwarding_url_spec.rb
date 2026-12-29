@@ -32,6 +32,25 @@ RSpec.describe "Post-login forwarding", type: :request do
     expect(response).to redirect_to(api_keys_path)
   end
 
+  it "returns to the page that sent them to its About page, not the About page" do
+    get "/arcana/scrolls/1", headers: { "HTTP_ACCEPT" => "text/html", "Sec-Fetch-Dest" => "document" }
+    expect(response).to redirect_to("/playground/arcana")
+
+    get "/playground/arcana", headers: { "HTTP_ACCEPT" => "text/html", "Sec-Fetch-Dest" => "document" }
+    sign_in(user)
+
+    expect(response).to redirect_to("/arcana/scrolls/1")
+  end
+
+  it "returns a guest who signs in to the page they were on" do
+    get pages_path, headers: { "HTTP_ACCEPT" => "text/html", "Sec-Fetch-Dest" => "document" }
+    expect(User.find(session[:current_user_id])).to be_guest
+
+    sign_in(user)
+
+    expect(response).to redirect_to(pages_path)
+  end
+
   it "falls back to /lists when there is no prior destination" do
     sign_in(user)
     expect(response).to redirect_to(lists_path)

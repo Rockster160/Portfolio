@@ -35,6 +35,10 @@ struct Catalog: Codable, Equatable {
   var rituals: [Item] = []
   var hearths: [Item] = []
   var panels: [Item] = []
+  /// What the Progress widget can be set to show: the printer, each tracked thing with a timer set
+  /// to show progress, and each bar a spell has put up. Optional so a catalog cached before it
+  /// existed still reads.
+  var progressSources: [Item]?
   var agendas: [Item] = []
   var conversations: [Item] = []
   var places: [Place] = []

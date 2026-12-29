@@ -12,6 +12,7 @@ struct FamiliarWidgetBundle: WidgetBundle {
     ButtonsWidget()
     HearthWidget()
     PanelWidget()
+    ProgressWidget()
     #if !os(macOS)
     TimerLiveActivity()
     #endif

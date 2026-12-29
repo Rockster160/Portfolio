@@ -31,6 +31,7 @@ import { createKitchenTimers } from "./timers";
 import { parseDuration, formatDurationShort } from "../timers/duration";
 import { DURATION_PLACEHOLDER, durationRead } from "../familiar/ritual_step";
 import {
+  backdropDismiss,
   clock,
   holdPin,
   idlePinned,
@@ -510,7 +511,7 @@ function boot() {
     ringingNow.forEach((key) => {
       if (ringing.has(key)) return;
       ringing.add(key);
-      startTimerSound(key, { chime: "soft", cadence: "10s" });
+      startTimerSound(key, { chime: "soft", cadence: "5s" });
       wake();
     });
     ringing.forEach((key) => {
@@ -531,6 +532,12 @@ function boot() {
     sheet.hidden = true;
     if (sheet === timerSheet) sheetKey = null;
     if (sheet !== editorSheet) sheet.replaceChildren();
+  }
+
+  function closeOnBackdrop(sheet, close) {
+    const dismiss = backdropDismiss(sheet, close);
+    sheet.addEventListener("pointerdown", dismiss.pointerdown);
+    sheet.addEventListener("click", dismiss.click);
   }
 
   function sheetHead(title, extra = null) {
@@ -1160,8 +1167,8 @@ function boot() {
 
   // ---- settings -----------------------------------------------------------
 
-  settingsSheet.addEventListener("click", (e) => {
-    if (e.target === settingsSheet && !managing) closeSheet(settingsSheet);
+  closeOnBackdrop(settingsSheet, () => {
+    if (!managing) closeSheet(settingsSheet);
   });
 
   // On /kitchen/settings the settings are the page, so an editor opens over
@@ -1417,9 +1424,7 @@ function boot() {
     openSettings();
   }
 
-  pickerSheet.addEventListener("click", (e) => {
-    if (e.target === pickerSheet) closeRecipePicker();
-  });
+  closeOnBackdrop(pickerSheet, () => closeRecipePicker());
 
   async function openRecipePicker() {
     const search = el("input", {
@@ -1615,9 +1620,7 @@ function boot() {
   }
 
   editorSheet.querySelector("[data-kb-editor-cancel]").addEventListener("click", closeEditor);
-  editorSheet.addEventListener("click", (e) => {
-    if (e.target === editorSheet) closeEditor();
-  });
+  closeOnBackdrop(editorSheet, () => closeEditor());
 
   editorForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1676,9 +1679,7 @@ function boot() {
     openSettings();
   }
 
-  quickSheet.addEventListener("click", (e) => {
-    if (e.target === quickSheet) closeQuickEditor();
-  });
+  closeOnBackdrop(quickSheet, () => closeQuickEditor());
 
   function openQuickEditor(quick) {
     const name = el("input", { type: "text", class: "kb-input basic", maxlength: "40", placeholder: "Pizza 425°" });
@@ -1748,12 +1749,8 @@ function boot() {
   // ---- the queue ----------------------------------------------------------
 
   const queueBadge = app.querySelector("[data-kb-queue]");
-  queueSheet.addEventListener("click", (e) => {
-    if (e.target === queueSheet) closeSheet(queueSheet);
-  });
-  timerSheet.addEventListener("click", (e) => {
-    if (e.target === timerSheet) closeSheet(timerSheet);
-  });
+  closeOnBackdrop(queueSheet, () => closeSheet(queueSheet));
+  closeOnBackdrop(timerSheet, () => closeSheet(timerSheet));
 
   function renderQueue() {
     const entries = timers.waiting();
