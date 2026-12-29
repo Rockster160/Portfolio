@@ -31,6 +31,8 @@ class Contact < ApplicationRecord
   belongs_to :user
   belongs_to :friend, optional: true, class_name: "User"
   has_many :addresses, dependent: :destroy
+  # Before the association, so the guests still point here when their names are kept.
+  before_destroy :leave_names_on_guest_lists
   has_many :agenda_guests, dependent: :destroy
   has_many :contact_tags, dependent: :destroy
   has_many :tags, through: :contact_tags
@@ -198,5 +200,15 @@ class Contact < ApplicationRecord
       user:    user,
       loc:     @primary_address[:loc],
     )
+  end
+
+  private
+
+  # An event keeps who was coming, as a plain name, when their contact goes.
+  def leave_names_on_guest_lists
+    return if full_name.blank?
+
+    agenda_guests.find_each { |guest| guest.update!(contact: nil, name: full_name.first(100)) }
+    agenda_guests.reset
   end
 end

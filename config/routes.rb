@@ -831,7 +831,6 @@ Rails.application.routes.draw do
   # because /agenda/manage above is the index. `except: :show` because there
   # is no "view one agenda" page — the day view shows them all aggregated.
   resources :agendas, path: "agenda", except: [:show, :index] do
-    resources :shares, only: [:create, :update, :destroy], controller: :agenda_shares
     resources :people, only: [:index, :create, :update, :destroy], controller: :agenda_people do
       member {
         post :resend

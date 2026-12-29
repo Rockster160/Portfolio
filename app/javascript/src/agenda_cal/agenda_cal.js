@@ -603,7 +603,7 @@ import { hasKeyboard } from "../support/keyboard";
       method:             "PATCH",
       body:               payload,
       target_id:          String(itemId),
-      dedup_key:          `update:${url}`,
+      dedup_key:          `update:${itemId}`,
     });
     if (!record) return;
     if (scope === "future") {
@@ -690,7 +690,7 @@ import { hasKeyboard } from "../support/keyboard";
   // Optimistic store move for a one-off row. A phantom or an id the
   // store doesn't hold is left alone; the broadcast brings it.
   function patchStoreForMove(itemId, newStartAt, newEndAt) {
-    const item = window.AgendaStore?.getItem?.(itemId);
+    const item = window.AgendaStore?.getItem?.(window.AgendaMutationQueue.realIdFor(itemId));
     if (!item) return;
     const attrs = Object.assign({}, item.presentation_attrs, {
       "start-at": newStartAt,
@@ -1390,9 +1390,8 @@ import { hasKeyboard } from "../support/keyboard";
         if (!startEpoch) return;
         // Agenda-toggle hides remove the banner entirely (no banner DOM
         // built, nothing for `applyAgendaVisibility` to mark later).
-        // Item / pattern / declined hides still flow through and get
-        // tagged `.hidden-by-filter` by the post-hoc pass.
-        if (window.__agendaSeedShouldRemove?.(seed)) return;
+        // Item / pattern / declined hides skip it too, so they hold no lane.
+        if (window.__agendaSeedShouldRemove?.(seed) || window.__agendaSeedIsHidden?.(seed)) return;
         const startDateISO = formatDateISO(new Date(startEpoch * 1000));
         const endRaw = Number(seed.dataset.endDate) || startEpoch;
         const endDateISO = formatDateISO(new Date(endRaw * 1000));
@@ -1570,19 +1569,38 @@ import { hasKeyboard } from "../support/keyboard";
       const durationMin = isPoint ? 15 : Math.max(15, seg.endMin - seg.startMin);
       const top = seg.startMin * pxPerMin;
       const height = Math.max(8, durationMin * pxPerMin - 2);
-      const mark = document.createElement("div");
-      mark.className = "cal-week-hidden-mark";
+      const mark = buildHiddenMark(seed);
       mark.style.top = `${top}px`;
       mark.style.height = `${height}px`;
-      const color = seed.dataset.agendaColor || seed.dataset.color || "#888";
-      mark.style.setProperty("--mark-color", color);
-      // Copy every data-* attr off the seed so the click handler can
-      // rebuild the details modal verbatim.
-      for (const attr of seed.attributes) {
-        if (attr.name.startsWith("data-")) mark.setAttribute(attr.name, attr.value);
-      }
       gutter.appendChild(mark);
     });
+  }
+
+  // One mark at the left edge of each day a hidden all-day event is on. Several on a day share a
+  // place, and any of them opens the whole list.
+  function paintHiddenAllDay(seeds, cells) {
+    seeds.forEach((seed) => {
+      const first = formatDateISO(new Date(Number(seed.dataset.startAt) * 1000));
+      const last = formatDateISO(new Date((Number(seed.dataset.endDate) || Number(seed.dataset.startAt)) * 1000));
+      Object.entries(cells).forEach(([date, cell]) => {
+        if (compareISO(date, first) < 0 || compareISO(date, last) > 0) return;
+        const mark = buildHiddenMark(seed);
+        mark.classList.add("is-all-day");
+        if (cell.querySelector(".cal-week-hidden-mark")) mark.tabIndex = -1;
+        cell.appendChild(mark);
+      });
+    });
+  }
+
+  // Carries every data-* attribute of its event, which the details are drawn from.
+  function buildHiddenMark(seed) {
+    const mark = document.createElement("button");
+    mark.type = "button";
+    mark.className = "cal-week-hidden-mark";
+    mark.setAttribute("aria-label", `Hidden: ${seed.dataset.name || "event"}`);
+    mark.style.setProperty("--mark-color", seed.dataset.agendaColor || seed.dataset.color || "#888");
+    copyDataAttrs(seed, mark);
+    return mark;
   }
 
   function openHiddenListAt(mark, e) {
@@ -1592,8 +1610,8 @@ import { hasKeyboard } from "../support/keyboard";
     const clickY = e.clientY - gutterRect.top;
     const all = Array.from(gutter.querySelectorAll(".cal-week-hidden-mark"));
     // Marks whose y-range covers the click point (inclusive). Single-mark
-    // clicks degenerate to a one-item list.
-    const overlapping = all.filter((m) => {
+    // clicks degenerate to a one-item list. The keyboard has no point, so it opens the one mark.
+    const overlapping = mark.classList.contains("is-all-day") ? all : e.detail === 0 ? [mark] : all.filter((m) => {
       const t = parseFloat(m.style.top) || 0;
       const h = parseFloat(m.style.height) || 0;
       return clickY >= t && clickY <= t + h;
@@ -1609,7 +1627,9 @@ import { hasKeyboard } from "../support/keyboard";
     list.innerHTML = "";
     marks.forEach((mark) => {
       const li = document.createElement("li");
-      li.className = "agenda-hidden-list-item";
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "agenda-hidden-list-item";
       const dot = document.createElement("span");
       dot.className = "agenda-hidden-list-dot";
       dot.style.background = mark.dataset.agendaColor || mark.dataset.color || "#888";
@@ -1623,9 +1643,10 @@ import { hasKeyboard } from "../support/keyboard";
       meta.textContent = formatHiddenMeta(mark);
       body.appendChild(name);
       body.appendChild(meta);
-      li.appendChild(dot);
-      li.appendChild(body);
-      li.addEventListener("click", (ev) => {
+      row.appendChild(dot);
+      row.appendChild(body);
+      li.appendChild(row);
+      row.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
         if (window.hideModal) window.hideModal("#agenda-hidden-list");
@@ -1645,7 +1666,7 @@ import { hasKeyboard } from "../support/keyboard";
     const d = new Date(startMs);
     const timeOpts = { hour: "numeric", minute: "2-digit" };
     const dayOpts = { weekday: "short", month: "short", day: "numeric" };
-    const time = d.toLocaleTimeString(undefined, timeOpts);
+    const time = mark.dataset.allDay === "true" ? "all day" : d.toLocaleTimeString(undefined, timeOpts);
     const day = d.toLocaleDateString(undefined, dayOpts);
     const agendaPart = mark.dataset.agendaName ? ` · ${mark.dataset.agendaName}` : "";
     return `${day} ${time}${agendaPart}`;
@@ -1945,8 +1966,38 @@ import { hasKeyboard } from "../support/keyboard";
   const CAL_TILES = ".cal-week-event, .cal-week-allday-chip, .cal-month-item, .cal-month-banner";
   let calMenu = null;
 
+  // What had focus before the menu took it.
+  let calMenuOpener = null;
+
   function closeCalMenu() {
-    calMenu?.classList.add("hidden");
+    if (!calMenu || calMenu.classList.contains("hidden")) return;
+    const focused = calMenu.contains(document.activeElement);
+    calMenu.classList.add("hidden");
+    if (focused) calMenuOpener?.focus?.({ preventScroll: true });
+    calMenuOpener = null;
+  }
+
+  function onCalMenuKey(e) {
+    const rows = $$("[role=menuitem]", calMenu);
+    const at = rows.indexOf(document.activeElement);
+    const to = {
+      ArrowDown: (at + 1) % rows.length,
+      ArrowUp:   (at <= 0 ? rows.length : at) - 1,
+      Home:      0,
+      End:       rows.length - 1,
+    }[e.key];
+    if (to !== undefined) {
+      e.preventDefault();
+      rows[to].focus();
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      rows[at]?.click();
+    } else if (e.key === "Escape" || e.key === "Tab") {
+      e.preventDefault();
+      closeCalMenu();
+    }
+    // The grid's own shortcuts wait while the menu has the keys.
+    e.stopPropagation();
   }
 
   function calMenuNode() {
@@ -1956,6 +2007,7 @@ import { hasKeyboard } from "../support/keyboard";
     calMenu.setAttribute("role", "menu");
     document.body.appendChild(calMenu);
     calMenu.addEventListener("mousedown", (e) => e.stopPropagation());
+    calMenu.addEventListener("keydown", onCalMenuKey);
     calMenu.addEventListener("click", (e) => {
       const row = e.target.closest("li[data-action]");
       if (!row) return;
@@ -2055,6 +2107,7 @@ import { hasKeyboard } from "../support/keyboard";
       }
       li.dataset.action = "";
       li.setAttribute("role", "menuitem");
+      li.tabIndex = -1;
       if (row.danger) li.classList.add("is-danger");
       const label = document.createElement("span");
       label.textContent = row.label;
@@ -2068,6 +2121,7 @@ import { hasKeyboard } from "../support/keyboard";
       li.__run = row.run;
       return li;
     }));
+    if (!menu.contains(document.activeElement)) calMenuOpener = document.activeElement;
     menu.classList.remove("hidden");
     // Opens at the pointer, turned back inside the window near an edge.
     const { width, height } = menu.getBoundingClientRect();
@@ -2075,6 +2129,7 @@ import { hasKeyboard } from "../support/keyboard";
     const top = Math.min(e.clientY, window.innerHeight - height - 4);
     menu.style.left = `${Math.max(4, left)}px`;
     menu.style.top = `${Math.max(4, top)}px`;
+    menu.querySelector("[role=menuitem]").focus({ preventScroll: true });
   }
 
   function bindWeekHandlers(root) {
@@ -2110,7 +2165,7 @@ import { hasKeyboard } from "../support/keyboard";
 
     // Drag-to-create and dbl-click on time grid — delegated to root.
     root.addEventListener("mousedown", (e) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.target.closest(".cal-week-hidden-mark")) return;
 
       // ---- Right-edge gutter first: a 12px strip on the right of every
       // day column is reserved for drag-create regardless of what's
@@ -2258,6 +2313,7 @@ import { hasKeyboard } from "../support/keyboard";
     // gutter breadcrumbs WITHOUT participating in lane layout. That's the
     // whole point of hiding: free up horizontal room for the rest.
     const hiddenTimedSegs = [];
+    const hiddenAlldaySeeds = [];
     const timedSegs = [];
 
     seeds.forEach((seed) => {
@@ -2271,7 +2327,8 @@ import { hasKeyboard } from "../support/keyboard";
       if (window.__agendaSeedShouldRemove?.(seed)) return;
       const hiddenByFilter = !!window.__agendaSeedIsHidden?.(seed);
       if (d.allDay === "true") {
-        if (!hiddenByFilter) alldaySpecs.push(specForAllDay(seed));
+        if (hiddenByFilter) hiddenAlldaySeeds.push(seed);
+        else alldaySpecs.push(specForAllDay(seed));
         return;
       }
       const endEpoch = Number(d.endAt) || (startEpoch + 3600);
@@ -2328,6 +2385,7 @@ import { hasKeyboard } from "../support/keyboard";
     // in), so visible blocks already claim the freed lanes. Now drop a
     // breadcrumb in the left gutter for each one.
     paintHiddenGutters(root, hiddenTimedSegs, pxPerMin);
+    paintHiddenAllDay(hiddenAlldaySeeds, alldayCells);
     // Reapply the post-hoc filter pass owned by agenda.js — covers
     // the completed/tentative criteria that depend on classes the seeds
     // don't carry. Runs after gutter paint so the marks aren't touched.
@@ -2418,9 +2476,13 @@ import { hasKeyboard } from "../support/keyboard";
     // Suppressed for point events (tasks/invocations — no arrival semantics)
     // and continued-top segments (the event already started yesterday).
     // Clamped so the band can't push the tile above the column origin.
-    const travelMinRaw = parseInt(d.travelMinutes, 10) || 0;
-    // No travel means nothing to arrive early for, so the buffer draws no band.
-    const arriveEarlyMinRaw = ["none", "call"].includes(d.travelBy) ? 0 : (parseInt(d.arriveEarlyMinutes, 10) || 0);
+    // Nowhere to go means nothing to arrive early for, so the buffer draws no band.
+    const { travelMin: travelMinRaw, arriveMin: arriveEarlyMinRaw } = window.AgendaItemRenderer.travelBand({
+      "travel-minutes":       d.travelMinutes,
+      "arrive-early-minutes": d.arriveEarlyMinutes,
+      "travel-by":            d.travelBy,
+      location:               d.location,
+    });
     // Chained events fill the visual GAP between the predecessor's end and
     // this event's start — even when the actual drive time is shorter.
     // For solo / chain-head events, the band is just arrive_early + travel
@@ -3195,6 +3257,10 @@ import { hasKeyboard } from "../support/keyboard";
       const dt = parseISODate(d);
       if (dow) dow.textContent = dt.toLocaleDateString(undefined, { weekday: "short" });
       if (num) num.textContent = String(dt.getDate());
+      if (num?.matches("a")) {
+        num.href = `/agenda?date=${d}`;
+        num.setAttribute("aria-label", `Open ${dayLabel(d)}`);
+      }
     });
 
     // All-day cells.
@@ -3259,7 +3325,7 @@ import { hasKeyboard } from "../support/keyboard";
     const monthEndDt = new Date(year, monthIdx + 1, 0); // last day
     const firstVisibleISO = mondayOf(toISO(monthStartDt));
     const lastVisibleISO = sundayOf(toISO(monthEndDt));
-    const todayISO = toISO(new Date());
+    const todayISO = logicalDateISO(new Date(), 3);
 
     const block = document.createElement("div");
     block.className = "cal-month-block";
@@ -3551,7 +3617,7 @@ import { hasKeyboard } from "../support/keyboard";
     // A month whose today sits below the fold scrolls just far enough to
     // show it.
     const todayCell = (centerISO === todayMonthISO())
-      ? center.querySelector(`.cal-month-cell[data-date="${cssEscape(toISO(new Date()))}"]`)
+      ? center.querySelector(`.cal-month-cell[data-date="${cssEscape(logicalDateISO(new Date(), 3))}"]`)
       : null;
     const below = todayCell ? todayCell.getBoundingClientRect().bottom - grid.getBoundingClientRect().bottom : 0;
     if (below > 0) grid.scrollTop += below;
@@ -3882,8 +3948,7 @@ import { hasKeyboard } from "../support/keyboard";
   }
 
   function todayMonthISO() {
-    const dt = new Date();
-    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}`;
+    return logicalDateISO(new Date(), 3).slice(0, 7);
   }
 
   function installNavInterception(root) {
@@ -3922,7 +3987,7 @@ import { hasKeyboard } from "../support/keyboard";
           return;
         }
         if (root.classList.contains("agenda-cal-month-page")) {
-          const todayISO = toISO(new Date());
+          const todayISO = logicalDateISO(new Date(), 3);
           const todayMonth = todayMonthISO();
           const viewingMonth = root.dataset.currentDate?.slice(0, 7);
           // Mobile, viewing today's month already: smooth-scroll to the
@@ -4392,13 +4457,11 @@ import { hasKeyboard } from "../support/keyboard";
         const url = `${monthPath()}?month=${monthISO}`;
         // Skip when already on the target month — saves a redundant
         // grid rebuild.
-        const grid = root.querySelector(".cal-month-grid");
-        const currentMonthMatches = grid && (() => {
-          const ms = grid.dataset.monthStart;
-          if (!ms) return false;
-          return ms.startsWith(monthISO);
-        })();
-        if (currentMonthMatches) return;
+        const showing = root.dataset.visibleMonth || (root.dataset.currentDate || "").slice(0, 7);
+        if (showing === monthISO) {
+          if (isMobileMonthView()) scrollMonthToDate(root, isoDate);
+          return;
+        }
         history.pushState(null, "", url);
         // A phone's stack usually holds the month already; scrolling to
         // it keeps the user's place instead of rebuilding around it.
@@ -4626,7 +4689,7 @@ import { hasKeyboard } from "../support/keyboard";
       return;
     }
     if (root.classList.contains("agenda-cal-month-page")) {
-      const todayISO = toISO(new Date());
+      const todayISO = logicalDateISO(new Date(), 3);
       $$(".cal-month-cell", root).forEach((cell) => {
         cell.classList.toggle("is-today", cell.dataset.date === todayISO);
       });

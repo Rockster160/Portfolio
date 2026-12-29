@@ -35,6 +35,8 @@ import { createPeoplePicker } from "./people_picker";
     let half = null;
     // The day it was opened for, from a day in Month.
     let openedFor = null;
+    // What's typed went on to the full form. It's dropped here once that form adds it.
+    let handedOver = false;
 
     const invites = createPeoplePicker({
       people:      () => window.AgendaStore?.getPeople?.() || [],
@@ -132,19 +134,35 @@ import { createPeoplePicker } from "./people_picker";
       if (!calendarPicked) showCalendar((r?.ok && r.agendaId) || namedCalendar() || resolveDefaultAgendaId());
       if (!r || !r.ok) {
         previewWrap.classList.add("hidden");
-        errorEl.classList.add("hidden");
-        errorEl.textContent = "";
+        const nameless = r?.error === "missing_name";
+        errorEl.classList.toggle("hidden", !nameless);
+        errorEl.classList.toggle("is-hint", nameless);
+        errorEl.textContent = nameless ? "Needs a name" : "";
         submitBtn.disabled = true;
         return;
       }
       previewName.textContent = r.location ? `${r.name} @ ${r.location}` : r.name;
-      previewWhen.textContent = formatWhen(r.hints.startDate, r.hints.endDate, r.durationMin, r.allDay);
+      drawWhen(formatWhen(r.hints.startDate, r.hints.endDate, r.durationMin, r.allDay), !r.allDay && !r.hints.timeKnown);
       previewRepeat.textContent = r.series ? formatRepeat(r.series) : "";
       previewRepeat.classList.toggle("hidden", !r.series);
       drawHalves(r.clock);
       previewWrap.classList.remove("hidden");
       errorEl.classList.add("hidden");
       submitBtn.disabled = false;
+    }
+
+    // A time nobody typed is underlined, apart from the day.
+    function drawWhen(words, guessed) {
+      const [day, time] = words.split(" · ");
+      if (!guessed || !time) {
+        previewWhen.textContent = words;
+        return;
+      }
+      const guess = document.createElement("span");
+      guess.className = "qa-guess";
+      guess.title = "No time typed";
+      guess.textContent = time;
+      previewWhen.replaceChildren(`${day} · `, guess);
     }
 
     function formatWhen(start, end, durationMin, allDay) {
@@ -312,12 +330,14 @@ import { createPeoplePicker } from "./people_picker";
       calendarPicked = false;
       half = null;
       invites.set([]);
+      handedOver = false;
       previewWrap.classList.add("hidden");
       errorEl.classList.add("hidden");
       submitBtn.disabled = true;
     }
 
     function openAdvanced() {
+      handedOver = true;
       // Close this modal, then open the existing advanced add modal.
       // Prefill what we already parsed so the user doesn't retype. Closing
       // forgets the day it was opened for, so that's read first.
@@ -398,18 +418,24 @@ import { createPeoplePicker } from "./people_picker";
       });
     });
 
+    window.addEventListener("agenda:mutation-enqueued", (e) => {
+      if (handedOver && String(e.detail.op.kind).startsWith("create")) resetForm();
+    });
+
     // Opens on a day other than the one showing.
     window.__agendaQuickAddOn = (date) => {
       openedFor = date;
       window.showModal("#agenda-quick-add");
     };
 
-    // On open: clear stale state + focus input. jQuery is used by the
-    // app's modal lifecycle so the event hook matches the other modals.
+    // On open: read what's still typed from last time against today + focus
+    // input. jQuery is used by the app's modal lifecycle so the event hook
+    // matches the other modals.
     if (window.jQuery) {
       window.jQuery(modal).on("modal.hidden", () => { openedFor = null; });
       window.jQuery(modal).on("modal.shown", () => {
-        resetForm();
+        handedOver = false;
+        paintPreview();
         drawCalendars();
         // Focus the input on the next tick so iOS Safari's keyboard
         // actually pops up (focus-during-show-animation gets dropped).

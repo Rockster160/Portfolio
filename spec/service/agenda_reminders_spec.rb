@@ -106,4 +106,36 @@ RSpec.describe AgendaReminders do
   it "refuses what isn't a reminder" do
     expect { AgendaReminder.set!(user, item, minutes: ["soon"]) }.to raise_error(ActiveRecord::RecordInvalid)
   end
+
+  it "doesn't come again for a date of a series edited without being moved", :aggregate_failures do
+    item.destroy!
+    series = create(
+      :agenda_schedule, agenda: agenda, kind: :event, name: "Standup",
+      start_time: "09:00", duration_minutes: 15, starts_on: Date.current
+    )
+    zone = ActiveSupport::TimeZone[user.timezone]
+    day = zone.today + 2
+    nine = zone.local(day.year, day.month, day.day, 9)
+    expect(due(nine - 60.minutes)).to eq(["Standup"])
+
+    row = series.agenda_items.find_by(start_at: nine) || series.build_phantom(day)
+    AgendaOccurrence.apply!(row, { notes: "Bring slides", **AgendaOccurrence.detach_stamps(row) })
+    expect(due(nine - 59.minutes)).to eq([])
+    expect(described_class.at_start?(user, series.agenda_items.detached.sole)).to be(false)
+  end
+
+  it "comes at the start for a guest who asked for when to leave, whose drive isn't known" do
+    guest = create(:user)
+    item.invite!([guest], by: user)
+    item.update!(metadata: { travel: { leave_at: (start - 20.minutes).to_i, travel_seconds: 1200 } })
+    leave = "leave-10"
+    AgendaReminder.set!(guest, item, minutes: [leave])
+    timed = ->(person) {
+      described_class::Reminder.new(user: person, item: item.reload, minutes: [leave]).due_at(leave)
+    }
+
+    expect(timed.call(user)).to eq(start - 30.minutes)
+    expect(timed.call(guest)).to be_nil
+    expect(described_class.at_start?(guest, item)).to be(true)
+  end
 end

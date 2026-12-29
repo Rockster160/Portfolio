@@ -25,6 +25,7 @@
 
 const Recurrence = require("./recurrence");
 const Tz         = require("./timezone");
+const Account    = require("./account");
 
 const LS_STORE_KEY    = "agenda:store:v1";
 const LS_LAST_SYNC_TS = "agenda:lastSyncTs:v1";
@@ -35,6 +36,7 @@ const LS_LAST_SYNC_DAY = "agenda:lastSyncDay:v1";
 // back through the caller's reference.
 function emptyState() {
   return {
+    userId:                null, // whose calendar this is
     agendas:               {},  // id -> { id, name, color, slug, source, sort_order, editable, managed_externally }
     schedules:             {},  // id -> serialize_for_client + { editable }
     items:                 {},  // id (string) -> AgendaItem#serialize
@@ -57,6 +59,7 @@ function emptyState() {
 let state = emptyState();
 let subscribers = new Set();
 let persistTimer = null;
+let loaded = false;
 // Whether an item still has a change waiting to be sent (queue_reconciler.js).
 let pendingFor = () => false;
 function setPendingCheck(fn) { pendingFor = fn; }
@@ -66,6 +69,8 @@ function setPendingCheck(fn) { pendingFor = fn; }
 function persist() {
   if (typeof window === "undefined" || !window.localStorage) return;
   if (persistTimer) return;
+  // Before the kept calendar has been read, this one is missing most of it.
+  if (!loaded || !Account.owns(state.userId)) return;
   // Debounce writes a tick — bootstrap/delta apply lots of upserts in a
   // row and we don't need to thrash localStorage between each.
   persistTimer = requestAnimationFrame(() => {
@@ -104,19 +109,28 @@ function recentOnly() {
   return Object.assign({}, state, { items, windowFrom });
 }
 
-function hydrateFromLocal() {
-  if (typeof window === "undefined" || !window.localStorage) return false;
+// `sure` when there's no telling who is signed in (no connection), which leaves whoever was last.
+function hydrateFromLocal({ sure = !Account.unsure() } = {}) {
+  if (typeof window === "undefined" || !window.localStorage || !sure) return false;
+  const wasLoaded = loaded;
+  loaded = true;
+  const made = state;
   try {
     const raw = window.localStorage.getItem(LS_STORE_KEY);
     if (!raw) return false;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return false;
+    if (!parsed || typeof parsed !== "object" || !Account.owns(parsed.userId)) return false;
     state = Object.assign(emptyState(), parsed);
     // Coerce sub-objects in case localStorage came back as null
     state.agendas              = state.agendas              || {};
     state.schedules            = state.schedules            || {};
     state.items                = state.items                || {};
     state.notificationSettings = state.notificationSettings || {};
+    // What was made here while waiting to hear whose calendar this is.
+    if (!wasLoaded) {
+      Object.assign(state.items, made.items);
+      Object.assign(state.schedules, made.schedules);
+    }
     notify("hydrate");
     return true;
   } catch (err) {
@@ -205,6 +219,7 @@ function applyBootstrap(payload) {
   // Stage the new state on top of the existing one — only swap when the
   // full payload has been parsed cleanly. A throw mid-build leaves the
   // current state intact. Mirrors Chores' "never dump until confirmed".
+  loaded = true;
   const incoming = indexById(payload.items);
   const merged = Object.assign({}, state.items);
 
@@ -221,7 +236,8 @@ function applyBootstrap(payload) {
       // by a bootstrap — they haven't been confirmed yet and dropping
       // them would lose the user's offline write.
       if (String(id).startsWith("temp:") || pendingFor(id)) return;
-      if (tEnd >= cutoffEpoch && !incoming[id]) delete merged[id];
+      // A date with no row of its own is drawn from its series, never kept.
+      if (id.startsWith("p-") || (tEnd >= cutoffEpoch && !incoming[id])) delete merged[id];
     });
   } else {
     // No window in payload = cold bootstrap. Preserve temp:* rows
@@ -233,6 +249,7 @@ function applyBootstrap(payload) {
   mergeIncoming(merged, incoming);
 
   // Atomic install — all-or-nothing.
+  state.userId       = payload.user_id == null ? state.userId : String(payload.user_id);
   state.serverTs     = payload.server_ts     || Date.now();
   state.dayKey       = payload.day_key       || null;
   state.timezone     = payload.timezone      || state.timezone;
@@ -368,7 +385,7 @@ function upsertItem(item, opts) {
 
   // A date of a repeating event drawn here ahead of its own row gives way to that row.
   if (item.agenda_schedule_id) {
-    const day = epochToDateISO(item.original_start_at || item.start_at, state.timezone || guessLocalTimezone());
+    const day = seriesDate(item, item.original_start_at || item.start_at);
     const ahead = `p-${item.agenda_schedule_id}-${day}`;
     if (ahead !== id && state.items[ahead] && (answer || !pendingFor(ahead))) delete state.items[ahead];
   }
@@ -493,22 +510,62 @@ function inclusiveEnd(item) {
   return item.all_day ? raw - 1 : raw;
 }
 
+// The zone a repeating event's times are read in: its calendar owner's, wherever the person
+// looking is. All-day dates are the same date everywhere.
+function zoneOf(sched) {
+  return (!sched.all_day && sched.timezone) || getTimezone();
+}
+
+// Which date of its series a row's time is on. The server works that out by the owner's days.
+function seriesDate(item, epoch) {
+  const sched = state.schedules[item.agenda_schedule_id];
+  return epochToDateISO(epoch, sched?.timezone || getTimezone());
+}
+
+// The occurrences of a series on [fromISO..toISO] here, those that started before it and are still
+// going included, as [date, occurrence].
+function occurrencesIn(sched, fromISO, toISO, suppressed) {
+  const zone = zoneOf(sched);
+  // Another zone's date can be the one before or after the date here.
+  const away = zone === getTimezone() ? 0 : 1;
+  const lo = isoToEpochSecondsFloor(fromISO);
+  const hi = isoToEpochSecondsCeil(toISO);
+  const first = Recurrence.addDays(fromISO, -(Recurrence.leadDays(sched) + away));
+  const localEpoch = Tz.localEpochFn(zone);
+  const agenda = state.agendas[sched.agenda_id] || null;
+  const dates = Recurrence.expand(sched, first, Recurrence.addDays(toISO, away));
+  // The schedule's agenda goes along for buildPhantom to fill in the name, color and source the
+  // renderer reads off `presentation_attrs`.
+  return dates.filter((dateISO) => !suppressed.has(`${sched.id}:${dateISO}`))
+    .map((dateISO) => Recurrence.buildPhantom(sched, dateISO, { localEpoch, agenda }))
+    .filter((phantom) => {
+      if (phantom.start_at > hi) return false;
+      return phantom.start_at >= lo || (phantom.end_at || 0) > lo;
+    });
+}
+
 // Set of `<schedule_id>:<dateISO>` already answered by a materialized
 // row — a phantom on one of those dates would be the same occurrence
 // listed twice. Detached overrides claim their ORIGINAL date so the
 // source occurrence doesn't ghost alongside the relocated edit;
-// non-detached rows of a series claim the date they sit on.
-function suppressedOccurrences(items, tz) {
+// non-detached rows of a series claim the date they sit on. A date changed
+// here ahead of its own row claims the one in its id, wherever it was moved.
+function suppressedOccurrences(items) {
   const suppressed = new Set();
   items.forEach((it) => {
     if (!it || !it.agenda_schedule_id) return;
+    const ahead = /^p-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(it.id);
+    if (ahead) {
+      suppressed.add(`${ahead[1]}:${ahead[2]}`);
+      return;
+    }
     if (it.detached) {
       if (it.original_start_at) {
-        suppressed.add(`${it.agenda_schedule_id}:${epochToDateISO(it.original_start_at, tz)}`);
+        suppressed.add(`${it.agenda_schedule_id}:${seriesDate(it, it.original_start_at)}`);
       }
       return;
     }
-    suppressed.add(`${it.agenda_schedule_id}:${epochToDateISO(it.start_at, tz)}`);
+    suppressed.add(`${it.agenda_schedule_id}:${seriesDate(it, it.start_at)}`);
   });
   return suppressed;
 }
@@ -532,16 +589,15 @@ function scheduleOccurrences(predicate, fromISO, toISO, opts) {
   const options     = opts || {};
   const perSchedule = options.perSchedule || 12;
   const fromEnd     = options.take === "last";
-  const tz          = state.timezone || guessLocalTimezone();
-  const localEpoch  = Tz.localEpochFn(tz);
   const suppressed  = suppressedOccurrences(
-    Object.values(state.items).filter((it) => it && it.status !== "cancelled"), tz,
+    Object.values(state.items).filter((it) => it && it.status !== "cancelled"),
   );
 
   const out = [];
   Object.values(state.schedules).forEach((sched) => {
     if (!predicate(sched)) return;
     const agenda = state.agendas[sched.agenda_id] || null;
+    const localEpoch = Tz.localEpochFn(zoneOf(sched));
     let dates = Recurrence.expand(sched, fromISO, toISO);
     dates = dates.filter((dateISO) => !suppressed.has(`${sched.id}:${dateISO}`));
     dates = fromEnd ? dates.slice(-perSchedule) : dates.slice(0, perSchedule);
@@ -554,11 +610,8 @@ function scheduleOccurrences(predicate, fromISO, toISO, opts) {
 
 // Events they've said no to are left out: those are in Invitations (`invitations`).
 function itemsForRange(fromISO, toISO) {
-  const tz = state.timezone || guessLocalTimezone();
-  const epochAt = (iso) => isoToEpochSecondsFloor(iso);
-  const epochEnd = (iso) => isoToEpochSecondsCeil(iso);
-  const lo = epochAt(fromISO);
-  const hi = epochEnd(toISO);
+  const lo = isoToEpochSecondsFloor(fromISO);
+  const hi = isoToEpochSecondsCeil(toISO);
 
   const materialized = Object.values(state.items).filter((it) => {
     if (!it || it.status === "cancelled") return false;
@@ -567,29 +620,16 @@ function itemsForRange(fromISO, toISO) {
     return (start <= hi) && (end >= lo);
   });
 
-  const suppressed = suppressedOccurrences(materialized, tz);
+  // One moved out of the range still answers for the date it was on, and one changed here ahead of
+  // its own row does too.
+  const moved = Object.values(state.items).filter((it) => (
+    it && it.status !== "cancelled" && (it.detached || String(it.id).startsWith("p-"))
+  ));
+  const suppressed = suppressedOccurrences(materialized.concat(moved));
 
-  const localEpoch = Tz.localEpochFn(tz);
-  const phantoms = [];
-  Object.values(state.schedules).forEach((sched) => {
-    // Pass the schedule's agenda through so buildPhantom can populate
-    // agenda-name / agenda-color / agenda-source in presentation_attrs.
-    // Without this the row renders blank (no name, no time, no agenda
-    // chrome) because the renderer reads everything via
-    // `item.presentation_attrs`.
-    const agenda = state.agendas[sched.agenda_id] || null;
-    Recurrence.expand(sched, fromISO, toISO).forEach((dateISO) => {
-      if (suppressed.has(`${sched.id}:${dateISO}`)) return;
-      const ph = Recurrence.buildPhantom(sched, dateISO, { localEpoch, agenda });
-      // Re-check the produced phantom actually overlaps the window —
-      // an event scheduled for 11pm with a duration_minutes that crosses
-      // midnight might extend past `to`, which is fine; one anchored at
-      // 4am for a 3am-start logical-day might not match.
-      const start = ph.start_at || 0;
-      const end = inclusiveEnd(ph);
-      if ((start <= hi) && (end >= lo)) phantoms.push(ph);
-    });
-  });
+  const phantoms = Object.values(state.schedules).flatMap((sched) => (
+    occurrencesIn(sched, fromISO, toISO, suppressed)
+  ));
 
   const showing = materialized.filter((it) => !isDeclined(it));
   return showing.concat(phantoms).sort((a, b) => (a.start_at || 0) - (b.start_at || 0));
@@ -618,15 +658,14 @@ function findItem(id) {
   if (!phantom) return state.items[key] || null;
   const sched = state.schedules[phantom[1]];
   if (!sched) return null;
-  const tz = state.timezone || guessLocalTimezone();
   // That date may have its own row by now.
   const row = Object.values(state.items).find((it) => (
     it.presentation_attrs && String(it.agenda_schedule_id) === phantom[1] &&
-      epochToDateISO(it.original_start_at || it.start_at, tz) === phantom[2]
+      seriesDate(it, it.original_start_at || it.start_at) === phantom[2]
   ));
   if (row) return row;
   return Recurrence.buildPhantom(sched, phantom[2], {
-    localEpoch: Tz.localEpochFn(tz),
+    localEpoch: Tz.localEpochFn(zoneOf(sched)),
     agenda:     state.agendas[sched.agenda_id] || null,
   });
 }
@@ -711,11 +750,18 @@ function isoToEpochSecondsCeil(iso) {
   return Tz.localEpoch(iso, "23:59", getTimezone()) + 59;
 }
 
+const dateFormatters = new Map();
+function dateFormatterFor(tz) {
+  if (!dateFormatters.has(tz)) {
+    dateFormatters.set(tz, new Intl.DateTimeFormat("en-CA", {
+      timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
+    }));
+  }
+  return dateFormatters.get(tz);
+}
+
 function epochToDateISO(epochSeconds, tz) {
-  const dt = new Date(epochSeconds * 1000);
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit",
-  }).formatToParts(dt);
+  const parts = dateFormatterFor(tz).formatToParts(new Date(epochSeconds * 1000));
   const map = {};
   parts.forEach((p) => { map[p.type] = p.value; });
   return `${map.year}-${map.month}-${map.day}`;

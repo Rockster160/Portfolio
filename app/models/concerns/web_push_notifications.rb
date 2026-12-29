@@ -126,6 +126,9 @@ module WebPushNotifications
   rescue Timeout::Error => e
     Rails.logger.warn("[WEBPUSH] timed out for #{user.username} (#{channel}): #{e.class}")
     "Failed to push - timed out"
+  rescue SocketError, SystemCallError, OpenSSL::SSL::SSLError, IOError => e
+    Rails.logger.warn("[WEBPUSH] unreachable for #{user.username} (#{channel}): #{e.class}: #{e.message}")
+    "Failed to push - unreachable"
   rescue WebPush::ExpiredSubscription, WebPush::InvalidSubscription => e
     # Subscription is no longer valid (410 Gone or 404 Not Found)
     # Mark it as unregistered so we don't keep trying

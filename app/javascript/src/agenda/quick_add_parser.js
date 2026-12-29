@@ -15,6 +15,9 @@
 //               "day after tomorrow", "Thursday the 25th", "the 16th", "June 24", "24 June",
 //               "6/24", "2026-06-24"
 //   Days:       "July 3-8", "Friday through Sunday"         - all day
+//               "Friday 6pm to Saturday 10am"               - from one time to the other
+//               "Mon-Fri 9am", "Mon/Wed 4pm", "sat & sun 8-2" - each of them, for the one
+//               week, or for as long as "for 6 weeks" or "until June 5" says
 //   Day part:   "tomorrow morning", "this evening", "at night"
 //   Time:       "at 4", "4pm", "9:30", "18:45", "@ 6", "6 o'clock", "half past 3", "noon"
 //   Repeating:  "every Tuesday", "Mondays and Wednesdays", "every other Friday", "the 1st of
@@ -39,7 +42,8 @@
 //   (AM if earlier and still future, else PM), EXCEPT when the AM
 //   occurrence falls in the 12am-5am window — those are skipped to the
 //   matching PM time. Concretely:
-//     * Hours 1-5  → PM (skip 12am-5am AM range)
+//     * Hours 1-5  → PM (skip 12am-5am AM range), but 4 and 5 are AM for what's
+//                    done that early (EARLY_WORDS)
 //     * Hour  12   → 12pm noon (skip midnight)
 //     * Hours 6-11 → pick AM vs PM by which one is the nearer future
 //                    moment; if both are past, AM wins (always-future
@@ -128,6 +132,14 @@ function extractDuration(text, { days = true } = {}) {
 
 // ----- Everyday spellings ----------------------------------------------
 
+// "8a" is a time only beside a day: "Section 8a" and "Seat 5a" are names.
+const DAY_WORD_SRC =
+  "(?:today|tonight|tomorrow|tmrw|(?:mon|tues?|weds?|wednes|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?|\\d{1,2}/\\d{1,2})";
+const SHORT_CLOCK_BEFORE_DAY_RE = new RegExp(
+  `(?<![\\w.:$#/-])(?<!\\b(?:apt|gate|grade|row|room|seat|section|unit)\\s)(\\d{1,2}(?::\\d{2})?)([ap])(\\s+(?:on\\s+)?${DAY_WORD_SRC}\\b)`, "g",
+);
+const SHORT_CLOCK_AFTER_DAY_RE = new RegExp(`(\\b${DAY_WORD_SRC}\\s+)(\\d{1,2}(?::\\d{2})?)([ap])(?!\\w)`, "gi");
+
 const NUMBER_WORDS = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
@@ -166,7 +178,12 @@ function plainWords(text) {
         return `${at}${number(hour)}${minutes ? `:${SPOKEN_MINUTES[minutes.toLowerCase()]}` : ""}${next}`;
       },
     )
+    .replace(/\b(?:(?:at|around|about|by)\s+)?((?:1[0-2]|[1-9])(?::\d{2})?)\s*ish\b/gi, "at $1")
     .replace(/\b(\d{1,2}(?::\d{2})?)\s*ish\b/gi, "$1")
+    .replace(/(?<![\w.$])(\d{1,2})\.([0-5]\d)(?=\s*[ap]m\b)/gi, "$1:$2")
+    .replace(/\bat\s+(\d{1,2})\.([0-5]\d)(?![\w.])/gi, "at $1:$2")
+    .replace(SHORT_CLOCK_BEFORE_DAY_RE, "$1$2m$3")
+    .replace(SHORT_CLOCK_AFTER_DAY_RE, "$1$2$3m")
     .replace(/\s+(?:until|till?)\s+late\b/gi, "")
     .replace(/^\s*remind\s+me\s+(?:to|about)\s+/i, "")
     .replace(/\s{2,}/g, " ")
@@ -234,6 +251,26 @@ function calendarDate(monthIndex, day, yearText, now) {
   return date;
 }
 
+const POSITIONS = {
+  first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, last: -1,
+};
+const POSITION_SRC = Object.keys(POSITIONS).join("|");
+
+// "second Saturday in October", next year's when this year's has gone and no year was given.
+function nthWeekday({ pos, dow, month, year }, now) {
+  const place = POSITIONS[pos.toLowerCase()];
+  const monthIndex = MONTHS[month.toLowerCase()];
+  const inYear = (y) => {
+    const first = new Date(y, monthIndex, 1);
+    const last = new Date(y, monthIndex + 1, 0);
+    const toDay = DOW[dow.toLowerCase()];
+    if (place === -1) return addDays(last, -((last.getDay() - toDay + 7) % 7));
+    return addDays(first, ((toDay - first.getDay() + 7) % 7) + (place - 1) * 7);
+  };
+  const date = inYear(Number(year) || now.getFullYear());
+  return !year && date < startOfDay(now) ? inYear(now.getFullYear() + 1) : date;
+}
+
 // Every way of writing a day, the most exact first. `read` gets the named parts
 // and answers with { date, hint }, or null when it isn't a day after all. One
 // with `needs` has to follow "on" or "for", being too easily part of a name.
@@ -282,6 +319,18 @@ const DAY_FORMS = [
     read:  (g, now) => dated(ordinalDate(Number(g.day), now), `the ${g.day}`),
   },
   {
+    src:  `(?:the\\s+)?(?<pos>${POSITION_SRC})\\s+(?<dow>${DOW_SRC})\\s+(?:in|of)\\s+(?<month>${MONTH_SRC})(?:,?\\s+(?<year>20\\d{2}))?`,
+    read: (g, now) => dated(nthWeekday(g, now), `${g.pos} ${g.dow} of ${g.month}`),
+  },
+  {
+    // "wed 16th", only when the 16th is one.
+    src:  `(?<dow>${DOW_SRC}),?\\s+(?<day>\\d{1,2})(?:st|nd|rd|th)`,
+    read: (g, now) => {
+      const date = ordinalDate(Number(g.day), now);
+      return date?.getDay() === DOW[g.dow.toLowerCase()] ? dated(date, `the ${g.day}`) : null;
+    },
+  },
+  {
     // "the 5th grade play" is a name.
     src:  `(?:(?:${DOW_SRC}),?\\s+)?the\\s+(?<day>\\d{1,2})(?:st|nd|rd|th)(?!\\s+(?:grad|floor|st\\b|street|ave|anniv|birthday|annual|time))`,
     read: (g, now) => dated(ordinalDate(Number(g.day), now), `the ${g.day}`),
@@ -313,12 +362,13 @@ const DAY_FORMS = [
   },
   {
     // The plural, "on Tuesdays", is a full name only: "sats" and "suns" aren't days.
-    src:  `(?:(?<many>(?:sun|mon|tues|wednes|thurs|fri|satur)day)s|(?<dow>${DOW_SRC}))`,
-    read: (g, now) => dated(comingWeekday(g.many || g.dow, now), (g.many || g.dow).toLowerCase()),
+    src:     `(?:(?<many>(?:sun|mon|tues|wednes|thurs|fri|satur)day)s|(?<dow>${DOW_SRC}))`,
+    weekday: true,
+    read:    (g, now) => dated(comingWeekday(g.many || g.dow, now), (g.many || g.dow).toLowerCase()),
   },
 ].map((form) => Object.assign(form, {
-  led:  new RegExp(`(?<![\\w/:'-])(?:on|for|by|(?:starting|beginning)(?:\\s+on)?)\\s+(?:${form.src})(?![\\w/'-])`, "i"),
-  bare: form.needs ? null : new RegExp(`(?<![\\w/:'-])(?:${form.src})(?![\\w/'-])`, "i"),
+  led:  new RegExp(`(?<![\\w/:'-])(?:on|for|by|(?:starting|beginning)(?:\\s+on)?)\\s+(?:${form.src})(?![\\w/'-]|:\\d)`, "i"),
+  bare: form.needs ? null : new RegExp(`(?<![\\w/:'-])(?:${form.src})(?![\\w/'-]|:\\d)`, "i"),
 }));
 
 function dated(date, hint) { return date ? { date, hint } : null; }
@@ -335,12 +385,83 @@ function later(from, count, unit) {
 function findDay(text, now) {
   for (const form of DAY_FORMS) {
     for (const re of [form.led, form.bare]) {
-      const match = re && text.match(re);
+      const match = re && (form.weekday && re === form.bare ? weekdayIn(text, re) : text.match(re));
       const found = match && form.read(match.groups || {}, now);
       if (found) return Object.assign(found, { index: match.index, length: match[0].length });
     }
   }
   return null;
+}
+
+// Of several weekdays, the one meant as the day: not one that starts a name ("Sun Valley") or a
+// second thought (", Friday off"), one beside a time ahead of one that isn't, and the last of
+// those left.
+function weekdayIn(text, re) {
+  const all = Array.from(text.matchAll(new RegExp(re.source, "gi")));
+  const after = (match) => text.slice(match.index + match[0].length);
+  const plain = all.filter((match) => {
+    if (match[0].length <= 5 && /^\s+[A-Z][a-z]/.test(after(match))) return false;
+    return !/,\s*$/.test(text.slice(0, match.index)) || !/^\s+(?!(?:at|for|from|in|on|to|with)\b)[a-z]/i.test(after(match));
+  });
+  const from = plain.length ? plain : all;
+  const timed = from.filter((match) => (
+    /^,?\s+(?:at\s+|@\s*)?\d/.test(after(match)) || /\d\s*(?:[ap]m?)?\s+$/i.test(text.slice(0, match.index))
+  ));
+  return (timed.length ? timed : from).pop() || null;
+}
+
+// ----- Days that are part of a name ------------------------------------
+
+function easter(year) {
+  const century = Math.floor(year / 100);
+  const golden = year % 19;
+  const epact = (century - Math.floor(century / 4) - Math.floor((8 * century + 13) / 25) + 19 * golden + 15) % 30;
+  const moon = epact - (epact > 28 || (epact === 28 && golden > 10) ? 1 : 0);
+  const weekday = (year + Math.floor(year / 4) + moon + 2 - century + Math.floor(century / 4)) % 7;
+  return new Date(year, 2, 28 + moon - weekday);
+}
+
+const thanksgiving = (year) => nthWeekday({ pos: "fourth", dow: "thu", month: "nov", year }, null);
+const HOLIDAYS = {
+  "ash wednesday": (year) => addDays(easter(year), -46),
+  "palm sunday":   (year) => addDays(easter(year), -7),
+  "good friday":   (year) => addDays(easter(year), -2),
+  "easter sunday": (year) => easter(year),
+  "black friday":  (year) => addDays(thanksgiving(year), 1),
+  "cyber monday":  (year) => addDays(thanksgiving(year), 4),
+};
+const NAMED_DAY_RE = new RegExp(
+  `(?<![\\w'])(?:(?<holiday>${Object.keys(HOLIDAYS).join("|").replace(/ /g, "\\s+")})|(?<dow>sunday)\\s+school|` +
+  `(?<lights>friday)\\s+night\\s+lights|ruby\\s+tuesday(?:'?s)?|tgi\\s+friday(?:'?s)?|` +
+  `(?:the\\s+)?(?:${POSITION_SRC})\\s+(?<nth>${DOW_SRC})(?!\\s+(?:in|of)\\b))(?!\\w)`,
+  "gi",
+);
+const KEPT_FROM = 0xE000;
+
+// Swaps names that have a day in them ("Black Friday", "Sunday school") for a character no
+// other phase reads, so they stay whole. `day` is the one the name gives, for when nothing
+// else does; `restore` puts the names back.
+function keepNamedDays(text, now) {
+  const kept = [];
+  let day = null;
+  const keep = (whole) => String.fromCharCode(KEPT_FROM + kept.push(whole) - 1);
+  let rest = text.replace(NAMED_DAY_RE, (whole, ...args) => {
+    const { holiday, dow, lights, nth } = args[args.length - 1];
+    if (holiday) {
+      const on = HOLIDAYS[holiday.toLowerCase().replace(/\s+/g, " ")];
+      const date = on(now.getFullYear());
+      day ||= date < startOfDay(now) ? on(now.getFullYear() + 1) : date;
+    }
+    const weekday = dow || lights || nth;
+    if (weekday) day ||= comingWeekday(weekday, now);
+    return keep(whole);
+  });
+  // The test, when the text has its own day.
+  if (/\bSAT\b/.test(rest) && /[a-z]/.test(rest) && findDay(rest.replace(/\bSAT\b/, " "), now)) {
+    rest = rest.replace(/\bSAT\b/, keep);
+  }
+  const restore = (words) => words && words.replace(/[\uE000-\uE0FF]/g, (mark) => kept[mark.charCodeAt(0) - KEPT_FROM]);
+  return { rest, day, restore };
 }
 
 // "July 3 to July 8", "July 3-8", "Friday through Sunday".
@@ -403,22 +524,46 @@ const RANGE_RE = new RegExp(
 );
 const NOT_TIMES_RE = /\b(?:ages?|grades?|rooms?|levels?|pages?|chapters?|lanes?|score)\s*$/i;
 
+// "Friday 6pm to Saturday 10am", "Oct 5 9am - Oct 7 5pm".
+const TIMED_SPAN_RE = new RegExp(
+  `(?<![\\w/:'-])(?:(?:on|from|starting)\\s+)?(${SPAN_DAY_SRC}),?\\s+(?:at\\s+)?${END_SRC}\\s*(?:-|to|until|till?|through|thru)\\s*` +
+  `(${SPAN_DAY_SRC}),?\\s+(?:at\\s+)?${END_SRC}(?![\\w:/-])`,
+  "i",
+);
+
+function findTimedSpan(text, now) {
+  const match = text.match(TIMED_SPAN_RE);
+  if (!match) return null;
+  const [whole, first, from, fromAp, last, to, toAp] = match;
+  const start = findDay(first, now)?.date;
+  const end = start && findDay(last, start)?.date;
+  const range = { startSpec: clockSpec(from, fromAp), endSpec: clockSpec(to, toAp), endDay: end };
+  if (!end || end <= start || !parseClockSpec(range.startSpec) || !parseClockSpec(range.endSpec)) return null;
+  return Object.assign(range, { start, index: match.index, length: whole.length });
+}
+
+function clockSpec(token, ap) {
+  return { token: token.toLowerCase().replace("midday", "noon"), ap: ap ? ap[0].toLowerCase() : null };
+}
+
+const MEAL_RE = /\b(?:breakfast|brunch|lunch|dinner|supper)\b/i;
+
 // The range in `text`, or null where the numbers could be anything: with no
-// "from", am/pm or colon, they're times only once the text has named a day
-// and nothing they'd be counting comes after.
+// "from", am/pm or colon, they're times only once the text has named a day or
+// a meal and nothing they'd be counting comes after.
 function findRange(text, dayNamed) {
   const match = text.match(RANGE_RE);
   if (!match) return null;
   const [whole, lead, first, firstAp, joiner, last, lastAp] = match;
   const named = /^(?:from|between)$/i.test(lead || "");
+  const placed = dayNamed || MEAL_RE.test(text.slice(0, match.index));
   if (/and/i.test(joiner) && !/between/i.test(lead || "")) return null;
   const marked = named || firstAp || lastAp || /[:a-z]/i.test(first + last);
   const after = text.slice(match.index + whole.length);
   const alone = /^\s*(?:$|,|(?:for|at|with|to|on|in)\b)/i.test(after);
-  if (!marked && !(lead ? alone : dayNamed && alone)) return null;
+  if (!marked && !(lead ? alone : placed && alone)) return null;
   if (!named && NOT_TIMES_RE.test(text.slice(0, match.index))) return null;
-  const spec = (token, ap) => ({ token: token.toLowerCase().replace("midday", "noon"), ap: ap ? ap[0].toLowerCase() : null });
-  const range = { startSpec: spec(first, firstAp), endSpec: spec(last, lastAp) };
+  const range = { startSpec: clockSpec(first, firstAp), endSpec: clockSpec(last, lastAp) };
   if (!parseClockSpec(range.startSpec) || !parseClockSpec(range.endSpec)) return null;
   return Object.assign(range, { index: match.index, length: whole.length });
 }
@@ -443,7 +588,11 @@ function findClock(text) {
     const meridiem = ap ? `${ap[0].toLowerCase()}m` : null;
     return { hour, minute, meridiem, index: match.index, length: match[0].length };
   }
-  return null;
+  // "Noon concert" is at noon and still called that. A midnight in a name is the end of its day.
+  const opening = text.match(/^(noon|midnight)(?=\s+\S)/i);
+  if (!opening) return null;
+  const late = /midnight/i.test(opening[1]);
+  return { hour: late ? 0 : 12, minute: 0, meridiem: late ? "am" : "pm", index: 0, length: 0, nextDay: late };
 }
 
 // ----- All-day grammar -----------------------------------------------
@@ -451,6 +600,7 @@ function findClock(text) {
 // into the all-day path: start at midnight of the target date, duration
 // defaults to 1 day (or whatever "for N days" specified).
 const ALL_DAY_RE = /\ball[-\s]?day\b/i;
+const FOR_WEEKS_RE = /\bfor\s+(?:an?|\d+)\s+weeks?\b/i;
 const FOR_DAYS_RE = /\bfor\s+(?:an?|\d+)\s+(?:days?|weeks?)\b/i;
 
 // ----- Repeating -------------------------------------------------------
@@ -465,10 +615,6 @@ const ANY_DAY_SRC = `(?:${PLURAL_DAY_SRC}|(?:${DOW_SRC})\\b)`;
 const DAY_JOIN_SRC = "\\s*(?:,\\s*(?:and\\s+)?|/|&|\\band\\b|\\s)\\s*";
 const DAY_LIST_SRC = `${ANY_DAY_SRC}(?:${DAY_JOIN_SRC}${ANY_DAY_SRC})*`;
 const EACH_SRC = "(?:every|each)";
-const POSITIONS = {
-  first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, last: -1,
-};
-const POSITION_SRC = Object.keys(POSITIONS).join("|");
 const MONTH_DAYS_SRC = "(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)(?:\\s*(?:,|&|\\band\\b)\\s*(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))*";
 // "daily" and the like are often the start of a name ("Weekly review"), so
 // they only count once there's a name ahead of them and a time or the end after.
@@ -540,12 +686,53 @@ function takeRepeat(text, now) {
     const match = text.match(form.re);
     const rule = match && form.rule(match.groups || {});
     if (!rule) continue;
-    const after = text.slice(match.index + match[0].length)
-      .replace(/^\s*(morning|afternoon|evening|night)\b/i, (_, part) => (/night/i.test(part) ? " at night" : ` in the ${part}`));
-    const rest = squeeze(`${text.slice(0, match.index)} ${clockAfter(after)}`);
-    return Object.assign({ rule }, takeEnd(rest, rule, now));
+    return Object.assign({ rule }, takeEnd(withoutDays(text, match.index, match[0].length), rule, now));
   }
   return null;
+}
+
+// `text` without the days in it, what follows them still readable as their time.
+function withoutDays(text, index, length) {
+  const after = text.slice(index + length)
+    .replace(/^\s*(morning|afternoon|evening|night)\b/i, (_, part) => (/night/i.test(part) ? " at night" : ` in the ${part}`));
+  return squeeze(`${text.slice(0, index)} ${clockAfter(after)}`);
+}
+
+const WEEKDAYS_RE = new RegExp(
+  `(?<![\\w/:'-])(?:(?:on|from)\\s+)?(?:(?<which>next|this)\\s+)?` +
+  `(?:(?<span>${ANY_DAY_SRC}\\s*(?:-|to|through|thru)\\s*${ANY_DAY_SRC})|(?<list>${ANY_DAY_SRC}(?:${DAY_JOIN_SRC}${ANY_DAY_SRC})+))` +
+  `(?![\\w/'-])(?!,?\\s+(?:(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)|(?:${MONTH_SRC})\\b))`,
+  "i",
+);
+const WEEKS_RE = /\bfor\s+\d+\s+weeks\b/i;
+const isTimed = (text) => !!(findClock(text) || findRange(text, true) || PART_RE.test(text));
+
+// Several weekdays without an "every": a repeat on those days from the first one named,
+// `from`, over that one week unless the text says how long. Mon-Fri needs a time to be this;
+// without one it's all day (findSpan). One weekday at a time "for 6 weeks" is every week.
+function takeWeekdays(text, now) {
+  const words = text.replace(/\bM\/?W\/?F\b/, "mon/wed/fri").replace(/\bT\/?Th\b/, "tue/thu").replace(/\bM\/W\b/, "mon/wed");
+  const match = words.match(WEEKDAYS_RE);
+  if (match) {
+    const { which, span, list } = match.groups;
+    const keys = dayKeys(span || list);
+    const rest = withoutDays(words, match.index, match[0].length);
+    // Two days with only a comma or a space between them could be two different thoughts.
+    const sure = list && words === text && (keys.length > 2 || /\band\b|[&/]/i.test(list));
+    if (keys.length < 2 || !(sure || isTimed(rest))) return null;
+    const first = keyOf((span || list).match(new RegExp(ANY_DAY_SRC, "i"))[0]);
+    const from = addDays(comingWeekday(first, now), /next/i.test(which || "") ? 7 : 0);
+    const rule = onDays(keys);
+    const taken = takeEnd(rest, rule, now);
+    const lastOfWeek = [6, 5, 4, 3, 2, 1].map((n) => addDays(from, n)).find((date) => keys.includes(DAY_KEYS[date.getDay()]));
+    return { rule, from, rest: taken.rest, end: taken.end || { date: lastOfWeek } };
+  }
+  const day = WEEKS_RE.test(text) && findDay(text, now);
+  if (!day || !new RegExp(`(?:${DOW_SRC})$`, "i").test(text.slice(day.index, day.index + day.length))) return null;
+  const rest = withoutDays(text, day.index, day.length);
+  if (!isTimed(rest)) return null;
+  const rule = onDays([DAY_KEYS[day.date.getDay()]]);
+  return Object.assign({ rule, from: day.date }, takeEnd(rest, rule, now));
 }
 
 function takeEnd(text, rule, now) {
@@ -741,8 +928,13 @@ function without(text, index, length) {
   return squeeze(`${text.slice(0, index)} ${text.slice(index + length)}`);
 }
 
-// "Soccer Saturday 4" is at 4. `text` is what comes after the day.
+// "Soccer Saturday 4" is at 4, "10.30" and "0900" there are times too. `text` is what comes
+// after the day. Four digits that could be a year are left alone.
 function clockAfter(text) {
+  const dotted = text.replace(/^(,?\s+)(\d{1,2})\.([0-5]\d)(?![\w.])/, "$1at $2:$3");
+  if (dotted !== text) return dotted;
+  const military = text.replace(/^(,?\s+)(0\d|1[0-8]|2[1-3])([0-5]\d)(?![\w:./-])/, "$1at $2:$3");
+  if (military !== text) return military;
   return text.replace(/^(,?\s+)(\d{1,2})(?=\s*$|\s+(?:for|at|with|on|to|until|till?|starting|beginning)\b)/i, (whole, gap, hour) => (
     Number(hour) >= 1 && Number(hour) <= 12 ? `${gap}at ${hour}` : whole
   ));
@@ -826,24 +1018,46 @@ function nextHalfHour(now) {
   return t;
 }
 
+function sameDate(a, b) {
+  return a.toDateString() === b.toDateString();
+}
+
+function isDaytime(date) {
+  return date.getHours() >= 7 && date.getHours() < 21;
+}
+
 const MORNING_WORDS = /\b(?:breakfast|wake|alarm|gym|run|running|jog|work ?out|sunrise|school|flight)\b/i;
-const EVENING_WORDS = /\b(?:dinner|supper|party|movies?|concert|drinks|date night|game night|bedtime|fireworks)\b/i;
+const EVENING_WORDS = /\b(?:dinner|supper|party|movies?|concert|drinks|night|bedtime|fireworks|school\s+(?:play|dance|carnival|musical|recital|board|fundraiser))\b/i;
+const TABLE_WORDS = /\b(?:table for|reservations?)\b/i;
+const DAYTIME_MEALS = /\b(?:brunch|lunch)\b/i;
+// What's done at four or five in the morning. A "Costco run" isn't.
+const WAKING_WORDS = /\b(?:wake|alarm|sunrise)\b/i;
+const EARLY_WORDS = /\b(?:gym|running|jog|work ?out|flight|(?:morning|long|trail|\d+k)\s+run)\b|^run\b/i;
 
 // The half of the day an event of this kind is in, or null for any other.
 function leaningOf(text) {
   if (EVENING_WORDS.test(text)) return "pm";
-  return MORNING_WORDS.test(text) ? "am" : null;
+  if (MORNING_WORDS.test(text)) return "am";
+  return TABLE_WORDS.test(text) && !DAYTIME_MEALS.test(text) ? "pm" : null;
+}
+
+// Whether four or five o'clock means the morning. Later today beats tomorrow morning for
+// anything but waking up.
+function isEarly(text, targetDate, now) {
+  return WAKING_WORDS.test(text) || (EARLY_WORDS.test(text) && startOfDay(targetDate) > now);
 }
 
 // Pick the 24-hour value for a bare ambiguous clock entry (no am/pm).
 // See the file header "Ambiguous hour disambiguation" block for the
 // full rule — this is the implementation.
-function pickAmbiguousMeridiem(hour, minute, targetDate, now, leaning) {
+function pickAmbiguousMeridiem(hour, minute, targetDate, now, name) {
+  const leaning = leaningOf(name);
   // 18:00 only happens once a day.
   if (hour === 0 || hour > 12) return hour;
-  // Hours 1-5 and 12 are always-PM (the AM occurrence lands in
-  // 12am-5am, which the rule unconditionally skips).
+  // Hours 1-5 and 12 are PM (the AM occurrence lands in 12am-5am, which
+  // the rule skips), but for what's done at four or five in the morning.
   if (hour === 12) return 12;
+  if ((hour === 4 || hour === 5) && isEarly(name, targetDate, now)) return hour;
   if (hour >= 1 && hour <= 5) return hour + 12;
   if (leaning === "am") return hour;
   if (leaning === "pm" && hour <= 9) return hour + 12;
@@ -898,7 +1112,7 @@ function applyAp(hour, ap) {
 // the bare clock and the end picks the meridiem that puts it strictly
 // after the start (overnight ranges are honored if both ends land
 // past midnight). Either end can be `noon`/`midnight` (forced).
-function resolveRange(range, targetDate, now, leaning) {
+function resolveRange(range, targetDate, now, name) {
   const s = parseClockSpec(range.startSpec) || { hour: 0, minute: 0, ap: null, forced: false };
   const e = parseClockSpec(range.endSpec)   || { hour: 0, minute: 0, ap: null, forced: false };
 
@@ -909,34 +1123,32 @@ function resolveRange(range, targetDate, now, leaning) {
     sH = applyAp(s.hour, s.ap);
   } else if (s.ap) {
     sH = applyAp(s.hour, s.ap);
-  } else if (e.ap && !e.forced) {
+  } else if (e.ap && !e.forced && !range.endDay) {
     // Explicit end meridiem propagates to ambiguous start.
     sH = applyAp(s.hour, e.ap);
   } else {
-    sH = pickAmbiguousMeridiem(s.hour, s.minute, targetDate, now, leaning);
+    sH = pickAmbiguousMeridiem(s.hour, s.minute, targetDate, now, name);
   }
 
   if (e.forced) {
     eH = applyAp(e.hour, e.ap);
   } else if (e.ap) {
     eH = applyAp(e.hour, e.ap);
+  } else if (range.endDay) {
+    eH = pickAmbiguousMeridiem(e.hour, e.minute, range.endDay, now, "");
   } else {
-    // Prefer the same-half-of-day meridiem as the start, fall back to
-    // the opposite if the same one makes end<=start. Last resort:
-    // accept whatever and treat as overnight.
+    // The next time it's that hour: the same half of the day as the start,
+    // then the other half, then past midnight.
+    const isAfter = (hour) => hour * 60 + e.minute > sH * 60 + s.minute;
     const sameAp = sH >= 12 ? "p" : "a";
     const sameH = applyAp(e.hour, sameAp);
-    if (sameH > sH) {
-      eH = sameH;
-    } else {
-      const altH = applyAp(e.hour, sameAp === "p" ? "a" : "p");
-      eH = altH > sH ? altH : sameH;
-    }
+    const altH = applyAp(e.hour, sameAp === "p" ? "a" : "p");
+    eH = isAfter(sameH) ? sameH : isAfter(altH) ? altH : applyAp(e.hour, "a");
   }
 
   const startDate = new Date(targetDate);
   startDate.setHours(sH, s.minute, 0, 0);
-  const endDate = new Date(targetDate);
+  const endDate = new Date(range.endDay || targetDate);
   endDate.setHours(eH, e.minute, 0, 0);
   // Overnight ranges (e.g. "from 11pm to 1am") roll the end past
   // midnight onto the next day.
@@ -964,35 +1176,46 @@ function parseQuickAdd(rawInput, opts) {
   const agendaId = calendar.agendaId;
   work = plainWords(calendar.rest);
 
-  const repeat = takeRepeat(work, now);
+  let repeat = takeRepeat(work, now);
   if (repeat) work = repeat.rest;
+
+  const names = keepNamedDays(work, now);
+  work = names.rest;
 
   // Any time hint alongside "all day" is ignored: "all day at 4pm" makes no
   // sense, so all-day wins.
   let isAllDay = ALL_DAY_RE.test(work);
   if (isAllDay) work = squeeze(work.replace(ALL_DAY_RE, " "));
 
+  const timedSpan = isAllDay || repeat ? null : findTimedSpan(work, now);
+  if (timedSpan) work = without(work, timedSpan.index, timedSpan.length);
+
+  if (!isAllDay && !repeat && !timedSpan) {
+    repeat = takeWeekdays(work, now);
+    if (repeat) work = repeat.rest;
+  }
+
   // 1. "in 3 hours" is a moment already, so there's no day or time to look for.
-  const rel = isAllDay || repeat ? null : parseRelativeOffset(work, now);
+  const rel = isAllDay || repeat || timedSpan ? null : parseRelativeOffset(work, now);
   if (rel) {
     const dur = extractDuration(rel.rest, { days: false });
     const place = takeLocation(dur.rest);
-    const name = tidyName(place.rest);
+    const name = names.restore(tidyName(place.rest));
     if (!name) return { ok: false, name: "", error: "missing_name" };
     const durationMin = dur.minutes > 0 ? dur.minutes : cfg.defaultDurationMin;
     const endDate = new Date(rel.start.getTime() + durationMin * 60 * 1000);
     return successResult(name, rel.start, endDate, durationMin, {
-      timeKnown: true, dayHint: "relative", durationKnown: dur.minutes > 0, location: place.location, allDay: false, agendaId,
+      timeKnown: true, dayHint: "relative", durationKnown: dur.minutes > 0, location: names.restore(place.location), allDay: false, agendaId,
     });
   }
 
   // 2. The part of the day, ahead of the day itself: "tomorrow morning" needs
   // its "tomorrow" still there to be one.
-  let targetDate = null;
-  let dayHint = null;
+  let targetDate = timedSpan?.start || null;
+  let dayHint = timedSpan ? "span" : null;
   let part = null;
   {
-    const match = work.match(PART_RE);
+    const match = !timedSpan && work.match(PART_RE);
     if (match) {
       part = match.groups.part.toLowerCase();
       if (match.groups.today) {
@@ -1022,17 +1245,23 @@ function parseQuickAdd(rawInput, opts) {
       // "Thursday, Jan 7" says the same day twice.
       const again = work.match(new RegExp(`(?<![\\w'])(?:on\\s+)?(${DOW_SRC})(?![\\w'])`, "i"));
       if (again && DOW[again[1].toLowerCase()] === targetDate.getDay()) work = without(work, again.index, again[0].length);
+    } else if (repeat?.from) {
+      targetDate = repeat.from;
+      dayHint = "weekdays";
+    } else if (names.day && !repeat) {
+      targetDate = names.day;
+      dayHint = "named";
     }
   }
 
   // 4. "6-8pm" sets the start and the length in one go. am/pm is settled in
   // phase 8, when the day is known.
-  let pendingRange = null;
-  {
+  let pendingRange = timedSpan;
+  if (!pendingRange) {
     const range = findRange(work, !!targetDate || !!part || !!repeat);
     if (range) {
       const half = part && (part === "morning" ? "a" : "p");
-      if (half && !range.startSpec.ap && !range.endSpec.ap) range.endSpec.ap = half;
+      if (half && !range.startSpec.ap && !range.endSpec.ap) range.startSpec.ap = half;
       if (!isAllDay) pendingRange = range;
       work = without(work, range.index, range.length);
     }
@@ -1041,7 +1270,9 @@ function parseQuickAdd(rawInput, opts) {
   // 5. The length. With no time, "for 3 days" is all day.
   if (!isAllDay && !pendingRange && FOR_DAYS_RE.test(work) && !findClock(work)) isAllDay = true;
   {
-    const dur = extractDuration(work, { days: isAllDay || FOR_DAYS_RE.test(work) });
+    // Weeks are never how long something at a time lasts.
+    const days = isAllDay || (FOR_DAYS_RE.test(work) && !FOR_WEEKS_RE.test(work));
+    const dur = extractDuration(work, { days });
     if (dur.matched && dur.minutes > 0) {
       // Hours don't lengthen an all-day event.
       if (durationMin == null && !(isAllDay && dur.minutes < 1440)) durationMin = dur.minutes;
@@ -1061,6 +1292,7 @@ function parseQuickAdd(rawInput, opts) {
       if (!isAllDay) {
         ({ hour, minute, meridiem } = found);
         timeKnown = true;
+        if (found.nextDay) targetDate = addDays(targetDate || parseDefaultDate(cfg.defaultDate) || startOfDay(now), 1);
         if (part && !meridiem && hour >= 1 && hour <= 12) {
           const small = part === "night" && (hour === 12 || hour <= 4);
           meridiem = part === "morning" || small ? "am" : "pm";
@@ -1081,8 +1313,8 @@ function parseQuickAdd(rawInput, opts) {
   }
 
   const place = takeLocation(work);
-  const location = place.location;
-  const name = tidyName(place.rest);
+  const location = names.restore(place.location);
+  const name = names.restore(tidyName(place.rest));
   if (!name) return { ok: false, name: "", error: "missing_name" };
 
   // 7. Default day if none extracted. Falls back to the caller-supplied
@@ -1125,7 +1357,7 @@ function parseQuickAdd(rawInput, opts) {
     const { startSpec, endSpec } = pendingRange;
     if (!startSpec.ap && !endSpec.ap) clock = guessable(parseClockSpec(startSpec), cfg.meridiem);
     if (clock?.settled) startSpec.ap = clock.settled[0];
-    const resolved = resolveRange(pendingRange, targetDate, asked, leaningOf(name));
+    const resolved = resolveRange(pendingRange, targetDate, asked, name);
     startDate = resolved.startDate;
     endDateFromRange = resolved.endDate;
     timeKnown = true;
@@ -1141,6 +1373,9 @@ function parseQuickAdd(rawInput, opts) {
     if (dayHint == null && now.getHours() >= 22 && halfHour.getHours() <= 6) {
       startDate = addDays(startDate, 1);
       startDate.setHours(9, 0, 0, 0);
+    } else if (startDate > now && !sameDate(startDate, now) && !isDaytime(halfHour)) {
+      // Typed late at night, the clock says nothing about when something on another day is.
+      startDate.setHours(9, 0, 0, 0);
     }
   } else {
     if (meridiem == null) clock = guessable({ hour, minute }, cfg.meridiem);
@@ -1148,7 +1383,7 @@ function parseQuickAdd(rawInput, opts) {
     let h24 = hour;
     if (meridiem === "pm" && hour < 12) h24 = hour + 12;
     else if (meridiem === "am" && hour === 12) h24 = 0;
-    else if (meridiem == null) h24 = pickAmbiguousMeridiem(hour, minute, targetDate, asked, leaningOf(name));
+    else if (meridiem == null) h24 = pickAmbiguousMeridiem(hour, minute, targetDate, asked, name);
     startDate = new Date(targetDate);
     startDate.setHours(h24, minute, 0, 0);
   }
@@ -1164,7 +1399,7 @@ function parseQuickAdd(rawInput, opts) {
   } else {
     const defaultDur = isAllDay ? 1440 : cfg.defaultDurationMin;
     durMin = durationMin != null ? durationMin : defaultDur;
-    endDate = new Date(startDate.getTime() + durMin * 60 * 1000);
+    endDate = endOf(startDate, durMin, isAllDay);
   }
 
   // 9. ALWAYS future. Gates on the EVENT END so that an all-day event
@@ -1179,7 +1414,7 @@ function parseQuickAdd(rawInput, opts) {
     while (endDate <= now) {
       const next = addDays(startDate, 1);
       startDate = repeat ? firstDate(repeat.rule, next) : next;
-      endDate = new Date(startDate.getTime() + durMin * 60 * 1000);
+      endDate = endOf(startDate, durMin, isAllDay);
     }
   }
 
@@ -1193,6 +1428,11 @@ function parseQuickAdd(rawInput, opts) {
     series:        repeat && seriesFrom(repeat, startDate),
     clock:         clock && { time: clock.time, half: startDate.getHours() < 12 ? "am" : "pm" },
   });
+}
+
+// All day is counted in dates, not hours: the day the clocks change isn't 24 of them.
+function endOf(startDate, minutes, isAllDay) {
+  return isAllDay ? addDays(startDate, Math.ceil(minutes / 1440)) : new Date(startDate.getTime() + minutes * 60 * 1000);
 }
 
 function successResult(name, startDate, endDate, durationMin, hints) {

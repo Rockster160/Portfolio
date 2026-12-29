@@ -2,7 +2,7 @@
   <div class="btn-container">
     <a href="<%= contacts_path %>" class="btn">&larr; All Contacts</a>
     <% if @contact.persisted? %>
-      <%= link_to :Delete, @contact, method: :delete, class: "btn danger pull-right" %>
+      <%= link_to :Delete, @contact, method: :delete, class: "btn danger pull-right", data: { confirm: "Delete #{@contact.full_name}? This cannot be undone." } %>
     <% end %>
   </div>
   <%= form_for @contact do |f| %>

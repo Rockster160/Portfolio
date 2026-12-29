@@ -31,6 +31,8 @@ class Agenda < ApplicationRecord
   orderable_scope(:user_agendas)
 
   DEFAULT_COLOR = "#0160FF".freeze
+  # How far ahead of a range a repeating event can have started and still be on in it.
+  LONGEST_OCCURRENCE = 31.days
 
   # The settings a familiar changes on a calendar: the chore color and the sign-up link.
   dispellable label: ->(agenda) { "#{agenda.name} calendar" }, only: [:chore_color, :join_token]
@@ -247,7 +249,7 @@ class Agenda < ApplicationRecord
       .to_a
     schedules = AgendaSchedule
       .where(agenda_id: ids)
-      .active_between(from_date, to_date)
+      .active_between(from_date - LONGEST_OCCURRENCE, to_date)
       .to_a
 
     # Wire the parent agenda back onto every fetched item + schedule so
@@ -280,11 +282,16 @@ class Agenda < ApplicationRecord
     }
 
     phantoms = schedules.flat_map { |schedule|
-      (from_date..to_date).filter_map { |date|
+      # One that runs for days can have started ahead of the range.
+      lead = schedule.event? ? (schedule.duration_minutes.to_i / 1440.0).ceil : 0
+      ((from_date - lead)..to_date).filter_map { |date|
         next unless schedule.matches?(date)
         next if materialized_keys.include?([schedule.id, date])
 
-        schedule.build_phantom(date)
+        occurrence = schedule.build_phantom(date)
+        next if date < from_date && (occurrence.end_at.nil? || occurrence.end_at <= range_start)
+
+        occurrence
       }
     }
 
@@ -302,6 +309,7 @@ class Agenda < ApplicationRecord
   def carry_over_items
     today_start = Date.current.in_time_zone(user.timezone).beginning_of_day
     agenda_items
+      .not_cancelled
       .where(kind: :task)
       .where(start_at: ...today_start)
       .where("completed_at IS NULL OR completed_at >= ?", today_start)

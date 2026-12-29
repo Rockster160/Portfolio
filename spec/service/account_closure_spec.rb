@@ -28,6 +28,15 @@ RSpec.describe AccountClosure do
     expect(AppDevice.where(user_id: leaving.id)).to be_empty
   end
 
+  it "hands it over under another name when they have one called the same" do
+    create(:agenda, user: first_on, name: "Lopez")
+
+    described_class.new(leaving).close!
+
+    expect(User.exists?(leaving.id)).to be(false)
+    expect(family.reload).to have_attributes(user: first_on, name: "Lopez 2")
+  end
+
   it "leaves nothing that says who it was when something shared holds on to the row", :aggregate_failures do
     allow(leaving).to receive(:destroy!).and_raise(ActiveRecord::InvalidForeignKey)
     leaving.update!(email: "leaving@example.com")

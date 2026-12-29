@@ -116,4 +116,35 @@ RSpec.describe FireDueAgendaInvocationsWorker do
       end
     end
   end
+
+  it "leaves a cancelled one alone" do
+    create(
+      :agenda_item, agenda: agenda, kind: :invocation, start_at: 1.minute.ago,
+      invocation_expression: "ping", status: :cancelled
+    )
+    expect(::Arcana).not_to receive(:invoke)
+
+    described_class.new.perform
+  end
+
+  it "goes on to the other series when one can't be drawn" do
+    allow(Rails.env).to receive(:production?).and_return(true)
+    zone = ActiveSupport::TimeZone[owner.timezone]
+    invoked = []
+    allow(::Arcana).to receive(:invoke) { |_user, scope, *| invoked << scope.to_s }
+    travel_to(zone.local(2026, 5, 19, 9, 1)) do
+      broken, _fine = ["broken", "fine"].map { |name|
+        create(
+          :agenda_schedule, agenda: agenda, kind: :invocation, name: name,
+          invocation_expression: name, start_time: "09:00", starts_on: Date.new(2026, 5, 19)
+        )
+      }
+      AgendaItem.delete_all
+      broken.update_columns(name: "") # rubocop:disable Rails/SkipsModelValidations
+
+      described_class.new.perform
+    end
+
+    expect(invoked).to include("fine")
+  end
 end

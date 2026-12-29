@@ -109,9 +109,14 @@ function expand(schedule, fromISO, toISO) {
 // attrs so the renderer fills the row exactly like a materialized one.
 function buildPhantom(schedule, dateISO, { localEpoch, agenda }) {
   const startEpoch = localEpoch(dateISO, schedule.start_time);
-  const endEpoch = (schedule.kind === "event" && schedule.duration_minutes)
-    ? startEpoch + (Number(schedule.duration_minutes) * 60)
-    : null;
+  const minutes = (schedule.kind === "event" && Number(schedule.duration_minutes)) || 0;
+  // Whole days on the calendar, which a clock change makes shorter or longer than 24 hours.
+  const wholeDays = schedule.all_day && minutes % 1440 === 0 ? minutes / 1440 : 0;
+  const timedEnd = minutes ? startEpoch + (minutes * 60) : null;
+  const endEpoch = wholeDays ? localEpoch(addDays(dateISO, wholeDays), schedule.start_time) : timedEnd;
+  const lastDay = wholeDays
+    ? localEpoch(addDays(dateISO, wholeDays - 1), schedule.start_time)
+    : endEpoch && endEpoch - 86400;
   const id = `p-${schedule.id}-${dateISO}`;
   const color = schedule.color || (agenda && agenda.color) || "";
   // Travel metadata is inherited from the schedule's nested `metadata.travel`
@@ -155,13 +160,13 @@ function buildPhantom(schedule, dateISO, { localEpoch, agenda }) {
     // `end-date` is the INCLUSIVE last-day-midnight epoch (mirrors
     // `AgendaItem#presentation_attrs` and `optimistic_item.js`). For an
     // all-day phantom, `endEpoch` is the exclusive next-day-midnight
-    // (start + duration_minutes*60, where Google-synced all-day events
-    // always set duration to a multiple of 1440). Walk back one day so
+    // (Google-synced all-day events always set duration to a multiple of
+    // 1440). `lastDay` is the day before that, so
     // the cal_week / cal_month banner layout doesn't render a single-day
     // all-day event across two columns. Was: `endEpoch || startEpoch` —
     // missed the walk-back and made every Google-synced recurring all-day
     // event bleed into the next day's column.
-    "end-date":              (!!schedule.all_day && endEpoch) ? (endEpoch - 86400) : (endEpoch || startEpoch),
+    "end-date":              (!!schedule.all_day && lastDay) || endEpoch || startEpoch,
     "start-at":              startEpoch,
     "end-at":                endEpoch,
     "name":                  schedule.name || "",
@@ -321,9 +326,15 @@ function matchesNthWeekdayOfMonth(schedule, dateISO) {
   return weekOfMonth === setPos;
 }
 
+// How many days before a range one that reaches into it can have started.
+function leadDays(schedule) {
+  return schedule.kind === "event" ? Math.ceil((Number(schedule.duration_minutes) || 0) / 1440) : 0;
+}
+
 const Recurrence = {
   matches,
   expand,
+  leadDays,
   buildPhantom,
   parseISO,
   addDays,

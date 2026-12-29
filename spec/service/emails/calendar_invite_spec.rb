@@ -217,4 +217,17 @@ RSpec.describe Emails::CalendarInvite do
 
     expect(invite[:attendees]).to be_empty
   end
+
+  it "takes the length from a duration, or half an hour when it gives neither", :aggregate_failures do
+    ending = "DTEND;TZID=Eastern Standard Time:20261027T140000"
+    length = ->(line) {
+      invite = described_class.parse(outlook.sub("#{ending}\r\n", line))
+      invite[:ends_at] - invite[:starts_at]
+    }
+
+    expect(length.call("DURATION:PT45M\r\n")).to eq(45.minutes)
+    expect(length.call("DURATION:PT1H30M\r\n")).to eq(90.minutes)
+    expect(length.call("DURATION:soon\r\n")).to eq(30.minutes)
+    expect(length.call("")).to eq(30.minutes)
+  end
 end

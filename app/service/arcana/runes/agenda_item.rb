@@ -57,7 +57,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   # be located (e.g. cross-user access attempt or stale phantom id).
   # rubocop:disable Naming/PredicateMethod
   def complete(item_value)
-    item = changeable(item_value)
+    item = editable(item_value)
     return false if item.blank?
 
     if item.phantom?
@@ -70,7 +70,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   end
 
   def uncomplete(item_value)
-    item = changeable(item_value)
+    item = editable(item_value)
     return false if item.blank? || item.phantom?
 
     item.update!(completed_at: nil)
@@ -144,6 +144,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
 
     attrs = params(details)
     return item if attrs.empty?
+    return item unless attrs.keys.map(&:to_sym) == [:metadata] || editable(item)
 
     merge_metadata!(item, attrs)
 
@@ -157,7 +158,7 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   end
 
   def destroy(item_value)
-    item = changeable(item_value)
+    item = editable(item_value)
     return false if item.blank?
     return false if item.phantom? # nothing persisted to destroy
 
@@ -213,6 +214,13 @@ class Arcana::Runes::AgendaItem < Arcana::Runes::Base
   def changeable(item_value)
     item = transmute(item_value)
     item unless item&.guest_viewer?(@casting.user)
+  end
+
+  # Nil on a calendar they can only see. Metadata is left open to them (update!): nobody is shown
+  # it, and drive times are worked out for everyone who can see the event.
+  def editable(item_value)
+    item = changeable(item_value)
+    item if item&.agenda&.editable_by?(@casting.user)
   end
 
   def params(details)

@@ -12,3 +12,17 @@
 <%= render "agenda_items/confirm_modal" %>
 <%= render "agenda_items/recurring_scope_modal" %>
 <%= render "agenda_items/pending_queue_modal" %>
+
+<%# Lit when a change was refused by the server. agenda.js says which; Try again sends it as it
+    was, and Dismiss lets it go. %>
+<div class="agenda-error agenda-error-dropped hidden" role="alert">
+  <span data-dropped-words></span>
+  <button type="button" class="agenda-error-retry">Try again</button>
+  <button type="button" class="agenda-error-dismiss">Dismiss</button>
+</div>
+
+<%# Lit while changes are waiting on being signed in. %>
+<div class="agenda-error agenda-signed-out hidden" role="status">
+  <span>Signed out</span>
+  <a href="<%= login_path %>">Sign in</a>
+</div>

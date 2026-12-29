@@ -101,6 +101,7 @@ module AgendaTravelChain
 
     def collect_candidates
       scope = @user.calendar_agenda_items
+        .not_cancelled
         .where(kind: ::AgendaItem.kinds[:event])
         .where(all_day: false)
         .where(start_at: day_range)

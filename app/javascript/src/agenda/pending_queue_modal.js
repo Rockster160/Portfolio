@@ -13,7 +13,27 @@
 (function () {
   if (typeof window === "undefined") return;
 
+  // Why nothing is being sent, when something is in the way of all of it.
+  const WHY = {
+    offline:    "Offline",
+    signed_out: "Signed out",
+    trouble:    "The server is having trouble. Trying again.",
+  };
+  function why() {
+    const words = WHY[window.AgendaMutationQueue.waitingFor()] || "";
+    const memory = window.AgendaMutationQueue.inMemory() ? "Storage is full. Keep this open until it saves." : "";
+    return [words, memory].filter(Boolean).join(" · ");
+  }
+  window.AgendaPendingWords = { why };
+
   document.addEventListener("DOMContentLoaded", () => {
+    // The app signs in on a page of its own.
+    document.querySelector(".agenda-signed-out a")?.addEventListener("click", (e) => {
+      if (!window.FamiliarApp?.native()) return;
+      e.preventDefault();
+      window.FamiliarApp.call("signOut");
+    });
+
     const modal = document.getElementById("agenda-pending-queue");
     if (!modal) return;
     if (!window.AgendaMutationQueue) return;
@@ -66,6 +86,11 @@
 
     const ops = window.AgendaMutationQueue.loadQueue();
     list.innerHTML = "";
+    const reason = modal.querySelector("[data-pending-why]");
+    if (reason) {
+      reason.textContent = ops.length ? why() : "";
+      reason.hidden = !reason.textContent;
+    }
 
     if (ops.length === 0) {
       if (empty) empty.hidden = false;
@@ -87,7 +112,7 @@
       meta.appendChild(label);
       const sub = document.createElement("span");
       sub.className = "agenda-pending-modal-when";
-      sub.textContent = relativeTime(op.queued_at);
+      sub.textContent = [relativeTime(op.queued_at), trouble(op)].filter(Boolean).join(" · ");
       meta.appendChild(sub);
       li.appendChild(meta);
 
@@ -101,6 +126,12 @@
 
       list.appendChild(li);
     });
+  }
+
+  // What the server said about a change it keeps failing on.
+  function trouble(op) {
+    if (!op.trouble) return "";
+    return op.trouble.error || `Server error ${op.trouble.status}`;
   }
 
   // Surface a friendly label for the op so the user knows what they're

@@ -194,8 +194,7 @@ import { lastDayOf, laterDayWords } from "./event_words";
     window.AgendaAttendance?.patch(btn, attrs);
 
     // Travel block toggle (same structural rules as list_view's variant).
-    const travelMin = Number(attrs["travel-minutes"]) || 0;
-    const arriveMin = ["none", "call"].includes(attrs["travel-by"]) ? 0 : (Number(attrs["arrive-early-minutes"]) || 0);
+    const { travelMin, arriveMin } = window.AgendaItemRenderer.travelBand(attrs);
     let travelWrap = btn.querySelector(".cal-month-item-travel");
     if (travelMin <= 0 && arriveMin <= 0) {
       if (travelWrap) travelWrap.remove();
@@ -212,6 +211,8 @@ import { lastDayOf, laterDayWords } from "./event_words";
     // cheap to recreate and avoids tracking per-icon presence.
     const fmtMin = window.AgendaItemRenderer?.fmtMinutes || ((n) => `${n}m`);
     travelWrap.innerHTML = `<span class="cal-month-item-travel-leave" data-time-hydrate data-start-epoch="${leaveEpoch}" data-format="cal" data-prefix="→"></span>`;
+    const leaveSuffix = window.AgendaItemRenderer.leaveDaySuffix(leaveEpoch, startEpoch);
+    if (leaveSuffix) travelWrap.firstElementChild.setAttribute("data-suffix", leaveSuffix);
     if (arriveMin > 0) {
       travelWrap.insertAdjacentHTML("beforeend", `<i class="fa fa-clock-o"></i>${fmtMin(arriveMin)}`);
     }
@@ -261,8 +262,7 @@ import { lastDayOf, laterDayWords } from "./event_words";
     btn.appendChild(nameSpan);
     window.AgendaAttendance?.patch(btn, attrs);
 
-    const travelMin = Number(attrs["travel-minutes"]) || 0;
-    const arriveMin = ["none", "call"].includes(attrs["travel-by"]) ? 0 : (Number(attrs["arrive-early-minutes"]) || 0);
+    const { travelMin, arriveMin } = window.AgendaItemRenderer.travelBand(attrs);
     if (travelMin > 0 || arriveMin > 0) {
       const startEpoch = Number(attrs["start-at"]) || 0;
       const leaveEpoch = startEpoch - (arriveMin + travelMin) * 60;

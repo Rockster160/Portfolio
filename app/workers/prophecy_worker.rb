@@ -10,7 +10,7 @@ class ProphecyWorker
     # the past-window worker materializes them at start time, which is
     # too late for derived Vows (pre-event reminders) to
     # ever fire ahead of time.
-    ::AgendaSchedule.find_each(&:materialize_upcoming!)
+    ::AgendaSchedule.find_each { |schedule| materialize(schedule) }
 
     ::Vow.not_scheduled.upcoming_soon.find_each do |vow|
       ::Arcana::Vows.add_job(vow)
@@ -26,5 +26,14 @@ class ProphecyWorker
     if ::CastLog.exists?(started_at: 2.minutes.ago..)
       ::CastLogCompactWorker.perform_async
     end
+  end
+
+  # On its own, so one series that can't be drawn doesn't hold up the rest, or
+  # the vows after them.
+  def materialize(schedule)
+    schedule.materialize_upcoming!
+  rescue StandardError => e
+    Rails.logger.error("[ProphecyWorker] series=#{schedule.id} #{e.class}: #{e.message}")
+    raise unless Rails.env.production?
   end
 end

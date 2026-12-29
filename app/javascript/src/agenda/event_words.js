@@ -49,6 +49,15 @@ function lastDayOf(item) {
   return last > first ? last : first;
 }
 
+// Whether an item is on a day, any of the days it covers. An all-day event ends at the midnight
+// after its last one.
+function isOnDay(item, date) {
+  const first = isoDate(new Date(item.start_at * 1000));
+  if (!item.all_day) return first <= date && date <= lastDayOf(item);
+  const last = isoDate(new Date(Math.max(item.start_at, (item.end_at || item.start_at) - 1) * 1000));
+  return first <= date && date <= last;
+}
+
 // How an event that started on an earlier day reads on `date`: "until 4:00pm" on its last day,
 // "All day" on one it covers whole, and null on the day it starts.
 function laterDayWords(item, date) {
@@ -74,4 +83,4 @@ function seriesWords(series, now = new Date()) {
   return `${words}, until ${dayWords(new Date(`${series.until_on}T12:00:00`), now)}`;
 }
 
-module.exports = { dayWords, whenWords, seriesWords, lastDayOf, laterDayWords };
+module.exports = { dayWords, whenWords, seriesWords, lastDayOf, isOnDay, laterDayWords };

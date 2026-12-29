@@ -127,6 +127,12 @@ RSpec.describe Emails::InviteSync do
       expect(loose_items).to be_empty
     end
 
+    it "ends on the last date it meets, where he is" do
+      deliver(calendar: repeating(rule: "RRULE:FREQ=DAILY;UNTIL=20261107T065959Z"))
+
+      expect(AgendaSchedule.find_by(agenda: agenda).until_on).to eq(Date.new(2026, 11, 6))
+    end
+
     it "changes the series it already wrote rather than starting a second one" do
       deliver(calendar: repeating)
       deliver(calendar: repeating(rule: "RRULE:FREQ=WEEKLY;BYDAY=TU", sequence: 1))
@@ -163,6 +169,20 @@ RSpec.describe Emails::InviteSync do
         series = AgendaSchedule.find_by(agenda: agenda)
         expect(series.excluded_dates.map(&:to_s)).to include("2026-11-03")
         expect(loose_items).to be_empty
+      end
+
+      # An answer without the date in it would be read as one to every date.
+      it "is answered as that date of the organizer's event" do
+        deliver(calendar: repeating)
+        moved = deliver(calendar: occurrence(sequence: 1, starts: "20261103T190000Z"))
+        message = Emails::InviteReply.call(item: moved, response: "declined")
+        part = message.all_parts.find { |each| each.content_type.to_s.include?("text/calendar") }
+
+        expect(part.decoded).to include(
+          "UID:booking-9f2@calendly.com\n",
+          "RECURRENCE-ID:20261103T150000Z\n",
+          "DTSTART:20261103T190000Z\n",
+        )
       end
 
       it "is struck off and rebooked at its new time when that one moves" do

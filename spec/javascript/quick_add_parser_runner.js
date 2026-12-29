@@ -161,6 +161,10 @@ const cases = [
   // 1:12pm → next half-hour = 1:30pm; +4 days = Fri Jun 26 at 1:30pm.
   { name: "rel_in_4_days_user", result: run("doit in 4 days", new Date(2026, 5, 22, 13, 12)) },
 
+  // Typed at 10:57pm, for another day.
+  { name: "late_other_day", result: run("Cancel membership Feb 1", new Date(2026, 11, 26, 22, 57)) },
+  { name: "late_in_4_days", result: run("doit in 4 days", new Date(2026, 5, 22, 22, 57)) },
+
   // === Errors ==========================================================
   { name: "empty",               result: run("", MON_10_23) },
   { name: "no_name_only_time",   result: run("at 4pm", MON_10_23) },
@@ -300,6 +304,42 @@ const cases = [
     "Take a day off",
     "Check in tomorrow at 3pm",
     "Dinner at 123 Main St Friday 6pm",
+    "Sun Valley trip Friday",
+    "Sat prep class Tuesday 5pm",
+    "Mow lawn Sat 9am, trash Sun",
+    "Lunch with April 12:30",
+    "Black Friday shopping",
+    "Good Friday service 7pm",
+    "Sunday school 9am",
+    "Second Saturday brunch",
+    "SAT Saturday 8am",
+    "Clean gutters second Saturday in October",
+    "Vet Wed 24th 2:30",
+    "Lunch with Sam 12-1",
+    "Lunch for 3-4 people",
+    "Costco run 5ish",
+    "Oil change 8a tomorrow",
+    "Section 8a meeting Friday",
+    "Doctor Monday 10.30",
+    "Pay $10.30 to Bob Friday",
+    "Mammogram 10/15 0900",
+    "Event 10/15 2030",
+    "Midnight mass Dec 24",
+    "Noon concert Friday",
+    "Wake up 5:30 tomorrow",
+    "Costco run at 5 tomorrow",
+    "Gym at 5",
+    "Back to school night Thursday 6:30",
+    "School drop off Thursday 8",
+    "Table for 4 at 7 Friday",
+    "Party tonight 10-1",
+    "Meeting 10-10:30 tomorrow",
+    "Sleepover Friday 6 to Saturday 10am",
+    "Conference Oct 5 9am to Oct 7 5pm",
+    "Party Dec 31 9pm to Jan 1 1am",
+    "Trip Mon-Fri",
+    "Dentist Thursday, Friday off",
+    "PT Oct 5 9am for 6 weeks",
   ].map((said) => ({
     name:   `said: ${said}`,
     result: runFull(said, MON_10_23, { agendas: [{ id: 1, name: "Ours 💕" }, { id: 2, name: "Lopez Family" }, { id: 3, name: "Work" }] }),
@@ -322,6 +362,15 @@ const cases = [
     "Class every Tuesday at 6 starting July 7 until August 25",
     "Weekly review Monday at 9",
     "Daily bread pickup tomorrow",
+    "Swim lessons mon-fri 4pm",
+    "Swim Mon Wed Fri 4pm for 6 weeks",
+    "Swim MWF 4pm",
+    "Yoga tues thurs 6am",
+    "Garage sale sat & sun 8-2",
+    "School play next Friday and Saturday 7pm",
+    "Gym mon-fri 6am until July 24",
+    "Piano Tuesday 4 for 6 weeks",
+    "Sunday school every Sunday 9am",
   ].map((said) => {
     const parsed = parseQuickAdd(said, { now: MON_10_23, agendas: [{ id: 1, name: "Ours" }] });
     const { series } = parsed;
@@ -357,5 +406,9 @@ const cases = [
   { name: "dur_probe_9am",    result: { minutes: extractDuration("Coffee tomorrow at 9am").minutes } },
   { name: "dur_probe_empty",  result: { minutes: extractDuration("").minutes } },
 ];
+
+// Read in a zone whose clocks go back inside the trip (Nov 1, 2026).
+process.env.TZ = "America/Denver";
+cases.push({ name: "all_day_across_clock_change", result: run("Trip Oct 30 - Nov 3", new Date(2026, 5, 22, 10, 23)) });
 
 process.stdout.write(JSON.stringify({ cases }));

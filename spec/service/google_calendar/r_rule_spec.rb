@@ -222,6 +222,19 @@ RSpec.describe GoogleCalendar::RRule do
         expect(result[:until_on]).to eq(Date.new(2026, 6, 4))
       end
 
+      it "UNTIL in UTC ends on the last date an occurrence starts, where the series is kept", :aggregate_failures do
+        zone = ActiveSupport::TimeZone["America/Denver"]
+        until_on = ->(stamp, first_at) {
+          described_class.translate(["RRULE:FREQ=DAILY;UNTIL=#{stamp}"], first_at: first_at)[:until_on]
+        }
+        nine = zone.local(2026, 6, 1, 9)
+
+        expect(until_on.call("20260605T055959Z", nine)).to eq(Date.new(2026, 6, 4))
+        expect(until_on.call("20260604T150000Z", nine)).to eq(Date.new(2026, 6, 4))
+        expect(until_on.call("20260604T145959Z", nine)).to eq(Date.new(2026, 6, 3))
+        expect(until_on.call("20260604", nine)).to eq(Date.new(2026, 6, 4))
+      end
+
       it "COUNT alone parses to an integer; until_on stays nil (no premature derivation)" do
         result = described_class.translate(["RRULE:FREQ=DAILY;COUNT=7"])
         expect(result[:occurrence_count]).to eq(7)

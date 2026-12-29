@@ -190,17 +190,18 @@ class AgendaPreference < ApplicationRecord
   end
 
   # Names keyed by id so the filter panel can render an "unhide" list even
-  # for schedules whose only items have already been filtered out of view.
+  # for schedules whose only items have already been filtered out of view. Only what they can still
+  # see: a calendar they've been taken off doesn't go on naming its events.
   def hidden_schedule_name_map
     return {} if hidden_schedule_ids.blank?
 
-    AgendaSchedule.where(id: hidden_schedule_ids).pluck(:id, :name).to_h
+    AgendaSchedule.where(id: hidden_schedule_ids, agenda_id: user.accessible_agendas.select(:id)).pluck(:id, :name).to_h
   end
 
   def hidden_item_name_map
     return {} if hidden_item_ids.blank?
 
-    AgendaItem.where(id: hidden_item_ids).pluck(:id, :name).to_h
+    user.accessible_agenda_items.where(id: hidden_item_ids).pluck(:id, :name).to_h
   end
 
   def validate_pattern_compiles

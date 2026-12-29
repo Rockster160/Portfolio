@@ -90,7 +90,7 @@ RSpec.describe AgendaItemsController, type: :controller do
 
     it "rejects an edit whose client_ts predates the row's updated_at (409 with canonical current row)" do
       # Simulate another device having touched the row 30s ago.
-      item.update_columns(updated_at: Time.current, name: "Already touched by other device")
+      Interaction.open(user, source: :app) { item.update!(name: "Already touched by other device") }
       stale_ms = ((item.updated_at - 60.seconds).to_f * 1000).round
       request.headers["X-Client-Mutation-At"] = stale_ms.to_s
 
@@ -106,6 +106,20 @@ RSpec.describe AgendaItemsController, type: :controller do
       expect(item.reload.name).to eq("Already touched by other device")
     end
 
+    it "accepts an edit made before the app's own writes to the row" do
+      made_at = ((item.updated_at - 1.second).to_f * 1000).round
+      item.mark_notified!
+      Interaction.open(user, source: :app) {
+        item.update!(metadata: item.metadata.merge("travel" => { "travel_minutes" => 12 }))
+      }
+      request.headers["X-Client-Mutation-At"] = made_at.to_s
+
+      patch :update, params: { id: item.id, agenda_item: { name: "Renamed offline" } }, format: :json
+
+      expect(response).to be_successful
+      expect(item.reload.name).to eq("Renamed offline")
+    end
+
     it "accepts an edit with no client_ts header, or a malformed one" do
       [nil, "not a number"].each do |header|
         request.headers["X-Client-Mutation-At"] = header
@@ -118,7 +132,7 @@ RSpec.describe AgendaItemsController, type: :controller do
     end
 
     it "rejects a stale destroy too — not just updates" do
-      item.update_columns(updated_at: Time.current)
+      Interaction.open(user, source: :app) { item.update!(name: "Renamed") }
       stale_ms = ((item.updated_at - 60.seconds).to_f * 1000).round
       request.headers["X-Client-Mutation-At"] = stale_ms.to_s
 
@@ -193,7 +207,7 @@ RSpec.describe AgendaItemsController, type: :controller do
         :agenda_schedule, agenda: agenda, kind: :task, name: "Daily",
         start_time: "09:00", recurrence: { "freq" => "daily" }, starts_on: Date.current
       )
-      phantom_id = "p-#{sched.id}-#{(Date.current + 5.days).iso8601}"
+      phantom_id = "p-#{sched.id}-#{Date.current.iso8601}"
       patch :update, params: {
         id:              phantom_id,
         scope:           :series,
@@ -244,7 +258,7 @@ RSpec.describe AgendaItemsController, type: :controller do
         start_time: "09:00", duration_minutes: 60,
         recurrence: { "freq" => "weekly" }, starts_on: Date.current
       )
-      phantom_id = "p-#{sched.id}-#{(Date.current + 7.days).iso8601}"
+      phantom_id = "p-#{sched.id}-#{Date.current.iso8601}"
       patch :update, params: {
         id:              phantom_id,
         scope:           :series,
@@ -764,11 +778,10 @@ duration_minutes: 1440,
       tail = agenda.agenda_schedules.where.not(id: event_sched.id).order(:created_at).last
       expect(tail.start_time.strftime("%H:%M")).to eq("17:00")
       expect(tail.starts_on).to eq(cutoff_date)
-      expect(AgendaItem.exists?(detached.id)).to be false
-      expect(MonitorChannel).to have_received(:broadcast_to).with(
-        user,
-        hash_including(data: hash_including(destroyed_item_ids: include(detached.display_id))),
-      ).at_least(:once)
+      expect(detached.reload).to have_attributes(
+        agenda_schedule_id: tail.id, start_at: new_start, detached_at: nil, original_start_at: nil,
+      )
+      expect(MonitorChannel).to have_received(:broadcast_to).at_least(:once)
     end
 
     it "splits a monthly Nth-weekday series via a detached row drag" do
@@ -809,10 +822,10 @@ duration_minutes: 1440,
           agenda_item: { start_at: thu_start.to_i, end_at: (thu_start + 180.minutes).to_i },
         }, format: :json
 
-        # Parent truncated, detached destroyed.
+        # Parent truncated, the dragged row now the new series' first.
         monthly.reload
         expect(monthly.until_on).to eq(target_friday - 1)
-        expect(AgendaItem.exists?(detached.id)).to be false
+        expect(detached.reload).to have_attributes(start_at: thu_start, detached_at: nil)
 
         # Tail is "first Thursday of every month" at the new wall-clock.
         tail = agenda.agenda_schedules.where.not(id: monthly.id).order(:id).last
@@ -864,10 +877,10 @@ duration_minutes: 1440,
         agenda_item: { start_at: thu_start.to_i, end_at: (thu_start + 180.minutes).to_i },
       }, format: :json
 
-      # Verify: parent truncated, detached gone, tail on Thursdays.
+      # Verify: parent truncated, tail on Thursdays.
       weekly.reload
       expect(weekly.until_on).to eq(target_friday - 1)
-      expect(AgendaItem.exists?(detached.id)).to be false
+      expect(detached.reload).to have_attributes(start_at: thu_start, detached_at: nil)
       tail = agenda.agenda_schedules.where.not(id: weekly.id).order(:created_at).last
       expect(tail.recurrence_data[:by_day]).to eq(["thu"])
       expect(tail.starts_on).to eq(target_thursday)
@@ -1146,12 +1159,12 @@ duration_minutes: 1440,
     describe "mirroring an edit to Google first" do
       let!(:item) { synced_event(external_uid: "uid-mf-1", external_etag: %("e0")) }
 
-      it "leaves the local row untouched when Google PATCH is rejected, and returns 502 with the reason" do
+      it "leaves the local row untouched when Google PATCH is rejected, and returns 422 with the reason" do
         allow(api).to receive(:patch_event).and_raise(google_error(403))
 
         patch :update, params: { id: item.id, agenda_item: { name: "Renamed" } }, format: :json
 
-        expect(response).to have_http_status(:bad_gateway)
+        expect(response).to have_http_status(:unprocessable_entity)
         expect(JSON.parse(response.body)["errors"]).to be_present
         expect(item.reload.name).to eq("Synced")
       end
@@ -1183,6 +1196,214 @@ duration_minutes: 1440,
       end
     end
 
+    # The app's queue sends a 5xx again, and drops a 4xx with a message.
+    it "answers 502 when Google might take the same edit later" do
+      item = synced_event(external_uid: "uid-later")
+      allow(api).to receive(:patch_event).and_raise(google_error(429))
+
+      patch :update, params: { id: item.id, agenda_item: { name: "Renamed" } }, format: :json
+
+      expect(response).to have_http_status(:bad_gateway)
+    end
+
+    describe "moving one event to another Google calendar" do
+      let(:zone) { ActiveSupport::TimeZone[user.timezone] }
+      let(:target) {
+        create(:agenda, user: user, source: :google, external_id: "cal-2", google_account: google_account)
+      }
+
+      def move(id, **attrs)
+        patch :update, params: {
+          id: id, scope: :occurrence, agenda_item: { agenda_id: target.id, **attrs },
+        }, as: :json
+      end
+
+      it "moves it on Google too, with the edits made to it", :aggregate_failures do
+        item = synced_event(external_uid: "uid-move")
+        expect(api).to receive(:patch_event).with("cal-1", "uid-move", { summary: "Renamed" }).and_return({})
+        expect(api).to receive(:move_event).with("cal-1", "uid-move", "cal-2").and_return({ etag: "moved" })
+
+        move(item.id, name: "Renamed")
+
+        expect(response).to be_successful
+        expect(item.reload).to have_attributes(
+          agenda_id: target.id, name: "Renamed", external_uid: "uid-move", external_etag: "moved",
+        )
+      end
+
+      it "leaves it where it was when Google won't move it", :aggregate_failures do
+        item = synced_event(external_uid: "uid-move")
+        allow(api).to receive(:move_event).and_raise(google_error(403))
+
+        move(item.id)
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(item.reload.agenda_id).to eq(gcal_agenda.id)
+      end
+
+      describe "from a series" do
+        let(:day) { zone.today + 3 }
+        let(:sched) {
+          gcal_agenda.agenda_schedules.create!(
+            kind: :event, name: "Standup", start_time: "09:00", starts_on: zone.today,
+            duration_minutes: 30, recurrence: { freq: :daily }, external_uid: "evt-series"
+          )
+        }
+
+        before do
+          allow(api).to receive(:list_event_instances).and_return(
+            {
+              items: [
+                {
+                  id:                "evt-series_1",
+                  originalStartTime: { dateTime: sched.occurrence_start_at(day).iso8601 },
+                },
+              ],
+            },
+          )
+          allow(api).to receive(:insert_event).and_return({ id: "copy", etag: "new" })
+        end
+
+        it "makes the one date again there and takes it off the series", :aggregate_failures do
+          expect(api).to receive(:patch_event).with("cal-1", "evt-series_1", { status: "cancelled" })
+
+          move("p-#{sched.id}-#{day.iso8601}")
+
+          expect(response).to be_successful
+          expect(target.agenda_items.sole).to have_attributes(
+            name: "Standup", external_uid: "copy", agenda_schedule_id: nil,
+            start_at: sched.occurrence_start_at(day),
+          )
+          expect(sched.reload).to be_excluded(day)
+        end
+
+        it "takes the copy back when the date can't come off the series", :aggregate_failures do
+          allow(api).to receive(:patch_event).and_raise(google_error(403))
+          expect(api).to receive(:delete_event).with("cal-2", "copy")
+
+          move("p-#{sched.id}-#{day.iso8601}")
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(target.agenda_items).to be_empty
+          expect(sched.reload).not_to be_excluded(day)
+        end
+
+        it "won't drop the people Google has on it", :aggregate_failures do
+          sched.update!(metadata: { attendees: [{ email: "boss@example.com" }] })
+
+          move("p-#{sched.id}-#{day.iso8601}")
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(api).not_to have_received(:insert_event)
+        end
+      end
+    end
+
+    describe "restoring one date of a series" do
+      let(:zone) { ActiveSupport::TimeZone[user.timezone] }
+      let(:day) { zone.today + 3 }
+      let(:sched) {
+        gcal_agenda.agenda_schedules.create!(
+          kind: :event, name: "Standup", start_time: "09:00", starts_on: zone.today,
+          duration_minutes: 30, recurrence: { freq: :daily, excluded_dates: [day.iso8601] },
+          external_uid: "evt-series"
+        )
+      }
+      let!(:item) {
+        synced_event(
+          name: "Moved", agenda_schedule: sched, external_uid: "evt-series_1",
+          start_at: sched.occurrence_start_at(day) + 4.hours,
+          end_at: sched.occurrence_end_at(day) + 4.hours,
+          detached_at: Time.current, original_start_at: sched.occurrence_start_at(day),
+        )
+      }
+
+      it "puts the series' name and time back on Google rather than cancelling the date", :aggregate_failures do
+        body = nil
+        allow(api).to receive(:patch_event) { |_calendar, _id, sent|
+          body = sent
+          {}
+        }
+
+        post :restore, params: { id: item.id }, format: :json
+
+        expect(response).to have_http_status(:no_content)
+        expect(body).to include(summary: "Standup")
+        expect(body[:start]).to include(dateTime: sched.occurrence_start_at(day).iso8601)
+        expect(sched.reload).not_to be_excluded(day)
+        expect(AgendaItem.exists?(item.id)).to be(false)
+      end
+
+      it "keeps the changed date when Google refuses", :aggregate_failures do
+        allow(api).to receive(:patch_event).and_raise(google_error(403))
+
+        post :restore, params: { id: item.id }, format: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(sched.reload).to be_excluded(day)
+        expect(AgendaItem.exists?(item.id)).to be(true)
+      end
+    end
+
+    describe "changing this and the following dates" do
+      let(:zone) { ActiveSupport::TimeZone[user.timezone] }
+      let(:day) { zone.today + 3 }
+
+      def change_following(sched, start_at, end_at)
+        sent = nil
+        allow(api).to receive(:patch_event).and_return({})
+        allow(api).to receive(:insert_event) { |_calendar, body|
+          sent = body
+          { id: "tail", etag: "t" }
+        }
+        patch :update, params: {
+          id: "p-#{sched.id}-#{day.iso8601}", scope: :future,
+          agenda_item: { start_at: start_at.to_i, end_at: end_at.to_i },
+        }, as: :json
+        expect(response).to be_successful
+        sent
+      end
+
+      def google_series(**attrs)
+        gcal_agenda.agenda_schedules.create!(
+          kind: :event, name: "Standup", start_time: "09:00", starts_on: zone.today,
+          duration_minutes: 30, recurrence: { freq: :daily }, external_uid: "evt-series", **attrs
+        )
+      end
+
+      it "gives Google the zone of the new series, which it won't take without" do
+        at = zone.local(day.year, day.month, day.day, 11)
+        sent = change_following(google_series, at, at + 30.minutes)
+
+        expect(sent[:start]).to eq({ dateTime: at.iso8601, timeZone: zone.tzinfo.name })
+      end
+
+      it "leaves the series whole when Google won't end the old one", :aggregate_failures do
+        sched = google_series
+        at = zone.local(day.year, day.month, day.day, 11)
+        allow(api).to receive_messages(insert_event: { id: "tail", etag: "t" }, delete_event: nil)
+        allow(api).to receive(:patch_event).and_raise(google_error(403))
+
+        patch :update, params: {
+          id: "p-#{sched.id}-#{day.iso8601}", scope: :future,
+          agenda_item: { start_at: at.to_i, end_at: (at + 30.minutes).to_i },
+        }, as: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(api).to have_received(:delete_event).with("cal-1", "tail")
+        expect(gcal_agenda.agenda_schedules.reload).to eq([sched])
+        expect(sched.reload.until_on).to be_nil
+      end
+
+      it "gives an all-day one as dates", :aggregate_failures do
+        sched = google_series(all_day: true, start_time: "00:00", duration_minutes: 1440)
+        sent = change_following(sched, day.in_time_zone(zone), (day + 1).in_time_zone(zone))
+
+        expect(sent[:start]).to eq({ date: day.iso8601 })
+        expect(sent[:end]).to eq({ date: (day + 1).iso8601 })
+      end
+    end
+
     describe "deleting a non-recurring event" do
       let!(:item) { synced_event(external_uid: "uid-d-1") }
 
@@ -1191,7 +1412,7 @@ duration_minutes: 1440,
 
         delete :destroy, params: { id: item.id }, format: :json
 
-        expect(response).to have_http_status(:bad_gateway)
+        expect(response).to have_http_status(:unprocessable_entity)
         expect(AgendaItem.exists?(item.id)).to be(true)
       end
 
@@ -1247,7 +1468,7 @@ duration_minutes: 1440,
 
         move_occurrence(item.id)
 
-        expect(response).to have_http_status(:bad_gateway)
+        expect(response).to have_http_status(:unprocessable_entity)
         expect(item.reload.agenda_id).to eq(gcal_agenda.id)
         expect(item.external_uid).to eq("evt-series-1_inst-1")
         expect(sched.reload.excluded_dates).to be_empty
@@ -1332,7 +1553,7 @@ duration_minutes: 1440,
         expect(sched.external_etag).to eq(%("e-moved"))
       end
 
-      it "refuses a cross-source move with 422 and a cross-account one with 502" do
+      it "refuses a cross-source move with 422 and a cross-account one too" do
         other_account = GoogleAccount.create!(
           user:          user,
           email:         "other@example.com",
@@ -1352,7 +1573,7 @@ duration_minutes: 1440,
         expect(response).to have_http_status(:unprocessable_entity)
 
         move_series_to(other_calendar)
-        expect(response).to have_http_status(:bad_gateway)
+        expect(response).to have_http_status(:unprocessable_entity)
 
         expect(sched.reload.agenda_id).to eq(gcal_agenda.id)
       end

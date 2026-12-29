@@ -16,6 +16,9 @@
 #                        NOT create a schedule.
 #
 # Returns nil if the input has no RRULE lines.
+#
+# `first_at` is when the series starts, in the zone its dates are kept in. A UTC
+# UNTIL is an instant, and only that says which date the last occurrence is on.
 class GoogleCalendar::RRule
   WEEKDAY_MAP = {
     "SU" => :sun,
@@ -30,7 +33,7 @@ class GoogleCalendar::RRule
   SUB_DAY_FREQS = %w[HOURLY MINUTELY SECONDLY].freeze
   UNREPRESENTABLE_PARTS = %w[BYYEARDAY BYWEEKNO BYHOUR BYMINUTE BYSECOND].freeze
 
-  def self.translate(lines)
+  def self.translate(lines, first_at: nil)
     rrule_lines = []
     exdates = []
     rdates = []
@@ -49,7 +52,7 @@ class GoogleCalendar::RRule
 
     return nil if rrule_lines.empty?
 
-    primary = parse_rrule(rrule_lines.first)
+    primary = parse_rrule(rrule_lines.first, first_at: first_at)
     return primary.merge(skip: true) if primary[:skip]
 
     recurrence = primary[:recurrence].dup
@@ -69,7 +72,7 @@ class GoogleCalendar::RRule
     }
   end
 
-  def self.parse_rrule(value)
+  def self.parse_rrule(value, first_at: nil)
     parts = value.split(";").to_h { |pair|
       k, v = pair.split("=", 2)
       [k.to_s.upcase, v.to_s]
@@ -98,7 +101,7 @@ class GoogleCalendar::RRule
 
     {
       recurrence:       recurrence,
-      until_on:         parts["UNTIL"].present? ? parse_date(parts["UNTIL"]) : nil,
+      until_on:         parse_until(parts["UNTIL"], first_at),
       occurrence_count: parts["COUNT"].present? ? parts["COUNT"].to_i : nil,
       partial:          partial,
       skip:             false,
@@ -271,6 +274,19 @@ class GoogleCalendar::RRule
     return value if value.is_a?(::Date)
 
     ::Date.parse(value.to_s)
+  rescue ::ArgumentError
+    nil
+  end
+
+  # The last date an occurrence can start on. Midnight at the end of a day west of
+  # UTC is already the next date in UTC, and an UNTIL earlier in the day than the
+  # series starts leaves that day out.
+  def self.parse_until(value, first_at)
+    return parse_date(value) if first_at.nil? || !value.to_s.match?(/\A\d{8}T\d{6}Z\z/)
+
+    last = ::Time.strptime("#{value.delete_suffix("Z")} UTC", "%Y%m%dT%H%M%S %Z")
+    last = last.in_time_zone(first_at.time_zone)
+    last.seconds_since_midnight < first_at.seconds_since_midnight ? last.to_date - 1 : last.to_date
   rescue ::ArgumentError
     nil
   end

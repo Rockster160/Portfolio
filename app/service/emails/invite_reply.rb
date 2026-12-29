@@ -31,6 +31,10 @@ module Emails
 
     STAMP = "%Y%m%dT%H%M%SZ".freeze
 
+    # What `Emails::InviteSync` puts after the UID in the key of one date moved
+    # out of a series.
+    MOVED_DATE = /#(\d{4}-\d{2}-\d{2})\z/
+
     class Undeliverable < StandardError; end
 
     def self.call(item:, response:)
@@ -50,6 +54,7 @@ module Emails
       raise Undeliverable, "That invite has no organizer to reply to." if organizer.blank?
       raise Undeliverable, "Nothing to answer as - the invite names no address of yours." if attendee.blank?
       raise Undeliverable, "Don't know how to say that." if partstat.blank?
+      raise Undeliverable, "Can't tell which date of the series this is." if moved? && occurrence.nil?
 
       message = ::ApplicationMailer.calendar_reply(
         from:     sender,
@@ -93,6 +98,42 @@ module Emails
       ";SENT-BY=\"mailto:#{sender}\""
     end
 
+    # The event's id in the organizer's calendar, which every date of a series
+    # shares.
+    def uid
+      details["event_uid"].presence || details["uid"].to_s.sub(MOVED_DATE, "")
+    end
+
+    # The date of the series being answered for, as the series first had it.
+    # Without it the answer is to every date.
+    def occurrence
+      return @occurrence if defined?(@occurrence)
+
+      @occurrence = moved? ? moved_from : series_time
+    end
+
+    def moved?
+      details["uid"].to_s.match?(MOVED_DATE)
+    end
+
+    def moved_from
+      return Time.zone.parse(details["occurrence"]) if details["occurrence"].present?
+
+      series = ::Emails::InviteSync.existing_series(@item.user, uid)
+      series&.occurrence_start_at(Date.parse(details["uid"][MOVED_DATE, 1]))
+    end
+
+    def series_time
+      series = @item.agenda_schedule
+      return if series.nil? || series.metadata.to_h.dig("invite", "uid") != uid
+
+      @item.original_start_at || @item.start_at
+    end
+
+    def details
+      @item.invite_details
+    end
+
     def partstat
       PARTICIPATION[@response]
     end
@@ -111,16 +152,22 @@ module Emails
         PRODID:-//Ardesian//Agenda//EN
         METHOD:REPLY
         BEGIN:VEVENT
-        UID:#{@item.invite_details["uid"]}
+        UID:#{uid}
         SEQUENCE:#{@item.invite_details["sequence"].to_i}
         DTSTAMP:#{Time.current.utc.strftime(STAMP)}
         DTSTART:#{@item.start_at.utc.strftime(STAMP)}
-        #{end_line}SUMMARY:#{escape(@item.name)}
+        #{occurrence_line}#{end_line}SUMMARY:#{escape(@item.name)}
         ORGANIZER:mailto:#{organizer}
         ATTENDEE;PARTSTAT=#{partstat}#{sent_by}:mailto:#{attendee}
         END:VEVENT
         END:VCALENDAR
       ICS
+    end
+
+    def occurrence_line
+      return "" if occurrence.nil?
+
+      "RECURRENCE-ID:#{occurrence.utc.strftime(STAMP)}\n"
     end
 
     def end_line

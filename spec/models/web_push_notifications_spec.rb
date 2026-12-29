@@ -152,5 +152,20 @@ RSpec.describe WebPushNotifications do
       expect { send_familiar({ title: "hi" }) }.not_to raise_error
       expect(phone.reload.registered_at).to be_present
     end
+
+    it "goes on to the next device when one can't be reached at all", :aggregate_failures do
+      [Errno::ECONNREFUSED, SocketError, OpenSSL::SSL::SSLError].each { |error|
+        reached = []
+        allow(WebPush).to receive(:payload_send) { |args|
+          raise error if args[:endpoint] == "https://push/phone"
+
+          reached << args[:endpoint]
+        }
+
+        expect(send_familiar({ title: "hi" })).to eq("Push success")
+        expect(reached).to eq(["https://push/desk"])
+        expect(phone.reload.registered_at).to be_present
+      }
+    end
   end
 end

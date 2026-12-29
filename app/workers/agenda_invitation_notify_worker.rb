@@ -72,19 +72,20 @@ class AgendaInvitationNotifyWorker
     }
   end
 
-  # Whoever asked, whose calendar it's on, and everyone else asked who hasn't said they can't go.
+  # Whoever asked, whose calendar it's on, and everyone else asked who hasn't said they can't go,
+  # as long as the event is still in front of them.
   def hears_answer(invitation)
     item = invitation.agenda_item
     ids = item.invitations.where.not(status: :declined).pluck(:user_id)
     ids |= [invitation.invited_by_id, item.agenda.user_id].compact
-    User.where(id: ids - [invitation.user_id]).select { |person|
+    item.viewers.where(id: ids - [invitation.user_id]).select { |person|
       AgendaNotificationSetting.for(person, item.agenda).notify_answers
     }
   end
 
   def when_and_where(item, user)
     start = item.start_at.in_time_zone(user.timezone)
-    time = item.all_day? ? start.strftime("%a %b %-d") : start.strftime("%a %b %-d, %-l:%M%P")
+    time = item.all_day? ? item.occurrence_date.strftime("%a %b %-d") : start.strftime("%a %b %-d, %-l:%M%P")
     [time, item.location.presence].compact.join(" @ ")
   end
 

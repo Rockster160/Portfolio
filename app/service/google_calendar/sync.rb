@@ -148,7 +148,7 @@ class GoogleCalendar::Sync
     else
       @api.list_events(
         @agenda.external_id,
-        time_min:   ::Date.current.in_time_zone(user_timezone).beginning_of_day,
+        time_min:   user_timezone.now.beginning_of_day,
         page_token: page_token,
       )
     end
@@ -314,7 +314,7 @@ class GoogleCalendar::Sync
         return
       end
 
-      occurrence_date = all_day_event?(event) ? parse_event_date(event.dig(:originalStartTime, :date)) : parse_time(event.dig(:originalStartTime, :dateTime))&.in_time_zone(user_timezone)&.to_date
+      occurrence_date = original_start(event)&.to_date
       master.add_excluded_date!(occurrence_date) if occurrence_date
     end
 
@@ -322,7 +322,8 @@ class GoogleCalendar::Sync
   end
 
   def upsert_schedule(event)
-    parsed = ::GoogleCalendar::RRule.translate(event[:recurrence])
+    first_at = (parse_event_start(event)&.in_time_zone(user_timezone) unless all_day_event?(event))
+    parsed = ::GoogleCalendar::RRule.translate(event[:recurrence], first_at: first_at)
     # Sub-day frequencies (HOURLY/MINUTELY) — our model has day granularity,
     # so we explicitly skip rather than creating something misleading.
     return if parsed.nil? || parsed[:skip]
@@ -375,11 +376,53 @@ class GoogleCalendar::Sync
       external_updated_at: parse_time(event[:updated]),
       metadata:            sched.metadata.to_h.merge(attendee_metadata(event).stringify_keys),
     )
+    absorb_one_off!(sched)
     sched.save!
     sched.sweep_excluded!(newly_excluded) if newly_excluded.any?
   end
 
+  # An event keeps its id when it's made to repeat. Its row becomes the first of
+  # the series' dates, keeping what people added to it, rather than showing beside
+  # them. It gives up the id, which names the whole series from here on.
+  def absorb_one_off!(sched)
+    item = @agenda.agenda_items.find_by(external_uid: sched.external_uid)
+    return if item.nil?
+    return item.destroy! if sched.persisted?
+
+    item.assign_attributes(
+      sched.slice(:name, :color, :location, :notes, :all_day).merge(
+        start_at:            sched.occurrence_start_at(sched.starts_on),
+        end_at:              sched.occurrence_end_at(sched.starts_on),
+        external_uid:        nil,
+        external_etag:       nil,
+        external_updated_at: nil,
+        locally_modified_at: nil,
+      ),
+    )
+    sched.agenda_items << item
+  end
+
+  # The reverse: a series that stopped repeating leaves the one event it now is,
+  # on the row that date already had.
+  def absorb_series!(event)
+    sched = @agenda.agenda_schedules.find_by(external_uid: event[:id])
+    return if sched.nil?
+
+    date = parse_event_start(event)&.in_time_zone(user_timezone)&.to_date
+    if date && !@agenda.agenda_items.exists?(external_uid: event[:id])
+      rows = sched.agenda_items.not_cancelled.where(detached_at: nil)
+      rows.find_by(start_at: @agenda.send(:day_range, date))&.update!(
+        agenda_schedule:     nil,
+        external_uid:        event[:id],
+        external_etag:       nil,
+        locally_modified_at: nil,
+      )
+    end
+    sched.reload.destroy!
+  end
+
   def upsert_one_off(event)
+    absorb_series!(event)
     item = @agenda.agenda_items.find_or_initialize_by(external_uid: event[:id])
     return if fast_skip?(item, event)
 
@@ -428,13 +471,7 @@ class GoogleCalendar::Sync
     start_at = parse_event_start(event)
     end_at = coerce_end_at(start_at, parse_event_end(event), all_day: all_day_event?(event))
     all_day = all_day_event?(event)
-    original_start = (
-      if all_day_event?(event)
-        parse_event_date(event.dig(:originalStartTime, :date))&.then { |d| user_timezone.local(d.year, d.month, d.day) }
-      else
-        parse_time(event.dig(:originalStartTime, :dateTime))
-      end
-    )
+    original_start = original_start(event)
 
     # 1. Match by Google's stable override id when we've seen it before.
     # 2. Else claim a locally-materialized phantom row sitting on the same
@@ -445,6 +482,10 @@ class GoogleCalendar::Sync
     #    prevents a duplicate when the override syncs later.
     # 3. Otherwise build fresh.
     item = @agenda.agenda_items.find_by(external_uid: event[:id])
+    if item.nil? && plain_occurrence?(master, event, original_start)
+      date = original_start.to_date
+      return (master.remove_excluded_date!(date) if master.excluded?(date))
+    end
     if item.nil? && original_start
       item = master.agenda_items
         .where(external_uid: nil)
@@ -486,6 +527,40 @@ class GoogleCalendar::Sync
       original_date = original_start.in_time_zone(user_timezone).to_date
       master.add_excluded_date!(original_date)
     end
+    true
+  end
+
+  # Whether an instance Google sends on its own says nothing the series doesn't,
+  # which is what one put back into its series looks like. The rule draws it.
+  def plain_occurrence?(master, event, original_start)
+    return false if original_start.nil? || event_status(event) != :confirmed
+
+    start_at = parse_event_start(event)
+    date = original_start.to_date
+    return false unless start_at == master.occurrence_start_at(date)
+    return false unless parse_event_end(event) == master.occurrence_end_at(date)
+
+    shown = {
+      name:     event_summary(event),
+      color:    event_color(event),
+      location: event_location(event),
+      notes:    ::GoogleCalendar::HtmlText.to_plain(event[:description]),
+      all_day:  all_day_event?(event),
+    }
+    return false if shown.any? { |key, value| value.presence != master.public_send(key).presence }
+
+    people = attendee_metadata(event).as_json
+    people.all? { |key, value| value.presence == master.metadata.to_h[key].presence }
+  end
+
+  # The date and time in the series an instance stands for, in the person's zone.
+  # A cancelled instance carries this and its ids and nothing else, so whether
+  # it's an all-day one is read here and not off `start`.
+  def original_start(event)
+    date = parse_event_date(event.dig(:originalStartTime, :date))
+    return user_timezone.local(date.year, date.month, date.day) if date
+
+    parse_time(event.dig(:originalStartTime, :dateTime))&.in_time_zone(user_timezone)
   end
 
   # Skip the row entirely when either:

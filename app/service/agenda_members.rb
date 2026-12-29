@@ -105,6 +105,8 @@ class AgendaMembers
 
     share.destroy!
     @agenda.broadcast!
+    # Whoever left isn't on it to hear that, and their open pages still show it.
+    Agenda.signal!([share.user_id])
   end
 
   # Takes back an invite that hasn't been answered, for the owner or whoever sent it.

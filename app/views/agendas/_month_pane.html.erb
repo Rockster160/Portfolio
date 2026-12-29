@@ -14,7 +14,7 @@
 <div class="<%= local_assigns[:classes] || "agenda-pane" %> agenda-cal-page agenda-cal-month-page"
      data-view="month"
      data-current-date="<%= month.iso8601 %>"
-     data-today="<%= Date.current.iso8601 %>"
+     data-today="<%= current_user.perceived_today.iso8601 %>"
      <% if local_assigns[:version_url] %>data-version-url="<%= version_url %>"<% end %>
      <%= "hidden" if hidden %>>
   <%= render "agendas/toolbar",
@@ -26,7 +26,7 @@
     next_href:  month_path_for.call(month: next_month),
     week_href:  local_assigns.fetch(:week_href, cal_week_path),
     month_href: month_href,
-    off_today:  month != Date.current.beginning_of_month,
+    off_today:  month != current_user.perceived_today.beginning_of_month,
     agendas:    (agendas unless hidden) %>
 
   <div class="cal-month-grid" data-month-start="<%= first_visible.iso8601 %>" data-month-end="<%= last_visible.iso8601 %>">
@@ -58,7 +58,7 @@
             <div class="cal-month-row-banners" data-row-banners aria-hidden="true"></div>
             <% week.each do |day| %>
               <% in_month = (day.month == month.month) %>
-              <div class="cal-month-cell <%= "is-today" if day == Date.current %> <%= "other-month" unless in_month %>"
+              <div class="cal-month-cell <%= "is-today" if day == current_user.perceived_today %> <%= "other-month" unless in_month %>"
                    data-date="<%= day.iso8601 %>"
                    data-weekday="<%= day.wday %>"
                    role="button"

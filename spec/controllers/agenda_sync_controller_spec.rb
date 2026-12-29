@@ -102,6 +102,18 @@ RSpec.describe AgendaSyncController, type: :controller do
     end
   end
 
+  # The app holds one person's calendar on the device, and this is how it knows whose.
+  it "says who is signed in with every answer", :aggregate_failures do
+    [
+      [:bootstrap, {}],
+      [:delta, { since: 5.minutes.ago.iso8601 }],
+      [:page, { from: "2026-08-10", to: "2026-08-20" }],
+    ].each do |action, params|
+      get action, params: params
+      expect(JSON.parse(response.body)["user_id"]).to eq(user.id), action.to_s
+    end
+  end
+
   describe "GET #page" do
     it "400s with a missing range, or one past the day cap" do
       get :page

@@ -9,7 +9,7 @@
 <div class="<%= local_assigns[:classes] || "agenda-pane" %> agenda-cal-page agenda-cal-week-page"
      data-view="week"
      data-current-date="<%= date.iso8601 %>"
-     data-today="<%= Date.current.iso8601 %>"
+     data-today="<%= current_user.perceived_today.iso8601 %>"
      data-week-start="<%= week_start.iso8601 %>"
      data-week-end="<%= week_end.iso8601 %>"
      <% if local_assigns[:version_url] %>data-version-url="<%= version_url %>"<% end %>
@@ -21,7 +21,7 @@
     prev_href:  week_path_for.call(date: (week_start - 7.days).iso8601),
     today_href: week_path_for.call,
     next_href:  week_path_for.call(date: (week_start + 7.days).iso8601),
-    off_today:  !Date.current.between?(week_start, week_end),
+    off_today:  !current_user.perceived_today.between?(week_start, week_end),
     week_href:  week_href,
     month_href: local_assigns.fetch(:month_href, cal_month_path),
     agendas:    (agendas unless hidden) %>
@@ -47,11 +47,16 @@
       <div class="cal-week-header-days">
         <% (0..6).each do |offset| %>
           <% day = week_start + offset.days %>
-          <% is_today = (day == Date.current) %>
+          <% is_today = (day == current_user.perceived_today) %>
           <% in_focus_month = (day.month == focus_date.month && day.year == focus_date.year) %>
           <div class="cal-week-header-day <%= 'is-today' if is_today %> <%= 'other-month' unless in_focus_month %>" data-date="<%= day.iso8601 %>">
             <span class="cal-week-header-dow"><%= day.strftime("%a") %></span>
-            <span class="cal-week-header-day-num"><%= day.day %></span>
+            <%# The wall has no Day view to open. %>
+            <% if week_href == calendar_path %>
+              <span class="cal-week-header-day-num"><%= day.day %></span>
+            <% else %>
+              <a class="cal-week-header-day-num" href="<%= day_path(date: day.iso8601) %>" aria-label="Open <%= day.strftime("%a, %b %-d") %>"><%= day.day %></a>
+            <% end %>
           </div>
         <% end %>
       </div>
@@ -62,7 +67,7 @@
       <div class="cal-week-allday-cells" data-allday-cells>
         <% (0..6).each do |offset| %>
           <% day = week_start + offset.days %>
-          <div class="cal-week-allday-cell <%= 'is-today' if day == Date.current %>"
+          <div class="cal-week-allday-cell <%= 'is-today' if day == current_user.perceived_today %>"
                data-date="<%= day.iso8601 %>"
                data-weekday="<%= offset %>"></div>
         <% end %>
@@ -102,7 +107,7 @@
       </div>
       <% (0..6).each do |offset| %>
         <% day = week_start + offset.days %>
-        <div class="cal-week-column <%= 'is-today' if day == Date.current %>"
+        <div class="cal-week-column <%= 'is-today' if day == current_user.perceived_today %>"
              data-date="<%= day.iso8601 %>"
              data-weekday="<%= offset %>">
           <%# 24 hour-row backgrounds for visual grid lines. Sized purely
@@ -115,7 +120,7 @@
           <%# Thin left-edge gutter where agenda_cal.js paints a colored
               line per hidden event so the user knows something is there.
               Empty until paintHiddenGutters runs. %>
-          <div class="cal-week-hidden-gutter" data-hidden-gutter aria-hidden="true"></div>
+          <div class="cal-week-hidden-gutter" data-hidden-gutter></div>
         </div>
       <% end %>
       <%# Current-time line, positioned absolutely inside the body grid

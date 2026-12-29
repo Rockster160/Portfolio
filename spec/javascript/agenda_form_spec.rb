@@ -41,4 +41,10 @@ RSpec.describe "Agenda forms and wording (JS-side)" do
     expect(result[:last_day]).to eq(trip: "2027-01-07", party: "2027-01-05")
     expect(result[:later]).to eq([nil, "All day", "until 4:00pm"])
   end
+
+  it "puts an event on every day it covers", :aggregate_failures do
+    expect(result[:on_day][:trip]).to eq(%w[2027-01-05 2027-01-06 2027-01-07])
+    expect(result[:on_day][:party]).to eq(%w[2027-01-05])
+    expect(result[:on_day][:all_day]).to eq(%w[2027-01-05 2027-01-06])
+  end
 end

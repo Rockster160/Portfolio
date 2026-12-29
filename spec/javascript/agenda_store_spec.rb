@@ -98,4 +98,44 @@ RSpec.describe "AgendaStore (JS-side)" do
       expect(history[:floor_new_calendar]).to eq("2026-11-21")
     end
   end
+
+  describe "dates and clocks" do
+    let(:dates) { result[:dates] }
+
+    it "reads a time on the day the clocks change the way the server does" do
+      dates[:epochs].each do |at, epoch|
+        zone, day, time = at.to_s.split
+
+        expect(epoch).to eq(ActiveSupport::TimeZone[zone].parse("#{day} #{time}").to_i), at.to_s
+      end
+    end
+
+    it "draws a repeating event of several days that began before the range", :aggregate_failures do
+      expect(dates[:into_week]).to eq(["p-1-2027-01-03"])
+      expect(dates[:day_after]).to eq([])
+      expect(dates[:ends_at_midnight]).to eq([])
+    end
+
+    it "ends an all-day one at midnight, over a clock change too" do
+      zone = ActiveSupport::TimeZone["America/Denver"]
+
+      expect(dates[:trip]).to eq(
+        end_at: zone.local(2027, 3, 15).to_i, last_day: zone.local(2027, 3, 14).to_i,
+      )
+    end
+
+    it "draws a time in the calendar owner's zone, once, and an all-day date on the same date", :aggregate_failures do
+      expect(dates[:owner_zone]).to eq(
+        [["p-1-2027-01-11", ActiveSupport::TimeZone["America/New_York"].local(2027, 1, 11, 1).to_i]],
+      )
+      expect(dates[:owner_zone_row]).to eq(["9"])
+      expect(dates[:all_day_zone]).to eq(
+        [["p-1-2027-01-10", ActiveSupport::TimeZone["America/Denver"].local(2027, 1, 10).to_i]],
+      )
+    end
+
+    it "leaves the day one was moved from empty when it was moved out of the range" do
+      expect(dates[:moved_away]).to eq([])
+    end
+  end
 end

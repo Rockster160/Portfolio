@@ -134,7 +134,14 @@ module Emails
       return item if item.persisted? && invite[:sequence] < stored_sequence(item)
 
       item.assign_attributes(attrs(email, invite, item))
-      item.metadata = item.metadata.to_h.deep_merge("invite" => { "uid" => key })
+      # `uid` is the key it's looked up by. An answer has to name the organizer's
+      # own event and the date in it, which for one morning is not the same.
+      handle = { "uid" => key }
+      if invite[:occurrence].present?
+        handle["event_uid"] = invite[:uid]
+        handle["occurrence"] = invite[:occurrence].utc.iso8601
+      end
+      item.metadata = item.metadata.to_h.deep_merge("invite" => handle)
       item.save!
       # The booking is on the day; this is what says which job it is about. An
       # invite from the company carries no link to the application and cannot
@@ -148,7 +155,10 @@ module Emails
       series = existing_series(agenda.user, invite[:uid])
       return call_off(series) if invite[:cancelled] && series.present?
 
-      parsed = ::GoogleCalendar::RRule.translate(invite[:recurrence])
+      parsed = ::GoogleCalendar::RRule.translate(
+        invite[:recurrence],
+        first_at: invite[:starts_at].in_time_zone(agenda.user.timezone),
+      )
       # Nothing we can represent. A rule measured in hours has no honest shape
       # in a model whose finest grain is a day, and a made-up daily one would
       # be worse than the single row this is replacing. The first occurrence is

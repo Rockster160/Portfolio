@@ -41,4 +41,12 @@ RSpec.describe AgendaInk do
       tones.product(surfaces).each { |tone, surface| expect(described_class.contrast(tone, surface)).to be >= 4.5 }
     end
   end
+
+  it "keeps the calendar's quiet text readable on each page and on today's tint of the light one" do
+    quiet = Rails.root.join("app/assets/stylesheets/pages/agenda.scss").read[/^\$agenda-quiet: ([\d.]+);/, 1].to_f
+    [["#3C4F63", "#F3F7FF"], ["#3C4F63", "#DEEAFE"], ["#ECF0F1", "#00102B"]].each do |text, surface|
+      shown = described_class.blend(text, surface, quiet)
+      expect(described_class.contrast(shown, surface)).to be >= 4.5
+    end
+  end
 end

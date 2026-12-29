@@ -28,6 +28,13 @@
 
   function bool(v) { return v === true || v === "true"; }
 
+  // Midnight the day before a midnight, which a clock change puts 23 or 25 hours away.
+  function dayBefore(epoch) {
+    const date = new Date(epoch * 1000);
+    date.setDate(date.getDate() - 1);
+    return Math.floor(date.getTime() / 1000);
+  }
+
   function buildOptimisticItem(minimal) {
     const id           = String(minimal.id || "");
     const kind         = minimal.kind || "event";
@@ -67,7 +74,7 @@
       // (Google convention) so we walk back to the inclusive day — without
       // this the optimistic banner spans one extra day until the server
       // response lands.
-      "end-date":              allDay && endAt ? endAt - 86400 : (endAt || startAt),
+      "end-date":              allDay && endAt ? dayBefore(endAt) : (endAt || startAt),
       "start-at":              startAt,
       "end-at":                endAt,
       "name":                  minimal.name || "",

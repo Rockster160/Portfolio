@@ -628,6 +628,7 @@ class User < ApplicationRecord
     zone = ActiveSupport::TimeZone[timezone] || Time.zone
     today_start = zone.local(perceived_today.year, perceived_today.month, perceived_today.day)
     accessible_agenda_items
+      .not_cancelled
       .where(kind: :task)
       .where(start_at: ...today_start)
       .where("completed_at IS NULL OR completed_at >= ?", today_start)

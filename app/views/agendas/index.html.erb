@@ -106,7 +106,7 @@
           <div class="agenda-card-body">
             <div class="agenda-card-actions">
               <a href="<%= agenda_people_path(agenda, from: :calendars) %>" class="agenda-card-action" aria-label="People on <%= agenda.name %>"><i class="fa fa-users"></i> People</a>
-              <% if mine %>
+              <% if agenda.owned_by?(current_user) %>
                 <a href="<%= edit_agenda_path(agenda) %>" class="agenda-card-action" aria-label="Edit <%= agenda.name %>"><i class="fa fa-pencil"></i> Edit</a>
               <% end %>
               <%# Doesn't wait for the next check of Google, nor for one that failed to be tried again. %>

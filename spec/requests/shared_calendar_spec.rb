@@ -15,6 +15,15 @@ RSpec.describe "A shared family calendar" do
     allow(AgendaTestflightWorker).to receive(:perform_async)
   end
 
+  it "tells the open pages of someone taken off it" do
+    allow(Agenda).to receive(:signal!)
+    sign_in(owner)
+
+    delete agenda_person_path(agenda, agenda.agenda_shares.find_by!(user: jake)), as: :json
+
+    expect(Agenda).to have_received(:signal!).with([jake.id])
+  end
+
   describe "asking people to an event" do
     it "asks the people picked, and anyone who can see the calendar answers it", :aggregate_failures do
       sign_in(steve)

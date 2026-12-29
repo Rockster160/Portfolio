@@ -293,6 +293,62 @@ function timezoneCase() {
 }
 const timezone = timezoneCase();
 
+// ---- dates and clocks --------------------------------------------------
+
+function calendar(zone, schedules, items = []) {
+  AgendaStore.reset();
+  AgendaStore.applyBootstrap(Object.assign({}, VALID_BOOTSTRAP, { timezone: zone, schedules, items }));
+}
+const daily = (fields) => Object.assign({
+  id: 1, agenda_id: 1, kind: "event", freq: "daily", starts_on: "2027-01-01", excluded_dates: [],
+}, fields);
+const ids = (from, to) => AgendaStore.itemsForRange(from, to).map((item) => item.id);
+
+function dateCases() {
+  const out = {
+    epochs: Object.fromEntries([
+      ["America/Denver", "2027-03-14", "07:00"],
+      ["America/Denver", "2027-03-14", "02:30"],
+      ["America/Denver", "2027-11-07", "06:00"],
+      ["America/Denver", "2027-11-07", "01:30"],
+      ["Europe/Berlin", "2027-03-28", "08:00"],
+      ["Europe/Berlin", "2027-10-31", "02:30"],
+    ].map(([zone, day, time]) => [`${zone} ${day} ${time}`, Tz.localEpoch(day, time, zone)])),
+  };
+
+  // Three days from Sunday, on a week that starts on Monday.
+  calendar(TZ, [daily({ freq: "weekly", by_day: ["sun"], all_day: true, start_time: "00:00", duration_minutes: 4320 })]);
+  out.into_week = ids("2027-01-04", "2027-01-09");
+  out.day_after = ids("2027-01-06", "2027-01-06");
+  // One that ends as the day begins isn't on it.
+  calendar(TZ, [daily({ freq: "weekly", by_day: ["sun"], start_time: "22:00", duration_minutes: 120 })]);
+  out.ends_at_midnight = ids("2027-01-04", "2027-01-04");
+
+  // Two days over the clocks going forward.
+  calendar(TZ, [daily({ freq: "weekly", by_day: ["sat"], all_day: true, start_time: "00:00", duration_minutes: 2880 })]);
+  const trip = AgendaStore.findItem("p-1-2027-03-13");
+  out.trip = { end_at: trip.end_at, last_day: trip.presentation_attrs["end-date"] };
+
+  // The owner is in New York, and whoever is looking is in Denver.
+  const late = daily({ timezone: "America/New_York", start_time: "01:00", duration_minutes: 60 });
+  calendar(TZ, [late]);
+  out.owner_zone = AgendaStore.itemsForRange("2027-01-10", "2027-01-10").map((item) => [item.id, item.start_at]);
+  const row = { id: "9", agenda_id: 1, agenda_schedule_id: 1, start_at: out.owner_zone[0]?.[1], end_at: out.owner_zone[0]?.[1] + 3600 };
+  calendar(TZ, [late], [row]);
+  out.owner_zone_row = ids("2027-01-10", "2027-01-10");
+  calendar(TZ, [daily({ timezone: "America/New_York", all_day: true, start_time: "00:00", duration_minutes: 1440 })]);
+  out.all_day_zone = AgendaStore.itemsForRange("2027-01-10", "2027-01-10").map((item) => [item.id, item.start_at]);
+
+  // Moved out of the week, it still answers for the day it was on.
+  calendar(TZ, [daily({ freq: "weekly", by_day: ["sun"], start_time: "09:00", duration_minutes: 60 })], [{
+    id: "9", agenda_id: 1, agenda_schedule_id: 1, detached: true,
+    original_start_at: localEpoch("2027-01-10", "09:00"), start_at: localEpoch("2027-01-20", "09:00"), end_at: localEpoch("2027-01-20", "10:00"),
+  }]);
+  out.moved_away = ids("2027-01-10", "2027-01-16");
+  return out;
+}
+const dates = dateCases();
+
 historyCases().then((history) => {
-  console.log(JSON.stringify({ envelopes, occurrences, history, timezone }));
+  console.log(JSON.stringify({ envelopes, occurrences, history, timezone, dates }));
 });

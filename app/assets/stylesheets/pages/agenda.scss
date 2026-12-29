@@ -1,3 +1,7 @@
+// Text quieter than the rest. The faintest that still reads (4.5:1) on the light page and on
+// today's tint of it; the dark page has contrast to spare.
+$agenda-quiet: 0.82;
+
 // The ⓘ and its note, on a dark surface that isn't a panel.
 @mixin info-note {
   .panel-info {
@@ -60,7 +64,7 @@
     padding-top: 12px;
     border-top: 1px solid rgba(255, 255, 255, 0.06);
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.35);
+    opacity: $agenda-quiet;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -146,7 +150,6 @@
     margin: 0 0 12px;
     padding: 4px 8px 4px 0;
     font-size: 12px;
-    opacity: 0.85;
 
     &.hidden {
       display: none;
@@ -166,7 +169,7 @@
     }
     .agenda-push-status-label {
       flex: 1;
-      opacity: 0.7;
+      opacity: $agenda-quiet;
     }
 
     // Override the global gradient button styling for an inline-link look.
@@ -185,7 +188,7 @@
       margin: 0 !important;
       border-radius: 4px !important;
       cursor: pointer;
-      opacity: 0.75;
+      opacity: $agenda-quiet;
       &:hover:not(:disabled) {
         opacity: 1;
         background: rgba(255, 255, 255, 0.06) !important;
@@ -285,7 +288,7 @@
       .agenda-card-notif-header,
       .agenda-card-notif-axis {
         font-size: 12px;
-        opacity: 0.6;
+        opacity: $agenda-quiet;
       }
 
       .agenda-card-notif-toggle {
@@ -330,7 +333,7 @@
 
     .agenda-card-meta {
       font-size: 13px;
-      opacity: 0.75;
+      opacity: $agenda-quiet;
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
@@ -362,7 +365,7 @@
     list-style: none;
     padding: 24px 16px;
     text-align: center;
-    opacity: 0.55;
+    opacity: $agenda-quiet;
   }
 }
 
@@ -475,13 +478,11 @@ body.ctr-agendas {
   // apply wherever the element is rendered.
   .sw-version {
     font-size: 10px;
-    opacity: 0.55;
     letter-spacing: 0.02em;
     font-variant-numeric: tabular-nums;
     margin-left: 4px;
   }
   .sw-version.stale {
-    opacity: 0.3;
     text-decoration: line-through;
   }
 
@@ -572,7 +573,7 @@ body.ctr-agendas {
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.06em;
-      opacity: 0.55;
+      opacity: $agenda-quiet;
       margin: 0 0 6px;
       padding-left: 2px;
     }
@@ -582,15 +583,12 @@ body.ctr-agendas {
       background: rgba(255, 255, 255, 0.08);
       border-radius: 999px;
       padding: 1px 7px;
-      opacity: 0.8;
     }
 
     &.section-carry .section-header {
-      color: #FFB663;
-      opacity: 0.85;
-    }
-    &.section-tomorrow {
-      opacity: 0.72;
+      color: map-get($tones-on-light, waiting);
+      opacity: 1;
+      html.dark-mode & { color: #FFB663; }
     }
   }
 
@@ -602,7 +600,7 @@ body.ctr-agendas {
 
   .agenda-empty {
     padding: 10px 8px;
-    opacity: 0.45;
+    opacity: $agenda-quiet;
     font-style: italic;
     font-size: 13px;
     &.muted {
@@ -625,7 +623,7 @@ body.ctr-agendas {
       opacity 0.1s ease;
 
     &.is-pending {
-      opacity: 0.6;
+      opacity: $agenda-quiet;
       animation: agenda-pulse 1.5s ease-in-out infinite;
     }
     &.is-pending-delete {
@@ -634,7 +632,7 @@ body.ctr-agendas {
       animation: agenda-pulse 1.5s ease-in-out infinite;
       .agenda-item-name {
         text-decoration: line-through;
-        opacity: 0.5;
+        opacity: $agenda-quiet;
       }
     }
 
@@ -647,6 +645,7 @@ body.ctr-agendas {
       font-size: 13px;
       background: transparent;
       border-left-style: dotted;
+      .agenda-item-name { opacity: $agenda-quiet; }
     }
 
     &.kind-task {
@@ -657,7 +656,7 @@ body.ctr-agendas {
       .agenda-item-name,
       .agenda-item-time {
         text-decoration: line-through;
-        opacity: 0.5;
+        opacity: $agenda-quiet;
       }
     }
 
@@ -677,7 +676,7 @@ body.ctr-agendas {
       }
       .agenda-item-time,
       .agenda-item-name {
-        opacity: 0.6;
+        opacity: $agenda-quiet;
         font-style: italic;
       }
     }
@@ -686,7 +685,9 @@ body.ctr-agendas {
     // greyed + struck through so they read clearly as "I said no, leaving
     // for context." The cal pages use a separate gutter-hide path.
     &.declined {
-      opacity: 0.45;
+      .agenda-item-check,
+      .agenda-item-icons { opacity: 0.45; }
+      .agenda-item-name { opacity: $agenda-quiet; }
       .agenda-item-name,
       .agenda-item-time,
       .agenda-item-loc-text {
@@ -786,10 +787,10 @@ body.ctr-agendas {
     // checked/unchecked appearance, just colorless. Communicates "this
     // state is not yet truth" without ambiguity.
     &.is-pending .agenda-item-check {
-      border-color: rgba(255, 255, 255, 0.35);
+      border-color: rgba(255, 255, 255, 0.55);
       &:checked {
         background: rgba(255, 255, 255, 0.35);
-        border-color: rgba(255, 255, 255, 0.35);
+        border-color: rgba(255, 255, 255, 0.55);
       }
     }
 
@@ -835,13 +836,10 @@ body.ctr-agendas {
     .agenda-item-time {
       font-variant-numeric: tabular-nums;
       font-size: 12px;
-      opacity: 0.7;
+      opacity: $agenda-quiet;
       min-width: 110px;
       flex-shrink: 0;
-      .time-sep {
-        margin: 0 2px;
-        opacity: 0.5;
-      }
+      .time-sep { margin: 0 2px; }
     }
 
     .agenda-item-name {
@@ -856,7 +854,7 @@ body.ctr-agendas {
 
     .agenda-item-loc {
       font-size: 11px;
-      opacity: 0.45;
+      opacity: $agenda-quiet;
       line-height: 1.3;
       display: flex;
       align-items: baseline;
@@ -875,7 +873,7 @@ body.ctr-agendas {
     .agenda-item-travel,
     .agenda-item-post-travel {
       font-size: 10px;
-      opacity: 0.35;
+      opacity: $agenda-quiet;
       line-height: 1.2;
       display: flex;
       align-items: baseline;
@@ -1110,7 +1108,7 @@ body.ctr-agendas {
     }
 
     &::placeholder {
-      color: rgba(255, 255, 255, 0.35);
+      color: rgba(255, 255, 255, 0.55);
     }
   }
 
@@ -1525,12 +1523,15 @@ body.ctr-agendas {
     position: relative;
     display: flex;
     align-items: center;
-    opacity: 1;
     > span:first-child {
-      opacity: 0.5;
+      opacity: 0.7;
     }
   }
   @include info-note;
+
+  .agenda-details-attendees > h4:not(.agenda-details-heading) {
+    opacity: 0.7;
+  }
 
   .agenda-details-attendees,
   .agenda-details-invites {
@@ -1538,7 +1539,6 @@ body.ctr-agendas {
     h4 {
       font-size: 11px;
       text-transform: uppercase;
-      opacity: 0.5;
       margin: 0 0 4px;
     }
     .agenda-details-attendee-list {
@@ -1683,7 +1683,6 @@ body.ctr-agendas {
     h4 {
       font-size: 11px;
       text-transform: uppercase;
-      opacity: 0.5;
       margin: 0 0 4px;
     }
     .agenda-details-guest-list {
@@ -1912,7 +1911,7 @@ body.ctr-agendas {
   .agenda-filter-empty {
     padding: 6px 6px 8px;
     font-size: 12px;
-    opacity: 0.5;
+    opacity: 0.6;
     font-style: italic;
   }
 
@@ -2043,17 +2042,25 @@ body.ctr-agendas {
   flex-direction: column;
   gap: 4px;
 }
-.agenda-hidden-list-item {
+.agenda-hidden-list-items .agenda-hidden-list-item.agenda-hidden-list-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
-  font-size: 13px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px !important;
+  border-radius: 6px !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  text-align: left;
   cursor: pointer;
-  &:hover {
-    background: rgba(255, 255, 255, 0.07);
+  &:hover,
+  &:focus-visible {
+    background: rgba(255, 255, 255, 0.07) !important;
   }
   .agenda-hidden-list-dot {
     width: 10px;
@@ -2105,7 +2112,16 @@ body.ctr-agendas {
     // horizontal overflow on iOS Safari (date inputs have intrinsic min-width).
   }
 
-  .ff > label {
+  // A label with an ⓘ beside it.
+  .ff-head {
+    position: relative;
+    display: flex;
+    align-items: center;
+    @include info-note;
+  }
+
+  .ff > label,
+  .ff-head > label {
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -2200,7 +2216,7 @@ body.ctr-agendas {
       font-size: 13px !important;
       font-weight: 500 !important;
       font-family: inherit !important;
-      color: var(--picked-agenda-color, inherit) !important;
+      color: inherit !important;
       background: rgba(255, 255, 255, 0.04) !important;
       background-image: none !important;
       border: 1px solid rgba(255, 255, 255, 0.14) !important;
@@ -2531,21 +2547,6 @@ body.ctr-agendas {
       width: auto !important;
       flex: 1;
       min-width: 100px;
-    }
-  }
-
-  .invocation-hint {
-    font-size: 11px;
-    opacity: 0.55;
-    line-height: 1.4;
-    margin-top: 4px;
-
-    code {
-      background: rgba(255, 255, 255, 0.07);
-      padding: 1px 5px;
-      border-radius: 3px;
-      font-size: 11px;
-      font-family: monospace;
     }
   }
 
@@ -2896,7 +2897,7 @@ body.ctr-agendas {
     }
 
     &::placeholder {
-      color: rgba(255, 255, 255, 0.35);
+      color: rgba(255, 255, 255, 0.55);
     }
   }
 
@@ -2961,9 +2962,20 @@ body.ctr-agendas {
     color: #FFD8D8;
     font-size: 12px;
 
+    &.is-hint {
+      background: none;
+      border-color: rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.7);
+    }
+
     &.hidden {
       display: none;
     }
+  }
+
+  .qa-guess {
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
   }
 
   .qa-row {
@@ -3160,7 +3172,7 @@ body.ctr-agendas {
 
   .agenda-search-hit-sub {
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.45);
+    color: rgba(255, 255, 255, 0.6);
     margin-top: 2px;
   }
 
@@ -3207,7 +3219,7 @@ html.dark-mode .cal-view-toggle {
   font-size: 12px;
   color: inherit;
   text-decoration: none;
-  opacity: 0.8;
+  opacity: 0.85;
   border: 0;
   background: transparent;
   cursor: pointer;
@@ -3374,10 +3386,10 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
 @keyframes agenda-pulse {
   0%,
   100% {
-    opacity: 0.6;
+    opacity: 1;
   }
   50% {
-    opacity: 0.4;
+    opacity: $agenda-quiet;
   }
 }
 
@@ -3525,12 +3537,12 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
   padding: 16px;
 
   .agenda-connect-intro {
-    opacity: 0.75;
+    opacity: $agenda-quiet;
     margin: 8px 0 16px;
   }
 
   .agenda-connect-note {
-    opacity: 0.55;
+    opacity: $agenda-quiet;
     font-size: 12px;
     margin-top: 12px;
   }
@@ -3610,7 +3622,7 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
     font-size: 10px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    opacity: 0.7;
+    opacity: 0.85;
 
     &.agenda-connect-tag-success {
       background: rgba(81, 183, 73, 0.18);
@@ -3621,10 +3633,6 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
       background: rgba(232, 162, 56, 0.22);
       opacity: 0.95;
     }
-  }
-
-  .agenda-connect-account.is-disconnected {
-    opacity: 0.85;
   }
 
   .agenda-connect-source-icon {
@@ -3657,7 +3665,7 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      opacity: 0.55;
+      opacity: $agenda-quiet;
       margin-right: 4px;
     }
 
@@ -3673,13 +3681,14 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    opacity: 0.55;
+    opacity: $agenda-quiet;
     font-weight: 600;
   }
 
   .agenda-connect-note-warn {
-    color: #F9D76B;
-    opacity: 0.85;
+    color: map-get($tones-on-light, waiting);
+    opacity: 1;
+    html.dark-mode & { color: #F9D76B; }
   }
 
   .agenda-connect-reauth {
@@ -3825,7 +3834,8 @@ html.dark-mode .cal-toggle-btn:hover:not(.active) {
   }
 
   &.other-month {
-    opacity: 0.35;
+    opacity: 0.6;
+    .follow-up-cal-day-count { opacity: 1; }
   }
 
   &.is-today {

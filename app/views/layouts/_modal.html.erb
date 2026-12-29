@@ -1,12 +1,13 @@
 <% content_for :modals do %>
-  <div class="modal modal-wrapper hidden <%= additional_classes %>" id="<%= id %>" tabindex="-1">
+  <div class="modal modal-wrapper hidden <%= additional_classes %>" id="<%= id %>" tabindex="-1"
+       role="dialog" aria-modal="true" aria-labelledby="<%= id %>-title">
     <div class="modal-content app-card-container">
       <div class="app-card-title">
-        <%= title %>
+        <span class="modal-title" id="<%= id %>-title"><%= title %></span>
         <% if local_assigns[:actions].present? %>
           <span class="app-card-title-actions"><%= actions %></span>
         <% end %>
-        <a href="" class="close-btn" data-dismiss="#<%= id %>"><i class="fa fa-times-circle-o fa-2x"></i></a>
+        <a href="" class="close-btn" data-dismiss="#<%= id %>" aria-label="Close"><i class="fa fa-times-circle-o fa-2x" aria-hidden="true"></i></a>
       </div>
       <div class="app-card-body">
         <div class="app-card-inner">

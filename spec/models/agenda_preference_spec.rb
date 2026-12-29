@@ -85,5 +85,19 @@ RSpec.describe AgendaPreference, type: :model do
       expect(payload[:hidden_schedule_names]).to eq(schedule.id => "Daily Standup")
       expect(payload[:hidden_name_patterns]).to eq(["^Focus$"])
     end
+
+    it "stops naming what's hidden once they're off its calendar" do
+      agenda = create(:agenda)
+      share = AgendaShare.create!(agenda: agenda, user: user, permission: :viewer)
+      schedule = create(:agenda_schedule, agenda: agenda, name: "Therapy")
+      item = create(:agenda_item, agenda: agenda, name: "Interview")
+      pref = AgendaPreference.create!(user: user, hidden_schedule_ids: [schedule.id], hidden_item_ids: [item.id])
+      names = -> { pref.reload.serialize_for_client.values_at(:hidden_schedule_names, :hidden_item_names) }
+      expect(names.call).to eq([{ schedule.id => "Therapy" }, { item.id => "Interview" }])
+
+      share.destroy!
+
+      expect(names.call).to eq([{}, {}])
+    end
   end
 end

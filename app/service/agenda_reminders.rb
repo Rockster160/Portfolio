@@ -22,8 +22,11 @@ class AgendaReminders
     def early = timed.reject { |lead| AgendaReminder.split(lead).first == :end }
 
     # Nil when there's nothing to time it from: no drive worked out, or no end.
+    # The drive is from the calendar owner's home, so it says nothing to a guest.
     def due_at(lead)
       anchor, ahead = AgendaReminder.split(lead)
+      return if anchor == :leave && item.guest_viewer?(user)
+
       from = { start: item.start_at, leave: item.leave_at, end: item.end_at }.fetch(anchor)
       from && (from - ahead.minutes)
     end

@@ -1,4 +1,5 @@
-// Registers /agenda_worker.js and subscribes against
+// Subscribes the Agenda's service worker (/agenda_sw.js, the same one that
+// keeps its pages: a scope holds only one) against
 // /push_notification_subscribe (channel: "agenda"). Auto-recovers from iOS
 // subscription drops, respects the explicit opt-out flag.
 
@@ -7,7 +8,7 @@ import { pushDeviceId } from "../support/push_device_id.js";
 const VAPID_PUBLIC_KEY =
   "BO7gUf6gNtfyxWRaYVjmL38uqi8TGKZZ9Fw7tEKzxCosTAtTERuv2ohHEiNB21CBs7ue5eOWMe2p4jtZjZTTAFU=";
 
-const WORKER_URL = "/agenda_worker.js";
+const WORKER_URL = "/agenda_sw.js";
 const WORKER_SCOPE = "/agenda";
 const OPT_OUT_KEY = "agenda-push-opted-out";
 
@@ -20,6 +21,14 @@ function urlBase64ToUint8Array(base64String) {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+// Takes over from any other worker on the scope, and changes nothing once it's there.
+function registerWorker() {
+  return navigator.serviceWorker.register(WORKER_URL, {
+    scope:          WORKER_SCOPE,
+    updateViaCache: "none",
+  });
 }
 
 async function getAgendaRegistration() {
@@ -58,12 +67,7 @@ export async function ensureAgendaServiceWorker() {
   // makes the page installable as a PWA.
   let registration;
   try {
-    registration = await navigator.serviceWorker.getRegistration(WORKER_SCOPE);
-    if (!registration) {
-      registration = await navigator.serviceWorker.register(WORKER_URL, {
-        scope: WORKER_SCOPE,
-      });
-    }
+    registration = await registerWorker();
   } catch (e) {
     logPushDiagnostic("sw_register_error", { error: e.message });
     return "unsupported";
@@ -143,9 +147,7 @@ export async function registerAgendaNotifications() {
   try {
     localStorage.removeItem(OPT_OUT_KEY);
 
-    const registration = await navigator.serviceWorker.register(WORKER_URL, {
-      scope: WORKER_SCOPE,
-    });
+    const registration = await registerWorker();
     if (registration.installing || registration.waiting) {
       await new Promise((resolve) => {
         const worker = registration.installing || registration.waiting;

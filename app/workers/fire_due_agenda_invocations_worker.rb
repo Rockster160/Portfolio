@@ -19,6 +19,7 @@ class FireDueAgendaInvocationsWorker
     # invocation complete before its start_at still skips firing because we
     # also exclude `incomplete=false` items below.
     AgendaItem.invocation
+      .not_cancelled
       .incomplete
       .where(fired_at: nil)
       .where(start_at: cutoff..now)
@@ -58,6 +59,11 @@ class FireDueAgendaInvocationsWorker
           invocation_expression: schedule.invocation_expression,
         )
       end
+    rescue StandardError => e
+      Rails.logger.error(
+        "[FireDueAgendaInvocationsWorker] series=#{schedule.id} #{e.class}: #{e.message}",
+      )
+      raise unless Rails.env.production?
     end
   end
 

@@ -4,7 +4,7 @@ process.env.TZ = "America/Denver";
 const path = require("path");
 const SRC = path.resolve(__dirname, "..", "..", "app", "javascript", "src", "agenda");
 const { formProblem } = require(path.join(SRC, "form_check.js"));
-const { whenWords, seriesWords, lastDayOf, laterDayWords } = require(path.join(SRC, "event_words.js"));
+const { whenWords, seriesWords, lastDayOf, laterDayWords, isOnDay } = require(path.join(SRC, "event_words.js"));
 
 const NOW = new Date("2027-01-05T08:20:00");
 const at = (text) => new Date(text).getTime() / 1000;
@@ -49,5 +49,12 @@ process.stdout.write(JSON.stringify({
     unknown: seriesWords(null, NOW),
   },
   last_day: { trip: lastDayOf(trip), party: lastDayOf(party) },
+  on_day: {
+    trip:    ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08"].filter((day) => isOnDay(trip, day)),
+    party:   ["2027-01-05", "2027-01-06"].filter((day) => isOnDay(party, day)),
+    all_day: ["2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07"].filter((day) => (
+      isOnDay({ start_at: at("2027-01-05T00:00"), end_at: at("2027-01-07T00:00"), all_day: true }, day)
+    )),
+  },
   later: ["2027-01-05", "2027-01-06", "2027-01-07"].map((day) => laterDayWords(trip, day)),
 }));

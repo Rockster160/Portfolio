@@ -1418,4 +1418,19 @@ RSpec.describe AgendaTravelChain::Service do
       expect(meta["travel_minutes"]).to eq(10)
     end
   end
+
+  it "doesn't leave from an event that was cancelled" do
+    office = make_event(
+      name: "Meeting", location: "Office",
+      start_at: Time.zone.parse("2026-06-18 14:00"), end_at: Time.zone.parse("2026-06-18 15:00")
+    )
+    gym = make_event(
+      name: "Workout", location: "Gym",
+      start_at: Time.zone.parse("2026-06-18 15:20"), end_at: Time.zone.parse("2026-06-18 16:00")
+    )
+    office.update_columns(status: :cancelled) # rubocop:disable Rails/SkipsModelValidations
+    described_class.new(user, Date.new(2026, 6, 18)).run
+
+    expect(gym.reload.metadata["travel"]["travel_from"]).to eq("Home St")
+  end
 end

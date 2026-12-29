@@ -15,6 +15,9 @@
     <div class="list-field">
       <%= text_field_tag "contact[name]", "", class: "filterable", placeholder: "Search Contacts" %>
     </div>
+    <% if @contacts.empty? %>
+      <p>No contacts yet</p>
+    <% end %>
     <% @contacts.each do |contact| %>
       <div class="list-item-container" data-list-id="<%= contact.id %>">
         <a href="<%= edit_contact_path(contact) %>" class="list-item">
@@ -23,10 +26,10 @@
           </span>
           <div class="list-item-brief">
             <div class="left-brief">
-              <%= contact.created_at.in_time_zone(current_user.timezone)&.to_formatted_s(:compact_week_month_time).gsub(":00 ", "") %>
+              <%= [contact.phone, contact.email].compact_blank.first %>
             </div>
             <div class="right-brief">
-              <%= contact.updated_at.in_time_zone(current_user.timezone)&.to_formatted_s(:compact_week_month_time).gsub(":00 ", "") %>
+              <%= "🎂 #{contact.birthday_display}" if contact.birthday_display %>
             </div>
           </div>
         </a>

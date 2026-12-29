@@ -77,4 +77,68 @@ RSpec.describe "Agenda mutation queue (JS-side)" do
   it "says so when an event made here has nothing left to save it" do
     expect(result[:lost]).to eq({ shown: ["Dinner"], dropped: ["Hello"] })
   end
+
+  it "lets other events past one the server keeps failing on, and keeps that one's own in order", :aggregate_failures do
+    stuck = result[:stuck_head]
+
+    expect(stuck[:sent]).to eq(["PATCH /agenda_items/7", "PATCH /agenda_items/8"])
+    expect(stuck[:left]).to eq(["/agenda_items/7", "/agenda_items/7/respond"])
+    expect(stuck).to include(said: "Google said no", why: "trouble")
+    expect(stuck[:then]).to eq(["PATCH /agenda_items/7", "POST /agenda_items/7/respond"])
+    expect(stuck[:after]).to eq(0)
+  end
+
+  it "waits, and says why, when signed out or asked to slow down" do
+    expect(result[:signed_out_401]).to eq({ left: ["Hello"], why: "signed_out", dropped: 0 })
+    expect(result[:too_many]).to eq({ left: ["Hello"], why: "trouble", dropped: 0 })
+  end
+
+  it "counts the service worker's stand-in answer as being offline, not as the server failing" do
+    expect(result[:offline_worker]).to eq({ why: "offline", attempts: 0 })
+  end
+
+  it "keeps a rename when the event is then dragged, and sends edits of different scopes apart" do
+    expect(result.dig(:edit_then_drag, :together)).to eq(
+      [{ scope: "occurrence", agenda_item: { name: "New name", start_at: 300, end_at: 400 } }],
+    )
+    expect(result.dig(:edit_then_drag, :apart)).to eq(["series", "occurrence", "series"])
+  end
+
+  it "shows the newer copy and says so when an event was changed somewhere else, and can put the change back" do
+    expect(result[:changed_elsewhere]).to eq(
+      shown: "Theirs",
+      said:  ["changed somewhere else"],
+      again: { shown: "Mine", body: [{ agenda_item: { name: "Mine" } }], dropped: 0 },
+    )
+  end
+
+  it "keeps an event that was changed somewhere else when it was deleted here", :aggregate_failures do
+    deleted = result[:deleted_changed]
+
+    expect(deleted).to include(shown: "Theirs", said: ["changed somewhere else"])
+    expect(deleted[:again]).to include(shown: nil, dropped: 0)
+  end
+
+  it "sends a refused event again with the invites that went with it" do
+    expect(result[:try_again]).to eq(
+      refused: 0,
+      drawn:   "Dinner",
+      sent:    ["POST /agenda_items", "POST /agenda_items/90/invitations"],
+      dropped: 0,
+    )
+  end
+
+  it "draws a date with no row of its own from its series again once a change to it is saved" do
+    expect(result[:phantom_answer]).to eq(
+      moved: ["p-44-2026-06-23", "p-44-2026-06-24"], kept: nil, after_ending: [],
+    )
+  end
+
+  it "keeps one person's waiting changes for them while someone else is signed in", :aggregate_failures do
+    person = result[:another_person]
+
+    expect(person[:theirs]).to eq({ queue: [], shown: 0 })
+    expect(person[:sent_as_them]).to eq(0)
+    expect(person[:back]).to eq({ queue: ["Mine"], shown: ["Mine"] })
+  end
 end

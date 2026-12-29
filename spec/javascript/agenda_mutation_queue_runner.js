@@ -40,6 +40,7 @@ global.fetch = async (url, options) => {
 const SRC = path.resolve(__dirname, "..", "..", "app", "javascript", "src", "agenda_store");
 const AgendaStore = require(path.join(SRC, "store.js"));
 const Queue = require(path.join(SRC, "mutation_queue.js"));
+const Account = require(path.join(SRC, "account.js"));
 window.AgendaStore = AgendaStore;
 window.AgendaMutationQueue = Queue;
 require(path.join(SRC, "queue_reconciler.js"));
@@ -279,8 +280,151 @@ function lost() {
   };
 }
 
+const edit = (id, item, extra = {}) => Queue.enqueue({
+  client_mutation_id: Queue.newMutationId(), kind: "update", url: `/agenda_items/${id}`, method: "PATCH",
+  body: { ...extra, agenda_item: item }, target_id: id, dedup_key: `update:${id}`,
+});
+const bodies = () => Queue.loadQueue().map((op) => op.body);
+
+// Google won't take the first of them, over and over.
+async function stuckHead() {
+  fresh();
+  respond = (url) => (url.includes("/7") ? { status: 502, body: { errors: ["Google said no"] } } : { status: 200, body: { id: 1 } });
+  edit("7", { name: "Stuck" });
+  Queue.enqueue({ kind: "rsvp", url: "/agenda_items/7/respond", method: "POST", body: {}, target_id: "7" });
+  edit("8", { name: "Fine" });
+  for (let i = 0; i < 4; i += 1) await Queue.flush();
+  const op = Queue.loadQueue()[0];
+  const out = { sent: Array.from(new Set(sent)), left: Queue.loadQueue().map((o) => o.url), said: op.trouble.error, why: Queue.waitingFor() };
+  // Once it's taken, what waited behind it goes too, in order.
+  sent.length = 0;
+  respond = () => ({ status: 200, body: { id: 7 } });
+  await drained();
+  respond = null;
+  return Object.assign(out, { then: sent.slice(), after: Queue.loadQueue().length });
+}
+
+async function heldBack(status) {
+  fresh();
+  add("Hello");
+  respond = () => ({ status, body: {} });
+  await drained();
+  respond = null;
+  return { left: waiting(), why: Queue.waitingFor(), dropped: Queue.loadDropped().length };
+}
+
+// Renamed, then dragged, with no connection.
+function editThenDrag() {
+  fresh();
+  edit("7", { name: "New name", start_at: 100, end_at: 200 }, { scope: "occurrence" });
+  edit("7", { start_at: 300, end_at: 400 });
+  const together = bodies();
+  fresh();
+  edit("7", { name: "All of them" }, { scope: "series", agenda_schedule: { start_time: "09:00" } });
+  edit("7", { start_at: 300, end_at: 400 }, { scope: "occurrence" });
+  edit("7", { name: "All again" }, { scope: "series", agenda_schedule: { start_time: "10:00" } });
+  return { together, apart: bodies().map((body) => body.scope) };
+}
+
+// It was changed on another device after it was edited here.
+async function changedElsewhere(kind) {
+  fresh();
+  const theirs = { id: "7", name: "Theirs", updated_at: 50, presentation_attrs: attrs("7") };
+  AgendaStore.upsertItem({ id: "7", name: "Mine", updated_at: 1, presentation_attrs: attrs("7") });
+  if (kind === "destroy") AgendaStore.removeItem("7");
+  Queue.enqueue({
+    client_mutation_id: "mine", kind, url: "/agenda_items/7", method: kind === "destroy" ? "DELETE" : "PATCH",
+    body: { agenda_item: { name: "Mine" } }, target_id: "7", name: "Mine",
+  });
+  respond = () => ({ status: 409, body: { errors: ["x"], current: theirs } });
+  await drained();
+  const out = { shown: AgendaStore.getItem("7")?.name, said: Queue.loadDropped().map((entry) => entry.error) };
+  sent.length = 0;
+  respond = () => ({ status: 0 });
+  Queue.retryDropped();
+  out.again = { shown: AgendaStore.getItem("7")?.name || null, body: bodies(), dropped: Queue.loadDropped().length };
+  await drained();
+  respond = null;
+  return out;
+}
+
+// An event the server turned down, with an invite waiting on it, sent again.
+async function tryAgain() {
+  fresh();
+  respond = () => ({ status: 0 });
+  const { tempId } = newEvent();
+  Actions.invite(tempId, [{ id: 5, name: "Lisa" }]);
+  await drained();
+  respond = () => ({ status: 422, body: { errors: ["No"] } });
+  await drained();
+  const refused = Object.keys(AgendaStore.getState().items).length;
+  sent.length = 0;
+  respond = (url, options) => ({ status: 200, body: { id: 90, updated_at: 1, attendees: [], presentation_attrs: attrs(90) } });
+  Queue.retryDropped();
+  const drawn = shown(tempId)?.name;
+  await drained();
+  respond = null;
+  return { refused, drawn, sent: sent.slice(), dropped: Queue.loadDropped().length };
+}
+
+// The answer to a change to a whole series, opened from a date that has no row of its own.
+async function phantomAnswer() {
+  fresh();
+  const series = { id: 44, agenda_id: 3, name: "Swim", kind: "event", freq: "daily", start_time: "16:00", duration_minutes: 60, starts_on: "2026-06-22" };
+  AgendaStore.applyBootstrap({ server_ts: 1, day_key: "2026-06-22", items: [], agendas: [{ id: 3 }], schedules: [series], timezone: "America/Denver" });
+  const id = "p-44-2026-06-23";
+  const date = AgendaStore.findItem(id);
+  AgendaStore.patchItem(Object.assign({}, date, { name: "Swim club", start_at: date.start_at + 86400 }));
+  const names = () => AgendaStore.itemsForRange("2026-06-23", "2026-06-24").map((item) => item.id);
+  const moved = names();
+  respond = () => ({ status: 200, body: Object.assign({}, date, { phantom: true, name: "Swim club" }) });
+  edit(id, { name: "Swim club" }, { scope: "series" });
+  await drained();
+  respond = null;
+  AgendaStore.upsertSchedule(Object.assign({}, series, { until_on: "2026-06-22" }));
+  return { moved, kept: AgendaStore.getItem(id), after_ending: names() };
+}
+
+// Someone else signs in on this device, and then the first person comes back.
+async function anotherPerson() {
+  fresh();
+  Account.become(1);
+  respond = () => ({ status: 0 });
+  add("Mine");
+  await drained();
+  AgendaStore.upsertItem({ id: "7", name: "Private" });
+  Account.become(2);
+  const out = { theirs: { queue: waiting(), shown: Object.keys(AgendaStore.getState().items).length } };
+  sent.length = 0;
+  respond = () => ({ status: 200, body: { id: 1 } });
+  await Queue.flush();
+  out.sent_as_them = sent.length;
+  Queue.dismissDropped();
+  Account.become(1);
+  Queue.redraw();
+  out.back = { queue: waiting(), shown: Object.values(AgendaStore.getState().items).map((item) => item.name) };
+  respond = null;
+  return out;
+}
+
 (async () => {
   const out = {
+    stuck_head:      await stuckHead(),
+    signed_out_401:  await heldBack(401),
+    too_many:        await heldBack(429),
+    offline_worker:  await (async () => {
+      fresh();
+      add("Hello");
+      respond = () => ({ status: 503, body: { offline: true } });
+      await drained();
+      respond = null;
+      return { why: Queue.waitingFor(), attempts: Queue.loadQueue()[0].attempts || 0 };
+    })(),
+    edit_then_drag:  editThenDrag(),
+    changed_elsewhere: await changedElsewhere("update"),
+    deleted_changed:   await changedElsewhere("destroy"),
+    try_again:       await tryAgain(),
+    phantom_answer:  await phantomAnswer(),
     full_storage: await fullStorage(),
     two_pages:    await twoPages(),
     signed_out:   await signedOut(),
@@ -294,6 +438,7 @@ function lost() {
     refused_with_invites: await refusedWithInvites(),
     refused_invite: await refusedInvite(),
     server_copy:    await serverCopyWhilePending(),
+    another_person: await anotherPerson(),
   };
   process.stdout.write(JSON.stringify(out));
   // Retries of the sends that found no connection are still waiting to go.

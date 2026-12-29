@@ -20,7 +20,11 @@ module GoogleCalendar::EventWriter
   #
   # If the only field changed is `color`, patch_body is empty and the
   # caller can skip the Google call entirely.
-  def translate(item_params)
+  #
+  # An all-day event has a `date` and a timed one a `dateTime`. Google refuses an
+  # event with both, so each is sent with the other cleared. `zone` is the one an
+  # all-day event's dates are read in.
+  def translate(item_params, zone: ::Time.zone)
     attrs = item_params.to_h.with_indifferent_access
     local_attrs = {}
     google_attrs = {}
@@ -36,18 +40,79 @@ module GoogleCalendar::EventWriter
     google_attrs[:description] = attrs[:notes]       if attrs.key?(:notes)
 
     if [true, "true", "1"].include?(attrs[:all_day])
-      google_attrs[:start] = { date: parse_date(attrs[:start_at]).to_s } if attrs[:start_at].present?
-      google_attrs[:end]   = { date: parse_date(attrs[:end_at]).to_s }   if attrs[:end_at].present?
+      google_attrs[:start] = all_day_time(attrs[:start_at], zone) if attrs[:start_at].present?
+      google_attrs[:end]   = all_day_time(attrs[:end_at], zone)   if attrs[:end_at].present?
     else
-      google_attrs[:start] = { dateTime: parse_time(attrs[:start_at]).iso8601 } if attrs[:start_at].present?
-      google_attrs[:end]   = { dateTime: parse_time(attrs[:end_at]).iso8601 }   if attrs[:end_at].present?
+      google_attrs[:start] = timed(attrs[:start_at]) if attrs[:start_at].present?
+      google_attrs[:end]   = timed(attrs[:end_at])   if attrs[:end_at].present?
     end
 
     [local_attrs, google_attrs]
   end
 
-  def parse_date(value)
-    value.is_a?(::Date) ? value : ::Date.parse(value.to_s)
+  # A series' master event, its first date. Google won't expand a repeating timed
+  # event that doesn't name its zone.
+  def series_times(sched)
+    zone = ::ActiveSupport::TimeZone[sched.user.timezone] || ::Time.zone
+    first = sched.starts_on
+    if sched.all_day?
+      days = [(sched.duration_minutes.to_i / 1440.0).round, 1].max
+      return {
+        start: { date: first.to_s, dateTime: nil, timeZone: nil },
+        end:   { date: (first + days).to_s, dateTime: nil, timeZone: nil },
+      }
+    end
+
+    starts = sched.occurrence_start_at(first)
+    ends = starts + (sched.duration_minutes || 60).minutes
+    named = { timeZone: zone.tzinfo.name }
+    { start: timed(starts).merge(named), end: timed(ends).merge(named) }
+  end
+
+  # What one changed date of a series needs to be as the series has it again.
+  def series_date(item)
+    sched = item.agenda_schedule
+    date = item.series_date
+    body = {}
+    body[:summary] = sched.name if item.name != sched.name
+    body[:location] = sched.location.to_s if item.location.presence != sched.location.presence
+    body[:description] = sched.notes.to_s if item.notes.presence != sched.notes.presence
+    body[:status] = :confirmed if item.tentative?
+    people = Array(sched.metadata.to_h["attendees"])
+    if people.any? && item.attendees != people
+      body[:attendees] = people.map { |person| attendee(person) }
+    end
+    times = { start_at: sched.occurrence_start_at(date), end_at: sched.occurrence_end_at(date) }
+    body.merge(translate(times.merge(all_day: sched.all_day?), zone: item.user.timezone).last)
+  end
+
+  def attendee(person)
+    {
+      email:          person["email"],
+      displayName:    person["display_name"],
+      responseStatus: person["response_status"],
+      optional:       person["optional"],
+    }.compact
+  end
+
+  # The same body for a new event, which has nothing to clear.
+  def without_blanks(body)
+    body.transform_values { |value| value.is_a?(::Hash) ? value.compact : value }
+  end
+
+  def all_day_time(value, zone)
+    { date: parse_date(value, zone).to_s, dateTime: nil, timeZone: nil }
+  end
+
+  def timed(value)
+    { dateTime: parse_time(value).iso8601, date: nil }
+  end
+
+  def parse_date(value, zone=::Time.zone)
+    return value.to_date if value.is_a?(::Date) && !value.is_a?(::DateTime)
+    return ::Date.parse(value) if value.is_a?(::String) && value.match?(/\A\d{4}-\d{2}-\d{2}\z/)
+
+    parse_time(value).in_time_zone(zone).to_date
   end
 
   def parse_time(value)

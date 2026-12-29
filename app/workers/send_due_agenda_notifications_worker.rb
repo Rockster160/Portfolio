@@ -58,8 +58,7 @@ class SendDueAgendaNotificationsWorker
 
   def remind_early!(now:)
     AgendaReminders.new(now: now).claim_due.each { |reminder|
-      payload = build_payload(reminder.item, reminder.user, due: reminder.due)
-      ::WebPushNotifications.send_to(reminder.user, payload, channel: :agenda)
+      push(reminder.item, reminder.user, due: reminder.due)
     }
     AgendaReminderDelivery.prune!
   rescue StandardError => e
@@ -71,12 +70,24 @@ class SendDueAgendaNotificationsWorker
     item.viewers.find_each do |user|
       next unless AgendaReminders.at_start?(user, item)
 
-      ::WebPushNotifications.send_to(user, build_payload(item, user), channel: :agenda)
+      push(item, user)
     end
     item.mark_notified!
     fire_started!(item) if item.event?
   rescue StandardError => e
     Rails.logger.error("[SendDueAgendaNotificationsWorker] item=#{item.id} #{e.class}: #{e.message}")
+    raise unless Rails.env.production?
+  end
+
+  # On its own, so one person's failing neither keeps it from the others nor has
+  # the next run send it to them again.
+  def push(item, user, due: [])
+    ::WebPushNotifications.send_to(user, build_payload(item, user, due: due), channel: :agenda)
+  rescue StandardError => e
+    Rails.logger.error(
+      "[SendDueAgendaNotificationsWorker] push item=#{item.id} user=#{user.id} " \
+      "#{e.class}: #{e.message}",
+    )
     raise unless Rails.env.production?
   end
 
@@ -118,19 +129,25 @@ class SendDueAgendaNotificationsWorker
           name:     schedule.name,
           start_at: occ_start,
           end_at:   schedule.occurrence_end_at(date),
+          all_day:  schedule.all_day,
           color:    schedule.color,
           notes:    schedule.notes,
           location: schedule.location,
         )
         notify_for(item)
       end
+    rescue StandardError => e
+      Rails.logger.error(
+        "[SendDueAgendaNotificationsWorker] series=#{schedule.id} #{e.class}: #{e.message}",
+      )
+      raise unless Rails.env.production?
     end
   end
 
   def build_payload(item, user, due: [])
     start = item.start_at.in_time_zone(user.timezone)
     today = Time.current.in_time_zone(user.timezone).to_date
-    day = start.to_date
+    day = item.all_day? ? item.occurrence_date : start.to_date
     day_name = (
       case (day - today).to_i
       when 0 then nil

@@ -19,6 +19,8 @@
 //                                       historical dates.
 
 const Store = require("./store");
+const Account = require("./account");
+const Tz = require("./timezone");
 
 const ENDPOINTS = {
   bootstrap: "/agenda/sync/bootstrap",
@@ -27,6 +29,14 @@ const ENDPOINTS = {
 };
 
 let bootPromise = null;
+let hydrated = null;
+let bootstrapping = null;
+let deltaRunning = null;
+// When the server last answered or the socket last brought anything: up to then, nothing was
+// missed. Past FRESH_FOR a delta isn't enough, since it can't name what was deleted.
+let heardAt = 0;
+let bootstrapDue = true;
+const FRESH_FOR = 5 * 60 * 1000;
 let lastSyncTs = readLastSyncTs();
 let deltaTimer = null;
 let pageInflight = new Map(); // key -> Promise (dedupe identical lazy pulls)
@@ -48,35 +58,77 @@ async function fetchJSON(url, opts) {
     credentials: "same-origin",
     headers: { Accept: "application/json" },
   }, opts || {}));
-  if (!res.ok) throw new Error(`${url} → ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`${url} → ${res.status}`), { status: res.status });
   return await res.json();
 }
 
 // Cold-start. Hydrates from localStorage so the user sees the last-
 // known calendar in the first paint, then fires the network bootstrap
 // in the background to refresh. Subsequent calls return the same
-// Promise to dedupe simultaneous boots from multiple subscribers.
+// Promise to dedupe simultaneous boots from multiple subscribers, until
+// one that failed, which the next call tries again.
 function boot() {
   if (bootPromise) return bootPromise;
 
-  const hadCache = Store.hydrateFromLocal();
-  const rolledOver = hadCache && Store.isDayRolledOver();
+  if (!hydrated) {
+    const held = Account.unsure();
+    const hadCache = Store.hydrateFromLocal();
+    hydrated = { hadCache, held, rolledOver: hadCache && Store.isDayRolledOver() };
+    window.AgendaMutationQueue?.redraw();
+  }
 
-  bootPromise = (async () => {
-    try {
-      const payload = await fetchJSON(ENDPOINTS.bootstrap);
-      Store.applyBootstrap(payload);
-      writeLastSyncTs(payload.server_ts);
-      setTimeout(noticeLost, LOST_AFTER);
-      loadHistory().catch((err) => console.warn("[AgendaSync] history failed", err));
-    } catch (err) {
-      console.warn("[AgendaSync] bootstrap failed", err);
-      // We still have whatever was in localStorage; subscriber paints
-      // from that. Caller can retry by re-invoking boot() after a wait.
+  bootPromise = bootstrap().catch((err) => {
+    console.warn("[AgendaSync] bootstrap failed", err);
+    // We still have whatever was in localStorage; subscriber paints from that. Nothing says who
+    // is signed in, so it's still whoever this device was holding.
+    showHeld();
+    bootPromise = null;
+  });
+
+  return bootPromise.then(() => hydrated);
+}
+
+// Draws the kept calendar once it's known to be this person's.
+function showHeld() {
+  if (!hydrated?.held) return;
+  hydrated.held = false;
+  hydrated.hadCache = Store.hydrateFromLocal({ sure: true });
+  window.AgendaMutationQueue?.redraw();
+}
+
+// The whole calendar again, which is also how anything deleted elsewhere goes.
+function bootstrap() {
+  if (bootstrapping) return bootstrapping;
+  bootstrapping = (async () => {
+    bootstrapDue = true;
+    const payload = await fetchJSON(ENDPOINTS.bootstrap);
+    if (Account.become(payload.user_id)) {
+      lastSyncTs = 0;
+      Account.startOver();
+      return;
     }
-  })();
+    showHeld();
+    if (Store.applyBootstrap(payload) === false) return;
+    writeLastSyncTs(payload.server_ts);
+    bootstrapDue = false;
+    heardAt = Date.now();
+    setTimeout(noticeLost, LOST_AFTER);
+    refreshNextDay(payload);
+    loadHistory().catch((err) => console.warn("[AgendaSync] history failed", err));
+  })().finally(() => { bootstrapping = null; });
+  return bootstrapping;
+}
 
-  return bootPromise.then(() => ({ hadCache, rolledOver }));
+// A calendar left open is asked for again as the day starts.
+let dayTimer = null;
+function refreshNextDay({ day_key }) {
+  const starts = `${String(Store.getDayStartHour()).padStart(2, "0")}:01`;
+  const at = Tz.localEpoch(addDays(day_key, 1), starts, Store.getTimezone()) * 1000;
+  clearTimeout(dayTimer);
+  dayTimer = setTimeout(() => {
+    bootstrapDue = true;
+    scheduleDelta();
+  }, Math.max(at - Date.now(), 60_000));
 }
 
 // Something made here moments ago may be saved and not back yet, so this waits, then asks for
@@ -90,6 +142,7 @@ async function noticeLost() {
 }
 
 function scheduleDelta() {
+  if (Date.now() - heardAt > FRESH_FOR) bootstrapDue = true;
   if (deltaTimer) return;
   // Coalesce broadcast bursts (Google sync can fire many in a row when
   // catching up). 200ms is short enough to feel instantaneous, long
@@ -100,15 +153,68 @@ function scheduleDelta() {
   }, 200);
 }
 
-async function runDelta() {
-  if (!lastSyncTs) {
-    // Never bootstrapped — promote to full boot.
-    return boot();
-  }
+function runDelta() {
+  // Not on a page that draws the calendar yet: its kept copy comes first, or this would replace it.
+  if (!hydrated) return boot();
+  if (!lastSyncTs || bootstrapDue) return bootstrap();
+  if (deltaRunning) return deltaRunning;
+  deltaRunning = pullDelta().finally(() => { deltaRunning = null; });
+  return deltaRunning;
+}
+
+async function pullDelta() {
   const sinceIso = new Date(lastSyncTs).toISOString();
   const payload = await fetchJSON(`${ENDPOINTS.delta}?since=${encodeURIComponent(sinceIso)}`);
-  Store.applyDelta(payload);
+  if (Account.become(payload.user_id)) {
+    lastSyncTs = 0;
+    Account.startOver();
+    return;
+  }
+  // A new day has its own tasks carried over, and a calendar that came or went takes its whole
+  // history with it, neither of which a delta holds.
+  if (newDay(payload) || calendarsChanged(payload)) return bootstrap();
+  if (Store.applyDelta(payload) === false) return;
   writeLastSyncTs(payload.server_ts);
+  heardAt = Date.now();
+}
+
+function newDay(payload) {
+  const day = Store.getDayKey();
+  return !!day && !!payload.day_key && payload.day_key !== day;
+}
+
+function calendarsChanged(payload) {
+  if (!Array.isArray(payload.agendas)) return false;
+  const ids = (agendas) => agendas.map((agenda) => String(agenda.id)).sort().join();
+  return ids(payload.agendas) !== ids(Store.getAgendas());
+}
+
+// Who is signed in, for the queue before it sends anything (mutation_queue.js). `again` when an
+// answer has put that in doubt since.
+async function checkUser({ again = false } = {}) {
+  if (Account.isConfirmed() && !again) return "ok";
+  const seen = Account.fromPage();
+  if (seen !== undefined && !again) {
+    if (!Account.current() || seen === Account.current()) return "ok";
+    return "signed_out";
+  }
+  const holding = Account.current();
+  try {
+    if (hydrated && !again) await runDelta();
+    else await askWho();
+    return holding && holding !== Account.current() ? "signed_out" : "ok";
+  } catch (err) {
+    if (err.status === 401) return "signed_out";
+    // The server answering badly to this says nothing about whether it takes changes.
+    return err.status ? "ok" : "offline";
+  }
+}
+
+// On a page that doesn't draw the calendar, only the answer's id matters.
+async function askWho() {
+  const now = encodeURIComponent(new Date().toISOString());
+  const payload = await fetchJSON(`${ENDPOINTS.delta}?since=${now}`);
+  if (Account.become(payload.user_id)) Account.startOver();
 }
 
 // Lazy backfill. The store's `windowFrom` is the earliest date for
@@ -209,6 +315,7 @@ function subscribeMonitor() {
   window.Monitor.subscribe("agenda", {
     received(data) {
       if (!data || data.id !== "agenda") return;
+      heardAt = Date.now();
       // Inline preference snapshot — applied locally without a fetch.
       if (data.data && data.data.preferences) {
         Store.setPreferences(data.data.preferences);
@@ -248,6 +355,8 @@ function installResumeTriggers() {
 
 const AgendaSync = {
   boot,
+  refresh: () => bootstrap().catch((err) => console.warn("[AgendaSync] bootstrap failed", err)),
+  checkUser,
   scheduleDelta,
   runDelta,
   ensureRangeLoaded,
@@ -259,4 +368,7 @@ const AgendaSync = {
 };
 
 if (typeof module !== "undefined" && module.exports) module.exports = AgendaSync;
-if (typeof window !== "undefined") window.AgendaSync = AgendaSync;
+if (typeof window !== "undefined") {
+  window.AgendaSync = AgendaSync;
+  window.AgendaMutationQueue?.setUserCheck(checkUser);
+}

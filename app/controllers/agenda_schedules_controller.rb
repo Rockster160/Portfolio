@@ -1,14 +1,21 @@
 class AgendaSchedulesController < ApplicationController
   include ExternalAgendaGuard
+  include AgendaInvocationGuard
+  include KeepsExcludedDates
+  include AnswersWhenGone
 
   skip_before_action :verify_authenticity_token
   before_action :authorize_user_or_guest
   before_action :set_schedule, only: [:update, :destroy]
   before_action :authorize_schedule_edit!, only: [:update, :destroy]
   before_action -> { refuse_external_write!(@schedule&.agenda) }, only: [:update, :destroy]
-  before_action -> { require_feature!(:invoke) }, only: [:create, :update], if: -> {
-    ::AgendaItem.invocation_kind?(params.dig(:agenda_schedule, :kind)) && !@schedule&.invocation?
-  }
+  before_action -> {
+    guard_invocation!(
+      current: @schedule,
+      target:  resolve_target_agenda(params.dig(:agenda_schedule, :agenda_id)) || @schedule&.agenda,
+      changes: [params[:agenda_schedule]],
+    )
+  }, only: [:create, :update]
 
   def create
     target = resolve_target_agenda(params.dig(:agenda_schedule, :agenda_id))
@@ -17,8 +24,53 @@ class AgendaSchedulesController < ApplicationController
     refuse_external_write!(target)
     return if performed?
 
-    # The same save sent again, its answer having been lost on the way.
     mutation_id = params.dig(:agenda_schedule, :client_mutation_id).presence&.to_s
+    return create_in(target) if mutation_id.nil?
+
+    # One at a time, so the same save sent twice at once finds the first one's series.
+    Agenda.with_advisory_lock("agenda_schedule:#{mutation_id}") { create_in(target, mutation_id) }
+  end
+
+  def update
+    new_agenda_id = schedule_params[:agenda_id]
+    moved = new_agenda_id.present? && new_agenda_id.to_i != @schedule.agenda_id
+    if moved
+      refuse_external_write!(resolve_target_agenda(new_agenda_id))
+      return if performed?
+    end
+
+    if @schedule.update(keep_excluded_dates(schedule_params.except(:agenda_id), @schedule))
+      if moved
+        old_agenda = @schedule.agenda
+        target = resolve_target_agenda(new_agenda_id)
+        if target
+          @schedule.update!(agenda_id: target.id)
+          # Intentional callback skip: broadcast_agenda_change! would fire
+          # once per item — we fan out a single Agenda.broadcast_changes!
+          # below instead.
+          @schedule.agenda_items.update_all(agenda_id: target.id) # rubocop:disable Rails/SkipsModelValidations
+          Agenda.broadcast_changes!([old_agenda, target])
+        end
+      end
+      @schedule.regenerate_future!
+      @schedule.agenda.broadcast! unless moved
+      render json: { id: @schedule.id }
+    else
+      render json: { errors: @schedule.errors.full_messages }, status: :unprocessable_entity
+    end
+  end
+
+  def destroy
+    owning_agenda = @schedule.agenda
+    @schedule.destroy
+    owning_agenda.broadcast!
+    head :no_content
+  end
+
+  private
+
+  def create_in(target, mutation_id=nil)
+    # The same save sent again, its answer having been lost on the way.
     if mutation_id
       @schedule = target.agenda_schedules.find_by("metadata ->> 'client_mutation_id' = ?", mutation_id)
       return render json: { id: @schedule.id } if @schedule
@@ -49,44 +101,6 @@ class AgendaSchedulesController < ApplicationController
       render json: { errors: @schedule.errors.full_messages }, status: :unprocessable_entity
     end
   end
-
-  def update
-    new_agenda_id = schedule_params[:agenda_id]
-    moved = new_agenda_id.present? && new_agenda_id.to_i != @schedule.agenda_id
-    if moved
-      refuse_external_write!(resolve_target_agenda(new_agenda_id))
-      return if performed?
-    end
-
-    if @schedule.update(schedule_params.except(:agenda_id))
-      if moved
-        old_agenda = @schedule.agenda
-        target = resolve_target_agenda(new_agenda_id)
-        if target
-          @schedule.update!(agenda_id: target.id)
-          # Intentional callback skip: broadcast_agenda_change! would fire
-          # once per item — we fan out a single Agenda.broadcast_changes!
-          # below instead.
-          @schedule.agenda_items.update_all(agenda_id: target.id) # rubocop:disable Rails/SkipsModelValidations
-          Agenda.broadcast_changes!([old_agenda, target])
-        end
-      end
-      @schedule.regenerate_future!
-      @schedule.agenda.broadcast! unless moved
-      render json: { id: @schedule.id }
-    else
-      render json: { errors: @schedule.errors.full_messages }, status: :unprocessable_entity
-    end
-  end
-
-  def destroy
-    owning_agenda = @schedule.agenda
-    @schedule.destroy
-    owning_agenda.broadcast!
-    head :no_content
-  end
-
-  private
 
   def set_schedule
     @schedule = AgendaSchedule
@@ -132,6 +146,7 @@ class AgendaSchedulesController < ApplicationController
       :occurrence_count,
       :notes,
       :location,
+      :travel_nav_address,
       :invocation_expression,
       :all_day,
       :arrive_early_minutes,

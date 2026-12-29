@@ -69,6 +69,38 @@ RSpec.describe Arcana::Runes::AgendaItem do
     end
   end
 
+  describe "on a calendar they can only see" do
+    let(:viewer) { create(:user) }
+    let(:execute) { ::Arcana.cast(viewer, code, input_data) }
+    let(:code) {
+      <<~ARCANA
+        *evt = Universal.input_data()::AgendaItem
+        renamed = evt.update!({
+          n = AgendaItemData.name("Cancelled")::Hash
+        })::AgendaItem
+        meta = Hash.new({
+          k1 = Keyval.new("travel_minutes", 25)::Keyval
+        })::Hash
+        timed = evt.update!({
+          m = AgendaItemData.metadata(meta)::Hash
+        })::AgendaItem
+        done = evt.complete()::Boolean
+        gone = evt.destroy()::Boolean
+      ARCANA
+    }
+
+    before { AgendaShare.create!(agenda: agenda, user: viewer, permission: :viewer) }
+
+    it "changes nothing but the metadata" do
+      expect_successful_arcana
+      expect(item.reload).to have_attributes(
+        name: "Doctor", completed_at: nil, metadata: { "travel_minutes" => 25 },
+      )
+      expect(ctx.dig(:vars, :done, :value)).to be(false)
+      expect(ctx.dig(:vars, :gone, :value)).to be(false)
+    end
+  end
+
   describe "AgendaItem.travelable?" do
     let(:code) {
       <<~ARCANA

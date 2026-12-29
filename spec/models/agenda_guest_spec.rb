@@ -25,6 +25,15 @@ RSpec.describe AgendaGuest do
     expect(item.guests.map(&:status)).to eq(["confirmed"])
   end
 
+  it "keeps the name on the list when the contact is deleted" do
+    item.set_guests!([dana], status: :confirmed)
+    dana.destroy!
+
+    expect(item.reload.guest_list.map { |guest| guest.values_at(:name, :status, :contact_id) }).to eq(
+      [["Dana Reyes", "confirmed", nil]],
+    )
+  end
+
   it "takes people off the list" do
     item.set_guests!([carlos, dana], status: :invited)
     item.remove_guests!([carlos])
@@ -41,13 +50,6 @@ RSpec.describe AgendaGuest do
     item.set_guests!([carlos], status: :invited)
 
     expect(item.reload.updated_at).to be > 1.minute.ago
-  end
-
-  it "goes when the contact does" do
-    item.set_guests!([carlos], status: :confirmed)
-    carlos.destroy!
-
-    expect(item.guest_list).to eq([])
   end
 
   it "has no guests on an occurrence that hasn't been written down" do

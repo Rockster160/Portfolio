@@ -328,4 +328,76 @@ RSpec.describe SendDueAgendaNotificationsWorker do
       described_class.new.perform
     end
   end
+
+  describe "when one of them can't be sent" do
+    let(:other) { create(:user) }
+    let(:sent) { [] }
+
+    before do
+      agenda.agenda_shares.create!(user: other, permission: :viewer)
+      allow(Rails.env).to receive(:production?).and_return(true)
+      allow(Arcana).to receive(:invoke)
+      allow(WebPushNotifications).to receive(:send_to) { |person, *|
+        raise "unreachable" if person == owner
+
+        sent << person
+      }
+    end
+
+    it "still tells everyone else as it starts, once", :aggregate_failures do
+      item = create(:agenda_item, agenda: agenda, kind: :task, start_at: 1.minute.ago)
+      2.times { described_class.new.perform }
+
+      expect(sent).to eq([other])
+      expect(item.reload.notified_at).to be_present
+    end
+
+    it "still sends everyone else's early reminder" do
+      start = 30.minutes.from_now
+      item = create(:agenda_item, agenda: agenda, kind: :event, start_at: start, end_at: start + 1.hour)
+      item.update_columns(created_at: 1.day.ago) # rubocop:disable Rails/SkipsModelValidations
+      [owner, other].each { |person| AgendaReminder.set!(person, item, minutes: 30) }
+      described_class.new.perform
+
+      expect(sent).to eq([other])
+    end
+  end
+
+  it "goes on to the other series when one can't be drawn" do
+    allow(Rails.env).to receive(:production?).and_return(true)
+    allow(Arcana).to receive(:invoke)
+    zone = ActiveSupport::TimeZone[owner.timezone]
+    stub_push
+    travel_to(zone.local(2026, 5, 19, 9, 1)) do
+      broken, _fine = ["Broken", "Fine"].map { |name|
+        create(
+          :agenda_schedule, agenda: agenda, kind: :task, name: name,
+          start_time: "09:00", starts_on: Date.new(2026, 5, 19)
+        )
+      }
+      AgendaItem.delete_all
+      broken.update_columns(name: "") # rubocop:disable Rails/SkipsModelValidations
+
+      described_class.new.perform
+    end
+
+    expect(WebPushNotifications).to have_received(:send_to).with(
+      owner, hash_including(title: "Fine"), channel: :agenda
+    )
+  end
+
+  it "names an all-day event's own day to someone in another zone" do
+    west = create(:user)
+    allow(west).to receive(:timezone).and_return("America/Los_Angeles")
+    zone = ActiveSupport::TimeZone[owner.timezone]
+    item = create(
+      :agenda_item, agenda: agenda, kind: :event, all_day: true,
+      start_at: zone.local(2027, 1, 6), end_at: zone.local(2027, 1, 7)
+    )
+    payload = travel_to(zone.local(2027, 1, 5, 12)) {
+      described_class.new.build_payload(item, west, due: ["60"])
+    }
+
+    expect(payload[:body]).to start_with("Tomorrow")
+  end
 end

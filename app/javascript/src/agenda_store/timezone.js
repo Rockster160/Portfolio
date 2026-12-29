@@ -8,42 +8,50 @@
 // epoch-second pipeline materialized AgendaItems use — no double zone
 // translation downstream.
 //
-// Strategy: ask Intl.DateTimeFormat what the offset is FOR THAT WALL
-// MOMENT in the target zone, then subtract it from the UTC interpretation
-// of the wall time. Handles DST transitions correctly because we ask Intl
-// to evaluate the same wall moment we're building.
+// Strategy: ask Intl.DateTimeFormat what the zone's offset is a day before and a day after the
+// wall time. When they agree, that's the offset. When they don't, the clocks change in between,
+// and the wall time is read with whichever offset was really in force then.
 
-function offsetMinutesAt(iso, hhmm, ianaTz) {
-  const [Y, M, D] = String(iso).split("-").map(Number);
-  const [h, m] = String(hhmm || "00:00").split(":").map(Number);
-  // Treat the wall clock as if it were UTC, then ask Intl what wall time
-  // that UTC instant maps to in ianaTz. The delta IS the offset.
-  const asUtc = Date.UTC(Y, M - 1, D, h, m, 0);
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: ianaTz,
-    hour12: false,
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-  }).formatToParts(new Date(asUtc));
-  const map = {};
-  parts.forEach((p) => { map[p.type] = p.value; });
-  // Intl renders "24" instead of "00" for midnight in some locales.
-  const hh = map.hour === "24" ? "00" : map.hour;
-  const asZoneUtc = Date.UTC(
-    Number(map.year), Number(map.month) - 1, Number(map.day),
-    Number(hh), Number(map.minute), Number(map.second)
-  );
-  // ms the zone is AHEAD of UTC at this moment
-  return (asZoneUtc - asUtc) / 60000;
+const formatters = new Map();
+function formatterFor(ianaTz) {
+  if (!formatters.has(ianaTz)) {
+    formatters.set(ianaTz, new Intl.DateTimeFormat("en-US", {
+      timeZone: ianaTz,
+      hour12: false,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }));
+  }
+  return formatters.get(ianaTz);
 }
+
+// How far the zone is ahead of UTC at an instant, in ms.
+function offsetAt(utcMs, ianaTz) {
+  const map = {};
+  formatterFor(ianaTz).formatToParts(new Date(utcMs)).forEach((p) => { map[p.type] = p.value; });
+  // Intl renders "24" instead of "00" for midnight in some locales.
+  const hour = map.hour === "24" ? "00" : map.hour;
+  return Date.UTC(
+    Number(map.year), Number(map.month) - 1, Number(map.day),
+    Number(hour), Number(map.minute), Number(map.second)
+  ) - utcMs;
+}
+
+const DAY_MS = 86_400_000;
 
 // Wall-clock (dateISO, "HH:MM") in `ianaTz` → epoch seconds (UTC).
 function localEpoch(dateISO, hhmm, ianaTz) {
   const [Y, M, D] = String(dateISO).split("-").map(Number);
   const [h, m] = String(hhmm || "00:00").split(":").map(Number);
-  const naiveUtcMs = Date.UTC(Y, M - 1, D, h, m, 0);
-  const offsetMin = offsetMinutesAt(dateISO, hhmm, ianaTz);
-  return Math.floor((naiveUtcMs - offsetMin * 60000) / 1000);
+  const wall = Date.UTC(Y, M - 1, D, h, m, 0);
+  const before = offsetAt(wall - DAY_MS, ianaTz);
+  const after = offsetAt(wall + DAY_MS, ianaTz);
+  if (before === after) return Math.floor((wall - before) / 1000);
+
+  // A time the clocks go through twice is the first of the two. One they skip is read as if they
+  // hadn't changed yet, an hour on. Rails does the same with both.
+  const real = [before, after].map((offset) => wall - offset).filter((ms) => offsetAt(ms, ianaTz) === wall - ms);
+  return Math.floor((real.length ? Math.min(...real) : wall - before) / 1000);
 }
 
 // Convenience: bind a single timezone to produce a 2-arg fn for
@@ -52,7 +60,7 @@ function localEpochFn(ianaTz) {
   return (dateISO, hhmm) => localEpoch(dateISO, hhmm, ianaTz);
 }
 
-const AgendaTimezone = { localEpoch, localEpochFn, offsetMinutesAt };
+const AgendaTimezone = { localEpoch, localEpochFn };
 
 if (typeof module !== "undefined" && module.exports) module.exports = AgendaTimezone;
 if (typeof window !== "undefined") window.AgendaTimezone = AgendaTimezone;

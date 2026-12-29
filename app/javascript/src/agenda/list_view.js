@@ -346,20 +346,33 @@ import { lastDayOf, laterDayWords } from "./event_words";
   }
 
   function paintCarry(section, items) {
-    section.classList.toggle("hidden", items.length === 0);
-    const countEl = section.querySelector(".section-count");
-    if (countEl) countEl.textContent = String(items.length);
     const container = section.querySelector('.agenda-items[data-section="carry"]');
     if (container) diffItems(container, items, {});
+    countShown(section);
   }
+
+  // Goes by the rows that show: one hidden by a filter leaves its section as empty as having none.
+  function countShown(section) {
+    const shown = section.querySelectorAll(".agenda-item:not(.hidden-by-filter)").length;
+    if (section.classList.contains("section-carry")) {
+      section.classList.toggle("hidden", shown === 0);
+      const countEl = section.querySelector(".section-count");
+      if (countEl) countEl.textContent = String(shown);
+    }
+    section.querySelector(".agenda-section-empty")?.classList.toggle("hidden", shown > 0);
+  }
+
+  // agenda.js hides and shows rows after they're drawn, and as a filter is changed.
+  window.__agendaCountShownRows = () => {
+    document.querySelectorAll(".agenda-list-pane .agenda-section").forEach(countShown);
+  };
 
   function paintDaySection(section, items, opts) {
     const container = section.querySelector(".agenda-items[data-section]");
     if (!container) return;
     diffItems(container, items, opts);
     showLaterDays(container, items, opts.date);
-    const emptyHint = section.querySelector(".agenda-section-empty");
-    if (emptyHint) emptyHint.classList.toggle("hidden", items.length > 0);
+    countShown(section);
   }
 
   // One that began on an earlier day says when it's over, not when it started.

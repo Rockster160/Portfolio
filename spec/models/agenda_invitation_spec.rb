@@ -55,7 +55,9 @@ RSpec.describe AgendaInvitation do
   end
 
   it "tells the calendar's owner and everyone else asked, but not who can't go or who answered", :aggregate_failures do
-    item.invite!([owner, steve, jake, stranger], by: asker = create(:user))
+    asker = create(:user)
+    agenda.agenda_shares.create!(user: asker, permission: :editor)
+    item.invite!([owner, steve, jake, stranger], by: asker)
     item.invitations.find_by(user: jake).update!(status: :declined)
     told = []
     allow(WebPushNotifications).to receive(:send_to) { |person, payload, **| told << person if payload[:title] }
@@ -63,6 +65,24 @@ RSpec.describe AgendaInvitation do
     item.invitations.find_by(user: steve).respond!("accepted")
 
     expect(told).to match_array([owner, stranger, asker])
+  end
+
+  it "doesn't tell whoever asked once they've left the calendar" do
+    asker = create(:user)
+    share = agenda.agenda_shares.create!(user: asker, permission: :editor)
+    item.invite!([steve], by: asker)
+    share.destroy!
+    item.invitations.first.respond!("accepted")
+
+    expect(WebPushNotifications).not_to have_received(:send_to).with(asker, anything, anything)
+  end
+
+  it "names an all-day event's own day to someone in another zone" do
+    zone = ActiveSupport::TimeZone[owner.timezone]
+    item.update!(all_day: true, start_at: zone.local(2027, 1, 6), end_at: zone.local(2027, 1, 7))
+    allow(steve).to receive(:timezone).and_return("America/Los_Angeles")
+
+    expect(AgendaInvitationNotifyWorker.new.send(:when_and_where, item, steve)).to start_with("Wed Jan 6")
   end
 
   it "asks someone who isn't on the calendar, who sees the event and can't change it", :aggregate_failures do

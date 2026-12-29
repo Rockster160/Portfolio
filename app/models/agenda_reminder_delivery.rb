@@ -17,9 +17,11 @@ class AgendaReminderDelivery < ApplicationRecord
   belongs_to :user
 
   # A date of a series is keyed by the series: it has no row of its own until
-  # something writes one, which can happen between the reminder and the start.
+  # something writes one, which can happen between the reminder and the start. One
+  # changed without being moved is still that date.
   def self.key_for(item, ahead)
-    series = item.agenda_schedule_id.present? && !item.detached?
+    in_place = !item.detached? || item.start_at == item.original_start_at
+    series = item.agenda_schedule_id.present? && in_place
     "#{series ? "series-#{item.agenda_schedule_id}" : "item-#{item.id}"}@#{item.start_at.to_i}-#{ahead}"
   end
 

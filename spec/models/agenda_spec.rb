@@ -162,8 +162,11 @@ RSpec.describe Agenda do
             start_at: 2.days.ago, end_at: 2.days.ago + 1.hour)
           _today_task = create(:agenda_item, agenda: agenda, kind: "task",
             start_at: Time.current)
+          _cancelled = create(:agenda_item, agenda: agenda, kind: "task",
+            start_at: 2.days.ago, status: :cancelled, cancelled_at: 1.day.ago)
 
           expect(agenda.carry_over_items.to_a).to eq([overdue_task])
+          expect(user.agenda_carry_over_items.to_a).to eq([overdue_task])
         end
       end
 

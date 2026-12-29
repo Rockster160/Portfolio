@@ -1,7 +1,7 @@
 import { calendarKey, deviceHiddenCalendars, setDeviceHiddenCalendars } from "./device_calendars";
 import { createPeoplePicker } from "./people_picker";
 import { bindReminderField } from "./reminder_field";
-import { seriesWords, whenWords } from "./event_words";
+import { isOnDay, laterDayWords, seriesWords, whenWords } from "./event_words";
 import { clearProblem, formProblem, showProblem } from "./form_check";
 
 (function () {
@@ -359,6 +359,10 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     const numEl = badge.querySelector(".agenda-pending-badge-count");
     if (numEl) numEl.textContent = count > 0 ? ` ${count}` : "";
     badge.classList.toggle("hidden", count === 0);
+    badge.title = window.AgendaPendingWords?.why() || "Waiting to save";
+    document.querySelector(".agenda-signed-out")?.classList.toggle(
+      "hidden", window.AgendaMutationQueue.waitingFor() !== "signed_out",
+    );
   }
 
   function updateDroppedBanner() {
@@ -368,6 +372,9 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     banner.classList.toggle("hidden", list.length === 0);
     const words = banner.querySelector("[data-dropped-words]");
     if (words) words.textContent = droppedWords(list);
+    banner.querySelector(".agenda-error-retry")?.classList.toggle(
+      "hidden", !list.some(window.AgendaMutationQueue.retriable),
+    );
   }
 
   // What didn't save, and why when the server said: "Dinner wasn't saved: …".
@@ -1198,7 +1205,11 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     const endTimeInput   = $(".add-end-time", form);
 
     function syncKind() {
-      $$(".kind-btn", form).forEach((b) => b.classList.toggle("active", b.dataset.kind === activeKind));
+      $$(".kind-btn", form).forEach((b) => {
+        const picked = b.dataset.kind === activeKind;
+        b.classList.toggle("active", picked);
+        b.setAttribute("aria-pressed", String(picked));
+      });
       // End row (date + time) only meaningful for events.
       endRow?.classList.toggle("hidden", activeKind !== "event");
       $(".add-invocation-field", form)?.classList.toggle("hidden", activeKind !== "invocation");
@@ -1567,10 +1578,12 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       // until the server actually disagrees.
       if (!itemId) return;
       const mid = window.AgendaMutationQueue.newMutationId();
-      window.AgendaStore.patchItem({
-        id:           itemId,
-        completed_at: intent ? Math.floor(Date.now() / 1000) : null,
-      });
+      const current = window.AgendaActions.current(itemId);
+      if (current) {
+        window.AgendaStore.patchItem(Object.assign({}, current, {
+          completed_at: intent ? Math.floor(Date.now() / 1000) : null,
+        }));
+      }
       window.AgendaMutationQueue.enqueue({
         client_mutation_id: mid,
         kind:               intent ? "complete" : "uncomplete",
@@ -1583,7 +1596,7 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
           },
         },
         dedup_key: `check:${url}`,
-        target_id: itemId,
+        target_id: current ? String(current.id) : itemId,
       });
       window.AgendaMutationQueue.flush();
     });
@@ -1634,7 +1647,11 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     }
 
     function syncKind() {
-      $$(".kind-btn", form).forEach((b) => b.classList.toggle("active", b.dataset.kind === activeKind));
+      $$(".kind-btn", form).forEach((b) => {
+        const picked = b.dataset.kind === activeKind;
+        b.classList.toggle("active", picked);
+        b.setAttribute("aria-pressed", String(picked));
+      });
       endRow?.classList.toggle("hidden", activeKind !== "event");
       $(".add-invocation-field", form)?.classList.toggle("hidden", activeKind !== "invocation");
       // All-day toggle only applies to events. Hide for non-events but
@@ -2056,8 +2073,12 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       // broadcast from reverting the user's edit until the server
       // catches up (with a fresher updated_at).
       const mid = window.AgendaMutationQueue.newMutationId();
+      // The whole event as it is now, under the id it has now: one date of a repeating event has no
+      // row here to add to, and one just saved has lost the id the form opened with.
+      const existing = window.AgendaActions.current(itemIdRaw);
+      const itemId = String(existing?.id || itemIdRaw);
       const patch = {
-        id:            String(itemIdRaw),
+        id:            itemId,
         name:          payload.agenda_item.name,
         location:      payload.agenda_item.location,
         travel_nav_address: payload.agenda_item.travel_nav_address,
@@ -2074,7 +2095,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       };
       // Reflect into presentation_attrs too so the in-place patcher
       // sees the fresh values on the next render.
-      const existing = window.AgendaStore.getItem(String(itemIdRaw));
       if (patch.status === undefined) delete patch.status;
       if (existing) {
         const pa = Object.assign({}, existing.presentation_attrs || {}, {
@@ -2092,9 +2112,8 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
           "travel-by": patch.travel_by || "car",
           "status": patch.status || existing.presentation_attrs?.status || "confirmed",
         });
-        patch.presentation_attrs = pa;
+        window.AgendaStore.patchItem(Object.assign({}, existing, patch, { presentation_attrs: pa }));
       }
-      window.AgendaStore.patchItem(patch);
 
       payload.agenda_item.client_mutation_id = mid;
       const op = window.AgendaMutationQueue.enqueue({
@@ -2103,8 +2122,8 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
         url:                form.dataset.itemUrl,
         method:             "PATCH",
         body:               payload,
-        target_id:          String(itemIdRaw),
-        dedup_key:          `update:${form.dataset.itemUrl}`,
+        target_id:          itemId,
+        dedup_key:          `update:${itemId}`,
         name:               payload.agenda_item.name,
       });
       // Only the server draws the rest of a series that starts or stops here.
@@ -2401,6 +2420,7 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       const hideByDeclined = isCalSeed && el.classList.contains("declined");
       el.classList.toggle("hidden-by-filter", hideByAgenda || hideBySchedule || hideByItem || hideByPattern || hideByCompleted || hideByTentative || hideByDeclined);
     });
+    window.__agendaCountShownRows?.();
     // Trigger the cal-page layout reflow so lanes reclaim the freed
     // horizontal space LIVE — without this, lanes only widen after the
     // post-modal HTML refresh tick. No-op off cal pages; re-entry guard
@@ -3360,13 +3380,13 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     return li;
   }
 
-  // Their own guest list on an event: contacts or typed names, each marked invited,
+  // Their own guest list on an event: contacts or typed names, each marked no answer,
   // confirmed, tentative or declined. Kept for their reference only - the
   // server never sends any of it to anyone - so every change saves the moment
   // it's made, online, and the row's dataset takes the answer so the next open
   // of the modal shows it.
   const GUEST_STATUSES = [
-    ["invited",   "Invited"],
+    ["invited",   "No answer"],
     ["confirmed", "Confirmed"],
     ["tentative", "Tentative"],
     ["declined",  "Declined"],
@@ -3508,14 +3528,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     }
   }
 
-  function openAddModalForDate(dateStr) {
-    const modal = $("#agenda-add-modal");
-    if (!modal) return;
-    const dateInput = modal.querySelector(".add-date");
-    if (dateInput && dateStr) dateInput.value = dateStr;
-    if (window.showModal) window.showModal("#agenda-add-modal");
-  }
-
   // ---------- follow-up modal ----------
   // Mini month picker shown when the user clicks "Follow up" from the
   // edit modal. Reads ALL items directly from AgendaStore — no HTML
@@ -3545,10 +3557,6 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     function isoDate(d) {
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     }
-    function epochToISO(epoch) {
-      const d = new Date(Number(epoch) * 1000);
-      return isoDate(d);
-    }
     function monthLabelText(monthIso) {
       const [y, m] = monthIso.split("-").map(Number);
       const d = new Date(y, m - 1, 1);
@@ -3575,11 +3583,11 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       const firstOfMonth = new Date(y, m - 1, 1);
       // beginning_of_week(:sunday) — go back to the most recent Sunday.
       const firstVisible = new Date(firstOfMonth);
-      firstVisible.setDate(firstVisible.getDate() - firstVisible.getDay());
+      firstVisible.setDate(firstVisible.getDate() - ((firstVisible.getDay() + 6) % 7));
       // end_of_month → end_of_week(:sunday)
       const lastOfMonth = new Date(y, m, 0);
       const lastVisible = new Date(lastOfMonth);
-      lastVisible.setDate(lastVisible.getDate() + (6 - lastVisible.getDay()));
+      lastVisible.setDate(lastVisible.getDate() + ((7 - lastVisible.getDay()) % 7));
 
       const fromIso = isoDate(firstVisible);
       const toIso   = isoDate(lastVisible);
@@ -3589,22 +3597,27 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
       const hidden = new Set(hiddenCalendarIds().map(String));
       (window.AgendaStore?.itemsForRange?.(fromIso, toIso) || []).forEach((it) => {
         if (!it.start_at || hidden.has(calendarKey(it.agenda_id))) return;
-        const startISO = epochToISO(it.start_at);
-        if (startISO < fromIso || startISO > toIso) return;
-        if (!itemsByDate.has(startISO)) itemsByDate.set(startISO, []);
-        itemsByDate.get(startISO).push({
-          name:        it.name,
-          startAt:     Number(it.start_at),
-          color:       it.color,
-          agendaColor: it.agenda_color,
-          allDay:      !!it.all_day,
-        });
+        const cursor = new Date(`${fromIso}T12:00:00`);
+        for (let date = fromIso; date <= toIso; date = isoDate(cursor)) {
+          if (isOnDay(it, date)) {
+            if (!itemsByDate.has(date)) itemsByDate.set(date, []);
+            itemsByDate.get(date).push({
+              name:        it.name,
+              startAt:     Number(it.start_at),
+              color:       it.color,
+              agendaColor: it.agenda_color,
+              allDay:      !!it.all_day,
+              laterDay:    laterDayWords(it, date),
+            });
+          }
+          cursor.setDate(cursor.getDate() + 1);
+        }
       });
 
       const todayISO = isoDate(new Date());
       const grid = document.createElement("div");
       grid.className = "follow-up-cal-grid";
-      ["S", "M", "T", "W", "T", "F", "S"].forEach((wd) => {
+      ["M", "T", "W", "T", "F", "S", "S"].forEach((wd) => {
         const head = document.createElement("div");
         head.className = "follow-up-cal-weekday";
         head.textContent = wd;
@@ -3692,7 +3705,7 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
         li.style.setProperty("--item-color", it.agendaColor || it.color || "#666");
         const time = document.createElement("span");
         time.className = "follow-up-day-time";
-        time.textContent = it.allDay ? "All day" : fmtTime(it.startAt);
+        time.textContent = it.laterDay || (it.allDay ? "All day" : fmtTime(it.startAt));
         const name = document.createElement("span");
         name.className = "follow-up-day-name";
         name.textContent = it.name || "(no name)";
@@ -3989,6 +4002,9 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
     // mutation queue owns the dropped bucket; we just trigger its clear.
     document.querySelector(".agenda-error-dropped .agenda-error-dismiss")?.addEventListener("click", () => {
       window.AgendaMutationQueue?.dismissDropped();
+    });
+    document.querySelector(".agenda-error-dropped .agenda-error-retry")?.addEventListener("click", () => {
+      window.AgendaMutationQueue?.retryDropped();
     });
     updateDroppedBanner();
     updatePendingBadge();

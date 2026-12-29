@@ -39,6 +39,9 @@ class Arcana::Runes::AgendaSchedule < Arcana::Runes::Base
 
     attrs = params(details)
     return schedule if attrs.empty?
+    # On a calendar they can only see, only metadata, as for a single event.
+    only_metadata = attrs.keys.map(&:to_sym) == [:metadata]
+    return schedule unless only_metadata || schedule.agenda.editable_by?(@casting.user)
 
     merge_metadata!(schedule, attrs)
 

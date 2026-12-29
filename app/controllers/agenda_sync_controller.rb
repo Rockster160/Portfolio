@@ -24,6 +24,7 @@ class AgendaSyncController < ApplicationController
     window_start = (current_user.perceived_today - BOOTSTRAP_PAST_WINDOW).to_date
 
     render json: {
+      user_id:               current_user.id,
       server_ts:             current_server_ts,
       day_key:               current_user.perceived_today.iso8601,
       timezone:              current_user.timezone,
@@ -51,6 +52,7 @@ class AgendaSyncController < ApplicationController
     return render(json: { error: "since required (iso8601)" }, status: :bad_request) if since.blank?
 
     render json: {
+      user_id:   current_user.id,
       server_ts: current_server_ts,
       day_key:   current_user.perceived_today.iso8601,
       timezone:  current_user.timezone,
@@ -78,6 +80,7 @@ class AgendaSyncController < ApplicationController
     end
 
     render json: {
+      user_id:   current_user.id,
       server_ts: current_server_ts,
       day_key:   current_user.perceived_today.iso8601,
       window:    { from: from.iso8601, to: to.iso8601 },

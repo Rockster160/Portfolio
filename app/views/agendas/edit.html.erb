@@ -27,8 +27,9 @@
       </label>
     </div>
 
+    <% theirs = @agenda.user_id == current_user.id %>
     <% household = current_user.chore_household %>
-    <% if can_own && household && !@agenda.managed_externally? %>
+    <% if theirs && household && !@agenda.managed_externally? %>
       <div class="panel-settings panel-gap">
         <label class="panel-setting">
           <span class="panel-setting-text">
@@ -51,7 +52,7 @@
       <a class="panel-nav-row" href="<%= agenda_people_path(@agenda) %>">People</a>
     </nav>
 
-    <% if can_own && !@agenda.managed_externally? %>
+    <% if theirs && !@agenda.managed_externally? %>
       <%= button_to "Delete #{@agenda.name}", agenda_path(@agenda), method: :delete,
         class: "panel-btn panel-btn-danger panel-btn-block panel-gap",
         data:  { confirm: "Delete #{@agenda.name} for everyone on it? This can't be undone." } %>

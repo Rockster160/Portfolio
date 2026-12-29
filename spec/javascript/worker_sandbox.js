@@ -103,9 +103,10 @@ export function request(path, { navigate = false, json = false } = {}) {
 }
 
 // Loads a worker script. `waits` shortens its named timing constants so a
-// test about a hanging connection doesn't hang itself; each must exist.
-export function loadWorker(file, { caches, network, scriptUrl, clients = [], waits = {} }) {
-  let source = readFileSync(new URL(`../../public/${file}`, import.meta.url), "utf8");
+// test about a hanging connection doesn't hang itself; each must exist. `text` is
+// the script itself, for one the server draws rather than a file in public.
+export function loadWorker(file, { caches, network, scriptUrl, text, clients = [], waits = {} }) {
+  let source = text || readFileSync(new URL(`../../public/${file}`, import.meta.url), "utf8");
   for (const [name, ms] of Object.entries(waits)) {
     const pattern = new RegExp(`const ${name} = [0-9_]+;`);
     if (!pattern.test(source)) throw new Error(`${file} has no ${name}`);

@@ -45,29 +45,32 @@
 </div>
 
 <div class="ff">
-  <label>Name</label>
-  <input type="text" class="add-name" placeholder="What is it?" autocomplete="off" required>
+  <label for="<%= mode %>-form-name">Name</label>
+  <input type="text" id="<%= mode %>-form-name" class="add-name" placeholder="What is it?" autocomplete="off" required>
 </div>
 
 <div class="ff add-invocation-field hidden">
-  <label>Invocation expression</label>
-  <input type="text" class="add-invocation-expression" placeholder="goodMorning or scope:key:value" autocomplete="off">
-  <small class="invocation-hint">
+  <% invocation_note = capture do %>
     Invokes an Arcana scope: <code>scope</code> or <code>scope:key:value</code>. Quote segments with spaces.<br>
     Speak a command instead: <code>command:"Remind me to wash dishes"</code>.<br>
     Outer quotes protect colons: <code>command:"Remind me at 9:00am to do X"</code>.<br>
     Inner quotes survive verbatim: <code>command:Remind me to "add water to plants"</code>.
-  </small>
+  <% end %>
+  <div class="ff-head">
+    <label for="<%= mode %>-form-invocation">Invocation expression</label>
+    <%= render "app_devices/info", label: "Invocation expression", text: invocation_note %>
+  </div>
+  <input type="text" id="<%= mode %>-form-invocation" class="add-invocation-expression" placeholder="goodMorning or scope:key:value" autocomplete="off">
 </div>
 
 <div class="ff-pair">
   <div class="ff">
     <label>Kind</label>
-    <div class="kind-toggle">
-      <button type="button" class="kind-btn" data-kind="task">Task</button>
-      <button type="button" class="kind-btn active" data-kind="event">Event</button>
+    <div class="kind-toggle" role="group" aria-label="Kind">
+      <button type="button" class="kind-btn" data-kind="task" aria-pressed="false">Task</button>
+      <button type="button" class="kind-btn active" data-kind="event" aria-pressed="true">Event</button>
       <% if feature?(:invoke) %>
-        <button type="button" class="kind-btn" data-kind="invocation">Invoke</button>
+        <button type="button" class="kind-btn" data-kind="invocation" aria-pressed="false">Invoke</button>
       <% end %>
     </div>
   </div>
@@ -126,17 +129,17 @@
 
 <div class="ff-pair">
   <div class="ff">
-    <label>Location</label>
-    <input type="text" class="add-location" autocomplete="off">
+    <label for="<%= mode %>-form-location">Location</label>
+    <input type="text" id="<%= mode %>-form-location" class="add-location" autocomplete="off">
   </div>
   <% if feature?(:travel) %>
     <div class="ff add-arrive-early-field">
-      <label>Minutes early</label>
-      <input type="number" class="add-arrive-early" min="0" step="1" inputmode="numeric" value="5">
+      <label for="<%= mode %>-form-arrive-early">Minutes early</label>
+      <input type="number" id="<%= mode %>-form-arrive-early" class="add-arrive-early" min="0" step="1" inputmode="numeric" value="5">
     </div>
     <div class="ff add-travel-by-field">
-      <label>Travel by</label>
-      <select class="add-travel-by">
+      <label for="<%= mode %>-form-travel-by">Travel by</label>
+      <select id="<%= mode %>-form-travel-by" class="add-travel-by">
         <% TravelBy::CHOICES.each do |choice| %>
           <option value="<%= choice %>"<%= " selected" if choice == :car %>><%= choice.to_s.titleize %></option>
         <% end %>
@@ -151,9 +154,11 @@
       ("Eyebrow appointment") while the car + travel-time math use a real
       address. Blank = use the location text (unchanged behavior). %>
   <div class="ff add-nav-address-field hidden">
-    <label>Navigate to</label>
-    <input type="text" class="add-nav-address" autocomplete="off"
-           placeholder="Address the car drives to — leave blank to use the location name">
+    <div class="ff-head">
+      <label for="<%= mode %>-form-nav-address">Navigate to</label>
+      <%= render "app_devices/info", label: "Navigate to", text: "The address the car drives to. Left blank, it's the location." %>
+    </div>
+    <input type="text" id="<%= mode %>-form-nav-address" class="add-nav-address" placeholder="Address" autocomplete="off">
   </div>
 <% end %>
 
@@ -163,8 +168,8 @@
 </div>
 
 <div class="ff">
-  <label>Notes</label>
-  <textarea class="add-notes" rows="3"></textarea>
+  <label for="<%= mode %>-form-notes">Notes</label>
+  <textarea id="<%= mode %>-form-notes" class="add-notes" rows="3"></textarea>
 </div>
 
 <% if mode == :edit %>

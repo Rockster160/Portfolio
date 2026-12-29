@@ -74,7 +74,7 @@ class ContactsController < ApplicationController
   def authorize_owner
     return if @contact.user == current_user
 
-    redirect_to @contact, alert: "You cannot make changes to this contact."
+    redirect_to contacts_path, alert: "You cannot make changes to this contact."
   end
 
   def set_contact

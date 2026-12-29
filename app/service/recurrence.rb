@@ -85,9 +85,16 @@ class Recurrence
   # "stop after N" walks the rule to DERIVE the end date, and consulting a
   # bound that doesn't exist yet would cut the walk short.
   def matches_rule?(date)
+    return false if excluded_dates.include?(date.to_date)
+
+    matches_pattern?(date)
+  end
+
+  # The pattern with its deleted dates still in it. "Stop after 10 times" counts these, as Google
+  # does, so deleting one date never adds another at the end.
+  def matches_pattern?(date)
     date = date.to_date
     return false if starts_on.nil? || date < starts_on
-    return false if excluded_dates.include?(date)
 
     case freq
     when :daily    then true
@@ -134,13 +141,20 @@ class Recurrence
     cap  = starts_on + OCCURRENCE_SCAN_CAP
     last = nil
     while date <= cap && remaining.positive?
-      if matches_rule?(date)
+      if matches_pattern?(date)
         last = date
         remaining -= 1
       end
       date += 1
     end
     last
+  end
+
+  # How many times it has come around ahead of `date`, deleted dates included.
+  def count_before(date)
+    return 0 if starts_on.nil?
+
+    (starts_on...date.to_date).count { |day| matches_pattern?(day) }
   end
 
   private

@@ -682,6 +682,108 @@ RSpec.describe GoogleCalendar::Sync do
         expect(later.reload.status).to eq("confirmed")
       end
     end
+
+    describe "a change to how Google holds an event" do
+      let(:zone) { ActiveSupport::TimeZone[user.timezone] }
+      let(:day) { Date.new(2027, 1, 5) }
+
+      around { |example| travel_to(Time.utc(2027, 1, 4, 18)) { example.run } }
+
+      def sync(*events)
+        allow(api).to receive(:list_events).and_return(page(events))
+        described_class.new(agenda.reload).run!
+      end
+
+      def shown(from: day, to: day)
+        agenda.reload.items_for_range(from, to).map { |item| [item.name, item.start_at] }
+      end
+
+      def timed(id: "evt", hour: 9, **attrs)
+        start = zone.local(day.year, day.month, day.day, hour)
+        {
+          id: id, status: "confirmed", summary: "Swim", etag: SecureRandom.hex(4),
+          updated: Time.current.iso8601,
+          start: { dateTime: start.iso8601 }, end: { dateTime: (start + 1.hour).iso8601 },
+          **attrs,
+        }
+      end
+
+      def all_day(**attrs)
+        timed(start: { date: day.iso8601 }, end: { date: (day + 1).iso8601 }, **attrs)
+      end
+
+      def cancelled(original)
+        { id: "evt_1", status: "cancelled", recurringEventId: "evt", originalStartTime: original }
+      end
+
+      it "takes off a date of an all-day series cancelled there" do
+        sync(all_day(recurrence: ["RRULE:FREQ=DAILY"]))
+        sync(cancelled(date: (day + 1).iso8601))
+
+        expect(shown(to: day + 2).map { |_name, at| at.in_time_zone(zone).to_date }).to eq([day, day + 2])
+      end
+
+      it "ends a series split there on the day before the new one starts" do
+        cut = (zone.local(2027, 1, 8) - 1.second).utc.strftime("%Y%m%dT%H%M%SZ")
+        later = zone.local(2027, 1, 8, 9)
+        sync(
+          timed(summary: "Old", recurrence: ["RRULE:FREQ=DAILY;UNTIL=#{cut}"]),
+          timed(
+            id: "evt_R", summary: "New", recurrence: ["RRULE:FREQ=DAILY"],
+            start: { dateTime: later.iso8601 }, end: { dateTime: (later + 1.hour).iso8601 },
+          ),
+        )
+
+        names = shown(from: Date.new(2027, 1, 7), to: Date.new(2027, 1, 8)).map(&:first)
+        expect(names).to eq(["Old", "New"])
+      end
+
+      it "shows an event made to repeat once, on the row it had", :aggregate_failures do
+        sync(timed)
+        row = agenda.agenda_items.sole
+        sync(timed(hour: 11, recurrence: ["RRULE:FREQ=DAILY"]))
+
+        expect(shown).to eq([["Swim", zone.local(2027, 1, 5, 11)]])
+        expect(row.reload.agenda_schedule).to eq(agenda.agenda_schedules.sole)
+      end
+
+      it "leaves one event when a series stops repeating, on the row that date had", :aggregate_failures do
+        sync(timed(recurrence: ["RRULE:FREQ=DAILY"]))
+        row = agenda.agenda_items.find_by!(start_at: zone.local(2027, 1, 5, 9))
+        sync(timed)
+
+        expect(shown(to: day + 1)).to eq([["Swim", zone.local(2027, 1, 5, 9)]])
+        expect(row.reload).to have_attributes(agenda_schedule_id: nil, external_uid: "evt")
+        expect(agenda.agenda_schedules).to be_empty
+      end
+
+      it "draws a date put back into its series from the series", :aggregate_failures do
+        sync(timed(recurrence: ["RRULE:FREQ=DAILY"]))
+        series = agenda.agenda_schedules.sole
+        original = { dateTime: zone.local(2027, 1, 5, 9).iso8601 }
+        one = { id: "evt_1", recurringEventId: "evt", originalStartTime: original }
+        series.add_excluded_date!(day)
+        sync(timed(**one))
+
+        expect(shown).to eq([["Swim", zone.local(2027, 1, 5, 9)]])
+        expect(agenda.agenda_items.detached).to be_empty
+
+        sync(timed(**one, summary: "Dive"))
+        expect(shown.map(&:first)).to eq(["Dive"])
+      end
+
+      it "starts from today where the person is, not in UTC" do
+        travel_to(zone.local(2027, 1, 5, 19))
+        from = nil
+        allow(api).to receive(:list_events) { |*_args, time_min:, **|
+          from = time_min
+          page([])
+        }
+        described_class.new(agenda).run!
+
+        expect(from).to eq(zone.local(2027, 1, 5))
+      end
+    end
   end
 
   # Focused coverage for the audit-followup behaviors:

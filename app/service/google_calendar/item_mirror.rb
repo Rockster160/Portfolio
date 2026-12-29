@@ -6,9 +6,29 @@
 # Google refuses raises `Failed` with a message fit to show the person; the
 # caller leaves the local row alone when it does.
 module GoogleCalendar::ItemMirror
-  class Failed < StandardError; end
+  # Raised while handling Google's own error, which `cause` then holds.
+  class Failed < StandardError
+    # Whether the same write might go through later. One Google turned down, or
+    # that has nowhere to go, never will.
+    def temporary? = ::GoogleCalendar::ItemMirror.temporary?(cause)
+  end
+
+  # Google's 403 is a refusal, except when it says there have been too many.
+  RATE_LIMITED = /rateLimitExceeded/i
+  # What a master event's start and end come from.
+  TIME_COLUMNS = %i[start_time duration_minutes starts_on all_day].freeze
 
   module_function
+
+  # A timeout carries no status.
+  def temporary?(error)
+    return false unless error.is_a?(::RestClient::Exception)
+
+    code = error.http_code.to_i
+    return true if code.zero? || code == 408 || code == 429 || code >= 500
+
+    code == 403 && error.http_body.to_s.match?(RATE_LIMITED)
+  end
 
   # The same advisory lock GoogleCalendar::Sync takes, so a write here can't
   # interleave with a sync of the same calendar. Local calendars need no lock
@@ -53,12 +73,64 @@ module GoogleCalendar::ItemMirror
 
   def insert!(agenda, google_attrs)
     assert_account!(agenda)
-    agenda.google_account.api.insert_event(agenda.external_id, google_attrs)
+    body = ::GoogleCalendar::EventWriter.without_blanks(google_attrs)
+    agenda.google_account.api.insert_event(agenda.external_id, body)
   rescue ::RestClient::Exception => e
     ::Rails.logger.warn(
       "[GoogleCalendar] insert failed agenda=#{agenda.id} #{e.class}: #{e.message}",
     )
     raise Failed, error_message(e, "create the event")
+  end
+
+  # Takes back an event just put on Google, when what was to follow it failed.
+  # Never raises, so the failure being handled is the one that's reported.
+  def series_delete!(agenda, external_uid)
+    return false if external_uid.blank?
+
+    agenda.google_account.api.delete_event(agenda.external_id, external_uid)
+    true
+  rescue ::RestClient::NotFound, ::RestClient::Gone
+    true
+  rescue StandardError => e
+    ::Rails.logger.error(
+      "[GoogleCalendar] undo failed agenda=#{agenda.id} uid=#{external_uid} " \
+      "#{e.class}: #{e.message}",
+    )
+    false
+  end
+
+  # Moves a one-off to another calendar on the same Google account. It keeps its
+  # id there. Google won't move one date of a series, nor across accounts.
+  def move!(item, target)
+    assert_account!(item.agenda)
+    moved = item.agenda.google_account.api.move_event(
+      item.agenda.external_id,
+      item.external_uid,
+      target.external_id,
+    )
+    stamps(moved)
+  rescue ::RestClient::Exception => e
+    ::Rails.logger.warn(
+      "[GoogleCalendar] move failed agenda=#{item.agenda.id} uid=#{item.external_uid} " \
+      "#{e.class}: #{e.message}",
+    )
+    raise Failed, error_message(e, "move the event")
+  end
+
+  # What a row keeps of Google's answer to a write, for the next sync to compare.
+  def stamps(response)
+    return {} unless response.is_a?(::Hash)
+
+    {
+      external_etag:       response[:etag].presence,
+      external_updated_at: (Time.zone.parse(response[:updated].to_s) if response[:updated].present?),
+    }.compact
+  end
+
+  # Puts one date of a Google series back to what the series says. Deleting it
+  # there instead would cancel the date.
+  def restore_occurrence!(item)
+    patch!(item, item.external_uid, ::GoogleCalendar::EventWriter.series_date(item))
   end
 
   # The attributes to write locally for an edit of one row or occurrence,
@@ -73,7 +145,10 @@ module GoogleCalendar::ItemMirror
   # for that date, and keeps it, so the override the next sync brings down
   # lands on this row rather than beside it.
   def occurrence_attrs!(item, attrs)
-    local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(attrs)
+    local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(
+      { all_day: item.all_day? }.merge(attrs.to_h.symbolize_keys),
+      zone: item.user.timezone,
+    )
     if google_attrs.any?
       event_id = item.external_uid.presence || occurrence_id!(item)
       patched  = patch!(item, event_id, google_attrs)
@@ -85,12 +160,7 @@ module GoogleCalendar::ItemMirror
     attrs[:locally_modified_at] = ::Time.current
     # Without Google's own etag the next sync sees a stale one and falls
     # through to the timestamp comparison every time.
-    if patched.is_a?(::Hash)
-      attrs[:external_etag] = patched[:etag] if patched[:etag].present?
-      updated = Time.zone.parse(patched[:updated].to_s) if patched[:updated].present?
-      attrs[:external_updated_at] = updated if updated
-    end
-    attrs
+    attrs.merge(stamps(patched))
   end
 
   def patch!(item, event_id, google_attrs)
@@ -133,6 +203,7 @@ module GoogleCalendar::ItemMirror
     sched = item.agenda_schedule
     return if sched&.external_uid.blank?
 
+    assert_account!(item.agenda)
     instance_id = item.external_uid.presence || instance_id(item, sched)
     raise Failed, "Couldn't find the matching occurrence on Google Calendar." if instance_id.blank?
 
@@ -147,7 +218,7 @@ module GoogleCalendar::ItemMirror
     ::Rails.logger.warn(
       "[GoogleCalendar] occurrence-cancel failed agenda=#{item.agenda.id} #{e.class}: #{e.message}",
     )
-    raise Failed, "Google rejected the occurrence cancellation: #{e.class}."
+    raise Failed, error_message(e, "cancel that date")
   end
 
   def occurrence_id!(item)
@@ -162,9 +233,10 @@ module GoogleCalendar::ItemMirror
   # format varies by event type and source zone, so it isn't built by hand.
   # The window is the occurrence's whole day in the person's zone, and the
   # instance whose `originalStartTime` lands on that date wins, falling back
-  # to the only one the window returned. nil on any error; the caller turns
-  # that into a failure the person can see.
+  # to the only one the window returned. nil when Google has no such series, which
+  # the caller turns into a failure the person can see.
   def instance_id(item, sched)
+    assert_account!(item.agenda)
     user_tz = ::ActiveSupport::TimeZone[item.user.timezone] || ::Time.zone
     date = item.occurrence_date
     window_start = user_tz.local(date.year, date.month, date.day).beginning_of_day
@@ -188,28 +260,25 @@ module GoogleCalendar::ItemMirror
     ::Rails.logger.warn(
       "[GoogleCalendar] instance lookup failed agenda=#{item.agenda.id} #{e.class}: #{e.message}",
     )
+    raise Failed, error_message(e, "find that date") if temporary?(e)
+
     nil
   end
 
   # PATCHes the series' master event with everything that maps from the
   # schedule: summary, location, description, start and end, and the RRULE.
   # The schedule has to be saved first, because the RRULE is serialized from
-  # it.
+  # it, and the times are sent only when that save changed them.
   def series_update!(sched, schedule_attrs)
     return if sched.external_uid.blank?
 
+    assert_account!(sched.agenda)
     body = {}
     body[:summary]     = schedule_attrs[:name]     if schedule_attrs.key?(:name)
     body[:location]    = schedule_attrs[:location] if schedule_attrs.key?(:location)
     body[:description] = schedule_attrs[:notes]    if schedule_attrs.key?(:notes)
-    if schedule_attrs[:start_time].present? && sched.starts_on.present?
-      zone = ::ActiveSupport::TimeZone[sched.user.timezone] || Time.zone
-      hour, min = schedule_attrs[:start_time].to_s.split(":").map(&:to_i)
-      day = sched.starts_on
-      start_at = zone.local(day.year, day.month, day.day, hour || 0, min || 0)
-      minutes  = schedule_attrs[:duration_minutes] || sched.duration_minutes || 60
-      body[:start] = { dateTime: start_at.iso8601 }
-      body[:end]   = { dateTime: (start_at + minutes.minutes).iso8601 }
+    if TIME_COLUMNS.any? { |column| sched.saved_change_to_attribute?(column) }
+      body.merge!(::GoogleCalendar::EventWriter.series_times(sched))
     end
     # A recurrence change that isn't pushed lands locally and is then
     # clobbered by the next sync pull.
@@ -225,13 +294,7 @@ module GoogleCalendar::ItemMirror
       sched.external_uid,
       body,
     )
-    if response.is_a?(::Hash)
-      updated = Time.zone.parse(response[:updated].to_s) if response[:updated].present?
-      sched.update!(
-        external_etag:       response[:etag] || sched.external_etag,
-        external_updated_at: updated || sched.external_updated_at,
-      )
-    end
+    sched.update!(stamps(response))
     response
   rescue ::RestClient::Exception => e
     ::Rails.logger.warn(
@@ -247,6 +310,7 @@ module GoogleCalendar::ItemMirror
     rrule_lines = ::GoogleCalendar::RRule.serialize(sched, until_on: cutoff_date - 1)
     return if rrule_lines.blank?
 
+    assert_account!(sched.agenda)
     sched.agenda.google_account.api.patch_event(
       sched.agenda.external_id,
       sched.external_uid,
@@ -263,6 +327,7 @@ module GoogleCalendar::ItemMirror
   # Most often it is a calendar the account can read but not write.
   def error_message(error, verb)
     code = error.respond_to?(:http_code) ? error.http_code : nil
+    code = 429 if code == 403 && temporary?(error)
     case code
     when 403 then "Google refused to #{verb} — you may not have permission on this calendar."
     when 404 then "Google couldn't find the event — it may have been deleted upstream."

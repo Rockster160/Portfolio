@@ -28,9 +28,19 @@ class AccountClosure
       heir = heir.where.not(user_id: @user.id).where.not(users: { role: :guest }).order(:created_at).first
       next if heir.nil?
 
+      agenda.update!(name: free_name(agenda, heir.user))
       AgendaMembers.new(agenda, by: @user).transfer!(heir)
     }
     @user.agendas.reset
+  end
+
+  # Its own name, numbered when the person taking it over has one called that already: two of
+  # someone's calendars can't share a name.
+  def free_name(agenda, heir)
+    names = [agenda.name] + (2..).lazy.map { |number| "#{agenda.name} #{number}" }.first(50)
+    names.find { |name|
+      [heir.agendas, @user.agendas.where.not(id: agenda.id)].none? { |theirs| theirs.by_param(name).exists? }
+    }
   end
 
   # Something of theirs that other people share, such as a household, holds on

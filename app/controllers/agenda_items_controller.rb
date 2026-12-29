@@ -1,5 +1,8 @@
 class AgendaItemsController < ApplicationController
   include AgendaItemJson
+  include AgendaInvocationGuard
+  include KeepsExcludedDates
+  include AnswersWhenGone
 
   # Raised by any mirror-to-Google helper that fails in a way the user
   # needs to know about (PATCH/INSERT/DELETE rejected, instance not
@@ -13,11 +16,13 @@ class AgendaItemsController < ApplicationController
   before_action :set_item, only: [:update, :destroy]
   before_action :authorize_item_edit!, only: [:update, :destroy]
   before_action :reject_stale_client_mutation!, only: [:update, :destroy]
-  # Leaving an invocation an invocation is fine: a shared agenda can hold one
-  # somebody else made.
-  before_action -> { require_feature!(:invoke) }, only: [:create, :update], if: -> {
-    ::AgendaItem.invocation_kind?(params.dig(:agenda_item, :kind)) && !@item&.invocation?
-  }
+  before_action -> {
+    guard_invocation!(
+      current: @item,
+      target:  resolve_target_agenda(params.dig(:agenda_item, :agenda_id)) || @item&.agenda,
+      changes: [params[:agenda_item], params[:agenda_schedule]],
+    )
+  }, only: [:create, :update]
 
   rescue_from GoogleSyncFailed, with: :render_google_sync_failed
   rescue_from ::Emails::InviteReply::Undeliverable, with: :render_invite_reply_failed
@@ -33,11 +38,8 @@ class AgendaItemsController < ApplicationController
     # makes a concurrent retry safe even if both reach the controller.
     mutation_id = client_mutation_id
     if mutation_id.present?
-      existing = current_user.accessible_agenda_items.find_by(client_mutation_id: mutation_id)
-      if existing
-        render json: agenda_item_json(existing).merge(deduped: true)
-        return
-      end
+      existing = already_saved(mutation_id)
+      return render_already_saved(existing) if existing
     end
 
     if target.managed_externally? && item_params[:kind].to_s != "event"
@@ -60,10 +62,17 @@ class AgendaItemsController < ApplicationController
     )
     base_attrs[:arrive_early_minutes] = 0 if zero_arrive_early
     with_agenda_write_lock(target) {
+      # The same save can have been waiting on the lock ahead of this one.
+      existing = already_saved(mutation_id) if mutation_id.present?
+      next render_already_saved(existing) if existing
+
       if target.managed_externally?
         # Mirror to Google FIRST. If it fails, we never touch the local
         # table — the user sees the error and nothing has diverged.
-        _local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(base_attrs.except(:client_mutation_id))
+        _local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(
+          base_attrs.except(:client_mutation_id),
+          zone: target.user.timezone,
+        )
         response = ::GoogleCalendar::ItemMirror.insert!(target, google_attrs)
         external_attrs = {
           external_uid:        response[:id],
@@ -82,6 +91,11 @@ class AgendaItemsController < ApplicationController
         render json: { errors: @item.errors.full_messages }, status: :unprocessable_entity
       end
     }
+  rescue ActiveRecord::RecordNotUnique
+    existing = already_saved(client_mutation_id)
+    raise if existing.nil?
+
+    render_already_saved(existing)
   end
 
   def update
@@ -119,6 +133,8 @@ class AgendaItemsController < ApplicationController
         make_repeating!(target_agenda)
       elsif stops_repeating? && @item.recurring?
         stop_repeating!(target_agenda)
+      elsif scope == :series && @item.recurring? && earlier_dates_coming?
+        split_from_form!(moved: moved, target: target_agenda)
       elsif scope == :series && @item.recurring?
         apply_series_update!(moved: moved, target: target_agenda)
       elsif scope == :future && @item.recurring?
@@ -171,14 +187,6 @@ class AgendaItemsController < ApplicationController
     }
   end
 
-  # Reattaches a detached one-off back into its parent recurrence: removes
-  # the original date from the schedule's excluded_dates so the phantom
-  # regenerates, then destroys the detached row. Keeps the historical link
-  # (agenda_schedule_id) intact up until destruction.
-  #
-  # For a Google-synced detached row this also deletes the Google override
-  # so the upstream view restores the standard occurrence instead of
-  # keeping the modified one.
   # RSVP to an invite. Two kinds reach this, and only the local half of the
   # work is shared: a Google-synced event patches the connected account's
   # responseStatus upstream (no email blast — `sendUpdates=none`), while an
@@ -225,6 +233,7 @@ class AgendaItemsController < ApplicationController
 
     # `query` drops whatever scope it's called on, so who can see it goes on after.
     scope = AgendaItem.query(q).where(id: current_user.accessible_agenda_items.select(:id))
+    scope = scope.preload(:agenda_schedule, agenda: :user, guests: :contact, invitations: [:user, :invited_by])
     scope = scope.where("start_at < ?", before) if before
     items = scope.order(start_at: :desc).limit(50)
 
@@ -239,26 +248,34 @@ class AgendaItemsController < ApplicationController
     }
   end
 
+  # Puts a date changed on its own back into its series: the series' date is
+  # drawn again and the changed row goes. Google is changed first.
   def restore
     @item = AgendaItem.locate_for_user(params[:id], current_user, editable: true)
     return head :not_found unless @item
     return head :unprocessable_entity unless @item.detached? && @item.agenda_schedule.present?
 
-    schedule = @item.agenda_schedule
-    if @item.original_start_at.present?
-      original_date = @item.original_start_at.in_time_zone(@item.user.timezone).to_date
-      schedule.remove_excluded_date!(original_date)
-    end
-    ::GoogleCalendar::ItemMirror.destroy!(@item) if @item.agenda.managed_externally? && @item.external_uid.present?
-
     owning_agenda = @item.agenda
-    destroyed_id = @item.display_id
-    @item.destroy
-    owning_agenda.broadcast!(destroyed_item_ids: [destroyed_id])
-    head :no_content
+    with_agenda_write_lock(owning_agenda) {
+      restore_on_google! if owning_agenda.managed_externally? && @item.external_uid.present?
+
+      destroyed_id = @item.display_id
+      AgendaOccurrence.reattach!(@item)
+      owning_agenda.broadcast!(destroyed_item_ids: [destroyed_id])
+      head :no_content
+    }
   end
 
   private
+
+  # A date of Google's own series goes back to what the series says. An event of its own there,
+  # standing in for a date of a series kept here, comes off.
+  def restore_on_google!
+    mirror = ::GoogleCalendar::ItemMirror
+    return mirror.restore_occurrence!(@item) if @item.agenda_schedule.external_uid.present?
+
+    mirror.destroy!(@item)
+  end
 
   def parse_search_before(raw)
     return nil if raw.blank?
@@ -372,6 +389,7 @@ class AgendaItemsController < ApplicationController
     # transaction so a failed Google PATCH rolls it back.
     occurrence_date = @item.occurrence_date
     sched = @item.agenda_schedule
+    schedule_attrs = keep_excluded_dates(schedule_attrs, sched)
     ActiveRecord::Base.transaction do
       sched.update!(schedule_attrs)
       sched.regenerate_future!
@@ -429,37 +447,13 @@ class AgendaItemsController < ApplicationController
     owning_agenda  = @item.agenda
     landing_agenda = target || owning_agenda
 
-    # If the dragged row is itself a detached exception of the parent
-    # series, destroy it FIRST so the tail's after_save materialize can
-    # create a fresh row at new_date without colliding. The user's
-    # mental model is "move this event AND every following one" — the
-    # detached row was a temporary deviation that's now subsumed by the
-    # new pattern. (Any name/notes overrides on it are lost; that's an
-    # acceptable trade-off for the common case.)
-    drag_was_detached = @item.detached? && @item.persisted?
-    # Capture display_id BEFORE destroy so the trailing broadcast can
-    # carry it to the FE store. Without this, the AgendaStore (upsert-
-    # only) keeps rendering the stale row at its old slot indefinitely,
-    # making the whole change look like a no-op to the user.
-    @destroyed_item_ids ||= []
-    @destroyed_item_ids << @item.display_id if drag_was_detached
-
-    tail_sched = nil
-    ActiveRecord::Base.transaction do
-      # Not soft-cancelled the way deleting the series is: the rows past the
-      # cutoff weren't completed work, they were placeholders the new tail
-      # schedule is about to re-materialize at the new time. The after_save
-      # materialize prunes them; detached rows are skipped by that scan, so
-      # customized exceptions survive.
-      old_sched.truncate_before!(old_date)
-      @item.destroy! if drag_was_detached
-      tail_sched = build_tail_schedule!(
-        old_sched: old_sched, landing_agenda: landing_agenda,
-        old_date: old_date, new_date: new_date,
-        new_start_at: new_start_at, new_end_at: new_end_at,
-        zone: zone,
-      )
-    end
+    tail_sched = split_series!(
+      old_sched: old_sched,
+      landing:   landing_agenda,
+      from:      old_date,
+      to:        new_date,
+      attrs:     tail_attrs(old_sched, old_date, new_date, new_start_at.in_time_zone(zone), new_end_at),
+    )
 
     @item = resolve_item_after_series_update(tail_sched, new_date)
     if moved
@@ -470,68 +464,134 @@ class AgendaItemsController < ApplicationController
     end
   end
 
-  # Clones the schedule's recurrence rule + descriptive fields onto a new
-  # AgendaSchedule. `starts_on` and `start_time` come from the NEW occurrence
-  # (so a drag to a different day shifts the pattern, not just the time),
-  # and the recurrence rule itself is rewritten so weekly/monthly/yearly/
-  # custom rules track the new anchor weekday or day-of-month. Mirrors
-  # the new master to Google when the landing agenda is externally
-  # managed.
-  def build_tail_schedule!(old_sched:, landing_agenda:, old_date:, new_date:, new_start_at:, new_end_at:, zone:)
-    local_start = new_start_at.in_time_zone(zone)
-    wall_clock = format("%02d:%02d:00", local_start.hour, local_start.min)
-    new_duration_minutes = (((new_end_at.to_i - new_start_at.to_i) / 60).to_i).clamp(1, nil)
-    shifted_recurrence = shift_recurrence(old_sched.recurrence_data, old_date, new_date)
-
-    # Detached rows from the old schedule with start_at past the cutoff
-    # are user-customized exceptions we don't want to lose AND don't want
-    # to render twice. Carry their current calendar dates onto the new
-    # tail's excluded_dates BEFORE save so the after_save
-    # materialize_upcoming! doesn't generate a phantom on top of them.
-    # The reparent itself happens after save (we need tail.id).
-    cutoff_start = old_date.in_time_zone(zone).beginning_of_day
-    detached_rows = old_sched.agenda_items.where(start_at: cutoff_start..).where.not(detached_at: nil).to_a
-    if detached_rows.any?
-      detached_iso = detached_rows.map { |r| r.start_at.in_time_zone(zone).to_date.iso8601 }
-      existing = Array(shifted_recurrence[:excluded_dates]).map(&:to_s)
-      shifted_recurrence[:excluded_dates] = (existing + detached_iso).uniq
-    end
-
-    tail = landing_agenda.agenda_schedules.new(
+  # The old series as it carries on from `new_date`. `starts_on` and `start_time` come from the new
+  # occurrence, so a drag to another day shifts the pattern and not just the time.
+  def tail_attrs(old_sched, old_date, new_date, local_start, new_end_at)
+    {
       name:                  old_sched.name,
       kind:                  old_sched.kind,
       color:                 old_sched.color,
-      duration_minutes:      new_duration_minutes,
+      duration_minutes:      ((new_end_at.to_i - local_start.to_i) / 60).clamp(1, nil),
       all_day:               old_sched.all_day,
       arrive_early_minutes:  old_sched.arrive_early_minutes,
       travel_by:             old_sched.travel_by,
       location:              old_sched.location,
+      travel_nav_address:    old_sched.travel_nav_address,
       notes:                 old_sched.notes,
       invocation_expression: old_sched.invocation_expression,
-      recurrence:            shifted_recurrence,
-      start_time:            wall_clock,
+      recurrence:            shift_recurrence(old_sched.recurrence_data, old_date, new_date),
+      start_time:            format("%02d:%02d:00", local_start.hour, local_start.min),
       starts_on:             new_date,
-    )
-    tail.save!
+      occurrence_count:      times_left(old_sched, old_date),
+      until_on:              old_sched.until_on && [old_sched.until_on, new_date].max,
+    }
+  end
 
-    # Reparent: the detached exception now conceptually belongs to the
-    # new tail series (same logical event, new pattern going forward).
-    # update_all is fine — agenda_schedule_id is the only column changing
-    # and skipping callbacks here avoids re-firing materialize on every
-    # row. (Detached rows on Google calendars stay as exceptions to the
-    # OLD master; we don't push the reparent upstream because Google has
-    # no concept of "swap which master series owns this exception" —
-    # they just appear orphaned from the old series, which is fine since
-    # the local store renders them off the materialized row.)
-    if detached_rows.any?
-      AgendaItem.where(id: detached_rows.map(&:id)).update_all(agenda_schedule_id: tail.id) # rubocop:disable Rails/SkipsModelValidations
+  # "This and following" from the form, on a date with earlier ones still to come: those stay as
+  # they are, and the series carries on from this date with what the form says.
+  def earlier_dates_coming?
+    return false if params[:agenda_schedule].blank?
+
+    schedule = @item.agenda_schedule
+    today = Time.current.in_time_zone(@item.user.timezone).to_date
+    coming = schedule.recurrence_rule.next_on_or_after(today)
+    coming.present? && coming < @item.series_date
+  end
+
+  def split_from_form!(moved:, target:)
+    landing = target || @item.agenda
+    if moved && cross_source_move?(@item.agenda, target)
+      return apply_series_update!(moved: moved, target: target)
     end
 
-    if landing_agenda.managed_externally?
-      mirror_tail_schedule_insert_to_google!(landing_agenda, tail, local_start, new_duration_minutes)
+    owning = @item.agenda
+    old_sched = @item.agenda_schedule
+    from = @item.series_date
+    to = (item_params[:start_at] || @item.start_at).in_time_zone(@item.user.timezone).to_date
+    attrs = explicit_schedule_params.to_h.symbolize_keys.merge(starts_on: to)
+    # The form counts the whole series. Left alone, only the rest of it carries on.
+    if attrs[:occurrence_count].present? && attrs[:occurrence_count].to_i == old_sched.occurrence_count
+      attrs[:occurrence_count] = times_left(old_sched, from)
     end
 
+    tail = split_series!(old_sched: old_sched, landing: landing, from: from, to: to, attrs: attrs)
+    @item = resolve_item_after_series_update(tail, to)
+    Agenda.broadcast_changes!([owning, landing].uniq) if moved
+  end
+
+  def times_left(schedule, from)
+    return if schedule.occurrence_count.blank?
+
+    (schedule.occurrence_count - schedule.recurrence_rule.count_before(from)).clamp(1, nil)
+  end
+
+  # Ends `old_sched` the day before `from` and carries it on as a new series from `to`. What was on
+  # the later dates goes with them: rows already written keep their invites, answers, guests and
+  # reminders, dates deleted from the series stay deleted, and dates changed on their own stay as
+  # they were changed.
+  def split_series!(old_sched:, landing:, from:, to:, attrs:)
+    zone = ::ActiveSupport::TimeZone[old_sched.user.timezone] || Time.zone
+    tail = landing.agenda_schedules.new(attrs)
+    # Where a date of the old series lands in the new one: moved along with this one, or left on
+    # its own day when only one of several weekdays shifted.
+    landing_date = ->(date) {
+      [date + (to - from), date].uniq.find { |day| day >= to && tail.matches?(day) }
+    }
+
+    rows = old_sched.agenda_items.not_cancelled.where(start_at: from.in_time_zone(zone)..).order(:start_at)
+    changed, regular = rows.where.not(id: @item.id).to_a.partition(&:detached?)
+    dates = regular.index_with { |row| landing_date.call(row.occurrence_date) }
+    dates = { @item => to }.merge(dates) if @item.persisted?
+    dates = dates.compact.to_a.uniq(&:last)
+
+    excluded = old_sched.excluded_dates.select { |date| date >= from }.filter_map(&landing_date)
+    excluded -= [to]
+    # A date changed on its own stands in for the one it came from, and has its new day to itself.
+    excluded += changed.flat_map { |row|
+      [row.start_at.in_time_zone(zone).to_date, landing_date.call(row.series_date)].compact
+    }
+    tail.recurrence = tail.recurrence_data.merge(excluded_dates: excluded.uniq.sort.map(&:iso8601)).to_h
+
+    ActiveRecord::Base.transaction do
+      # They go in with the new series, so drawing its dates finds these rows rather than writing
+      # a second one beside each.
+      dates.each { |row, date| tail.agenda_items << carried_row(row, tail, date) }
+      tail.save!
+      AgendaItem.where(id: changed.map(&:id)).update_all( # rubocop:disable Rails/SkipsModelValidations
+        agenda_schedule_id: tail.id,
+        updated_at:         Time.current,
+      )
+      old_sched.reminders.each { |reminder|
+        tail.reminders.create!(user: reminder.user, minutes: reminder.minutes)
+      }
+      end_old_series!(old_sched, tail, landing, from)
+    end
     tail
+  end
+
+  def carried_row(row, tail, date)
+    row.assign_attributes(
+      agenda:              tail.agenda,
+      start_at:            tail.occurrence_start_at(date),
+      end_at:              tail.occurrence_end_at(date),
+      detached_at:         nil,
+      original_start_at:   nil,
+      external_uid:        nil,
+      external_etag:       nil,
+      external_updated_at: nil,
+    )
+    row
+  end
+
+  # Google gets the new series before the old one is ended, so a refusal of either leaves the
+  # series whole.
+  def end_old_series!(old_sched, tail, landing, from)
+    google = landing.managed_externally?
+    mirror_tail_schedule_insert_to_google!(landing, tail) if google
+    old_sched.truncate_before!(from)
+  rescue StandardError
+    ::GoogleCalendar::ItemMirror.series_delete!(landing, tail.external_uid) if google && tail.external_uid.present?
+    raise
   end
 
   # Rewrite the recurrence rule so it tracks the new anchor date. Shifts
@@ -542,8 +602,7 @@ class AgendaItemsController < ApplicationController
   #   * yearly               → starts_on anchors the month+day; no rewrite needed
   #   * custom unit=week     → swap by_day weekday (same as weekly)
   #   * custom unit=month    → same as monthly
-  # excluded_dates are dropped — they referenced occurrences of the OLD
-  # pattern and are meaningless against the new one.
+  # excluded_dates are dropped here: split_series! carries them to the days they land on.
   def shift_recurrence(rule, old_date, new_date)
     rule = (rule || {}).with_indifferent_access
     rule.delete(:excluded_dates)
@@ -582,18 +641,17 @@ class AgendaItemsController < ApplicationController
   # INSERT a new recurring event upstream for the freshly-created tail
   # schedule. Captures the response uid/etag so subsequent edits can route
   # through GoogleCalendar::ItemMirror.
-  def mirror_tail_schedule_insert_to_google!(agenda, sched, local_start, duration_minutes)
+  def mirror_tail_schedule_insert_to_google!(agenda, sched)
     rrule_lines = ::GoogleCalendar::RRule.serialize(sched)
     body = {
       summary:     sched.name,
       location:    sched.location.presence,
       description: sched.notes.presence,
-      start:       { dateTime: local_start.iso8601 },
-      end:         { dateTime: (local_start + duration_minutes.minutes).iso8601 },
+      **::GoogleCalendar::EventWriter.series_times(sched),
     }.compact
     body[:recurrence] = rrule_lines if rrule_lines.present?
 
-    response = agenda.google_account.api.insert_event(agenda.external_id, body)
+    response = ::GoogleCalendar::ItemMirror.insert!(agenda, body)
     return unless response.is_a?(::Hash)
 
     sched.update!(
@@ -601,9 +659,6 @@ class AgendaItemsController < ApplicationController
       external_etag:       response[:etag],
       external_updated_at: response[:updated].present? ? Time.zone.parse(response[:updated].to_s) : ::Time.current,
     )
-  rescue ::RestClient::Exception => e
-    ::Rails.logger.warn("[GoogleCalendar] tail series insert failed agenda=#{agenda.id} #{e.class}: #{e.message}")
-    raise GoogleSyncFailed, ::GoogleCalendar::ItemMirror.error_message(e, "create the new series")
   end
 
   # Series move within the same source kind:
@@ -691,10 +746,64 @@ class AgendaItemsController < ApplicationController
       apply_cross_source_occurrence_move!(target: target)
       return
     end
+    return move_between_google_calendars!(target) if moved && target.managed_externally?
 
     attrs = occurrence_update_attrs
     attrs[:agenda_id] = target.id if moved
     materialize_with(attrs)
+  end
+
+  # Google moves an event between two calendars of one account. A date of a series, or an event
+  # going to another account, is made again there and taken off the first.
+  def move_between_google_calendars!(target)
+    in_series = @item.agenda_schedule&.external_uid.present?
+    same_account = @item.agenda.google_account_id == target.google_account_id
+    return remake_on_google!(target, in_series: in_series) if in_series || !same_account
+
+    attrs = occurrence_update_attrs
+    moved = @item.external_uid.present? ? ::GoogleCalendar::ItemMirror.move!(@item, target) : {}
+    materialize_with(attrs.merge(agenda_id: target.id, **moved))
+  end
+
+  def remake_on_google!(target, in_series:)
+    mirror = ::GoogleCalendar::ItemMirror
+    # The copy would be this account's own event, with none of the answers on it.
+    if @item.attendees.any? { |person| !person["self"] }
+      raise GoogleSyncFailed, "This event has guests on Google, and moving it would drop them."
+    end
+
+    changes = item_params.except(:agenda_id).to_h.symbolize_keys
+    shown = @item.attributes.symbolize_keys.slice(:name, :start_at, :end_at, :all_day, :location, :notes)
+    local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(
+      shown.merge(changes),
+      zone: @item.user.timezone,
+    )
+    schedule = (@item.agenda_schedule if in_series)
+    date = @item.series_date
+    created = mirror.insert!(target, google_attrs)
+    begin
+      in_series ? mirror.cancel_occurrence!(@item) : mirror.destroy!(@item)
+    rescue GoogleSyncFailed
+      mirror.series_delete!(target, created[:id])
+      raise
+    end
+
+    ActiveRecord::Base.transaction do
+      @item.materialize!({}) if @item.phantom?
+      @item.update!(
+        changes.except(:color).merge(local_attrs).merge(
+          agenda_id:           target.id,
+          agenda_schedule_id:  (@item.agenda_schedule_id unless in_series),
+          detached_at:         (@item.detached_at unless in_series),
+          original_start_at:   (@item.original_start_at unless in_series),
+          external_uid:        created[:id],
+          external_etag:       created[:etag],
+          external_updated_at: Time.current,
+          locally_modified_at: nil,
+        ),
+      )
+      schedule&.add_excluded_date!(date)
+    end
   end
 
   def apply_cross_source_occurrence_move!(target:)
@@ -771,7 +880,10 @@ class AgendaItemsController < ApplicationController
       # Google events require an end_at — local tasks may not have one.
       # Default to start_at + 30min so the insert always succeeds.
       attrs_for_google[:end_at] ||= (attrs_for_google[:start_at] + 30.minutes if attrs_for_google[:start_at])
-      _local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(attrs_for_google)
+      _local_attrs, google_attrs = ::GoogleCalendar::EventWriter.translate(
+        attrs_for_google,
+        zone: target.user.timezone,
+      )
       response = ::GoogleCalendar::ItemMirror.insert!(target, google_attrs)
       @item.update!(
         agenda_id:           target.id,
@@ -831,8 +943,10 @@ class AgendaItemsController < ApplicationController
     render json: { errors: ["Calendar is busy syncing right now — please retry in a moment."] }, status: :service_unavailable
   end
 
+  # The app's queue sends a 502 again until it goes through, holding everything behind it.
   def render_google_sync_failed(exception)
-    render json: { errors: [exception.message] }, status: :bad_gateway
+    status = exception.temporary? ? :bad_gateway : :unprocessable_entity
+    render json: { errors: [exception.message] }, status: status
   end
 
   def render_invite_reply_failed(exception)
@@ -870,6 +984,7 @@ class AgendaItemsController < ApplicationController
   def rsvp_self_address
     return @item.invite_details["replying_as"].to_s.downcase unless @item.agenda.managed_externally?
 
+    ::GoogleCalendar::ItemMirror.assert_account!(@item.agenda)
     @item.agenda.google_account.email.to_s.downcase
   end
 
@@ -1068,12 +1183,10 @@ class AgendaItemsController < ApplicationController
     attrs[:invocation_expression] = item_params[:invocation_expression] if item_params.key?(:invocation_expression)
     attrs[:all_day] = item_params[:all_day] if item_params.key?(:all_day)
     # item_params has already coerced start_at / end_at to Time. The
-    # schedule's `start_time` column is a wall-clock time-of-day, so
-    # render in the server-anchored user zone (Denver) — this is the only
-    # spot the server is allowed to pick a display zone, because it has
-    # to materialize a tz-naive HH:MM for the recurrence rule.
+    # schedule's `start_time` column is a wall-clock time-of-day, read back
+    # in the calendar owner's zone whoever is editing, so it's written in it.
     if (s = item_params[:start_at])
-      zone = ::ActiveSupport::TimeZone[current_user.timezone] || ::Time.zone
+      zone = ::ActiveSupport::TimeZone[@item.user.timezone] || ::Time.zone
       attrs[:start_time] = s.in_time_zone(zone).strftime("%H:%M")
       if (e = item_params[:end_at])
         attrs[:duration_minutes] = ((e - s) / 60).to_i
@@ -1092,38 +1205,49 @@ class AgendaItemsController < ApplicationController
     raw.presence
   end
 
-  # X-Client-Mutation-At carries the wall-clock instant (epoch ms) when
-  # the user actually made the change. The JS queue stamps this on
-  # enqueue, so a 2pm offline edit replayed at 2:45pm still arrives with
-  # `client_ts: 2pm`. If we find the row has been touched by another
-  # device since then (another tab, another phone, Google sync),
-  # short-circuit with 409 Conflict + the canonical current row so the
-  # client can prune its stale op + replace its local copy. The JS queue
-  # treats 4xx as permanent and pushes the op into `agendaDroppedOps`
-  # for the dismissable banner — the user sees that something didn't
-  # apply.
+  # X-Client-Mutation-At carries the wall-clock instant (epoch ms) the person made the change, so
+  # one made offline and sent later still says when. If someone has changed the event since, this
+  # answers 409 with the event as it stands and the app tells them theirs didn't go in.
   #
-  # Skipped when the header is missing (browsers that don't set it,
-  # server-side test specs that don't simulate it) so existing flows
-  # keep working.
+  # Skipped without the header, so callers that don't send it keep working.
   def reject_stale_client_mutation!
     raw = request.headers["X-Client-Mutation-At"]
     return if raw.blank?
 
-    client_ms = Integer(raw, 10)
-    server_ms = (@item.updated_at.to_f * 1000).round
-    return if client_ms >= server_ms
-
-    # Phantoms have no persisted updated_at to compare against — fall
-    # through so the materialization can run as a fresh write.
-    return if @item.respond_to?(:phantom?) && @item.phantom?
+    made_at = Time.zone.at(Integer(raw, 10) / 1000.0)
+    # Phantoms have no row to have been changed.
+    return if @item.phantom? || (@item.updated_at.to_f * 1000).round <= Integer(raw, 10)
+    return unless changed_by_someone_since?(made_at)
 
     render json: {
-      errors:  ["Stale write — server has a newer version of this item."],
+      errors:  ["It was changed somewhere else"],
       current: agenda_item_json(@item),
     }, status: :conflict
   rescue ArgumentError
     # Malformed header — ignore silently rather than 500.
     nil
   end
+
+  def already_saved(mutation_id)
+    current_user.accessible_agenda_items.find_by(client_mutation_id: mutation_id)
+  end
+
+  def render_already_saved(item)
+    render json: agenda_item_json(item).merge(deduped: true)
+  end
+
+  # A person's change or Google's. The app's own writes to the row (a notification going out, drive
+  # times, an answer or a guest coming in) move `updated_at` too and are no reason to refuse one.
+  def changed_by_someone_since?(time)
+    # Nothing records what a guest account changes.
+    return true if current_user.guest?
+    return true if @item.external_updated_at.present? && @item.external_updated_at > time
+
+    effects = InteractionEffect.where(target_type: "AgendaItem", target_id: @item.id.to_s)
+    effects = effects.op_updated.where(created_at: time..)
+    effects.pluck(:after).any? { |after| (after.to_h.keys - APP_WRITTEN).any? }
+  end
+
+  APP_WRITTEN = %w[metadata client_mutation_id].freeze
+  private_constant :APP_WRITTEN
 end

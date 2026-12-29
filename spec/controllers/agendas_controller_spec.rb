@@ -153,6 +153,13 @@ RSpec.describe AgendasController, type: :controller do
       expect(body).not_to include("INSIDE WINDOW", "SOLID EVENT", "data-cold-start")
     end
 
+    it "marks the day before as today until 3am, in Month and Week alike" do
+      travel_to(ActiveSupport::TimeZone[user.timezone].local(2026, 7, 16, 1, 15))
+      get :cal_month
+      marked = Nokogiri::HTML(response.body).css(".cal-month-cell.is-today, .cal-week-column.is-today")
+      expect(marked.pluck("data-date")).to eq(["2026-07-15", "2026-07-15"])
+    end
+
     it "renders the management list and the new and edit forms" do
       get :index
       expect(response).to be_successful
@@ -266,7 +273,33 @@ RSpec.describe AgendasController, type: :controller do
     end
   end
 
+  describe "for a co-owner" do
+    let(:shared) { create(:agenda, name: "Ours") }
+
+    before { AgendaShare.create!(agenda: shared, user: user, permission: :owner) }
+
+    it "renames it but can't delete it" do
+      patch :update, params: { id: shared.id, agenda: { name: "Family" } }, format: :json
+      expect(shared.reload.name).to eq("Family")
+      expect { delete :destroy, params: { id: shared.id }, format: :json }.to raise_error(ActionController::RoutingError)
+    end
+
+    it "refuses an editor" do
+      shared.agenda_shares.sole.update!(permission: :editor)
+      patch :update, params: { id: shared.id, agenda: { name: "Family" } }, format: :json
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+
   describe "DELETE #destroy" do
+    it "tells the people on it" do
+      friend = create(:user)
+      AgendaShare.create!(agenda: agenda, user: friend, permission: :viewer)
+      allow(Agenda).to receive(:signal!)
+      delete :destroy, params: { id: agenda.id }, format: :json
+      expect(Agenda).to have_received(:signal!).with(contain_exactly(user.id, friend.id))
+    end
+
     it "removes the agenda" do
       expect { delete :destroy, params: { id: agenda.id } }.to change(Agenda, :count).by(-1)
     end

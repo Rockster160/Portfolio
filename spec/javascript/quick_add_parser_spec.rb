@@ -337,6 +337,11 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
       expect(r[:name]).to eq("doit")
       expect(r[:startsAt]).to eq("2026-06-26 13:30")
     end
+
+    it "is 9am on another day when typed late at night" do
+      expect(by_name[:late_other_day][:startsAt]).to eq("2027-02-01 09:00")
+      expect(by_name[:late_in_4_days][:startsAt]).to eq("2026-06-26 09:00")
+    end
   end
 
   describe "nearest-future ambiguous hour (skip 12am-5am)" do
@@ -473,6 +478,78 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
         ["Check in", "2026-06-23 15:00", 60, nil, nil],
       "Dinner at 123 Main St Friday 6pm" =>
         ["Dinner", "2026-06-26 18:00", 60, nil, "123 Main St"],
+      "Sun Valley trip Friday" =>
+        ["Sun Valley trip", "2026-06-26 10:30", 60, nil, nil],
+      "Sat prep class Tuesday 5pm" =>
+        ["Sat prep class", "2026-06-23 17:00", 60, nil, nil],
+      "Mow lawn Sat 9am, trash Sun" =>
+        ["Mow lawn, trash Sun", "2026-06-27 09:00", 60, nil, nil],
+      "Lunch with April 12:30" =>
+        ["Lunch with April", "2026-06-22 12:30", 60, nil, nil],
+      "Black Friday shopping" =>
+        ["Black Friday shopping", "2026-11-27 10:30", 60, nil, nil],
+      "Good Friday service 7pm" =>
+        ["Good Friday service", "2027-03-26 19:00", 60, nil, nil],
+      "Sunday school 9am" =>
+        ["Sunday school", "2026-06-28 09:00", 60, nil, nil],
+      "Second Saturday brunch" =>
+        ["Second Saturday brunch", "2026-06-27 10:30", 60, nil, nil],
+      "SAT Saturday 8am" =>
+        ["SAT", "2026-06-27 08:00", 60, nil, nil],
+      "Clean gutters second Saturday in October" =>
+        ["Clean gutters", "2026-10-10 10:30", 60, nil, nil],
+      "Vet Wed 24th 2:30" =>
+        ["Vet", "2026-06-24 14:30", 60, nil, nil],
+      "Lunch with Sam 12-1" =>
+        ["Lunch with Sam", "2026-06-22 12:00", 60, nil, nil],
+      "Lunch for 3-4 people" =>
+        ["Lunch for 3-4 people", "2026-06-22 10:30", 60, nil, nil],
+      "Costco run 5ish" =>
+        ["Costco run", "2026-06-22 17:00", 60, nil, nil],
+      "Oil change 8a tomorrow" =>
+        ["Oil change", "2026-06-23 08:00", 60, nil, nil],
+      "Section 8a meeting Friday" =>
+        ["Section 8a meeting", "2026-06-26 10:30", 60, nil, nil],
+      "Doctor Monday 10.30" =>
+        ["Doctor", "2026-06-29 10:30", 60, nil, nil],
+      "Pay $10.30 to Bob Friday" =>
+        ["Pay $10.30 to Bob", "2026-06-26 10:30", 60, nil, nil],
+      "Mammogram 10/15 0900" =>
+        ["Mammogram", "2026-10-15 09:00", 60, nil, nil],
+      "Event 10/15 2030" =>
+        ["Event 2030", "2026-10-15 10:30", 60, nil, nil],
+      "Midnight mass Dec 24" =>
+        ["Midnight mass", "2026-12-25 00:00", 60, nil, nil],
+      "Noon concert Friday" =>
+        ["Noon concert", "2026-06-26 12:00", 60, nil, nil],
+      "Wake up 5:30 tomorrow" =>
+        ["Wake up", "2026-06-23 05:30", 60, nil, nil],
+      "Costco run at 5 tomorrow" =>
+        ["Costco run", "2026-06-23 17:00", 60, nil, nil],
+      "Gym at 5" =>
+        ["Gym", "2026-06-22 17:00", 60, nil, nil],
+      "Back to school night Thursday 6:30" =>
+        ["Back to school night", "2026-06-25 18:30", 60, nil, nil],
+      "School drop off Thursday 8" =>
+        ["School drop off", "2026-06-25 08:00", 60, nil, nil],
+      "Table for 4 at 7 Friday" =>
+        ["Table for 4", "2026-06-26 19:00", 60, nil, nil],
+      "Party tonight 10-1" =>
+        ["Party", "2026-06-22 22:00", 180, nil, nil],
+      "Meeting 10-10:30 tomorrow" =>
+        ["Meeting", "2026-06-23 10:00", 30, nil, nil],
+      "Sleepover Friday 6 to Saturday 10am" =>
+        ["Sleepover", "2026-06-26 18:00", 960, nil, nil],
+      "Conference Oct 5 9am to Oct 7 5pm" =>
+        ["Conference", "2026-10-05 09:00", 3360, nil, nil],
+      "Party Dec 31 9pm to Jan 1 1am" =>
+        ["Party", "2026-12-31 21:00", 240, nil, nil],
+      "Trip Mon-Fri" =>
+        ["Trip", "2026-06-29 00:00", 7200, nil, nil],
+      "Dentist Thursday, Friday off" =>
+        ["Dentist, Friday off", "2026-06-25 10:30", 60, nil, nil],
+      "PT Oct 5 9am for 6 weeks" =>
+        ["PT for 6 weeks", "2026-10-05 09:00", 60, nil, nil],
     }.each do |said, expected|
       it("reads `#{said}`") do
         result = by_name[:"said: #{said}"]
@@ -514,6 +591,24 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
         ["Weekly review", "2026-06-29 09:00", nil, nil, nil],
       "Daily bread pickup tomorrow" =>
         ["Daily bread pickup", "2026-06-23 10:30", nil, nil, nil],
+      "Swim lessons mon-fri 4pm" =>
+        ["Swim lessons", "2026-06-29 16:00", "Every weekday", "2026-07-03", nil],
+      "Swim Mon Wed Fri 4pm for 6 weeks" =>
+        ["Swim", "2026-06-29 16:00", "Every Monday, Wednesday and Friday", "2026-08-09", nil],
+      "Swim MWF 4pm" =>
+        ["Swim", "2026-06-29 16:00", "Every Monday, Wednesday and Friday", "2026-07-03", nil],
+      "Yoga tues thurs 6am" =>
+        ["Yoga", "2026-06-23 06:00", "Every Tuesday and Thursday", "2026-06-25", nil],
+      "Garage sale sat & sun 8-2" =>
+        ["Garage sale", "2026-06-27 08:00", "Every Sunday and Saturday", "2026-06-28", nil],
+      "School play next Friday and Saturday 7pm" =>
+        ["School play", "2026-07-03 19:00", "Every Friday and Saturday", "2026-07-04", nil],
+      "Gym mon-fri 6am until July 24" =>
+        ["Gym", "2026-06-29 06:00", "Every weekday", "2026-07-24", nil],
+      "Piano Tuesday 4 for 6 weeks" =>
+        ["Piano", "2026-06-23 16:00", "Every Tuesday", "2026-08-03", nil],
+      "Sunday school every Sunday 9am" =>
+        ["Sunday school", "2026-06-28 09:00", "Every Sunday", nil, nil],
     }.each do |said, expected|
       it("reads `#{said}`") do
         result = by_name[:"repeats: #{said}"]
@@ -649,5 +744,11 @@ RSpec.describe "AgendaQuickAddParser (JS-side)" do
     it "input with no name (only time) is rejected" do
       expect(by_name[:no_name_only_time]).to eq(ok: false, error: "missing_name")
     end
+  end
+
+  it "ends an all-day trip at midnight when the clocks change during it", :aggregate_failures do
+    trip = by_name[:all_day_across_clock_change]
+    expect(trip).to include(ok: true, name: "Trip", allDay: true)
+    expect(trip.values_at(:startsAt, :endsAt)).to eq(["2026-10-30 00:00", "2026-11-04 00:00"])
   end
 end

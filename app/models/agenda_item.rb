@@ -258,9 +258,11 @@ class AgendaItem < ApplicationRecord
     schedule = agenda.agenda_schedules.find_by(id: schedule_id)
     return nil if schedule.blank?
 
-    real = schedule.agenda_items
-      .where(start_at: agenda.send(:day_range, date))
-      .first
+    # A date moved here from another day is its own event: only the row that belongs to this date
+    # answers for it, wherever that one sits now.
+    day = agenda.send(:day_range, date)
+    rows = schedule.agenda_items.not_cancelled
+    real = rows.find_by(detached_at: nil, start_at: day) || rows.find_by(original_start_at: day)
     return real if real
     return nil unless schedule.matches?(date)
 
@@ -314,6 +316,11 @@ class AgendaItem < ApplicationRecord
 
   def occurrence_date
     start_at.in_time_zone(user.timezone).to_date
+  end
+
+  # The date of the series it stands for, which is not the day it's on once it has been moved.
+  def series_date
+    (original_start_at || start_at).in_time_zone(user.timezone).to_date
   end
 
   # End date of the visible span. For all-day events, Google's `end.date`
@@ -722,7 +729,7 @@ class AgendaItem < ApplicationRecord
   # historical record + audit trail survives. Views filter cancelled
   # rows out via the `not_cancelled` scope.
   def cancel_occurrence!
-    agenda_schedule&.add_excluded_date!(occurrence_date)
+    agenda_schedule&.add_excluded_date!(series_date)
     update!(status: :cancelled, cancelled_at: Time.current)
   end
 
@@ -1118,6 +1125,7 @@ class AgendaItem < ApplicationRecord
     travel_by
     kind
     all_day
+    status
   ].freeze
 
   def reschedule_chore

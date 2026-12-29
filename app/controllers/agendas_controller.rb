@@ -10,7 +10,7 @@ class AgendasController < ApplicationController
   # Renaming/recoloring/destroying an agenda — including a Google-synced
   # one — requires the :owner role. Editors can manage items inside the
   # agenda but can't change its identity.
-  before_action :require_ownership!, only: [:update, :destroy]
+  before_action :require_ownership!, only: [:edit, :update, :destroy]
   # Externally-managed agendas (Google) can be renamed/recolored by the
   # owner — only destroy is gated (you disconnect via /agenda_connection
   # which also stops the watch + cleans up).
@@ -170,7 +170,9 @@ class AgendasController < ApplicationController
   end
 
   def destroy
+    on_it = @agenda.access_users.pluck(:id)
     @agenda.destroy
+    Agenda.signal!(on_it)
     return redirect_to(manage_agenda_path, status: :see_other) if request.format.html?
 
     head :no_content
@@ -263,8 +265,14 @@ class AgendasController < ApplicationController
     }
   end
 
+  # A co-owner can rename and recolor it. Deleting it, or making it the Household one, is for whoever's
+  # calendar it is.
   def set_agenda
     @agenda = current_user.agendas.find_by(id: params[:id]) || current_user.agendas.by_param(params[:id]).first
+    if action_name != "destroy" && !params[:agenda].try(:key?, :household)
+      @agenda ||= current_user.shared_agendas.find_by(id: params[:id])
+      @agenda ||= current_user.shared_agendas.by_param(params[:id]).first
+    end
     raise ActionController::RoutingError, "Not Found" if @agenda.blank?
   end
 

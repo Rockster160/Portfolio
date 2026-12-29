@@ -167,6 +167,7 @@ class AgendaSchedule < ApplicationRecord
       color:                 color,
       check_ink:             AgendaInk.on(display_color),
       all_day:               all_day,
+      timezone:              user.timezone,
       start_time:            start_time&.strftime("%H:%M"),
       duration_minutes:      duration_minutes,
       arrive_early_minutes:  arrive_early_minutes,
@@ -333,10 +334,10 @@ class AgendaSchedule < ApplicationRecord
   # survives; views filter them out through `not_cancelled`.
   def cancel_from!(start_at)
     truncate_before!(start_at.in_time_zone(user.timezone).to_date)
-    agenda_items.where(start_at: start_at..).update_all( # rubocop:disable Rails/SkipsModelValidations
-      status:       AgendaItem.statuses[:cancelled],
-      cancelled_at: Time.current,
-    )
+    # One at a time, so open pages hear of each and whatever was timed from it is called off.
+    agenda_items.not_cancelled.where(start_at: start_at..).find_each { |item|
+      item.update!(status: :cancelled, cancelled_at: Time.current)
+    }
   end
 
   # Back-compat alias. Older callsites (controller + specs) expected a
@@ -361,6 +362,9 @@ class AgendaSchedule < ApplicationRecord
   def occurrence_end_at(date)
     return nil unless event?
     return nil if duration_minutes.blank?
+
+    # Whole days on the calendar, which a clock change makes shorter or longer than 24 hours.
+    return occurrence_start_at(date + (duration_minutes / 1440)) if all_day? && (duration_minutes % 1440).zero?
 
     occurrence_start_at(date) + duration_minutes.minutes
   end
@@ -485,7 +489,7 @@ class AgendaSchedule < ApplicationRecord
   # per occurrence, and callers fan out a single Agenda.broadcast_changes! for
   # both calendars instead.
   def move_items_with_series!
-    agenda_items.where.not(agenda_id: agenda_id).update_all(agenda_id: agenda_id) # rubocop:disable Rails/SkipsModelValidations
+    agenda_items.where.not(agenda_id: agenda_id).update_all(agenda_id: agenda_id, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
   end
 
   def saved_change_affecting_materialization?

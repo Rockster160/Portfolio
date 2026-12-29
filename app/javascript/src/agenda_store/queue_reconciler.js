@@ -1,6 +1,6 @@
 // Wires the mutation queue's drain results back into the AgendaStore.
-// Mirrors the Chores pattern: when a queued op resolves (success or
-// 409), the canonical row in the response gets upserted, which lets
+// Mirrors the Chores pattern: when a queued op resolves, the
+// canonical row in the response gets upserted, which lets
 // upsertItem's `client_mutation_id` reconciliation swap any optimistic
 // `temp:` row for the server's real id. Subscribers re-render via the
 // store notify, and the in-place patcher in `agenda_item_renderer.js`
@@ -8,7 +8,9 @@
 
 (function () {
   if (typeof window === "undefined") return;
-  if (!window.AgendaStore || !window.AgendaMutationQueue) return;
+  // The bundle runs this folder's files in name order, so the store wouldn't be there yet.
+  require("./store");
+  require("./mutation_queue");
 
   // Nothing the server sends replaces an item that still has a change on its way there: that
   // change's own answer does.
@@ -51,6 +53,14 @@
     }));
   }
 
+  // The server's copy of an event a change was refused over, drawn in place of the change.
+  function showCurrent(op, current) {
+    const id = String(op.target_id || "");
+    if (window.AgendaMutationQueue.hasPendingFor(current.id)) return;
+    if (id.startsWith("p-") && id !== String(current.id)) window.AgendaStore.removeItem(id);
+    window.AgendaStore.upsertItem(current, { answer: true });
+  }
+
   window.AgendaMutationQueue.setReconcileHook((op, payload, ctx) => {
     // A create the server refused exists only on this screen. Left there it
     // reads as saved here and is missing everywhere else, so it comes off,
@@ -60,8 +70,11 @@
       if (op.kind === "create-schedule" && op.target_id) window.AgendaStore.removeSchedule(op.target_id);
       // An answer, an invite or a reminder that didn't take goes back to how it was.
       if (op.revert?.item) putBack(op);
+      if (ctx.current?.id) showCurrent(op, ctx.current);
       if (op.revert?.preferences) window.AgendaStore.setPreferences(op.revert.preferences);
-      window.AgendaSync?.scheduleDelta?.();
+      // What was deleted here hasn't changed on the server, so a delta wouldn't bring it back.
+      if (op.kind === "destroy" && !ctx.current?.id) window.AgendaSync?.refresh?.();
+      else window.AgendaSync?.scheduleDelta?.();
       return;
     }
     if (!payload) return;
@@ -75,18 +88,23 @@
     }
     if (payload.preferences) window.AgendaStore.setPreferences(payload.preferences);
 
-    // Most mutation endpoints return the canonical AgendaItem JSON
-    // (sometimes nested under `current` for 409 Conflict). Detect both.
-    const itemPayload = payload.current && typeof payload.current === "object"
-      ? payload.current
-      : payload;
+    // Most mutation endpoints return the canonical AgendaItem JSON.
+    const itemPayload = payload;
 
     // Heuristic: the agenda-item shape carries `presentation_attrs` and
     // an `id`. Anything else (preference broadcasts, RSVP-only ack)
     // skips the upsert and lets the next delta sync handle it.
     if (itemPayload && itemPayload.id && itemPayload.presentation_attrs) {
       const moreWaiting = window.AgendaMutationQueue.hasPendingFor(itemPayload.id);
-      if (!moreWaiting) {
+      if (!moreWaiting && itemPayload.phantom) {
+        // A date with no row of its own is drawn from its series, which the change was to. Kept
+        // as a row it would stay as it is now whatever happens to the series.
+        const drawn = [op.target_id, itemPayload.id].map(String).filter((id) => id.startsWith("p-"));
+        const clear = () => drawn.forEach((id) => {
+          if (!window.AgendaMutationQueue.hasPendingFor(id)) window.AgendaStore.removeItem(id);
+        });
+        Promise.resolve(window.AgendaSync?.runDelta?.()).then(clear, clear);
+      } else if (!moreWaiting) {
         // One date of a repeating event gets a row of its own on its first change.
         if (String(op.target_id || "").startsWith("p-") && String(op.target_id) !== String(itemPayload.id)) {
           window.AgendaStore.removeItem(op.target_id);
@@ -112,13 +130,6 @@
     // may have been retitled in place by `upsertItem`'s reconciliation
     // so we look for BOTH ids defensively.
     clearPendingMarkers(op, itemPayload);
-
-    if (ctx && ctx.conflict) {
-      // 409 already had its canonical row upserted above; nothing extra
-      // to do here. The dropped-banner path is triggered by 4xx in the
-      // queue's flush loop — 409 bypasses that because we accepted the
-      // server's view.
-    }
   });
 
   function clearPendingMarkers(op, itemPayload) {

@@ -23,12 +23,5 @@
     agendas:       @agendas,
     hidden:        @view != :month %>
 
-  <%# Lit when a change was refused by the server, so it can't be retried. agenda.js
-      says which; Dismiss clears the record once it's been read. %>
-  <div class="agenda-error agenda-error-dropped hidden" role="alert">
-    <span data-dropped-words></span>
-    <button type="button" class="agenda-error-dismiss">Dismiss</button>
-  </div>
-
   <%= render "agendas/modals", agendas: @agendas, date: @date %>
 </div>

@@ -132,8 +132,9 @@ body.agenda-app-body {
   padding: 12px 16px calc(80px + env(safe-area-inset-bottom));
 }
 
-// A change the server refused floats over whichever pane is showing.
-.agenda-app > .agenda-error-dropped {
+// A change the server refused, or being signed out, floats over whichever pane is showing.
+.agenda-page > .agenda-error-dropped,
+.agenda-page > .agenda-signed-out {
   position: fixed;
   left: 12px;
   right: 12px;
@@ -153,16 +154,24 @@ body.agenda-app-body {
 
   &.hidden { display: none; }
 
-  .agenda-error-dismiss {
+  .agenda-error-retry,
+  .agenda-error-dismiss,
+  a {
     flex: 0 0 auto;
     margin: 0;
     padding: 6px 12px;
     background: transparent;
     border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 4px;
     box-shadow: none;
     color: inherit;
+    text-decoration: none;
+
+    &.hidden { display: none; }
   }
 }
+
+.agenda-page > .agenda-signed-out { z-index: 39; }
 
 // =================== Condensed sticky toolbar ===================
 // 3-column grid: [title + view-toggle] [< Today >] [filter / add / cog].
@@ -276,6 +285,53 @@ body.agenda-app-body {
   .cal-toolbar .cal-toolbar-toggle { grid-area: toggle;  justify-self: start; }
   .cal-toolbar-actions             { grid-area: actions; justify-self: end;   }
   .cal-toolbar-nav                 { grid-area: nav;     justify-self: end;   }
+}
+
+// The toolbar's buttons are drawn small. On touch each takes taps from the space around it too,
+// up to its neighbor's.
+@media (max-width: 600px), (pointer: coarse) {
+  .cal-toolbar {
+    .cal-toolbar-nav { gap: 12px; }
+    .cal-toolbar-actions { gap: 8px; }
+    .cal-list-btn { margin-right: 0; }
+
+    .date-nav,
+    .cal-list-btn,
+    .cal-today-btn,
+    .cal-toggle-btn,
+    .agenda-page-cog,
+    .agenda-add-btn,
+    .agenda-tool-btn,
+    .agenda-filter-btn,
+    .agenda-invitations-btn,
+    .agenda-search-btn {
+      position: relative;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -4px;
+      }
+    }
+
+    .date-nav::before,
+    .cal-list-btn::before { inset: -6px; }
+    .cal-today-btn::before { inset: -6px 0; }
+    .cal-toggle-btn::before { inset: -6px 0; }
+
+    // Rounded on the ends themselves, as clipping them would clip the taps too.
+    .cal-view-toggle { overflow: visible; }
+    .cal-toggle-btn:first-child { border-radius: 999px 0 0 999px; }
+    .cal-toggle-btn:last-child { border-radius: 0 999px 999px 0; }
+  }
+
+  // The whole heading opens its day.
+  .cal-week-header-day { position: relative; }
+  a.cal-week-header-day-num::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
 }
 
 // Date-nav buttons (prev / today / next) — used inside the condensed
@@ -425,7 +481,7 @@ body.agenda-app-body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  opacity: 0.55;
+  opacity: $agenda-quiet;
   padding: 6px 0;
   text-align: center;
 }
@@ -536,7 +592,12 @@ body.agenda-app-body {
   }
 
   &.other-month {
-    opacity: 0.42;
+    opacity: $agenda-quiet;
+    .cal-month-day-num { font-weight: 400; }
+    .cal-month-cell-month-label,
+    .cal-month-item-time,
+    .cal-month-item-travel,
+    .cal-month-overflow { opacity: 1; }
   }
 
   &.cal-drag-target {
@@ -579,7 +640,6 @@ body.agenda-app-body {
   font-weight: 600;
   letter-spacing: 0.02em;
   margin-right: 4px;
-  opacity: 0.85;
 }
 
 .cal-month-cell-items {
@@ -656,7 +716,7 @@ body.agenda-app-body {
 
   .cal-month-item-time {
     font-variant-numeric: tabular-nums;
-    opacity: 0.7;
+    opacity: $agenda-quiet;
     flex-shrink: 0;
   }
 
@@ -681,7 +741,7 @@ body.agenda-app-body {
     align-items: center;
     gap: 2px;
     font-size: 9px;
-    opacity: 0.65;
+    opacity: $agenda-quiet;
     font-variant-numeric: tabular-nums;
     flex-shrink: 0;
     font-style: italic;
@@ -698,14 +758,13 @@ body.agenda-app-body {
     .cal-month-item-travel-plus {
       margin: 0 2px;
       font-style: normal;
-      opacity: 0.85;
     }
   }
 }
 
 .cal-month-overflow {
   font-size: 10px;
-  opacity: 0.6;
+  opacity: $agenda-quiet;
   padding: 0 4px;
   text-align: left;
   font-weight: 500;
@@ -790,7 +849,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    opacity: 0.65;
+    opacity: $agenda-quiet;
     font-size: 11px;
   }
 
@@ -804,9 +863,18 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     align-items: center;
     justify-content: center;
     border-radius: 50%;
+    color: inherit;
+    text-decoration: none;
   }
 
+  a.cal-week-header-day-num:hover { background: var(--cal-tint-strong); }
+
   &.is-today {
+    a.cal-week-header-day-num,
+    a.cal-week-header-day-num:hover {
+      background: $base-blue;
+      color: #FFF;
+    }
     .cal-week-header-dow {
       color: $base-blue;
       opacity: 1;
@@ -818,10 +886,11 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   }
 
   // Days that spill out of the toolbar-title month (e.g. Aug 1/2 in a
-  // week rendered under a "July 2026" title). Matches the month view's
-  // 42% opacity for consistency.
+  // week rendered under a "July 2026" title), as quiet as in the month view.
   &.other-month {
-    opacity: 0.42;
+    opacity: $agenda-quiet;
+    .cal-week-header-dow { opacity: 1; }
+    .cal-week-header-day-num { font-weight: 400; }
   }
 }
 
@@ -852,7 +921,39 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  opacity: 0.5;
+  opacity: $agenda-quiet;
+}
+
+// An event a filter hides, as a thin line at the left edge of its day.
+.cal-week-hidden-mark {
+  position: absolute;
+  left: 2px;
+  width: 4px;
+  min-width: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 2px !important;
+  background: var(--mark-color, #888) !important;
+  box-shadow: none !important;
+  opacity: 0.55;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.12s ease, left 0.12s ease, width 0.12s ease;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    left: 1px;
+    width: 6px;
+  }
+
+  &.is-all-day {
+    top: 3px;
+    bottom: 3px;
+    left: 1px;
+    z-index: 1;
+  }
 }
 
 .cal-week-allday-cells {
@@ -991,7 +1092,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     transform: translateY(-50%);
     font-size: 9px;
     font-weight: 500;
-    opacity: 0.6;
+    opacity: $agenda-quiet;
     background: transparent;
     white-space: nowrap;
     line-height: 1;
@@ -1039,22 +1140,6 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     width: 8px;
     z-index: 1;
     pointer-events: none;
-  }
-  .cal-week-hidden-mark {
-    position: absolute;
-    left: 2px;
-    width: 4px;
-    border-radius: 2px;
-    background: var(--mark-color, #888);
-    opacity: 0.55;
-    pointer-events: auto;
-    cursor: pointer;
-    transition: opacity 0.12s ease, left 0.12s ease, width 0.12s ease;
-    &:hover {
-      opacity: 1;
-      left: 1px;
-      width: 6px;
-    }
   }
 
   // Right-edge drag-create zone. Always reachable for click-and-drag
@@ -1371,7 +1456,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
     // Toned down — quieter than the title, still legible against the
     // striped band.
     color: var(--ink-tint);
-    opacity: 0.75;
+    opacity: 0.85;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1472,7 +1557,7 @@ $cal-week-px-per-hour: var(--cal-week-px-per-hour, 20px);
   .cal-week-event-time {
     font-size: 7px;
     font-weight: 500;
-    opacity: 0.7;
+    opacity: 0.85;
     line-height: 1.1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -1623,8 +1708,10 @@ body.cal-event-dragging * {
     line-height: 1.3;
     white-space: nowrap;
 
-    &:hover {
+    &:hover,
+    &:focus {
       background: rgba(255, 255, 255, 0.08);
+      outline: none;
     }
 
     &.is-danger {
@@ -1633,7 +1720,7 @@ body.cal-event-dragging * {
   }
 
   .cal-context-menu-hint {
-    opacity: 0.45;
+    opacity: 0.6;
     font-size: 11px;
   }
 
@@ -1845,7 +1932,6 @@ body.cal-event-drag-blocked * {
       font-size: 11px;
       letter-spacing: 0.04em;
       padding: 8px 0 6px;
-      opacity: 0.45;
     }
 
     // Blocks hug their content so several months stack naturally for
@@ -1933,7 +2019,6 @@ body.cal-event-drag-blocked * {
     .cal-month-cell-month-label {
       font-size: 13px;
       font-weight: 600;
-      opacity: 0.85;
       letter-spacing: 0.01em;
       margin: 0;
       line-height: 1;
@@ -2089,7 +2174,7 @@ body.cal-event-drag-blocked * {
     opacity: 1;
     font-size: 9px;
     letter-spacing: 0;
-    color: color-mix(in srgb, currentColor 60%, transparent);
+    color: color-mix(in srgb, currentColor #{$agenda-quiet * 100%}, transparent);
   }
   // A long event's name stays beside the hours for as long as the event is on screen. `clip`
   // because `hidden` would make the chip the scroll area the name sticks to.

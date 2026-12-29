@@ -93,4 +93,39 @@ RSpec.describe Emails::InviteReply do
 
     expect { reply("accepted") }.to raise_error(described_class::Undeliverable, /no address of yours/)
   end
+
+  describe "one date of a series" do
+    let(:series) {
+      agenda.agenda_schedules.create!(
+        name: "Standup", kind: :event, start_time: "09:00", duration_minutes: 15,
+        starts_on: Date.new(2027, 1, 4), recurrence: { freq: :daily }, metadata: item.metadata
+      )
+    }
+
+    def decoded(row)
+      calendar_part(described_class.call(item: row, response: "declined")).decoded
+    end
+
+    it "names the date it's answering for" do
+      row = series.build_phantom(Date.new(2027, 1, 6))
+
+      expect(decoded(row)).to include("RECURRENCE-ID:#{row.start_at.utc.strftime("%Y%m%dT%H%M%SZ")}\n")
+    end
+
+    it "works the date out for a moved one that only kept its key", :aggregate_failures do
+      series
+      item.update!(
+        metadata: item.metadata.merge(
+          "invite" => item.invite_details.merge("uid" => "booking-9f2@calendly.com#2027-01-06"),
+        ),
+      )
+      stamp = series.occurrence_start_at(Date.new(2027, 1, 6)).utc.strftime("%Y%m%dT%H%M%SZ")
+
+      expect(decoded(item)).to include("UID:booking-9f2@calendly.com\n", "RECURRENCE-ID:#{stamp}\n")
+    end
+
+    it "says nothing about a date for an event that isn't one of a series" do
+      expect(decoded(item)).not_to include("RECURRENCE-ID")
+    end
+  end
 end

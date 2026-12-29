@@ -26,6 +26,10 @@ class Emails::CalendarInvite
 
   STAMP = "%Y%m%dT%H%M%S"
 
+  # The length of one that gives neither an end nor a duration, the same as an
+  # event added here without one.
+  DEFAULT_LENGTH = 30.minutes
+
   # iCalendar's PARTSTAT said in Google's words, because that is the vocabulary
   # the agenda, its RSVP buttons and every attendee row already speak. Anything
   # else - DELEGATED, IN-PROCESS - reads as not yet answered, which is what it
@@ -85,7 +89,7 @@ class Emails::CalendarInvite
 
     {
       starts_at:   starts_at,
-      ends_at:     time_of(fields["DTEND"]),
+      ends_at:     time_of(fields["DTEND"]) || (starts_at + length_of(fields["DURATION"])),
       summary:     text_of(fields["SUMMARY"]),
       location:    place_of(fields),
       description: text_of(fields["DESCRIPTION"]),
@@ -164,6 +168,13 @@ class Emails::CalendarInvite
     return nil if zone.nil? || !value.match?(/\A\d{8}T\d{6}\z/)
 
     zone.strptime(value, STAMP)
+  end
+
+  def self.length_of(field)
+    length = ::ActiveSupport::Duration.parse(field.last.strip) if field
+    length&.positive? ? length : DEFAULT_LENGTH
+  rescue ::ActiveSupport::Duration::ISO8601Parser::ParsingError
+    DEFAULT_LENGTH
   end
 
   def self.text_of(field)
