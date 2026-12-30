@@ -2,6 +2,9 @@ Rails.application.routes.draw do
   draw(:renamed)
   use_doorkeeper
 
+  # Answers once the app has booted. A deploy waits on it before sending anyone to a new copy.
+  get "/up" => "rails/health#show", as: :rails_health_check
+
   get "/blockly" => "index#blockly"
   get "/icons" => "index#icons"
   get "/mtg-glossary" => "index#mtg_glossary"

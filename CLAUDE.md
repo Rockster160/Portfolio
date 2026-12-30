@@ -39,6 +39,10 @@ RAILS_ENV=test bundle exec annotaterb models   # Update model annotations
 # Deployment (auto-deploys on master push via GitHub Actions)
 bundle exec cap production deploy
 
+# On the server, `portfolio-puma` (config/server) swaps between two copies on 3142 and 3143,
+# with no gap. Its systemd unit is puma_portfolio@PORT. Changing a file in config/server means
+# installing it there by hand (config/server/setup.sh)
+
 # Familiar iOS app: regenerate the Xcode project from ios/familiar/project.yml
 bin/familiar           # and open it in Xcode, unless Xcode is already running
 bin/familiar build     # and compile for the simulator, printing only errors and warnings
@@ -132,6 +136,12 @@ the primary checkout, the development database is yours and is never migrated. A
 (`Portfolio--<name>`) has its own copy of development (`config/checkout_database.rb`), and
 its session migrates that too, with `bx rails db:migrate`, so the branch can be tried
 straight away. A Feature Builder worktree shares development, so there it stays test only.
+
+**Taking something away takes two deploys.** A deploy migrates while the previous release is
+still serving, and it keeps serving until the new one answers `/up`. So stop using a column or
+table in one deploy (`self.ignored_columns += [...]` for a column), and drop it in the next,
+inside `safety_assured { ... }`. `strong_migrations` stops a drop, rename or type change that
+isn't wrapped (`config/initializers/strong_migrations.rb`). Never wrap one just to get past it.
 
 **Another session's migration.** In a shared checkout, a migration file you didn't write
 may not have been run yet. The spec boot prints a "Not migrated yet" note and runs

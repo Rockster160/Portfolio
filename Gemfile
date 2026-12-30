@@ -64,6 +64,8 @@ gem "ruby-vips", "~> 2.3", require: false
 gem "selenium-webdriver"
 gem "sidekiq-unique-jobs"
 gem "slack-notifier", "2.4.0"
+# Stops a migration the previous release can't run beside.
+gem "strong_migrations", "~> 2.3"
 gem "web-push", "3.1.0"
 gem "with_advisory_lock"
 

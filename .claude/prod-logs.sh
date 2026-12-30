@@ -6,7 +6,7 @@
 #        bash .claude/prod-logs.sh "retracted unbacked.*message=10121"
 #        bash .claude/prod-logs.sh "MacSyncWorker" 50 sidekiq.log
 #        bash .claude/prod-logs.sh "POST /arcana/invoke " 50 "nginx/portfolio.access.log*"
-#        bash .claude/prod-logs.sh "Puma" 50 journal:puma_portfolio_production
+#        bash .claude/prod-logs.sh "Puma" 50 "journal:puma_portfolio@*"
 #
 # PATTERN is an extended regex. LINES is how many of the last matches to show
 # (default 100). FILE (default production.log) is one of:
@@ -35,7 +35,7 @@ else
   [[ "$LINES" =~ ^[0-9]+$ ]] || { echo "LINES must be a number" >&2; exit 1; }
   [[ "$FILE" == *..* ]] && { echo "FILE must not climb out with .." >&2; exit 1; }
   [[ "$FILE" == nginx/* ]] && FILE="/var/log/$FILE"
-  [[ "$FILE" =~ ^(journal:[A-Za-z0-9@._-]+|/var/log/[A-Za-z0-9._*/-]+|[A-Za-z0-9._*-]+)$ ]] ||
+  [[ "$FILE" =~ ^(journal:[A-Za-z0-9@._*-]+|/var/log/[A-Za-z0-9._*/-]+|[A-Za-z0-9._*-]+)$ ]] ||
     { echo "FILE must be a shared/log name, nginx/NAME, a /var/log path or journal:UNIT" >&2; exit 1; }
 fi
 

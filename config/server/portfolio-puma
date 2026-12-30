@@ -1,0 +1,90 @@
+#!/bin/bash
+# Swaps the app to a fresh copy without dropping requests: starts the copy that isn't live,
+# waits for it to answer /up, points nginx at it, then stops the old one.
+#
+#   portfolio-puma deploy   swap to a fresh copy of the current release
+#   portfolio-puma status   which copy is live and which are running
+#
+# If the new copy never answers, it is stopped, the old one keeps serving, and this exits 1.
+# Install at /usr/local/sbin/portfolio-puma, owned by root. `deploy` runs it through sudo, so it
+# takes nothing from the caller but the action.
+set -uo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+PORTS=(3142 3143)
+UPSTREAM=/etc/nginx/conf.d/portfolio_upstream.conf
+LOCK=/run/portfolio-puma.lock
+BOOT_SECONDS=120
+
+say() { echo "portfolio-puma: $*"; }
+
+unit() { echo "puma_portfolio@$1.service"; }
+
+live_port() { grep -oE '127\.0\.0\.1:[0-9]+' "$UPSTREAM" 2>/dev/null | head -1 | cut -d: -f2; }
+
+answers() { curl -fsS -m 5 -o /dev/null "http://127.0.0.1:$1/up" 2>/dev/null; }
+
+write_upstream() {
+  printf '# Written by portfolio-puma.\nupstream portfolio_app {\n  server 127.0.0.1:%s;\n}\n' \
+    "$1" > "$UPSTREAM"
+}
+
+status() {
+  say "live: $(live_port || true)"
+  for port in "${PORTS[@]}"; do
+    say "$port: $(systemctl is-active "$(unit "$port")"), $(systemctl is-enabled "$(unit "$port")")"
+  done
+}
+
+wait_for() {
+  local deadline=$((SECONDS + BOOT_SECONDS))
+  until answers "$1"; do
+    ((SECONDS < deadline)) || return 1
+    sleep 1
+  done
+}
+
+deploy() {
+  exec 9> "$LOCK"
+  flock -w 300 9 || { say "another swap is still running"; return 1; }
+  # A dropped ssh connection must not leave a swap half done.
+  trap '' HUP INT PIPE
+
+  local old new
+  old=$(live_port)
+  new=${PORTS[0]}
+  [[ "$old" == "$new" ]] && new=${PORTS[1]}
+
+  say "starting $new"
+  # Restart rather than start, in case a copy of an earlier release is still up on that port.
+  if ! systemctl restart "$(unit "$new")" || ! wait_for "$new"; then
+    say "$new never answered; ${old:-nothing} is still live"
+    systemctl stop "$(unit "$new")"
+    return 1
+  fi
+
+  write_upstream "$new"
+  if ! nginx -t 2>&1 || ! systemctl reload nginx; then
+    say "nginx refused the switch; ${old:-nothing} is still live"
+    if [[ -n "$old" ]]; then write_upstream "$old"; else rm -f "$UPSTREAM"; fi
+    systemctl stop "$(unit "$new")"
+    return 1
+  fi
+  systemctl enable --quiet "$(unit "$new")"
+  say "$new is live"
+
+  [[ -n "$old" ]] || return 0
+  systemctl disable --quiet "$(unit "$old")"
+  # nginx's old workers can hand over a last few requests while they wind down.
+  sleep 3
+  systemctl stop "$(unit "$old")" || say "$old did not stop cleanly"
+  say "$old stopped"
+}
+
+[[ $EUID -eq 0 ]] || { say "must run as root"; exit 1; }
+
+case "${1:-}" in
+  deploy) deploy ;;
+  status) status ;;
+  *) echo "usage: portfolio-puma deploy|status" >&2; exit 2 ;;
+esac

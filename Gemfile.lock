@@ -557,6 +557,8 @@ GEM
       net-sftp (>= 2.1.2)
       net-ssh (>= 2.8.0)
       ostruct
+    strong_migrations (2.5.2)
+      activerecord (>= 7.1)
     strscan (3.1.8)
     thor (1.5.0)
     tilt (2.6.0)
@@ -686,6 +688,7 @@ DEPENDENCIES
   spring-commands-rspec (= 1.0.4)
   sprockets (~> 3.0)
   sprockets-rails (= 3.4.2)
+  strong_migrations (~> 2.3)
   timecop (= 0.9.5)
   touchpunch-rails (= 1.0.3)
   twilio-ruby (~> 7.14)

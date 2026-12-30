@@ -10,7 +10,7 @@ Group=deploy
 WorkingDirectory=/home/deploy/apps/portfolio/current
 
 # Ubuntu 24.04 ships no /usr/bin/ruby, so the interpreter comes from deploy's
-# rbenv. The version is pinned the same way puma_portfolio_production.service
+# rbenv. The version is pinned the same way puma_portfolio@.service
 # pins it; a Ruby upgrade has to touch both. Called directly rather than via
 # `rbenv exec` because the bridge is stdlib-only — no gems, no bundler.
 ExecStart=/home/deploy/.rbenv/versions/3.2.2/bin/ruby bin/tesla_telemetry_bridge.rb

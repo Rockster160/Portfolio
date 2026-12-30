@@ -27,7 +27,7 @@ require "action_cable/subscription_adapter/redis"
 #
 # This recovers on the next subscribe. A process where the listener died and nothing
 # new ever subscribes stays dead, so it is not a substitute for the systemd coupling
-# in puma_portfolio_production.service.d/20-redis-coupling.conf.
+# in config/server/puma_portfolio@.service.
 module ActionCableListenerRespawn
   private
 

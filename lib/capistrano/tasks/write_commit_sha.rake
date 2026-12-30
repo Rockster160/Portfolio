@@ -17,4 +17,5 @@ namespace :deploy do
   end
 end
 
-after "deploy:published", "deploy:write_commit_sha"
+# The app reads both files once, as it boots, so they are in place before anything restarts.
+before "deploy:publishing", "deploy:write_commit_sha"

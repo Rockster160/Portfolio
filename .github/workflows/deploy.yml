@@ -1,8 +1,7 @@
-# sudo nano /etc/systemd/system/puma_portfolio_production.service
-# sudo systemctl daemon-reload && sudo /bin/systemctl restart puma_portfolio_production
-# sudo /bin/systemctl start puma_portfolio_production
-# journalctl -r -u puma_portfolio_production.service
-# systemctl status puma_portfolio_production.service
+# The app's service, nginx pieces and swap script live in config/server
+# sudo portfolio-puma status
+# sudo portfolio-puma deploy   (swap to a fresh copy of the current release, no gap)
+# journalctl -r -u 'puma_portfolio@*'
 # check syntax error with `sc`
 # (local) bundle exec cap production deploy
 

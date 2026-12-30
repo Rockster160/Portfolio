@@ -1,0 +1,29 @@
+# One copy of the app per port: puma_portfolio@3142 and puma_portfolio@3143. Only one is live
+# at a time, and `portfolio-puma` (beside this file) starts, switches and stops them.
+# Install at /etc/systemd/system/puma_portfolio@.service
+[Unit]
+Description=Portfolio Puma on port %i
+After=network.target redis-server.service
+# ActionCable's Redis listener does not survive a redis-server restart, so one restarts the
+# running copy too. A copy that isn't running stays stopped.
+PartOf=redis-server.service
+# The app must not run on a server that isn't the live one.
+ConditionPathExists=/etc/portfolio-live
+
+[Service]
+User=deploy
+Group=deploy
+Type=simple
+WorkingDirectory=/home/deploy/apps/portfolio/current
+Environment=RAILS_ENV=production
+Environment=PORT=%i
+Environment=PIDFILE=/home/deploy/apps/portfolio/shared/tmp/pids/puma-%i.pid
+ExecStart=/bin/bash -lc 'LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2 MALLOC_CONF=background_thread:true RBENV_ROOT=/home/deploy/.rbenv RBENV_VERSION=3.2.2 /home/deploy/.rbenv/bin/rbenv exec bundle exec puma -C /home/deploy/apps/portfolio/current/config/puma.rb'
+Restart=always
+RestartSec=5
+KillMode=process
+# How long a copy being replaced gets to finish the requests it already has.
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target
