@@ -1744,6 +1744,27 @@ RSpec.describe Familiar::Oracle::Turn do
       }
     end
 
+    it "sends a question about how the printer or a print looks to the camera", :aggregate_failures do
+      Spell.create!(
+        user:             user,
+        name:             "Camera Snapshot",
+        attunement:       "sigil(camera:String)",
+        code:             "// noop",
+        enabled:          true,
+        familiar_enabled: true,
+      )
+      looks = ->(text) {
+        described_class.new(user_says(text), client: FakeFamiliarClient.new([])).send(:camera_look_unanswered?)
+      }
+
+      expect(looks.call("How\u2019s the printer looking?")).to be(true)
+      expect(looks.call("how's my print looking")).to be(true)
+      expect(looks.call("how does the print bed look?")).to be(true)
+      expect(looks.call("how's the print queue looking?")).to be(false)
+      expect(looks.call("how's the garage door looking?")).to be(false)
+      expect(looks.call("how hot is the printer?")).to be(false)
+    end
+
     # Still a lookup about a camera, not a request to watch for one later.
     it "steps aside for a forward-looking lookout" do
       asked = "let me know the next time somebody comes to the back yard"

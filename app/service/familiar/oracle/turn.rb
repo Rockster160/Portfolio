@@ -3421,11 +3421,24 @@ module Familiar
         )
       /xi
 
+      # "How's the printer looking?" asks how it LOOKS, and the printer's status
+      # only says what it reports. With no verb of seeing in it, neither regex
+      # above fired, and whether the camera got used was left to the model's
+      # own pick. Only nouns a camera points at: a bare `door` here would send
+      # "how's the garage door looking" after a picture of a door that has no
+      # camera, and `print queue` is a list.
+      CAMERA_HOW_LOOKS_RX = /
+        (?=.*\b(?:printer|print\s*bed|print(?!\s*queue)|back\s*yard|drive\s*way|porch
+                 |front\s+door|door\s*step)\b)
+        \bhow\b.*\blook(?:s|ing)?\b
+      /xi
+
       def camera_look_unanswered?
         return false if self_initiated?
 
         body = @inbound.body.to_s
-        return false unless body.match?(CAMERA_LOOK_RX) || body.match?(CAMERA_SCENE_RX)
+        seeing = [CAMERA_LOOK_RX, CAMERA_SCENE_RX, CAMERA_HOW_LOOKS_RX]
+        return false unless seeing.any? { |rx| body.match?(rx) }
         return false if body.match?(CAMERA_WATCH_RX)
 
         camera_sigils.any?

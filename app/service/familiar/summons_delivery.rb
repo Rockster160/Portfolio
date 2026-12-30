@@ -88,7 +88,7 @@ module Familiar
     # Their answer goes into this copy's form, so it reads as what was decided
     # rather than as a question nobody needed.
     def answered_elsewhere!(summons, by:, values:)
-      receipt = "Answered by #{by.username} ✓"
+      receipt = "Answered by #{summons.user.name_for(by)} ✓"
       open_forms(summons.user, summons.id).each { |action|
         Familiar::FormAction.settle!(action, receipt: receipt, values: values)
         take_back!(summons.user, action)

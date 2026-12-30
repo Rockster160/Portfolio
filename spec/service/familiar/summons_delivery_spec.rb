@@ -264,6 +264,18 @@ RSpec.describe Familiar::SummonsDelivery do
     end
   end
 
+  describe ".answered_elsewhere!" do
+    it "names the person who answered the way this person knows them, not by username" do
+      answerer = create(:user, username: "Alchemibluum")
+      user.contacts.create!(name: "Chelsea", nickname: "Chels", friend_id: answerer.id)
+      action = described_class.post!(user, summons)
+
+      described_class.answered_elsewhere!(summons, by: answerer, values: { "Who did it?" => "Eve" })
+
+      expect(action.message.reload.metadata.dig("form", "receipt")).to eq("Answered by Chels ✓")
+    end
+  end
+
   # A destroy from a script or console invokes nothing, and the
   # form must not be left pointing at a summons that no longer exists.
   describe "a summons that is deleted rather than answered" do
