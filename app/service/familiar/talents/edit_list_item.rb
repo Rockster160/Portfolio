@@ -33,7 +33,13 @@ Familiar::Talents.register(
 
     # Same resolution as add_list_item: a placement lands in a real section
     # when one matches, and `category` doubling as a placement still works.
-    match = item.list.sections.where_soft_name(section || category).first if section || category
+    match = (
+      if section
+        item.list.sections.spoken(section)
+      elsif category
+        item.list.sections.where_soft_name(category).first
+      end
+    )
     if match
       resolved[:section_id]   = match.id
       resolved[:section_name] = match.name
@@ -74,5 +80,16 @@ Familiar::Talents.register(
     item.update!(attrs) unless attrs.empty?
     { list_item_id: item.id }
   },
-  receipt:     ->(_result, _ctx) { "Updated list item ✓" },
+  # A pending row says which list it's on, linked, so the list is one tap away
+  # before deciding. Nothing once it's done: the receipt links it then.
+  hint:        ->(payload, _ctx) {
+    item = ListItem.with_deleted.find_by(id: payload[:list_item_id])
+    { tap: "On #{Familiar::ListLink.markdown(item.list)}" } if item&.list
+  },
+  receipt:     ->(result, _ctx) {
+    item = ListItem.with_deleted.find_by(id: result[:list_item_id])
+    next "Updated list item ✓" unless item&.list
+
+    "Updated #{item.name} on #{Familiar::ListLink.markdown(item.list)} ✓"
+  },
 )

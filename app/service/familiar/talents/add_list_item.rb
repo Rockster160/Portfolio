@@ -46,7 +46,15 @@ Familiar::Talents.register(
     # Sections are the real structure, so a placement lands in one whenever it
     # can. `category` carrying the placement is the older shape and still works:
     # if what they passed names a real section, that IS the section they meant.
-    match = list.sections.where_soft_name(section || category).first if section || category
+    # Only a named section is matched loosely, since a category is the person's
+    # own label and may only share a word with a section.
+    match = (
+      if section
+        list.sections.spoken(section)
+      elsif category
+        list.sections.where_soft_name(category).first
+      end
+    )
     if match
       resolved[:section_id]   = match.id
       resolved[:section_name] = match.name
@@ -99,6 +107,7 @@ Familiar::Talents.register(
 
     {
       list_item_id: item&.id,
+      list_id:      list.id,
       item_name:    payload[:item],
       list_name:    list.name,
       section_name: payload[:section_name],
@@ -108,6 +117,8 @@ Familiar::Talents.register(
   receipt:     ->(result, _ctx) {
     where = result[:section_name].presence ? " under #{result[:section_name]}" : ""
     tag   = result[:category].presence ? " (#{result[:category]})" : ""
-    "Added #{result[:item_name]} to #{result[:list_name]}#{where}#{tag} ✓"
+    list  = (List.find_by(id: result[:list_id]) if result[:list_id].present?)
+    named = list ? Familiar::ListLink.markdown(list) : result[:list_name]
+    "Added #{result[:item_name]} to #{named}#{where}#{tag} ✓"
   },
 )

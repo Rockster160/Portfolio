@@ -28,6 +28,30 @@ class Section < ApplicationRecord
     )
   }
 
+  # The section a placement said out loud means: the one with that exact name,
+  # else the one whose every word was said, so "high priority" is the High
+  # section. When several fit, the one accounting for the most words wins, so
+  # "very high priority" is Very High rather than High; a tie is no match.
+  def self.spoken(name)
+    exact = where_soft_name(name).first
+    return exact if exact
+
+    said = soft_words(name)
+    return if said.empty?
+
+    fits = all.to_a.filter_map { |section|
+      words = soft_words(section.name)
+      [section, words.size] if words.any? && (words - said).empty?
+    }
+    most = fits.map(&:last).max
+    best = fits.select { |_section, size| size == most }
+    best.one? ? best.first.first : nil
+  end
+
+  def self.soft_words(name)
+    name.to_s.gsub(/[^\w\s\d]/, "").downcase.split
+  end
+
   before_save :set_sort_order
   after_commit :broadcast_commit
 

@@ -92,6 +92,55 @@ RSpec.describe "Familiar list item talents" do
     end
   end
 
+  describe "a section named with extra words" do
+    let!(:list)      { create(:list, user: user, name: "Go") }
+    let!(:very_high) { create(:section, list: list, name: "Very High") }
+    let!(:high)      { create(:section, list: list, name: "High") }
+
+    it "moves the item into the section whose every word was said" do
+      item = list.list_items.create!(name: "Roll of Food")
+      res  = run(:edit_list_item, { list: "Go", item: "Roll of Food", section: "High priority" })
+
+      res[:talent][:execute].call(res[:merged], ctx)
+      expect(item.reload.section_id).to eq(high.id)
+      expect(item.category).to be_nil
+    end
+
+    it "takes the section matching the most words" do
+      res = run(:add_list_item, { list: "Go", item: "Tape", section: "very high priority" })
+
+      expect(res[:merged][:section_id]).to eq(very_high.id)
+    end
+
+    it "never files a category label into a section sharing one of its words" do
+      res = run(:add_list_item, { list: "Go", item: "Tape", category: "High shelf stuff" })
+
+      expect(res[:merged]).not_to have_key(:section_id)
+      expect(res[:merged][:category]).to eq("High shelf stuff")
+    end
+  end
+
+  describe "the list on a row" do
+    let!(:list) { create(:list, user: user, name: "Go") }
+    let(:link)  { "[Go](#{Familiar::AppPages.url_for("/lists/#{list.id}")})" }
+
+    it "links the list in an added item's receipt" do
+      res    = run(:add_list_item, { list: "Go", item: "Tape" })
+      result = res[:talent][:execute].call(res[:merged], ctx)
+
+      expect(res[:talent][:receipt].call(result, ctx)).to eq("Added Tape to #{link} ✓")
+    end
+
+    it "links the list on a pending edit and in its receipt" do
+      list.list_items.create!(name: "Tape")
+      res = run(:edit_list_item, { list: "Go", item: "Tape", important: "true" })
+
+      expect(res[:talent][:hint].call(res[:merged], ctx)).to eq({ tap: "On #{link}" })
+      result = res[:talent][:execute].call(res[:merged], ctx)
+      expect(res[:talent][:receipt].call(result, ctx)).to eq("Updated Tape on #{link} ✓")
+    end
+  end
+
   # Familiar::ListItemName tidies the spoken name before anything is drawn.
   describe "the name it files" do
     it "puts the tidied name on the row, the checkbox, and the record" do

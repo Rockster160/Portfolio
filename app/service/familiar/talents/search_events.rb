@@ -20,6 +20,10 @@ Familiar::Talents.register(
     (`name::PrintFailed -notes:vase`). It's already scoped to this person, so
     there's no user filter and you never need one.
 
+    Details logged with an event are keys on its data, listed after the time on
+    each row. Bare words never reach them; `data:<key>:<word>` matches a word in
+    one, and `total` counts every match.
+
     `days` bounds how far back (default 14) - raise it, or put a `timestamp`
     bound in the query, for anything older.
 

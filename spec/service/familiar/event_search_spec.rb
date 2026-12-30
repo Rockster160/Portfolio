@@ -32,6 +32,17 @@ RSpec.describe Familiar::EventSearch do
         expect(found[:events]).to contain_exactly(exact)
       end
 
+      it "counts the events whose logged details carry a word" do
+        won = event!("Game", notes: "Yro")
+        won.update!(data: { winners: ["Whit"], players: { "Whit" => 9, "Al" => 3 } })
+        lost = event!("Game", notes: "Catan")
+        lost.update!(data: { winners: ["Al"], players: { "Whit" => 2, "Al" => 8 } })
+
+        found = described_class.call(user: user, query: "name::Game data:winners:Whit")
+        expect(found[:events]).to contain_exactly(won)
+        expect(found[:total]).to eq(1)
+      end
+
       it "honours negation and combines terms" do
         kept = event!("PrintFinish", notes: "phone holder")
         event!("PrintFinish", notes: "vase")
@@ -188,6 +199,13 @@ RSpec.describe Familiar::EventSearch do
         event.update!(data: { Items: { "Salmon" => 300, "Rice Pilaf ⅓" => 250 }, Calories: 550 })
 
         expect(described_class.data_phrase(event)).to eq("Items: (Salmon 300, Rice Pilaf ⅓ 250), Calories 550")
+      end
+
+      it "shows a few logged words as a list after their key" do
+        event = event!("Game", notes: "Yro")
+        event.update!(data: { winners: ["Whit", "Alex"], players: { "Whit" => 40, "Alex" => 40 } })
+
+        expect(described_class.data_phrase(event)).to eq("winners: Whit, Alex, players: (Whit 40, Alex 40)")
       end
     end
   end

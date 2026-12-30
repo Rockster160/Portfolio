@@ -60,6 +60,7 @@ RSpec.describe GamePlay do
       expect(event.data["players"]).to eq({ "Rocco" => 55, "Chelsea" => 42 })
       expect(event.data["duration"]).to eq("90")
       expect(event.data["play_id"]).to eq(play.id)
+      expect(event.data["winners"]).to eq(["Rocco"])
     end
 
     it "writes a teams breakdown with nil player scores and computes a team winner" do

@@ -160,6 +160,7 @@ module Familiar
       data.filter_map { |key, value|
         parts = breakdown(value)
         next "#{key}: #{parts}" if parts
+        next "#{key}: #{value.join(", ")}" if short_words?(value)
         next if value.is_a?(Hash) || value.is_a?(Array)
         next if value.to_s.strip.blank? || value.to_s.length > DATA_VALUE_MAX
 
@@ -178,6 +179,14 @@ module Familiar
       return unless value.values.all? { |amount| amount.is_a?(Integer) || amount.to_s.match?(/\A\d+\z/) }
 
       "(#{value.map { |item, amount| "#{item} #{amount}" }.join(", ")})"
+    end
+
+    # A few short words, like a game's winners or a shower's actions, read as
+    # a list after their key.
+    def short_words?(value)
+      return false unless value.is_a?(Array) && value.any? && value.length <= BREAKDOWN_MAX
+
+      value.all? { |word| word.is_a?(String) && word.present? && word.length <= DATA_VALUE_MAX }
     end
 
     def when_phrase(time, user)

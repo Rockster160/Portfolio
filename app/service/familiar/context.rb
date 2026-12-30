@@ -1193,15 +1193,38 @@ module Familiar
       end
 
       def list_items(user)
+        hearths = hearth_priorities(user)
         user.ordered_lists.includes(:sections).map { |list|
           entry = { id: list.id, name: list.name }
           section_names = list.sections.map(&:name).compact_blank
           entry[:sections] = section_names if section_names.any?
+          entry[:on_hearth] = hearths[list.id] if hearths[list.id]
           entry
         }
       rescue StandardError => e
         Familiar::Errors.report(section: "context.lists", exception: e, user: user)
         []
+      end
+
+      # Per list shown on a hearth, its pet and which sections (or /patterns/ on
+      # the item name) make an item very high or high there: Familiar::HearthList
+      # has the pet say the newest high item and shout the newest very high one.
+      # A priority on such a list is a section to move the item into, never the
+      # item's important flag, which no hearth reads.
+      def hearth_priorities(user)
+        Conversation.accessible_hearths_for(user).to_a.each_with_object({}) { |hearth, by_list|
+          config = Familiar::HearthList.settings(hearth)
+          next if config[:list_id].nil?
+
+          (by_list[config[:list_id]] ||= []) << {
+            pet:       hearth.familiar_name,
+            very_high: config[:very_high],
+            high:      config[:high],
+          }.compact_blank
+        }
+      rescue StandardError => e
+        Familiar::Errors.report(section: "context.lists", exception: e, user: user)
+        {}
       end
 
       # Each Stock and Meals page by name, so a pantry or a food page is recognized when it's

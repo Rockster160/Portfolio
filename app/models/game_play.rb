@@ -186,6 +186,9 @@ class GamePlay < ApplicationRecord
     else
       data[:players] = final_scores
     end
+    # Who won rides on the event too, so a search of the log can count a
+    # player's wins without the play behind it.
+    data[:winners] = winner_names if finished? && winner_names.present?
     data[:duration] = duration.to_s if duration.present?
     data[:rounds] = rounds if rounds.present?
     data[:setup_duration] = setup_minutes.to_s if setup_minutes.present?

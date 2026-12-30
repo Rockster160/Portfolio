@@ -89,12 +89,16 @@ class GlobalSearch
   end
 
   # Events are a log, so one name comes back once with how often and how
-  # recently it was logged, rather than as a page of identical rows.
+  # recently it was logged, rather than as a page of identical rows. The notes
+  # and the details logged with each one are searched as well as the name, so a
+  # person who only appears in a game's scores still turns up its Game events,
+  # counted by how many mention them.
   def events
     scope = ActionEvent.where(user_id: @user.id).group(:name)
     scope = scope.select("action_events.name, MAX(action_events.id) AS id, COUNT(*) AS logged, MAX(timestamp) AS last_at")
     zone = ActiveSupport::TimeZone[@user.timezone.to_s] || Time.zone
-    named(scope, "action_events.name").map { |event|
+    columns = ["action_events.name", "action_events.notes", "action_events.data::text"]
+    named(scope, "action_events.name", also: columns).map { |event|
       subtitle = "#{event.logged} logged, last #{event.last_at&.in_time_zone(zone)&.strftime("%b %-d, %Y")}"
       hit(:events, event.id, event.name, subtitle, routes.action_events_path(q: "name::\"#{event.name}\""))
     }

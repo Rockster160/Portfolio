@@ -123,6 +123,17 @@ RSpec.describe GlobalSearch do
     expect(events.first[:subtitle]).to start_with("2 logged")
   end
 
+  it "finds events by their notes and logged details, counted by how many mention it" do
+    ActionEvent.create!(user: user, name: "Game", notes: "Catan", data: { players: { "Zephyr" => 9 } })
+    ActionEvent.create!(user: user, name: "Game", notes: "Zephyr Quest", data: { players: { "Al" => 3 } })
+    ActionEvent.create!(user: user, name: "Game", notes: "Yro", data: { players: { "Al" => 4 } })
+
+    events = group(search("zephyr"), :events)
+
+    expect(events.pluck(:title)).to eq(["Game"])
+    expect(events.first[:subtitle]).to start_with("2 logged")
+  end
+
   it "uses symbols for groups and icons" do
     hits = results.flat_map { |g| g[:results] }
     expect(results.pluck(:group)).to all(be_a(Symbol))

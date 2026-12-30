@@ -94,6 +94,24 @@ RSpec.describe Familiar::Context do
     expect(described_class.build(user, convo)[:pending_summonses].pluck(:title)).to include("Broken one", "Fine one")
   end
 
+  it "says which sections make an item high or very high on a list a hearth shows" do
+    user  = User.create!(username: "hearth-#{SecureRandom.hex(4)}", password: "abcd1234!", password_confirmation: "abcd1234!")
+    list  = List.create!(name: "GO").tap { |l| UserList.create!(user: user, list: l, is_owner: true) }
+    other = List.create!(name: "Groceries").tap { |l| UserList.create!(user: user, list: l, is_owner: true) }
+    wired = { "list_id" => list.id, "very_high" => "Urgent", "high" => "Soon" }
+    user.conversations.create!(
+      mode:           :familiar,
+      name:           "Garage",
+      familiar_theme: "byte",
+      metadata:       { "hearth" => true, "hearth_list" => wired },
+    )
+
+    rows = described_class.send(:list_items, user).index_by { |row| row[:id] }
+
+    expect(rows[list.id][:on_hearth]).to eq([{ pet: "Byte", very_high: "Urgent", high: "Soon" }])
+    expect(rows[other.id]).not_to have_key(:on_hearth)
+  end
+
   it "lists every active chore in chores_all, excluding archived, and nothing without a household" do
     user = create(:user)
     create(:chore, name: "Recycling Out", created_by_user: user)
