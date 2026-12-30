@@ -761,11 +761,10 @@ import { dash_colors, beep, scaleVal, clamp, shiftTempToColor } from "../vars";
         // Add item to AMZ deliveries
         Order.add(msg.replace(/^add\s*/i, ""));
       } else if (/\b(open|close|toggle|garage)\b/.test(msg)) {
-        // open/close
-        cell.garage_monitor.send({
-          channel: "garage",
-          request: msg.match(/\b(open|close|toggle)\b/)[0],
-        });
+        // Garage Cell moves the door through Home Assistant; a bare "garage"
+        // carries no direction and toggles.
+        let direction = msg.match(/\b(open|close|toggle)\b/)?.[0] || "toggle";
+        cell.garage_monitor.execute({ direction: direction });
       } else {
         // Everything else is a spoken command. Thermostat phrasings land on
         // the `Thermostat Command` spell, which runs ahead of the Incantation
