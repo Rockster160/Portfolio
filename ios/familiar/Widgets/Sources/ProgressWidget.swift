@@ -83,9 +83,22 @@ struct ProgressProvider: AppIntentTimelineProvider {
     let items = first.data?.items ?? []
     let moments = Set(items.flatMap { $0.changes(from: first.date, until: limit) }).sorted()
     let entries = [first] + moments.filter { $0 > first.date }.map { ProgressEntry(date: $0, data: first.data, stale: first.stale, signedIn: first.signedIn) }
-    let refresh = items.isEmpty ? WidgetFetch.nextRefresh(minutes: 30) : limit
-    return Timeline(entries: entries, policy: .after(refresh))
+    return Timeline(entries: entries, policy: .after(Self.refresh(items, from: first.date, until: limit)))
   }
+
+  /// The push is what brings news, but when one never comes the row would sit past its end for
+  /// the whole horizon. Whatever it waited on usually reports back around then (a print finishes,
+  /// the next one starts), so it asks again a minute after the soonest end, then every few
+  /// minutes while something is overdue.
+  static func refresh(_ items: [ProgressWidgetData.Item], from now: Date, until limit: Date) -> Date {
+    if items.isEmpty { return WidgetFetch.nextRefresh(minutes: 30) }
+    if items.contains(where: { $0.endsAt <= now }) { return now.addingTimeInterval(overdueCheck) }
+    let soonest = items.map(\.endsAt).min() ?? limit
+    return min(soonest.addingTimeInterval(60), limit)
+  }
+
+  /// How often a row past its end asks again. WidgetKit allows a few dozen reloads a day.
+  static let overdueCheck: TimeInterval = 5 * 60
 
   private func entry(_ configuration: ProgressWidgetIntent) async -> ProgressEntry {
     guard Session.isSignedIn else { return ProgressEntry(date: Date(), data: nil, stale: false, signedIn: false) }
@@ -132,7 +145,10 @@ struct ProgressWidgetView: View {
 
   private func tint(_ item: ProgressWidgetData.Item) -> Color { Color(css: item.color) ?? theme.accent }
 
-  private func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+  /// Just the hour and minute ("10:28"): beside a countdown, AM or PM is never in doubt.
+  private func clock(_ date: Date) -> String {
+    date.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+  }
 
   @ViewBuilder
   private func content(first: ProgressWidgetData.Item) -> some View {
@@ -153,7 +169,11 @@ struct ProgressWidgetView: View {
           FamiliarIcon(name: first.icon, size: 12)
           Text(first.title).font(SiteFont.arial(13, bold: true)).lineLimit(1).widgetAccentable()
         }
-        Text("\(first.percent(at: date))  \(first.left(at: date))").font(SiteFont.arial(15, bold: true))
+        HStack(alignment: .firstTextBaseline) {
+          Text("\(first.percent(at: date))  \(first.left(at: date))").font(SiteFont.arial(15, bold: true))
+          Spacer(minLength: 4)
+          Text(clock(first.endsAt)).font(SiteFont.arial(11)).opacity(0.7)
+        }
         ProgressView(value: first.fraction(at: date))
       }
       .frame(maxWidth: .infinity, alignment: .leading)

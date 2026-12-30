@@ -171,6 +171,8 @@ targets:
     entitlements:
       path: Widgets/ListsWidgets.entitlements
       properties:
+        # WidgetKit hands the extension a push token only when it can take pushes itself.
+        aps-environment: development
         com.apple.security.application-groups:
           - $(LISTS_APP_GROUP)
         keychain-access-groups:

@@ -217,6 +217,8 @@ targets:
     entitlements:
       path: Widgets/FamiliarWidgets.entitlements
       properties:
+        # WidgetKit hands the extension a push token only when it can take pushes itself.
+        aps-environment: development
         com.apple.security.application-groups:
           - $(FAMILIAR_APP_GROUP)
         keychain-access-groups:
