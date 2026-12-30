@@ -1028,6 +1028,15 @@ module Familiar
       "#{day_prefix}at #{time_str}"
     end
 
+    # A chore's due stamp: a bare day is stored as the start of its chore day,
+    # 4am, which is no time anyone set, so it reads as the day alone.
+    def friendly_due(time)
+      return friendly_future(time) if time.nil?
+
+      day_start = ChoreDay.starts_at(ChoreDay.current(user, at: time), user)
+      friendly_future(time, all_day: time.to_i == day_start.to_i)
+    end
+
     # ---- household ----
 
     def resolve_household_user(name)

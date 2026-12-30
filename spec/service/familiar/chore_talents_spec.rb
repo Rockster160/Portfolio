@@ -298,6 +298,31 @@ RSpec.describe "Familiar chore talents" do
       expect(chore.recurrence).to eq("freq" => "relative", "unit" => "week", "interval" => 2)
     end
 
+    it "stops a chore repeating when the schedule is taken off, and refuses one it can't read" do
+      chore = created(name: "Feed Fish", schedule: "every Friday", due: "friday")
+
+      run(:edit_chore, { chore: "Feed Fish", schedule: "none", due: "friday" })
+      chore.reload
+      expect(chore.scheduled?).to be(false)
+      expect(chore.one_off).to be(true)
+      unreadable = { chore: "Feed Fish", schedule: "whenever it feels right" }
+      expect { run(:edit_chore, unreadable) }.to raise_error(/couldn't read/)
+    end
+
+    it "shows a due day on the card as the day, not the 4am its chore day starts at" do
+      travel_to(Time.find_zone("America/Denver").local(2026, 12, 30, 13, 21)) {
+        talent = Familiar::Talents[:create_chore]
+        payload = { name: "Feed Fish", due: "friday" }
+        label = talent[:label].call(payload.merge(talent[:confirm].call(payload, ctx)[:resolved]), ctx)
+        expect(label[:sub]).to include("due this Friday")
+        expect(label[:sub]).not_to include("4am")
+
+        timed = { name: "Feed Fish", due: "2027-01-01T16:00" }
+        label = talent[:label].call(timed.merge(talent[:confirm].call(timed, ctx)[:resolved]), ctx)
+        expect(label[:sub]).to include("4pm")
+      }
+    end
+
     it "puts a chore on the calendar, new or edited, and a dispel takes it back off" do
       allow(ChoreAgendaSyncWorker).to receive(:perform_async)
       expect(created(name: "Mop", show_on_agenda: "true").show_on_agenda).to be(true)

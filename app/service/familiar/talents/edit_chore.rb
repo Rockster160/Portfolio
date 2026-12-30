@@ -58,7 +58,7 @@ Familiar::Talents.register(
   args:        {
     chore:                    { type: :string, required: true,  description: "Fuzzy name of the chore to edit" },
     name:                     { type: :string, required: false, description: "New name" },
-    schedule:                 { type: :string, required: false, description: "New RECURRENCE, e.g. 'every Sunday'" },
+    schedule:                 { type: :string, required: false, description: "New RECURRENCE, e.g. 'every Sunday', or 'none' to stop it repeating" },
     due:                      { type: :string, required: false, description: "When it's next due - 'today', 'tomorrow', a weekday, YYYY-MM-DD, ISO datetime, or 'none'. A one-off, not the recurrence" },
     assignee:                 { type: :string, required: false, description: "New assignee (household member first name)" },
     priority:                 { type: :string, required: false, description: "New urgency: critical, high, normal, low, or none" },
@@ -114,6 +114,12 @@ Familiar::Talents.register(
     # Parse the schedule to the real recurrence hash here (the old code assigned
     # a nonexistent `schedule_text=`, silently dropping every schedule edit).
     recurrence = Familiar::ChoreScheduleParser.parse(payload[:schedule], on: ctx.user.perceived_today) if payload[:schedule].present?
+    # Both come back from the parser as nil, and only one of them is an edit:
+    # left alone, either reads back as done while the chore keeps repeating.
+    stop_repeating = Familiar::ChoreScheduleParser.one_off?(payload[:schedule])
+    if payload[:schedule].present? && recurrence.nil? && !stop_repeating
+      raise "couldn't read #{payload[:schedule].inspect} as a schedule"
+    end
 
     # Resolved here rather than at execute so an unparseable date is caught
     # while the model can still say so, instead of silently not moving anything.
@@ -143,19 +149,21 @@ Familiar::Talents.register(
     {
       summary:  "Edit #{chore.name}?",
       resolved: {
-        chore_id:    chore.id,
-        assignee_id: assignee_id,
-        recurrence:  recurrence,
-        priority:    priority,
+        chore_id:       chore.id,
+        assignee_id:    assignee_id,
+        recurrence:     recurrence,
+        # A single task from here on: no schedule, and it archives once done.
+        stop_repeating: (true if stop_repeating),
+        priority:       priority,
         # "clear" is the unset-it sentinel; an absent key means "leave it".
-        due_at_iso:  (due == :clear ? "clear" : due&.iso8601),
+        due_at_iso:     (due == :clear ? "clear" : due&.iso8601),
         # nil leaves the groups alone; [] is "none".
-        tags:        tags,
+        tags:           tags,
         # "clear" takes a bump off; nil leaves it alone.
-        bump:        bump,
-        escalation:  escalation,
+        bump:           bump,
+        escalation:     escalation,
         # 0 is "no rule"; nil leaves it alone.
-        skip_days:   skip_days,
+        skip_days:      skip_days,
       },
     }
   },
@@ -168,7 +176,7 @@ Familiar::Talents.register(
     if payload[:due_at_iso] == "clear"
       diffs << "no due date"
     elsif payload[:due_at_iso].present?
-      diffs << "due #{ctx.friendly_future(Time.zone.parse(payload[:due_at_iso].to_s))}"
+      diffs << "due #{ctx.friendly_due(Time.zone.parse(payload[:due_at_iso].to_s))}"
     end
     diffs << "priority → #{payload[:priority]}" if payload[:priority].present?
     diffs << "groups → #{Array(payload[:tags]).join(", ").presence || "none"}" unless payload[:tags].nil?
@@ -191,6 +199,7 @@ Familiar::Talents.register(
     attrs[:name]                = payload[:name]        if payload[:name].present?
     attrs[:assigned_to_user_id] = payload[:assignee_id] if payload[:assignee_id]
     attrs[:recurrence]          = payload[:recurrence]  if payload[:recurrence].present?
+    attrs.merge!(recurrence: {}, one_off: true) if payload[:stop_repeating]
     attrs[:priority]            = payload[:priority]    if payload[:priority].present?
     attrs[:tags]                = Array(payload[:tags]) unless payload[:tags].nil?
     attrs[:target_count]        = payload[:times_a_day] if payload[:times_a_day].present?

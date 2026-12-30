@@ -150,7 +150,7 @@ Familiar::Talents.register(
     subs << "on the calendar" if payload[:show_on_agenda].to_s == "true"
     subs << "#{payload[:reward_pebbles]}p" if payload[:reward_pebbles].present?
     if payload[:marked_due_at_iso].present?
-      subs << "due #{ctx.friendly_future(Time.zone.parse(payload[:marked_due_at_iso].to_s))}"
+      subs << "due #{ctx.friendly_due(Time.zone.parse(payload[:marked_due_at_iso].to_s))}"
     end
     { title: payload[:name].to_s, sub: subs.join(" · ").presence }
   },

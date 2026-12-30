@@ -115,9 +115,10 @@ class AgendaItem < ApplicationRecord
   after_commit :broadcast_agenda_refresh, on: [:create, :update]
   after_commit :broadcast_agenda_removal, on: :destroy, unless: :agenda_gone?
   after_commit :enqueue_travel_chain_sync, on: [:create, :update, :destroy], unless: :agenda_gone?
-  # Moving a chore's entry to another day is rescheduling the chore.
-  after_update_commit :reschedule_chore, if: -> {
-    chore_id.present? && saved_change_to_start_at? && !::ChoreAgenda.writing?
+  # A person's change to a chore's entry is a change to the chore.
+  after_update_commit :apply_to_chore, if: -> { chore_id.present? && !::ChoreAgenda.writing? }
+  after_destroy_commit :remove_from_chore, if: -> {
+    chore_id.present? && !::ChoreAgenda.writing? && !agenda_gone?
   }
 
   # State filters are mandatory `is:<state>` markers (or the `kind:` filter for
@@ -1129,8 +1130,12 @@ class AgendaItem < ApplicationRecord
     status
   ].freeze
 
-  def reschedule_chore
-    ::ChoreAgenda.reschedule!(self)
+  def apply_to_chore
+    ::ChoreAgenda.apply_entry!(self)
+  end
+
+  def remove_from_chore
+    ::ChoreAgenda.entry_removed!(self)
   end
 
   def enqueue_travel_chain_sync

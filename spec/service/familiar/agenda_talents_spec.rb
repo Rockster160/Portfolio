@@ -846,6 +846,65 @@ RSpec.describe "Familiar agenda talents" do
         expect(event.reload.start_at).to be_within(1.second).of(at + 3.hours)
         expect(event.end_at).to be_within(1.second).of(at + 3.hours + 90.minutes)
       end
+
+      describe "on a chore's calendar entry" do
+        let(:household) { ChoreHousehold.create!(name: "Home", owner_user: user) }
+        let(:chore) {
+          household.chores.create!(
+            created_by_user: user,
+            name:            "Feed Fish",
+            show_on_agenda:  true,
+            recurrence:      { "freq" => "weekly", "by_day" => %w[fri] },
+          )
+        }
+        let(:zone) { ActiveSupport::TimeZone[user.timezone] }
+
+        before do
+          allow(ChoreBroadcaster).to receive(:broadcast_changes!)
+          allow(ChoreListSync).to receive(:enqueue_for_household)
+          allow(ChoreAgendaSyncWorker).to receive(:perform_async) { |id|
+            ChoreAgendaSyncWorker.new.perform(id)
+          }
+          user.update!(chore_household_id: household.id)
+          chore
+        end
+
+        def entries = AgendaItem.where(chore_id: chore.id)
+
+        def receipt(out)
+          Familiar::Talents[:edit_agenda_item][:receipt].call(out[:result], ctx)
+        end
+
+        it "moves the chore to the day it's moved to, and keeps the entry all day" do
+          day = ChoreDay.current(user) + 9
+          out = run(:edit_agenda_item, { item: "Feed Fish", at: zone.local(day.year, day.month, day.day, 16) })
+
+          expect(ChoreDay.current(user, at: chore.reload.marked_due_at)).to eq(day)
+          drawn = entries.map { |entry| [entry.occurrence_date, entry.all_day, entry.kind] }
+          expect(drawn).to eq([[day, true, "event"]])
+          expect(receipt(out)).to include("all day on the calendar")
+        end
+
+        it "takes the chore off the calendar when it's cancelled, and a dispel puts it back" do
+          out = nil
+          Interaction.start(user, source: :familiar) {
+            out = run(:edit_agenda_item, { item: "Feed Fish", cancelled: "true" })
+          }
+          expect(chore.reload.show_on_agenda).to be(false)
+          expect(entries).to be_empty
+          expect(receipt(out)).to eq("Took Feed Fish off the calendar ✓")
+
+          Dispel.call(user)
+          expect(chore.reload.show_on_agenda).to be(true)
+          expect(entries.count).to eq(1)
+        end
+
+        it "refuses to make it a timed task, since the chore has no time to hold" do
+          change = { item: "Feed Fish", kind: "task" }
+          expect { run(:edit_agenda_item, change) }.to raise_error(/all-day entry that follows it/)
+          expect(entries.first).to have_attributes(kind: "event", all_day: true)
+        end
+      end
     end
   end
 

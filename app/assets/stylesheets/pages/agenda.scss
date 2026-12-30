@@ -2149,14 +2149,27 @@ body.ctr-agendas {
     }
   }
 
-  // Tiny companion field for "Min early" next to Location — keeps the
-  // location input wide and the integer picker narrow.
-  .ff-pair > .ff.add-arrive-early-field {
-    flex: 0 0 84px;
-  }
+  // Location with its two narrow companions. Labels stay on one line, so the three
+  // boxes always line up. On a phone, Location takes a line and the two share the next.
+  .ff-place {
+    > .ff > label {
+      white-space: nowrap;
+    }
+    > .add-arrive-early-field,
+    > .add-travel-by-field {
+      flex: 0 0 104px;
+    }
 
-  .ff-pair > .ff.add-travel-by-field {
-    flex: 0 0 96px;
+    @media (max-width: 480px) {
+      flex-direction: row;
+      > .add-location-field {
+        flex: 1 1 100%;
+      }
+      > .add-arrive-early-field,
+      > .add-travel-by-field {
+        flex: 1 1 0;
+      }
+    }
   }
 
   // Start / End rows: a single label ("Start" or "End") above a

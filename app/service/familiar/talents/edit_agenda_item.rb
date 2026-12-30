@@ -127,6 +127,33 @@ Familiar::Talents.register(
     item = ctx.resolve_agenda_item(payload[:item], hint_date: payload[:hint_date])
     raise "no agenda item matching #{payload[:item].inspect}" if item.nil?
 
+    # A chore's entry is drawn from the chore, so a change to it is a change to
+    # the chore, as it is when they make it on the calendar. A day, a name and
+    # taking it off have a place there; nothing else does, and the redraw would
+    # put it back while the receipt said it took.
+    if item.chore_id.present?
+      extra = Familiar::ChoreEntryEdit::FIXED.select { |key| payload[key].present? }
+      kind = payload[:kind].present? && payload[:kind].to_s != item.kind
+      if extra.any? || kind
+        raise "#{item.name} is the calendar entry of the chore #{item.chore.name}, an all-day " \
+              "entry that follows it: it can move to another day, be renamed, or come off " \
+              "the calendar, and nothing else"
+      end
+
+      moved = ctx.resolve_calendar_time(payload[:at]) if payload[:at].present?
+      day = moved&.in_time_zone(ctx.user.timezone)&.to_date
+      next {
+        summary:  "Edit #{item.name}?",
+        resolved: {
+          agenda_item_id: item.id,
+          chore_id:       item.chore_id,
+          chore_day:      day&.iso8601,
+          was_kind:       item.kind,
+          kind:           item.kind,
+        },
+      }
+    end
+
     google = item.agenda.managed_externally?
     if google && payload[:kind].present? && payload[:kind].to_s != "event"
       raise "#{item.name} is on #{item.agenda.name}, which syncs with Google, and Google only " \
@@ -277,6 +304,9 @@ Familiar::Talents.register(
       zone = ctx.user.timezone
       diffs << "leave #{Familiar::Clock.at(payload[:leave_from], zone: zone)} → " \
                "starts #{Familiar::Clock.day_at(payload[:at], zone: zone)}"
+    elsif payload[:chore_day].present?
+      day = Date.parse(payload[:chore_day].to_s).in_time_zone(ctx.user.timezone)
+      diffs << "due → #{ctx.friendly_future(day, all_day: true)}"
     elsif payload[:at].respond_to?(:strftime)
       diffs << "time → #{Familiar::Clock.day_at(payload[:at], zone: ctx.user.timezone)}"
     end
@@ -289,7 +319,9 @@ Familiar::Talents.register(
     diffs << "📅 #{payload[:agenda_from]} → #{payload[:agenda_name]}" if payload[:agenda_name].present?
     diffs << "#{payload[:was_kind]} → #{payload[:kind]}" if payload[:kind].to_s != payload[:was_kind].to_s
     diffs << (payload[:tentative] == "true" ? "tentative" : "finalized") if payload[:tentative].present?
-    if payload[:cancelled] == "true"
+    if payload[:cancelled] == "true" && payload[:chore_id].present?
+      diffs << "off the calendar"
+    elsif payload[:cancelled] == "true"
       diffs << (payload[:cancel_from].present? ? "cancel this and every one after" : "cancel")
     end
     { title: base, sub: diffs.join("\n").presence }
@@ -300,6 +332,7 @@ Familiar::Talents.register(
   level:       2,
   execute:     ->(payload, ctx) {
     next Familiar::AgendaSeriesEdit.call(payload, ctx) if payload[:agenda_schedule_id].present?
+    next Familiar::ChoreEntryEdit.call(payload) if payload[:chore_id].present?
 
     # Either an ordinary row, or one date of a repeat that hasn't been written
     # down yet. `locate_for_user` answers both and returns the REAL row if
@@ -389,6 +422,7 @@ Familiar::Talents.register(
   },
   receipt:     ->(result, ctx) {
     next Familiar::AgendaSeriesEdit.receipt(result, ctx) if result[:agenda_schedule_id].present?
+    next Familiar::ChoreEntryEdit.receipt(result, ctx) if result[:chore_id].present?
 
     item   = AgendaItem.find_by(id: result[:agenda_item_id])
     name   = item&.name || "that item"

@@ -58,11 +58,13 @@ RSpec.describe ChoreAgenda do
     expect(entry.end_date).to eq(today + 2)
   end
 
-  it "puts a personal chore nobody is assigned on each member's own calendar, on their own day" do
-    chore = chore!(sharing_mode: :personal)
-    complete!(chore, partner)
+  it "puts a personal chore nobody is assigned on its maker's calendar alone, on their own day" do
+    mine = chore!(sharing_mode: :personal)
+    complete!(mine, owner)
+    theirs = chore!(sharing_mode: :personal, name: "Feed Fish", created_by_user: partner)
 
-    expect(days(chore)).to contain_exactly([own(owner), today], [own(partner), today + 1])
+    expect(days(mine)).to eq([[own(owner), today + 1]])
+    expect(days(theirs)).to eq([[own(partner), today]])
   end
 
   it "puts a household chore on the Household calendar, and on none until one is picked" do
@@ -144,6 +146,29 @@ RSpec.describe ChoreAgenda do
 
     expect(chore.reload.marked_due_at).to eq(ChoreDay.starts_at(today + 3, owner))
     expect(days(chore)).to eq([[home, today + 3]])
+  end
+
+  it "renames the chore when its entry is renamed, and puts a time or a kind back" do
+    household.update!(agenda: home)
+    chore = chore!
+    entry = AgendaItem.find_by!(chore: chore)
+
+    entry.update!(name: "Mop the kitchen", kind: :task, all_day: false, end_at: nil)
+
+    expect(chore.reload.name).to eq("Mop the kitchen")
+    expect(entry.reload).to have_attributes(name: "Mop the kitchen", kind: "event", all_day: true)
+  end
+
+  it "takes the chore off the calendar when its entry is cancelled or deleted" do
+    household.update!(agenda: home)
+    cancelled = chore!
+    deleted = chore!(name: "Sweep")
+
+    AgendaItem.find_by!(chore: cancelled).update!(status: :cancelled)
+    AgendaItem.find_by!(chore: deleted).destroy!
+
+    expect([cancelled.reload, deleted.reload].map(&:show_on_agenda)).to eq([false, false])
+    expect(AgendaItem.where(chore: [cancelled, deleted])).to be_empty
   end
 
   it "sends no notification and runs no spell for a chore's entry", :aggregate_failures do

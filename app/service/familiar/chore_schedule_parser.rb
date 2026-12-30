@@ -38,9 +38,17 @@ module Familiar
     # `on` is the anchor date (the user's perceived today) — used to fill a
     # sensible weekday for a bare "weekly" so it doesn't become a never-firing
     # empty-by_day weekly.
+    NO_REPEAT_RX = /\A(none|never|once|one-?off|one off|just once|no repeat|no schedule)\z/
+
+    # The phrase says it shouldn't repeat at all, as opposed to one that
+    # couldn't be read.
+    def one_off?(text)
+      text.to_s.downcase.strip.match?(NO_REPEAT_RX)
+    end
+
     def parse(text, on: nil)
       raw = text.to_s.downcase.strip
-      return nil if raw.empty? || raw.match?(/\A(once|one-?off|one off|just once|no repeat)\z/)
+      return nil if raw.empty? || one_off?(raw)
 
       return { "freq" => "daily" }    if raw.match?(/\b(daily|every ?day|each day|everyday)\b/)
       return { "freq" => "weekdays" } if raw.match?(/\b(weekdays?|every weekday|work ?days?)\b/)

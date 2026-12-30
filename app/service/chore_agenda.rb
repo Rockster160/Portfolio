@@ -5,13 +5,17 @@
 # their own calendar, whatever its sharing. One nobody is assigned goes, when it
 # is the household's, on the calendar the household picked as its own
 # (`ChoreHousehold#agenda`), and nowhere when none is picked; when it is
-# personal, on every member's own, each at the day it is due for them, since
-# each of them keeps their own cycle.
+# personal, on the calendar of whoever made it. Every member can see a personal
+# chore, but putting it on the calendar is one person's ask, and a copy on each
+# member's calendar put it in front of people who never asked for it.
 #
 # The entries are derived: `sync!` works out what every calendar should hold for
 # a household and makes the rows match, so any run puts right whatever an
-# earlier one missed. The one write that goes the other way is a person moving
-# an entry to another day, which `reschedule!` turns into the chore's Due Date.
+# earlier one missed. A person changing an entry goes the other way, through
+# `apply!`: moving it to another day is the chore's Due Date, renaming it renames
+# the chore, and cancelling or deleting it takes the chore off the calendar.
+# Nothing else on an entry has a place on the chore, so the redraw after it puts
+# the rest back.
 module ChoreAgenda
   module_function
 
@@ -97,10 +101,10 @@ module ChoreAgenda
     end
     return household_spot(household, nil) if shared
 
-    members.filter_map { |user|
-      agenda = own_agenda(user)
-      [agenda, user] if agenda
-    }
+    creator_id = (chore.parent_chore || chore).created_by_user_id
+    creator = members.find { |user| user.id == creator_id }
+    agenda = own_agenda(creator) if creator
+    agenda ? [[agenda, creator]] : []
   end
 
   def household_spot(household, user)
@@ -183,17 +187,38 @@ module ChoreAgenda
     item.save! if item.changed?
   end
 
-  # A person moved a chore's entry: the day it landed on becomes the chore's
-  # Due Date, as if they had set it on the chore.
-  def reschedule!(item)
-    chore = item.chore
+  # A person changed a chore's entry, from the calendar or through the
+  # Familiar: the change goes to the chore, as if they had made it there.
+  def apply!(chore, user:, date: nil, name: nil, off: false)
     return if chore.nil? || chore.archived?
 
-    user = item.agenda.user
-    date = item.occurrence_date
-    # Today is the moment, as marking it due does, so something already done
-    # earlier today doesn't count as done after it.
-    today = date == ::ChoreDay.current(user)
-    chore.update!(marked_due_at: today ? ::Time.current : ::ChoreDay.starts_at(date, user))
+    attrs = {}
+    attrs[:show_on_agenda] = false if off
+    attrs[:name] = name if name.present? && name != chore.name
+    attrs[:marked_due_at] = due_stamp(date, user) if date && !off
+    chore.update!(attrs) unless attrs.empty?
+    # Also when the chore didn't change, so an entry given a time or a kind
+    # goes back to what the chore holds straight away.
+    enqueue(chore.chore_household_id)
+  end
+
+  def apply_entry!(item)
+    apply!(
+      ::Chore.find_by(id: item.chore_id),
+      user: item.agenda.user,
+      date: (item.occurrence_date if item.saved_change_to_start_at?),
+      name: (item.name if item.saved_change_to_name?),
+      off:  item.cancelled?,
+    )
+  end
+
+  def entry_removed!(item)
+    apply!(::Chore.find_by(id: item.chore_id), user: item.agenda.user, off: true)
+  end
+
+  # Today is the moment, as marking it due does, so something already done
+  # earlier today doesn't count as done after it.
+  def due_stamp(date, user)
+    date == ::ChoreDay.current(user) ? ::Time.current : ::ChoreDay.starts_at(date, user)
   end
 end
