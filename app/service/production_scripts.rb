@@ -95,13 +95,40 @@ module ProductionScripts
     return script unless claimed
 
     output, status = execute(script)
+    return interrupted!(script, output) if restarted?(status)
+
     script.update!(
       status:      status&.success? ? :succeeded : :failed,
       exit_status: status&.exitstatus,
-      output:      output.last(ProductionScript::OUTPUT_LIMIT),
+      output:      with_signal(output, status).last(ProductionScript::OUTPUT_LIMIT),
       ran_at:      Time.current,
     )
     script
+  end
+
+  # Stopping Sidekiq (a deploy, a restart) sends SIGTERM to every process it
+  # started, the script's included. That is the server going away, not the
+  # script failing, and scripts are written to be run again, so it keeps its
+  # approval and the next boot's run_deployed! starts it over.
+  def restarted?(status)
+    status&.signaled? && status.termsig == Signal.list.fetch("TERM")
+  end
+
+  def interrupted!(script, output)
+    note = "Stopped part way by a server restart; it runs again once the server is back.\n"
+    script.update!(
+      status:     :approved,
+      started_at: nil,
+      output:     "#{output}#{note}".last(ProductionScript::OUTPUT_LIMIT),
+    )
+    script
+  end
+
+  # A killed process prints nothing about why, and has no exit status to show.
+  def with_signal(output, status)
+    return output unless status&.signaled?
+
+    "#{output}Stopped by SIG#{Signal.signame(status.termsig)}.\n"
   end
 
   def execute(script)

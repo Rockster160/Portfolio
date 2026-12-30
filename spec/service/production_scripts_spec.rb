@@ -96,7 +96,7 @@ RSpec.describe ProductionScripts do
 
   describe ".run!" do
     def finishing(output, success)
-      allow(Open3).to receive(:capture2e).and_return([output, instance_double(Process::Status, success?: success, exitstatus: success ? 0 : 1)])
+      allow(Open3).to receive(:capture2e).and_return([output, instance_double(Process::Status, success?: success, signaled?: false, exitstatus: success ? 0 : 1)])
     end
 
     it "runs an approved script once and keeps what it printed" do
@@ -120,6 +120,36 @@ RSpec.describe ProductionScripts do
 
       expect(script.reload).to be_status_failed
       expect(script.output).to include("nope")
+    end
+
+    def stopped_by(signal)
+      pid = Process.spawn("sleep 10")
+      Process.kill(signal, pid)
+      Process.wait2(pid).last
+    end
+
+    it "runs a script again after the restart that stopped it part way" do
+      script.update!(status: :approved, approved_at: 1.minute.ago)
+      allow(Open3).to receive(:capture2e).and_return(["", stopped_by(:TERM)])
+
+      described_class.run!(script)
+
+      expect(script.reload).to be_status_approved
+      expect(script.approved_at).to be_present
+      expect(script.output).to include("restart")
+
+      described_class.run_deployed!
+      expect(ProductionScriptRunWorker).to have_received(:perform_async).with(script.id)
+    end
+
+    it "says which signal stopped a script that was killed" do
+      script.update!(status: :approved)
+      allow(Open3).to receive(:capture2e).and_return(["", stopped_by(:KILL)])
+
+      described_class.run!(script)
+
+      expect(script.reload).to be_status_failed
+      expect(script.output).to include("SIGKILL")
     end
 
     it "never runs one that isn't approved" do
