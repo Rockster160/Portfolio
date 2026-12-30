@@ -15,7 +15,10 @@
 // clients re-pull the HTML next time they're online.
 
 // Bump CACHE on shipping shell changes so old clients re-pull HTML.
-const CACHE = "chores-v113";
+const CACHE = "chores-v114";
+
+importScripts("/signed_out_worker.js");
+const signedOut = SignedOutPages.using(CACHE, "/chores/__signed_out");
 
 // Last-resort: any real cached shell is better than no page at all.
 // If the user requested e.g. /chores (Grid) but only /chores/today
@@ -135,6 +138,7 @@ async function refreshAllShells() {
           redirect: "manual",
           cache: "no-store",
         });
+        await signedOut.heard(r);
         if (!r || !r.ok || r.type === "opaqueredirect") {
           await broadcastToClients({ kind: "shell_sync_failed", path: p });
           return;
@@ -336,6 +340,7 @@ self.addEventListener("activate", (evt) => {
         );
       }
       await self.clients.claim();
+      await signedOut.reopenPages();
     })(),
   );
 });
@@ -400,9 +405,11 @@ self.addEventListener("fetch", (evt) => {
         // shell they had instead of a 503/blank page.
         if (!cached) cached = await matchFromOldCaches(url.pathname);
 
+        const network = fetch(req, { cache: "no-store" });
         const revalidate = (async () => {
           try {
-            const fresh = await fetch(req, { cache: "no-store" });
+            const fresh = await network;
+            await signedOut.heard(fresh);
             if (!fresh || !fresh.ok || fresh.type === "opaqueredirect") return;
             const clone = fresh.clone();
             const html = await clone.text();
@@ -440,6 +447,8 @@ self.addEventListener("fetch", (evt) => {
         })();
         evt.waitUntil(revalidate);
 
+        const instead = await signedOut.insteadOf(url, network.then((fresh) => fresh.clone()));
+        if (instead) return instead;
         if (cached) return cached;
         // No shell cached at this exact path — fall through to network
         // so we have something to render. If the network also fails,
@@ -451,6 +460,7 @@ self.addEventListener("fetch", (evt) => {
         try {
           const net = await fetch(req);
           if (net && (net.ok || net.type === "opaque")) return net;
+          if (await signedOut.heard(net)) return SignedOutPages.signInPage(url);
         } catch (e) {}
         const anyShell = await anyCachedShell();
         if (anyShell) return anyShell;

@@ -156,6 +156,9 @@ export function loadWorker(file, { caches, network, scriptUrl, text, clients = [
     console,
   };
   sandbox.globalThis = sandbox;
+  sandbox.importScripts = (path) => {
+    runInContext(readFileSync(new URL(`../../public${path}`, import.meta.url), "utf8"), sandbox);
+  };
   createContext(sandbox);
   runInContext(source, sandbox);
 

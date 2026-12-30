@@ -92,4 +92,22 @@ RSpec.describe "Games offline queue" do
 
     expect(result).to eq({ sent: [[7]], pending: 0 })
   end
+
+  # Signed out, a page's old token is what gets refused, before anything looks at who sent it.
+  it "keeps what's refused for an old token, and drops what the server won't ever take" do
+    result = run(<<~JS)
+      const refused = (error) => ({ ok: false, status: 422, json: async () => ({ error }) });
+      score(3);
+      const first = flush();
+      requests[0].resolve(refused("stale_csrf"));
+      await first;
+      const kept = queue.pendingCount("a-b");
+      const second = flush();
+      requests[1].resolve(refused("no such player"));
+      await second;
+      report({ kept });
+    JS
+
+    expect(result).to eq({ sent: [[3], [3]], pending: 0, kept: 1 })
+  end
 end

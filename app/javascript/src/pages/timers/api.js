@@ -89,6 +89,8 @@ async function send(url, { method = "POST", body = null, queueOnFail = true } = 
         }
         return res.status >= 500 ? queue() : failed();
       }
+      // No new token to be had: signed out, so it goes once that's put right.
+      return queue();
     }
 
     if (res.ok) return done(res.status === 204 ? {} : await safeJson(res));

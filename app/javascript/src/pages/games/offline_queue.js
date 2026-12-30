@@ -89,6 +89,13 @@ function takeBatch() {
   return identified;
 }
 
+// A page signed out behind its back is refused for its old token before anything looks at who sent
+// it. The same status means a change the server won't ever take.
+async function isStaleToken(res) {
+  if (res.status !== 422) return false;
+  return (await res.json().catch(() => null))?.error === "stale_csrf";
+}
+
 // Resolves to the ids of the entries that are done with.
 async function sendBatch(q, csrfToken) {
   const byPlay = new Map();
@@ -109,7 +116,8 @@ async function sendBatch(q, csrfToken) {
         method: "POST", credentials: "same-origin", headers, signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
         body: JSON.stringify({ play: bucket.play, rolls: bucket.rolls, scores: bucket.scores, voids: bucket.voids }),
       });
-      if (!res.ok && (res.status === 401 || res.status === 403 || res.status >= 500)) failedPlayUuids.add(playUuid);
+      const signedOut = res.redirected || res.status === 401 || res.status === 403 || (await isStaleToken(res));
+      if (signedOut || res.status >= 500) failedPlayUuids.add(playUuid);
     } catch (e) {
       failedPlayUuids.add(playUuid);
     }

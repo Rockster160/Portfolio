@@ -17,6 +17,8 @@
 
 const VERSION = new URL(self.location.href).searchParams.get("v") || "0";
 const CACHE = "lists-" + VERSION;
+importScripts("/signed_out_worker.js");
+const signedOut = SignedOutPages.using(CACHE, "/lists/__signed_out");
 const SHELL = /^\/lists(\/\d+)?$/;
 const MARKER = '<meta name="lists-shell" content="ok">';
 
@@ -40,7 +42,9 @@ async function carryForward() {
     }
   }
   try {
-    await keepShell("/lists", await fetch("/lists", { credentials: "same-origin" }));
+    const index = await fetch("/lists", { credentials: "same-origin", redirect: "manual" });
+    await signedOut.heard(index);
+    await keepShell("/lists", index);
   } catch (_e) {}
   await pruneBundles(cache);
 }
@@ -56,7 +60,8 @@ self.addEventListener("activate", (event) => {
             .map((name) => caches.delete(name)),
         ),
       )
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      .then(() => signedOut.reopenPages()),
   );
 });
 
@@ -176,14 +181,18 @@ async function serveShell(event, path) {
   const kept = await cache.match(path);
   const network = fetch(event.request)
     .then(async (response) => {
+      await signedOut.heard(response);
       await keepShell(path, response.clone());
       return response;
     })
     .catch(() => null);
   event.waitUntil(network);
 
+  const instead = await signedOut.insteadOf(new URL(event.request.url), network);
+  if (instead) return instead;
   if (kept) return kept;
   const fresh = await Promise.race([network, sleep(SHELL_WAIT_MS).then(() => null)]);
+  if (await signedOut.heard(fresh)) return SignedOutPages.signInPage(new URL(event.request.url));
   if (fresh && fresh.status < 500) return fresh;
   return (await anyShell(cache)) || fresh || unreachablePage();
 }

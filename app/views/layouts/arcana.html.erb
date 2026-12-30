@@ -5,7 +5,9 @@
     <title><%= content_for(:title) || "Arcana" %></title>
     <script src="https://kit.fontawesome.com/b00e44a575.js" crossorigin="anonymous"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <%= render "layouts/signed_in_user" %>
     <%= stylesheet_link_tag "arcana", media: "all" %>
+    <%= javascript_include_tag "session", defer: true %>
     <%= javascript_include_tag "no_autofill", defer: true %>
     <% if content_for? :favicon %>
       <%= yield :favicon %>
@@ -13,7 +15,8 @@
       <%= render "arcana/favicon" %>
     <% end %>
   </head>
-  <body>
+  <%# A spell being written is only on the page until it's saved. %>
+  <body data-keep-open>
     <%= render "layouts/impersonation_bar" %>
     <%= content_tag(:div, "[#{Rails.env.upcase}]", class: "env-banner") unless Rails.env.production? %>
     <%= yield %>

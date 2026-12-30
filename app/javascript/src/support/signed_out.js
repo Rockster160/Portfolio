@@ -1,14 +1,15 @@
 // Whether this device has been signed out behind its back, and signing it back in.
 //
-// The Agenda and Familiar open from copies kept on the device, so a lapsed sign-in shows nothing by
-// itself: the pages go on working off what they had. Their service workers say so when a page is
-// refused (`signed_out`), and so does the Agenda's sync. `[data-signed-out]` shows only then,
-// `[data-signed-in]` only the rest of the time.
+// Every page has this. One that opens from a copy kept on the device, or that was left open, shows
+// nothing by itself when the sign-in lapses: it goes on working off what it had. The Agenda's sync
+// says so when it's refused, and session_check.js asks the server whenever anything else is. `[data-signed-out]` shows only then, `[data-signed-in]` only
+// the rest of the time, and a page with no banner of its own gets one here.
 //
 // Looking signed in when nothing will save is worse than being asked to sign in, so a page that
 // finds out goes to sign in by itself, and comes back to where it was. It waits while someone is
 // typing or has something open, and tries again when they next come back to it. A wall screen stays
-// put: nobody is there to sign in, and what it has is better than a login form.
+// put: nobody is there to sign in, and what it has is better than a login form. So does a page marked
+// `data-keep-open`, whose unsaved work would go with it: it signs in from another tab.
 //
 // In the iPhone and Mac apps, going to /login has the app sign its web view in again with the
 // device's own token, with nothing to type. A second time within RETRY_MS means that token is no
@@ -34,17 +35,43 @@ function noteTried() {
   catch (_) { /* storage disabled */ }
 }
 
+const keptOpen = () => !!document.querySelector("[data-keep-open]");
+
+// Boxes someone has typed in or changed, which a page filling in its own fields never touches.
+const edited = new Set();
+
+const stillEdited = (box) => box.isConnected && box.offsetParent && !!String(box.value ?? "").trim();
+
 function busy() {
   const el = document.activeElement;
   const typing = !!el && el !== document.body && el.matches("input, textarea, select, [contenteditable]");
   const drafted = [...document.querySelectorAll("textarea")].some((box) => box.offsetParent && box.value.trim());
-  return typing || drafted || !!document.querySelector(".modal.shown, dialog[open]");
+  return typing || drafted || [...edited].some(stillEdited) ||
+    !!document.querySelector(".modal.shown, dialog[open], .chores-modal-backdrop:not(.hidden)");
 }
 
 export function isSignedOut() { return signedOut; }
 
 function paint() {
+  if (signedOut) addBanner();
   document.documentElement.classList.toggle("is-signed-out", signedOut);
+}
+
+function addBanner() {
+  if (document.querySelector("[data-signed-out-banner]")) return;
+  const banner = document.createElement("div");
+  banner.className = "signed-out-banner";
+  banner.setAttribute("role", "status");
+  banner.setAttribute("data-signed-out", "");
+  banner.setAttribute("data-signed-out-banner", "");
+  const words = document.createElement("span");
+  words.textContent = "Signed out";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("data-sign-in", "");
+  button.textContent = "Sign in";
+  banner.append(words, button);
+  document.body.append(banner);
 }
 
 export function setSignedOut(value) {
@@ -56,8 +83,8 @@ export function setSignedOut(value) {
 }
 
 // Once, so someone who comes back from the login page without signing in is left with the banner.
-function signInByItself() {
-  if (signedOut && !onAWall() && !triedLately() && !busy()) signIn();
+export function signInByItself() {
+  if (signedOut && !onAWall() && !keptOpen() && !triedLately() && !busy()) signIn();
 }
 
 export function signIn() {
@@ -68,6 +95,10 @@ export function signIn() {
     }
     noteTried();
     window.location.assign("/login");
+    return;
+  }
+  if (keptOpen()) {
+    window.open("/login", "_blank");
     return;
   }
   noteTried();
@@ -96,13 +127,13 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && document
   window.SignedOut = { is: isSignedOut, set: setSignedOut, signIn, signOut };
 
   navigator.serviceWorker?.addEventListener("message", (event) => {
-    if (event.data?.kind === "signed_out") setSignedOut(true);
     if (["shell_synced", "shell_updated"].includes(event.data?.kind)) setSignedOut(false);
   });
 
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) signInByItself();
-  });
+  document.addEventListener("input", (event) => {
+    if (event.isTrusted && event.target.matches?.("input, textarea, select")) edited.add(event.target);
+  }, true);
+  document.addEventListener("submit", () => edited.clear(), true);
 
   document.addEventListener("click", (event) => {
     const button = event.target.closest?.("[data-sign-in], [data-sign-out]");

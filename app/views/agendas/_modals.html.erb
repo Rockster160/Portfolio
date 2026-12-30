@@ -22,7 +22,7 @@
 </div>
 
 <%# Lit while changes are waiting on being signed in. %>
-<div class="agenda-error agenda-signed-out hidden" role="status">
+<div class="agenda-error agenda-signed-out hidden" role="status" data-signed-out-banner>
   <span>Signed out</span>
   <a href="<%= login_path(return_to: day_path) %>" data-sign-in>Sign in</a>
 </div>

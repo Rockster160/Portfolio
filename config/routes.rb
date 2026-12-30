@@ -359,6 +359,7 @@ Rails.application.routes.draw do
 
   scope module: :users do
     get :login,         controller: :sessions,      action: :new
+    get :signed_in,     controller: :sessions,      action: :signed_in
     post :login,        controller: :sessions,      action: :create
     get :logout,        controller: :sessions,      action: :destroy
     delete :logout,     controller: :sessions,      action: :destroy

@@ -22,6 +22,7 @@ Rails.application.config.assets.precompile += %w[arcana.css]
 Rails.application.config.assets.precompile += %w[icon_field.js]
 # Autofill off, for the layouts that skip application.js
 Rails.application.config.assets.precompile += %w[no_autofill.js]
+Rails.application.config.assets.precompile += %w[session.js]
 
 # Precompile additional assets.
 # application.js, application.css, and all non-JS/CSS in the app/assets

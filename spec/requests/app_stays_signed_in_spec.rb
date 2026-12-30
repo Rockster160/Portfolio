@@ -66,6 +66,33 @@ RSpec.describe "An app staying signed in", type: :request do
   describe "a page that found itself signed out" do
     before { lose_session(keeping: nil) }
 
+    def signed_in_says
+      get signed_in_path, headers: { "Accept" => "application/json" }
+      response.parsed_body["signed_in"]
+    end
+
+    it "is told whether anyone is signed in, which a guest isn't", :aggregate_failures do
+      expect(signed_in_says).to be(false)
+
+      get chores_path, headers: { "Accept" => "text/html" }
+      expect(User.last).to be_guest
+      expect(signed_in_says).to be(false)
+
+      sign_in(user)
+      expect(signed_in_says).to be(true)
+      expect(response.headers["Cache-Control"]).to include("no-store")
+    end
+
+    # Every layout has to say who a page was drawn for, and load the check, or its pages can't notice.
+    it "can tell from any layout", :aggregate_failures do
+      sign_in(user)
+      ["/chores", "/inventory", new_arcana_spell_path].each { |path|
+        get path, headers: { "Accept" => "text/html" }
+        expect(response.body).to include(%(name="signed-in-user" content="#{user.id}")), path
+        expect(response.body).to match(%r{<script src="/assets/(application|session)}), path
+      }
+    end
+
     it "comes back to where it was after signing in" do
       get login_path(return_to: "/agenda/month")
       sign_in(user)

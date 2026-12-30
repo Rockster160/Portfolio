@@ -11,7 +11,10 @@
 // network, and a synthetic 503 is returned on failure so the queue can
 // detect it.
 
-const CACHE = "timers-v44";
+const CACHE = "timers-v45";
+
+importScripts("/signed_out_worker.js");
+const signedOut = SignedOutPages.using(CACHE, "/timers/__signed_out");
 const SHELL_PREFIX = "/timers";
 
 function isShellRequest(url) {
@@ -35,11 +38,23 @@ function isPrecachableAsset(url) {
   return false;
 }
 
+// Keeps a page if the server gives it, and notes it if nobody is signed in.
+async function keepShell(cache, path) {
+  try {
+    const page = await fetch(path, {
+      credentials: "same-origin",
+      redirect:    "manual",
+      cache:       "no-store",
+      headers:     { Accept: "text/html" },
+    });
+    if (await signedOut.heard(page)) return;
+    if (page.ok) await cache.put(path, page);
+  } catch (e) { /* offline: the next visit keeps it */ }
+}
+
 self.addEventListener("install", (evt) => {
   evt.waitUntil(
-    caches.open(CACHE).then((cache) =>
-      cache.add("/timers").catch(() => null),
-    ),
+    caches.open(CACHE).then((cache) => keepShell(cache, "/timers")),
   );
   self.skipWaiting();
 });
@@ -51,6 +66,7 @@ self.addEventListener("activate", (evt) => {
       keys.filter((k) => k.startsWith("timers-") && k !== CACHE).map((k) => caches.delete(k)),
     );
     await self.clients.claim();
+    await signedOut.reopenPages();
   })());
 });
 
@@ -84,7 +100,8 @@ async function networkFirstShell(req, url) {
   const cache = await caches.open(CACHE);
   try {
     const fresh = await fetch(req, { cache: "no-store" });
-    if (fresh && fresh.ok) {
+    if (await signedOut.heard(fresh)) return SignedOutPages.signInPage(url);
+    if (fresh && fresh.ok && !fresh.redirected) {
       cache.put(url.pathname, fresh.clone());
       return fresh;
     }
@@ -106,7 +123,7 @@ async function cacheFirst(req) {
 async function networkFirstJson(req) {
   try {
     const res = await fetch(req);
-    if (res && res.ok) {
+    if (res && res.ok && !res.redirected) {
       const cache = await caches.open(CACHE);
       cache.put(req, res.clone());
     }

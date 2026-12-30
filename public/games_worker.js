@@ -2,7 +2,10 @@
 // mutations never go through the SW; the page's localStorage queue
 // (offline_queue.js) owns retries. Adapted from timers_worker.js.
 
-const CACHE = "games-v8";
+const CACHE = "games-v9";
+
+importScripts("/signed_out_worker.js");
+const signedOut = SignedOutPages.using(CACHE, "/games/__signed_out");
 
 // Only the two STATIC shells - /games/plays/:id is dynamic (live while
 // active, read-only once finished) and must never be served stale from a
@@ -21,9 +24,23 @@ function isPrecachableAsset(url) {
   return false;
 }
 
+// Keeps a page if the server gives it, and notes it if nobody is signed in.
+async function keepShell(cache, path) {
+  try {
+    const page = await fetch(path, {
+      credentials: "same-origin",
+      redirect:    "manual",
+      cache:       "no-store",
+      headers:     { Accept: "text/html" },
+    });
+    if (await signedOut.heard(page)) return;
+    if (page.ok) await cache.put(path, page);
+  } catch (e) { /* offline: the next visit keeps it */ }
+}
+
 self.addEventListener("install", (evt) => {
   evt.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(["/games", "/games/new"]).catch(() => null)),
+    caches.open(CACHE).then((cache) => Promise.all(["/games", "/games/new"].map((path) => keepShell(cache, path)))),
   );
   self.skipWaiting();
 });
@@ -35,6 +52,7 @@ self.addEventListener("activate", (evt) => {
       keys.filter((k) => k.startsWith("games-") && k !== CACHE).map((k) => caches.delete(k)),
     );
     await self.clients.claim();
+    await signedOut.reopenPages();
   })());
 });
 
@@ -59,7 +77,8 @@ async function networkFirstShell(req, url) {
   const cache = await caches.open(CACHE);
   try {
     const fresh = await fetch(req, { cache: "no-store" });
-    if (fresh && fresh.ok) {
+    if (await signedOut.heard(fresh)) return SignedOutPages.signInPage(url);
+    if (fresh && fresh.ok && !fresh.redirected) {
       cache.put(url.pathname, fresh.clone());
       return fresh;
     }

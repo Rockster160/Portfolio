@@ -14,8 +14,7 @@
   <meta property="og:url" content="<%= request.original_url %>">
   <meta name="uptime" content="true">
   <meta name="app-build" content="<%= BUILD_NUMBER %>">
-  <%# Whose changes a page may send (agenda_store/account.js). %>
-  <meta name="signed-in-user" content="<%= current_user&.id %>">
+  <%= render "layouts/signed_in_user" %>
   <% if content_for? :viewport_tag %>
     <%= content_for :viewport_tag %>
   <% else %>

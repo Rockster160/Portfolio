@@ -2,12 +2,18 @@ class Users::SessionsController < ApplicationController
   skip_before_action :verify_authenticity_token
   skip_before_action :show_guest_banner
   before_action :remember_return, only: [:new]
-  before_action :unauthorize_user, :set_invitation_token, except: [:destroy, :become, :unbecome],
+  before_action :unauthorize_user, :set_invitation_token, except: [:destroy, :become, :unbecome, :signed_in],
     unless: :guest_account?
   before_action :authorize_user_or_guest, only: [:destroy]
 
   def new
     @user = User.new
+  end
+
+  # Asked by an open page that was refused something, to tell being signed out from anything else.
+  def signed_in
+    response.headers["Cache-Control"] = "no-store"
+    render json: { signed_in: user_signed_in? && !guest_account? }
   end
 
   def create

@@ -92,7 +92,7 @@ RSpec.describe "Apps catching up" do
         const on = {};
         const went = [];
         const kept = new Map();
-        const state = { modal: false, kiosk: false, draft: "" };
+        const state = { modal: false, kiosk: false, draft: "", keep: false };
         globalThis.sessionStorage = { getItem: (k) => kept.get(k), setItem: (k, v) => kept.set(k, v) };
         globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
         globalThis.window = {
@@ -103,34 +103,38 @@ RSpec.describe "Apps catching up" do
           hidden: false, body: {}, activeElement: null,
           documentElement:  { classList: { toggle: () => {} } },
           addEventListener: (type, fn) => { on[type] = fn; },
-          querySelector:    (which) => (which.includes("kiosk") ? state.kiosk : state.modal) || null,
+          querySelector:    (which) => {
+            if (which.includes("banner")) return {};
+            if (which.includes("keep-open")) return state.keep || null;
+            return (which.includes("kiosk") ? state.kiosk : state.modal) || null;
+          },
           querySelectorAll: () => [{ offsetParent: {}, value: state.draft }],
         };
         Object.defineProperty(globalThis, "navigator", { configurable: true, value: {} });
-        const { setSignedOut } = await import("SUPPORT/signed_out.js");
+        const { setSignedOut, signInByItself } = await import("SUPPORT/signed_out.js");
         const lapse = (over) => {
-          Object.assign(state, { modal: false, kiosk: false, draft: "" }, over);
+          Object.assign(state, { modal: false, kiosk: false, draft: "", keep: false }, over);
           kept.clear();
           went.length = 0;
           setSignedOut(false);
           setSignedOut(true);
           return went.length;
         };
-        const out = { modal: lapse({ modal: true }), draft: lapse({ draft: "half a mess" }), wall: lapse({ kiosk: true }) };
+        const out = { modal: lapse({ modal: true }), draft: lapse({ draft: "half a mess" }), wall: lapse({ kiosk: true }), unsaved_page: lapse({ keep: true }) };
         out.left_alone = lapse({ modal: true });
         state.modal = false;
-        on.visibilitychange();
+        signInByItself();
         out.next_time = went.length;
         out.at_once = lapse({});
         out.to = went[0];
-        on.visibilitychange();
+        signInByItself();
         out.once = went.length;
         console.log(JSON.stringify(out));
       JS
     )
 
     expect(seen).to eq(
-      modal: 0, draft: 0, wall: 0, left_alone: 0, next_time: 1, at_once: 1, once: 1,
+      modal: 0, draft: 0, wall: 0, unsaved_page: 0, left_alone: 0, next_time: 1, at_once: 1, once: 1,
       to: "/login?return_to=%2Fagenda%2Fmonth%3Fdate%3D2027-01-02"
     )
   end

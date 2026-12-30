@@ -1,0 +1,39 @@
+// What a page shows only once it's found itself signed out, and only until then
+// (support/signed_out.js).
+html:not(.is-signed-out) [data-signed-out],
+html.is-signed-out [data-signed-in] { display: none !important; }
+
+// For every page without a banner of its own. It sits over whatever is open.
+.signed-out-banner {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  left: 50%;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid #475569;
+  border-radius: 999px;
+  background: #1E293B;
+  color: #F1F5F9;
+  font-size: 14px;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  transform: translateX(-50%);
+
+  // Twice over, to outrank the pages' own `!important` button colors.
+  &.signed-out-banner button[data-sign-in] {
+    min-height: 32px;
+    margin: 0;
+    padding: 4px 14px;
+    border: 0;
+    border-radius: 999px;
+    background: #F1F5F9 !important;
+    box-shadow: none !important;
+    color: #0F172A !important;
+    text-shadow: none !important;
+    font: inherit;
+    cursor: pointer;
+  }
+}

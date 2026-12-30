@@ -1,0 +1,3 @@
+<%# Who the page was drawn for: whose changes it may send (agenda_store/account.js), and whether it
+    has a sign-in to lose (support/session_check.js), which a guest hasn't. %>
+<meta name="signed-in-user" content="<%= current_user&.id %>" <%= "data-guest" if guest_account? %>>

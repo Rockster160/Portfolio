@@ -43,6 +43,13 @@ export function queueLength() {
   return readQueue().length;
 }
 
+// A page signed out behind its back is refused for its old token before anything looks at who sent
+// it. The same status means a change the server won't ever take.
+async function isStaleToken(res) {
+  if (res.status !== 422) return false;
+  return (await res.json().catch(() => null))?.error === "stale_csrf";
+}
+
 export async function flushQueue({ csrfToken }) {
   const q = readQueue();
   if (q.length === 0) return { flushed: 0 };
@@ -62,11 +69,11 @@ export async function flushQueue({ csrfToken }) {
         },
         body: entry.body ? JSON.stringify(entry.body) : null,
       });
-      if (res.ok) {
+      if (res.ok && !res.redirected) {
         flushed += 1;
-      } else if (res.status === 401 || res.status === 403) {
-        // Auth lost; bail and keep the rest queued for next session.
-        remaining.push(entry);
+      } else if (res.redirected || res.status === 401 || res.status === 403 || (await isStaleToken(res))) {
+        // Signed out: this one and the rest wait for the next session.
+        remaining.push(...q.slice(q.indexOf(entry)));
         break;
       } else if (res.status >= 500) {
         remaining.push(entry);

@@ -27,11 +27,6 @@ input[type="submit"]:active { opacity: 0.6; }
   }
 }
 
-// What a page shows only once it's found itself signed out, and only until then
-// (support/signed_out.js).
-html:not(.is-signed-out) [data-signed-out],
-html.is-signed-out [data-signed-in] { display: none !important; }
-
 .navigation-progress {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
