@@ -39,4 +39,66 @@ RSpec.describe TrackerLogger do
     expect { described_class.log_request(request) }.not_to change(LogTracker, :count)
     expect(IpVisit.count).to eq(0)
   end
+
+  describe "credentials" do
+    let(:secret) { "s3cr3t-value-1234567890" }
+
+    def log(path, headers: {}, **options)
+      rack = Rack::MockRequest.env_for(path, { method: "POST" }.merge(options)).merge(headers)
+      req = ActionDispatch::Request.new(rack)
+      rack["REQUEST_PATH"] = req.path
+      rack["REQUEST_URI"] = req.fullpath
+      rack["RAW_POST_DATA"] = req.raw_post
+      sent = req.query_parameters.merge(req.request_parameters)
+      rack["action_dispatch.request.parameters"] = sent
+      described_class.log_request(req)
+      LogTracker.last
+    end
+
+    it "saves no trace of one in any column, and leaves the row readable" do
+      row = log(
+        "/webhooks/arcana?token=#{secret}&page=2",
+        input:          { user: { password: secret, name: "Rocco" }, text: "Say \"hi\"" }.to_json,
+        "CONTENT_TYPE" => "application/json",
+        headers:        {
+          "HTTP_COOKIE"        => "_session=#{secret}",
+          "HTTP_AUTHORIZATION" => "Bearer #{secret}",
+          "HTTP_USER_AGENT"    => "Familiar/1.0",
+        },
+      )
+
+      expect(row.attributes.to_s).not_to include(secret)
+      expect(row.headers_json).to include(
+        "HTTP_COOKIE"        => "[[REDACTED]]",
+        "HTTP_AUTHORIZATION" => "[[REDACTED]]",
+        "HTTP_USER_AGENT"    => "Familiar/1.0",
+        "QUERY_STRING"       => "token=[[REDACTED]]&page=2",
+      )
+      expect(row.params_json).to include(
+        "page"  => "2",
+        "token" => "[[REDACTED]]",
+        "text"  => "Say \"hi\"",
+        "user"  => { "password" => "[[REDACTED]]", "name" => "Rocco" },
+      )
+      body = JSON.parse(row.body_json)
+      expect(body).to eq(
+        "user" => { "password" => "[[REDACTED]]", "name" => "Rocco" },
+        "text" => "Say \"hi\"",
+      )
+      expect(JSON.parse(row.headers_json["RAW_POST_DATA"])).to eq(body)
+    end
+
+    it "covers a sign-in form" do
+      row = log("/login", params: { user: { username: "rocco", password: secret } })
+
+      expect(row.attributes.to_s).not_to include(secret)
+      expect(row.body_json).to include("rocco", "[[REDACTED]]")
+    end
+
+    it "covers a JSON body sent as a form" do
+      row = log("/webhooks/arcana", input: { password: "ab&#{secret}=1" }.to_json)
+
+      expect(row.attributes.to_s).not_to include(secret)
+    end
+  end
 end

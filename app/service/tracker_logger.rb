@@ -4,8 +4,13 @@ module TrackerLogger
   def log_request(request, user=nil)
     return unless trackable?(request)
 
-    filtered_params = filter_hash(request.env["action_dispatch.request.parameters"])
     ip_address = request.try(:remote_ip)
+    clean = ::RequestRedactor.row(
+      headers: request.env.reject { |key| key.to_s.include?(".") },
+      params:  request.env["action_dispatch.request.parameters"],
+      body:    request.raw_post,
+      url:     request.env["REQUEST_PATH"],
+    )
 
     LogTracker.create(
       user_agent:  request.user_agent,
@@ -14,10 +19,10 @@ module TrackerLogger
       # keeps the count as it stood at request time without reading the log.
       ip_count:    ::IpVisit.record!(ip_address),
       http_method: request.env["REQUEST_METHOD"],
-      url:         request.env["REQUEST_PATH"],
-      params:      filtered_params,
-      headers:     request&.headers&.env&.reject { |key| key.to_s.include?(".") },
-      body:        request.try(:raw_post).inspect.presence || request.try(:body).inspect.presence,
+      url:         clean[:url],
+      params:      clean[:params],
+      headers:     clean[:headers],
+      body:        clean[:body].inspect,
       user_id:     user.try(:id),
     )
   end
@@ -37,17 +42,5 @@ module TrackerLogger
     return false if request.env["REQUEST_PATH"] == "/printer_control"
 
     true
-  end
-
-  def filter_hash(hash)
-    new_hash = hash.deep_dup
-    dangerous_keys = new_hash.keys.grep(/password/)
-    dangerous_keys.each { |k|
-      new_hash[k].is_a?(String) ? new_hash[k] = "[[FILTERED PASSWORD]]" : nil
-    }
-    new_hash.each do |hash_key, hash_val|
-      new_hash[hash_key] = filter_hash(new_hash[hash_key]) if hash_val.is_a?(Hash)
-    end
-    new_hash
   end
 end
