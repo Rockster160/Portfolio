@@ -134,6 +134,76 @@ RSpec.describe GlobalSearch do
     expect(events.first[:subtitle]).to start_with("2 logged")
   end
 
+  it "finds a contact by what's kept on them, never another person's" do
+    mine = user.contacts.create!(name: "Ada", notes: "met at the quarry", phone: "555-0101")
+    other.contacts.create!(name: "Bo", notes: "quarry neighbour")
+
+    expect(group(search("quarry"), :contacts).pluck(:id)).to eq([mine.id])
+    expect(group(search("555-0101"), :contacts).pluck(:id)).to eq([mine.id])
+  end
+
+  it "finds a calendar item by name or notes, nearest first, opening on its day" do
+    agenda = Agenda.create!(user: user, name: "Mine")
+    item = ->(name, at, notes: nil) {
+      AgendaItem.create!(
+        agenda:   agenda,
+        name:     name,
+        notes:    notes,
+        kind:     :event,
+        status:   :confirmed,
+        start_at: at,
+        end_at:   at + 30.minutes,
+      )
+    }
+    later = item.call("Quarry tour", 40.days.from_now)
+    sooner = item.call("Quarry tour", 3.days.from_now)
+    before = item.call("Quarry tour", 5.days.ago)
+    noted = item.call("Hike", 2.days.from_now, notes: "bring the lapis map")
+
+    hits = group(search("quarry tour"), :agenda)
+    expect(hits.pluck(:id)).to eq([sooner.id, later.id, before.id])
+    day = sooner.start_at.in_time_zone(user.timezone).to_date.iso8601
+    expect(hits.first[:url]).to eq(url(routes.day_path(date: day)))
+    expect(group(search("lapis"), :agenda).pluck(:id)).to eq([noted.id])
+  end
+
+  it "finds a recipe by what goes in it, never another person's private one" do
+    mine = Recipe.create!(user: user, title: "Weeknight Soup", ingredients: "2 cups farro\n1 onion")
+    Recipe.create!(user: other, title: "Their Salad", ingredients: "farro", public: false)
+
+    hits = group(search("farro"), :recipes)
+    expect(hits.pluck(:id, :url)).to eq([[mine.id, url(routes.recipe_path(mine))]])
+  end
+
+  it "finds the household's games by who played, newest first, saying who won" do
+    play = ->(name, players, winners, at, owner: user, status: :finished) {
+      owner.game_plays.create!(
+        name:         name,
+        client_uuid:  SecureRandom.uuid,
+        status:       status,
+        started_at:   at,
+        players:      players.map { |player| { "name" => player } },
+        winner_names: winners,
+      )
+    }
+    older = play.call("Catan", %w[Whit Rocco], ["Rocco"], 20.days.ago)
+    newer = play.call("Yro", %w[Whit Alex], ["Whit"], 2.days.ago)
+    play.call("Catan", %w[Whit Rocco], [], 1.hour.ago, status: :active)
+    play.call("Catan", %w[Whit], ["Whit"], 1.day.ago, owner: other)
+
+    hits = group(search("whit"), :games)
+    expect(hits.pluck(:id)).to eq([newer.id, older.id])
+    expect(hits.first[:subtitle]).to end_with("won by Whit")
+    expect(hits.first[:url]).to eq(url(routes.game_play_path(newer.id)))
+  end
+
+  it "leaves out the groups a caller asks to skip" do
+    user.game_plays.create!(name: "Zephyr Run", client_uuid: SecureRandom.uuid, status: :finished)
+
+    expect(described_class.call(user, "zephyr", skip: [:games, :lists]).pluck(:group)).not_to include(:games, :lists)
+    expect(search("zephyr").pluck(:group)).to include(:games, :lists)
+  end
+
   it "uses symbols for groups and icons" do
     hits = results.flat_map { |g| g[:results] }
     expect(results.pluck(:group)).to all(be_a(Symbol))

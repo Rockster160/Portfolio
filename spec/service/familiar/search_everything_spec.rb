@@ -38,6 +38,35 @@ RSpec.describe Familiar::SearchEverything do
     expect(chores[:acts_with]).not_to include(:complete_chore)
   end
 
+  it "reaches recipes and games, each with the talent that acts on it" do
+    Recipe.create!(user: user, title: "Vitamin Smoothie", ingredients: "kale")
+    user.game_plays.create!(name: "Vitamin Rush", client_uuid: SecureRandom.uuid, status: :finished)
+
+    groups = described_class.call(user: user, query: "vitamin").index_by { |group| group[:kind] }
+
+    expect(groups[:recipes][:acts_with]).to eq([:send_recipe_to_kitchen])
+    expect(groups[:recipes][:hits].first).to include("Vitamin Smoothie")
+    expect(groups[:games][:acts_with]).to eq([:search_events])
+  end
+
+  it "lists a calendar item once, in the rows its talents take" do
+    agenda = Agenda.create!(user: user, name: "Mine")
+    at = 3.days.from_now
+    AgendaItem.create!(
+      agenda:   agenda,
+      name:     "Vitamins pickup",
+      kind:     :event,
+      status:   :confirmed,
+      start_at: at,
+      end_at:   at + 30.minutes,
+    )
+
+    agenda_groups = described_class.call(user: user, query: "vitamins").select { |group| group[:kind] == :agenda }
+
+    expect(agenda_groups.length).to eq(1)
+    expect(agenda_groups.first[:label]).to eq("Calendar")
+  end
+
   it "comes back empty when nothing is called that" do
     expect(described_class.call(user: user, query: "zebra saddle")).to eq([])
   end

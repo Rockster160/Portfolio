@@ -30,23 +30,32 @@ module Familiar
 
     # The phrase as they said it first. When that finds nothing, any of its
     # telling words - so a name said differently from how it was saved still
-    # turns up, rather than coming back as not on the calendar at all.
+    # turns up, rather than coming back as not on the calendar at all. Only
+    # when no name has it is the phrase looked for in the notes and location,
+    # so a thing called that always outranks one that merely mentions it.
+    NAME_ONLY = %w[name].freeze
+    WITH_DETAILS = %w[name notes location].freeze
+
     def call(user:, query:, direction: :upcoming, days: DEFAULT_DAYS, limit: LIMIT)
       phrase = query.to_s.strip.downcase
       found  = lookup(user, [phrase].compact_blank, direction, days, limit)
       return found if found[:items].any?
 
       words = phrase.scan(/[[:alnum:]']+/).reject { |w| w.length < 3 || LOOSE_SKIP.include?(w) }
-      return found if words.empty? || words == [phrase]
+      unless words.empty? || words == [phrase]
+        found = lookup(user, words, direction, days, limit)
+        return found if found[:items].any?
+      end
+      return found if phrase.empty?
 
-      lookup(user, words, direction, days, limit)
+      lookup(user, [phrase], direction, days, limit, columns: WITH_DETAILS)
     end
 
-    def lookup(user, terms, direction, days, limit)
+    def lookup(user, terms, direction, days, limit, columns: NAME_ONLY)
       sources = Familiar::Context.agenda_source_map(user)
       return { items: [], total: 0, sources: {} } if sources.empty?
 
-      scope = named(on_theirs(user, sources).where.not(status: :cancelled), terms)
+      scope = named(on_theirs(user, sources).where.not(status: :cancelled), terms, columns)
       scope = scope.where(start_at: window(direction, days))
 
       # Nearest to now first, whichever way we're facing: the answer to "when's
@@ -55,7 +64,7 @@ module Familiar
       order = direction.to_sym == :past ? { start_at: :desc } : { start_at: :asc }
       items = scope.includes(:agenda, :agenda_schedule).order(order).limit(limit).to_a
 
-      phantoms = unmaterialized(user, sources, terms, direction, days, limit)
+      phantoms = unmaterialized(user, sources, terms, direction, days, limit, columns)
       if phantoms.any?
         items = (items + phantoms).sort_by(&:start_at)
         items = items.reverse if direction.to_sym == :past
@@ -84,22 +93,24 @@ module Familiar
     # everything downstream reads them like any other row. They carry no `id` -
     # see `row` and TalentContext#resolve_agenda_item, both of which key off the
     # schedule for a series.
-    # Any of the terms, anywhere in the name. None at all is everything.
-    def named(scope, terms)
+    # Any of the terms, anywhere in any of `columns`. None at all is everything.
+    def named(scope, terms, columns=NAME_ONLY)
       return scope if terms.empty?
 
-      clause = Array.new(terms.length, "LOWER(name) LIKE ?").join(" OR ")
-      scope.where(clause, *terms.map { |t| "%#{AgendaItem.sanitize_sql_like(t)}%" })
+      each = columns.map { |column| "LOWER(COALESCE(#{column}, '')) LIKE ?" }.join(" OR ")
+      clause = Array.new(terms.length, "(#{each})").join(" OR ")
+      likes = terms.flat_map { |t| Array.new(columns.length, "%#{AgendaItem.sanitize_sql_like(t)}%") }
+      scope.where(clause, *likes)
     end
 
-    def unmaterialized(user, sources, terms, direction, days, limit)
+    def unmaterialized(user, sources, terms, direction, days, limit, columns=NAME_ONLY)
       window = window(direction, days)
       zone   = ActiveSupport::TimeZone[user.timezone] || Time.zone
       from   = window.first.in_time_zone(zone).to_date
       to     = window.last.in_time_zone(zone).to_date
 
       schedules = AgendaSchedule.where(agenda_id: sources.keys).active_between(from, to)
-      schedules = named(schedules, terms)
+      schedules = named(schedules, terms, columns)
       schedules = schedules.includes(:agenda, :agenda_items).limit(limit).to_a
       return [] if schedules.empty?
 

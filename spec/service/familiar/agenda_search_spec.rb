@@ -60,6 +60,15 @@ RSpec.describe Familiar::AgendaSearch do
       expect(described_class.call(user: user, query: "the dinner")[:items]).to be_empty
     end
 
+    it "looks in the notes and place only when no name has the phrase" do
+      named = item!("Quarry tour", at: 9.days.from_now)
+      noted = item!("Hike", at: 2.days.from_now)
+      noted.update!(notes: "past the quarry tour lot", location: "Lapis Trailhead")
+
+      expect(described_class.call(user: user, query: "quarry tour")[:items]).to eq([named])
+      expect(described_class.call(user: user, query: "lapis trailhead")[:items]).to eq([noted])
+    end
+
     it "finds nothing when there is nothing, which is the answer that was missing" do
       item!("Zoom meet with Bri", at: 2.days.from_now)
 

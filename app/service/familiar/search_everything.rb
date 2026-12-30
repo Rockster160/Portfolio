@@ -27,17 +27,20 @@ module Familiar
       emails:     %i[search_email],
       stash:      %i[search_ideas read_idea],
       lore:       %i[search_lore],
+      recipes:    %i[send_recipe_to_kitchen],
+      games:      %i[search_events],
     }.freeze
 
     # Places to open rather than records to act on, which a model has no use
-    # for and would only read as more matches.
-    SKIPPED = %i[areas pages timer_pages].freeze
+    # for and would only read as more matches. The calendar is left out too,
+    # because `agenda_group` searches it here with the rows its talents take.
+    SKIPPED = %i[areas pages timer_pages agenda].freeze
 
     def call(user:, query:, conversation: nil)
       return [] if query.to_s.strip.empty?
 
       offered = Familiar::Talents.offered(user: user, conversation: conversation).to_set { |talent| talent[:name] }
-      groups = GlobalSearch.call(user, query, limit: PER_GROUP).reject { |group| SKIPPED.include?(group[:group]) }
+      groups = GlobalSearch.call(user, query, limit: PER_GROUP, skip: SKIPPED)
       groups = groups.map { |group|
         {
           kind:      group[:group],
