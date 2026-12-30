@@ -116,7 +116,7 @@ module Familiar
         rows = without_audit_notes(scope(conversation, upto))
         rows = drop_stale_quick_actions(rows, upto)
         rows = Familiar::Oracle::RetriedRequest.without_old_answers(rows, upto)
-        rows = only_today(rows, conversation.user, upto) if briefing
+        rows = only_today(rows, conversation.user, upto) if briefing || standing_reminder?(upto)
         rows = without_routine_reminders(rows) if briefing || seeded?(upto)
         described = descriptions_for(rows)
         today = today_start(conversation.user, upto)
@@ -288,6 +288,16 @@ module Familiar
       # minute sits right above it and reads as the thing to answer.
       def seeded?(upto)
         upto&.metadata.is_a?(Hash) && upto.metadata["kind"].to_s == "familiar_invocation"
+      end
+
+      # A reminder that rings every day asks the same thing every day, so the
+      # thread before today has nothing it needs, and an earlier day's question
+      # left hanging reads as the thing to answer instead of the one it rang
+      # for. A one-off keeps the whole thread: it was often set in the middle
+      # of the conversation it's about.
+      def standing_reminder?(upto)
+        meta = upto&.metadata
+        seeded?(upto) && meta["source"].to_s == REMINDER_SOURCE && meta["standing"] == true
       end
 
       # nil for anything that is not Familiar speaking a reminder it just fired —

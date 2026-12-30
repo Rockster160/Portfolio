@@ -41,15 +41,15 @@ RSpec.describe "Agenda invitations" do
     expect(response).to have_http_status(:unprocessable_entity)
   end
 
-  it "shows the event, and nothing of its calendar, to someone asked who isn't on it", :aggregate_failures do
+  it "shows the event, and only the name of its calendar, to someone asked who isn't on it", :aggregate_failures do
     item.invite!([lisa], by: owner)
     sign_in(lisa)
 
     shown = bootstrap_items.find { |row| row["name"] == "Surprise" }
     expect(shown).to include("notes" => "Bring cake", "color" => item.display_color, "self_response" => "needsAction")
-    expect(shown.values_at("agenda_id", "agenda_name")).to eq([nil, nil])
+    expect(shown.values_at("agenda_id", "agenda_name")).to eq([nil, "Private"])
     expect(shown["editable"]).to be_falsey
-    expect(response.body).not_to include("Private")
+    expect(response.parsed_body["agendas"].pluck("name")).not_to include("Private")
   end
 
   it "lets them answer it but not change or delete it", :aggregate_failures do

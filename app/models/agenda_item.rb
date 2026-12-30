@@ -406,16 +406,16 @@ class AgendaItem < ApplicationRecord
   # hold `travel_minutes` and nothing else, so asked to set a leave time on it
   # the talent answers that it has no drive time — with the minutes sitting right
   # there.
-  def travel_seconds
-    secs = travel_hash["travel_seconds"].to_i
+  def travel_seconds(viewer=nil)
+    secs = travel_hash(viewer)["travel_seconds"].to_i
     return secs if secs.positive?
 
-    mins = travel_hash["travel_minutes"].to_i
+    mins = travel_hash(viewer)["travel_minutes"].to_i
     mins.positive? ? mins * 60 : nil
   end
 
-  def travel_home_seconds
-    secs = travel_hash["post_travel_seconds"].to_i
+  def travel_home_seconds(viewer=nil)
+    secs = travel_hash(viewer)["post_travel_seconds"].to_i
     secs.positive? ? secs : nil
   end
 
@@ -452,15 +452,18 @@ class AgendaItem < ApplicationRecord
   # journey this plans leaves half a day early, and the real one was 23.
   MAX_TRAVEL_LEAD = 12.hours
 
-  def leave_at
-    in_window(travel_hash["leave_at"], from: start_at && (start_at - lead_window(travel_seconds)), to: start_at)
+  # For `viewer`, whose own drive it is when they were only asked to this (see travel_hash).
+  def leave_at(viewer=nil)
+    earliest = start_at && (start_at - lead_window(travel_seconds(viewer)))
+    in_window(travel_hash(viewer)["leave_at"], from: earliest, to: start_at)
   end
 
-  def home_at
-    stamped = in_window(travel_hash["post_arrive_at"], from: end_at, to: end_at && (end_at + lead_window(travel_home_seconds)))
+  def home_at(viewer=nil)
+    secs = travel_home_seconds(viewer)
+    latest = end_at && (end_at + lead_window(secs))
+    stamped = in_window(travel_hash(viewer)["post_arrive_at"], from: end_at, to: latest)
     return stamped if stamped
 
-    secs = travel_home_seconds
     return nil if secs.nil? || end_at.blank?
 
     Time.zone.at(end_at.to_i + secs)
@@ -496,8 +499,14 @@ class AgendaItem < ApplicationRecord
     nil
   end
 
-  def travel_hash
-    hash = metadata.is_a?(Hash) ? metadata["travel"] : nil
+  # Someone only asked to this gets their own drive, never the owner's (AgendaTravelChain::Guests).
+  def travel_hash(viewer=nil)
+    return {} unless metadata.is_a?(Hash)
+
+    hash = metadata["travel"]
+    if viewer && guest_viewer?(viewer)
+      hash = metadata.dig(AgendaTravelChain::Guests::KEY, viewer.id.to_s)
+    end
     hash.is_a?(Hash) ? hash : {}
   end
 
@@ -593,7 +602,8 @@ class AgendaItem < ApplicationRecord
   end
 
   # Whether someone sees this event only because they were asked to it. They get
-  # the event and its answers, and nothing about the calendar it's on.
+  # the event, its answers, the calendar's name and their own drive, and nothing else
+  # about the calendar it's on.
   def guest_viewer?(viewer)
     return false if invitation_for(viewer).nil?
 
@@ -679,10 +689,9 @@ class AgendaItem < ApplicationRecord
     hash.is_a?(Hash) ? hash : {}
   end
 
-  # An invite that reached us as mail rather than through a calendar. It answers
-  # the same three buttons a synced invite does, but the answer travels back as
-  # a reply to the organizer instead of a write to Google - nobody's API has
-  # this event on it.
+  # An invite that reached us as mail rather than through a calendar. It takes
+  # the same three answers a synced invite does, but they are only kept here:
+  # no API has this event on it, and an answer never sends mail.
   def mail_invite?
     invite_details["uid"].present?
   end
@@ -843,6 +852,7 @@ class AgendaItem < ApplicationRecord
       ],
     }.merge(opts)).merge(
       id:                    display_id,
+      metadata:              metadata.to_h.except(AgendaTravelChain::Guests::KEY),
       status:                status,
       color:                 display_color,
       agenda_name:           agenda&.name,
@@ -877,12 +887,11 @@ class AgendaItem < ApplicationRecord
   end
 
   # What a payload carries instead for someone who isn't on the calendar: not
-  # which calendar it is, the series behind it, the owner's own guest list and
-  # notes to itself, or how the owner gets there.
+  # the series behind it, the owner's own guest list and notes to itself, or how
+  # the owner gets there. The calendar's id stays out, since they can't open it.
   HIDDEN_FROM_GUESTS = {
     agenda_id:             nil,
     agenda_schedule_id:    nil,
-    agenda_name:           nil,
     agenda_slug:           nil,
     recurring:             false,
     detached:              false,
@@ -890,30 +899,15 @@ class AgendaItem < ApplicationRecord
     guests:                [],
     metadata:              {},
     travel_nav_address:    nil,
-    arrive_early_minutes:  0,
     invocation_expression: nil,
   }.freeze
   ATTRS_HIDDEN_FROM_GUESTS = {
     "agenda-schedule-id"    => nil,
     "agenda-id"             => nil,
-    "agenda-name"           => nil,
     "recurring"             => false,
     "detached"              => false,
     "original-start-at"     => nil,
     "nav-address"           => nil,
-    "arrive-early-minutes"  => 0,
-    "travel-minutes"        => 0,
-    "travel-from-kind"      => nil,
-    "travel-from"           => nil,
-    "chain-predecessor-id"  => nil,
-    "chain-successor-id"    => nil,
-    "chain-prev-end-epoch"  => nil,
-    "leave-at-epoch"        => nil,
-    "post-travel-to"        => nil,
-    "post-travel-minutes"   => 0,
-    "post-arrive-at-epoch"  => nil,
-    "before-legs"           => nil,
-    "after-legs"            => nil,
     "invocation-expression" => nil,
     "schedule"              => nil,
     "guests"                => "[]",
@@ -935,7 +929,7 @@ class AgendaItem < ApplicationRecord
   # applied by the partial / hydrator, not here — this hash is pure item
   # data, no caller context.
   def presentation_attrs(viewer=nil)
-    travel = metadata.is_a?(Hash) ? (metadata["travel"] || {}) : {}
+    travel = travel_hash(viewer)
     full = {
       "item-id"               => display_id,
       "item-url"              => "/agenda_items/#{display_id}",
@@ -1004,6 +998,13 @@ class AgendaItem < ApplicationRecord
       "member-invite"         => member_invite?,
     }
     guest_viewer?(viewer) ? full.merge(ATTRS_HIDDEN_FROM_GUESTS) : full
+  end
+
+  # Has the day's travel worked out again, for when who is asked to it changes.
+  def refresh_travel
+    return if start_at.nil? || !event? || all_day? || location.blank?
+
+    AgendaTravelChainSyncWorker.perform_async(user.id, perceived_date_for(start_at).iso8601)
   end
 
   # Tells every open page showing this event, on the calendar or asked to it.

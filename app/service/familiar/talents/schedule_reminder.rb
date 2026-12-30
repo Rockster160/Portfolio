@@ -184,6 +184,11 @@ Familiar::Talents.register(
     off for good and they're told it stopped. **This is not a thing you lack** -
     never answer one of these with "I can't make it stop by itself".
 
+    Each firing can run any call you could make now, any sigil included, so a
+    repeat can show them something as well as tell them something.
+    `then_run_rest: true` makes the calls after this one in the same reply what
+    every firing runs, and `stop_when` still ends the whole repeat.
+
     `stop_when` is the whole rule ending. `check` / `check_spell` are a
     different question: they decide whether ONE firing speaks, so a reminder
     with a check stays alive and asks again tomorrow. Use a check to skip, and

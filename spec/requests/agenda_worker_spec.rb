@@ -67,6 +67,8 @@ RSpec.describe "Agenda service worker" do
         out.next = await open();
         await worker.activate();
         out.reopened = worker.acted.reopened;
+        // The worker tells the refusals before this from any since by the millisecond.
+        await new Promise((done) => setTimeout(done, 5));
         network.mode = "offline";
         out.offline = await open();
         network.mode = "online";

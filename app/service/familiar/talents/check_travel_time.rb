@@ -83,13 +83,13 @@ Familiar::Talents.register(
     if remeasured
       AgendaTravelChain.reset_and_recompute_for(item)
       item.reload
-    elsif item.travel_seconds.nil? && item.persisted?
+    elsif item.travel_seconds(ctx.user).nil? && item.persisted?
       AgendaTravelChain.refresh_for(item)
       item.reload
     end
 
     zone  = ctx.user.timezone
-    drive = item.travel_seconds
+    drive = item.travel_seconds(ctx.user)
     clock = ->(t) { Familiar::Clock.at(t, zone: zone) }
 
     {
@@ -97,11 +97,11 @@ Familiar::Talents.register(
       where:      item.location,
       travel_by:  Familiar::AgendaTravelBy.phrase(item.travel_mode),
       drive_min:  drive && (drive / 60.0).ceil,
-      leave_by:   clock.call(item.leave_at),
-      home_by:    clock.call(item.home_at),
+      leave_by:   clock.call(item.leave_at(ctx.user)),
+      home_by:    clock.call(item.home_at(ctx.user)),
       # Already spaced and already rounded, so it can be handed straight to
       # `at` or `leave_at`. See Familiar::FollowUp.
-      follow_on:  clock.call(Familiar::FollowUp.after(item.home_at)),
+      follow_on:  clock.call(Familiar::FollowUp.after(item.home_at(ctx.user))),
       unresolved: (true if drive.nil?),
       remeasured: (true if remeasured),
     }.compact

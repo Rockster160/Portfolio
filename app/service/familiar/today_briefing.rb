@@ -71,18 +71,21 @@ module Familiar
     # ask for one before putting a hello on a reply that lacks it.
     GREET_DIRECTIVE = "OPEN WITH A GREETING.".freeze
 
+    # The news of a clear day, in the seed's own words rather than as a fact.
+    # Familiar::UnpromptedLore reads it back, since the facts never carry it.
+    DAY_IS_CLEAR = "Their day is clear: nothing on it, nothing due, nothing waiting.".freeze
+
     # A day with nothing in it leaves the model a message to fill and only the
     # thread to fill it from, so this says where the message ends. The words
     # around it are still the model's own.
-    EMPTY_DAY = "Their day is clear: nothing on it, nothing due, nothing waiting. That is " \
-                "the whole of today's news. After the hello, say the day is theirs in a line " \
-                "of your own and stop there. What was said earlier in this conversation " \
-                "belongs to the conversation, so none of it goes into today.".freeze
+    EMPTY_DAY = "#{DAY_IS_CLEAR} That is the whole of today's news. After the hello, say " \
+                "the day is theirs in a line of your own and stop there. What was said " \
+                "earlier in this conversation belongs to the conversation, so none of it " \
+                "goes into today.".freeze
 
     # The same clear day, for a briefing that still has their own section to
     # carry: the day is theirs, and what they asked for comes after it.
-    CLEAR_DAY = "Their day is clear: nothing on it, nothing due, nothing waiting. Say the " \
-                "day is theirs in a line of your own.".freeze
+    CLEAR_DAY = "#{DAY_IS_CLEAR} Say the day is theirs in a line of your own.".freeze
 
     # Their own lines go under this, where they wrote them among the parts
     # (Familiar::BriefingPrefs).

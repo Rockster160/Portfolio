@@ -128,18 +128,18 @@ class Api::Ios::WidgetsController < Api::Ios::BaseController
   end
 
   def agenda_wire(agenda_item)
-    guest = agenda_item.guest_viewer?(current_user)
+    leave_at = agenda_item.leave_at(current_user)
     {
       id:        agenda_item.display_id.to_s,
       title:     agenda_item.name,
       starts_at: agenda_item.start_at&.iso8601,
       ends_at:   agenda_item.end_at&.iso8601,
-      leave_at:  (agenda_item.leave_at&.iso8601 unless guest),
-      travel_by: (agenda_item.travel_mode if agenda_item.leave_at && !guest),
+      leave_at:  leave_at&.iso8601,
+      travel_by: (agenda_item.travel_mode if leave_at),
       all_day:   agenda_item.all_day?,
       location:  agenda_item.location.presence,
       color:     agenda_item.display_color.presence,
-      calendar:  (agenda_item.agenda&.name unless guest),
+      calendar:  agenda_item.agenda&.name,
       url:       absolute(AgendaItemUrl.for(agenda_item, current_user)),
     }.compact
   end

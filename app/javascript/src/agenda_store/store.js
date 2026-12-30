@@ -637,21 +637,17 @@ function itemsForRange(fromISO, toISO) {
 
 function isDeclined(item) { return item?.self_response === "declined"; }
 
-// Events they've been asked to: the ones waiting on their answer and the ones they've answered,
-// soonest first, then the ones that are over, latest first. Google counts whoever made an event as
+// Events still to come that they've been asked to, soonest first: the ones waiting on their answer
+// and the ones they've answered. Google counts whoever made an event as
 // having said yes to it, which nobody asked them.
 function invitations(now) {
   const from = (now || Date.now()) / 1000;
   const asked = Object.values(state.items).filter((it) => (
-    it && it.status !== "cancelled" && it.self_response
+    it && it.status !== "cancelled" && it.self_response && (it.end_at || it.start_at || 0) >= from
   )).sort((a, b) => (a.start_at || 0) - (b.start_at || 0));
-  const isOver = (it) => (it.end_at || it.start_at || 0) < from;
-  const waiting = asked.filter((it) => !isOver(it) && it.self_response === "needsAction");
-  const answered = asked.filter((it) => it.self_response !== "needsAction" && !it.organizer?.self);
   return {
-    waiting,
-    answered: answered.filter((it) => !isOver(it)),
-    past:     asked.filter((it) => isOver(it) && !it.organizer?.self).reverse(),
+    waiting:  asked.filter((it) => it.self_response === "needsAction"),
+    answered: asked.filter((it) => it.self_response !== "needsAction" && !it.organizer?.self),
   };
 }
 

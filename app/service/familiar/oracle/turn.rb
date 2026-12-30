@@ -1258,6 +1258,8 @@ module Familiar
         # Every talent this turn has called so far, for a guard whose answer
         # depends on what was already looked at. See Familiar::TalentContext.
         @called_names = Set.new
+        # Whether a camera was cast this turn. See camera_look_unanswered?.
+        @camera_cast = false
         # Whether any round reached for `run_ritual`. See forced_ritual.
         @asked_ritual = false
         # Whether anything got put on the clock this turn. See talent_output.
@@ -1786,6 +1788,7 @@ module Familiar
         @read_actions ||= name == ContextTalent::NAME && ContextTalent.serves?(call[:arguments], :recent_actions)
         @looked_up ||= lookup?(name)
         @called_names << name
+        @camera_cast ||= camera_cast?(name, call[:arguments])
         reader = read_talents[name]
         return reader.call(call[:arguments]) if reader
         # Silent talents already ran as their call arrived (see run_round).
@@ -3433,8 +3436,11 @@ module Familiar
         \bhow\b.*\blook(?:s|ing)?\b
       /xi
 
+      # A cast that waits on its result runs inside the turn and proposes
+      # nothing, so without this the reply describing the frame it got back
+      # still reads as unanswered, and the nudge sends it after a second one.
       def camera_look_unanswered?
-        return false if self_initiated?
+        return false if self_initiated? || @camera_cast
 
         body = @inbound.body.to_s
         seeing = [CAMERA_LOOK_RX, CAMERA_SCENE_RX, CAMERA_HOW_LOOKS_RX]
@@ -3442,6 +3448,15 @@ module Familiar
         return false if body.match?(CAMERA_WATCH_RX)
 
         camera_sigils.any?
+      end
+
+      # Matched on the same word camera_sigils looks them up by, because
+      # `cast_sigil` takes a fuzzy name that needn't equal the sigil's own.
+      def camera_cast?(name, arguments)
+        return false unless %i[cast_spell cast_sigil].include?(name)
+        return false unless arguments.is_a?(Hash)
+
+        (arguments["name"] || arguments[:name]).to_s.match?(/camera/i)
       end
 
       # The camera sigils this person can actually call, by name.
@@ -4012,7 +4027,7 @@ module Familiar
         # where they did not raise it - because on a briefing there is no they.
         # See Familiar::UnpromptedLore.
         body = repaired(:unprompted_lore, body) { |b|
-          today_briefing? ? Familiar::UnpromptedLore.trim(b, prompt_lore, briefing_facts) : b
+          today_briefing? ? Familiar::UnpromptedLore.trim(b, prompt_lore, briefing_facts, seed: @inbound.body) : b
         }
         # Floating one of their stashed thoughts under a name they never gave
         # it. The guard above cuts lore the seed withheld; this one cuts

@@ -25,7 +25,6 @@ class AgendaItemsController < ApplicationController
   }, only: [:create, :update]
 
   rescue_from GoogleSyncFailed, with: :render_google_sync_failed
-  rescue_from ::Emails::InviteReply::Undeliverable, with: :render_invite_reply_failed
   rescue_from ActiveRecord::RecordInvalid, with: :render_invalid
 
   def create
@@ -187,16 +186,11 @@ class AgendaItemsController < ApplicationController
     }
   end
 
-  # RSVP to an invite. Two kinds reach this, and only the local half of the
-  # work is shared: a Google-synced event patches the connected account's
-  # responseStatus upstream (no email blast — `sendUpdates=none`), while an
-  # invite that arrived as a .ics replies to the organizer by mail, which is
-  # the only thing holding that event. Either way the answer is then mirrored
-  # into AgendaItem.metadata.self_response.
-  #
-  # Phantoms are materialized + detached so the response applies to THIS
-  # occurrence only — matches the per-occurrence editing model the rest of the
-  # controller uses.
+  # RSVP to an invite. No answer ever sends an email. A Google-synced event
+  # patches the connected account's responseStatus upstream, which asks Google
+  # to mail nobody. An invite that arrived as a .ics has no calendar to tell,
+  # so its answer is only kept here. Either way it lands in
+  # AgendaItem.metadata.self_response, on THIS occurrence only.
   RESPONSE_STATUSES = %w[accepted tentative declined needsAction].freeze
 
   def respond
@@ -213,7 +207,7 @@ class AgendaItemsController < ApplicationController
 
     with_agenda_write_lock(@item.agenda) {
       new_attendees = updated_attendees_for_self(response_status)
-      instance_id = send_rsvp!(@item, new_attendees, response_status)
+      instance_id = (mirror_rsvp_to_google!(@item, new_attendees) if @item.agenda.managed_externally?)
       apply_rsvp_locally!(@item, instance_id, new_attendees, response_status)
 
       @item.agenda.broadcast!
@@ -949,10 +943,6 @@ class AgendaItemsController < ApplicationController
     render json: { errors: [exception.message] }, status: status
   end
 
-  def render_invite_reply_failed(exception)
-    render json: { errors: [exception.message] }, status: :unprocessable_entity
-  end
-
   # An answer to someone on the calendar who asked: it stays here, and they
   # hear it (AgendaInvitation#respond!).
   def respond_to_invitation(invitation, response_status)
@@ -961,26 +951,14 @@ class AgendaItemsController < ApplicationController
     render json: agenda_item_json(@item)
   end
 
-  # An event somebody is waiting on an answer about. Google holds the guest
-  # list for a synced one; for a mailed invite the only record of it is the
-  # .ics that came with the message, and the organizer's own calendar.
+  # An event with a question to answer: a synced one, whose guest list Google
+  # holds, or one that arrived as a .ics.
   def respondable?(item)
     item.agenda.managed_externally? || item.mail_invite?
   end
 
-  # Sends the answer wherever that event actually lives. Returns the Google
-  # event id it was written against, and nil for a mailed invite — there is no
-  # upstream id to keep, and `apply_rsvp_locally!` stores whatever comes back.
-  def send_rsvp!(item, attendees, response_status)
-    return mirror_rsvp_to_google!(item, attendees) if item.agenda.managed_externally?
-
-    ::Emails::InviteReply.call(item: item, response: response_status)
-    nil
-  end
-
   # Which of his addresses is answering. The connected account for a synced
-  # invite; for a mailed one it is the address the .ics was sent to, because
-  # that is the attendee line the organizer's calendar is holding.
+  # invite; for a mailed one, the address the .ics was sent to.
   def rsvp_self_address
     return @item.invite_details["replying_as"].to_s.downcase unless @item.agenda.managed_externally?
 
@@ -1042,9 +1020,10 @@ class AgendaItemsController < ApplicationController
     }.compact
   end
 
-  # Persists the new self_response. Phantoms materialize as detached so the
-  # response applies to this occurrence only — Google PATCHed the instance,
-  # not the master, so the rest of the series stays untouched. Status
+  # Persists the new self_response. A date of a Google series detaches from it,
+  # because Google PATCHed the instance and not the master. A date of a mailed
+  # series keeps its place: the answer is all that differs, and the organizer
+  # moving or calling off the series still has to reach it. Status
   # mirrors `event_status` for the new response: `tentative` flips status;
   # anything else (accepted/declined/needsAction) stays :confirmed and the
   # UI uses metadata.self_response for the badge / decline treatment.
@@ -1060,26 +1039,9 @@ class AgendaItemsController < ApplicationController
       status:              new_status,
       locally_modified_at: Time.current,
     }
-    # Phantom branch: detach into a materialized row so the per-occurrence
-    # RSVP doesn't leak back into the schedule's metadata for every future
-    # phantom on the same series.
-    if item.phantom?
-      attrs[:detached_at]       = Time.current
-      attrs[:original_start_at] = item.start_at
-      attrs[:external_uid]      = instance_id
-      original_date = item.occurrence_date
-      original_schedule = item.agenda_schedule
-      item.materialize!(attrs)
-      original_schedule.add_excluded_date!(original_date)
-    elsif item.recurring? && !item.detached? && item.external_uid.blank?
-      attrs[:detached_at]       = Time.current
-      attrs[:original_start_at] = item.start_at
-      attrs[:external_uid]      = instance_id
-      item.update!(attrs)
-    else
-      attrs[:external_uid] = instance_id if item.external_uid.blank?
-      item.update!(attrs)
-    end
+    attrs[:external_uid] = instance_id if instance_id && item.external_uid.blank?
+    attrs.merge!(AgendaOccurrence.detach_stamps(item)) if item.agenda.managed_externally?
+    AgendaOccurrence.apply!(item, attrs)
   end
 
   def item_params

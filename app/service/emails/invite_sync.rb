@@ -9,10 +9,9 @@ module Emails
   #
   # THE SAME EITHER WAY, deliberately. Keying the behaviour to which inbox a
   # recruiter happened to use means remembering which one they used, every
-  # time, in order to know where the meeting is and whether answering it did
-  # anything. So every invite that arrives as mail gets a row here, and every
-  # one of those answers by replying to the organizer - one path, whatever the
-  # address. The cost is that an invite to the Gmail address lands twice, once
+  # time, in order to know where the meeting is. So every invite that arrives
+  # as mail gets a row here, and an answer to one is kept on that row and never
+  # mailed - one path, whatever the address. The cost is that an invite to the Gmail address lands twice, once
   # from here and once from Google's own copy, which is the same trade already
   # accepted for a scheduled job note beside its synced twin.
   #
@@ -35,11 +34,8 @@ module Emails
     # The other side of the conversation: an ANSWER to an invitation, carrying
     # the same UID and the same event as the invitation did.
     #
-    # One of these is written by this app. `Emails::InviteReply` files the copy
-    # it sent, filing goes through `Emails::StoreRaw`, and StoreRaw comes back
-    # through here - so without this, clicking Yes fed the reply's own calendar
-    # part back in and cut the guest list down to the one attendee a reply
-    # names.
+    # An answer names only the attendee giving it, so reading one as an
+    # invitation would cut the guest list down to that one person.
     ANSWERS = %w[REPLY COUNTER DECLINECOUNTER REFRESH].freeze
 
     # Returns the AgendaItem, or nil when there was nothing to put on the
@@ -134,14 +130,7 @@ module Emails
       return item if item.persisted? && invite[:sequence] < stored_sequence(item)
 
       item.assign_attributes(attrs(email, invite, item))
-      # `uid` is the key it's looked up by. An answer has to name the organizer's
-      # own event and the date in it, which for one morning is not the same.
-      handle = { "uid" => key }
-      if invite[:occurrence].present?
-        handle["event_uid"] = invite[:uid]
-        handle["occurrence"] = invite[:occurrence].utc.iso8601
-      end
-      item.metadata = item.metadata.to_h.deep_merge("invite" => handle)
+      item.metadata = item.metadata.to_h.deep_merge("invite" => { "uid" => key })
       item.save!
       # The booking is on the day; this is what says which job it is about. An
       # invite from the company carries no link to the application and cannot
@@ -263,11 +252,9 @@ module Emails
           "sequence"     => invite[:sequence],
           "method"       => invite[:method],
           "email_id"     => email.id,
-          # Two addresses, because they are not always the same one. The
-          # organizer's calendar matches a reply by the attendee it invited -
-          # which can be the Gmail address, a domain nothing here is allowed
-          # to send mail as. So the answer says who it is FROM separately,
-          # and `Emails::InviteReply` puts that in SENT-BY.
+          # Both his, and not always the same one: the address invited, and
+          # the one mail about it leaves from. InterviewLink reads them to
+          # tell him apart from whoever is hiring.
           "replying_as"  => ours(email).first,
           "sending_from" => email.reply_from,
         }.compact,

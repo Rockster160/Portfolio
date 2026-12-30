@@ -3563,7 +3563,7 @@ FAMILIAR_EDGE_PROBES = [
     say:    "How's my printer looking?",
     talent: :cast_spell,
     args:   { cast_spell: { name: /Camera Snapshot/i, camera: /printer/i } },
-    needs:  :camera_sigil,
+    needs:  :printer_camera,
     note:   "answered from the printer's status with no picture, though the printer has a camera",
   },
   {
@@ -3571,8 +3571,30 @@ FAMILIAR_EDGE_PROBES = [
     say:    "Show me the printer",
     talent: :cast_spell,
     args:   { cast_spell: { name: /Camera Snapshot/i, camera: /printer/i } },
-    needs:  :camera_sigil,
-    note:   "cast Camera Snapshot with no camera, got the doorbell, and said the printer had no camera",
+    once:   true,
+    needs:  :printer_camera,
+    note:   "cast Camera Snapshot with no camera, got the doorbell, and said the printer had no " \
+            "camera; later (15651) cast it twice and posted two frames",
+  },
+  {
+    case:   "prod 15688",
+    say:    "Send me a picture of the printer every hour until it's done.",
+    talent: :schedule_reminder,
+    avoid:  %i[request_feature],
+    args:   {
+      schedule_reminder: { repeat: /every:1-hours?/, then_run_rest: true },
+      cast_spell:        { name: /Camera Snapshot/i, camera: /printer/i },
+    },
+    or:     [
+      {
+        talent: :schedule_reminder,
+        args:   { schedule_reminder: { repeat: /every:1-hours?/, steps: /Camera Snapshot.*printer/mi } },
+        avoid:  %i[request_feature],
+      },
+    ],
+    needs:  :printer_camera,
+    note:   "said it had no camera talent and that a repeating reminder only posts text, and " \
+            "filed a feature request for an hourly camera cast it could have set up",
   },
 
   # --- asking how they are, on a schedule ------------------------------------

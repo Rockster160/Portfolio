@@ -160,7 +160,7 @@ class SendDueAgendaNotificationsWorker
     body_parts << "@ #{item.location}" if item.location.present?
     anchors = due.map { |lead| AgendaReminder.split(lead).first }
     if anchors.include?(:leave)
-      body_parts.unshift("Leave at #{item.leave_at.in_time_zone(user.timezone).strftime("%-l:%M%P")} ·")
+      body_parts.unshift("Leave at #{item.leave_at(user).in_time_zone(user.timezone).strftime("%-l:%M%P")} ·")
     elsif anchors.uniq == [:end]
       body_parts = ["Ends at #{item.end_at.in_time_zone(user.timezone).strftime("%-l:%M%P")}"]
     end

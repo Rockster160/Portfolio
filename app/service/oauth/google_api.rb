@@ -192,9 +192,11 @@ class Oauth::GoogleApi < Oauth::Base
   # ---- Event write-back ----
   # PATCH/DELETE/POST so user edits in our UI propagate to Google.
 
+  # `sendUpdates=none` keeps Google from mailing the event's guests.
   def patch_event(calendar_id, event_id, body)
+    path = "calendars/#{CGI.escape(calendar_id)}/events/#{CGI.escape(event_id)}"
     request(
-      url("calendars/#{CGI.escape(calendar_id)}/events/#{CGI.escape(event_id)}"),
+      url("#{path}?sendUpdates=none"),
       :patch,
       body,
     )

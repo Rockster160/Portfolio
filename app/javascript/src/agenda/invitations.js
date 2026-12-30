@@ -1,17 +1,13 @@
 // Events they've been asked to: the button in the toolbar, always there, with a count of the ones
-// waiting on their answer, and the list it opens: those first, then the ones answered, then the
-// ones that are over. The ones they said no to show nowhere else.
+// waiting on their answer, and the list it opens: those first, then the ones answered, until
+// they're over. The ones they said no to show nowhere else.
 
 (function () {
   if (typeof window === "undefined") return;
 
   const ANSWERS = [["accepted", "Going"], ["tentative", "Maybe"], ["declined", "Can't go"]];
 
-  const ANSWERED = { accepted: "Going", tentative: "Maybe", declined: "Can't go", needsAction: "No answer" };
-
-  // The past ones drawn at a time.
-  const PAST_PAGE = 30;
-  let pastShown = PAST_PAGE;
+  const ANSWERED = Object.fromEntries(ANSWERS);
 
   function when(item) {
     const start = new Date(Number(item.start_at) * 1000);
@@ -54,8 +50,6 @@
     });
 
     li.append(open);
-    if (kind === "past") return li;
-
     const answers = document.createElement("div");
     answers.className = "agenda-invitation-answers";
     ANSWERS.filter(([status]) => status !== item.self_response).forEach(([status, label]) => {
@@ -83,13 +77,11 @@
 
     const modal = document.getElementById("agenda-invitations");
     if (!modal?.classList.contains("shown")) return;
-    const lists = { ...invitations, past: invitations.past.slice(0, pastShown) };
-    ["waiting", "answered", "past"].forEach((kind) => {
-      modal.querySelector(`[data-invitations-list="${kind}"]`).replaceChildren(...lists[kind].map((item) => row(item, kind)));
-      modal.querySelector(`[data-invitations-section="${kind}"]`).classList.toggle("hidden", !lists[kind].length);
+    ["waiting", "answered"].forEach((kind) => {
+      modal.querySelector(`[data-invitations-list="${kind}"]`).replaceChildren(...invitations[kind].map((item) => row(item, kind)));
+      modal.querySelector(`[data-invitations-section="${kind}"]`).classList.toggle("hidden", !invitations[kind].length);
     });
-    modal.querySelector("[data-invitations-more]").classList.toggle("hidden", invitations.past.length <= pastShown);
-    const total = waiting + invitations.answered.length + invitations.past.length;
+    const total = waiting + invitations.answered.length;
     modal.querySelector("[data-invitations-empty]").classList.toggle("hidden", total > 0);
   }
 
@@ -98,13 +90,7 @@
     if (!button || !window.AgendaStore) return;
     button.addEventListener("click", (event) => {
       event.stopPropagation();
-      pastShown = PAST_PAGE;
       window.showModal("#agenda-invitations");
-      draw();
-    });
-    document.querySelector("[data-invitations-more]")?.addEventListener("click", (event) => {
-      event.stopPropagation();
-      pastShown += PAST_PAGE;
       draw();
     });
     let pending = false;

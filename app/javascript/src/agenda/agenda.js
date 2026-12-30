@@ -3120,9 +3120,9 @@ import { clearProblem, formProblem, showProblem } from "./form_check";
 
   // Pulls the attendees + self_response payload off the clicked seed and
   // populates the attendee list + RSVP buttons. No-op on non-invite events
-  // (zero attendees) and on anything with nobody to answer: a synced event
-  // answers through Google, an invite that arrived as a .ics answers by
-  // replying to the organizer, and an event of his own answers to nobody.
+  // (zero attendees) and on anything with nothing to answer: a synced event
+  // answers through Google, an invite that arrived as a .ics keeps its answer
+  // here, and an event of his own has none.
   // Optimistic UI: the clicked button enters a pending state until the server
   // returns the new metadata; on failure we revert.
   function hydrateRsvp(modal, dataEl) {

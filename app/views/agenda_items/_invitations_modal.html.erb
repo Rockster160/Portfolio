@@ -1,4 +1,4 @@
-<%# Events they've been asked to: waiting on an answer, answered, and over. Filled by agenda/invitations.js. %>
+<%# Events they've been asked to: waiting on an answer, and answered. Filled by agenda/invitations.js. %>
 <%= render_modal("agenda-invitations", "Invitations", "modal-flat modal-reset") do %>
   <div class="agenda-invitations">
     <section data-invitations-section="waiting">
@@ -8,11 +8,6 @@
     <section data-invitations-section="answered">
       <h4>Answered</h4>
       <ul data-invitations-list="answered"></ul>
-    </section>
-    <section data-invitations-section="past">
-      <h4>Past</h4>
-      <ul data-invitations-list="past"></ul>
-      <button type="button" class="af-btn hidden" data-invitations-more>Show more</button>
     </section>
     <p class="agenda-invitations-empty hidden" data-invitations-empty>No invitations</p>
   </div>

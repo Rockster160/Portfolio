@@ -139,7 +139,7 @@ RSpec.describe "AgendaStore (JS-side)" do
     end
   end
 
-  it "keeps every invitation: waiting, answered, then the ones that are over" do
-    expect(result[:invitations]).to eq(waiting: ["1"], answered: ["2", "3"], past: ["5", "4"])
+  it "lists the invitations still to come, waiting then answered" do
+    expect(result[:invitations]).to eq(waiting: ["1"], answered: ["2", "3"])
   end
 end

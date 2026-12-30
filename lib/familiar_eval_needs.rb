@@ -237,6 +237,12 @@ module FamiliarEvalNeeds
     },
     scene_sigil:             { label: "the HASS Scene sigil", check: ->(u) { arcana(u, /hass scene/i) } },
     camera_sigil:            { label: "the Camera Last Seen sigil", check: ->(u) { arcana(u, /camera/i) } },
+    # A camera sigil with no printer among its cameras makes "no printer camera"
+    # the honest answer, and a probe about the printer's picture would fail on it.
+    printer_camera:          {
+      label: "a camera sigil that shows the printer",
+      check: ->(u) { arcana(u, /camera.*"printer"/i) },
+    },
     fan_sigil:               { label: "a fan sigil",               check: ->(u) { arcana(u, /fan/i) } },
     light_sigil:             { label: "an office light sigil",     check: ->(u) { arcana(u, /office light/i) } },
     navigate_sigil:          { label: "a car navigate sigil",      check: ->(u) { arcana(u, /navigate/i) } },

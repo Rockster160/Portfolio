@@ -163,7 +163,8 @@ module Familiar
       # once she gets back from her yoga that day" otherwise finds the yoga and
       # hands back a start time and nothing else, so Familiar asks for an end time
       # the app already has, and then for a drive home it has too.
-      parts << "home by #{clock(item.home_at, user)}" if item.home_at
+      home_at = item.home_at(user)
+      parts << "home by #{clock(home_at, user)}" if home_at
       # The FULL address, and the only place it appears. Everything ambient
       # carries `Familiar::Place.short` because a briefing reading out a ZIP is
       # the thing that got this changed - but "what's the address" is a real

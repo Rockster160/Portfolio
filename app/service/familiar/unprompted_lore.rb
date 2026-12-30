@@ -57,17 +57,20 @@ module Familiar
 
     BACK_REFERENCE = /\A(?:that one|that|it)\b/i
 
-    def trim(body, lore, facts)
+    # `seed` is the request the briefing answered, for the one piece of news it
+    # words itself instead of carrying in the facts (see `seed_news`).
+    def trim(body, lore, facts, seed: nil)
       text = body.to_s
       return text if text.blank?
 
       rows = Array(lore)
+      known = "#{facts} #{seed_news(seed)}"
       # Two pools, two bars, and two different things being counted: a carried
       # lore convicts on one word out of all of them together, a preference on
       # two words out of ONE note. See `names?` and `loose_word_sets`.
       light, heavy = rows.partition { |lore| lore.respond_to?(:kind_preference?) && lore.kind_preference? }
-      private_words = distinctive(heavy, facts)
-      loose_sets    = loose_word_sets(light, facts)
+      private_words = distinctive(heavy, known)
+      loose_sets    = loose_word_sets(light, known)
       return text if private_words.empty? && loose_sets.empty?
 
       kept = []
@@ -102,6 +105,15 @@ module Familiar
     rescue StandardError => e
       Rails.logger.warn("[Familiar::UnpromptedLore] trim failed: #{e.class}: #{e.message}")
       body.to_s
+    end
+
+    # A clear day reaches the seed as a sentence of its own rather than as a
+    # fact, so without this its words were the lore's alone: "Your day is
+    # clear" was cut for sharing `clear` with a held-back thought, and the
+    # line left after the greeting pointed at nothing.
+    def seed_news(seed)
+      line = Familiar::TodayBriefing::DAY_IS_CLEAR
+      seed.to_s.include?(line) ? line : ""
     end
 
     # The words that belong to a carried lore and to nothing the seed said.

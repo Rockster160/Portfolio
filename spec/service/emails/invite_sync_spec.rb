@@ -171,20 +171,6 @@ RSpec.describe Emails::InviteSync do
         expect(loose_items).to be_empty
       end
 
-      # An answer without the date in it would be read as one to every date.
-      it "is answered as that date of the organizer's event" do
-        deliver(calendar: repeating)
-        moved = deliver(calendar: occurrence(sequence: 1, starts: "20261103T190000Z"))
-        message = Emails::InviteReply.call(item: moved, response: "declined")
-        part = message.all_parts.find { |each| each.content_type.to_s.include?("text/calendar") }
-
-        expect(part.decoded).to include(
-          "UID:booking-9f2@calendly.com\n",
-          "RECURRENCE-ID:20261103T150000Z\n",
-          "DTSTART:20261103T190000Z\n",
-        )
-      end
-
       it "is struck off and rebooked at its new time when that one moves" do
         deliver(calendar: repeating)
         moved = deliver(calendar: occurrence(sequence: 1, starts: "20261103T190000Z"))
@@ -240,17 +226,16 @@ RSpec.describe Emails::InviteSync do
     expect(deliver).to be_present
   end
 
-  # The organizer matches a reply by the attendee it invited, and mail can only
-  # leave from a domain we control. On an invite to an address that is neither,
-  # those are two different addresses.
-  it "keeps who answers apart from who sends" do
+  # Mail can only leave from a domain we control, so on an invite to any other
+  # address the two differ.
+  it "keeps the address invited apart from the one mail leaves from" do
     item = deliver(to: "Rocco Nicholls <rocco11nicholls@gmail.com>")
 
     expect(item.invite_details["replying_as"]).to eq("rocco11nicholls@gmail.com")
     expect(item.invite_details["sending_from"]).to eq("contact@ardesian.com")
   end
 
-  it "answers as the address that was invited where it is one of ours" do
+  it "uses the one address for both where the invited one is ours" do
     item = deliver(to: "Rocco Nicholls <rocco@ardesian.com>")
 
     expect(item.invite_details.values_at("replying_as", "sending_from")).to all(eq("rocco@ardesian.com"))
@@ -268,9 +253,8 @@ RSpec.describe Emails::InviteSync do
     expect(deliver(calendar: ics(method: "PUBLISH"))).to be_present
   end
 
-  # `Emails::InviteReply` files the copy it sent, filing goes through StoreRaw,
-  # and StoreRaw comes back through here. Without the guard, clicking Yes cut
-  # the guest list down to the one attendee a reply names.
+  # An answer sent from a mail client is filed through StoreRaw, which comes
+  # back through here. It names one attendee, not the guest list.
   it "does not read his own answer back in as a new invitation" do
     booked = deliver
     guests = booked.attendees

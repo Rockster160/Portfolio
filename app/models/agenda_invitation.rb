@@ -17,8 +17,8 @@
 # Unlike AgendaGuest, which is a contact kept on a list for reference, this is
 # a person with an account: they are told about it, the event shows as waiting
 # on them until they answer, and the others on it hear the answer. They needn't
-# be on the calendar the event is on. Someone who isn't sees the event and
-# nothing of the calendar (AgendaItem#guest_viewer?).
+# be on the calendar the event is on. Someone who isn't sees the event, the
+# calendar's name and their own drive (AgendaItem#guest_viewer?).
 class AgendaInvitation < ApplicationRecord
   include Dispellable
 
@@ -62,6 +62,7 @@ class AgendaInvitation < ApplicationRecord
   validates :user_id, uniqueness: { scope: :agenda_item_id }
 
   after_commit :refresh_item
+  after_commit :refresh_travel, on: [:create, :destroy]
 
   def self.status_for(response)
     RESPONSE_STATUSES.key(response.to_s)
@@ -93,6 +94,11 @@ class AgendaInvitation < ApplicationRecord
   end
 
   private
+
+  def refresh_travel
+    item = AgendaItem.find_by(id: agenda_item_id)
+    item.refresh_travel if item&.agenda
+  end
 
   # The calendar page reads items through `updated_at` (AgendaSyncController#
   # delta), so the item's stamp moves for the answer to reach every open page.

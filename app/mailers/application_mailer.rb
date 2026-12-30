@@ -49,21 +49,6 @@ class ApplicationMailer < ActionMailer::Base
     mail(to: to, subject: "Reset your password", body: body)
   end
 
-  # An RSVP to an invite that arrived as a .ics. The words are a courtesy - what
-  # the organizer's calendar actually reads is the attached event, and it only
-  # reads it because `method=REPLY` is on the part's own content type. Sent as
-  # plain text so the calendar part is the only thing in the message worth
-  # parsing. See Emails::InviteReply.
-  def calendar_reply(from:, to:, subject:, intro:, ics:, for_user: nil, about: nil)
-    log_delivery(user: for_user, record: about)
-    attachments["invite.ics"] = {
-      mime_type: "text/calendar; method=REPLY; charset=UTF-8",
-      content:   ics,
-    }
-
-    mail(from: from, to: to, subject: subject, body: intro)
-  end
-
   private
 
   def track_delivery(&)

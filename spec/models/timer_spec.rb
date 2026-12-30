@@ -482,5 +482,40 @@ RSpec.describe Timer do
       expect(timer.paused_at).to be_nil
       expect(timer.fired_at).to be_nil
     end
+
+    it "runs a timer's end when it is confirmed after ending but before its fire job ran" do
+      allow(WebPushNotifications).to receive(:send_to)
+      allow(MonitorChannel).to receive(:broadcast_to)
+      allow(Familiar::Timers).to receive(:on_fired)
+      timer = create(
+        :timer,
+        user:        user,
+        duration_ms: 60_000,
+        callbacks:   [{ id: "p", when: { type: "complete" }, then: { type: "push" } }],
+      )
+
+      Sidekiq::Testing.fake! do
+        timer.start!
+        travel(63.seconds) { timer.confirm! }
+        TimerFireWorker.new.perform(timer.id)
+      end
+
+      expect(WebPushNotifications).to have_received(:send_to).once
+      expect(Familiar::Timers).to have_received(:on_fired).once
+      expect(timer.reload.end_at).to be_nil
+    end
+
+    it "does not run the end of a timer confirmed before it ends" do
+      allow(MonitorChannel).to receive(:broadcast_to)
+      allow(Familiar::Timers).to receive(:on_fired)
+      timer = create(:timer, user: user, duration_ms: 60_000)
+
+      Sidekiq::Testing.fake! do
+        timer.start!
+        timer.confirm!
+      end
+
+      expect(Familiar::Timers).not_to have_received(:on_fired)
+    end
   end
 end

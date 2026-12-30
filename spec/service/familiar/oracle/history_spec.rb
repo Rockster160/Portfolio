@@ -747,6 +747,24 @@ RSpec.describe Familiar::Oracle::History do
         expect(build.pluck(:content).join).to include("Finish the bedroom")
       }
     end
+
+    # A standing reminder's job is the same every day, so an earlier day's
+    # unanswered "want to tell me what's on the pile?" was answered in its place.
+    it "gives a standing reminder's turn only the day it rings in", :aggregate_failures do
+      travel_to(morning) {
+        seed = convo.messages.create!(
+          user:      user,
+          direction: :outbound,
+          state:     :sent,
+          body:      "Tell them how many days are left until Memorial Day.",
+          metadata:  { "kind" => "familiar_invocation", "source" => "reminder", "standing" => true },
+        )
+        heard = build(upto: seed).pluck(:content).join
+
+        expect(heard).not_to include("Finish the bedroom")
+        expect(heard).to include("Leaves at 8, then?")
+      }
+    end
   end
 
   describe "reminders that already fired, on a briefing turn" do

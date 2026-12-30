@@ -1666,6 +1666,30 @@ RSpec.describe Familiar::Oracle::Turn do
         expect(nudged?(client)).to be(false)
       end
 
+      # A cast that wants its result back runs inside the turn and proposes
+      # nothing, so only knowing the camera was already used keeps it from
+      # being sent back for a second frame.
+      it "doesn't send it back to look again after a camera cast it waited on" do
+        client = run(
+          [
+            {
+              tool_calls: [
+                {
+                  name:      :cast_spell,
+                  arguments: { "name" => "Camera Last Seen", "expect_result" => true },
+                },
+              ],
+            },
+            { text: "Here's the doorbell frame." },
+            { text: "Here's the doorbell frame again." },
+          ],
+          text: "Show me the last person that rang the doorbell",
+        )
+
+        sent = client.calls.map { |call| call.input.last[:content].to_s }
+        expect(sent.grep(/They asked to SEE something/)).to be_empty
+      end
+
       it "leaves a self-initiated notification alone" do
         seed = convo.messages.create!(
           user:      user,

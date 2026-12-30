@@ -441,6 +441,15 @@ class Timer < ApplicationRecord
   def confirm!
     return if confirmed_at.present? && started_at.nil?
 
+    # A phone can confirm an end the moment it rings locally, before the
+    # scheduled fire job has run. Clearing end_at first would make that job
+    # quit, so the end's callbacks and the familiar's card would never happen.
+    # OnceKey keeps the job from running the end a second time.
+    if end_at&.past? && fired_at.nil?
+      TimerFireWorker.new.perform(id)
+      reload
+    end
+
     fire_callbacks!(event: :confirm)
     update!(
       confirmed_at:        Time.current,

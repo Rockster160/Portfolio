@@ -179,6 +179,24 @@ RSpec.describe Familiar::UnpromptedLore do
     end
   end
 
+  # A clear day is news the seed words itself, not a fact, so the facts carry
+  # none of "Your day is clear" for the briefing to be allowed to say.
+  describe "a clear day" do
+    let(:closet) { Struct.new(:content, :kind_preference?).new("clear out the hall closet", false) }
+    let(:seed) { "Write their Today.\n\n#{Familiar::TodayBriefing::EMPTY_DAY}" }
+    let(:body) { "Morning, Eve!! Your day is clear. Hope the coffee's already in your hand." }
+
+    it "keeps the sentence saying so when the seed said it" do
+      expect(described_class.trim(body, [closet], { stash: [] }, seed: seed)).to eq(body)
+    end
+
+    it "still drops it when the seed said nothing of the kind" do
+      expect(described_class.trim(body, [closet], { stash: [] }, seed: "Write their Today.")).to(
+        eq("Morning, Eve!! Hope the coffee's already in your hand."),
+      )
+    end
+  end
+
   describe "a stashed thought the seed handed over" do
     let(:preference) { Struct.new(:content) { def kind_preference? = true } }
     let(:pile_note) { preference.new("My ideas pile is where thoughts go sitting until I want them") }

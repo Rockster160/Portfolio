@@ -1004,8 +1004,7 @@ duration_minutes: 1440,
   end
 
   # An invite that arrived as a .ics on a calendar of his own. No API has this event, so the
-  # answer travels back as a reply to the organizer, and the row is then marked the same way a
-  # synced one is.
+  # answer is only kept on the row.
   describe "responding to an invite that came as mail" do
     let!(:item) {
       agenda.agenda_items.create!(
@@ -1029,16 +1028,12 @@ duration_minutes: 1440,
       )
     }
 
-    # The reply files its own sent copy, and filing runs the invite pickup. The answer quotes the
-    # same event under METHOD:REPLY, so without a guard the row would be rewritten from it and
-    # lose everybody but him.
-    it "replies to the organizer, marks the row answered and keeps the guest list" do
-      post :respond, params: { id: item.id, response: "declined" }, format: :json
+    it "marks the row answered and keeps the guest list, without emailing anyone", :aggregate_failures do
+      expect {
+        post :respond, params: { id: item.id, response: "declined" }, format: :json
+      }.not_to(change { [ActionMailer::Base.deliveries.size, user.emails.count] })
 
       expect(response).to have_http_status(:ok)
-      sent = ActionMailer::Base.deliveries.last
-      expect(sent.to).to eq(["erin@acme.test"])
-      expect(sent.all_parts.map(&:decoded).join).to include("PARTSTAT=DECLINED")
       item.reload
       expect(item.self_response).to eq("declined")
       expect(item.attendees.find { |a| a["self"] }["response_status"]).to eq("declined")
@@ -1055,13 +1050,45 @@ duration_minutes: 1440,
       expect(item.status).to eq("tentative")
     end
 
-    it "says why rather than going quiet when the reply cannot be sent" do
-      item.update!(metadata: item.metadata.merge("organizer" => nil))
+    describe "one date of a weekly one" do
+      let(:series) {
+        agenda.agenda_schedules.create!(
+          name: "Regroup", kind: :event, start_time: "13:00", duration_minutes: 30,
+          starts_on: Date.new(2027, 1, 7), recurrence: { freq: :weekly, by_day: [:thu] },
+          metadata: item.metadata
+        )
+      }
+      let(:rows) { series.agenda_items.not_cancelled.reload }
 
-      post :respond, params: { id: item.id, response: "accepted" }, format: :json
+      around { |example| travel_to(Time.utc(2027, 1, 6, 18)) { example.run } }
 
-      expect(response).to have_http_status(:unprocessable_entity)
-      expect(item.reload.self_response).to eq("needsAction")
+      def showing(on)
+        agenda.reload.items_for_range(on, on).select { |each| each.name == "Regroup" }
+      end
+
+      it "stays one event once answered, whether or not it had a row yet", :aggregate_failures do
+        near = series.agenda_items.sole
+        post :respond, params: { id: near.id, response: "accepted" }, format: :json
+        post :respond, params: { id: "p-#{series.id}-2027-01-21", response: "declined" }, format: :json
+        series.reload.materialize_upcoming!
+
+        expect(rows.map { |row| [row.occurrence_date.to_s, row.self_response] }).to contain_exactly(
+          ["2027-01-07", "accepted"], ["2027-01-21", "declined"]
+        )
+        expect(showing(Date.new(2027, 1, 7)).size).to eq(1)
+        expect(showing(Date.new(2027, 1, 21)).size).to eq(1)
+      end
+
+      it "still moves with its series, and goes when that date is called off", :aggregate_failures do
+        post :respond, params: { id: series.agenda_items.sole.id, response: "accepted" }, format: :json
+
+        series.reload.update!(start_time: "15:00")
+        expect(rows.sole).to have_attributes(start_at: series.occurrence_start_at(Date.new(2027, 1, 7)))
+        expect(rows.sole.self_response).to eq("accepted")
+
+        series.add_excluded_date!(Date.new(2027, 1, 7))
+        expect(series.agenda_items.not_cancelled.reload).to be_empty
+      end
     end
   end
 
@@ -1139,6 +1166,24 @@ duration_minutes: 1440,
         post :respond, params: { id: item.id, response: "declined" }, format: :json
         expect(item.reload).to be_declined
         expect(item.status).to eq("confirmed")
+      end
+
+      it "takes the date off its series, so no second copy of it is made", :aggregate_failures do
+        allow(api).to receive(:patch_event).and_return({})
+        date = Time.current.in_time_zone(user.timezone).to_date + 1
+        series = gcal_agenda.agenda_schedules.create!(
+          name: "Standup", kind: :event, start_time: "09:00", duration_minutes: 15, starts_on: date,
+          recurrence: { freq: :daily }, external_uid: "uid-series", metadata: item.metadata
+        )
+        allow(GoogleCalendar::ItemMirror).to receive(:instance_id).and_return("uid-series_1")
+        row = series.agenda_items.order(:start_at).first
+
+        post :respond, params: { id: row.id, response: "accepted" }, format: :json
+        series.reload.materialize_upcoming!
+
+        expect(row.reload).to have_attributes(external_uid: "uid-series_1", self_response: "accepted")
+        expect(row).to be_detached
+        expect(series.agenda_items.not_cancelled.where(start_at: row.start_at)).to eq([row])
       end
 
       it "rejects unknown response values, and RSVPs on a local agenda" do

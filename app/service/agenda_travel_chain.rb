@@ -26,6 +26,7 @@ module AgendaTravelChain
 
   def run_for(user, date)
     Service.new(user, date).run
+    Guests.new(user, date).run
   end
 
   # Variant of `run_for` for the one-shot migration off the legacy spell
@@ -43,8 +44,7 @@ module AgendaTravelChain
   def refresh_for(item)
     return unless item
 
-    date = item.user.timezone { item.start_at.to_date }
-    Service.new(item.user, date).run
+    run_for(item.user, item.user.timezone { item.start_at.to_date })
   end
 
   # Drops the per-event fingerprint so the next Service.run does a real
@@ -120,3 +120,4 @@ end
 require_dependency "agenda_travel_chain/override_parser"
 require_dependency "agenda_travel_chain/resolver"
 require_dependency "agenda_travel_chain/service"
+require_dependency "agenda_travel_chain/guests"
