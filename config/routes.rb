@@ -342,6 +342,22 @@ Rails.application.routes.draw do
     patch :update_stock, on: :member
   end
 
+  # The household's menu: dishes, how they pair, the week's plan. See Menu.
+  get    "/menu"              => "menu#show",          as: :menu
+  get    "/menu/data"         => "menu#data",          as: :menu_data
+  get    "/menu/links"        => "menu#links",         as: :menu_links
+  post   "/menu/dishes"       => "menu#create_dish",   as: :menu_dishes
+  post   "/menu/dishes/order" => "menu#order_dishes",  as: :menu_dishes_order
+  patch  "/menu/dishes/:id"   => "menu#update_dish",   as: :menu_dish
+  delete "/menu/dishes/:id"   => "menu#destroy_dish"
+  post   "/menu/roll"         => "menu#roll",          as: :menu_roll
+  patch  "/menu/meal"         => "menu#save_meal",     as: :menu_meal
+  patch  "/menu/energy"       => "menu#energy",        as: :menu_energy
+  get    "/menu/shopping"     => "menu#shopping",      as: :menu_shopping
+  post   "/menu/shopping"     => "menu#add_to_list",   as: :menu_shopping_add
+  get    "/menu/ingredients"  => "menu#ingredients",     as: :menu_ingredients
+  patch  "/menu/ingredients"  => "menu#mark_ingredient", as: :menu_mark_ingredient
+
   resources :meal_builders, path: :meals do
     get :manifest, on: :member
     get "icon.png", on: :member, action: :icon, as: :icon
