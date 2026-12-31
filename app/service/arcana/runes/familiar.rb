@@ -82,7 +82,8 @@ class Arcana::Runes::Familiar < Arcana::Runes::Base
   # event may be on somebody else's calendar, and "leave by 5:30" is no use to
   # the person not going. `Agenda#subject_users` is the whose-day-is-it rule; a personal
   # calendar answers with its owner however widely it's shared, a joint one
-  # answers with everybody.
+  # answers with everybody. Someone from the household who said they're going
+  # hears it too, whoever's calendar it's on.
   #
   # Nobody gets a companion spun up for them by a notification: the audience
   # is narrowed to people who already have a Familiar conversation. An event
@@ -618,7 +619,15 @@ class Arcana::Runes::Familiar < Arcana::Runes::Base
   end
 
   def audience(item)
-    item.agenda.subject_users.where(id: ::Conversation.where(mode: :familiar).select(:user_id))
+    people = item.agenda.subject_users.or(::User.where(id: going_guest_ids(item)))
+    people.where(id: ::Conversation.where(mode: :familiar).select(:user_id))
+  end
+
+  # Whoever was asked to it and said they're going, from the calendar owner's
+  # household. They leave from the same home, so the owner's leave-by is theirs.
+  def going_guest_ids(item)
+    household = item.agenda.user&.chore_household_user_ids.to_a
+    item.invitations.accepted.where(user_id: household).select(:user_id)
   end
 
   # The hearth whose button ran this spell, so a timer it starts shows there.

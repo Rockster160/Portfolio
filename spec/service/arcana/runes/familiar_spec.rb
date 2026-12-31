@@ -324,6 +324,42 @@ RSpec.describe Arcana::Runes::Familiar do
       end
     end
 
+    describe "somebody else's calendar, asked to it" do
+      let(:agenda) { partner.agendas.create!(name: "Hers") }
+      let(:item) { event_on(agenda) }
+
+      before { allow(AgendaInvitationNotifyWorker).to receive(:perform_async) }
+
+      def ask(status, household: true)
+        owner.chore_household.memberships.create!(user: partner) if household
+        item.invitations.create!(user: owner, status: status)
+      end
+
+      it "tells someone from the household who said they're going, beside its owner" do
+        ask(:accepted)
+        ctx = say_event(item, "Leave by 5:30")
+
+        expect(ctx.ctx[:vars][:told][:value]).to eq(2)
+        expect(bodies_for(owner_convo)).to eq(["Leave by 5:30"])
+        expect(bodies_for(partner_convo)).to eq(["Leave by 5:30"])
+      end
+
+      it "leaves out anyone who hasn't said they're going" do
+        ask(:needs_action)
+        say_event(item, "Leave by 5:30")
+
+        expect(bodies_for(owner_convo)).to be_empty
+      end
+
+      it "leaves out a guest from another household, who leaves from another home" do
+        ask(:accepted, household: false)
+        say_event(item, "Leave by 5:30")
+
+        expect(bodies_for(owner_convo)).to be_empty
+        expect(bodies_for(partner_convo)).to eq(["Leave by 5:30"])
+      end
+    end
+
     describe "nobody to tell" do
       let(:agenda) { owner.agendas.create!(name: "Work") }
 
