@@ -115,7 +115,9 @@ class Arcana::Runes::Agenda < Arcana::Runes::Base
     # `relation.query(...)` uses `search_scope.where(...)` internally and
     # therefore drops any pre-applied scoping (see ApplicationRecord#query).
     # Apply user scoping AFTER the query — mirrors the Email rune.
-    scope = ::AgendaItem.query(query_for_db).not_cancelled.where(agenda_id: user_agenda_ids)
+    scope = ::AgendaItem.query(query_for_db).not_cancelled
+    scope = scope.where(agenda_id: user_agenda_ids).or(scope.where(id: asked_item_ids))
+    scope = scope.where.not(id: @casting.user.agenda_invitations.declined.select(:agenda_item_id))
     scope = apply_hidden_scope_sql(scope, hidden_filter)
     scope = scope.includes(agenda: :user, agenda_schedule: :agenda)
     real_items = scope.order(start_at: order_sym).limit(capped).to_a
@@ -193,6 +195,12 @@ class Arcana::Runes::Agenda < Arcana::Runes::Base
 
   def user_agenda_ids
     @casting.user.accessible_agendas.select(:id)
+  end
+
+  # Events on other calendars they were asked to and haven't turned down, which
+  # their own calendar page shows beside their own.
+  def asked_item_ids
+    @casting.user.asked_agenda_items.select(:id)
   end
 
   def apply_search_args(scope, limit, order)

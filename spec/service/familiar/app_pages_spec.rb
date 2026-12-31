@@ -30,6 +30,16 @@ RSpec.describe Familiar::AppPages do
     end
   end
 
+  it "links each of their own boards by name, and nobody else's" do
+    board = other.quest_boards.create!(name: "30-Day Calisthenics", kind: :trainer)
+    create(:user).quest_boards.create!(name: "Theirs")
+
+    boards = described_class.for_user(other).select { |page| page[:url].match?(%r{/quests/\d+\z}) }
+
+    expect(boards.pluck(:name)).to eq(["30-Day Calisthenics"])
+    expect(boards.first[:url]).to end_with("/quests/#{board.id}")
+  end
+
   # The kitchen is routed on the Familiar's host only, so a link on the main
   # host would 404.
   it "links the kitchen pages on the Familiar's own host" do

@@ -15,7 +15,9 @@ Familiar::Talents.register(
 
     `query` is the name or detail in their words. Every kind that has a match comes back
     as its own group, each hit with its id and what it is, and each group with
-    the talents that act on that kind.
+    the talents that act on that kind. The hits are only the best few; a
+    group's `tally` counts every match, so a count comes from the tally,
+    never from the hits.
 
     Choose from what came back, in this same turn:
     - One hit fits what they asked: act on it with its group's talent.

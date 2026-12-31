@@ -159,12 +159,12 @@ module Familiar
 
         case talent[:level]
         when 1
-          { status: "done", note: "Ran immediately. Speak about it as done. #{AGAIN}" }
+          { status: "done", note: "Went through when you called it. Speak about it as done. #{AGAIN}" }
         when 2
           {
             status: "done_dispellable",
-            note:   "Ran immediately and shows as a pre-checked row the person can uncheck to " \
-                    "dispel. Speak about it as done. #{AGAIN}",
+            note:   "Went through when you called it and shows as a pre-checked row the person " \
+                    "can uncheck to dispel. Speak about it as done. #{AGAIN}",
           }
         else
           {
@@ -501,8 +501,9 @@ module Familiar
         # it in the checklist because it never becomes one (see Turn#proposal?).
         return [answer_output(talent, resolved, ctx), signature, nil] if Familiar::Talents.answers?(talent)
 
+        ack = ack_for(talent, gate: gate, opens: opens)
         [
-          ack_for(talent, gate: gate, opens: opens).merge(resolved: confirm[:summary].to_s.presence).compact,
+          ack.merge(resolved: resolved_line(confirm[:summary], ack)).compact,
           signature,
           opens,
           resolved,
@@ -524,6 +525,16 @@ module Familiar
         [failure, nil, nil]
       rescue StandardError => e
         [resolve_failure(e.message), nil, nil]
+      end
+
+      # A confirm summary is written as the question its checkbox row asks. Once
+      # the call has gone through, the same words still asking read as something
+      # waiting on the person.
+      def self.resolved_line(summary, ack)
+        line = summary.to_s.strip.presence
+        return line unless line && ack[:status].to_s.start_with?("done")
+
+        line.delete_suffix("?")
       end
 
       # The talent's own lookup, or `:after_tap` when it found nothing but the

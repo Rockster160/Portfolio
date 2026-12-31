@@ -25,6 +25,7 @@ module Familiar
       upcoming = plan.next_day
       {
         name:       board.name,
+        url:        Familiar::AppPages.url_for("/quests/#{board.id}"),
         days_done:  days.count(&:done?),
         days_total: days.size,
         done_today: today(plan),
