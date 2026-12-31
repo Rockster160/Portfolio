@@ -331,6 +331,219 @@ html.html-ctr-kitchen.dark-mode body {
   background: var(--pin);
 }
 
+// The Menu tab holds still at the far left, before even the pinned tabs.
+.kb-tabs-menu {
+  flex: 0 0 auto;
+  margin-right: 8px;
+  padding-right: 8px;
+  border-right: 2px solid var(--bs-border);
+
+  // The font draws this glyph small for its size, so it gets more room to
+  // stand level with the title.
+  .kb-tab .ti { font-size: 26px; }
+}
+
+// ---- the menu (the Menu tab's card) -------------------------------------------
+
+.kb-recipe.kb-menu {
+  gap: 18px;
+  padding-bottom: 16px;
+  overflow-y: auto;
+}
+
+// Lying on its side the card is short and wide, so the roll buttons move up
+// beside the plate and its last line (what to buy) still fits above the pad.
+@media (orientation: landscape) {
+  .kb-recipe.kb-menu {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: start;
+  }
+
+  .kb-menu-head {
+    grid-column: 1 / -1;
+  }
+
+  .kb-menu-actions {
+    align-self: end;
+  }
+}
+
+.kb-menu-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.kb-menu-meals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.kb-app .kb-menu-meal {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 48px;
+  padding: 4px 14px;
+  border: 2px solid var(--kb-paper-edge);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--kb-ink-soft) !important;
+  text-align: left;
+
+  &[aria-pressed="true"] {
+    border-color: var(--kb-rule);
+    color: var(--kb-ink) !important;
+  }
+}
+
+.kb-menu-meal-name,
+.kb-menu-meal-only {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.kb-menu-meal-only {
+  color: var(--kb-ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.kb-menu-meal-dish {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--kb-ink-faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+// Low / Medium / High, for this tablet only.
+.kb-menu-energy {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kb-paper-edge) 60%, transparent);
+}
+
+.kb-app .kb-menu-energy-choice {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kb-ink-soft) !important;
+  font-size: 15px;
+  font-weight: 700;
+
+  &[aria-checked="true"] {
+    background: var(--kb-paper);
+    color: var(--kb-ink) !important;
+    box-shadow: 0 1px 4px var(--kb-shadow);
+  }
+}
+
+.kb-menu-plate {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 0;
+  padding-top: 12px;
+}
+
+.kb-menu-entree-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.kb-app .kb-menu-entree {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--kb-ink) !important;
+}
+
+.kb-menu-sides {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-app .kb-menu-side {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--kb-ink-soft) !important;
+
+  &::before {
+    content: "+ ";
+    color: var(--kb-ink-faint);
+  }
+}
+
+// A dish whose recipe is on the kitchen: tapping it opens the recipe.
+.kb-app .kb-menu-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+
+  .ti {
+    font-size: 0.6em;
+    color: var(--kb-ink-faint);
+  }
+}
+
+.kb-menu-effort {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.kb-menu-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--kb-paper-edge);
+
+  &[data-on="true"] {
+    background: var(--kb-ink-faint);
+  }
+}
+
+.kb-menu-missing {
+  margin: 4px 0 0;
+  color: var(--kb-ink-soft);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.kb-menu-nothing p {
+  margin: 0;
+  color: var(--kb-ink-soft);
+  font-size: 18px;
+}
+
+.kb-menu-actions {
+  display: flex;
+  gap: 8px;
+}
+
 // The shown recipe fills what's left above the pad; its ingredients and its
 // steps each scroll on their own inside it.
 .kb-recipe-area {

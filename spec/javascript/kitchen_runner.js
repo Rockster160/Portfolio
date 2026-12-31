@@ -198,6 +198,36 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
   };
 }
 
+// The Menu tab: rolls dealt from the deck, the tablet's own energy, and a
+// dealt meal shown before the server has it.
+{
+  const rolls = [
+    { dish_id: 1, side_ids: [5] },
+    { dish_id: 1, side_ids: [5] },
+    { dish_id: 2, side_ids: [] },
+  ];
+  const first = logic.dealFrom(rolls, 0, { dish_id: 1, side_ids: [5] });
+  const after = logic.dealFrom(rolls, first.cursor, first.pick);
+  const pending = { "2026-12-21:dinner": { body: { date: "2026-12-21", meal: "dinner", dish_id: 2, side_ids: [] }, missing: ["Salmon"] } };
+  const days = [{ date: "2026-12-21", meals: [{ meal: "lunch", dish_id: 3, side_ids: [], missing: [] }] }];
+  out.menu = {
+    skips_shown:   first.pick.dish_id,
+    used_up:       after.pick,
+    energy_keys:   [logic.energyKey(null), logic.energyKey(2)],
+    override:      logic.menuEnergy({ date: "2026-12-21", level: 3 }, "2026-12-21", 1),
+    stale:         logic.menuEnergy({ date: "2026-12-20", level: 3 }, "2026-12-21", 1),
+    unset:         logic.menuEnergy(null, "2026-12-21", null),
+    shown:         logic.shownMeals(["lunch", "dinner", "breakfast"], days, pending, "2026-12-21")
+      .map((row) => [row.meal, row.dish_id, row.missing]),
+    stays_put:     [
+      logic.rollStaysPut({ count: 1, only: { dish_id: 4, side_ids: [9] } }, { dish_id: 4, side_ids: [9] }),
+      logic.rollStaysPut({ count: 1, only: { dish_id: 4, side_ids: [9] } }, { dish_id: 2, side_ids: [] }),
+      logic.rollStaysPut({ count: 2, only: null }, { dish_id: 4, side_ids: [9] }),
+      logic.rollStaysPut({ count: 0, only: null }, { dish_id: null, side_ids: [] }),
+    ],
+  };
+}
+
 // A timer a Familiar started for the kitchen joins the tablet once, sends no
 // start, and stays gone once stopped here.
 {

@@ -522,4 +522,30 @@ RSpec.describe "Kitchen tablet", type: :request do
       expect(flash[:alert]).to include("no kitchen tablet")
     end
   end
+
+  describe "the Menu tab" do
+    before { sign_in }
+
+    it "saves a meal dealt from the deck and answers with today and a fresh deck" do
+      salmon = MenuDish.create!(user: Menu.owner(user), name: "Salmon", meals: %w[dinner])
+      today = Menu.today(user)
+
+      patch "/kitchen/menu/meal", params: { date: today.iso8601, meal: :dinner, dish_id: salmon.id }, as: :json
+
+      answer = response.parsed_body
+      expect(answer["days"].pluck("date")).to eq([today.iso8601])
+      expect(answer["deck"]["dinner"].keys).to contain_exactly("unset", "1", "2", "3")
+      expect(Menu.meals(user).find_by(date: today, meal: :dinner).dish).to eq(salmon)
+    end
+
+    it "hands the tablet a timer a Familiar started for the kitchen" do
+      timer = Sidekiq::Testing.fake! {
+        Familiar::Timers.create!(user: user, seconds: 600, label: "Pasta", metadata: { kitchen: true })
+      }
+
+      get "/kitchen/data"
+
+      expect(response.parsed_body["timers"]).to contain_exactly(include("id" => timer.id, "name" => "Pasta"))
+    end
+  end
 end

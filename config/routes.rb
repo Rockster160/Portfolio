@@ -67,6 +67,9 @@ Rails.application.routes.draw do
     post   "/kitchen/quick_timers"     => "kitchen#save_quick_timer",    as: :kitchen_quick_timers
     patch  "/kitchen/quick_timers/:id" => "kitchen#save_quick_timer",    as: :kitchen_quick_timer
     delete "/kitchen/quick_timers/:id" => "kitchen#destroy_quick_timer"
+    # The Menu tab: a meal dealt from its deck or rolled, saved to the plan.
+    patch "/kitchen/menu/meal" => "menu#save_meal", as: :kitchen_menu_meal
+    post  "/kitchen/menu/roll" => "menu#roll",      as: :kitchen_menu_roll
     # A button kept from the old list of lights is keyed by its entity id, dot
     # and all, until it's next saved.
     scope constraints: { id: %r{[^/]+} } do

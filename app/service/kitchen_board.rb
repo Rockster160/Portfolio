@@ -115,6 +115,7 @@ class KitchenBoard
       recipes:      recipes,
       sent:         KitchenSend.pending(page),
       settings:     settings,
+      menu:         Menu::Board.new(user).kitchen,
       timers:       timers,
     }
   end
