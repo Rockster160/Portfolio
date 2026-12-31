@@ -63,8 +63,20 @@ class Arcana::Runes::String < Arcana::Runes::Base
     evalargs(*args).map { |str| string_or_regex(str) }
   end
 
+  REGEX_FLAGS = Regexp::IGNORECASE | Regexp::MULTILINE
+
+  # Text between slashes is a pattern, and a broken one still raises. Bare text
+  # is tried as a pattern too, but text that isn't one, like a merchant written
+  # with a `*` and an unclosed `(`, is matched as itself.
   def to_regex(str)
-    Regexp.new(str[/^\/(.*?)\/[img]*$/, 1] || str, Regexp::IGNORECASE | Regexp::MULTILINE)
+    pattern = str[/^\/(.*?)\/[img]*$/, 1]
+    return Regexp.new(pattern, REGEX_FLAGS) if pattern
+
+    begin
+      Regexp.new(str, REGEX_FLAGS)
+    rescue RegexpError
+      Regexp.new(Regexp.escape(str), REGEX_FLAGS)
+    end
   end
 
   def string_or_regex(str)

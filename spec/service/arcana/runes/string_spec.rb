@@ -109,6 +109,25 @@ RSpec.describe Arcana::Runes::String do
         end
       end
 
+      context "with text that isn't a valid pattern" do
+        let(:code) {
+          <<-ARCANA
+            na887 = String.new("Transaction AIRGARAGE* (TEMP HOLD")::String
+            na885 = na887.match("AIRGARAGE* (TEMP")::Boolean
+            na886 = na887.match("Chore Mail AIRGARAGE* (TEMP")::Boolean
+          ARCANA
+        }
+
+        it "matches it as plain text" do
+          expect_successful_arcana
+          expect(ctx[:vars]).to match_hash({
+            na887: { class: :String, value: "Transaction AIRGARAGE* (TEMP HOLD" },
+            na885: { class: :Boolean, value: true },
+            na886: { class: :Boolean, value: false },
+          })
+        end
+      end
+
       context "with regex" do
         let(:code) {
           <<-ARCANA
