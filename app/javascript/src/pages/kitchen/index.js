@@ -200,6 +200,7 @@ function boot() {
       board = await res.json();
       storage.setItem(BOARD_KEY, JSON.stringify(board));
       settleWhose();
+      if (!managing) timers.adopt(board.timers);
       renderAll();
       watchButtons();
       repaintSettings();
@@ -1939,6 +1940,9 @@ function boot() {
   }
 
   if (!managing) armAudioWarmup();
+  // Adopting repaints the pad, so it waits until everything the pad draws with
+  // has been set up.
+  if (!managing) timers.adopt(board.timers);
   renderAll();
   if (managing) openSettings();
   // Opening on a recipe whose tab is off along the strip brings the tab in.

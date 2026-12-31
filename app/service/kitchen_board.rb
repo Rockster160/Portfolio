@@ -115,6 +115,29 @@ class KitchenBoard
       recipes:      recipes,
       sent:         KitchenSend.pending(page),
       settings:     settings,
+      timers:       timers,
+    }
+  end
+
+  # Timers the household's Familiars started for the kitchen ("start a pasta
+  # timer on the kitchen"), still counting, paused, or ringing unanswered. The
+  # tablet takes each one it doesn't have yet as its owner's.
+  def timers
+    scope = Timer.live.where(user_id: user.chore_household_user_ids, kind: :countdown)
+    scope = scope.where("timers.metadata->>'kitchen' = 'true'").where(confirmed_at: nil)
+    scope.where("started_at IS NOT NULL OR paused_at IS NOT NULL").order(:id).map { |timer|
+      name, temperature = Recipe.split_temperature(timer.name)
+      {
+        id:                  timer.id,
+        owner:               timer.user_id,
+        name:                name.presence || timer.name,
+        temperature:         temperature || timer.metadata.to_h["temperature"],
+        duration_ms:         timer.duration_ms,
+        started_at:          timer.started_at&.iso8601(3),
+        end_at:              timer.end_at&.iso8601(3),
+        paused_at:           timer.paused_at&.iso8601(3),
+        paused_remaining_ms: timer.paused_remaining_ms,
+      }
     }
   end
 

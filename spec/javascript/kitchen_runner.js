@@ -198,6 +198,28 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
   };
 }
 
+// A timer a Familiar started for the kitchen joins the tablet once, sends no
+// start, and stays gone once stopped here.
+{
+  kept.clear();
+  const net = network();
+  net.mode = "online";
+  const timers = createKitchenTimers({ timersUrl: "/familiar/timers", me: 1 });
+  const server = { id: 700, owner: 1, name: "Pasta", duration_ms: 600000, started_at: new Date().toISOString(), end_at: new Date(Date.now() + 600000).toISOString() };
+  timers.adopt([server]);
+  timers.adopt([server]);
+  const adopted = timers.all().map((t) => [t.name, t.server_id]);
+  timers.stop(timers.all()[0].key);
+  await timers.flush();
+  await settle();
+  timers.adopt([server]);
+  out.adopt = {
+    adopted,
+    sent:  net.sent.map((r) => [r.method, r.url]),
+    after: timers.all().length,
+  };
+}
+
 console.log(JSON.stringify(out));
 // The queue keeps retry timers for anything still waiting; the cases are done.
 process.exit(0);

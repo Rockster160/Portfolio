@@ -142,4 +142,12 @@ RSpec.describe "Kitchen tablet page" do
       )
     end
   end
+
+  describe "a timer a Familiar started for the kitchen" do
+    it "joins once, sends no start, and doesn't come back after it's stopped here" do
+      expect(result["adopt"]["adopted"]).to eq([["Pasta", 700]])
+      expect(result["adopt"]["sent"]).to eq([["DELETE", "/familiar/timers/700"]])
+      expect(result["adopt"]["after"]).to eq(0)
+    end
+  end
 end
