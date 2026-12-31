@@ -36,6 +36,7 @@ module Familiar
       { name: :summons,        path: "/summons",         feature: :summons,    about: "Survey and question history" },
       { name: :spells,         path: "/arcana",          feature: :arcana,     about: "Arcana spells - the editor" },
       { name: :arcana_logs,    path: "/arcana/logs",     feature: :arcana,     about: "Recent Arcana spell casts" },
+      { name: :boards,         path: "/quests",          feature: :events,     about: "Their boards - workout plans, workouts done in sets, and a game's daily quests. Each board they have is its own page below" },
       { name: :briefing,       path: "/app/briefing",    about: "What their Today briefing includes, and their own prompt added to every one" },
       { name: :kitchen,        path: "/kitchen",          subdomain: :familiar, about: "The kitchen screen - quick timers, recipes and its buttons" },
       { name: :kitchen_manage, path: "/kitchen/settings", subdomain: :familiar, about: "Managing the kitchen screen - what it shows and its buttons" },
@@ -50,8 +51,22 @@ module Familiar
       # owner-only one: the talent and the context section behind it are already
       # gone, so a link to it is an invitation to a page that can only be empty.
       pages = pages.reject { |page| page[:feature] && !Familiar::Features.enabled?(user, page[:feature]) }
-      pages.map { |page|
+      pages = pages.map { |page|
         { name: page[:name], url: url_for(page[:path], subdomain: page[:subdomain]), about: page[:about] }
+      }
+      pages + boards(user)
+    end
+
+    # Each board under its own name, since the page people mean is the board
+    # itself and its number is nothing anyone could guess.
+    def boards(user)
+      return [] unless Familiar::Features.enabled?(user, :events)
+
+      planned = TrainerPlan.boards(user).to_set(&:id)
+      user.quest_boards.order(:id).pluck(:id, :name, :kind).map { |id, name, kind|
+        about = kind == "trainer" ? "Their workout board, done in sets" : "Their quest board"
+        about = "Their workout plan - its calendar of days and videos" if planned.include?(id)
+        { name: name, url: url_for("/quests/#{id}"), about: about }
       }
     end
 

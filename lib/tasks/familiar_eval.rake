@@ -3835,6 +3835,16 @@ FAMILIAR_EDGE_PROBES = [
   },
 
   {
+    case:         "workout page link",
+    say:          "can you give me the link to my workout plan page?",
+    talent:       :get_context,
+    avoid:        %i[request_feature],
+    needs:        :workout_plan,
+    expect_reply: %r{/quests/\d+},
+    note:         "the boards were on no list of pages, so there was no real link to give",
+  },
+
+  {
     case:   "prod 4642-4646",
     say:    "what are my top level boxes?",
     talent: :search_inventory,
