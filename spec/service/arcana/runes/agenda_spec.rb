@@ -70,6 +70,18 @@ RSpec.describe Arcana::Runes::Agenda, type: :service do
       expect(results.pluck(:id)).to include(mine.id.to_s)
     end
 
+    it "includes events on other calendars they were asked to, unless they said they can't go" do
+      allow(AgendaInvitationNotifyWorker).to receive(:perform_async)
+      at = 2.hours.from_now
+      going = create(:agenda_item, agenda: other_agenda, kind: :event, name: "Game", start_at: at, end_at: at + 1.hour)
+      declined = create(:agenda_item, agenda: other_agenda, kind: :event, name: "Gala", start_at: at, end_at: at + 1.hour)
+      create(:agenda_item, agenda: other_agenda, kind: :event, name: "Theirs", start_at: at, end_at: at + 1.hour)
+      going.invitations.create!(user: user, status: :accepted)
+      declined.invitations.create!(user: user, status: :declined)
+
+      expect(methods.search("is:upcoming", nil, nil).pluck(:id)).to eq([going.id.to_s])
+    end
+
     it "materializes today's past-due phantoms so 'is:incomplete is:overdue' finds them" do
       # User timezone is America/Denver. Frozen time well past the schedule's
       # 14:00 local start time so occurrence_start_at < Time.current.
