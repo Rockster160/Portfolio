@@ -6,10 +6,15 @@
 // tick it off (a timed set counts down first), tap it again to take it back,
 // hold it to say what it was actually done at. Each set done starts the rest
 // timer. Finish logs the workout; Reopen takes the log back. Edit mode makes
-// the workout and its exercises editable and draggable.
+// the workout and its exercises editable and draggable. A board with a plan
+// (plan_view.js) shows its days above all that.
 
 import TrainerRules from "./rules";
-import { createStore } from "../quests/store";
+import PlanRules from "./plan_rules";
+import { openBoard } from "./board_store";
+import { createPlayer } from "./player";
+import { createPlanView } from "./plan_view";
+import { parseVideo } from "./video";
 import { wireDismiss } from "./forms";
 import { setupExerciseModal, setupWorkoutModal, setupSetModal } from "./modals";
 import { setupSettings, setupHistory } from "./settings";
@@ -20,13 +25,6 @@ const MOVE_THRESHOLD = 8;
 const TICK_MS = 250;
 const REST_EXTRA_S = 15;
 const DAY_FORMAT = { weekday: "short", month: "short", day: "numeric" };
-
-const TRAINER_BOARD = {
-  empty:      TrainerRules.emptyBoard,
-  prepare:    board => TrainerRules.prune(board, new Date()),
-  payloadFor: TrainerRules.payloadFor,
-  findEntry:  TrainerRules.findFinish,
-};
 
 function clock(seconds) {
   const s = Math.max(0, Math.ceil(seconds));
@@ -61,6 +59,8 @@ function bootTrainer(root) {
   const flashEl = document.querySelector("[data-trainer-flash]");
   const exerciseTemplate = root.querySelector('[data-template="exercise"]');
   const restEl = root.querySelector("[data-rest]");
+  const workoutVideoBtn = root.querySelector("[data-workout-video]");
+  const workoutNotesEl = root.querySelector("[data-workout-notes]");
   const PICKED_KEY = `trainer:picked:${boardId}`;
 
   const nodes = new Map();
@@ -84,9 +84,7 @@ function bootTrainer(root) {
     flashTimer = setTimeout(() => flashEl.classList.remove("show"), 2200);
   }
 
-  const store = createStore({
-    boardId,
-    handling: TRAINER_BOARD,
+  const { store } = openBoard(boardId, {
     onChange: () => render(),
     onError:  msg => flash(msg, "error"),
   });
@@ -97,8 +95,17 @@ function bootTrainer(root) {
     const [day, id] = String(picked || "").split("|");
     return day === date() ? id : null;
   };
-  const current = () => TrainerRules.workoutFor(board(), new Date(), pickedToday());
+  const plannedToday = () => PlanRules.currentDay(board(), new Date())?.workout;
+  const current = () => TrainerRules.workoutFor(board(), new Date(), pickedToday(), plannedToday());
   const commit = () => store.commit();
+
+  // ------------------------------------------------------------ plan and video
+
+  let watching = false;
+  const player = createPlayer(root.querySelector("[data-player]"), {
+    onChange: on => { watching = on; render(); },
+  });
+  const planView = createPlanView(root.querySelector("[data-plan]"), { store, player });
 
   // ------------------------------------------------------------ sound
 
@@ -208,6 +215,7 @@ function bootTrainer(root) {
     const notes = node.querySelector("[data-ex-notes]");
     setText(notes, exercise.notes || "");
     notes.classList.toggle("hidden", !exercise.notes);
+    node.querySelector("[data-ex-video]").classList.toggle("hidden", !parseVideo(exercise.video));
 
     const weighted = TrainerRules.hasWeight(exercise);
     const weightRow = node.querySelector("[data-weight-row]");
@@ -281,6 +289,13 @@ function bootTrainer(root) {
       add.dataset.addWorkout = "1";
       add.textContent = "+ Workout";
       tabs.push(add);
+      if (workouts.length && !PlanRules.hasPlan(board())) {
+        const plan = add.cloneNode();
+        delete plan.dataset.addWorkout;
+        plan.dataset.addPlan = "1";
+        plan.textContent = "+ Plan";
+        tabs.push(plan);
+      }
     }
     tabsEl.replaceChildren(...tabs);
   }
@@ -288,7 +303,7 @@ function bootTrainer(root) {
   function renderMeta(workout, session, finished) {
     const finish = TrainerRules.finishOf(session);
     if (finished) {
-      setText(metaEl, `Finished · ${finish.minutes} min · ${finish.sets}/${finish.total} sets`);
+      setText(metaEl, TrainerRules.finishText(finish));
     } else if (session?.startedAt) {
       const at = new Date(session.startedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
       const minutes = Math.max(0, Math.floor((Date.now() - session.startedAt) / 60000));
@@ -308,26 +323,35 @@ function bootTrainer(root) {
     const workout = current();
     renderTabs(workouts, workout);
     emptyEl.classList.toggle("hidden", !!workout);
-    cardEl.classList.toggle("hidden", !workout);
+    // The plan already shows a workout that's one thing to do, Done and all.
+    const inPlan = PlanRules.hasPlan(b) && !editMode && !pickedToday() && TrainerRules.isSingle(workout);
+    cardEl.classList.toggle("hidden", !workout || inPlan);
+    planView.render();
 
     const day = TrainerRules.today(b, new Date()).toLocaleDateString(undefined, DAY_FORMAT);
     setText(dayEl, day);
     const pending = store.pendingHooks;
     pendingEl.classList.toggle("hidden", !pending);
     pendingEl.textContent = `${pending} pending`;
-    if (!workout) { syncWakeLock(false); return; }
+    if (!workout) { syncWakeLock(watching); return; }
 
     const session = TrainerRules.sessionFor(b, workout.id, date());
     const finished = TrainerRules.isFinished(session);
     const { done, total } = TrainerRules.progress(workout, session);
     setText(titleEl, workout.name || "(unnamed)");
-    setText(countEl, `${done}/${total} sets`);
+    const single = TrainerRules.isSingle(workout);
+    setText(countEl, single ? (workout.minutes ? `${workout.minutes} min` : "") : `${done}/${total} sets`);
+    barEl.parentNode.classList.toggle("hidden", single);
+    workoutVideoBtn.classList.toggle("hidden", !parseVideo(workout.video));
+    setText(workoutNotesEl, workout.notes || "");
+    workoutNotesEl.classList.toggle("hidden", !workout.notes);
     barEl.style.width = total ? `${(done / total) * 100}%` : "0";
     cardEl.classList.toggle("finished", finished);
     renderMeta(workout, session, finished);
 
     const exercises = workout.exercises || [];
-    workoutEmptyEl.classList.toggle("hidden", exercises.length > 0);
+    const described = workout.video || workout.notes || workout.minutes;
+    workoutEmptyEl.classList.toggle("hidden", exercises.length > 0 || !!described);
     const seen = new Set();
     const ordered = exercises.map((exercise, i) => {
       let node = nodes.get(exercise.id);
@@ -343,10 +367,11 @@ function bootTrainer(root) {
     [...nodes.keys()].forEach(id => { if (!seen.has(id)) nodes.delete(id); });
 
     finishBtn.classList.toggle("hidden", finished);
-    finishBtn.disabled = !done;
-    finishBtn.classList.toggle("ready", total > 0 && done === total);
+    finishBtn.disabled = !done && !single;
+    setText(finishBtn, single ? "Done" : "Finish workout");
+    finishBtn.classList.toggle("ready", done === total);
     reopenBtn.classList.toggle("hidden", !finished);
-    syncWakeLock(!!session?.startedAt && !finished);
+    syncWakeLock(watching || (!!session?.startedAt && !finished));
     if (editMode) bindSortable();
   }
 
@@ -557,6 +582,10 @@ function bootTrainer(root) {
       exerciseEditor.open(exercise, workout);
       return;
     }
+    if (e.target.closest("[data-ex-video]")) {
+      player.open({ video: exercise.video, title: exercise.name });
+      return;
+    }
     if (e.target.closest("[data-suggest]")) {
       const suggested = TrainerRules.suggestion(board(), exercise, date());
       TrainerRules.setWeight(board(), workout, exercise, date(), suggested?.weight);
@@ -578,8 +607,13 @@ function bootTrainer(root) {
   // ------------------------------------------------------------ workouts
 
   tabsEl.addEventListener("click", e => {
-    const tab = e.target.closest("[data-workout-id], [data-add-workout]");
+    const tab = e.target.closest("[data-workout-id], [data-add-workout], [data-add-plan]");
     if (!tab) return;
+    if (tab.dataset.addPlan) {
+      board().plan = PlanRules.newPlan();
+      commit();
+      return;
+    }
     if (tab.dataset.addWorkout) {
       workoutEditor.open(TrainerRules.newWorkout(), { isNew: true });
       return;
@@ -602,17 +636,22 @@ function bootTrainer(root) {
   titleEl.addEventListener("click", () => {
     if (editMode && current()) workoutEditor.open(current());
   });
+  workoutVideoBtn.addEventListener("click", () => {
+    const workout = current();
+    if (workout) player.open({ video: workout.video, title: workout.name });
+  });
 
   function finishWorkout() {
     const workout = current();
     if (!workout) return;
     const entry = TrainerRules.finish(board(), workout, new Date());
     if (!entry) return;
+    PlanRules.finished(board(), workout, entry, new Date());
     stopRest();
     running = null;
     commit();
     if (entry.hooks.length) store.fireHooks(entry);
-    flash(`Done — ${entry.minutes} min, ${entry.sets} sets`);
+    flash(TrainerRules.finishText(entry));
   }
 
   finishBtn.addEventListener("click", () => {
@@ -628,6 +667,7 @@ function bootTrainer(root) {
     if (!workout) return;
     const entry = TrainerRules.reopen(board(), workout, new Date());
     if (!entry) return;
+    PlanRules.reopened(board(), entry);
     if (entry.hooks.length) store.reverseHooks(entry);
     commit();
     flash(entry.hooks.length ? "Reopened — its log was taken back" : "Reopened");
@@ -644,6 +684,7 @@ function bootTrainer(root) {
     },
     onDelete(workout) {
       board().workouts = board().workouts.filter(w => w.id !== workout.id);
+      PlanRules.forgetWorkout(board(), workout.id);
       commit();
     },
     onDuplicate(workout) {
@@ -772,6 +813,7 @@ function bootTrainer(root) {
     editMode = on;
     editBtn.classList.toggle("active", on);
     root.classList.toggle("edit-mode", on);
+    planView.setEditing(on);
     if (!on) { sortable?.destroy(); sortable = null; }
     render();
   }
@@ -789,10 +831,7 @@ function bootTrainer(root) {
   window.addEventListener("online", syncConn);
   window.addEventListener("offline", syncConn);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "visible") return;
-    store.pull();
-    store.flush();
-    render();
+    if (document.visibilityState === "visible") render();
   });
 
   // The rest and the countdown tick fast; the elapsed minutes and the day

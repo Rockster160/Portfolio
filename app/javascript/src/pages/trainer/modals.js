@@ -3,7 +3,7 @@
 // Cancel leaves the board as it was.
 
 import TrainerRules from "./rules";
-import { formControls, wireDismiss, numberField } from "./forms";
+import { formControls, wireDismiss, numberField, bindVideo } from "./forms";
 import { bindIconStack } from "../../icon_stack";
 
 // Picked by hand only, never filled in from the name: exercise names match
@@ -24,6 +24,7 @@ export function setupExerciseModal({ getBoard, onSave, onDelete }) {
   const deleteBtn = modal.querySelector("[data-exercise-delete]");
   const controls = formControls(form);
   const { field } = controls;
+  const video = bindVideo(field("video"), modal.querySelector("[data-video-state]"));
   const icon = bindIcon(modal, field("name"));
   let editing = null;
   let workoutId = null;
@@ -44,6 +45,7 @@ export function setupExerciseModal({ getBoard, onSave, onDelete }) {
     field("name").value = exercise.name || "";
     icon.set(exercise.icon);
     field("notes").value = exercise.notes || "";
+    video.set(exercise.video);
     field("sets").value = TrainerRules.setCount(exercise);
     field("reps").value = exercise.reps ?? "";
     field("seconds").value = exercise.seconds ?? settings.defaults.seconds;
@@ -73,11 +75,13 @@ export function setupExerciseModal({ getBoard, onSave, onDelete }) {
     e.preventDefault();
     const name = field("name").value.trim();
     if (!name) { field("name").focus(); return; }
+    if (video.get() === null) { field("video").focus(); return; }
     const exercise = {
       ...editing,
       name,
       icon:    icon.get(),
       notes:   field("notes").value.trim(),
+      video:   video.get(),
       sets:    Math.max(1, Math.min(20, numberField(field("sets")) || 1)),
       measure: controls.getPills("measure") || "reps",
       reps:    field("reps").value.trim() || TrainerRules.settingsOf(getBoard()).defaults.reps,
@@ -106,6 +110,7 @@ export function setupWorkoutModal({ onSave, onDelete, onDuplicate }) {
   const controls = formControls(form);
   const { field } = controls;
   const icon = bindIcon(modal, field("name"));
+  const video = bindVideo(field("video"), modal.querySelector("[data-video-state]"));
   const deleteBtn = modal.querySelector("[data-workout-delete]");
   const duplicateBtn = modal.querySelector("[data-workout-duplicate]");
   let editing = null;
@@ -123,6 +128,12 @@ export function setupWorkoutModal({ onSave, onDelete, onDuplicate }) {
     field("name").value = workout.name || "";
     icon.set(workout.icon);
     controls.setChips("days", workout.days || []);
+    video.set(workout.video);
+    field("short").value = workout.short || "";
+    field("minutes").value = workout.minutes ?? "";
+    field("notes").value = workout.notes || "";
+    controls.setPills("color", workout.color || "");
+    controls.setPills("log", workout.log === false ? "off" : "on");
     modal.classList.remove("hidden");
     if (fresh) field("name").focus();
   }
@@ -131,12 +142,24 @@ export function setupWorkoutModal({ onSave, onDelete, onDuplicate }) {
     e.preventDefault();
     const name = field("name").value.trim();
     if (!name) { field("name").focus(); return; }
+    if (video.get() === null) { field("video").focus(); return; }
     close();
-    onSave({ ...editing, name, icon: icon.get(), days: controls.getChips("days") }, { isNew });
+    onSave({
+      ...editing,
+      name,
+      icon:    icon.get(),
+      days:    controls.getChips("days"),
+      video:   video.get(),
+      short:   field("short").value.trim(),
+      minutes: numberField(field("minutes")),
+      notes:   field("notes").value.trim(),
+      color:   controls.getPills("color"),
+      log:     controls.getPills("log") !== "off",
+    }, { isNew });
   });
 
   deleteBtn.addEventListener("click", () => {
-    if (!window.confirm(`Delete "${editing.name}" and its exercises? Past workouts stay in History.`)) return;
+    if (!window.confirm(`Delete "${editing.name}", its exercises and its days in the plan? Past workouts stay in History.`)) return;
     close();
     onDelete(editing);
   });

@@ -104,6 +104,7 @@ const NOTIFY_HINTS = {
   unsupported: "This browser can't do web push.",
 };
 import { renderChart } from "./message_actions/chart";
+import { renderWorkoutPlan } from "./message_actions/workout_plan";
 import { initMessageContextMenu } from "./message_actions/context_menu";
 import {
   renderReactions,
@@ -997,6 +998,18 @@ document.addEventListener("DOMContentLoaded", async () => {
       // Wide like a form: a chart squeezed to sentence width is unreadable.
       node.classList.add("familiar-msg-has-form");
       renderChart(chartEl, message);
+    }
+
+    // A workout plan, tapped off right in the thread.
+    if (message?.metadata?.workout_plan) {
+      let planEl = node.querySelector("[data-familiar-workout-plan]");
+      if (!planEl) {
+        planEl = document.createElement("div");
+        planEl.setAttribute("data-familiar-workout-plan", "");
+        bodyEl.parentNode.insertBefore(planEl, bodyEl.nextSibling);
+      }
+      node.classList.add("familiar-msg-has-form");
+      renderWorkoutPlan(planEl, message);
     }
 
     // `[hicon Fae]` anywhere in the bubble — the body it just wrote AND the

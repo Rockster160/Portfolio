@@ -2,6 +2,8 @@
 // hold one choice, `[data-chips]` groups any number, and `data-show-for` /
 // `data-hide-for="group:value"` show a node only while a pill group says so.
 
+import { parseVideo } from "./video";
+
 export function formControls(form) {
   const field = name => form.querySelector(`[data-field="${name}"]`);
 
@@ -47,6 +49,24 @@ export function formControls(form) {
   });
 
   return { field, setPills, getPills, setChips, getChips, syncShowFor };
+}
+
+// A video link's field, with a word beside its label for what was pasted.
+export function bindVideo(field, state) {
+  const sync = () => {
+    const parsed = parseVideo(field.value);
+    state.textContent = parsed ? ({ embed: `${parsed.site} ✓`, file: "Video file ✓" }[parsed.kind] || "Opens in a new tab") : "";
+    if (!parsed && field.value.trim()) state.textContent = "Not a link";
+  };
+  field.addEventListener("input", sync);
+  return {
+    set: value => { field.value = value || ""; sync(); },
+    // Null when what's typed isn't a link at all.
+    get: () => {
+      const text = field.value.trim();
+      return !text || parseVideo(text) ? text : null;
+    },
+  };
 }
 
 // A backdrop click or any [data-action="cancel"] closes the modal.

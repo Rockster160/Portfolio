@@ -53,6 +53,26 @@ class QuestBoard < ApplicationRecord
     entry
   end
 
+  # The board's day at `at`, which starts at its reset hour.
+  def game_day(at=Time.current)
+    reset_hour = data.dig("settings", "resetHour").to_s
+    reset_hour = reset_hour.match?(/\A\d+\z/) && reset_hour.to_i < 24 ? reset_hour.to_i : 4
+    user.timezone { (at.in_time_zone - reset_hour.hours).to_date }
+  end
+
+  # Saves a change made here rather than on a phone. The phone keeps whichever
+  # copy was stamped last, so this one has to be newer than any it holds.
+  def save_from_server!
+    data["updatedAt"] = [(Time.current.to_f * 1000).round, data["updatedAt"].to_i + 1].max
+    self.rev += 1
+    save!
+  end
+
+  # Tells every open copy of the board there's a newer one to pull.
+  def broadcast_saved
+    MonitorChannel.broadcast_to(user, { id: :"quest-board-#{id}", updated_at: data["updatedAt"] })
+  end
+
   private
 
   def tick!(quest_name, event:, at:)
@@ -77,22 +97,15 @@ class QuestBoard < ApplicationRecord
       values = event&.data.to_h["values"]
       entry[:answers] = values if values.present?
       (data["log"] ||= []) << entry.deep_stringify_keys
-      # The phone keeps whichever copy was stamped last, so this one has to be
-      # newer than any it already holds for the tick to reach it.
-      data["updatedAt"] = [(Time.current.to_f * 1000).round, data["updatedAt"].to_i + 1].max
-      self.rev += 1
-      save!
+      save_from_server!
       entry
     }
   end
 
-  # The board's own reckoning (quests/rules.js): a game day starts at the
-  # board's reset hour, a weekly quest's period is the Monday its week starts
-  # on, and one that never resets has the one period.
+  # The board's own reckoning (quests/rules.js): a weekly quest's period is the
+  # Monday its week starts on, and one that never resets has the one period.
   def period_for(item, at)
-    reset_hour = data.dig("settings", "resetHour").to_s
-    reset_hour = reset_hour.match?(/\A\d+\z/) && reset_hour.to_i < 24 ? reset_hour.to_i : 4
-    day = user.timezone { (at.in_time_zone - reset_hour.hours).to_date }
+    day = game_day(at)
     case item["reset"]
     when "never" then "all"
     when "weekly" then "w:#{day.beginning_of_week(:monday).iso8601}"

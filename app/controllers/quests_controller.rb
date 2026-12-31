@@ -94,6 +94,7 @@ class QuestsController < ApplicationController
     @board.rev += 1
     return head(:unprocessable_entity) unless @board.save
 
+    @board.broadcast_saved
     render json: { rev: @board.rev }
   end
 

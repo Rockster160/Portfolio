@@ -148,6 +148,7 @@ module FamiliarEvalNeeds
     lasagna_recipe:          { label: "a lasagna recipe and a kitchen page", check: ->(u) { Recipe.where(user: u).any? { |r| r.title.to_s.match?(/lasagna/i) } && KitchenSend.available?(u) } },
     pingable_phone:          { label: "a phone signed in to the Familiar app", check: ->(u) { LocatePing.devices(u, :phone).any? } },
     garage_plan:             { label: "a two-part garage plan in the eval thread", check: ->(u) { reminder(u, /garage is shut/i) && reminder(u, /back door/i) } },
+    workout_plan:            { label: "a trainer board with a plan",  check: ->(u) { TrainerPlan.boards(u).any? } },
     celsius_today:           { label: "a Celsius logged today",       check: ->(u) { event_today(u, /celsius/i) } },
     sandwich_today:          { label: "a sandwich logged today",      check: ->(u) { event_today(u, /sandwich/i) } },
     oat_milk_listed:         { label: "oat milk on a list",           check: ->(u) { list_item(u, /oat milk/i) } },

@@ -7,9 +7,15 @@
 //   settings: { resetHour, unit, rest, autoFinish, sound, defaults, log }
 //   workouts: [Workout]   in board order
 //   sessions: [Session]   newest last; one per workout per day
+//   plan:     numbered days to tick off, see plan_rules.js
 //
-// Workout:  { id, name, icon, days: [0-6], exercises: [Exercise] }
-// Exercise: { id, name, icon, notes, sets, measure, reps, seconds, load, rest, step }
+// Workout:  { id, name, icon, days: [0-6], exercises: [Exercise], short, video, minutes, notes, color, log }
+//   With no exercises it's one thing to do — a follow-along video, a walk —
+//   finished in one tap.
+//   short    what a plan's day calls it, blank for the name
+//   minutes  how long it runs, for one finished without timing it
+//   log      false keeps finishing it from logging anything
+// Exercise: { id, name, icon, notes, video, sets, measure, reps, seconds, load, rest, step }
 //   measure  "reps" counts reps, "time" times each set, "sets" only ticks them
 //   load     "dumbbell" is per hand, "total" the whole bar, "bodyweight" any
 //            weight added to the body, "none" has no weight at all
@@ -38,6 +44,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const MEASURES = ["reps", "time", "sets"];
+const COLORS = ["", "green", "violet", "blue", "amber", "rose"];
 const LOADS = ["dumbbell", "total", "bodyweight", "none"];
 
 function emptyBoard() {
@@ -111,8 +118,8 @@ function scheduledOn(workout, date) {
 }
 
 // The workout the page shows: the one picked from the tabs today, else the
-// one already going, else the first one scheduled for today.
-function workoutFor(board, now, picked) {
+// one already going, else the plan's, else the first one scheduled for today.
+function workoutFor(board, now, picked, planned = null) {
   const workouts = board.workouts || [];
   const chosen = findWorkout(board, picked);
   if (chosen) return chosen;
@@ -122,6 +129,8 @@ function workoutFor(board, now, picked) {
     return session?.startedAt && !isFinished(session);
   });
   if (going) return going;
+  const next = findWorkout(board, planned);
+  if (next) return next;
   const day = today(board, now);
   return workouts.find(w => (w.days || []).includes(day.getDay()))
     || workouts.find(w => scheduledOn(w, day))
@@ -303,27 +312,41 @@ function summary(board, workout, session) {
   }).join("\n");
 }
 
+function isSingle(workout) {
+  return !(workout?.exercises || []).length;
+}
+
 // Finishes the day's session of `workout`, answering the finish with the
-// hooks it fires, or null when there's nothing to finish.
-function finish(board, workout, now) {
-  const session = sessionFor(board, workout.id, dayOf(board, now));
-  if (!session?.startedAt || isFinished(session)) return null;
-  const { done, total } = progress(workout, session);
-  if (!done) return null;
-  const minutes = minutesBetween(session.startedAt, now.getTime());
+// hooks it fires, or null when there's nothing to finish. One with exercises
+// needs a set done unless it's forced. `minutes` is how long it ran when
+// that's known better than by the clock.
+function finish(board, workout, now, { force = false, minutes: ran = null } = {}) {
+  const date = dayOf(board, now);
+  const existing = sessionFor(board, workout.id, date);
+  if (isFinished(existing)) return null;
+  const { done, total } = progress(workout, existing);
+  if (!done && !force && !isSingle(workout)) return null;
+  const session = existing || ensureSession(board, workout, date);
+  const timed = session.startedAt ? minutesBetween(session.startedAt, now.getTime()) : null;
+  const minutes = ran ?? timed ?? numberOr(workout.minutes, null);
+  const startedAt = session.startedAt || (now.getTime() - ((minutes || 0) * 60000));
   const log = settingsOf(board).log;
   const exercises = summary(board, workout, session);
   const hooks = [];
-  if (log.event) {
+  const logs = workout.log !== false;
+  if (logs && log.event) {
+    const data = { source: "trainer" };
+    if (minutes != null) data.Duration = minutes;
+    if (done) Object.assign(data, { Sets: done, Exercises: exercises });
     hooks.push({
       kind:      "event",
       name:      log.name || "Workout",
       notes:     workout.name,
-      timestamp: new Date(session.startedAt).toISOString(),
-      data:      { Duration: minutes, Sets: done, Exercises: exercises, source: "trainer" },
+      timestamp: new Date(startedAt).toISOString(),
+      data,
     });
   }
-  if (String(log.invoke || "").trim()) {
+  if (logs && String(log.invoke || "").trim()) {
     hooks.push({
       kind:    "invocation",
       invoke:  log.invoke.trim(),
@@ -334,6 +357,11 @@ function finish(board, workout, now) {
   session.name = workout.name;
   session.finishes.push(entry);
   return entry;
+}
+
+// "Finished · 20 min · 5/7 sets", leaving out what a finish doesn't have.
+function finishText({ minutes, sets, total }) {
+  return ["Finished", minutes ? `${minutes} min` : "", total ? `${sets}/${total} sets` : ""].filter(Boolean).join(" · ");
 }
 
 // Takes the day's finish back, answering it so its hooks can be reversed.
@@ -368,7 +396,8 @@ function prune(board, now) {
     const pending = (session.finishes || []).some(f => f.hooks.some(h => !h.state));
     if (pending) return true;
     if (session.date < cutoff) return false;
-    const empty = !Object.keys(session.done || {}).length && !Object.keys(session.weights || {}).length;
+    const empty = !Object.keys(session.done || {}).length && !Object.keys(session.weights || {}).length
+      && !isFinished(session);
     return !(empty && session.date < date);
   });
 }
@@ -376,7 +405,20 @@ function prune(board, now) {
 // ------------------------------------------------------------ building
 
 function newWorkout(attrs = {}) {
-  return { id: newId("w"), name: "", icon: "", days: [], exercises: [], ...attrs };
+  return {
+    id:        newId("w"),
+    name:      "",
+    icon:      "",
+    days:      [],
+    exercises: [],
+    short:     "",
+    video:     "",
+    minutes:   null,
+    notes:     "",
+    color:     "",
+    log:       true,
+    ...attrs,
+  };
 }
 
 function newExercise(board, attrs = {}) {
@@ -386,6 +428,7 @@ function newExercise(board, attrs = {}) {
     name:    "",
     icon:    "",
     notes:   "",
+    video:   "",
     sets:    defaults.sets,
     measure: "reps",
     reps:    defaults.reps,
@@ -446,11 +489,11 @@ function iconQuery(name) {
 }
 
 const TrainerRules = {
-  DEFAULT_SETTINGS, MEASURES, LOADS,
+  DEFAULT_SETTINGS, MEASURES, LOADS, COLORS,
   emptyBoard, settingsOf, today, dayOf, newId,
   findWorkout, findExercise, sessionFor, ensureSession, finishOf, isFinished, scheduledOn, workoutFor,
   setCount, setsOf, progress, hasWeight, lastTime, suggestion, weightFor, plannedReps, setWeight,
-  toggleSet, editSet, allDone, unitLabel, summary, finish, reopen, findFinish, payloadFor, prune,
+  toggleSet, editSet, allDone, unitLabel, summary, isSingle, finish, finishText, reopen, findFinish, payloadFor, prune,
   newWorkout, newExercise, parseQuickAdd, iconQuery,
 };
 

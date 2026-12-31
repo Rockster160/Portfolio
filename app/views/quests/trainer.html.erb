@@ -48,15 +48,20 @@
     </div>
   </div>
 
+  <div class="workout-plan-player wp-player hidden" data-player></div>
+  <div class="hidden" data-plan></div>
+
   <div class="pill-group trainer-tabs" data-workout-tabs></div>
 
   <section class="trainer-card hidden" data-workout-card>
     <div class="trainer-head">
       <h2 class="trainer-title" data-workout-title></h2>
+      <button type="button" class="trainer-video-btn hidden" data-workout-video title="Play the video">▶</button>
       <span class="trainer-count" data-progress-text></span>
     </div>
     <div class="trainer-bar"><div class="trainer-bar-fill" data-progress-bar></div></div>
     <div class="trainer-meta" data-session-meta></div>
+    <p class="trainer-ex-notes hidden" data-workout-notes></p>
     <ol class="trainer-exercises" data-exercises></ol>
     <p class="trainer-empty-workout hidden" data-workout-empty>
       No exercises yet. Tap <strong>+</strong> to add some — paste a whole plan, one per line.
@@ -85,6 +90,7 @@
         <span class="trainer-ex-handle" data-ex-handle aria-hidden="true">☰</span>
         <span class="trainer-ex-icon" data-icon></span>
         <h3 class="trainer-ex-name" data-ex-name></h3>
+        <button type="button" class="trainer-video-btn hidden" data-ex-video title="Play the video">▶</button>
         <span class="trainer-ex-plan" data-ex-plan></span>
       </div>
       <p class="trainer-ex-notes" data-ex-notes></p>
@@ -141,6 +147,13 @@
                    autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
                    data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
           </div>
+        </div>
+
+        <div class="form-section">
+          <label class="field-label panel-info-anchor">Video <button type="button" class="panel-info" data-panel-info aria-expanded="false" aria-label="About Video">i</button><span class="panel-info-tip" role="tooltip" hidden>A YouTube or Vimeo link, or a link straight to a video file. It plays on the page. Any other link opens in a new tab.</span> <span class="trainer-video-state" data-video-state></span></label>
+          <input type="url" inputmode="url" data-field="video" placeholder="https://youtu.be/…"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
         </div>
 
         <div class="form-section">
@@ -238,6 +251,46 @@
                    data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
           </div>
         </div>
+        <div class="form-section">
+          <label class="field-label panel-info-anchor">Video <button type="button" class="panel-info" data-panel-info aria-expanded="false" aria-label="About Video">i</button><span class="panel-info-tip" role="tooltip" hidden>A YouTube or Vimeo link, or a link straight to a video file. It plays on the page. Any other link opens in a new tab.</span> <span class="trainer-video-state" data-video-state></span></label>
+          <input type="url" inputmode="url" data-field="video" placeholder="https://youtu.be/…"
+                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+        </div>
+
+        <div class="form-section">
+          <label class="field-label">Minutes</label>
+          <input type="number" min="1" data-field="minutes" class="quests-num" inputmode="numeric">
+        </div>
+        <div class="form-section">
+          <label class="field-label">Notes</label>
+          <input type="text" data-field="notes"
+                 autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+        </div>
+        <div class="form-section">
+          <label class="field-label panel-info-anchor">Short name <button type="button" class="panel-info" data-panel-info aria-expanded="false" aria-label="About Short name">i</button><span class="panel-info-tip" role="tooltip" hidden>What a day in the plan calls this workout, like A or Walk. Blank uses the whole name.</span></label>
+          <input type="text" data-field="short" maxlength="8" placeholder="A"
+                 autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false"
+                 data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other">
+        </div>
+        <div class="form-section">
+          <label class="field-label">Color</label>
+          <div class="pill-group" data-pills="color">
+            <button type="button" class="pill" data-value="">None</button>
+            <% %w[green violet blue amber rose].each do |color| %>
+              <button type="button" class="pill trainer-color tint-<%= color %>" data-value="<%= color %>"><%= color.capitalize %></button>
+            <% end %>
+          </div>
+        </div>
+        <div class="form-section">
+          <label class="field-label panel-info-anchor">Finishing it logs <button type="button" class="panel-info" data-panel-info aria-expanded="false" aria-label="About logging">i</button><span class="panel-info-tip" role="tooltip" hidden>Whether finishing this workout logs what the board settings say to log. Off suits a rest day.</span></label>
+          <div class="pill-group" data-pills="log">
+            <button type="button" class="pill" data-value="on">On</button>
+            <button type="button" class="pill" data-value="off">Off</button>
+          </div>
+        </div>
+
         <div class="form-section">
           <label class="field-label">Days</label>
           <div class="pill-group" data-chips="days">

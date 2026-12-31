@@ -105,6 +105,10 @@ module Familiar
       edit_builder_item:       "Updating the page",
       remove_builder_item:     "Taking it off the page",
 
+      # Workouts
+      show_workout_plan:       "Getting your workout plan",
+      mark_workout_day:        "Marking that day done",
+
       # People
       message_partner:         "Passing it along",
       ping_device:             "Sending the ping",

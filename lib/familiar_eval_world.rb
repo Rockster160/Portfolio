@@ -265,7 +265,23 @@ class FamiliarEvalWorld
     contacts!
     kitchen!
     phone!
+    workout_plan!
     self
+  end
+
+  # Day 1 has to be open for "done with day 1" to have a right answer.
+  def workout_plan!
+    found = TrainerPlan.boards(user).find { |board| !TrainerPlan.new(board).day(1).done? }
+    reuse(found) {
+      QuestBoard.create!(user: user, name: "Calisthenics", kind: :trainer, data: {
+        updatedAt: 1,
+        workouts:  [{ id: "a", name: "Full-body calisthenics", minutes: 20, exercises: [] }],
+        plan:      {
+          sections: [{ id: "p1", name: "Week 1", days: [{ id: "d1", workout: "a" }, { id: "d2", workout: "a" }] }],
+          done:     {},
+        },
+      }.deep_stringify_keys)
+    }
   end
 
   def teardown!

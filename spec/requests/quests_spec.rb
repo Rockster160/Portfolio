@@ -48,6 +48,15 @@ RSpec.describe "Quest board", type: :request do
       expect(response.body).to include("2 workouts")
     end
 
+    it "tells the board's other open copies when one saves" do
+      board = user.quest_boards.create!(name: "Gym", kind: :trainer)
+      allow(MonitorChannel).to receive(:broadcast_to)
+
+      put "/quests/#{board.id}/state", params: { data: { "updatedAt" => 7 } }, as: :json
+
+      expect(MonitorChannel).to have_received(:broadcast_to).with(user, { id: :"quest-board-#{board.id}", updated_at: 7 })
+    end
+
     it "makes a quests board from anything but a trainer kind" do
       post "/quests", params: { name: "Stardew", kind: :anything }
       expect(user.quest_boards.find_by!(name: "Stardew")).to be_quests

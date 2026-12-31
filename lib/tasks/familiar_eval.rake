@@ -296,7 +296,9 @@ FAMILIAR_TALENT_PROBES = {
   delete_event:           { say: "I logged a Strawberry Celsius by accident earlier, get rid of it", needs: :celsius_today },
   edit_event:             { say: "that sandwich I logged was actually at 1", needs: :sandwich_today },
   search_events:          "how many celsius did I drink last month?",
-  show_chart:             { say: "graph my coffee by week for the last three months", avoid: %i[search_events] },
+  show_chart:             { say: "graph my coffee by week for the last three months", avoid: %i[search_events show_workout_plan] },
+  show_workout_plan:      { say: "pull up my workout chart", avoid: %i[show_chart search_events], needs: :workout_plan },
+  mark_workout_day:       { say: "done with day 1 of my workout plan", avoid: %i[log_event complete_chore], needs: :workout_plan },
   add_list_item:          {
     say:          "add hazelnut creamer to the groceries",
     run:          true,

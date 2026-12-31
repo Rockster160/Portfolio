@@ -101,6 +101,9 @@ module Familiar
       # the page since is kept.
       "ListBuilder"           => "ListBuilder",
       "MealBuilder"           => "MealBuilder",
+      # A trainer board, where a plan's ticks live in its `data` column. Only the one day is
+      # unticked, so what was tapped on the board since is kept.
+      "QuestBoard"            => "QuestBoard",
     }.freeze
 
     # Models where dispelling a create HIDES the row instead of deleting it, and
@@ -137,6 +140,7 @@ module Familiar
       when "recreated" then recreate(r)
       when "reattached" then reattach(r)
       when "stock" then restock(r)
+      when "plan_day" then unmark_plan_day(r)
       else raise "nothing here to dispel"
       end
       r[:summary].to_s.presence || "Dispelled."
@@ -219,6 +223,12 @@ module Familiar
 
     # A move of one item's stock on a builder, put back by moving it the other
     # way, so anything that changed the stock since is kept.
+    def unmark_plan_day(r)
+      board = find!(r)
+      TrainerPlan.new(board).unmark!(r[:day])
+      board.broadcast_saved
+    end
+
     def restock(r)
       moved = find!(r).adjust_stock!(r[:name], -r[:by].to_i)
       raise "#{r[:name]} isn't on that list anymore" if moved.nil?

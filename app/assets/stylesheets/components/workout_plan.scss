@@ -1,0 +1,378 @@
+// A trainer board's plan (pages/trainer/plan_view.js) and its video player, on
+// the trainer page and in a Familiar message. Both pages reset every button in
+// their own way, so the class is doubled to outrank them, and button colors
+// are !important.
+
+.workout-plan,
+.wp-player {
+  --wp-text: #ECF0F1;
+  --wp-muted: #94A3B8;
+  --wp-line: #334155;
+  --wp-tile: #1F2A44;
+  --wp-done: #16A34A;
+  --wp-accent: #60A5FA;
+
+  color: var(--wp-text);
+
+  &.hidden,
+  .hidden {
+    display: none;
+  }
+  button {
+    margin: 0;
+    font-family: inherit;
+    text-shadow: none;
+    box-shadow: none;
+    cursor: pointer;
+    color: var(--wp-text) !important;
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
+.workout-plan,
+.trainer-page {
+  .tint-green { --wp-tile: #1F4D3A; }
+  .tint-violet { --wp-tile: #3F3566; }
+  .tint-blue { --wp-tile: #1E457A; }
+  .tint-amber { --wp-tile: #5A4212; }
+  .tint-rose { --wp-tile: #65303F; }
+}
+
+.workout-plan.workout-plan {
+  .wp-now {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .wp-now-body {
+    flex: 1;
+    min-width: 0;
+  }
+  .wp-now-day,
+  .wp-now-meta,
+  .wp-section-note {
+    color: var(--wp-muted);
+    font-size: 13px;
+  }
+  .wp-now-name {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 2px 0;
+  }
+  .wp-thumb {
+    flex: 0 0 128px;
+    height: 72px;
+    padding: 0;
+    border: 1px solid var(--wp-line);
+    border-radius: 10px;
+    background: #0B1220 center / cover no-repeat;
+  }
+  .wp-thumb-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding-left: 3px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.65);
+    font-size: 15px;
+  }
+  .wp-now-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .wp-done,
+  .wp-level,
+  .wp-pill {
+    border: 1px solid var(--wp-line);
+    border-radius: 999px;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 12px;
+  }
+  .wp-done {
+    padding: 8px 22px;
+    border-color: var(--wp-done);
+    font-size: 15px;
+  }
+  .wp-done.done {
+    background: var(--wp-done);
+  }
+  .wp-level {
+    color: var(--wp-muted) !important;
+  }
+
+  .wp-progress {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .wp-progress-count {
+    font-weight: 700;
+  }
+  .wp-progress-percent {
+    margin-left: auto;
+    color: var(--wp-muted);
+  }
+  .wp-bar {
+    height: 6px;
+    margin: 6px 0 4px;
+    border-radius: 999px;
+    background: #1F2A44;
+    overflow: hidden;
+  }
+  .wp-bar-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--wp-done);
+    transition: width 0.25s ease;
+  }
+
+  .wp-section {
+    margin-top: 12px;
+  }
+  .wp-section-name {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .wp-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 5px;
+    margin-top: 6px;
+  }
+  .wp-day {
+    display: flex;
+    flex-direction: column;
+    min-height: 66px;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background: var(--wp-tile);
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  .wp-day.done {
+    background: var(--wp-done);
+  }
+  .wp-day.current {
+    border-color: var(--wp-accent);
+  }
+  .wp-day.add {
+    background: transparent;
+    border: 2px dashed var(--wp-line);
+  }
+  .wp-day-main,
+  .wp-day-play {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wp-day-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+  }
+  .wp-day-number {
+    font-size: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .wp-day-label {
+    font-size: 12px;
+  }
+  // Its own strip, so it's plain which half of the tile plays the video.
+  .wp-day-play {
+    flex: 0 0 30px;
+    background: rgba(0, 0, 0, 0.22);
+    font-weight: 700;
+  }
+
+  .wp-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .wp-pill {
+    background: var(--wp-tile);
+    font-size: 12px;
+  }
+  .wp-pill.active {
+    border-color: var(--wp-accent);
+    outline: 1px solid var(--wp-accent);
+  }
+  .wp-link {
+    padding: 6px 8px;
+    border: 0;
+    background: transparent;
+    color: var(--wp-accent) !important;
+    font-size: 13px;
+  }
+
+  // The brush stays in reach of whichever week is being painted.
+  &.editing [data-part="legend"] {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
+    background: var(--chores-card-bg);
+  }
+
+  .wp-section-edit {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    input {
+      flex: 1 1 140px;
+      min-width: 0;
+    }
+    input[data-section-field="note"] {
+      flex-basis: 100%;
+    }
+  }
+  .wp-section-edit input,
+  .wp-notes-edit textarea {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--wp-line);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--wp-text);
+    font: inherit;
+    font-size: 16px;
+  }
+  .wp-notes-edit textarea {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+  }
+  .wp-notes {
+    margin-top: 14px;
+    color: var(--wp-muted);
+    font-size: 14px;
+    line-height: 1.45;
+
+    &:empty {
+      display: none;
+    }
+    summary {
+      padding: 6px 0;
+      color: var(--wp-text);
+      cursor: pointer;
+    }
+  }
+}
+
+.trainer-page .workout-plan {
+  margin: 4px 0 16px;
+  padding: 16px;
+  border: 1px solid var(--chores-card-border);
+  border-radius: 18px;
+  background: var(--chores-card-bg);
+}
+
+.wp-player.wp-player {
+  border-radius: 10px;
+  background: #0B1220;
+  overflow: hidden;
+
+  .wp-player-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 4px 4px 12px;
+    font-size: 14px;
+  }
+  .wp-player-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wp-player-link {
+    color: var(--wp-accent);
+    text-decoration: none;
+  }
+  .wp-player-close {
+    width: 40px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 22px;
+    line-height: 1;
+  }
+  .wp-player-screen {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    max-height: 60vh;
+    width: 100%;
+    background: #000;
+  }
+  iframe,
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+}
+.workout-plan .wp-player {
+  margin-bottom: 14px;
+}
+// Stays on screen, over the stuck toolbar, while the page scrolls under it.
+.trainer-page > .wp-player {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  margin-bottom: 12px;
+}
+
+.familiar-workout-plan {
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #161B22;
+  color: #94A3B8;
+
+  .wp-card-status {
+    font-size: 13px;
+
+    &:empty {
+      display: none;
+    }
+  }
+  .wp-card-open {
+    display: block;
+    margin-top: 10px;
+    color: #60A5FA;
+    font-size: 13px;
+    text-align: right;
+    text-decoration: none;
+  }
+}

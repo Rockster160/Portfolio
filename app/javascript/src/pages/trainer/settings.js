@@ -133,9 +133,9 @@ export function setupHistory({ root, getBoard }) {
     meta.className = "trainer-history-meta";
     meta.textContent = [
       day,
-      finish ? `${finish.minutes} min` : "not finished",
-      `${sets} ${sets === 1 ? "set" : "sets"}`,
-    ].join(" · ");
+      finish ? (finish.minutes && `${finish.minutes} min`) : "not finished",
+      sets ? `${sets} ${sets === 1 ? "set" : "sets"}` : "",
+    ].filter(Boolean).join(" · ");
     head.append(title, meta);
     const lines = document.createElement("div");
     lines.className = "trainer-history-lines";
@@ -145,7 +145,7 @@ export function setupHistory({ root, getBoard }) {
   }
 
   root.querySelector("[data-history-open]").addEventListener("click", () => {
-    const sessions = (getBoard().sessions || []).filter(s => Object.keys(s.done || {}).length);
+    const sessions = (getBoard().sessions || []).filter(s => Object.keys(s.done || {}).length || TrainerRules.isFinished(s));
     const newest = (a, b) => b.date.localeCompare(a.date) || ((b.startedAt || 0) - (a.startedAt || 0));
     const sorted = [...sessions].sort(newest);
     if (!sorted.length) {
