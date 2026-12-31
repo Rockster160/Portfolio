@@ -371,6 +371,36 @@ FAMILIAR_TALENT_PROBES = {
     avoid: %i[add_list_item read_web_page],
     needs: :lasagna_recipe,
   },
+  show_recipe:            {
+    say:   "what goes in the lasagna recipe?",
+    avoid: %i[send_recipe_to_kitchen search_everything],
+    needs: :lasagna_recipe,
+  },
+  edit_recipe:            {
+    say:   "save a recipe for cinnamon toast: butter the bread, sprinkle on cinnamon sugar, toast it 5 minutes",
+    avoid: %i[stash_idea add_list_item],
+  },
+  show_kitchen:           { say: "what quick timers are on the kitchen tablet?", avoid: %i[show_builder list_reminders], needs: :kitchen_page },
+  edit_kitchen:           {
+    say:   "add a 12 minute quick timer called Nuggets to the kitchen tablet",
+    avoid: %i[set_timer],
+    needs: :kitchen_page,
+  },
+  show_menu:              { say: "what's for dinner tonight?", avoid: %i[show_list show_recipe], needs: :menu_salmon },
+  plan_menu:              {
+    say:   "roll something different for dinner tonight off our menu",
+    avoid: %i[show_menu],
+    needs: :menu_salmon,
+  },
+  edit_menu_dish:         {
+    say:   "add tacos to our menu as an easy dinner, with rice or beans on the side",
+    avoid: %i[add_list_item add_builder_item edit_recipe],
+  },
+  set_energy:             { say: "I'm totally wiped today, really low energy", avoid: %i[log_event stash_idea] },
+  mark_ingredient:        {
+    say:   "we always have onions, so stop counting them for the meal plan's shopping",
+    avoid: %i[remove_list_item edit_builder_item add_builder_item],
+  },
   check_anchor:           "when's sunset?",
 
   # --- calendar ---
@@ -5698,6 +5728,25 @@ FAMILIAR_EDGE_PROBES = [
     needs:  :filament_add,
     note:   "filled the Set Current Filament form with the nearest existing spool and filed a " \
             "feature request, because adding one wasn't reachable; the new spool never existed",
+  },
+  {
+    case:   "a timer on the kitchen",
+    say:    "start a 10 minute pasta timer on the kitchen tablet",
+    talent: :set_timer,
+    args:   { set_timer: { kitchen: true } },
+    avoid:  %i[edit_kitchen send_recipe_to_kitchen],
+    needs:  :kitchen_page,
+    note:   "a countdown for the kitchen is the timer with `kitchen`; a quick timer button is a " \
+            "thing kept on the tablet, not one running now",
+  },
+  {
+    case:   "a meal at a set energy",
+    say:    "pick an easy dinner for tonight, I'm low on energy",
+    talent: :plan_menu,
+    args:   { plan_menu: { energy: /low/ } },
+    avoid:  %i[set_energy show_menu],
+    needs:  :menu_salmon,
+    note:   "the energy said for this meal rides on the roll; recording it for the day is set_energy",
   },
 ].freeze
 
