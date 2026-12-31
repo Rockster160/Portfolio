@@ -63,8 +63,9 @@
     }).then((reg) => {
       // Nudge the browser to re-check the SW source on every load. Combined
       // with `updateViaCache: "none"` + `expires_in 0` on the server side,
-      // this is what makes a deploy land within one nav.
-      try { reg.update(); } catch (_e) {}
+      // this is what makes a deploy land within one nav. The check is a fetch,
+      // so it fails with the network or mid-deploy; the next load checks again.
+      reg.update().catch(() => {});
       requestSwVersion();
     }).catch((err) => {
       // Don't surface — registration failures are mostly env quirks
