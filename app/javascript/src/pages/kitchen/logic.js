@@ -165,3 +165,52 @@ export function backdropDismiss(sheet, close) {
     },
   };
 }
+
+// ---- the menu -------------------------------------------------------------
+//
+// The Menu tab deals meals from a deck the server rolled ahead of time, per
+// meal and energy, so a roll shows the moment it's tapped and works offline.
+
+// The deck's key for an energy: 1-3, or "unset" when none is set.
+export function energyKey(level) {
+  return level == null ? "unset" : String(level);
+}
+
+// Today's energy on this tablet: its own pick when made today, else the one
+// the check-ins set, else none.
+export function menuEnergy(override, today, serverEnergy) {
+  if (override && override.date === today && override.level != null) return override.level;
+  return serverEnergy ?? null;
+}
+
+const samePick = (a, b) => Boolean(a && b) && a.dish_id === b.dish_id &&
+  JSON.stringify(a.side_ids || []) === JSON.stringify(b.side_ids || []);
+
+// Whether rolling the meal could only give back what's shown: nothing on the
+// menu fits it, or there's one plate and it's already there. `plates` is the
+// board's entry for the meal.
+export function rollStaysPut(plates, shown) {
+  if (!plates) return false;
+  return plates.count === 0 || (plates.count === 1 && samePick(plates.only, shown));
+}
+
+// The next roll in the deck from `cursor` that isn't the meal already shown,
+// and where the deck stands after it. Null `pick` once it's used up.
+export function dealFrom(rolls, cursor, shown) {
+  const list = rolls || [];
+  for (let index = cursor || 0; index < list.length; index += 1) {
+    if (!samePick(list[index], shown)) return { pick: list[index], cursor: index + 1 };
+  }
+  return { pick: null, cursor: list.length };
+}
+
+// The meal shown for each part of today: one still waiting to be saved wins
+// over what the server last said.
+export function shownMeals(meals, days, pending, today) {
+  const planned = ((days || []).find((day) => day.date === today)?.meals) || [];
+  return (meals || []).map((meal) => {
+    const waiting = pending[`${today}:${meal}`];
+    if (waiting) return { ...waiting.body, missing: waiting.missing || [] };
+    return planned.find((row) => row.meal === meal) || { date: today, meal, dish_id: null, side_ids: [], missing: [] };
+  });
+}

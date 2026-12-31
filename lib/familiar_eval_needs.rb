@@ -183,6 +183,8 @@ module FamiliarEvalNeeds
     camping_tote:            { label: "a camping tote in the inventory", check: ->(u) { box(u, /camping tote/i) } },
     todo_list:               { label: "a Todo list with items on it", check: ->(u) { todo_items(u).any? } },
     yoga_closet:             { label: "a Todo list with items and a Closet in the Yoga Room", check: ->(u) { todo_items(u).any? && FamiliarEvalWorld.yoga_closet(u).present? } },
+    kitchen_page:            { label: "a kitchen page", check: ->(u) { KitchenSend.available?(u) } },
+    menu_salmon:             { label: "a Salmon entrée on the menu", check: ->(u) { Menu.dishes(u).where(course: :entree).exists?(["name ILIKE ?", "%salmon%"]) } },
     pantry_builder:          { label: "a Stock page called Pantry", check: ->(u) { ListBuilder.named(u, "Pantry").present? } },
     pantry_eggs:             { label: "eggs on the Pantry Stock page", check: ->(u) { ListBuilder.named(u, "Pantry")&.item_named("Eggs").present? } },
     food_shake:              { label: "a protein shake on a Meals page", check: ->(u) { MealBuilder.where(user: u).any? { |b| b.items.any? { |i| i[:name].to_s.match?(/protein shake/i) } } } },

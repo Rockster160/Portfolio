@@ -142,4 +142,38 @@ RSpec.describe "Kitchen tablet page" do
       )
     end
   end
+
+  describe "the Menu tab" do
+    let(:menu) { result["menu"] }
+
+    it "deals the next roll that isn't the meal already shown, and none once the deck is used up" do
+      expect(menu["skips_shown"]).to eq(2)
+      expect(menu["used_up"]).to be_nil
+    end
+
+    it "uses the tablet's own energy only on the day it was picked" do
+      expect(menu["energy_keys"]).to eq(["unset", "2"])
+      expect(menu.values_at("override", "stale", "unset")).to eq([3, 1, nil])
+    end
+
+    it "has nothing to roll when the one plate the menu offers is already shown, or none fits" do
+      expect(menu["stays_put"]).to eq([true, false, false, true])
+    end
+
+    it "shows a dealt meal still waiting to be saved over the server's plan" do
+      expect(menu["shown"]).to eq([
+        ["lunch", 3, []],
+        ["dinner", 2, ["Salmon"]],
+        ["breakfast", nil, []],
+      ])
+    end
+  end
+
+  describe "a timer a Familiar started for the kitchen" do
+    it "joins once, sends no start, and doesn't come back after it's stopped here" do
+      expect(result["adopt"]["adopted"]).to eq([["Pasta", 700]])
+      expect(result["adopt"]["sent"]).to eq([["DELETE", "/familiar/timers/700"]])
+      expect(result["adopt"]["after"]).to eq(0)
+    end
+  end
 end

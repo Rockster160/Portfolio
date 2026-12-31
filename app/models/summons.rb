@@ -32,6 +32,11 @@ class Summons < ApplicationRecord
     response.nil? && (saved_change_to_options? || saved_change_to_question?)
   }
 
+  # An Energy or Capacity question on any check-in sets today's energy.
+  after_update_commit -> { ::Energy.from_summons!(self) }, if: -> {
+    saved_change_to_response? && response.present?
+  }
+
   scope :unanswered, -> { where(response: nil) }
 
   enum :answer_type, {

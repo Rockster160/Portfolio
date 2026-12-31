@@ -1,0 +1,35 @@
+<% content_for :title, "Menu" %>
+<script type="application/json" id="menu-bootstrap"><%= raw json_escape(@board.to_json) %></script>
+
+<div class="panel-app">
+  <div class="panel-page menu-page" data-menu
+       data-data-url="<%= menu_data_path %>"
+       data-links-url="<%= menu_links_path %>"
+       data-dishes-url="<%= menu_dishes_path %>"
+       data-roll-url="<%= menu_roll_path %>"
+       data-meal-url="<%= menu_meal_path %>"
+       data-energy-url="<%= menu_energy_path %>"
+       data-shopping-url="<%= menu_shopping_path %>"
+       data-ingredients-url="<%= menu_ingredients_path %>">
+    <header class="panel-topbar">
+      <h1>Menu</h1>
+    </header>
+
+    <div class="panel-field">
+      <span class="panel-field-label">
+        Energy today<%= render "app_devices/info", label: "Energy today", text: "Rolls lean toward dishes that take this much effort. A check-in that asks about energy sets it too. With none set, rolls are mostly medium." %>
+      </span>
+      <div class="panel-segmented" data-menu-energy role="radiogroup" aria-label="Energy today"></div>
+    </div>
+
+    <div class="panel-segmented menu-views" role="radiogroup" aria-label="View">
+      <label><input type="radio" name="menu_view" value="dishes" data-menu-view checked><span>Dishes</span></label>
+      <label><input type="radio" name="menu_view" value="week" data-menu-view><span>Week</span></label>
+      <label><input type="radio" name="menu_view" value="ingredients" data-menu-view><span>Ingredients</span></label>
+    </div>
+
+    <div data-menu-dishes></div>
+    <div data-menu-week hidden></div>
+    <div data-menu-ingredients hidden></div>
+  </div>
+</div>

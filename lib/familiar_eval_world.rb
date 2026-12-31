@@ -266,6 +266,7 @@ class FamiliarEvalWorld
     kitchen!
     phone!
     workout_plan!
+    menu!
     self
   end
 
@@ -479,6 +480,28 @@ class FamiliarEvalWorld
         apns_token:  "eval-#{SecureRandom.hex(8)}",
         permissions: { push: :granted },
       ).first
+    }
+  end
+
+  # A Salmon entrée with a group of sides, for "what's for dinner" and
+  # "roll something else". Sides already on the menu are used as they are.
+  def menu!
+    owner = Menu.owner(user)
+    side = ->(name) {
+      reuse(MenuDish.where(user: owner).where("LOWER(name) = ?", name.downcase).first) {
+        MenuDish.create!(user: owner, name: name, course: :side, effort: 1)
+      }
+    }
+    reuse(MenuDish.where(user: owner, course: :entree).where("name ILIKE ?", "%salmon%").first) {
+      sides = [side.call("Pilaf"), side.call("Veggies")]
+      MenuDish.create!(
+        user:        owner,
+        name:        "Salmon",
+        course:      :entree,
+        meals:       %w[dinner],
+        effort:      2,
+        side_groups: [sides.map(&:id)],
+      )
     }
   end
 

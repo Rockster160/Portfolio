@@ -67,6 +67,9 @@ Rails.application.routes.draw do
     post   "/kitchen/quick_timers"     => "kitchen#save_quick_timer",    as: :kitchen_quick_timers
     patch  "/kitchen/quick_timers/:id" => "kitchen#save_quick_timer",    as: :kitchen_quick_timer
     delete "/kitchen/quick_timers/:id" => "kitchen#destroy_quick_timer"
+    # The Menu tab: a meal dealt from its deck or rolled, saved to the plan.
+    patch "/kitchen/menu/meal" => "menu#save_meal", as: :kitchen_menu_meal
+    post  "/kitchen/menu/roll" => "menu#roll",      as: :kitchen_menu_roll
     # A button kept from the old list of lights is keyed by its entity id, dot
     # and all, until it's next saved.
     scope constraints: { id: %r{[^/]+} } do
@@ -341,6 +344,22 @@ Rails.application.routes.draw do
     post :toggle_item, on: :member
     patch :update_stock, on: :member
   end
+
+  # The household's menu: dishes, how they pair, the week's plan. See Menu.
+  get    "/menu"              => "menu#show",          as: :menu
+  get    "/menu/data"         => "menu#data",          as: :menu_data
+  get    "/menu/links"        => "menu#links",         as: :menu_links
+  post   "/menu/dishes"       => "menu#create_dish",   as: :menu_dishes
+  post   "/menu/dishes/order" => "menu#order_dishes",  as: :menu_dishes_order
+  patch  "/menu/dishes/:id"   => "menu#update_dish",   as: :menu_dish
+  delete "/menu/dishes/:id"   => "menu#destroy_dish"
+  post   "/menu/roll"         => "menu#roll",          as: :menu_roll
+  patch  "/menu/meal"         => "menu#save_meal",     as: :menu_meal
+  patch  "/menu/energy"       => "menu#energy",        as: :menu_energy
+  get    "/menu/shopping"     => "menu#shopping",      as: :menu_shopping
+  post   "/menu/shopping"     => "menu#add_to_list",   as: :menu_shopping_add
+  get    "/menu/ingredients"  => "menu#ingredients",     as: :menu_ingredients
+  patch  "/menu/ingredients"  => "menu#mark_ingredient", as: :menu_mark_ingredient
 
   resources :meal_builders, path: :meals do
     get :manifest, on: :member

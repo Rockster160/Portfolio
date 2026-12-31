@@ -35,12 +35,17 @@ import {
   clock,
   holdPin,
   idlePinned,
+  dealFrom,
+  energyKey,
   isIdle,
   lengthLabel,
+  menuEnergy,
   pinsAfterSleep,
   releasePins,
+  rollStaysPut,
   remainingMs,
   reorder,
+  shownMeals,
   shownRecipe,
   softOffDue,
   tabOrder,
@@ -55,6 +60,17 @@ const TABS_KEY = "kitchen.recipe_tabs";
 const PLACES_KEY = "kitchen.recipe_places";
 const SENT_KEY = "kitchen.sent";
 const TAKEN_KEY = "kitchen.sent_taken";
+const MENU_ENERGY_KEY = "kitchen.menu_energy";
+const MENU_PENDING_KEY = "kitchen.menu_pending";
+// The Menu tab's place among the recipe tabs, where a recipe's id would be.
+const MENU_TAB = "menu";
+const MEAL_NAMES = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
+// Used until a board arrives with the levels the server knows.
+const ENERGY_CHOICES = [
+  { level: 1, label: "Low" },
+  { level: 2, label: "Medium" },
+  { level: 3, label: "High" },
+];
 const HOLD_MS = 550;
 const TICK_MS = 500;
 // How long a button waits on Home Assistant before it's marked as not done.
@@ -138,7 +154,11 @@ async function send(url, { method = "GET", body = null } = {}) {
     body:        body ? JSON.stringify(body) : null,
   });
   const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `The server said ${res.status}.`);
+  if (!res.ok) {
+    const error = new Error(data.error || `The server said ${res.status}.`);
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -199,7 +219,9 @@ function boot() {
       if (!res.ok) return;
       board = await res.json();
       storage.setItem(BOARD_KEY, JSON.stringify(board));
+      deckCursors = {};
       settleWhose();
+      if (!managing) timers.adopt(board.timers);
       renderAll();
       watchButtons();
       repaintSettings();
@@ -771,7 +793,7 @@ function boot() {
     current = id;
     saveTabs();
     tabsEl.querySelectorAll(".kb-tab").forEach((tab) => {
-      tab.setAttribute("aria-pressed", String(Number(tab.dataset.id) === id));
+      tab.setAttribute("aria-pressed", String(tab.dataset.id === String(id)));
     });
     showRecipe();
   }
@@ -1022,12 +1044,13 @@ function boot() {
   // The shown recipe, drawn again only when it changed, so a board refresh
   // keeps the place in a long recipe.
   function showRecipe() {
-    const recipe = current == null ? null : recipeById(current);
+    if (current === MENU_TAB && hasMenu()) return showMenu();
+    const recipe = current == null || current === MENU_TAB ? null : recipeById(current);
     const key = recipe ? JSON.stringify([recipe, pinOf(recipe.id)]) : "empty";
     if (key === shownKey) return;
     shownKey = key;
     areaEl.replaceChildren(recipe ? recipeView(recipe) : el("div", { class: "kb-empty" }, [
-      icon("ti-mdi-silverware"),
+      icon("ti-mdi-food"),
       el("p", { class: "kb-empty-title", text: "No recipes here yet" }),
       el("p", { text: "Add one in the kitchen's settings, or tag a recipe \"kitchen\"." }),
     ]));
@@ -1064,11 +1087,254 @@ function boot() {
     if (!inHearthApp()) window.open(link.href, "_blank", "noopener");
   });
 
+  // ---- the menu -----------------------------------------------------------
+  //
+  // The Menu tab: today's meal for the time of day, its sides, what it needs
+  // from the store, and rolls dealt from the deck the board carries (see
+  // Menu::Plan#deck). A dealt meal shows the moment it's tapped and waits here
+  // until the server has it, so a roll works with the connection down.
+
+  let menuPending = readJson(storage, MENU_PENDING_KEY, {});
+  // This tablet's own energy for today, never sent: { date, level }.
+  let menuEnergyPick = readJson(storage, MENU_ENERGY_KEY, null);
+  // The meal picked from the chips; without one, the time of day decides.
+  let menuMeal = null;
+  // How far into each deck (meal and energy) this board has dealt.
+  let deckCursors = {};
+  let menuSending = false;
+  let menuRolling = false;
+  // Meals already given a first deal, so an empty deck isn't asked twice.
+  const preselected = new Set();
+
+  const menuBoard = () => board.menu || null;
+  const hasMenu = () => Boolean(menuBoard()?.dishes?.length);
+  const menuToday = () => menuBoard()?.today;
+  const dishById = (id) => (menuBoard()?.dishes || []).find((dish) => dish.id === id) || null;
+  const currentEnergy = () => menuEnergy(menuEnergyPick, menuToday(), menuBoard()?.energy);
+  const mealRows = () => shownMeals(menuBoard()?.meals, menuBoard()?.days, menuPending, menuToday());
+  const rowFor = (meal) => mealRows().find((row) => row.meal === meal) || null;
+  const energyChoices = () => menuBoard()?.energies || ENERGY_CHOICES;
+  const deckFor = (meal, energy) => menuBoard()?.deck?.[meal]?.[energyKey(energy)] || [];
+
+  function shownMeal() {
+    const meals = menuBoard()?.meals || [];
+    if (menuMeal && meals.includes(menuMeal)) return menuMeal;
+    return meals.includes(menuBoard()?.meal_now) ? menuBoard().meal_now : meals[0];
+  }
+
+  function savePending() {
+    storage.setItem(MENU_PENDING_KEY, JSON.stringify(menuPending));
+  }
+
+  // The server's answer to a save or a roll: today's plan and a fresh deck.
+  function keepMenu(menu) {
+    if (!menu?.dishes) return;
+    keepBoard({ menu });
+    deckCursors = {};
+    if (current === MENU_TAB) showRecipe();
+  }
+
+  // Deals the next roll for a meal from its deck, or has the server roll one
+  // when the deck is used up.
+  function dealMeal(meal) {
+    const energy = currentEnergy();
+    const deckKey = `${meal}:${energyKey(energy)}`;
+    const dealt = dealFrom(deckFor(meal, energy), deckCursors[deckKey], rowFor(meal));
+    deckCursors[deckKey] = dealt.cursor;
+    if (!dealt.pick) {
+      rollOnServer(meal, energy);
+      return;
+    }
+    menuPending[`${menuToday()}:${meal}`] = {
+      body:    { date: menuToday(), meal, dish_id: dealt.pick.dish_id, side_ids: dealt.pick.side_ids, energy },
+      missing: dealt.pick.missing || [],
+    };
+    savePending();
+  }
+
+  async function rollOnServer(meal, energy) {
+    if (menuRolling) return;
+    menuRolling = true;
+    showRecipe();
+    try {
+      keepMenu(await send("/kitchen/menu/roll", {
+        method: "POST",
+        body:   { date: menuToday(), meal, scope: "meal", energy, days: 1 },
+      }));
+    } catch (_) {
+    } finally {
+      menuRolling = false;
+      if (current === MENU_TAB) showRecipe();
+    }
+  }
+
+  // Sends every dealt meal still waiting, oldest first. A meal dealt again
+  // while its save was on the way stays waiting for the next send; one the
+  // server refuses (its dish since deleted) is dropped.
+  async function flushMenu() {
+    if (menuSending || managing) return;
+    menuSending = true;
+    let answer = null;
+    try {
+      for (const key of Object.keys(menuPending)) {
+        const entry = menuPending[key];
+        try {
+          answer = await send("/kitchen/menu/meal", { method: "PATCH", body: { ...entry.body, days: 1 } });
+        } catch (error) {
+          // Not reached, or not taking anything right now: try again later.
+          const later = error instanceof TypeError || error.status >= 500 || [401, 403, 408, 429].includes(error.status);
+          if (later) break;
+          answer = null;
+        }
+        if (menuPending[key] === entry) delete menuPending[key];
+        savePending();
+      }
+    } finally {
+      menuSending = false;
+    }
+    if (answer) keepMenu(answer);
+  }
+
+  function rollMeal(meal) {
+    dealMeal(meal);
+    showRecipe();
+    flushMenu();
+  }
+
+  function rollDay() {
+    (menuBoard()?.meals || []).forEach(dealMeal);
+    showRecipe();
+    flushMenu();
+  }
+
+  // A meal not planned yet is dealt on first sight, so one is always there.
+  function preselect(meal) {
+    const key = `${menuToday()}:${meal}`;
+    if (managing || preselected.has(key) || rowFor(meal)?.dish_id) return;
+    if (!deckFor(meal, currentEnergy()).length) return;
+    preselected.add(key);
+    dealMeal(meal);
+    flushMenu();
+  }
+
+  function pickEnergy(level) {
+    const same = currentEnergy() === level && menuEnergyPick?.date === menuToday();
+    menuEnergyPick = same ? null : { date: menuToday(), level };
+    storage.setItem(MENU_ENERGY_KEY, JSON.stringify(menuEnergyPick));
+    showRecipe();
+  }
+
+  function menuTabNode() {
+    return el("button", {
+      type:           "button",
+      class:          "kb-tab kb-tab-menu",
+      "data-id":      MENU_TAB,
+      "aria-pressed": String(current === MENU_TAB),
+      onclick:        () => selectRecipe(MENU_TAB),
+    }, [icon("ti-mdi-food"), el("span", { class: "kb-tab-title", text: "Menu" })]);
+  }
+
+  // One dot per energy level, filled up to the dish's.
+  function effortDots(effort) {
+    const levels = energyChoices();
+    const label = levels.find((choice) => choice.level === effort)?.label || "";
+    return el("span", { class: "kb-menu-effort", title: `Effort: ${label.toLowerCase()}` },
+      levels.map((choice) => el("span", { class: "kb-menu-dot", "data-on": String(choice.level <= effort) })));
+  }
+
+  // A dish's name, opening its recipe when the kitchen has that recipe.
+  function dishName(dish, className) {
+    const recipe = dish.recipe_id ? allRecipes().find((other) => other.id === dish.recipe_id) : null;
+    if (!recipe) return el("span", { class: className, text: dish.name });
+    return el("button", {
+      type:    "button",
+      class:   `${className} kb-menu-link`,
+      title:   `Open ${recipe.title}`,
+      onclick: () => selectRecipe(recipe.id),
+    }, [dish.name, icon("ti-mdi-book_open_variant")]);
+  }
+
+  function menuView() {
+    const meal = shownMeal();
+    preselect(meal);
+    const rows = mealRows();
+    const row = rows.find((other) => other.meal === meal);
+    const staysPut = (shown) => Boolean(shown) && rollStaysPut(menuBoard()?.plates?.[shown.meal], shown);
+    const onlyOne = staysPut(row) && menuBoard().plates[meal].count === 1;
+    const dish = row?.dish_id ? dishById(row.dish_id) : null;
+    const sides = (row?.side_ids || []).map(dishById).filter(Boolean);
+    const energy = currentEnergy();
+
+    const chips = rows.length > 1 ? el("div", { class: "kb-menu-meals", role: "tablist" }, rows.map((other) => {
+      const planned = other.dish_id ? dishById(other.dish_id) : null;
+      return el("button", {
+        type:           "button",
+        class:          "kb-menu-meal",
+        "aria-pressed": String(other.meal === meal),
+        onclick:        () => {
+          menuMeal = other.meal;
+          showRecipe();
+        },
+      }, [
+        el("span", { class: "kb-menu-meal-name", text: MEAL_NAMES[other.meal] || other.meal }),
+        planned ? el("span", { class: "kb-menu-meal-dish", text: planned.name }) : null,
+      ]);
+    })) : el("div", { class: "kb-menu-meals" }, el("span", { class: "kb-menu-meal-only", text: MEAL_NAMES[meal] || meal }));
+
+    const energyPicker = el("div", { class: "kb-menu-energy", role: "radiogroup", "aria-label": "Energy" },
+      energyChoices().map((choice) => el("button", {
+        type:           "button",
+        class:          "kb-menu-energy-choice",
+        role:           "radio",
+        "aria-checked": String(energy === choice.level),
+        onclick:        () => pickEnergy(choice.level),
+        text:           choice.label,
+      })));
+
+    const body = dish ? el("div", { class: "kb-menu-plate" }, [
+      el("div", { class: "kb-menu-entree-row" }, [dishName(dish, "kb-menu-entree"), effortDots(dish.effort)]),
+      sides.length ? el("ul", { class: "kb-menu-sides" }, sides.map((side) => el("li", {}, dishName(side, "kb-menu-side")))) : null,
+      row.missing?.length ? el("p", { class: "kb-menu-missing", text: `Need: ${row.missing.join(", ")}` }) : null,
+    ]) : el("div", { class: "kb-menu-plate kb-menu-nothing" }, [
+      el("p", { text: menuRolling ? "Rolling…" : `Nothing on the menu for ${(MEAL_NAMES[meal] || meal || "").toLowerCase()}.` }),
+    ]);
+
+    return el("article", { class: "kb-recipe kb-menu" }, [
+      el("header", { class: "kb-menu-head" }, [chips, energyPicker]),
+      body,
+      el("div", { class: "kb-menu-actions" }, [
+        el("button", {
+          type:     "button",
+          class:    "kb-btn kb-menu-roll",
+          title:    onlyOne ? `Only one ${(MEAL_NAMES[meal] || "meal").toLowerCase()} on the menu` : "Roll this meal",
+          disabled: staysPut(row),
+          onclick:  () => rollMeal(meal),
+        }, [icon("ti-mdi-dice_5"), MEAL_NAMES[meal] || "Meal"]),
+        rows.length > 1 ? el("button", {
+          type:     "button",
+          class:    "kb-btn kb-menu-roll",
+          title:    "Roll every meal today",
+          disabled: rows.every(staysPut),
+          onclick:  rollDay,
+        }, [icon("ti-mdi-dice_5"), "Day"]) : null,
+      ]),
+    ]);
+  }
+
+  function showMenu() {
+    const key = JSON.stringify([MENU_TAB, menuBoard(), menuPending, currentEnergy(), shownMeal(), menuRolling, (board.recipes || []).map((recipe) => recipe.id)]);
+    if (key === shownKey) return;
+    shownKey = key;
+    areaEl.replaceChildren(menuView());
+  }
+
   function renderRecipes({ reveal = false } = {}) {
     saveTabs();
     const tabs = tabOrder(allRecipes(), pins);
     pins = pins.filter((pinned) => tabs.some((recipe) => recipe.id === pinned.id));
-    current = shownRecipe(tabs, current);
+    // The Menu tab is where the tablet opens, and it stays picked while the
+    // menu has dishes.
+    current = (current == null || current === MENU_TAB) && hasMenu() ? MENU_TAB : shownRecipe(tabs, current);
     saveTabs();
 
     // Pinned tabs hold still on the left; the rest scroll beside them.
@@ -1077,13 +1343,14 @@ function boot() {
     const pinned = tabs.filter((recipe) => pinOf(recipe.id));
     const rest = tabs.filter((recipe) => !pinOf(recipe.id));
     tabsEl.replaceChildren(
+      hasMenu() ? el("div", { class: "kb-tabs-strip kb-tabs-menu" }, menuTabNode()) : "",
       pinned.length ? el("div", { class: "kb-tabs-strip kb-tabs-pinned" }, pinned.map(tabNode)) : "",
       rest.length ? el("div", { class: "kb-tabs-strip kb-tabs-rest" }, rest.map(tabNode)) : "",
     );
     tabsEl.querySelectorAll(".kb-tabs-strip").forEach((strip, index) => {
       strip.scrollLeft = strips.length === tabsEl.children.length ? lefts[index] || 0 : 0;
     });
-    tabsEl.hidden = !tabs.length;
+    tabsEl.hidden = !tabs.length && !hasMenu();
     if (reveal) {
       tabsEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" });
     }
@@ -1939,6 +2206,9 @@ function boot() {
   }
 
   if (!managing) armAudioWarmup();
+  // Adopting repaints the pad, so it waits until everything the pad draws with
+  // has been set up.
+  if (!managing) timers.adopt(board.timers);
   renderAll();
   if (managing) openSettings();
   // Opening on a recipe whose tab is off along the strip brings the tab in.
@@ -1948,6 +2218,7 @@ function boot() {
 
   const reconnect = () => {
     timers.flush();
+    flushMenu();
     timers.refresh();
     refreshBoard();
     checkDeploy();

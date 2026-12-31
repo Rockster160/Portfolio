@@ -16,6 +16,10 @@ const TIMERS_KEY = "kitchen.timers";
 const QUEUE_KEY = "kitchen.queue";
 const IDS_KEY = "kitchen.timer_ids";
 const DEVICE_KEY = "hearth.device_id";
+// Server timers this tablet took from a Familiar and then stopped, so a board
+// fetched before the stop landed doesn't bring them back.
+const DISMISSED_KEY = "kitchen.adopt_dismissed";
+const DISMISSED_KEEP = 50;
 
 function newKey() {
   if (globalThis.crypto?.randomUUID) return `kt-${globalThis.crypto.randomUUID()}`;
@@ -279,6 +283,7 @@ export function createKitchenTimers({ timersUrl, me, onChange = () => {} }) {
   function stop(key) {
     const timer = find(key);
     if (!timer) return;
+    if (timer.adopted && timer.server_id) dismiss(timer.server_id);
     timers = timers.filter((other) => other.key !== key);
     save();
     if (!synced(timer)) return;
@@ -287,6 +292,52 @@ export function createKitchenTimers({ timersUrl, me, onChange = () => {} }) {
     const start = waiting.find((entry) => entry.kind === "start");
     if (start && waiting.every((entry) => queue.remove(entry.qid))) return;
     enqueue("destroy", timer, [{ method: "DELETE", action: "destroy", key }]);
+  }
+
+  function dismissed() {
+    try {
+      const list = JSON.parse(storage.getItem(DISMISSED_KEY) || "[]");
+      return Array.isArray(list) ? list : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function dismiss(serverId) {
+    const list = dismissed().filter((id) => id !== serverId).concat([serverId]);
+    storage.setItem(DISMISSED_KEY, JSON.stringify(list.slice(-DISMISSED_KEEP)));
+  }
+
+  // Timers a Familiar started for the kitchen ("a pasta timer on the
+  // kitchen"). Each one the tablet doesn't have yet joins as its owner's, as if
+  // started here and already landed: nothing is sent, and its taps go to the
+  // server's id like any other.
+  function adopt(serverTimers) {
+    const have = new Set(timers.map((timer) => timer.server_id).filter(Boolean).map(String));
+    Object.values(ids).forEach((id) => have.add(String(id)));
+    const gone = new Set(dismissed().map(String));
+    const fresh = (serverTimers || []).filter((server) => {
+      return server?.id != null && !have.has(String(server.id)) && !gone.has(String(server.id));
+    });
+    if (!fresh.length) return;
+    fresh.forEach((server) => {
+      const key = newKey();
+      timers = timers.concat([{
+        key,
+        name:                server.name,
+        temperature:         server.temperature || null,
+        owner:               server.owner,
+        server_id:           server.id,
+        adopted:             true,
+        duration_ms:         server.duration_ms,
+        started_at:          server.started_at,
+        end_at:              server.end_at,
+        paused_at:           server.paused_at || null,
+        paused_remaining_ms: server.paused_remaining_ms ?? null,
+      }]);
+      rememberId(key, server.id);
+    });
+    save();
   }
 
   // Takes a waiting tap off the queue by hand. Taking back a start keeps the
@@ -353,6 +404,7 @@ export function createKitchenTimers({ timersUrl, me, onChange = () => {} }) {
     forget,
     refresh,
     reconcile,
+    adopt,
     flush:   () => queue.flush(),
   };
 }

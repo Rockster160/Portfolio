@@ -98,6 +98,11 @@ Familiar::Talents.register(
 
     Never offer to do the delayed part later; it's the part they already asked
     for, and the wait already holds it for you.
+
+    ON THE KITCHEN TABLET: "start a 10 minute pasta timer on the kitchen",
+    "put a timer up in the kitchen for the oven" is `kitchen: true`. It counts
+    down and rings on the kitchen screen as well as here. A temperature they
+    gave goes in the label ("Pizza 425°").
   TXT
   args:        {
     seconds:         { type: :integer, required: false, description: "Countdown length in whole seconds. Give this OR minutes, not both" },
@@ -146,6 +151,11 @@ Familiar::Talents.register(
       required:    false,
       description: "Hearth groups to show it on, comma-separated, only when they named some (\"on the Home " \
                    "hearths\"). Every hearth watching one of them shows it",
+    },
+    kitchen:         {
+      type:        :boolean,
+      required:    false,
+      description: "True when they want it on the kitchen tablet (\"on the kitchen\", \"in the kitchen\")",
     },
     then_continue:   {
       type:        :boolean,
@@ -244,6 +254,7 @@ Familiar::Talents.register(
     end
 
     unless cycle
+      kitchen = payload[:kitchen] == true
       plain = Familiar::Timers.create!(
         user:         ctx.user,
         seconds:      seconds,
@@ -251,7 +262,9 @@ Familiar::Talents.register(
         conversation: ctx.conversation,
         anchor:       :message,
         place:        Familiar::Talents::SetTimer.place(payload, ctx),
+        metadata:     (kitchen ? { kitchen: true } : {}),
       )
+      KitchenBoard.changed!(ctx.user.chore_household_user_ids) if kitchen
       next { timer_id: plain.id, seconds: seconds, label: payload[:label].to_s, waiting: payload[Familiar::Talents::WAIT_ARG].present? }
     end
 

@@ -1,0 +1,112 @@
+// The menu page (/menu), on top of the panel look in components/panel_form.scss.
+.panel-app .menu-page {
+  .menu-views { margin-bottom: 4px; }
+  .menu-faint { color: var(--panel-text-3); font-size: 13px; font-weight: 450; }
+
+  .menu-group { gap: 0; padding: 4px 14px 12px; }
+
+  .menu-dish-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; width: 100%; padding: 12px 2px;
+    text-align: left; border-bottom: 1px solid var(--panel-line);
+    &.menu-dish-open { border-bottom-color: transparent; }
+  }
+  .menu-dish-name { font-weight: 650; flex: 1; min-width: 0; }
+  .menu-dish-marks { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+  .menu-dish-sides { flex-basis: 100%; font-size: 13px; color: var(--panel-text-3); }
+  .menu-meal-icons { font-size: 13px; letter-spacing: 1px; }
+  .menu-dish-marks .ti { font-size: 16px; }
+
+  .menu-effort { display: inline-flex; gap: 3px; }
+  .menu-dot { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--panel-text-3); opacity: 0.6; }
+  .menu-dot-on { background: var(--panel-text-2); box-shadow: none; opacity: 1; }
+
+  .menu-add { margin-top: 12px !important; font-size: 16px !important; }
+
+  .menu-dish-form {
+    display: flex; flex-direction: column; gap: 14px; padding: 4px 0 16px;
+    border-bottom: 1px solid var(--panel-line);
+  }
+  .menu-field .panel-field-label { position: relative; }
+  .menu-inline { display: flex; align-items: center; gap: 10px; }
+  .menu-recipe-link { flex: none; }
+  .menu-form-actions { justify-content: flex-end; }
+
+  .menu-sides-head { display: flex; align-items: center; gap: 4px; }
+  .menu-small-btn { min-height: 28px; padding: 0 10px; font-size: 13px; margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .menu-side-group {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 0;
+    & + .menu-side-group { border-top: 1px dashed var(--panel-line); }
+  }
+  .menu-side-chip { padding-right: 6px; }
+  .menu-chip-x {
+    width: 22px; height: 22px; border-radius: 50%; font-size: 16px; line-height: 22px;
+    --btn-fg: var(--panel-text-3);
+  }
+  .menu-side-add {
+    width: auto !important; flex: 1 1 120px; min-width: 120px; padding: 7px 12px !important; font-size: 15px !important;
+  }
+
+  .menu-week-head { display: flex; align-items: center; gap: 4px; margin: 18px 0 10px; }
+  .menu-week-range { flex: 1; text-align: center; font-weight: 650; }
+
+  .menu-days { display: flex; flex-direction: column; gap: 10px; }
+  .menu-day { padding: 10px 14px; }
+  .menu-day-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .menu-day-label { flex: 1; font-weight: 700; }
+
+  .menu-meal {
+    display: flex; align-items: center; gap: 10px; padding: 6px 0;
+  }
+  .menu-meal + .menu-meal, .menu-missing + .menu-meal, .menu-picker + .menu-meal { border-top: 1px solid var(--panel-line); }
+  .menu-meal-name {
+    flex: none; width: 78px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--panel-text-3);
+  }
+  .menu-meal-dish { flex: 1; min-width: 0; text-align: left; font-weight: 600; }
+  .menu-meal-sides { font-weight: 450; color: var(--panel-text-2); }
+  .menu-missing { font-size: 13px; color: var(--panel-text-3); padding: 0 0 6px 88px; }
+  .menu-picker {
+    display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px 88px;
+    select { font-size: 15px !important; padding: 8px 12px !important; }
+  }
+
+  .menu-shop-row {
+    display: flex; align-items: center; gap: 10px; padding: 10px 0;
+    & + .menu-shop-row { border-top: 1px solid var(--panel-line); }
+  }
+  .menu-shop-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .menu-shop-name { font-weight: 600; }
+  .menu-shop-add { margin: 0; font-size: 22px; }
+  .menu-shop-done { width: 32px; text-align: center; color: var(--panel-good); font-weight: 700; }
+
+  .menu-ing-intro {
+    display: flex; align-items: center; gap: 4px; position: relative; margin: 18px 2px 0;
+    font-size: 14px; color: var(--panel-text-3);
+  }
+  .menu-ing-row {
+    display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 2px; text-align: left;
+    & + .menu-ing-row, .menu-ing-choice + & { border-top: 1px solid var(--panel-line); }
+    &[aria-expanded="true"] .menu-shop-name { color: var(--panel-text); }
+  }
+  .menu-mark-chip { flex: none; min-height: 26px; padding: 0 10px; font-size: 12px; pointer-events: none; }
+  .menu-ing-choice { padding: 0 0 12px; .panel-segmented { margin: 0; } }
+
+  .menu-or { font-size: 13px; color: var(--panel-text-3); }
+  .menu-side-number {
+    flex-basis: 100%; font-size: 12px; font-weight: 650; color: var(--panel-text-3);
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  // A title row, so the note can sit at its far end.
+  .panel-section-title:has(> .menu-section-note) { display: flex; align-items: center; }
+  .menu-section-note {
+    margin-left: auto; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0;
+    color: var(--panel-text-3);
+  }
+  .menu-picker-row { display: flex; align-items: center; gap: 10px; }
+  .menu-picker-label { flex: none; width: 56px; font-size: 12px; font-weight: 650; color: var(--panel-text-3); }
+
+  @media (max-width: 420px) {
+    .menu-meal-name { width: 64px; }
+    .menu-missing, .menu-picker { padding-left: 0; }
+  }
+}

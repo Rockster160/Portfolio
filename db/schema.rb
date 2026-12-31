@@ -1888,6 +1888,47 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_29_061028) do
     t.index ["user_id", "parameterized_name"], name: "index_meal_builders_on_user_id_and_parameterized_name", unique: true
   end
 
+  create_table "menu_dishes", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.string "course", default: "entree", null: false
+    t.text "meals", default: [], null: false, array: true
+    t.integer "effort", default: 2, null: false
+    t.jsonb "side_groups", default: [], null: false
+    t.integer "recipe_id"
+    t.bigint "meal_builder_id"
+    t.text "meal_item"
+    t.text "ingredients"
+    t.integer "sort_order", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["meal_builder_id"], name: "index_menu_dishes_on_meal_builder_id"
+    t.index ["recipe_id"], name: "index_menu_dishes_on_recipe_id"
+    t.index ["user_id"], name: "index_menu_dishes_on_user_id"
+  end
+
+  create_table "menu_ingredients", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.text "name", null: false
+    t.string "assume", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "user_id, lower(name)", name: "index_menu_ingredients_on_user_id_LOWER_name", unique: true
+  end
+
+  create_table "menu_meals", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.date "date", null: false
+    t.string "meal", null: false
+    t.bigint "dish_id"
+    t.integer "side_ids", default: [], null: false, array: true
+    t.integer "energy"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dish_id"], name: "index_menu_meals_on_dish_id"
+    t.index ["user_id", "date", "meal"], name: "index_menu_meals_on_user_id_and_date_and_meal", unique: true
+  end
+
   create_table "message_shares", force: :cascade do |t|
     t.bigint "message_id", null: false
     t.bigint "conversation_id", null: false
@@ -2884,6 +2925,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_29_061028) do
   add_foreign_key "lore_notes", "lore"
   add_foreign_key "mail_deliveries", "users"
   add_foreign_key "meal_builders", "users"
+  add_foreign_key "menu_dishes", "meal_builders", on_delete: :nullify
+  add_foreign_key "menu_dishes", "recipes", on_delete: :nullify
+  add_foreign_key "menu_dishes", "users", on_delete: :cascade
+  add_foreign_key "menu_ingredients", "users", on_delete: :cascade
+  add_foreign_key "menu_meals", "menu_dishes", column: "dish_id", on_delete: :cascade
+  add_foreign_key "menu_meals", "users", on_delete: :cascade
   add_foreign_key "message_shares", "conversations"
   add_foreign_key "message_shares", "messages"
   add_foreign_key "message_shares", "users"
