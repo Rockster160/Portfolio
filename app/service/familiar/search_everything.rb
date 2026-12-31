@@ -4,8 +4,9 @@ module Familiar
   #
   # GlobalSearch already scopes each kind the way its own page does, so this
   # adds only what a model needs to go on from a hit: the id in the form the
-  # acting talents take, the calendar (which the box leaves to its own page), and
-  # per group the talents that act on that kind. Those are filtered to what this
+  # acting talents take, the calendar (which the box leaves to its own page),
+  # per group the talents that act on that kind, and for games a count across
+  # every match, since the hits are only the newest few. Those are filtered to what this
   # person is offered, so a group never points at a talent their account lacks.
   module SearchEverything
     module_function
@@ -46,8 +47,9 @@ module Familiar
           kind:      group[:group],
           label:     group[:label],
           hits:      group[:results].map { |hit| hit_row(group[:group], hit) },
+          tally:     (GlobalSearch.game_tally(user, query) if group[:group] == :games),
           acts_with: ACTS_WITH.fetch(group[:group], []).select { |name| offered.include?(name) },
-        }
+        }.compact
       }
       agenda = agenda_group(user, query, offered)
       agenda ? groups.push(agenda) : groups

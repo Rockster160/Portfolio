@@ -44,9 +44,18 @@ class GlobalSearch
   # The calendar is searched a year either side of today.
   AGENDA_DAYS = 365
 
+  # A game is found by its name, who played and who won.
+  GAME_COLUMNS = ["game_plays.name", "game_plays.players::text", "game_plays.winner_names::text"].freeze
+
   # `skip` leaves groups out unsearched, for a caller that searches them its own way.
   def self.call(user, query, limit: PER_GROUP, skip: [])
     new(user, query, limit: limit, skip: skip).call
+  end
+
+  # Every game the query matches, not only the few a group shows: how many,
+  # and how many each winner won, most wins first.
+  def self.game_tally(user, query)
+    new(user, query).game_tally
   end
 
   def initialize(user, query, limit: PER_GROUP, skip: [])
@@ -65,6 +74,14 @@ class GlobalSearch
 
       { group: group, label: config[:label], results: hits }
     }
+  end
+
+  def game_tally
+    return { played: 0, wins: {} } if @user.nil? || @query.blank?
+
+    winners = matching(games_scope, GAME_COLUMNS).pluck(:winner_names)
+    wins = winners.flat_map { |names| Array(names) }.tally
+    { played: winners.length, wins: wins.sort_by { |name, count| [-count, name] }.to_h }
   end
 
   private
@@ -171,15 +188,17 @@ class GlobalSearch
   # The household's games, as the games page shows them, by the game or by who
   # played and who won. A game played many times comes back newest first.
   def games
-    scope = GamePlay.where(user_id: @user.chore_household_user_ids).where.not(status: :active)
-    columns = ["game_plays.name", "game_plays.players::text", "game_plays.winner_names::text"]
     newest = "COALESCE(game_plays.started_at, game_plays.created_at) DESC"
-    named(scope, "game_plays.name", also: columns, order: newest).map { |play|
+    named(games_scope, "game_plays.name", also: GAME_COLUMNS, order: newest).map { |play|
       day = (play.started_at || play.created_at).in_time_zone(zone).strftime("%b %-d, %Y")
       won = Array(play.winner_names).presence
       subtitle = [day, ("won by #{won.join(" & ")}" if won)].compact.join(" · ")
       hit(:games, play.id, play.name, subtitle, routes.game_play_path(play.id))
     }
+  end
+
+  def games_scope
+    GamePlay.where(user_id: @user.chore_household_user_ids).where.not(status: :active)
   end
 
   # A timer has no page of its own; it opens on the timer page it lives on, or
@@ -277,10 +296,14 @@ class GlobalSearch
   # then orders by how well `column` matches, so the limit keeps the best.
   # `order` breaks ties within a rank in place of shortest name first.
   def named(scope, column, also: [column], order: nil)
-    like = "%#{sanitize_like(@query)}%"
-    clause = also.map { |col| "#{col} ILIKE :like" }.join(" OR ")
-    scope = scope.where(clause, like: like)
+    scope = matching(scope, also)
     scope.reorder(Arel.sql(rank_sql(column, order))).limit(@limit).to_a
+  end
+
+  # The phrase anywhere in any of `columns`.
+  def matching(scope, columns)
+    like = "%#{sanitize_like(@query)}%"
+    scope.where(columns.map { |col| "#{col} ILIKE :like" }.join(" OR "), like: like)
   end
 
   def zone

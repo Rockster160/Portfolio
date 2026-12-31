@@ -49,6 +49,25 @@ RSpec.describe Familiar::SearchEverything do
     expect(groups[:games][:acts_with]).to eq([:search_events])
   end
 
+  it "counts every matching game and each winner's wins, past the few hits shown" do
+    7.times { |index|
+      user.game_plays.create!(
+        name:         "Catan",
+        client_uuid:  SecureRandom.uuid,
+        status:       :finished,
+        started_at:   (index + 1).days.ago,
+        players:      [{ "name" => "Whit" }, { "name" => "Rocco" }],
+        winner_names: [index >= 5 ? "Whit" : "Rocco"],
+      )
+    }
+
+    games = described_class.call(user: user, query: "whit").find { |group| group[:kind] == :games }
+
+    expect(games[:hits].length).to eq(described_class::PER_GROUP)
+    expect(games[:hits].join).not_to include("won by Whit")
+    expect(games[:tally]).to eq(played: 7, wins: { "Rocco" => 5, "Whit" => 2 })
+  end
+
   it "lists a calendar item once, in the rows its talents take" do
     agenda = Agenda.create!(user: user, name: "Mine")
     at = 3.days.from_now
