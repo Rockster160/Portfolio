@@ -56,6 +56,17 @@ RSpec.describe "schedule_sigil" do
     end
   end
 
+  # The confirm summary asks, for the checkbox row. Handed back after the call
+  # has gone through, the model read the question as the booking still waiting.
+  it "tells the model the booking as done, not as a question still asking" do
+    call = { call_id: "call_1", name: :schedule_sigil, arguments: { name: "Whisper Sound", at: at.iso8601, sound: "nap" } }
+    ack = Familiar::Oracle::Turn.resolve_talent(talent, call, user: user, conversation: convo)
+
+    expect(ack[:status]).to start_with("done")
+    expect(ack[:resolved]).to start_with("Run **Whisper Sound** at")
+    expect(ack[:resolved]).not_to end_with("?")
+  end
+
   describe "what it refuses" do
     def confirm(payload) = talent[:confirm].call({ name: "Whisper Sound", at: at.iso8601 }.merge(payload), ctx)
 
